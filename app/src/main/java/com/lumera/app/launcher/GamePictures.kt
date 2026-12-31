@@ -1,0 +1,346 @@
+package com.lumera.app.launcher
+
+import android.graphics.Bitmap
+import android.util.Log
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Surface
+import com.lumera.app.album.AlbumActivity
+import com.lumera.app.album.AlbumRead
+import com.lumera.app.album.AlbumStore
+import com.lumera.app.album.Photo
+import com.lumera.app.os.GameFaces
+import com.lumera.app.os.OsAccess
+import com.lumera.app.os.RetroLibrary
+import com.lumera.app.os.SteamArt
+import com.lumera.app.overlay.GameCapture
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+/** One picture a game could wear: the one found for it, a screen kept from it, or one of the album's. */
+private sealed class Wear(val key: String) {
+    data object Found : Wear("found")
+    class Kept(val c: GameCapture.Capture) : Wear(c.uri.toString())
+    class Mine(val p: Photo) : Wear("album:${p.id}")
+    data object Phone : Wear("phone")
+}
+
+/**
+ * Neon Tokyo OS: a game in a picture of one's own. Its picture (behind it in its channel and on its
+ * card) and its cover, each from what the household already has: the screens kept from the game, then
+ * the album's photos; a phone sends more. The one in focus stands on the game's own screen at the
+ * left before it is chosen; OK puts it on everywhere the game stands, the first card takes it off.
+ */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+internal fun GamePictures(g: AnyGame, onDone: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var slot by remember { mutableStateOf(GameFaces.Slot.Picture) }
+    val album by AlbumStore.photos.collectAsState()
+    var kept by remember { mutableStateOf<List<GameCapture.Capture>?>(null) }
+    LaunchedEffect(Unit) {
+        kept = withContext(Dispatchers.IO) {
+            AlbumStore.load(context)
+            GameCapture.list(context, 600).filter { it.game.equals(g.title, ignoreCase = true) }.take(60)
+        }
+    }
+    // (one kept in the album from this very game would hang here twice)
+    val all = remember(kept, album, slot) {
+        val k = kept ?: return@remember listOf<Wear>(Wear.Found)
+        listOf<Wear>(Wear.Found) + k.map { Wear.Kept(it) } + album.filter { slot == GameFaces.Slot.Cover || it.aspect > 1.15f }.take(200).map { Wear.Mine(it) } + Wear.Phone
+    }
+    // What it wears, as last asked for (the work goes on behind)
+    val asked = remember { mutableStateMapOf<GameFaces.Slot, String>() }
+    GameFaces.changed
+    fun worn(s: GameFaces.Slot): String = asked[s] ?: GameFaces.from(context, g.title, s) ?: "found"
+    // (none in focus yet: the game as it is now)
+    var shown by remember { mutableStateOf<Wear?>(null) }
+
+    fun wear(w: Wear) {
+        val s = slot
+        if (w is Wear.Phone) { Log.i("GamePictures", "to the album's page"); AlbumActivity.open(context, "photos", add = true); return }
+        if (worn(s) == w.key) return
+        asked[s] = w.key
+        Log.i("GamePictures", "${s.key}: ${w.key.take(24)}")
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching { put(context, g, s, w) }.getOrDefault(false) }
+            if (asked[s] == w.key) asked.remove(s)
+            if (!ok) com.lumera.app.os.OsNote.say(context, "Couldn\u2019t use that picture")
+        }
+    }
+
+    VeilsHome()
+    Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val view = androidx.compose.ui.platform.LocalView.current
+        androidx.compose.runtime.DisposableEffect(view) {
+            (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.setDimAmount(0f)
+            onDispose { }
+        }
+        val rise = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 200 else 420, easing = FastOutSlowInEasing)); Log.i("GamePictures", "open ${g.title}") }
+        val first = remember { FocusRequester() }
+        var landed by remember { mutableStateOf(false) }
+        FocusOnceShown(first) { landed }
+        Box(Modifier.fillMaxSize().drawBehind { sheetNight(rise.value) }) {
+            Row(
+                Modifier.fillMaxSize().graphicsLayer { alpha = rise.value; if (!OsAccess.still) translationY = (1f - rise.value) * 18.dp.toPx() }
+                    .padding(start = Side, top = 44.dp)
+            ) {
+                Column(Modifier.width(356.dp).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                    Preview(g, slot, shown)
+                    Spacer(Modifier.height(18.dp))
+                    BasicText(
+                        when (val w = shown) {
+                            Wear.Found -> if (slot == GameFaces.Slot.Picture) "The picture it came with" else "The cover it came with"
+                            is Wear.Kept -> "Kept ${captureWhen(context, w.c.at).replaceFirstChar { it.lowercase() }.let { if (it.startsWith("today") || it.startsWith("yesterday")) it else it.replaceFirstChar { ch -> ch.uppercase() } }}"
+                            is Wear.Mine -> "From your album"
+                            null -> if (slot == GameFaces.Slot.Picture) "Its picture now" else "Its cover now"
+                            Wear.Phone -> "Your phone sends it to the album, and it is here when you come back"
+                        },
+                        style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, lineHeight = 19.sp, color = Color.White.copy(alpha = 0.76f)), maxLines = 2
+                    )
+                    Spacer(Modifier.height(58.dp))
+                }
+                Spacer(Modifier.width(40.dp))
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    BasicText(
+                        g.title,
+                        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 28.sp, color = Color.White),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = Side)
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        for (s in GameFaces.Slot.entries) SlotPill(if (s == GameFaces.Slot.Picture) "Picture" else "Cover", s == slot) { if (slot != s) { slot = s; shown = null } }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    val cover = slot == GameFaces.Slot.Cover
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(if (cover) 5 else 3),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(start = 4.dp, top = 6.dp, end = Side, bottom = 80.dp),
+                        modifier = Modifier.weight(1f).fillMaxWidth().focusGroup()
+                    ) {
+                        itemsIndexed(all, key = { _, w -> "${slot.key} ${w.key}" }) { i, w ->
+                            WearCard(
+                                g, slot, w, on = worn(slot) == w.key,
+                                modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                                onFocus = { landed = true; shown = w }
+                            ) { wear(w) }
+                        }
+                    }
+                }
+            }
+            Row(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                SheetHint("OK", if (shown == Wear.Phone) "Open the album" else if (worn(slot) == shown?.key) "In use" else "Use it")
+                SheetHint("Back", "Close")
+            }
+        }
+    }
+}
+
+/** [w] made into [g]'s picture or cover: cut to the shape it stands in, round what the photo is of. Not for the main thread. */
+private fun put(context: android.content.Context, g: AnyGame, s: GameFaces.Slot, w: Wear): Boolean = when (w) {
+    Wear.Found -> { GameFaces.clear(context, g.title, s); true }
+    is Wear.Kept -> if (s == GameFaces.Slot.Picture) CaptureUse.toFace(context, w.c, g.title) else {
+        CaptureUse.picture(context, w.c)?.let { whole -> GameFaces.put(context, g.title, s, cut(whole, 2f / 3f, 0.5f, 0.5f, 780), w.key) } ?: false
+    }
+    is Wear.Mine -> {
+        val shape = if (s == GameFaces.Slot.Picture) 16f / 9f else 2f / 3f
+        val tall = if (s == GameFaces.Slot.Cover) 780 else if (g.classic != null) 720 else 1080
+        // (read no larger than it takes to fill that)
+        val k = minOf(1f, maxOf(tall * shape / w.p.w, tall / w.p.h.toFloat()))
+        AlbumRead.picture(w.p, (w.p.w * k).roundToInt().coerceAtLeast(1), (w.p.h * k).roundToInt().coerceAtLeast(1), shown = false)
+            ?.let { GameFaces.put(context, g.title, s, cut(it, shape, w.p.fx, w.p.fy, tall), w.key) } ?: false
+    }
+    Wear.Phone -> false
+}
+
+/** [whole] cut to [shape] with ([fx], [fy]) as near its middle as the edges let it, no taller than [tall]. */
+internal fun cut(whole: Bitmap, shape: Float, fx: Float, fy: Float, tall: Int): Bitmap {
+    val w = minOf(whole.width, (whole.height * shape).roundToInt()).coerceAtLeast(1)
+    val h = minOf(whole.height, (whole.width / shape).roundToInt()).coerceAtLeast(1)
+    val x = (fx * whole.width - w / 2f).roundToInt().coerceIn(0, whole.width - w)
+    val y = (fy * whole.height - h * 0.45f).roundToInt().coerceIn(0, whole.height - h)
+    val part = Bitmap.createBitmap(whole, x, y, w, h)
+    return if (h <= tall) part else Bitmap.createScaledBitmap(part, (tall * shape).roundToInt(), tall, true)
+}
+
+/** The picture [w] is, small enough for a card; for [Wear.Found] what was found for the game, whatever it wears. */
+@Composable
+private fun rememberWear(g: AnyGame, slot: GameFaces.Slot, w: Wear, wide: Int): ImageBitmap? {
+    if (w is Wear.Kept) return rememberHung(w.c, wide)
+    val context = LocalContext.current
+    return produceState<ImageBitmap?>(null, slot, w.key) {
+        value = null
+        value = withContext(Dispatchers.IO) {
+            when (w) {
+                Wear.Found -> found(context, g, slot)
+                is Wear.Mine -> runCatching { android.graphics.BitmapFactory.decodeFile(AlbumStore.thumb(context, w.p).path)?.asImageBitmap() }.getOrNull()
+                else -> null
+            }
+        }
+    }.value
+}
+
+private fun found(context: android.content.Context, g: AnyGame, slot: GameFaces.Slot): ImageBitmap? {
+    val wide = slot == GameFaces.Slot.Picture
+    g.classic?.let { return RetroLibrary.found(context, it, wide) }
+    val a = SteamArt.cached(context, g.title)
+    val f = (if (wide) a?.hero else a?.cover) ?: g.pc?.boxArt.takeIf { !wide } ?: return null
+    return runCatching { android.graphics.BitmapFactory.decodeFile(f.path)?.asImageBitmap() }.getOrNull()
+}
+
+/** The game's own screen as its channel shows it, wearing [w]. */
+@Composable
+private fun Preview(g: AnyGame, slot: GameFaces.Slot, w: Wear?) {
+    val shape = RoundedCornerShape(16.dp)
+    val color = com.lumera.app.os.glowOf(g.color, PcBlue)
+    // (the other of the two as it is worn now)
+    val picNow = if (g.classic != null) rememberClassicScene(g.classic) else rememberSteamFace(g.title)?.hero
+    val coverNow = rememberCover(g)
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+            .drawBehind { drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.3f), Color.Transparent), radius = size.width * 0.72f), radius = size.width * 0.72f) }
+            .clip(shape).background(Color(0xFF050A1A)).border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+    ) {
+        Crossfade(if (slot == GameFaces.Slot.Picture) w else null, animationSpec = tween(if (OsAccess.still) 0 else 260), label = "gamePicture") { p ->
+            val pic = if (p == null || p == Wear.Phone) picNow else rememberWear(g, GameFaces.Slot.Picture, p, 900) ?: (picNow.takeIf { p == Wear.Found })
+            if (pic != null) Image(pic, null, contentScale = ContentScale.Crop, filterQuality = pixelsOf(pic), modifier = Modifier.fillMaxSize())
+        }
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xE6050A1A), 0.42f to Color(0x99050A1A), 0.78f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color(0xCC050A1A))))
+        Crossfade(if (slot == GameFaces.Slot.Cover) w else null, animationSpec = tween(if (OsAccess.still) 0 else 260), modifier = Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 18.dp), label = "gameCover") { p ->
+            val pic = if (p == null || p == Wear.Phone) coverNow else rememberWear(g, GameFaces.Slot.Cover, p, 480) ?: (coverNow.takeIf { p == Wear.Found })
+            // (one of one's own is cut as it will be, one found stands in its own shape)
+            val aspect = if (pic == null || (p != null && p != Wear.Found)) 2f / 3f else (pic.width / pic.height.toFloat()).coerceIn(0.6f, 1.5f)
+            val h = if (aspect > 1f) 116f / aspect else 116f
+            Box(Modifier.height(116.dp), contentAlignment = Alignment.BottomStart) {
+                if (pic != null) Image(
+                    pic, null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.size((h * aspect).dp, h.dp).graphicsLayer { shadowElevation = 14.dp.toPx(); this.shape = RoundedCornerShape(7.dp); clip = true }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun WearCard(g: AnyGame, slot: GameFaces.Slot, w: Wear, on: Boolean, modifier: Modifier, onFocus: () -> Unit, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    var focused by remember { mutableStateOf(false) }
+    val k by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 140 else 200), label = "wearLit")
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().aspectRatio(if (slot == GameFaces.Slot.Cover) CoverShape else 16f / 9f).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() },
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still) 1f else 1.04f, pressedScale = 0.98f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.White.copy(alpha = 0.06f), contentColor = Color.White, focusedContainerColor = Color.White.copy(alpha = 0.06f), focusedContentColor = Color.White,
+            pressedContainerColor = Color.White.copy(alpha = 0.06f), pressedContentColor = Color.White
+        )
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            val pic = if (w == Wear.Phone) null else rememberWear(g, slot, w, 480)
+            if (pic != null) Image(pic, null, contentScale = ContentScale.Crop, filterQuality = pixelsOf(pic), modifier = Modifier.fillMaxSize())
+            else if (w == Wear.Phone || w == Wear.Found) Column(Modifier.align(Alignment.Center).padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                NeonGlyph(if (w == Wear.Phone) Glyph.Phone else Glyph.Picture, Color.White.copy(alpha = 0.9f), Modifier.size(24.dp), plain = true)
+                Spacer(Modifier.height(8.dp))
+                BasicText(if (w == Wear.Phone) "From a phone" else "Its own", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.5.sp, lineHeight = 16.sp, color = Color.White.copy(alpha = 0.86f), textAlign = TextAlign.Center), maxLines = 2)
+            }
+            Box(Modifier.fillMaxSize().drawBehind { drawRect(Color(0xFF040914).copy(alpha = 0.2f * (1f - k))) })
+            // (the first card's name on it: a picture among pictures did not say it was the way back)
+            if (w == Wear.Found && pic != null) Box(Modifier.align(Alignment.BottomStart).padding(7.dp).clip(RoundedCornerShape(50)).background(Color(0xB8040914)).padding(horizontal = 9.dp, vertical = 3.dp)) {
+                BasicText("Its own", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.5.sp, color = Color.White), maxLines = 1)
+            }
+            if (on) Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(22.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                NeonGlyph(Glyph.Check, Color(0xFF0B66C2), Modifier.size(14.dp), plain = true)
+            }
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = k }.border(2.5.dp, Color.White, shape))
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun SlotPill(label: String, chosen: Boolean, onFocus: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Surface(
+        onClick = onFocus,
+        modifier = Modifier.height(34.dp).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() },
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (chosen) OsChosen.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.06f), contentColor = Color.White,
+            focusedContainerColor = Color.White, focusedContentColor = Color(0xFF0A1022), pressedContainerColor = Color.White, pressedContentColor = Color(0xFF0A1022)
+        )
+    ) {
+        Box(Modifier.fillMaxHeight().padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+            BasicText(label, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = if (focused) Color(0xFF0A1022) else Color.White.copy(alpha = if (chosen) 1f else 0.72f)), maxLines = 1)
+        }
+    }
+}

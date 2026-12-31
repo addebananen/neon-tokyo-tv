@@ -87,6 +87,7 @@ import com.lumera.app.os.PcFinder
 import com.lumera.app.os.PcLibrary
 import com.lumera.app.os.RetroLibrary
 import com.lumera.app.os.SteamArt
+import com.lumera.app.os.GameFaces
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.withLock
@@ -205,6 +206,11 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
             }
         })
     }
+    // The screens kept from games: a first row of a few games goes on with their wall
+    var captures by remember { mutableStateOf(emptyList<com.lumera.app.overlay.GameCapture.Capture>()) }
+    LaunchedEffect(Unit) { captures = withContext(Dispatchers.IO) { com.lumera.app.overlay.GameCapture.list(context, 600).sortedByDescending { it.at } } }
+    var wall by remember { mutableStateOf(false) }
+    if (wall) CaptureWall(captures, onDeleted = { c -> captures = captures - c }) { wall = false }
     // OK held on a cover: that game's own options, over the view
     var held by remember { mutableStateOf<AnyGame?>(null) }
     // The view's Search (the CI opens it typed: `--es allgames search:<typed>`)
@@ -425,7 +431,8 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                     for ((_, list) in groups) {
                         val i = list.indexOfFirst { it.key == turnedKey }
                         if (i >= 0) { at += 1 + i; break }
-                        at += 1 + list.size
+                        // (the group's name, its covers, and the wall where a short first row has it)
+                        at += 1 + list.size + (if (at == 0 && 6 - list.size in 2..5 && captures.size > 2) 1 else 0)
                     }
                     if (grid.layoutInfo.visibleItemsInfo.none { it.index == at }) grid.scrollToItem(at)
                     com.lumera.app.os.OsFocus.whenThere(landing)
@@ -514,6 +521,10 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                                             }
                                         )
                                     }
+                                }
+                                val rest = 6 - list.size
+                                if (group == groups.keys.first() && rest in 2..5 && captures.size > 2) item(key = "wall", span = { GridItemSpan(minOf(rest, maxLineSpan)) }) {
+                                    WallCover(captures, rest, CoverGap) { Log.i(TAG, "to the wall"); wall = true }
                                 }
                             }
                         }
@@ -807,13 +818,27 @@ internal fun rememberSteamFace(title: String): SteamFace? {
 internal suspend fun steamFace(context: android.content.Context, title: String): SteamFace? = withContext(Dispatchers.IO) {
     // (the channel's three readers ask at once: the first reads, the others take what it read)
     steamGate.withLock {
-        val a = SteamArt.cached(context, title) ?: return@withLock null
+        // (a picture of one's own stands before Steam's, also for a game Steam has none of)
+        val a = SteamArt.cached(context, title)
+        val ownHero = GameFaces.file(context, title, GameFaces.Slot.Picture)
+        val ownCover = GameFaces.file(context, title, GameFaces.Slot.Cover)
+        if (a == null && ownHero == null && ownCover == null) return@withLock null
+        val coverFile = ownCover ?: a?.cover
+        val heroFile = ownHero ?: a?.hero
         val kept = steamFaces.get(title)
-        if (kept != null && (kept.cover != null || a.cover == null) && (kept.hero != null || a.hero == null) && (kept.logo != null || a.logo == null)) return@withLock kept
-        val hero = kept?.hero ?: a.hero?.let(::decode)
-        SteamFace(kept?.cover ?: a.cover?.let(::decode), hero, kept?.logo ?: a.logo?.let(::decode), kept?.light ?: hero?.let(::lightIn))
+        if (kept != null && (kept.cover != null || coverFile == null) && (kept.hero != null || heroFile == null) && (kept.logo != null || a?.logo == null)) return@withLock kept
+        val hero = kept?.hero ?: heroFile?.let(::decode)
+        SteamFace(kept?.cover ?: coverFile?.let(::decode), hero, kept?.logo ?: a?.logo?.let(::decode), kept?.light ?: hero?.let(::lightIn))
             .also { if (it.bytes > 0) steamFaces.put(title, it) }
     }
+}
+
+/** [title]'s pictures changed ([GameFaces]): read again here, so those shown change once, straight to the new ones. Never on the main thread. */
+internal fun steamFaceChanged(context: android.content.Context, title: String) {
+    val was = steamFaces.remove(title)
+    val cover = steamCovers.remove(title)
+    if (was != null) kotlinx.coroutines.runBlocking { steamFace(context, title) }
+    if (cover != null || was != null) steamCover(context, title)
 }
 
 private val steamGate = kotlinx.coroutines.sync.Mutex()
@@ -829,11 +854,14 @@ internal fun rememberSteamCover(title: String): ImageBitmap? {
     val context = LocalContext.current
     val came = SteamArt.came
     return produceState<ImageBitmap?>(steamCovers.get(title), title, came) {
-        if (value == null) value = withContext(Dispatchers.IO) {
-            SteamArt.cached(context, title)?.cover?.let(::decode)?.also { steamCovers.put(title, it) }
-        }
+        // (the new title's own first: the state outlives a change of game)
+        value = steamCovers.get(title)
+        if (value == null) value = withContext(Dispatchers.IO) { steamCover(context, title) }
     }.value
 }
+
+private fun steamCover(context: android.content.Context, title: String): ImageBitmap? =
+    (GameFaces.file(context, title, GameFaces.Slot.Cover) ?: SteamArt.cached(context, title)?.cover)?.let(::decode)?.also { steamCovers.put(title, it) }
 
 private val steamCovers = object : android.util.LruCache<String, ImageBitmap>(40 shl 20) {
     override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
@@ -934,7 +962,7 @@ private fun HeroPicture(g: AnyGame) {
                     // (from a little above its middle: who plays stands higher than the ground, and
                     // was cut away; visual critic 12)
                     alignment = androidx.compose.ui.BiasAlignment(0f, -0.62f),
-                    filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
+                    filterQuality = pixelsOf(scene),
                     modifier = Modifier.fillMaxSize()
                 )
                 // (a faint line every other row of pixels, as the screens these games were made for had)

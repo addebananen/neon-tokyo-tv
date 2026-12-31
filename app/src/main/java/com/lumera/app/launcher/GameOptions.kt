@@ -92,9 +92,11 @@ internal fun ClassicOptions(game: com.lumera.app.os.RetroLibrary.Game, onPlay: (
     val face: @Composable (Modifier) -> Unit = { m ->
         CoverFace(game.console.color, null, cartridgeTag(game.console), consoleGlyph(game.console), game.name, lit = 0f, modifier = m)
     }
+    var pictures by remember { mutableStateOf(false) }
+    if (pictures) GamePictures(anyGameOf(game)) { pictures = false }
     val line = "${game.console.name}  \u00B7  ${com.lumera.app.os.RetroLibrary.engineName(game)}"
     OptionsSheet(game.name, Glyph.Gamepad, "open classic ${game.name}", onDone, cover, face, restLine = line) { _, changed ->
-        classicRows(context, game, onPlay, changed, onDone, onFresh)
+        classicRows(context, game, onPlay, changed, onDone, onFresh) { pictures = true }
     }
 }
 
@@ -109,12 +111,15 @@ internal fun PcGameOptions(game: com.lumera.app.os.PcLibrary.Game, onPlay: () ->
         CoverFace(PcBlue, null, "PC", if (game.isFrontEnd) Glyph.TvScreen else Glyph.Gamepad, game.title, lit = 0f, modifier = m)
     }
     val context = LocalContext.current
+    var pictures by remember { mutableStateOf(false) }
+    if (pictures) GamePictures(anyGameOf(game)) { pictures = false }
     OptionsSheet(game.title, Glyph.Pc, "open pc game ${game.title}", onDone, cover, face, restLine = "On ${game.pcName}  \u00B7  ${if (game.hdr) "HDR" else "SDR"}") { _, changed ->
         listOfNotNull(
             OsSetRow("pcgame:play", "Start", null, kind = RowKind.Act, glyph = Glyph.Play,
                 note = "Starts it on ${game.pcName} and plays it here; a sleeping PC is woken first") { onPlay() },
             // (the PC's desktop and Big Picture are ways in, not games to keep)
             favouriteRow(context, "pc:${game.key}", changed).takeUnless { game.isFrontEnd },
+            picturesRow(context, game.title) { pictures = true }.takeUnless { game.isFrontEnd },
             OsSetRow("pcgame:where", "Plays on", game.pcName, kind = RowKind.Info, glyph = Glyph.Pc,
                 note = "Streamed from ${game.pcName} by Moonlight"),
             OsSetRow("pcgame:picture", "Picture", if (game.hdr) "HDR" else "SDR", kind = RowKind.Info, glyph = Glyph.Sparkle,
@@ -124,7 +129,7 @@ internal fun PcGameOptions(game: com.lumera.app.os.PcLibrary.Game, onPlay: () ->
 }
 
 /** A classic game's rows. */
-private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.Game, onPlay: () -> Unit, changed: () -> Unit, done: () -> Unit, onFresh: (() -> Unit)? = null): List<OsSetRow> {
+private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.Game, onPlay: () -> Unit, changed: () -> Unit, done: () -> Unit, onFresh: (() -> Unit)? = null, onPictures: () -> Unit): List<OsSetRow> {
     val engine = com.lumera.app.os.RetroLibrary.engineName(game)
     val dolphin = engine == "Dolphin"
     // (a game sent to the box can be taken off it, asked once as the game menu asks; games critic
@@ -165,6 +170,7 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
             }
         },
         favouriteRow(context, "classic:${game.path}", changed),
+        picturesRow(context, game.name, onPictures),
         OsSetRow("classic:engine", "Plays in", engine, kind = RowKind.Info, glyph = Glyph.Arcade,
             note = if (dolphin) "Dolphin plays GameCube and Wii games best on this box" else "RetroArch's ${game.console.name} engine, chosen by itself"),
         // (Dolphin keeps no moment of its own as a game is left: only the game's own saves, on its
@@ -269,6 +275,15 @@ private fun favouriteRow(context: Context, key: String, changed: () -> Unit): Os
         OsGames.setFavourite(context, key, !on)
         changed()
     }
+}
+
+/** A picture and a cover of one's own for a game ([GamePictures]): what it wears now, OK to change it. */
+private fun picturesRow(context: Context, name: String, open: () -> Unit): OsSetRow {
+    val own = com.lumera.app.os.GameFaces.Slot.entries.filter { com.lumera.app.os.GameFaces.has(context, name, it) }
+    return OsSetRow(
+        "game:pictures", "Picture and cover", if (own.isEmpty()) "Its own" else "Yours", kind = RowKind.Act, glyph = Glyph.Picture,
+        note = "A screenshot of yours or a photo from the album, everywhere the game stands"
+    ) { open() }
 }
 
 /** The classic game asked about removing and when (a second OK within [REMOVE_ASK_MS] removes it). */
@@ -441,7 +456,7 @@ private fun gameRows(context: Context, app: InstalledApp, tick: Int, changed: ()
 private fun shortcutRows(context: Context, e: com.lumera.app.os.OsShortcuts.Entry, done: () -> Unit, changed: () -> Unit = {}): List<OsSetRow> {
     val app = e.service?.name ?: "Moonlight"
     return buildList {
-        add(OsSetRow("pc:play", if (e.pinned) "Play" else "Open", null, kind = RowKind.Act, glyph = Glyph.Play,
+        add(OsSetRow("pc:play", if (e.pinned) "Start" else "Open", null, kind = RowKind.Act, glyph = Glyph.Play,
             note = if (e.pinned) "Starts it in $app; a sleeping PC is woken first" else "$app wakes the PC and lists its games") {
             com.lumera.app.os.OsShortcuts.open(context, e)
             done()

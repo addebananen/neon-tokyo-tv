@@ -1662,6 +1662,24 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.sheetNight(a: Floa
     )
 }
 
+/** A full sheet's way in, 0..1: its night first ([sheetNight]), its words after ([sheetWords]). */
+@Composable
+internal fun rememberSheetRise(): androidx.compose.runtime.State<Float> {
+    val rise = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 260 else 480, easing = FastOutSlowInEasing)) }
+    return rise.asState()
+}
+
+/**
+ * A full sheet's words come once Home's own have gone into the light under them: both were read at
+ * once for a moment, the clock and the tabs through the sheet's title (whole-OS round 62).
+ */
+internal fun Modifier.sheetWords(rise: androidx.compose.runtime.State<Float>): Modifier = graphicsLayer {
+    val a = rise.value
+    alpha = ((a - 0.3f) / 0.7f).coerceIn(0f, 1f)
+    if (!OsAccess.still) translationY = (1f - a) * 18.dp.toPx()
+}
+
 /** The ">" at the end of a row that opens something. */
 @Composable
 private fun Chevron(color: () -> Color, modifier: Modifier) {

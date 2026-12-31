@@ -13,9 +13,16 @@ sleep 10
 # The street on the tab: a neon sign for each console, the one in focus lit; OK opens its games
 # (first of all, the focus where the tab puts it: after the channels it stood rows further down, and
 # the run of 1ef8e6ea photographed the controllers)
-key DPAD_DOWN; sleep 10
+# (the sign says when it is lit: the press went before the tab was drawn, and an unlit one was shot)
+said() { adb logcat -d -s "$1:I" | grep -cE "$2"; }
+said_after() { local _; for _ in $(seq 1 "${4:-60}"); do [ "$(said "$1" "$2")" -gt "$3" ] && return 0; sleep 0.5; done; echo "::warning::$1 never said \"$2\""; return 1; }
+for _ in 1 2 3; do
+  s0=$(said HomeGames "sign "); key DPAD_DOWN
+  said_after HomeGames "sign " "$s0" 30 && break
+done
+sleep 12
 shot street
-key DPAD_RIGHT; sleep 8
+s0=$(said HomeGames "sign "); key DPAD_RIGHT; said_after HomeGames "sign " "$s0" 40; sleep 10
 shot street-next
 key DPAD_CENTER; sleep 14
 shot street-open
@@ -111,6 +118,68 @@ s0=$(g_said "stands again"); key DPAD_CENTER; sleep 1; key BACK
 g_wait "stands again" "$s0" 40 || fail "Back while a game starts did nothing"
 adb logcat -d -s GameChannel:I | grep -q "start left\|start called off" || echo "::warning::Back came too late to call the start off"
 sleep 2; key BACK; sleep 3
+# The captures: a new one comes out like a print in a darkroom, held a third of the way
+h0=$(said HomeCaptures "hung ")
+adb shell am start -n "$HOME_AT" --es tab games --es games demo --ei democaptures 24 --ef developat 0.4 > /dev/null 2>&1
+said_after HomeCaptures "hung " "$h0" 90; sleep 8
+for _ in $(seq 1 8); do [ "$(said HomeCaptures "developing held")" -gt 0 ] && break; key DPAD_DOWN; sleep 4; done
+sleep 6
+SHOT_NOW=1 shot captures-developing
+for _ in $(seq 1 100); do [ "$(said HomeCaptures "developed")" -gt 0 ] && break; sleep 0.5; done
+sleep 6
+shot captures-row
+# All of them on the wall, then further down it
+w0=$(said HomeCaptures "wall of")
+adb shell am start -n "$HOME_AT" --es tab games --es games demo --es capturewall 1 > /dev/null 2>&1
+said_after HomeCaptures "wall of" "$w0" 80; sleep 14
+shot capture-wall
+key DPAD_DOWN; sleep 2; key DPAD_DOWN; sleep 2; key DPAD_DOWN; sleep 8
+shot capture-wall-down
+key DPAD_UP; sleep 2; key DPAD_UP; sleep 2; key DPAD_UP; sleep 4
+# One of them up close; then on Home and in the album, each said as it is done
+v0=$(said HomeCaptures "shown [0-9]+$"); key DPAD_CENTER
+said_after HomeCaptures "shown [0-9]+$" "$v0" 60; sleep 6
+shot capture-view
+u0=$(said CaptureUse "on Home"); key DPAD_DOWN; sleep 2; key DPAD_CENTER
+said_after CaptureUse "on Home" "$u0" 60 || fail "a capture was never put on Home"
+u0=$(said CaptureUse "in the album"); key DPAD_DOWN; sleep 2; key DPAD_DOWN; sleep 2; key DPAD_CENTER
+said_after CaptureUse "in the album" "$u0" 60 || fail "a capture never came into the album"
+sleep 5
+shot capture-view-kept
+key BACK; sleep 4
+shot capture-wall-back
+key BACK; sleep 3
+adb shell input keyevent KEYCODE_HOME
+sleep 25
+shot capture-on-home
+# (and off again: what stood there before is back)
+w0=$(said HomeCaptures "wall of"); v0=$(said HomeCaptures "shown [0-9]+$")
+adb shell am start -n "$HOME_AT" --es tab games --es games demo --es capturewall 1 > /dev/null 2>&1
+said_after HomeCaptures "wall of" "$w0" 80; sleep 6
+key DPAD_CENTER; said_after HomeCaptures "shown [0-9]+$" "$v0" 60; sleep 3
+u0=$(said CaptureUse "off Home"); key DPAD_DOWN; sleep 2; key DPAD_CENTER
+said_after CaptureUse "off Home" "$u0" 60 || fail "a capture never went off Home"
+key BACK; sleep 2; key BACK; sleep 3
+# The game view with a short first row: the wall goes on after it
+f0=$(said AllGames "in focus")
+adb shell am start -n "$HOME_AT" --es tab games --es games demo --es allgames all > /dev/null 2>&1
+said_after AllGames "in focus" "$f0" 60; sleep 12
+shot games-view-wall
+key BACK; sleep 3
+# A picture of one's own on a game: tried on, put on, and the game's screen wearing it
+o0=$(said GamePictures "open ")
+adb shell am start -n "$HOME_AT" --es tab games --es games demo --es gamepictures "'Super Mario World'" > /dev/null 2>&1
+said_after GamePictures "open " "$o0" 80; sleep 10
+shot game-picture
+key DPAD_RIGHT; sleep 6
+shot game-picture-try
+key DPAD_CENTER; sleep 6
+key DPAD_UP; sleep 2; key DPAD_RIGHT; sleep 8
+shot game-picture-cover
+key BACK; sleep 4
+g_open "Super Mario World" channel-own-picture; key BACK; sleep 3
+adb logcat -d -s HomeCaptures:I CaptureUse:V GamePictures:V GameFaces:V HomeGames:I > "$OUT/game-captures.txt" 2>&1
+tail -n 60 "$OUT/game-captures.txt"
 adb logcat -d -s GameChannel:V GameThemes:V AllGames:I RetroLibrary:I HomeVeil:I > "$OUT/game-channel.txt" 2>&1
 grep -q "AllGames.*play " "$OUT/game-channel.txt" || echo "::warning::Start in a channel never started the game"
 grep -q "GameThemes.*playing " "$OUT/game-channel.txt" || echo "::warning::no theme ever played in a channel"

@@ -661,7 +661,7 @@ private fun DrawScope.fills(scene: ImageBitmap, r: Rect, corner: Float, glass: F
             scene,
             srcOffset = IntOffset.Zero, srcSize = IntSize(scene.width, scene.height),
             dstOffset = IntOffset(r.left.toInt(), r.top.toInt()), dstSize = IntSize(kotlin.math.ceil(r.width).toInt() + 1, kotlin.math.ceil(r.height).toInt() + 1),
-            filterQuality = FilterQuality.None
+            filterQuality = pixelsOf(scene)
         )
         glassOver(r, glass)
     }
@@ -737,6 +737,13 @@ private fun ChannelFace(g: AnyGame, first: Boolean, lift: () -> Float, leave: ()
                 drawRect(
                     Brush.horizontalGradient(0f to NightBlue.copy(alpha = k), 0.72f to NightBlue.copy(alpha = k), 1f to NightBlue.copy(alpha = 0f), endX = w),
                     size = Size(w, size.height), blendMode = androidx.compose.ui.graphics.BlendMode.Color
+                )
+                // (and its brightness with it: with only the colour gone, a bright yellow stood as a pale
+                // blue-grey band beside the words)
+                fun dim(x: Float) = lerp(Color.White, Color(red = x, green = x, blue = x), k)
+                drawRect(
+                    Brush.horizontalGradient(0f to dim(0.3f), 0.66f to dim(0.34f), 0.84f to dim(0.62f), 1f to dim(1f), endX = w),
+                    size = Size(w, size.height), blendMode = androidx.compose.ui.graphics.BlendMode.Multiply
                 )
                 // (night until the colour is gone: a yellow picture went grey, then olive, beside the
                 // words where the one ended before the other; visual critic 12)
@@ -935,7 +942,8 @@ private fun ownBox(context: android.content.Context, g: AnyGame): ImageBitmap {
     val at = 84f + (h - 84f) / 2f
     val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
     val c = android.graphics.Canvas(b)
-    val color = glowOf(g.color, PcBlue)
+    // (the colour its plain cover has in the lists: gold there and coral here read as two games)
+    val color = g.color
     val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.DITHER_FLAG)
     p.shader = android.graphics.LinearGradient(
         0f, 0f, w * 0.4f, h.toFloat(),
@@ -1002,7 +1010,7 @@ private fun GameScreen(scene: ImageBitmap, color: Color, beat: () -> Float, lit:
                 glassOver(Rect(Offset.Zero, size), 1f)
             }
     ) {
-        Image(scene, null, contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.None, modifier = Modifier.fillMaxSize())
+        Image(scene, null, contentScale = ContentScale.FillBounds, filterQuality = pixelsOf(scene), modifier = Modifier.fillMaxSize())
     }
 }
 
@@ -1276,7 +1284,9 @@ private fun Peek(g: AnyGame, left: Boolean) {
     val art = cover ?: rememberOwnBox(context, g) ?: return
     GameBox(
         art, glowOf(g.color, PcBlue), angle = { if (left) -62f else 62f }, beat = { 0f },
-        modifier = Modifier.offset(x = if (left) (-90).dp else 90.dp, y = 200.dp).size(width = 150.dp, height = 190.dp).graphicsLayer { alpha = 0.72f }
+        modifier = Modifier.offset(x = if (left) (-90).dp else 90.dp, y = 200.dp).size(width = 150.dp, height = 190.dp)
+            // (each thing drawn thinner, not a cut-out of them all: that ended the box's light on the floor in a square)
+            .graphicsLayer { alpha = 0.72f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
     )
 }
 

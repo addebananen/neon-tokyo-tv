@@ -515,6 +515,10 @@ class NeonHomeActivity : ComponentActivity() {
             HomeGamesHook.gameOptions = intent.hasExtra("gameopts")
             HomeGamesHook.pcOptions = intent.hasExtra("pcopts")
             HomeGamesHook.viewCapture = intent.hasExtra("viewcapture")
+            HomeGamesHook.developAt = intent.getFloatExtra("developat", -1f).takeIf { it > 0f }
+            HomeGamesHook.demoCaptures = intent.getIntExtra("democaptures", 0)
+            HomeGamesHook.captureWall = intent.hasExtra("capturewall")
+            HomeGamesHook.gamePictures = intent.getStringExtra("gamepictures")
             HomeGamesHook.classic = intent.hasExtra("classic")
             HomeGamesHook.allGames = intent.getStringExtra("allgames")
             HomeGamesHook.gameDrop = intent.hasExtra("gamedrop")

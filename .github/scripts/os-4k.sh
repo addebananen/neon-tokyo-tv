@@ -1352,26 +1352,33 @@ adb logcat -d | grep -E "HomeCaptures|MediaProvider" | tail -12 || true
 key DPAD_CENTER; sleep 3
 cc_shot games-capture-full
 key BACK; sleep 3
-# Up shows the code that sends it to a phone, Up again puts it away
+# Down the rows beside the picture to Send, which shows the code for a phone; OK puts it away
+# (each press waited for: "row X" is the viewer's word that it moved)
+row_at() { adb logcat -d -s HomeCaptures:I | grep -oE "row [A-Za-z]+" | tail -1; }
+to_row() {
+  local _ was
+  for _ in $(seq 1 9); do
+    was=$(adb logcat -d -s HomeCaptures:I | grep -cE "row [A-Za-z]+")
+    [ "$(row_at)" = "row $1" ] && return 0
+    key DPAD_DOWN
+    for _ in $(seq 1 12); do [ "$(adb logcat -d -s HomeCaptures:I | grep -cE "row [A-Za-z]+")" -gt "$was" ] && break; sleep 0.5; done
+  done
+  [ "$(row_at)" = "row $1" ] || echo "::warning::the viewer never reached $1 ($(row_at))"
+}
 codes0=$(adb logcat -d -s HomeCaptures:I | grep -c "code shown")
-key DPAD_UP
+to_row Send; key DPAD_CENTER
 for _ in $(seq 1 24); do [ "$(adb logcat -d -s HomeCaptures:I | grep -c "code shown")" -gt "$codes0" ] && break; sleep 0.5; done
-[ "$(adb logcat -d -s HomeCaptures:I | grep -c "code shown")" -gt "$codes0" ] || echo "::warning::Up never showed the code that sends a capture to a phone ($(adb logcat -d -s HomeCaptures:I | tail -n 1))"
+[ "$(adb logcat -d -s HomeCaptures:I | grep -c "code shown")" -gt "$codes0" ] || echo "::warning::Send never showed the code that sends a capture to a phone ($(adb logcat -d -s HomeCaptures:I | tail -n 1))"
 # (the code on the screen, not only made: the shot caught a loading dot in its place)
 for _ in $(seq 1 60); do adb logcat -d -s HomeCaptures:I | grep -q "code drawn" && break; sleep 0.5; done
 sleep 4
 cc_shot games-capture-send
-key DPAD_UP; sleep 2
-# Down asks before the capture goes; Back keeps it and leaves the viewer open
-# (round 53: the ask never showed in the shot: wait for the viewer's word, once more at most)
+key DPAD_CENTER; sleep 3
+# Delete asks before the capture goes; Back keeps it and leaves the viewer open
 asks0=$(adb logcat -d -s HomeCaptures:I | grep -c "asking to delete")
-key DPAD_DOWN
+to_row Delete; key DPAD_CENTER
 for _ in $(seq 1 24); do [ "$(adb logcat -d -s HomeCaptures:I | grep -c "asking to delete")" -gt "$asks0" ] && break; sleep 0.5; done
-if [ "$(adb logcat -d -s HomeCaptures:I | grep -c "asking to delete")" -le "$asks0" ]; then
-  echo "::warning::Down never asked to delete the capture; pressing it again"
-  key DPAD_DOWN
-  for _ in $(seq 1 24); do [ "$(adb logcat -d -s HomeCaptures:I | grep -c "asking to delete")" -gt "$asks0" ] && break; sleep 0.5; done
-fi
+[ "$(adb logcat -d -s HomeCaptures:I | grep -c "asking to delete")" -gt "$asks0" ] || echo "::warning::Delete never asked first"
 sleep 4
 cc_shot games-capture-delete-ask
 key BACK; sleep 3

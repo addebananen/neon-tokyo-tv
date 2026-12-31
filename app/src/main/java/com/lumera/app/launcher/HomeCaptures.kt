@@ -81,6 +81,9 @@ internal fun CaptureCard(
     shape: RoundedCornerShape,
     onFocusColor: (String?, String, Color) -> Unit,
     onSpot: (Spot) -> Unit,
+    /** Not seen on this tab before, and how many such stand before it. */
+    new: Boolean = false,
+    after: Int = 0,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -96,22 +99,14 @@ internal fun CaptureCard(
     ) {
         // The picture made small by the system's own media store (run 162: a sized image request
         // for it drew nothing on the card, while the full picture opened fine)
-        val thumb by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, capture.uri) {
-            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching {
-                    if (android.os.Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(capture.uri, android.util.Size(480, 270), null)
-                    else context.contentResolver.openInputStream(capture.uri)?.use { s ->
-                        android.graphics.BitmapFactory.decodeStream(s, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 })
-                    }
-                }.onFailure { android.util.Log.w("HomeCaptures", "no thumbnail: ${it.message}") }.getOrNull()?.asImageBitmap()
-                    ?.also { CaptureThumbs.small.put(capture.uri, it) }
-            }
-        }
-        val t = thumb
+        val t = rememberHung(capture, 480)
+        // (one not seen before comes up as a print does in the darkroom's tray)
+        val come by rememberDeveloping(new, after, ready = t != null)
         if (t != null) androidx.compose.foundation.Image(
             t,
             contentDescription = capture.game,
             contentScale = ContentScale.Crop,
+            colorFilter = developed(come),
             modifier = Modifier.fillMaxSize().clip(shape)
         )
         // The game and when, inside the card at its foot over a shade, as a photo's caption is
@@ -139,7 +134,6 @@ internal fun CaptureCard(
     }
 }
 
-/** "0:30": a clip's length. */
 /** Where a clip is as it plays, "0:05" (counted down to the second it has reached). */
 internal fun clipClock(ms: Long): String {
     val s = (ms / 1000L).coerceAtLeast(0L)
@@ -153,7 +147,7 @@ internal fun clipLength(ms: Long): String {
 
 /** A small play mark and a clip's length, in a dark pill at its card's corner. */
 @Composable
-private fun ClipMark(ms: Long, modifier: Modifier = Modifier) {
+internal fun ClipMark(ms: Long, modifier: Modifier = Modifier) {
     Row(
         modifier
             .clip(RoundedCornerShape(50))
@@ -215,16 +209,27 @@ private fun ClipPlayer(
     )
 }
 
+/** What can be done with a capture, as the rows beside it say: the first is what OK does as it opens. */
+private enum class Act(val glyph: Glyph) { Whole(Glyph.Expand), Play(Glyph.Play), Home(Glyph.TvScreen), Face(Glyph.Gamepad), Album(Glyph.Picture), Send(Glyph.Phone), Delete(Glyph.Bin) }
+
+private val StillActs = listOf(Act.Whole, Act.Home, Act.Face, Act.Album, Act.Send, Act.Delete)
+private val ClipActs = listOf(Act.Play, Act.Send, Act.Delete)
+
+private fun useOf(a: Act): CaptureUse.Use? = when (a) { Act.Home -> CaptureUse.Use.Home; Act.Face -> CaptureUse.Use.Face; Act.Album -> CaptureUse.Use.Album; else -> null }
+
 /**
- * A capture over the whole screen: the picture as it was kept, the game and when at its foot.
- * Left and right go through the others, OK shows a still whole or pauses a clip, Up puts up the
- * code that takes it to a phone, Down asks to delete it, Back leaves.
+ * A capture over the whole screen: the picture as it was kept, the game and when beside it, and what
+ * can be done with it under that. Left and right go through the others, Up and Down through what can
+ * be done, OK does it, Back leaves. (Send and Delete were Up and Down, told only at the foot; with
+ * Home, the album and its game's picture there are more of them than there are keys.)
  */
 @Composable
 internal fun CaptureViewer(
     captures: List<GameCapture.Capture>,
     start: Int,
     onDeleted: (GameCapture.Capture) -> Unit = {},
+    /** The one shown now, by its place in the list. */
+    onAt: (Int) -> Unit = {},
     onClose: () -> Unit
 ) {
     if (captures.isEmpty()) {
@@ -235,6 +240,12 @@ internal fun CaptureViewer(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var at by remember { mutableIntStateOf(start.coerceIn(0, captures.size - 1)) }
     if (at > captures.size - 1) at = captures.size - 1
+    LaunchedEffect(at) { onAt(at) }
+    // The row OK does, kept as one browses on, so ten can be put in the album with Right and OK
+    var act by remember { mutableStateOf(Act.Whole) }
+    val acts = if (captures[at].clip) ClipActs else StillActs
+    val chosen = if (act in acts) act else acts.first()
+    LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.album.AlbumStore.load(context) } }
     // OK pressed once: the foot asks before the picture goes (OK again deletes, Back keeps it)
     var asking by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -393,29 +404,39 @@ internal fun CaptureViewer(
                             true
                         }
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                            val clip = captures.getOrNull(at)?.clip == true
+                            val c = captures.getOrNull(at)
+                            // (held down it does what it does once: a switch would flicker)
+                            if (e.nativeKeyEvent.repeatCount > 0 || c == null) return@onPreviewKeyEvent true
                             if (asking) { if (deleteLit) delete() else asking = false }
-                            // (a clip: OK pauses and plays, as a player's does; Down asks to delete it)
-                            else if (clip) {
-                                paused = !paused
-                                android.util.Log.i("HomeCaptures", if (paused) "clip paused" else "clip played")
-                            }
-                            else {
-                                full = !full
-                                android.util.Log.i("HomeCaptures", if (full) "still full screen" else "still framed")
+                            else if (full) { full = false; android.util.Log.i("HomeCaptures", "still framed") }
+                            else if (sending) sending = false
+                            else when (chosen) {
+                                Act.Whole -> { full = true; android.util.Log.i("HomeCaptures", "still full screen") }
+                                Act.Play -> {
+                                    paused = !paused
+                                    android.util.Log.i("HomeCaptures", if (paused) "clip paused" else "clip played")
+                                }
+                                Act.Send -> { failed = false; sending = true }
+                                Act.Delete -> {
+                                    asking = true; deleteLit = false; failed = false
+                                    android.util.Log.i("HomeCaptures", "asking to delete ${at + 1}")
+                                }
+                                else -> useOf(chosen)?.let { u ->
+                                    val on = !CaptureUse.used(context, u, c)
+                                    android.util.Log.i("HomeCaptures", "${u.key} ${if (on) "on" else "off"} ${at + 1}")
+                                    CaptureUse.ask(context, u, c, on)
+                                }
                             }
                             true
                         }
-                        Key.DirectionUp -> {
-                            if (!asking) { full = false; failed = false; sending = !sending }
-                            true
-                        }
-                        Key.DirectionDown -> {
-                            // (Down with the code up puts it away, as it came; only then it asks)
-                            if (!asking && sending) sending = false
+                        Key.DirectionUp, Key.DirectionDown -> {
+                            // (a still shown whole or the code up: the first press puts that away)
+                            if (full) full = false
+                            else if (sending) sending = false
                             else if (!asking) {
-                                full = false; asking = true; deleteLit = false; failed = false
-                                android.util.Log.i("HomeCaptures", "asking to delete ${at + 1}")
+                                val to = acts.indexOf(chosen) + if (e.key == Key.DirectionUp) -1 else 1
+                                acts.getOrNull(to)?.let { act = it; android.util.Log.i("HomeCaptures", "row ${it.name}") }
+                                failed = false
                             }
                             true
                         }
@@ -452,7 +473,7 @@ internal fun CaptureViewer(
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xFF04070F).copy(alpha = 0.16f), 0.6f to Color(0xFF04070F).copy(alpha = 0.24f), 0.72f to Color(0xFF04070F).copy(alpha = 0.62f), 1f to Color(0xFF04070F).copy(alpha = 0.7f))))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.8f to Color.Transparent, 1f to Color(0xFF04070F).copy(alpha = 0.62f))))
             val band = 78.dp
-            val words = 176.dp
+            val words = 214.dp
             val w = minOf(maxWidth - Side * 2 - words - 24.dp, (maxHeight - 88.dp - band) * (16f / 9f))
             val h = w * (9f / 16f)
             val top = ((maxHeight - band - h) / 2).coerceAtLeast(32.dp)
@@ -595,6 +616,20 @@ internal fun CaptureViewer(
                             }
                         }
                     }
+                    if (!asking && !sending) {
+                        Spacer(Modifier.height(18.dp))
+                        for (a in acts) ActRow(
+                            a.glyph,
+                            when (a) {
+                                Act.Whole -> "Full screen"
+                                Act.Play -> if (paused) "Play" else "Pause"
+                                Act.Send -> "Send to a phone"
+                                Act.Delete -> "Delete"
+                                else -> useOf(a)!!.word
+                            },
+                            lit = a == chosen, on = useOf(a)?.let { CaptureUse.used(context, it, c) }
+                        )
+                    }
                     if (sending && !asking) {
                         Spacer(Modifier.height(18.dp))
                         SendCode(code?.takeIf { it.first == c.uri }?.second, noNetwork, opened = taken == c.uri, clip = c.clip)
@@ -613,9 +648,19 @@ internal fun CaptureViewer(
                     SheetHint("Back", "Cancel")
                 } else {
                     if (captures.size > 1) SheetHint("\u25C0 \u25B6", "Browse")
-                    if (captures.getOrNull(at)?.clip == true) SheetHint("OK", if (paused) "Play" else "Pause")
-                    else SheetHint("OK", "Full screen")
-                    if (!sending) { SheetHint("Up", "Send to phone"); SheetHint("Down", "Delete") }
+                    val c = captures[at.coerceIn(0, captures.size - 1)]
+                    if (!sending) {
+                        SheetHint("\u25B2 \u25BC", "Choose")
+                        SheetHint("OK", when (chosen) {
+                            Act.Whole -> "Full screen"
+                            Act.Play -> if (paused) "Play" else "Pause"
+                            Act.Home -> if (CaptureUse.used(context, CaptureUse.Use.Home, c)) "Home as it was" else "Put it on Home"
+                            Act.Face -> if (CaptureUse.used(context, CaptureUse.Use.Face, c)) "Its own picture again" else "Use it for ${c.game}"
+                            Act.Album -> if (CaptureUse.used(context, CaptureUse.Use.Album, c)) "Take it out" else "Add it"
+                            Act.Send -> "Show the code"
+                            Act.Delete -> "Delete"
+                        })
+                    }
                     SheetHint("Back", if (sending) "Hide the code" else "Close")
                 }
             }
@@ -638,6 +683,27 @@ internal fun CaptureViewer(
                     )
                 }
             }
+        }
+    }
+}
+
+/** One thing that can be done with the capture shown: the one OK does on a white plate, a use of it with its tick. */
+@Composable
+private fun ActRow(glyph: Glyph, words: String, lit: Boolean, on: Boolean?) {
+    val k by androidx.compose.animation.core.animateFloatAsState(if (lit) 1f else 0f, tween(if (lit) 90 else 160), label = "actLit")
+    val ink = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.86f), Color(0xFF0A1022), k)
+    Row(
+        // (the plate reaches out over the words' keyline, so the words themselves stay on it)
+        Modifier.fillMaxWidth().height(36.dp).graphicsLayer { translationX = -12.dp.toPx() }
+            .clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = k)).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        NeonGlyph(glyph, { ink }, Modifier.size(17.dp), plain = true)
+        Spacer(Modifier.width(11.dp))
+        BasicText(words, style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = ink), maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+        if (on != null) {
+            val o by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, tween(if (on) 180 else 120), label = "actOn")
+            NeonGlyph(Glyph.Check, { androidx.compose.ui.graphics.lerp(OsChosen, Color(0xFF0B66C2), k) }, Modifier.size(17.dp).graphicsLayer { alpha = o; scaleX = 0.6f + 0.4f * o; scaleY = scaleX }, plain = true)
         }
     }
 }

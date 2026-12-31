@@ -65,6 +65,8 @@ internal object GameCapture {
                     // never said to be "kept to itself"; function critic 13)
                     val emulated = com.lumera.app.os.OsGames.inFront?.let { com.lumera.app.os.OsGames.serviceOf(it)?.name == "RetroArch" || it == com.lumera.app.os.RetroLibrary.DOLPHIN } == true
                     soft?.let { pic -> (if (!emulated && black(pic)) null else save(service, pic, game)).also { pic.recycle() } }
+                        // (into the album too, where that was asked for on the captures' wall)
+                        ?.also { runCatching { com.lumera.app.launcher.CaptureUse.newOne(service, Capture(it, game, System.currentTimeMillis())) } }
                 } catch (e: Throwable) {
                     Log.w(TAG, "Capture failed: ${e.javaClass.simpleName}")
                     null
@@ -96,8 +98,8 @@ internal object GameCapture {
     }
 
     @RequiresApi(30)
-    private fun save(context: Context, pic: Bitmap, game: String): Uri? {
-        val stamp = SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.ROOT).format(Date())
+    internal fun save(context: Context, pic: Bitmap, game: String, at: Long = System.currentTimeMillis()): Uri? {
+        val stamp = SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.ROOT).format(Date(at))
         val clean = game.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifBlank { "Screen" }
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "$clean $stamp.jpg")
@@ -125,6 +127,12 @@ internal object GameCapture {
             .onFailure { Log.w(TAG, "Not deleted: ${it.javaClass.simpleName}") }
             .getOrDefault(false)
 
+    /** The moment in a kept file's name ("Game 2026-12-18 21.04.33"), or null. */
+    internal fun stampOf(name: String): Long? = STAMP.find(name)?.let { m ->
+        runCatching { SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.ROOT).parse(m.groupValues[1])?.time }.getOrNull()
+    }
+    private val STAMP = Regex("\\s(\\d{4}-\\d{2}-\\d{2} \\d{2}\\.\\d{2}\\.\\d{2})$")
+
     /** The newest pictures kept here, newest first (the box's own: they need no permission to read). */
     fun list(context: Context, max: Int = 12): List<Capture> {
         if (Build.VERSION.SDK_INT < 30) return emptyList()
@@ -142,7 +150,7 @@ internal object GameCapture {
                     val name = c.getString(1).orEmpty().substringBeforeLast('.')
                     // "Game 2026-12-18 21.04.33": the game is the name before its date
                     val game = name.replace(Regex("\\s\\d{4}-\\d{2}-\\d{2} \\d{2}\\.\\d{2}\\.\\d{2}$"), "").ifBlank { "Screen" }
-                    out += Capture(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id), game, c.getLong(2) * 1000L)
+                    out += Capture(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id), game, stampOf(name) ?: (c.getLong(2) * 1000L))
                 }
             }
             out
