@@ -105,7 +105,9 @@ def motes(u,v,t,a,n,r,speed,amp,dens,sway=0.0,hz=.3,size_var=0.0,blur=0.0,pulse=
             ix=np.floor(x-.5)+ox; iy=np.floor(y-.5)+oy
             h1,h2,h3,h4,h5,h6=(hash2(ix,iy,k) for k in (1.,2.,3.,4.,5.,6.))
             # clusters: the density swells and thins in slow drifting patches
-            dd=dens*(1+clus*(np.sin(u*5.0+t*.11)*np.sin(v*4.0-t*.07)*1.4)) if clus>0 else dens
+            # (asked for the cell, never the pixel: a mote on a patch's border stood cut in half)
+            dd=dens*(1+clus*(np.sin((ix+.5+t*drift)/(n*a)*5.0+t*.11)*np.sin((iy+.5+t*speed)/n*4.0-t*.07)*1.4)) if clus>0 else dens
+            there=smooth(0,.05,dd-h3) if clus>0 else (h3<dd)
             cx=ix+.5-jit/2+jit*h1+sway*np.sin(t*6.28*hz*(.7+.6*h4)+6.28*h5); cy=iy+.5-jit/2+jit*h2
             dx=x-cx; dy=y-cy
             rr=r*(1+size_var*(h5*2-1))
@@ -140,7 +142,7 @@ def motes(u,v,t,a,n,r,speed,amp,dens,sway=0.0,hz=.3,size_var=0.0,blur=0.0,pulse=
                 fp=9+5*h4; ph=fract(t/fp+h1)*fp
                 env=np.where(ph<.6,ph/.6,np.exp(-(ph-.6)/.9))
                 g=g*(1+flash*(h6>.94)*env)
-            total=total+(h3<dd)*m*g
+            total=total+there*m*g
     return total
 
 def edge_glow(qimg,W,H,llf,lq):
@@ -340,8 +342,8 @@ def moon_beam(H,W,t,sun):
     rays=.86+.14*np.sin(dx/(w)*9+np.sin(v*5-t*.2)*1.2)
     beam=np.exp(-dx*dx/(w*w))*fall*rays*.12
     # its face: the picture of it swings and shears as the surface moves
-    qx=(u-.515)*aspect+.0015*np.sin(v*118-t*1.1)+.001*np.sin(v*263+t*1.7)
-    qy=(v-.158)+.0006*np.sin(u*120+t*.9)
+    qx=(u-.515)*aspect+.0005*np.sin(v*118-t*1.1)+.0003*np.sin(v*263+t*1.7)
+    qy=(v-.158)+.0003*np.sin(u*120+t*.9)
     x=qx/.072; y=qy/.072
     r=np.sqrt(x*x+y*y)
     disc=1-smooth(.955,1.02,r)
@@ -349,8 +351,7 @@ def moon_beam(H,W,t,sun):
     wx=x+.055*np.sin(y*9+1)+.03*np.sin(y*23+x*7); wy=y+.05*np.sin(x*11+2)+.03*np.sin(x*27-y*5)
     def sea(cx,cy,sx,sy): return smooth(.25,.85,np.exp(-(((wx-cx)/sx)**2+((wy-cy)/sy)**2)))
     seas=np.maximum.reduce([.36*sea(-.3,-.4,.42,.36),.3*sea(.24,-.34,.27,.24),.36*sea(.42,-.02,.32,.28),.33*sea(-.62,.06,.34,.52),.26*sea(-.22,.42,.36,.22),.3*sea(.74,-.3,.15,.17),.2*sea(-.05,-.05,.3,.16)])
-    crater=.12*np.exp(-(((x-.02)/.09)**2+((y-.74)/.07)**2))
-    face=disc*(.86-.16*r*r-seas*.8+crater)
+    face=disc*(.86-.16*r*r-seas*.8)
     halo=np.exp(-np.maximum(r-1,0)*2.3)*(1-disc)*.2+np.exp(-np.maximum(r-1,0)*.75)*(1-disc)*.09
     return np.asarray(sun,np.float32)*(beam+face+halo)[...,None]
 

@@ -796,13 +796,13 @@ private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> 
             BasicText("What should we call you?", style = TitleStyle)
             Spacer(Modifier.height(8.dp))
             BasicText(
-                "The wake greets you by it. Others get a Home of their own in Settings \u203a Profiles.".noWidow(),
+                "The box greets you by it as it wakes.",
                 style = SubStyle,
                 modifier = Modifier.widthIn(max = WordsWide)
             )
             Spacer(Modifier.weight(1f))
             // (written on the room's TV as it is typed, one's own colour out over the room)
-            AtTheTv(0.74f, faceLight(profile), name.length / 3) { PersonOnTv(profile.copy(name = name.ifBlank { " " }), typing = true) }
+            AtTheTv(0.8f, faceLight(profile), name.length / 3) { PersonOnTv(profile.copy(name = name.ifBlank { " " }), typing = true) }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 WelcomeButton("Continue", Modifier.focusRequester(onward), primary = true, onClick = { save() })
@@ -865,7 +865,7 @@ private fun CatStep(onNext: () -> Unit) {
                     CoatCard(k, chosen = k == OsCat.coat, waiting = k == OsCat.coat && !has,
                         modifier = if (k == OsCat.coat) Modifier.focusRequester(first) else Modifier,
                         onFocus = { on -> if (on) { has = true; OsCat.trying = k } },
-                        onPick = { OsCat.dress(context, k); runCatching { call.requestFocus() } })
+                        onPick = { OsCat.dress(context, k); runCatching { onward.requestFocus() } })
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -874,8 +874,8 @@ private fun CatStep(onNext: () -> Unit) {
             BasicText(coat.blurb, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft), maxLines = 1)
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                WelcomeButton(if (OsCat.name.isEmpty()) "Give it a name" else "Another name", Modifier.focusRequester(call), onFocus = { if (it) OsCat.trying = null }) { naming = true }
                 WelcomeButton("Continue", Modifier.focusRequester(onward), primary = true, onFocus = { if (it) OsCat.trying = null }, onClick = onNext)
+                WelcomeButton(if (OsCat.name.isEmpty()) "Give it a name" else "Another name", Modifier.focusRequester(call), onFocus = { if (it) OsCat.trying = null }) { naming = true }
             }
             Spacer(Modifier.height(ButtonsFoot))
         }

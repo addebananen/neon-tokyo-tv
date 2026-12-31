@@ -116,7 +116,7 @@ internal val CatLight = Color(0xFF5B86F0)
 internal fun CatNameSheet(onClose: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     OsNameSheet(
-        title = "What is the cat called?", initial = OsCat.name, face = null, maxLength = OsCat.LONGEST, extra = "\u2019",
+        title = "Name the cat", initial = OsCat.name, face = null, maxLength = OsCat.LONGEST,
         onTv = { typed -> CatOnTv(OsCat.coat, typed) }, tvLight = CatLight,
         onDone = { OsCat.call(context, it); onClose() }, onClose = onClose
     )

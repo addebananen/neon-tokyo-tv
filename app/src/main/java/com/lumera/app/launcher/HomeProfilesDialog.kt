@@ -259,7 +259,7 @@ private fun ProfileList(
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             // The look and layout of the profile that is home: style, glass, rows and icons
             list.firstOrNull { it.id == activeId }?.let { active ->
-                if (OsPicker) OsPlateButton("Customise", look) { onEdit(active) } else PanelButton("Customize", look) { onEdit(active) }
+                if (OsPicker) OsPlateButton("Customise ${active.name}", look) { onEdit(active) } else PanelButton("Customize", look) { onEdit(active) }
             }
             if (!OsPicker) PanelNote("OK switches  ·  hold OK to change a profile", look)
         }
@@ -708,7 +708,7 @@ internal fun ProfileSheet(which: String, profile: HomeProfile, profiles: HomePro
     val context = LocalContext.current
     when (which) {
         "name" -> OsNameSheet(
-            title = "Name",
+            title = "Name this profile",
             initial = profile.name,
             face = profile,
             onDone = { n -> profiles.edit(profile.id) { it.copy(name = n.take(20)) }; onClose() },

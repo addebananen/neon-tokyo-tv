@@ -697,11 +697,11 @@ internal fun OsSettingsSheet(
     if (testing) PadTest(over = true, onClose = { testing = false })
     if (backingUp) OsBackupSheet(onClose = { backingUp = false })
     if (namingBox) OsNameSheet(
-        title = "Name",
+        title = "Name the box",
         initial = deviceName(context),
         face = null,
         maxLength = 32,
-        extra = "0123456789\u2019",
+        extra = "0123456789",
         onDone = { n -> nameBoxAs(context, n); namingBox = false; tick++ },
         onClose = { namingBox = false }
     )
@@ -918,7 +918,7 @@ private fun rowsOf(
             val system = if (own) "" else if (com.lumera.app.os.NeonOs.lite) ". Needs the permission the TV setup gives Neon Tokyo" else ". Needs Neon Tokyo OS installed as the box’s system"
             listOfNotNull(
                 OsSetRow("rest:dream", "Screensaver", dreamName(context, active), glyph = Glyph.Dream,
-                    note = osTv("What plays when the box rests: Home’s own wallpaper, the neon skyline, the night drive or your video")) { themes("Screensaver") },
+                    note = osTv("What plays when the box rests: Home’s own wallpaper, the neon skyline, a night drive or your album")) { themes("Screensaver") },
                 OsSetRow("rest:preview", "Preview the screensaver", null, kind = RowKind.Act, glyph = Glyph.Play,
                     note = "It starts right away; any key ends it") {
                     // (the system's own start of the screen saver, as the box would at rest; else ours played as a page)
@@ -957,7 +957,7 @@ private fun rowsOf(
             // (six at most, as "Who's watching?" has room for)
             if (profileList.size >= MaxProfiles) null else OsSetRow("profiles:add", "Add a profile", null, glyph = Glyph.PersonAdd,
                 note = "Someone else’s own Home: their name, photo, wallpaper and looks, their own Continue watching") { editProfile(NEW_PROFILE) },
-            OsSetRow("profiles:wake", osTv("As the box wakes"), if (com.lumera.app.os.OsProfilesWake.ask(context)) "Ask who’s watching" else "Last one watching",
+            OsSetRow("profiles:wake", osTv("Who the box wakes to"), if (com.lumera.app.os.OsProfilesWake.ask(context)) "Ask who’s watching" else "Last one watching",
                 glyph = Glyph.People,
                 note = osTv("Whose Home the box wakes on"),
                 choices = listOf(
@@ -1083,7 +1083,7 @@ private fun rowsOf(
                 OsSetRow("look:wake", "Wake", worn("Wake"), glyph = Glyph.Sunrise, note = part(osTv("How the box comes on: the neon sign, the rising tide, the old TV, or straight to Home"))) { themes("Wake") },
                 // (a quiet late night: the calm tide, or no wake at all, from 10 at night to 6)
                 if (HomeMotion.wakeIntro) OsSetRow("look:wakelate", "Late at night", HomeMotion.lateWakes.firstOrNull { it.key == HomeMotion.wakeLate }?.title, glyph = Glyph.LateClock,
-                    note = osTv("How the box comes on from 10 at night to 6 in the morning"),
+                    note = osTv("From 10 at night to 6 in the morning. A choice here goes before the wake your look brings"),
                     choices = HomeMotion.lateWakes, chosen = HomeMotion.wakeLate,
                     choose = { HomeMotion.setWakeLate(context, it); changed() }) else null,
                 OsSetRow("look:sounds", "Sound", OsSounds.voice.title, glyph = Glyph.Note, note = part("The faint sounds as you move and choose, in another voice")) { themes("Sound") },
@@ -1158,10 +1158,13 @@ private fun rowsOf(
                 note = "Films play at the rate they were shot (24, 25 or 30 a second), no judder") {
                 DisplayPrefs.setMatchRate(context, !DisplayPrefs.matchRate(context)); changed()
             },
-            OsSetRow("video:upscale", "Upscale films under 4K", DisplayPrefs.upscaleName(DisplayPrefs.upscale(context)), RowKind.Act, glyph = Glyph.Expand,
-                note = osTv("Who brings 720p and 1080p up to the screen: the box’s own AI, or the TV’s (the film then goes out at its own size). 4K films and games are left alone; OK tries the next")) {
-                DisplayPrefs.setUpscale(context, DisplayPrefs.nextUpscale(DisplayPrefs.upscale(context))); changed()
-            },
+            OsSetRow("video:upscale", "Upscale films under 4K", DisplayPrefs.upscaleName(DisplayPrefs.upscale(context)), glyph = Glyph.Expand,
+                note = osTv("Who brings 720p and 1080p up to the screen: the box’s own AI, or the TV’s (the film then goes out at its own size). 4K films and games are left alone"),
+                choices = listOf(
+                    SetChoice("off", DisplayPrefs.upscaleName("off"), "The film as it is, sized up plainly"),
+                    SetChoice("box", DisplayPrefs.upscaleName("box"), "The box draws in the detail before the TV sees it"),
+                    SetChoice("tv", DisplayPrefs.upscaleName("tv"), "The film goes out at its own size and the TV does the rest")
+                ), chosen = DisplayPrefs.upscale(context), choose = { DisplayPrefs.setUpscale(context, it); changed() }),
             OsSetRow("video:modes", "Picture modes", null, glyph = Glyph.Picture, note = "The TV’s own picture settings for films, games and the rest") { control(CcPage.Modes) },
             OsSetRow("video:sound", "Sound output", soundOut(context), glyph = Glyph.Speaker, note = "The TV, a soundbar or headphones over Bluetooth") { control(CcPage.Audio) },
             OsSetRow("video:eq", "Equaliser", com.lumera.app.control.NeonEq.presetIn(context).title, glyph = Glyph.Equaliser, note = "A sound for every output: the TV, a soundbar, your headphones") { control(CcPage.Eq) },

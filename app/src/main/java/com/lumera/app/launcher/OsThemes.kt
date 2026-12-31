@@ -1266,9 +1266,10 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         LaunchedEffect(Unit) { rise.animateTo(1f, tween(240)); withFrameNanos { }; android.util.Log.i("OsThemes", "shown") }
         // (and it steps away while a look gets its name, Home behind as light: the keys stood over the
         // cards and the tabs, run 947)
-        // (and it is only a third there under a look's own menu: the menu's glass lay over the large
+        // (and it is only a breath of itself under a look's own menu: the menu's glass lay over the large
         // picture and read as under it, round 63)
-        val under by animateFloatAsState(if (SubSheet.on || dayPasses) 0f else if (menuOf != null) 0.3f else 1f, tween(200), label = "PickerUnder")
+        // (gone at once under a name being typed: half faded, its words stood between the keys, round t12)
+        val under by animateFloatAsState(if (SubSheet.on || dayPasses || naming != null) 0f else if (menuOf != null) 0.1f else 1f, if (naming != null) androidx.compose.animation.core.snap() else tween(200), label = "PickerUnder")
         Box(
             Modifier
                 .fillMaxSize()
@@ -1523,7 +1524,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                                     ?: (if (pick.key == OsMyLooks.DEALT || pick.key.startsWith("mine:")) ({ menuOf = pick }) else null)
                                                     ?: (if (passesDay(tab, pick)) ({ dayPasses = true }) else null)
                                             ) { k ->
-                                                OnHomePicture(profile) { CardPicture(pick, inUse, k) }
+                                                OnHomePicture(profile) { CardPicture(pick, inUse, k, worn = here && lookWorn) }
                                             }
                                         }
                                     }
@@ -1643,7 +1644,7 @@ private fun LookMenu(name: String, says: String, onClose: () -> Unit, buttons: @
             onDispose { }
         }
         FocusOnceShown(first) { landed }
-        Box(Modifier.fillMaxSize().padding(bottom = 118.dp), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.fillMaxSize().padding(bottom = 66.dp), contentAlignment = Alignment.BottomCenter) {
             Column(
                 Modifier.panelIn().widthIn(min = 420.dp).shadow(26.dp, RoundedCornerShape(20.dp)).background(Color(0xF00A1224), RoundedCornerShape(20.dp))
                     .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.3f), Color.White.copy(alpha = 0.1f))), RoundedCornerShape(20.dp))
@@ -1761,7 +1762,7 @@ private fun LookHome(glass: HomeGlass, pack: IconPack, tint: IconTint, corner: B
 
 /** A card's picture in the picker, at [k] in focus (above a half: its sample plays). */
 @Composable
-private fun CardPicture(pick: ThemePick, inUse: OsTheme, k: Float, /** The star or palette of a look of your own: a card's alone. */ mark: Boolean = true) {
+private fun CardPicture(pick: ThemePick, inUse: OsTheme, k: Float, /** The star or palette of a look of your own: a card's alone. */ mark: Boolean = true, worn: Boolean = false) {
     when {
         pick.key == OWN_PHOTO -> com.lumera.app.album.OwnPhotoCard()
         pick.dayNight -> DayNightSample(playing = k > 0.5f)
@@ -1769,7 +1770,8 @@ private fun CardPicture(pick: ThemePick, inUse: OsTheme, k: Float, /** The star 
         pick.look && pick.theme != null -> {
             if (pick.photo != null) OwnPictureOf(OWN_FILE + pick.photo) else ThemePicture(pick.theme, home = true)
             // (Home itself, small: round 62 still read a look as three icons)
-            LookHome(pick.glass ?: HomeGlass.Liquid, pick.icons ?: IconPack.Original, pick.tint ?: IconTint.Own)
+            // (no buttons in the corner where the tick of the look in use lies on them, round t12)
+            LookHome(pick.glass ?: HomeGlass.Liquid, pick.icons ?: IconPack.Original, pick.tint ?: IconTint.Own, corner = !worn)
             // A look of your own carries its name and a star on its picture (round t3: "Evenings"
             // was the Neon Tokyo card to the pixel)
             if (mark && pick.key.startsWith("mine:")) OwnLookMark(Glyph.Star)

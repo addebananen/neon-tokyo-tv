@@ -71,7 +71,7 @@ internal fun OsNameSheet(
     initial: String,
     face: HomeProfile?,
     maxLength: Int = 20,
-    /** Keys after the letters (the box's name takes digits and an apostrophe too). */
+    /** Keys after the letters (the box's name takes digits too; the apostrophe has its place by Space). */
     extra: String = "",
     /** The sign on the left where there is no face (Find a setting: a magnifier). */
     mark: Glyph = Glyph.Tag,
@@ -96,7 +96,7 @@ internal fun OsNameSheet(
     // A phone's keyboard types the name too: it comes up by itself on a phone with the remote open
     com.lumera.app.remote_input.phone.PhoneTypes(name, hint = title, onSubmit = { done() }) { typed ->
         // (letters, spaces, ' and -, and the characters this sheet's keys add, such as a look's digits)
-        name = typed.filter { it.isLetter() || it == ' ' || it in "'-" || it in extra }.take(maxLength)
+        name = typed.filter { it.isLetter() || it == ' ' || it in "'\u2019-" || it in extra }.take(maxLength)
         Log.i("OsName", "typed from the phone")
     }
     OverASheet()
@@ -138,7 +138,7 @@ internal fun OsNameSheet(
                 }
                 Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                     SheetHint("OK", "Type")
-                    SheetHint("Back", if (initial.isBlank()) "Cancel" else "Keep \u2018$initial\u2019")
+                    SheetHint("Back", if (initial.isBlank()) (if (mark == Glyph.Search) "Cancel" else "Leave it without a name") else "Keep \u2018$initial\u2019")
                 }
             }
             Spacer(Modifier.width(40.dp))
@@ -183,7 +183,7 @@ internal fun Modifier.typesNames(extra: String, onKey: (Char) -> Unit, onSpace: 
             k.keyCode == KeyEvent.KEYCODE_DEL -> { onDelete(); true }
             k.keyCode == KeyEvent.KEYCODE_SPACE -> { onSpace(); true }
             k.keyCode == KeyEvent.KEYCODE_ENTER && k.isFromKeyboard() -> { onDone(); true }
-            c.isLetter() || c == '-' || (c in extra) -> { onKey(c.lowercaseChar()); true }
+            c.isLetter() || c == '-' || c == '\'' || c == '\u2019' || (c in extra) -> { onKey(c.lowercaseChar()); true }
             else -> false
         }
     }
@@ -247,10 +247,14 @@ internal fun Keys(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            // (the apostrophe beside Space on every keyboard: alone on a row of its own it pushed
+            // Space, Delete and Done down, round t12)
             val wide = KeyW * 2 + gap
+            val rest = (KeyW * 3 + gap) / 2
             Key("Space", Modifier.width(wide).height(tall), onFocus = onLanded, onClick = onSpace)
-            Key("Delete", Modifier.width(wide).height(tall), onFocus = onLanded, onClick = onDelete)
-            Key("Done", Modifier.width(wide).height(tall), onFocus = onLanded, strong = true, onClick = onDone)
+            Key("\u2019", Modifier.width(KeyW).height(tall), onFocus = onLanded) { onKey('\u2019') }
+            Key("Delete", Modifier.width(rest).height(tall), onFocus = onLanded, onClick = onDelete)
+            Key("Done", Modifier.width(rest).height(tall), onFocus = onLanded, strong = true, onClick = onDone)
         }
     }
 }

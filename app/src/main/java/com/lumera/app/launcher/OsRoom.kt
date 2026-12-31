@@ -545,7 +545,10 @@ private class RoomPen(context: android.content.Context) {
         p.textAlign = if (centred) Paint.Align.CENTER else Paint.Align.LEFT
         p.color = a(color, (color ushr 24) / 255f * alpha)
         if (glow != 0) p.setShadowLayer(size * 0.36f, 0f, 0f, a(glow, 0.9f * alpha))
+        // (heavier than the bold face alone: at the room's size the two weights were one to the eye)
+        if (bold) { p.style = Paint.Style.FILL_AND_STROKE; p.strokeWidth = size * 0.045f }
         c.drawText(t, wx, wy, p)
+        if (bold) p.style = Paint.Style.FILL
         if (glow != 0) p.clearShadowLayer()
     }
 
@@ -623,8 +626,8 @@ private class RoomPen(context: android.content.Context) {
         fun wood(cc: Int) = mixC(rgb(cc), rgb(0x080C26), f)
         block(0f, 0.6f, 0.4f, 3.5f, 0.1f, 0.36f, wood(0x3444A4), wood(0x1D2A6E), wood(0x253488))
         face(plain(0x80020514.toInt()), 0.6f, 0.45f, 0.1f, 0.6f, 3.45f, 0.1f, 0.6f, 3.45f, 0f, 0.6f, 0.45f, 0f)
-        face(plain(rgb(0x2A3166)), 0.1f, 3.56f, 2.5f, 0.1f, 0.44f, 2.5f, 0f, 0.44f, 2.5f, 0f, 3.56f, 2.5f)
-        face(plain(rgb(0x05081A)), 0.1f, 3.56f, 2.5f, 0f, 3.56f, 2.5f, 0f, 3.56f, 0.745f, 0.1f, 3.56f, 0.745f)
+        face(plain(rgb(0x2A3166)), 0.1f, 3.56f, 2.45f, 0.1f, 0.44f, 2.45f, 0f, 0.44f, 2.45f, 0f, 3.56f, 2.45f)
+        face(plain(rgb(0x05081A)), 0.1f, 3.56f, 2.45f, 0f, 3.56f, 2.45f, 0f, 3.56f, 0.745f, 0.1f, 3.56f, 0.745f)
         for (side in listOf(0.55f, 3.0f)) {
             block(0.16f, 0.48f, side, side + 0.3f, 0.36f, 0.78f, wood(0x252E6E), wood(0x131A48), wood(0x1A2258))
             at(0.48f, side + 0.15f, 0.58f) {
@@ -950,7 +953,7 @@ private class RoomPen(context: android.content.Context) {
         }
     }
 
-    private fun cat(asleep: Float, t: Float, now: RoomScene) = at(3.05f, 2.95f, 0.3f) { catBody(asleep, t, now.act.phone || now.act.sound, dusk = 0.42f + 0.2f * asleep) }
+    private fun cat(asleep: Float, t: Float, now: RoomScene) = at(3.05f, 2.95f, 0.3f) { catBody(asleep, t, now.act.phone || now.act.sound, dusk = 0.26f + 0.26f * asleep) }
 
     private val catShape = Path()
     private val ringed = floatArrayOf(0.34f, 0.5f, 0.66f)
@@ -987,7 +990,11 @@ private class RoomPen(context: android.content.Context) {
             within { if (coat == CatCoat.Calico) oval(-15f, -12f, 5.4f, 6f, plain(fur(coat.second))) else if (coat != CatCoat.Snow) for (k in 0..2) c.drawLine(-13.4f + k * 2.4f, -14.6f, -13f + k * 2f, -11f, stripe(1.1f)) }
             path.rewind(); path.moveTo(15f, -4f); path.quadTo(8f, 5f, -8f, 1f); c.drawPath(path, line(base, 5f))
             if (marked) { path.rewind(); path.moveTo(-1f, 2.4f); path.quadTo(-5f, 2f, -8f, 1f); c.drawPath(path, line(if (coat == CatCoat.Calico) fur(coat.second) else mark, 5f)) }
-            box.set(-17f, -16f - breath, 17f, 4f + breath); c.drawArc(box, 202f, 108f, false, line(rim, 1.3f))
+            // (the light on its back alone, within the back's own edge: it ran across the head, round t12)
+            if (rim != 0) {
+                catShape.rewind(); box.set(-17f, -16f - breath, 17f, 4f + breath); catShape.addOval(box, Path.Direction.CW)
+                c.save(); c.clipPath(catShape); c.drawArc(box, 262f, 66f, false, line(rim, 2.4f)); c.restore()
+            }
             if (asleep > 0.98f) for (i in 0..1) { val q = (t * 0.35f + i * 0.5f) % 1f; words("z", -4f + q * 14f, -20f - q * 20f, 7f + q * 5f, rgb(0xCFE4FF), bold = true, alpha = (1f - q) * 0.9f) }
         } else {
             val wag = sin(t * 1.3f) * 3f
@@ -1023,6 +1030,7 @@ private class RoomPen(context: android.content.Context) {
                 // (rounder where it turns from the light)
                 oval(0f, 7f, 15f, 5f, plain(a(rgb(0x070B22), 0.32f)))
             }
+            if (rim != 0) { c.save(); c.clipRect(-16f, -19f, -5f, 2f); c.clipPath(catShape); c.drawPath(catShape, line(rim, 2.4f)); c.restore() }
             // (its head follows what moves: a phone's sparks, the notes)
             val hx = -2f + (if (follows) sin(t * 1.6f) * 1.6f else 0f)
             val flick = if (t % 3.1f < 0.18f) 2f else 0f
@@ -1044,8 +1052,14 @@ private class RoomPen(context: android.content.Context) {
                 }
                 oval(hx, -17.4f, 8f, 2.6f, plain(a(rgb(0x070B22), 0.3f)))
             }
-            path.rewind(); path.moveTo(-12f, 1f); path.cubicTo(-14f, -10f, -9f, -18f, -6f, -19.5f); c.drawPath(path, line(rim, 1.3f))
-            path.rewind(); path.moveTo(hx - 8.2f, -24f); path.lineTo(hx - 8f, -28f); path.lineTo(hx - 7.5f, -37f); c.drawPath(path, line(rim, 1.3f))
+            // (the light along its left side: the head's and the ear's own edges, only what lies
+            // within them; round t12 found a loose stick of it beside a ginger cat's ear)
+            if (rim != 0) {
+                catShape.rewind(); box.set(hx - 8.4f, -33.4f, hx + 8.4f, -18.6f); catShape.addOval(box, Path.Direction.CW)
+                path.rewind(); path.moveTo(hx - 8f, -27f); path.lineTo(hx - 7.5f, -37f); path.lineTo(hx - 1.5f, -31.5f); path.lineTo(hx, -26f); path.close()
+                catShape.op(path, Path.Op.UNION)
+                c.save(); c.clipRect(hx - 12f, -40f, hx - 5.2f, -21f); c.clipPath(catShape); c.drawPath(catShape, line(rim, 2.4f)); c.restore()
+            }
         }
     }
 
@@ -1096,7 +1110,7 @@ private class RoomPen(context: android.content.Context) {
             tile(l, y0, tw, th, i == focus, strong = strong, grow = grow)
             if (hues != null) rr(l + tw / 2 - 9f, y0 + th / 2 - 9f, 18f, 18f, 5f, plain(hues[i % hues.size]))
             else if (consoles && i >= tiles - 2) { c.drawCircle(l + tw / 2 - 7f, y0 + th / 2, 4f, line(WHITE, 2f)); c.drawCircle(l + tw / 2 + 7f, y0 + th / 2, 2f, plain(WHITE)) }
-            if (names && (!only || i == focus)) rr(l + tw * (0.5f - 0.22f * size), y0 + th + 5f, tw * 0.44f * size, 3.4f * size, 1.7f * size, plain(if (i == focus) WHITE else 0xB3FFFFFF.toInt()))
+            if (names && (!only || i == focus)) rr(l + tw * (0.5f - 0.22f * size), y0 + th + 5f, tw * 0.44f * size, (if (bold) 6f else 3.4f) * size, (if (bold) 3f else 1.7f) * size, plain(if (i == focus) WHITE else 0xB3FFFFFF.toInt()))
         }
         if (n >= 0) c.restoreToCount(n)
     }
@@ -1111,12 +1125,12 @@ private class RoomPen(context: android.content.Context) {
     private fun screen(sc: RoomScene, t: Float, st: RoomState) {
         val w = TV_W
         acted(sc, t, st)
-        // (a time to wait, chosen from its list: the time itself, on a dark plate at the top)
+        // (a time to wait, chosen from its list: the time itself, on a dark plate at the top right, across from the clock)
         if (sc.label != null && sc.act != RoomAct.Turn) {
             p.typeface = medium; p.textSize = 17f
             val tw = p.measureText(sc.label)
-            rr(w / 2 - tw / 2 - 13f, 12f, tw + 26f, 29f, 14.5f, plain(0xB3040A24.toInt()))
-            words(sc.label, w / 2, 32.5f, 17f, WHITE, centred = true)
+            rr(w - tw - 26f - 12f, 12f, tw + 26f, 29f, 14.5f, plain(0xB3040A24.toInt()))
+            words(sc.label, w - 12f - 13f - tw / 2, 32.5f, 17f, WHITE, centred = true)
         }
     }
 
@@ -1171,7 +1185,7 @@ private class RoomPen(context: android.content.Context) {
                     c.save(); path.rewind(); path.addCircle(w * 0.525f, h * 0.46f, r, Path.Direction.CW); c.clipPath(path); home(st, focus = 0, rows = ease(q * 2f - 1f), clockIn = ease(q * 2f - 1f)); c.restore()
                     if (q < 1f) c.drawCircle(w * 0.525f, h * 0.46f, r, line(a(CYAN, 0.8f * (1f - q)), 3f))
                 }
-                else -> { night(); val q = ease(tick(t, 4f) * 3.4f); words("NEON TOKYO", w / 2, h * 0.48f, 33f, rgb(0xE9FEFF), centred = true, glow = CYAN, alpha = q); words("Good evening", w / 2, h * 0.48f + 31f, 16f, rgb(0xFFD9EC), centred = true, glow = NEON, alpha = q); c.drawRect(w / 2 - w / 2 * q, h * 0.78f, w / 2 + w / 2 * q, h * 0.78f + 2f, plain(a(CYAN, 0.9f))) }
+                else -> { night(); val q = ease(tick(t, 4f) * 3.4f); words("NEON TOKYO", w / 2, h * 0.48f, 33f, rgb(0xE9FEFF), centred = true, glow = CYAN, alpha = q); words("Up late", w / 2, h * 0.48f + 31f, 16f, rgb(0xFFD9EC), centred = true, glow = NEON, alpha = q); c.drawRect(w / 2 - w / 2 * q, h * 0.78f, w / 2 + w / 2 * q, h * 0.78f + 2f, plain(a(CYAN, 0.9f))) }
             }
             RoomAct.Sleep -> off(t, st)
             RoomAct.Banner -> { home(st, focus = 1); val q = tick(t, 4f); val y = -34f + 44f * ease(q * 6f) * (1f - ease(q * 6f - 4.6f)); if (sc.on) { rr(w - 156f, y, 144f, 32f, 10f, plain(0xE6101A48.toInt())); rr(w - 156f, y, 144f, 32f, 10f, line(0x8CFFFFFF.toInt(), 1f)); c.drawCircle(w - 139f, y + 16f, 7f, plain(NEON)); rr(w - 124f, y + 9f, 74f, 5f, 2.5f, plain(WHITE)); rr(w - 124f, y + 19f, 96f, 4f, 2f, plain(0x99FFFFFF.toInt())) } }

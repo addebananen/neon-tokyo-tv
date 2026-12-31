@@ -1578,13 +1578,21 @@ float motes(vec2 uv, float t, float n, float r, float speed, float amp, float de
     float x = uv.x * n * uAspect - t * drift;
     float y = uv.y * n - t * speed;
     float total = 0.0;
-    // clusters: the density swells and thins in slow drifting patches
-    if (clus > 0.0) dens *= 1.0 + clus * sin(uv.x * 5.0 + t * 0.11) * sin(uv.y * 4.0 - t * 0.07) * 1.4;
     for (int ox = 0; ox < 2; ox++) {
         for (int oy = 0; oy < 2; oy++) {
             vec2 i = vec2(floor(x - 0.5) + float(ox), floor(y - 0.5) + float(oy));
             vec2 hi = vec2(i.x, mod(i.y, 256.0));
-            if (hash(hi, 3.0) >= dens) continue;
+            float h3 = hash(hi, 3.0);
+            float there = 1.0;
+            if (clus > 0.0) {
+                // clusters: the density swells and thins in slow drifting patches. Asked for the
+                // cell, never the pixel: a mote on a patch's border stood cut in half (round t12).
+                // It comes and goes softly as the patch passes
+                if (h3 >= dens * (1.0 + clus * 1.4)) continue;
+                vec2 at = vec2((i.x + 0.5 + t * drift) / (n * uAspect), (i.y + 0.5 + t * speed) / n);
+                there = sm(0.0, 0.05, dens * (1.0 + clus * sin(at.x * 5.0 + t * 0.11) * sin(at.y * 4.0 - t * 0.07) * 1.4) - h3);
+                if (there <= 0.0) continue;
+            } else if (h3 >= dens) continue;
             float h1 = hash(hi, 1.0); float h2 = hash(hi, 2.0); float h4 = hash(hi, 4.0); float h5 = hash(hi, 5.0); float h6 = hash(hi, 6.0);
             float dx = x - (i.x + 0.5 - jit * 0.5 + jit * h1 + sway * sin(t * 6.28 * hz * (0.7 + 0.6 * h4) + 6.28 * h5));
             float dy = y - (i.y + 0.5 - jit * 0.5 + jit * h2);
@@ -1614,7 +1622,7 @@ float motes(vec2 uv, float t, float n, float r, float speed, float amp, float de
                 float k = 2.0 / (1.0 + blur);
                 m = exp(-d2 * k) + tail * exp(-d2 * k / 9.0);
             }
-            float g = amp * (1.0 - vary + vary * (0.3 + 1.7 * h6 * h6));
+            float g = there * amp * (1.0 - vary + vary * (0.3 + 1.7 * h6 * h6));
             if (pulse > 0.0) {
                 float w = sin(3.14159 * t / (pulse * (1.0 + 0.75 * h4)) + 6.28 * h1);
                 g *= 0.35 + 0.65 * w * w;
@@ -1710,8 +1718,8 @@ vec3 moonBeam(vec2 uv) {
     float fall = smoothstep(0.02, 0.2, uv.y) * (1.0 - smoothstep(0.34, 0.62, uv.y));
     float rays = 0.86 + 0.14 * sin(dx / w * 9.0 + sin(uv.y * 5.0 - uTime * 0.2) * 1.2);
     float light = exp(-dx * dx / (w * w)) * fall * rays * 0.12;
-    vec2 q = vec2((uv.x - 0.515) * uAspect + 0.0015 * sin(uv.y * 118.0 - uTime * 1.1) + 0.001 * sin(uv.y * 263.0 + uTime * 1.7),
-                  uv.y - 0.158 + 0.0006 * sin(uv.x * 120.0 + uTime * 0.9)) / 0.072;
+    vec2 q = vec2((uv.x - 0.515) * uAspect + 0.0005 * sin(uv.y * 118.0 - uTime * 1.1) + 0.0003 * sin(uv.y * 263.0 + uTime * 1.7),
+                  uv.y - 0.158 + 0.0003 * sin(uv.x * 120.0 + uTime * 0.9)) / 0.072;
     float r = length(q);
     float disc = 1.0 - smoothstep(0.955, 1.02, r);
     light += (exp(-max(r - 1.0, 0.0) * 2.3) * 0.2 + exp(-max(r - 1.0, 0.0) * 0.75) * 0.09) * (1.0 - disc);
@@ -1725,8 +1733,7 @@ vec3 moonBeam(vec2 uv) {
         seas = max(seas, 0.26 * moonSea(s, vec2(-0.22, 0.42), vec2(0.36, 0.22)));
         seas = max(seas, 0.3 * moonSea(s, vec2(0.74, -0.3), vec2(0.15, 0.17)));
         seas = max(seas, 0.2 * moonSea(s, vec2(-0.05, -0.05), vec2(0.3, 0.16)));
-        vec2 g = (q - vec2(0.02, 0.74)) / vec2(0.09, 0.07);
-        light += disc * (0.86 - 0.16 * r * r - seas * 0.8 + 0.12 * exp(-dot(g, g)));
+        light += disc * (0.86 - 0.16 * r * r - seas * 0.8);
     }
     return uC[4] * light;
 }

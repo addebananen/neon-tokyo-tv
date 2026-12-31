@@ -130,7 +130,7 @@ internal class CatFace {
         glow(c, 150f, 78f, 11f, 24f, pale, soft * 0.6f)
         c.restore()
         // the light from the left along its cheek and brow
-        c.save(); c.clipRect(90f, 30f, 150f, 112f); c.drawPath(head, line(a(rim, if (night) 0.85f else 0.5f), 1.4f)); c.restore()
+        c.save(); c.clipRect(90f, 30f, 150f, 112f); c.drawPath(head, line(-1, 1.4f).apply { shader = LinearGradient(112f, 0f, 146f, 0f, a(rim, if (night) 0.85f else 0.5f), a(rim, 0f), Shader.TileMode.CLAMP) }); c.restore()
         // the eyes, looking a little about, and closing slowly now and then: a cat's own hello
         val q = t % 6.4f
         val shut = if (q < 1.1f) sin(q / 1.1f * Math.PI.toFloat()).coerceIn(0f, 1f) else 0f
