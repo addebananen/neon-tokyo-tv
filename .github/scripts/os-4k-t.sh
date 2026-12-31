@@ -37,6 +37,52 @@ grep -q "NeonDreamService" "$OUT/rest-start.txt" || fail "Home's start didn't ma
 # minutes): t = the picker, the quiet clock, the wakes, the welcome and accessibility; u (os-4k-u.sh)
 # = Settings and Day & night
 T_HALF=${T_HALF:-themes}
+# ---- Settings: opened, walked and closed (by both halves: defined before either) ----
+t_settings() {
+  local n0 v0
+  n0=$(t_count OsSettings "in focus"); v0=$(t_count NeonHome "veiled$")
+  t_home --es panel "$1"
+  # (one drawn frame of the emulator's can take 14 s at 4K)
+  t_wait OsSettings "in focus" "$n0" 40 || echo "::warning::Settings ($1) opened with nothing in focus"
+  t_wait NeonHome "veiled$" "$v0" 20
+  sleep 7
+}
+t_close() {
+  local c0 u0; c0=$(t_count OsSettings "closed"); u0=$(t_count NeonHome "unveiled")
+  for _ in 1 2 3 4; do
+    key BACK
+    # (given ten seconds before it is pressed again: a second Back on Home leaves it where it isn't
+    # the box's own Home, and run 952's 434 was the emulator's launcher)
+    t_wait OsSettings "closed" "$c0" 10
+    # (and Home back in full: the slow emulator shot it as light alone, run 947's 434 and 450)
+    [ "$(t_count OsSettings "closed")" -gt "$c0" ] && { t_wait NeonHome "unveiled" "$u0" 20; return 0; }
+  done
+  echo "::warning::Settings never closed"
+}
+# Down a press at a time until the row $1 has the focus (at most $2 presses)
+t_to_row() {
+  local i
+  for i in $(seq 1 "${2:-10}"); do
+    adb logcat -d -s OsSettings:I | grep "in focus" | tail -n 1 | grep -q " $1\$" && return 0
+    key DPAD_DOWN; sleep 2
+  done
+  adb logcat -d -s OsSettings:I | grep "in focus" | tail -n 1 | grep -q " $1\$" || echo "::warning::Settings never reached the row $1"
+}
+# OK on the row in focus, until Settings says it shows $1 ("page rest", "values rest:saver")
+t_ok_until() {
+  local p0 a
+  p0=$(t_count OsSettings "$1")
+  for a in 1 2; do
+    key DPAD_CENTER
+    t_wait OsSettings "$1" "$p0" 12 && return 0
+  done
+  echo "::warning::Settings never showed $1"
+}
+
+# (New Year's Eve has fireworks over the sea from dusk, which the emulator draws so slowly that its keys
+# are lost (runs 1021, 1028, 1035): those two days are walked by their own hours in a plain November)
+TIDE_CLOCK=clock
+case "$(date -u +%m%d)" in 1231|0101) TIDE_CLOCK=now@330; t_home --es tide "$TIDE_CLOCK"; sleep 4 ;; esac
 if [ "$T_HALF" = settings ]; then
   # (what the first half set up for Settings: the profile named, a second one)
   t_home --es os_profile_name Adrian; sleep 3
@@ -45,7 +91,31 @@ if [ "$T_HALF" = settings ]; then
 fi
 
 if [ "$T_HALF" = themes ]; then
-# (in two pieces: t1 the picker, t2 the quiet clock, the wakes, the welcome and accessibility)
+# Right a press at a time until the picker says it tries $1
+# ($3: another key than Right)
+t_walk() {
+  local i n
+  for i in $(seq 1 "${2:-10}"); do
+    adb logcat -d -s OsThemes:I | grep "trying" | tail -n 1 | grep -qw "trying $1" && return 0
+    adb shell dumpsys window windows 2>/dev/null | grep -qE "Application Not Responding|isn't responding" && { sleep 4; continue; }
+    n=$(t_count OsThemes "trying")
+    key "${3:-DPAD_RIGHT}"
+    for _ in $(seq 1 24); do [ "$(t_count OsThemes "trying")" -gt "$n" ] && break; sleep 0.5; done
+  done
+  adb logcat -d -s OsThemes:I | grep "trying" | tail -n 1 | grep -qw "trying $1" || echo "::warning::the theme picker never tried $1"
+}
+t_open_tab() {
+  local w0 a
+  for a in 1 2; do
+    key BACK; sleep 4
+    w0=$(t_count OsThemes "shown")
+    t_home --es panel "themes:$1"
+    t_wait OsThemes "shown" "$w0" 45 && break
+    [ "$a" = 2 ] && echo "::warning::the picker never opened on its $1 tab"
+  done
+  sleep 6
+}
+# (in four pieces: t1 the picker's tabs, t4 its Films and Looks, t2 the quiet clock, the wakes, the welcome and accessibility, t3 looks of photos)
 if piece t1; then
 # ---- The theme picker: every tab, the card in focus tried on Home behind it ----
 n0=$(t_count OsThemes "shown")
@@ -67,18 +137,6 @@ else
 fi
 adb shell settings put global animator_duration_scale 1; sleep 4
 shot themes-day-back
-# Right a press at a time until the picker says it tries $1
-t_walk() {
-  local i n
-  for i in $(seq 1 "${2:-10}"); do
-    adb logcat -d -s OsThemes:I | grep "trying" | tail -n 1 | grep -qw "trying $1" && return 0
-    adb shell dumpsys window windows 2>/dev/null | grep -qE "Application Not Responding|isn't responding" && { sleep 4; continue; }
-    n=$(t_count OsThemes "trying")
-    key DPAD_RIGHT
-    for _ in $(seq 1 16); do [ "$(t_count OsThemes "trying")" -gt "$n" ] && break; sleep 0.5; done
-  done
-  adb logcat -d -s OsThemes:I | grep "trying" | tail -n 1 | grep -qw "trying $1" || echo "::warning::the theme picker never tried $1"
-}
 t_walk deepblue:golden 8
 sleep 6
 shot themes-golden
@@ -180,19 +238,17 @@ t_tab youtube 3 youtube
 quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 sleep 5
 shot themes-youtube-ambient
+for kind in glass motion clock dream icons sound wake youtube; do
+  adb logcat -d -s OsThemes:I | grep "trying $kind:" > /dev/null || echo "::warning::the picker's $kind tab never tried a card"
+done
+fi
+
+# (Films and Looks on an emulator of their own: with the tabs before them they took an hour on a slow
+# machine, runs 1021 and 1028, and its last shots were never taken)
+if piece t4; then
+[ "$PART" = t4 ] && step=319
 # Films and Looks each opened on their own tab, as Look & feel's rows open them (the tab walk lost
 # its way after YouTube in runs 806 and 809: 320 and 323 caught the YouTube tab, 322 the Screensaver tab)
-t_open_tab() {
-  local w0 a
-  for a in 1 2; do
-    key BACK; sleep 4
-    w0=$(t_count OsThemes "shown")
-    t_home --es panel "themes:$1"
-    t_wait OsThemes "shown" "$w0" 45 && break
-    [ "$a" = 2 ] && echo "::warning::the picker never opened on its $1 tab"
-  done
-  sleep 6
-}
 t_open_tab films
 n0=$(t_count OsThemes "trying films:")
 quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
@@ -249,8 +305,25 @@ t_open_tab looks
 t_walk look:neontokyo 6; key DPAD_CENTER; sleep 6
 key BACK
 sleep 4
-# Looks made of one's own photos: a few sent to the album as a phone sends them, then the Looks tab
-# has a look of each light; one press puts it on, and the photo has its evening by the hour
+# Opened on a tab of its own, as Settings' Look & feel rows open it (the CI's themes:wake)
+n0=$(t_count OsThemes "shown")
+t_home --es panel themes:wake
+t_wait OsThemes "shown" "$n0" 30 || echo "::warning::the picker never stood when asked for its Wake tab"
+sleep 5
+shot themes-opened-on-wake
+key BACK
+sleep 4
+adb logcat -d -s OsThemes:I > "$OUT/themes.txt" 2>&1
+for kind in look films; do
+  grep -q "trying $kind:" "$OUT/themes.txt" || echo "::warning::the picker's $kind tab never tried a card"
+done
+fi
+
+# ---- Looks made of one's own photos: a few sent to the album as a phone sends them, then the Looks tab
+# has a look of each light; one press puts it on, and the photo has its evening by the hour ----
+# (on an emulator of its own since run 1021, where one that drew slowly never came this far in an hour)
+if piece t3; then
+[ "$PART" = t3 ] && step=383
 t_photos() {
   local pd address port token f n
   python3 -c 'import PIL' 2> /dev/null || timeout 120 pip install -q --break-system-packages pillow || true
@@ -270,51 +343,71 @@ t_photos() {
   for f in "$pd"/*.jpg; do n=$((n - 1)); curl -s -m 90 -H "Expect:" -H "Content-Type: application/octet-stream" -H "X-Name: $(basename "$f")" -H "X-Left: $n" --data-binary @"$f" "http://127.0.0.1:18091/$token/photo" >> "$OUT/themes-photos.txt"; echo >> "$OUT/themes-photos.txt"; done
   sleep 8; key BACK; sleep 3; key BACK; sleep 3
 }
+# The look of a photo left of the card in focus, once the picker says it is on Home behind
+t_photo_look() {
+  local n; n=$(t_count OsThemes "trying photo:")
+  for _ in 1 2 3 4; do
+    key DPAD_LEFT
+    t_wait OsThemes "trying photo:" "$n" 15 && break
+  done
+  [ "$(t_count OsThemes "trying photo:")" -gt "$n" ] || echo "::warning::no look of a photo was tried: $1"
+  # (the photo at 4K behind, read and drawn in software)
+  sleep 14; shot "$1"
+}
+t_open_tab looks
+shot themes-look-photo-none
 if t_photos; then
   n0=$(t_count OsPhotoLooks "made ")
   t_open_tab looks
-  for _ in $(seq 1 60); do [ "$(t_count OsPhotoLooks "made ")" -ge $((n0 + 3)) ] && break; sleep 1; done
-  adb logcat -d -s OsPhotoLooks:I > "$OUT/photo-looks.txt" 2>&1
+  for _ in $(seq 1 90); do [ "$(t_count OsPhotoLooks "made ")" -ge $((n0 + 3)) ] && break; sleep 1; done
   t_open_tab looks
-  key DPAD_LEFT; sleep 14
-  shot themes-look-photo-3
-  key DPAD_LEFT; sleep 14
-  shot themes-look-photo-2
-  key DPAD_LEFT; sleep 14
-  shot themes-look-photo-1
+  t_photo_look themes-look-photo-3
+  t_photo_look themes-look-photo-2
+  t_photo_look themes-look-photo-1
   adb shell input keyevent --longpress DPAD_CENTER; sleep 9
   shot themes-look-photo-menu
-  key BACK; sleep 3
-  n0=$(t_count OsThemes "chose photo:")
+  # (another photo in its place, tried on Home at once)
+  n0=$(t_count OsThemes "trying photo:"); key DPAD_CENTER
+  t_wait OsThemes "trying photo:" "$n0" 30 || echo "::warning::another photo never came"
+  sleep 14; shot themes-look-photo-another
+  key BACK; sleep 4
+  n0=$(t_count OsThemes "chose photo:"); n1=$(t_count LookSign "lit")
+  # (its name lights once under Home's clock: held eight times as long, or the emulator never draws it)
+  adb shell settings put global animator_duration_scale 8; sleep 2
   key DPAD_CENTER
-  t_wait OsThemes "chose photo:" "$n0" 15 || echo "::warning::the look made of a photo was never put on"
-  sleep 16
+  t_wait OsThemes "chose photo:" "$n0" 30 || echo "::warning::the look made of a photo was never put on"
+  t_wait LookSign "lit" "$n1" 30 || echo "::warning::a look put on never signed itself"
+  sleep 9; SHOT_NOW=1 shot home-look-signs
+  adb shell settings put global animator_duration_scale 1
+  sleep 20
   shot home-photo-look
   # Its evening: midday, as the sun goes down, after dark, and late at night, on a day in May
   for at in 12@140 21.0@140 23.9@140; do
-    n0=$(t_count PhotoEvening "gold"); t_home --es tide "$at"; sleep 9
+    t_home --es tide "$at"; sleep 12
     shot "home-photo-at-${at%%@*}"
   done
-  adb logcat -d -s PhotoEvening:I >> "$OUT/photo-looks.txt" 2>&1
-  t_home --es tide clock; sleep 2
+  t_home --es tide "$TIDE_CLOCK"; sleep 2
+  # The quiet Home over it, in the look's own clock
+  n0=$(t_count HomeAmbient "quiet"); t_home --es ambient now
+  t_wait HomeAmbient "quiet" "$n0" 30 || true
+  sleep 10; shot home-photo-quiet
+  key BACK; sleep 3
   t_open_tab looks
   shot themes-look-photo-worn
-  t_open_tab looks
-  t_walk look:neontokyo 8; key DPAD_CENTER; sleep 6
   key BACK; sleep 4
+  t_settings settings:look; sleep 5
+  shot settings-look-photo
+  key BACK; sleep 3
+  # After sunset's own list: the looks of one's photos first in it
+  t_home --es os_daynight on; sleep 6
+  t_settings settings:daynight
+  t_to_row look:night 6
+  t_ok_until "values look:night"
+  sleep 6; for _ in 1 2 3 4; do key DPAD_UP; sleep 1; done
+  sleep 5; shot settings-daynight-photos
+  t_home --es os_daynight off; sleep 2
+  adb logcat -d -s OsPhotoLooks:I PhotoEvening:I PictureStill:I OsThemes:I > "$OUT/photo-looks.txt" 2>&1
 fi
-# Opened on a tab of its own, as Settings' Look & feel rows open it (the CI's themes:wake)
-n0=$(t_count OsThemes "shown")
-t_home --es panel themes:wake
-t_wait OsThemes "shown" "$n0" 30 || echo "::warning::the picker never stood when asked for its Wake tab"
-sleep 5
-shot themes-opened-on-wake
-key BACK
-sleep 4
-adb logcat -d -s OsThemes:I > "$OUT/themes.txt" 2>&1
-for kind in glass motion clock dream icons sound wake look youtube films; do
-  grep -q "trying $kind:" "$OUT/themes.txt" || echo "::warning::the picker's $kind tab never tried a card"
-done
 fi
 
 if piece t2; then
@@ -346,12 +439,14 @@ shot home-quiet-hour
 sleep 12
 # (and the school that comes after it, writing the days left to the day waited for on Home's board)
 h0=$(t_count HourShow "gathers"); h1=$(t_count HourShow "stands")
+t_home --es os_board family; sleep 6
 t_home --es ambient now --es clock classic; sleep 6
 t_home --es hourshow days
 t_wait HourShow "stands" "$h1" 50 || echo "::warning::the days left were never written"
 shot home-quiet-days
 adb logcat -d -s HourShow:I > "$OUT/hourshow.txt" 2>&1
 sleep 12
+t_home --es os_board default; sleep 3
 t_home --es ambient now --es clock chosen
 sleep 3
 key DPAD_DOWN
@@ -379,7 +474,7 @@ t_tide() {
   t_home --es intro "tide@$1"
   t_wait NeonHome "os intro: tide" "$n0" 20
   # (at once: run 979's quicker emulator had let every held moment go before its picture)
-  sleep 2
+  sleep 5
   SHOT_NOW=1 shot "$2"
   t_wait NeonHome "os intro done" "$d0" 30
   sleep 2
@@ -393,7 +488,7 @@ t_crt() {
   t_home --es intro "crt@$1"
   t_wait NeonHome "os intro: crt" "$n0" 20 || echo "::warning::the old TV wake never played"
   # (the greeting's glow is slow to draw at 4K in software: run 51079084501 shot Home before it came)
-  sleep "${3:-2}"
+  sleep "${3:-5}"
   SHOT_NOW=1 shot "$2"
   t_wait NeonHome "os intro done" "$d0" 30
   sleep 2
@@ -517,47 +612,6 @@ shot home-bold
 fi
 fi
 if [ "$T_HALF" = settings ]; then
-# ---- Settings ----
-t_settings() {
-  local n0 v0
-  n0=$(t_count OsSettings "in focus"); v0=$(t_count NeonHome "veiled$")
-  t_home --es panel "$1"
-  # (one drawn frame of the emulator's can take 14 s at 4K)
-  t_wait OsSettings "in focus" "$n0" 40 || echo "::warning::Settings ($1) opened with nothing in focus"
-  t_wait NeonHome "veiled$" "$v0" 20
-  sleep 7
-}
-t_close() {
-  local c0 u0; c0=$(t_count OsSettings "closed"); u0=$(t_count NeonHome "unveiled")
-  for _ in 1 2 3 4; do
-    key BACK
-    # (given ten seconds before it is pressed again: a second Back on Home leaves it where it isn't
-    # the box's own Home, and run 952's 434 was the emulator's launcher)
-    t_wait OsSettings "closed" "$c0" 10
-    # (and Home back in full: the slow emulator shot it as light alone, run 947's 434 and 450)
-    [ "$(t_count OsSettings "closed")" -gt "$c0" ] && { t_wait NeonHome "unveiled" "$u0" 20; return 0; }
-  done
-  echo "::warning::Settings never closed"
-}
-# Down a press at a time until the row $1 has the focus (at most $2 presses)
-t_to_row() {
-  local i
-  for i in $(seq 1 "${2:-10}"); do
-    adb logcat -d -s OsSettings:I | grep "in focus" | tail -n 1 | grep -q " $1\$" && return 0
-    key DPAD_DOWN; sleep 2
-  done
-  adb logcat -d -s OsSettings:I | grep "in focus" | tail -n 1 | grep -q " $1\$" || echo "::warning::Settings never reached the row $1"
-}
-# OK on the row in focus, until Settings says it shows $1 ("page rest", "values rest:saver")
-t_ok_until() {
-  local p0 a
-  p0=$(t_count OsSettings "$1")
-  for a in 1 2; do
-    key DPAD_CENTER
-    t_wait OsSettings "$1" "$p0" 12 && return 0
-  done
-  echo "::warning::Settings never showed $1"
-}
 t_settings settings
 shot settings-main-bold
 t_close
@@ -784,7 +838,7 @@ t_settings settings:daynight
 t_to_row look:tonight 6
 key DPAD_CENTER; sleep 4
 t_close
-t_home --es tide clock; sleep 2
+t_home --es tide "$TIDE_CLOCK"; sleep 2
 t_home --es os_daynight follow; sleep 6
 t_home --es os_daynight off; sleep 2
 adb logcat -d -s OsDayNight:I > "$OUT/daynight.txt" 2>&1
@@ -797,7 +851,7 @@ t_to_row access:bold 4
 t_room bold-off
 n0=$(t_count OsAccess "bold text on")
 key DPAD_CENTER; t_wait OsAccess "bold text on" "$n0" 10 || echo "::warning::the Bold text switch turned nothing on"
-sleep 2; shot room-bold-on
+sleep 5; shot room-bold-on
 key DPAD_CENTER; sleep 3
 t_close
 t_settings settings:video

@@ -68,13 +68,16 @@ private fun FromFile(of: Any?, ready: Bitmap?, read: suspend () -> Bitmap?) {
     }
     val p = picture
     if (p != null) Image(p, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-    else if (none) Blank() else Box(Modifier.fillMaxSize().background(Color(0xFF0B0E16)))
+    else if (none) Blank() else Box(Modifier.fillMaxSize().background(Table))
 }
+
+/** The table the prints lie on, there from the first frame: a picture still being read was a black hole in the row. */
+private val Table = Brush.radialGradient(listOf(Color(0xFF4A5170), Color(0xFF1B2136)))
 
 /** Three plain prints on a dusk-blue table (all but black it was a hole in the row, round t12), where there are no pictures yet. */
 @Composable
 private fun Blank() {
-    Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF4A5170), Color(0xFF1B2136)))), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Table), contentAlignment = Alignment.Center) {
         remember {
             listOf(
                 Triple(-34f, -10f, listOf(Color(0xFF14264F), Color(0xFF6D3B7D), Color(0xFFFF8A6B))),

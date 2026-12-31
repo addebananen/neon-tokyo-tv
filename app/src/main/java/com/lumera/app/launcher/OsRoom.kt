@@ -212,7 +212,9 @@ internal fun OsRoom(scene: RoomScene, profile: HomeProfile?, scale: Float = 1f) 
     val outside by remember(scene) { derivedStateOf { scene.outside(time.floatValue) } }
     val hour = animateFloatAsState(outside ?: now.value, spec, label = "roomHour")
     val dark = animateFloatAsState(scene.dim ?: act.dark, spec, label = "roomDark")
-    val asleep = animateFloatAsState(if (scene.nap ?: act.asleep) 1f else 0f, spec, label = "roomCat")
+    // (it keeps the hours of the house: late at night it sleeps, unless something in the room is going on)
+    val late = remember(scene) { act.hour == null && !act.pad && !act.phone && !act.sound && java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY).let { it >= 23 || it < 6 } }
+    val asleep = animateFloatAsState(if (scene.nap ?: (act.asleep || late)) 1f else 0f, spec, label = "roomCat")
     val pad = animateFloatAsState(if (act.pad && !off) 1f else 0f, spec, label = "roomPad")
     val phone = animateFloatAsState(if (act.phone && !off) 1f else 0f, spec, label = "roomPhone")
     val lift = animateFloatAsState(if (act.lift) 1f else 0f, spec, label = "roomLift")
@@ -223,8 +225,14 @@ internal fun OsRoom(scene: RoomScene, profile: HomeProfile?, scale: Float = 1f) 
     val from = remember { arrayOf(scene, scene) }
     val turned = remember { mutableFloatStateOf(1f) }
     val before = remember { floatArrayOf(0f) }
+    // (as it is composed, so the very next frame drawn has the new act under way: a switch pressed showed its
+    // old side until the frame after, seconds on a busy box; critic t13)
+    if (from[1] != scene) {
+        from[0] = from[1]; from[1] = scene
+        before[0] = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { time.floatValue }
+        turned.floatValue = 0f
+    }
     LaunchedEffect(scene, still) {
-        if (from[1] != scene) { from[0] = from[1]; from[1] = scene; before[0] = time.floatValue; turned.floatValue = 0f }
         if (still) {
             time.floatValue = act.rest
             turned.floatValue = 1f

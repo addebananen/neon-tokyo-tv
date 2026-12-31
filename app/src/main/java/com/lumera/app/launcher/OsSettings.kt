@@ -1139,11 +1139,11 @@ private fun rowsOf(
                 if (dayNight) OsSetRow("look:day", "By day", OsDayNight.nameOf(OsDayNight.day), glyph = Glyph.Sun,
                     note = osTv("The whole look Day & night puts on while the sun is up where the box is") + (OsDayNight.nextTurn()?.let { ". $it" } ?: ""),
                     choices = wholeLooks, cards = pr?.let { "Looks" to it }, chosen = OsDayNight.day,
-                    choose = { OsDayNight.choose(context, byDay = true, key = it); changed() }) else null,
+                    choose = { OsDayNight.choose(context, byDay = true, asked = it); changed() }) else null,
                 if (dayNight) OsSetRow("look:night", "After sunset", OsDayNight.nameOf(OsDayNight.night), glyph = Glyph.Moon,
                     note = "The whole look it turns to as the sun goes down, until it rises" + (OsDayNight.nextTurn()?.let { ". $it" } ?: ""),
                     choices = wholeLooks, cards = pr?.let { "Looks" to it }, chosen = OsDayNight.night,
-                    choose = { OsDayNight.choose(context, byDay = false, key = it); changed() }) else null,
+                    choose = { OsDayNight.choose(context, byDay = false, asked = it); changed() }) else null,
                 // (when the evening comes: by the sun, an hour later, or a fixed hour; round t3's idea)
                 if (dayNight) OsSetRow("look:turn", "Evening starts", OsDayNight.turns.firstOrNull { it.key == OsDayNight.turnAt }?.title ?: "At sunset", glyph = Glyph.Sunset,
                     note = "When After sunset's look comes on; it turns back to the day look as the sun rises",
@@ -1924,8 +1924,8 @@ private fun TintPicture(key: String) {
         through.forEachIndexed { i, c -> drawRect(c, androidx.compose.ui.geometry.Offset(i * w, at), androidx.compose.ui.geometry.Size(w + 1f, size.height - at)) }
         if (split < 0.99f) drawRect(Color(0xFF04071A), androidx.compose.ui.geometry.Offset(0f, at - 1.5.dp.toPx()), androidx.compose.ui.geometry.Size(size.width, 3.dp.toPx()))
     }) {
-        FilterSaid("As drawn", Modifier.align(Alignment.TopStart))
-        if (key != "off") FilterSaid("Through the filter", Modifier.align(Alignment.BottomStart))
+        FilterSaid("As drawn", Modifier.align(Alignment.TopEnd))
+        if (key != "off") FilterSaid("Through the filter", Modifier.align(Alignment.BottomEnd))
     }
 }
 

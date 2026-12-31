@@ -72,7 +72,7 @@ internal fun OsNameSheet(
     face: HomeProfile?,
     maxLength: Int = 20,
     /** Keys after the letters: the digits on every sheet, so there is one keyboard (round 64 counted three); a note has its stops too. */
-    extra: String = "0123456789",
+    extra: String = Digits,
     /** The sign on the left where there is no face (Find a setting: a magnifier). */
     mark: Glyph = Glyph.Tag,
     /** Over Home itself rather than over Settings (the theme picker): the night over Home is drawn here. */
@@ -121,9 +121,10 @@ internal fun OsNameSheet(
         Row(
             Modifier
                 .fillMaxSize()
-                .drawBehind { if (night) sheetNight(rise.value) }
+                // (over Home the night comes first and the keys out of it: they crossed the picker's own words, critic t13)
+                .drawBehind { if (night) sheetNight((rise.value * 1.7f).coerceAtMost(1f)) }
                 .graphicsLayer {
-                    alpha = rise.value
+                    alpha = if (night) ((rise.value - 0.35f) / 0.65f).coerceIn(0f, 1f) else rise.value
                     if (!OsAccess.still) translationY = (1f - rise.value) * 14.dp.toPx()
                 }
                 // A keyboard's own keys type as well (a phone's or a USB keyboard)
@@ -228,6 +229,9 @@ internal fun NameLine(name: String, modifier: Modifier, centred: Boolean = false
         if (!centred) Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.3f)))
     }
 }
+
+/** The digits, after the letters on every sheet. */
+internal const val Digits = "0123456789"
 
 /** The letters six across (Swedish names' Å, Ä and Ö among them), then Space, Delete and Done. */
 internal val Letters = "abcdefghijklmnopqrstuvwxyzåäö-".toList()

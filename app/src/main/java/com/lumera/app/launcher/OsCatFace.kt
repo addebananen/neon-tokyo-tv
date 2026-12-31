@@ -20,7 +20,7 @@ enum class CatCoat(
 ) {
     Midnight("midnight", "Midnight", "Black as the sea at night, seen by the light along its back", 0x0B0F2A, 0x161C42, 0x161C42, 0x1B2350, 0xFFD36B, 0f),
     Smoke("smoke", "Smoke", "A grey tabby, dark stripes down its back and rings on its tail", 0x7C88A6, 0x434D69, 0x434D69, 0xC4CDE0, 0xB9F06B, 1f),
-    Ginger("ginger", "Ginger", "Red striped with amber, as a street lamp in the rain", 0xE08A45, 0xAB5527, 0xAB5527, 0xFFE2C4, 0xF2C84B, 1f),
+    Ginger("ginger", "Ginger", "Red striped with amber, as a street lamp in the rain", 0xE08A45, 0xAB5527, 0xAB5527, 0xFFE2C4, 0xF2C84B, 0.62f),
     Snow("snow", "Snow", "White all over, a breath of blue on the side away from the light", 0xE4EAF7, 0xA3B2D3, 0xA3B2D3, 0xFFFFFF, 0x7CCBFF, 0.8f),
     Calico("calico", "Calico", "White with patches of amber and night, the cat of good luck", 0xEDEBF2, 0xDD8A48, 0x35334E, 0xFFFFFF, 0xA8E07A, 0.85f);
 
