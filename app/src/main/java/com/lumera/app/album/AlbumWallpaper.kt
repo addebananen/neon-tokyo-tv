@@ -60,7 +60,8 @@ internal object AlbumWallpaper {
         // (what it is of never under Home's round buttons: a face had the profile's letter over its eye, critic round 2)
         val sx = w - photo.w * k * (1f - photo.fx)
         val sy = photo.fy * photo.h * k
-        if (over < 0f && sx in w * 0.74f..w * 0.97f && sy < h * 0.18f) return Place(1f, ((h * 0.34f - sy) / -over).coerceIn(0f, 1f), k)
+        // (what it is of has a head above it too: a small cat's ear lay under the letter still, run 998)
+        if (over < 0f && sx in w * 0.72f..w * 0.99f && sy < h * 0.36f) return Place(1f, ((h * 0.44f - sy) / -over).coerceIn(0f, 1f), k)
         return Place(1f, if (over <= 0f) 0f else ((photo.fy * photo.h * k - h * 0.4f) / over).coerceIn(0f, 1f), k)
     }
 
