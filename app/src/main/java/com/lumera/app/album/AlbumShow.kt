@@ -3,6 +3,7 @@ package com.lumera.app.album
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** The ways the album can be shown, as they are chosen. */
@@ -76,8 +77,8 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
     val lit: Boolean get() = curtain < 0.02f
     /** A view asked for by hand is still on its way. */
     /** The view on its way in if there is one, or the one on the screen. */
-    val heading: AlbumView get() = if (next != null) nextView else sceneView
-    val coming: Boolean get() = (next != null || melt >= 0f) && !inTurn
+    val heading: AlbumView get() = waits?.first?.of(stage.deck.size) ?: if (next != null) nextView else sceneView
+    val coming: Boolean get() = (next != null || melt >= 0f || waits != null) && (!inTurn || waits != null)
 
     /** The mix's next view: every one of them once before any comes again, in an order of the night's own. */
     private fun deal(): AlbumView {
@@ -107,15 +108,17 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
     }
 
     private fun ask(asked: AlbumView, turn: Boolean = false) {
-        // (one already melting in is taken as there)
-        if (melt >= 0f) land()
+        // (one already melting in gets there first, quickly: half of it left and the whole of it there was a jump)
+        if (melt >= 0f) { waits = asked to turn; meltFor = min(meltFor, 0.16f / (1f - melt).coerceAtLeast(0.1f)); return }
         next?.leave()
         next = null
         if (scene == null || stage.deck.size == 0) return
         nextView = asked.of(stage.deck.size)
         next = made(asked)
         val old = scene
-        hero = if (pinned != null || placing != null || old is PlacingScene) null else old?.leading?.takeIf { stage.deck.has(it) }
+        // (the picture that goes along: the one in front, or one they both have where the next has its own few)
+        hero = if (pinned != null || placing != null || old is PlacingScene) null
+        else next?.holds().let { own -> if (own == null) old?.leading?.takeIf { stage.deck.has(it) } else own.firstOrNull { p -> stage.deck.has(p) && old?.stands(p, sceneTime, here) == true } }
         next?.lead = hero
         old?.keep = hero
         nextTime = 0.0
@@ -134,7 +137,11 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         flies = false
         hero = null
         scene?.lead = null
+        waits?.let { (v, turn) -> waits = null; ask(v, turn) }
     }
+
+    /** Asked for while another was on its way in. */
+    private var waits: Pair<AlbumView, Boolean>? = null
 
     /** Another view: it comes as soon as it is ready, over the one there is. */
     fun choose(next: AlbumView) {
@@ -194,7 +201,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
             val first = scene != null || time == dt.toDouble()
             scene?.leave(); scene = null
             next?.leave(); next = null
-            melt = -1f; pinned = null; placing = null; curtain = 1f
+            melt = -1f; waits = null; pinned = null; placing = null; curtain = 1f
             return first
         }
         val before = curtain
@@ -217,6 +224,8 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
             if (began < 0) began = time
             curtain = (curtain - dt / (if (pinned != null || quick) 0.24f else 1.4f)).coerceAtLeast(0f)
         }
+        // (midnight: these days are other days now)
+        if ((s as? DayScene)?.stale == true && next == null && melt < 0f && pinned == null) ask(AlbumView.Day, turn = true)
         val on = began >= 0 && view == AlbumView.Mix && pinned == null && placing == null
         if (on && next == null && time - began > stage.hold(MIX) - AHEAD && AlbumView.round.count { fits(it) } > 1) ask(deal(), turn = true)
         val n = next
@@ -258,7 +267,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         }
     }
 
-    fun leave() { scene?.leave(); scene = null; next?.leave(); next = null; melt = -1f; stage.loader.sweep(stage.frame + 100) }
+    fun leave() { scene?.leave(); scene = null; next?.leave(); next = null; melt = -1f; waits = null; stage.loader.sweep(stage.frame + 100) }
 
     private companion object {
         /** Seconds of each view while they take turns. */

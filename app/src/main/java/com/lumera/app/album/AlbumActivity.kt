@@ -23,6 +23,9 @@ import com.lumera.app.os.OsAnswer
 import com.lumera.app.os.OsNote
 import com.lumera.app.os.OsSounds
 
+private val ARROWS = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)
+private val BOX = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_MUTE)
+
 /** Where the album's page is and what the remote does there; the page only draws it. */
 internal class AlbumUi(private val context: Context, val surface: AlbumSurface) {
     enum class Tab(val title: String) { View("View"), Photos("Pictures"), Details("Details") }
@@ -65,6 +68,8 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     val came = HashSet<String>()
     var left by mutableIntStateOf(0)
     var phone by mutableStateOf(false)
+    /** Nothing has come from it for a while, though it had more to send. */
+    var quiet by mutableStateOf(false)
 
     /** Nobody has pressed anything for a while: the show has taken the whole screen, and the first press gives the page back. */
     var resting by mutableStateOf(false)
@@ -176,6 +181,8 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         val ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
         val back = code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE
         touched++
+        // (louder, softer, silent: the box's own, whatever is on)
+        if (code in BOX) return null
         if (resting) {
             resting = false
             // (Play asks for just what is there: it stays)
@@ -188,7 +195,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         if (!ok) letGo()
         if (adding) {
             if (ok || back) { stopAdding(); return if (ok) OsSounds.Kind.Select else OsSounds.Kind.Back }
-            return OsSounds.Kind.Edge
+            return if (code in ARROWS) OsSounds.Kind.Edge else null
         }
         if (ok && holds()) { pressed = true; main.postDelayed(hold, HOLD_MS); return OsSounds.Kind.Select }
         val play = code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_MEDIA_PLAY
@@ -530,7 +537,6 @@ class AlbumActivity : ComponentActivity() {
     companion object {
         const val EXTRA_TAB = "tab"
         const val EXTRA_ADD = "add"
-        private val ARROWS = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)
         private val ENDS = setOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 
         /** Opens the album: at how it is shown, or at its pictures ([tab] "photos"). */

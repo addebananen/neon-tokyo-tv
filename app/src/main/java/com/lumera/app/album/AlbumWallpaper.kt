@@ -70,10 +70,27 @@ internal object AlbumWallpaper {
             }
             return best
         }
-        // As large as it is and the screen allows, at the right edge: one let go on all four sides floats like a cut-out
-        val k = min(1f, max(h.toFloat() / photo.h, min(w * 0.66f / photo.w, 1f)))
-        return best(photo, k, w, h)
+        // As large as it is and the screen allows, at the right edge: one let go on all four sides floats
+        // like a cut-out. And smaller, down to the whole of it, where that keeps somebody's head on the screen
+        val most = widest(photo, w, h)
+        val least = min(most, h.toFloat() / photo.h)
+        var best = best(photo, most, w, h)
+        var top = worth(photo, best, w, h)
+        if (least < most * 0.97f) for (i in 1..5) {
+            val k = most + (least - most) * i / 5f
+            val at = best(photo, k, w, h)
+            val v = worth(photo, at, w, h) - 0.3f * (1f - k / most)
+            if (v > top + 0.02f) { top = v; best = at }
+        }
+        return best
     }
+
+    /** The largest one that doesn't fill the screen stands by itself. */
+    private fun widest(photo: Photo, w: Int, h: Int) = min(1f, max(h.toFloat() / photo.h, min(w * 0.66f / photo.w, 1f)))
+
+    /** How far down Home its tabs begin, of the screen: Home says so itself as it lies ([NeonHomeScreen]); its tiles begin [TILES] under them. */
+    @Volatile var homeTabs = 0.409f
+    const val TILES = 0.122f
 
     /** The best place there is for it at the size [k]. */
     private fun best(photo: Photo, k: Float, w: Int, h: Int): Place {
@@ -108,15 +125,30 @@ internal object AlbumWallpaper {
             all += of
             sum += of * free(left + u * pw, top + v * ph)
         }
-        return if (all > 0f) sum / all else 0f
+        var worth = if (all > 0f) sum / all else 0f
+        // A head off the screen, or behind something of Home's, is worse than any amount of nothing
+        photo.faces?.let { f ->
+            val each = max(3f / f.size, 0.34f)
+            for (i in 0 until f.size / 3) {
+                val d = f[i * 3 + 2] * photo.w
+                val x0 = left + (f[i * 3] - 1.1f * d / photo.w) * pw; val x1 = left + (f[i * 3] + 1.1f * d / photo.w) * pw
+                val y0 = top + (f[i * 3 + 1] - 1.7f * d / photo.h) * ph; val y1 = top + (f[i * 3 + 1] + 1.7f * d / photo.h) * ph
+                val seen = max(0f, min(1f, x1) - max(0f, x0)) * max(0f, min(1f, y1) - max(0f, y0)) / max(1e-6f, (x1 - x0) * (y1 - y0))
+                val behind = max(0f, y1 - max(y0, homeTabs + TILES)) / max(1e-6f, y1 - y0)
+                val buttons = if (x1 > 0.765f && y0 < 0.13f) 0.5f else 0f
+                worth -= each * (1.3f * (1f - seen) + 0.8f * behind.coerceIn(0f, 1f) + buttons)
+            }
+        }
+        return worth
     }
 
     /** What a place on Home is worth to a picture behind it: 1 where nothing of Home's lies over it. */
     private fun free(x: Float, y: Float): Float = when {
         x < 0f || x > 1f || y < 0f || y > 1f -> -0.35f
         // its tiles, and what is under them
-        y > 0.62f -> -0.2f - 0.2f * y
-        y > 0.52f -> 0.1f
+        y > homeTabs + TILES + 0.03f -> -0.2f - 0.2f * y
+        y > homeTabs && x < 0.36f -> 0f
+        y > homeTabs + 0.06f -> 0.2f
         // its round buttons, its clock, its tabs
         y < 0.14f && x > 0.75f -> -0.4f
         y < 0.2f && x < 0.3f -> -0.4f
@@ -131,7 +163,7 @@ internal object AlbumWallpaper {
         val own = placed(photo, w, h).k
         // (no larger than a canvas takes in one piece)
         val most = min(1f, kotlin.math.sqrt(MOST / (photo.w.toFloat() * photo.h)))
-        return listOf(whole, own, min(most, own * 1.45f)).fold(ArrayList()) { all, k -> if (all.isEmpty() || k > all.last() * 1.03f) all.add(k); all }
+        return listOf(whole, own, if (fills(photo, w, h)) own else widest(photo, w, h), min(most, own * 1.45f)).sorted().fold(ArrayList()) { all, k -> if (all.isEmpty() || k > all.last() * 1.03f) all.add(k); all }
     }
 
     /** [at] in the next size; the smallest again after the largest. */

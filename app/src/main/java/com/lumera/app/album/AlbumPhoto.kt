@@ -29,13 +29,15 @@ internal class Photo(
     /** [taken] is the camera's own, not when some program last saved it: only then do two so close make a burst. */
     val shot: Boolean = true,
     /** Where in it there is something to see: an [EYES] x [EYES] grid that sums to 1, or null where that was never looked for. */
-    val busy: FloatArray? = null
+    val busy: FloatArray? = null,
+    /** The faces found in it, three figures each: where the eyes are, as parts of it, and how far apart, as a part of its width. */
+    val faces: FloatArray? = null
 ) {
     val aspect: Float get() = w.toFloat() / h
     val upright: Boolean get() = h > w
 
     /** The same picture in the file it is kept in, or drawn smaller ([k]) from another file of it. */
-    fun kept(file: File, k: Float = 1f) = Photo(id, file, (w * k).toInt().coerceAtLeast(1), (h * k).toInt().coerceAtLeast(1), taken, added, fx, fy, tone, sharp, corners, shot, busy)
+    fun kept(file: File, k: Float = 1f) = Photo(id, file, (w * k).toInt().coerceAtLeast(1), (h * k).toInt().coerceAtLeast(1), taken, added, fx, fy, tone, sharp, corners, shot, busy, faces)
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("file", file.name); put("w", w); put("h", h)
@@ -43,6 +45,7 @@ internal class Photo(
         put("fx", fx.toDouble()); put("fy", fy.toDouble())
         if (!shot) put("shot", false)
         busy?.let { b -> put("busy", JSONArray().also { a -> b.forEach { a.put((it * 10_000).toInt()) } }) }
+        faces?.let { b -> put("faces", JSONArray().also { a -> b.forEach { a.put((it * 10_000).toInt()) } }) }
         put("tone", tone); put("sharp", sharp.toDouble())
         put("corners", JSONArray().also { a -> corners.forEach { a.put((it * 1000).toInt()) } })
     }
@@ -64,7 +67,8 @@ internal class Photo(
                 o.optInt("tone", 0xFF2A3550.toInt()), o.optDouble("sharp", 0.0).toFloat(),
                 FloatArray(8) { i -> (c?.optInt(i, 500) ?: 500) / 1000f },
                 o.optBoolean("shot", true),
-                o.optJSONArray("busy")?.takeIf { it.length() == EYES * EYES }?.let { b -> FloatArray(EYES * EYES) { b.optInt(it) / 10_000f } }
+                o.optJSONArray("busy")?.takeIf { it.length() == EYES * EYES }?.let { b -> FloatArray(EYES * EYES) { b.optInt(it) / 10_000f } },
+                o.optJSONArray("faces")?.takeIf { it.length() >= 3 }?.let { b -> FloatArray(b.length() / 3 * 3) { b.optInt(it) / 10_000f } }
             )
         }
     }
@@ -196,6 +200,15 @@ internal class AlbumDeck(photos: List<Photo>, order: AlbumOrder, now: Long, priv
             }
             val week = all.filter { it.week && it.ago > 0 }
             return if (week.size >= 2) week else all
+        }
+
+        /** This month in the years before, the oldest first. */
+        fun thisMonth(photos: List<Photo>, now: Long): List<Then> {
+            val cal = java.util.Calendar.getInstance()
+            fun on(t: Long): Pair<Int, Int> { cal.timeInMillis = t; return cal.get(java.util.Calendar.YEAR) to cal.get(java.util.Calendar.MONTH) }
+            val (year, month) = on(now)
+            return photos.filter { it.taken in 1..now }.groupBy { on(it.taken) }.filterKeys { it.second == month && it.first < year }
+                .map { (at, those) -> Then(at.first, year - at.first, false, those.sortedBy { it.taken }) }.sortedBy { it.year }
         }
 
         private fun yearsAgo(taken: Long, days: List<IntArray>): Int? {

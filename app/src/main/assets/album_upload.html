@@ -77,7 +77,7 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
   var BASE = "{{BASE}}", AT_ONCE = 2, STALL = 30000;
   var $ = function (id) { return document.getElementById(id); };
   var queue = [], going = 0, sent = 0, failed = 0, total = 0, seen = {};
-  var awake = $("awake"), lock = null, down = 0, closed = false;
+  var awake = $("awake"), lock = null, since = 0, waiting = 0, closed = false;
   var me = Math.random().toString(36).slice(2, 8), nr = 0;
 
   $("pick").addEventListener("change", function (e) {
@@ -134,7 +134,8 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
 
   function next() {
     while (going < AT_ONCE && queue.length && !closed) send(queue.shift());
-    if (!going && !queue.length) finish();
+    // (one that broke off waits for its next try: that is not the end)
+    if (!going && !queue.length && !waiting) finish();
   }
 
   function send(item) {
@@ -158,11 +159,11 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
     xhr.setRequestHeader("X-Name", encodeURIComponent(item.file.name || "photo.jpg").slice(0, 300));
     xhr.setRequestHeader("X-Key", item.id);
-    xhr.setRequestHeader("X-Left", String(queue.length + going - 1));
+    xhr.setRequestHeader("X-Left", String(queue.length + waiting + going - 1));
     xhr.upload.onprogress = function (e) { moved = Date.now(); if (e.lengthComputable) go.style.strokeDashoffset = String(69.1 * (1 - e.loaded / e.total)); };
     xhr.onload = function () {
       end();
-      down = 0;
+      since = 0;
       if (xhr.status === 200) { item.shown = true; item.small = null; item.cell.className = "cell in"; sent++; going--; tell(); next(); }
       else if (xhr.status >= 500) again(item);
       else over(item, xhr.responseText && xhr.responseText.length < 200 ? xhr.responseText : "The box couldn't take this one.");
@@ -176,10 +177,19 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
     item.cell.querySelector(".go").style.strokeDashoffset = "69.1";
     going--;
     item.tries++;
-    down++;
-    // (the box closed the page's address when its album page was left: the rest wait until it is open again)
-    if (down > 6) { queue.unshift(item); closed = true; letSleep(); tell(); return; }
-    setTimeout(function () { queue.unshift(item); next(); }, Math.min(6000, 600 * item.tries));
+    if (!since) since = Date.now();
+    waiting++;
+    // (a minute without an answer: the box closed this address when its album page was left, or the network is
+    // gone. The rest wait, and go on by themselves the moment it answers again)
+    if (Date.now() - since > 60000 && !closed) { closed = true; letSleep(); tell(); setTimeout(knock, 3000); }
+    setTimeout(function () { waiting--; queue.unshift(item); next(); }, Math.min(6000, 600 * item.tries));
+  }
+
+  function knock() {
+    fetch(BASE + "/status", { cache: "no-store" }).then(function (r) {
+      if (!r.ok) throw 0;
+      closed = false; since = 0; keepAwake(); tell(); next();
+    }).catch(function () { setTimeout(knock, 4000); });
   }
 
   // (one that failed can be picked again)

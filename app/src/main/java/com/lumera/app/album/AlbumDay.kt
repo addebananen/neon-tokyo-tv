@@ -18,12 +18,18 @@ import kotlin.math.roundToInt
  */
 internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
     /** One stop on the way: a year, and as many of its pictures as stand together. */
-    private inner class Stop(val then: AlbumDeck.Companion.Then, val photos: List<Photo>) {
+    private inner class Stop(val then: AlbumDeck.Companion.Then, val photos: List<Photo>, val week: Boolean = then.week, val month: Boolean = false) {
         val rects: List<RectF> = lay(photos)
         var pics: List<Pic>? = null
         var light: AlbumLoader.Later<Bitmap?>? = null
         val settled get() = pics?.all { it.settled } == true && light?.done == true
-        val told = when (then.ago) { 0 -> "This year"; 1 -> "A year ago"; else -> "${SPELT.getOrNull(then.ago) ?: then.ago} years ago" } + if (then.week && then.ago > 0) " this week" else ""
+        /** Over the turn of the year the years between and the years on the calendar are not the same: said as what it was. */
+        val told = when {
+            then.ago == 0 -> "This year"
+            !week && !month -> AlbumStage.spelt(then.ago) + " ago"
+            week && then.year + then.ago != last -> "New Year, " + AlbumStage.spelt(then.ago).replaceFirstChar { it.lowercase() } + " ago"
+            else -> AlbumStage.spelt(then.ago) + if (week) " ago this week" else " ago this month"
+        }
         val day = days(photos)
         fun open() {
             if (pics != null) return
@@ -35,7 +41,23 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
         fun close() { pics?.forEach { drop(it) }; pics = null; light = null }
     }
 
-    private val stops: List<Stop> = AlbumDeck.thisDay(stage.deck.all(), stage.today()).flatMap { t -> t.photos.chunked(3).take(3).map { Stop(t, it) } }
+    private val last = java.util.Calendar.getInstance().apply { timeInMillis = stage.today() }.get(java.util.Calendar.YEAR)
+    private val today = dayOf(stage.today())
+    private var looked = 0
+    /** Past midnight these days are other days. */
+    var stale = false
+        private set
+    private fun dayOf(t: Long): Int { val c = java.util.Calendar.getInstance(); c.timeInMillis = t; return c.get(java.util.Calendar.DAY_OF_YEAR) }
+
+    /** These very days year by year, and then, where they are few, the rest of the month in the same years: an evening is long. */
+    private val stops: List<Stop> = AlbumDeck.thisDay(stage.deck.all(), stage.today()).let { near ->
+        val first = near.flatMap { t -> t.photos.chunked(3).take(3).map { Stop(t, it) } }
+        if (near.none { it.week } || first.size >= 9) first
+        else first + AlbumDeck.thisMonth(stage.deck.all(), stage.today()).mapNotNull { t ->
+            val rest = t.photos.filter { p -> first.none { p in it.photos } }
+            if (rest.isEmpty()) null else AlbumDeck.Companion.Then(t.year, t.ago, false, rest)
+        }.flatMap { t -> t.photos.chunked(3).take(2).map { Stop(t, it, week = false, month = true) } }
+    }
     val any get() = stops.isNotEmpty()
 
     /** The stop it is at, or on its way to, counted on and on: past the last comes the first again. */
@@ -49,12 +71,16 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
 
     private fun stop(i: Int) = stops[Math.floorMod(i, stops.size)]
 
+    override fun holds() = stops.flatMap { it.photos }
     override val ready get() = stop(to).settled
     override val leading: Photo? get() = stop(to).photos.firstOrNull()
     override val moving get() = way < 1f
 
     override fun step(now: Double, dt: Float) {
         if (stops.isEmpty()) return
+        // (it opens on the year of the picture that is handed to it)
+        lead?.let { l -> stops.indexOfFirst { l in it.photos }.takeIf { it >= 0 }?.let { to = it; from = it }; lead = null }
+        if (++looked % 600 == 0 && dayOf(stage.today()) != today) stale = true
         val here = stop(to)
         here.open()
         if (way < 1f) { way = (way + dt / wayFor).coerceAtMost(1f); if (way >= 1f) since = now; return }
@@ -137,11 +163,15 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
         if (going) ground(c, a, 1f)
         ground(c, b, if (going) k else 1f)
         stage.grain(c, all)
+        // (moved a hair every minute, with the clock: the same year may stand here all night)
+        c.save()
+        c.translate(stage.nudgeX, stage.nudgeY)
         val by = if (to >= from) 1f else -1f
         // (what goes leaves ahead of what comes, and those further in lag a little behind: a street, not a slide)
         if (going) pictures(c, a, -by, k, leaves = true)
         pictures(c, b, by, if (going) 1f - k else 0f)
         years(c, a, b, if (going) k else 1f)
+        c.restore()
         stage.clock(c, AlbumStage.Corner.TopLeft, 1f, shade = 0f, margin = LEFT * s)
     }
 
@@ -161,12 +191,11 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
             // (gone before the ones that come are really there: two pictures half seen through each other are neither)
             val alpha = (1f - u * if (leaves) 2.7f else 1.6f).coerceIn(0f, 1f)
             if (alpha <= 0f) return@forEachIndexed
-            stage.shadow(c, r, 150f * s, 0f, 40f * s, 0.55f * alpha * alpha)
+            stage.shadow(c, r, 150f * s, 0f, 40f * s, 0.55f * alpha, over = r.takeIf { alpha < 1f })
             stage.picture(c, pic, r, alpha)
         }
     }
 
-    private val last = java.util.Calendar.getInstance().apply { timeInMillis = stage.today() }.get(java.util.Calendar.YEAR)
     private val first = min(last, stops.minOfOrNull { it.then.year } ?: last)
 
     /** The year, turning as it goes from [a]'s to [b]'s, what it was, and the line of them all. */
@@ -178,10 +207,13 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
         ink.color = Color.WHITE
         val cell = "0123456789".maxOf { ink.measureText(it.toString()) } * 0.98f
         val base = h * 0.575f
-        val from = "%04d".format(a.then.year)
-        val to = "%04d".format(b.then.year)
+        // As a counter turns: a figure goes on as the one after it goes from nine to nought
+        val told = AlbumStage.lerp(a.then.year.toFloat(), b.then.year.toFloat(), k)
         for (i in 0..3) {
-            val at = AlbumStage.lerp((from[i] - '0').toFloat(), (to[i] - '0').toFloat(), k)
+            val unit = TENS[3 - i]
+            val whole = floor(told / unit)
+            val rest = told - whole * unit
+            val at = whole % 10 + (rest - (unit - 1)).coerceIn(0f, 1f)
             val under = floor(at)
             for (n in 0..1) {
                 val off = under + n - at
@@ -200,10 +232,10 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
             c.drawText(x.told, LEFT * s, base + 128f * s, ink)
             small.textSize = 50f * s
             small.color = Color.WHITE
-            small.alpha = (alpha * 200).roundToInt()
+            small.alpha = (alpha * 200 * stage.fine).roundToInt()
             c.drawText(x.day, LEFT * s, base + 208f * s, small)
         }
-        if (a.told == b.told && a.day == b.day) told(b, 1f) else { told(a, if (k < 1f) (1f - k * 2.4f).coerceIn(0f, 1f) else 0f); told(b, (k * 4f - 3f).coerceIn(0f, 1f)) }
+        if (a.told == b.told && a.day == b.day) told(b, 1f) else { told(a, if (k < 1f) (1f - k * 2.4f).coerceIn(0f, 1f) else 0f); told(b, (k * 7f - 6f).coerceIn(0f, 1f)) }
 
         // The line: every year from the first there is to this one, lit where there is something, and where it is now
         val y = h * 0.915f
@@ -227,7 +259,7 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
             if (!has && year != last && (last - year) % each != 0) continue
             val near = (1f - abs(px - here) / (150f * s)).coerceIn(0f, 1f)
             small.textAlign = if (year == first && last != first) Paint.Align.LEFT else if (year == last) Paint.Align.RIGHT else Paint.Align.CENTER
-            small.alpha = ((if (has) 170 else 95) + 85 * near).roundToInt().coerceAtMost(255)
+            small.alpha = (((if (has) 170 else 95) + 85 * near) * stage.fine).roundToInt().coerceIn(0, 255)
             c.drawText(if (year == last) "Now" else year.toString(), px, y + 74f * s, small)
         }
         stage.glow(c, here, y, 120f * s, 120f * s, AlbumStage.mix(a.photos[0].tone, b.photos[0].tone, k), 0.9f)
@@ -258,9 +290,9 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
         const val HOLD = 13f
         const val SLOW = 2.4f
         const val QUICK = 0.85f
-        const val LEFT = 150f
+        const val LEFT = 116f
+        val TENS = intArrayOf(1, 10, 100, 1000)
         /** Where the pictures stand, of the screen. */
         val ROOM = floatArrayOf(0.365f, 0.085f, 0.962f, 0.845f)
-        val SPELT = listOf("", "", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve")
     }
 }

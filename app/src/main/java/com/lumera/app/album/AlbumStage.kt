@@ -30,6 +30,9 @@ internal class Pic(val photo: Photo, val w: Int, val h: Int) {
     @Volatile var bitmap: Bitmap? = null
     @Volatile var failed = false
     @Volatile var gone = false
+    private var inked: Pair<Bitmap, BitmapShader>? = null
+    /** [bitmap] as a paint: a picture that lies askew is drawn with it, its edges as smooth as any other's. */
+    fun ink(b: Bitmap): BitmapShader = inked?.takeIf { it.first === b }?.second ?: BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { inked = b to it }
     /** Ready to be shown, or never going to be: nothing waits for a picture that can't be read. */
     val settled: Boolean get() = bitmap != null || failed
 }
@@ -160,11 +163,20 @@ internal class AlbumStage(
 
     fun today(): Long = now()
 
+    /** How far what stands still all night is moved this minute, in whole pixels: nothing burns in. */
+    val nudgeX: Float get() = Math.round(((now() / 60_000L).toInt() % 7 - 3) * 6f * s).toFloat()
+    val nudgeY: Float get() = Math.round(((now() / 60_000L).toInt() / 7 % 5 - 2) * 6f * s).toFloat()
+
+    /** The small words are gone on the page's screen, where nobody could read them. */
+    val fine: Float get() = 1f - inPage
+
     fun hold(seconds: Float) = seconds * look.pace
     val drift: Float get() = (if (look.still) 0.3f else 1f) / look.pace.coerceAtLeast(0.5f)
 
     // ---- Pictures ----
     val photoPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+    private val askewPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+    private val lay = android.graphics.Matrix()
     private val src = Rect()
     private val dst = RectF()
 
@@ -172,7 +184,7 @@ internal class AlbumStage(
      * [pic] filling [r], what doesn't fit its shape cut evenly about what it is of. Nothing is ever
      * stretched; [pan] slides the part shown, 0..1 along the side that is cut, null for its own place.
      */
-    fun picture(c: Canvas, pic: Pic, r: RectF, alpha: Float = 1f, pan: Float? = null) {
+    fun picture(c: Canvas, pic: Pic, r: RectF, alpha: Float = 1f, pan: Float? = null, askew: Boolean = false) {
         // (on its way from one view to the next: its place stands empty until it is there)
         if (pic.photo == flying) return
         val b = pic.bitmap ?: return
@@ -186,6 +198,17 @@ internal class AlbumStage(
         var x = (b.width - vw) * (pan ?: ((pic.photo.fx * b.width - vw / 2) / max(1f, b.width - vw)).coerceIn(0f, 1f))
         var y = (b.height - vh) * (pan ?: ((pic.photo.fy * b.height - vh * 0.42f) / max(1f, b.height - vh)).coerceIn(0f, 1f))
         if (exact) { x = Math.round(x).toFloat(); y = Math.round(y).toFloat() }
+        if (askew) {
+            // (a canvas that leans cuts in steps: painted, its edges are smooth)
+            val ink = pic.ink(b)
+            lay.setScale(scale, scale)
+            lay.postTranslate(r.left - x * scale, r.top - y * scale)
+            ink.setLocalMatrix(lay)
+            askewPaint.shader = ink
+            askewPaint.alpha = (alpha.coerceIn(0f, 1f) * 255).roundToInt()
+            c.drawRect(r, askewPaint)
+            return
+        }
         photoPaint.alpha = (alpha.coerceIn(0f, 1f) * 255).roundToInt()
         // (moved by a matrix, not whole source pixels: a slow drift would step a pixel at a time)
         c.save()
@@ -247,8 +270,10 @@ internal class AlbumStage(
     private val shadowPaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     /** The soft shadow of something the size of [r], [spread] wide; only its rim is drawn, the middle is covered anyway. */
-    fun shadow(c: Canvas, r: RectF, spread: Float, dx: Float, dy: Float, alpha: Float) {
+    fun shadow(c: Canvas, r: RectF, spread: Float, dx: Float, dy: Float, alpha: Float, over: RectF? = null) {
         if (alpha <= 0.01f) return
+        // ([over]: what lies on it is seen through on its way in or out, and none of it shows there)
+        if (over != null) { c.save(); c.clipOutRect(over); shadow(c, r, spread, dx, dy, alpha); c.restore(); return }
         shadowPaint.alpha = (alpha * 255).roundToInt().coerceIn(0, 255)
         val e = shadowEdge
         val n = shadowSide
@@ -318,8 +343,7 @@ internal class AlbumStage(
         if (!look.dates || p.taken <= 0L) return null
         return when (val y = AlbumDeck.yearsAgo(p.taken, now())) {
             null -> "Taken in ${dateWords(p.taken)}"
-            1 -> "A year $AGO"
-            else -> "$y years $AGO"
+            else -> "${spelt(y)} $AGO"
         }
     }
 
@@ -337,9 +361,6 @@ internal class AlbumStage(
         val right = corner == Corner.TopRight || corner == Corner.BottomRight
         val top = corner == Corner.TopLeft || corner == Corner.TopRight
         // (a few pixels further each minute, so nothing stands on the panel all night)
-        val minute = (now() / 60_000L).toInt()
-        val nudgeX = (minute % 7 - 3) * 6f * s
-        val nudgeY = (minute / 7 % 5 - 2) * 6f * s
         if (!dark && shade > 0f) glow(c, if (right) wf * 0.96f else wf * 0.04f, if (top) hf * 0.02f else hf * 0.98f, wf * 0.4f, hf * 0.42f, 0xFF02060F.toInt(), shade * alpha)
         val colour = if (dark) 0xFF0C1626.toInt() else Color.WHITE
         ink.textAlign = if (right) Paint.Align.RIGHT else Paint.Align.LEFT
@@ -357,7 +378,7 @@ internal class AlbumStage(
             c.drawText(time, x + (if (right) 0f else -8f * s), timeY, ink)
             y = timeY + 74f * s
             small.textSize = 46f * s
-            small.alpha = (alpha * 225).roundToInt()
+            small.alpha = (alpha * 225 * fine).roundToInt()
             c.drawText(date, x, y, small)
             y += 68f * s
         }
@@ -365,7 +386,7 @@ internal class AlbumStage(
             // (the years since, on the very days: the line worth reading aloud)
             val told = if (caption.endsWith(AGO)) ink else small
             told.textSize = (if (told === ink) 54f else 46f) * s
-            told.alpha = (alpha * (if (told === ink) 245 else 215)).roundToInt()
+            told.alpha = (alpha * fine * (if (told === ink) 245 else 215)).roundToInt()
             c.drawText(caption, x, y + (if (told === ink) 6f * s else 0f), told)
         }
     }
@@ -394,6 +415,9 @@ internal class AlbumStage(
 
     companion object {
         private const val AGO = "ago this week"
+        private val SPELT = listOf("", "A year", "Two years", "Three years", "Four years", "Five years", "Six years", "Seven years", "Eight years", "Nine years", "Ten years", "Eleven years", "Twelve years")
+        /** So many years, as one says it. */
+        fun spelt(years: Int): String = SPELT.getOrNull(years) ?: "$years years"
 
         /** The screen in the album's page: left, top, right, bottom of the panel. The page's words stand to its left, its shelf under it. */
         val SCREEN = floatArrayOf(384f / 960f, 28f / 540f, 904f / 960f, 320.5f / 540f)
@@ -445,6 +469,8 @@ internal abstract class AlbumScene(protected val stage: AlbumStage) {
     var lead: Photo? = null
     /** The picture that is about to go on to the next view: it stays where it is until then. */
     var keep: Photo? = null
+    /** The only pictures this view has a place for, or null: any of the album's. */
+    open fun holds(): List<Photo>? = null
     /** Whether [p] is on the screen here, and how it stands ([out]). */
     open fun stands(p: Photo, now: Double, out: AlbumStage.Stand): Boolean = false
 

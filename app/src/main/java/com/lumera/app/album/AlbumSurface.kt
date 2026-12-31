@@ -320,7 +320,7 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         val a = st.ink.measureText(words)
         val arrows = 92f * s
         // (what a press does there: the ones that drift are walked along, a collage is laid anew)
-        val first = when (show?.heading) { AlbumView.Gallery, AlbumView.Rivers, AlbumView.Lanterns -> "Move along"; AlbumView.Mosaic -> "Collage"; else -> "Picture" }.let { if (single) "Picture" else it }
+        val first = when (show?.heading) { AlbumView.Gallery, AlbumView.Rivers, AlbumView.Lanterns -> "Move along"; AlbumView.Mosaic -> "Collage"; AlbumView.Day -> "Year"; else -> "Picture" }.let { if (single) "Picture" else it }
         val picture = st.small.measureText(first)
         val views = if (single) 0f else st.small.measureText("View")
         val key = st.small.measureText("OK") + 36f * s

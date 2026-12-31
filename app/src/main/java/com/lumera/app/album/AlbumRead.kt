@@ -133,12 +133,21 @@ internal object AlbumRead {
             val sum = busy.sum()
             for (i in busy.indices) busy[i] = if (sum > 0f) busy[i] / sum else 1f / busy.size
         }
-        faces(small)?.let { (x, y) ->
-            fx = x; fy = y
-            // (whoever is in it is what it is of: as much as all the rest together, the face and what is under it)
-            var sum = 0f
-            val face = FloatArray(busy.size) { i -> val dx = ((i % eyes + 0.5f) / eyes - x) / 0.13f; val dy = ((i / eyes + 0.5f) / eyes - y - 0.05f) / 0.17f; kotlin.math.exp(-dx * dx - dy * dy).also { sum += it } }
-            for (i in busy.indices) busy[i] = busy[i] * 0.35f + face[i] / sum * 0.65f
+        val faces = faces(small)
+        if (faces != null) {
+            // The middle of them, and whoever is in it is what it is of: each face counts for itself,
+            // with what is under it (one point between them all left a father without his head on Home)
+            val n = faces.size / 3
+            val sizes = (0 until n).map { faces[it * 3 + 2] }
+            fx = (0 until n).sumOf { (faces[it * 3] * sizes[it]).toDouble() }.toFloat() / sizes.sum()
+            fy = (0 until n).sumOf { (faces[it * 3 + 1] * sizes[it]).toDouble() }.toFloat() / sizes.sum()
+            val seen = FloatArray(busy.size)
+            for (k in 0 until n) {
+                var sum = 0f
+                val one = FloatArray(busy.size) { i -> val dx = ((i % eyes + 0.5f) / eyes - faces[k * 3]) / 0.11f; val dy = ((i / eyes + 0.5f) / eyes - faces[k * 3 + 1] - 0.04f) / 0.14f; kotlin.math.exp(-dx * dx - dy * dy).also { sum += it } }
+                for (i in seen.indices) seen[i] += one[i] / sum / n
+            }
+            for (i in busy.indices) busy[i] = busy[i] * 0.35f + seen[i] * 0.65f
         }
 
         // The corners a clock could stand in: how much they vary, and how bright they are
@@ -158,24 +167,19 @@ internal object AlbumRead {
             corners[k] = (kotlin.math.sqrt(max(0.0, m2 / n - m * m)) * 1.6 + edge / n * 6).toFloat().coerceIn(0f, 1f)
             corners[k + 4] = m.toFloat()
         }
-        return Photo(p.id, p.file, p.w, p.h, p.taken, p.added, fx, fy, tone, sharp.toFloat(), corners, p.shot, busy)
+        return Photo(p.id, p.file, p.w, p.h, p.taken, p.added, fx, fy, tone, sharp.toFloat(), corners, p.shot, busy, faces)
     }
 
-    /** The middle of the faces in [small], as fractions of it, or null: Android's own finder, on the box itself. */
-    private fun faces(small: Bitmap): Pair<Float, Float>? = runCatching {
+    /** The faces in [small] as [Photo.faces] keeps them, or null: Android's own finder, on the box itself. */
+    private fun faces(small: Bitmap): FloatArray? = runCatching {
         val plain = small.copy(Bitmap.Config.RGB_565, false)
-        val found = arrayOfNulls<FaceDetector.Face>(6)
+        val found = arrayOfNulls<FaceDetector.Face>(8)
         val n = FaceDetector(plain.width, plain.height, found.size).findFaces(plain, found)
-        val at = PointF()
-        var x = 0f; var y = 0f; var sum = 0f
-        for (i in 0 until n) {
-            val f = found[i] ?: continue
-            if (f.confidence() < 0.51f) continue
-            f.getMidPoint(at)
-            val weight = f.eyesDistance()
-            x += at.x * weight; y += at.y * weight; sum += weight
-        }
         plain.recycle()
-        if (sum <= 0f) null else (x / sum / small.width) to (y / sum / small.height)
+        val at = PointF()
+        (0 until n).mapNotNull { found[it] }.filter { it.confidence() >= 0.51f }.flatMap { f ->
+            f.getMidPoint(at)
+            listOf(at.x / small.width, at.y / small.height, f.eyesDistance() / small.width)
+        }.toFloatArray().takeIf { it.isNotEmpty() }
     }.getOrNull()
 }
