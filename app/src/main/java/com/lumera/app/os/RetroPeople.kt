@@ -108,6 +108,13 @@ internal object RetroPeople {
         return known.filter { it != me }.map { RetroSaveFiles.by(it) }
     }
 
+    /** The profile of the one whose place [slot] is, or null. */
+    fun profileOf(context: Context, slot: Int): com.lumera.app.launcher.HomeProfile? {
+        val n = RetroSaveFiles.personOf(slot) ?: return null
+        val p = prefs(context)
+        return HomeProfiles.get(context).profiles.value.firstOrNull { p.getInt("person:${it.id}", 0) == n }
+    }
+
     /** The name of the one whose place [slot] is; null for no person's, or one who has left the household. */
     fun nameOf(context: Context, slot: Int): String? {
         val n = RetroSaveFiles.personOf(slot) ?: return null

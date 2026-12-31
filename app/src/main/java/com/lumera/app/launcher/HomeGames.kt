@@ -102,6 +102,8 @@ internal object HomeGamesHook {
     var channelLift by mutableStateOf<Float?>(null)
     /** The game asked for never comes: what the channel does then. */
     @Volatile var channelFails = false
+    /** The PC sleeps, and takes this many seconds to wake (`--ef pcsleeps 20`). */
+    @Volatile var pcSleeps = 0f
     /** Another of the household has left this game last (`--es leftby "Super Mario World"`). */
     @Volatile var leftBy: String? = null
     /** The CI opens "Play from your PC" over the tab (`--es pcsetup 1`). */

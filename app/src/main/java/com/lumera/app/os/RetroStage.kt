@@ -60,17 +60,29 @@ object RetroStage {
      * of its own as RetroArch has them, and, with [restore], put back from it any save RetroArch's
      * own folder lacks. Newer files win; the copy is owned and labelled as its folder. Nothing
      * where the backup folder isn't there yet.
+     *
+     * A good copy is never written over by a save a power cut left half written ([RetroVault]): as the
+     * game is next made ready that one is taken from the copy instead. And each new memory of a game is
+     * kept day by day beside the copy.
      */
     fun savesSync(pkg: String, backup: String, restore: Boolean): String = buildString {
         append("N=${quote(saves(pkg))}; B=${quote(lower(backup))}; ")
         append("if [ -d \"\$B\" ] && [ -d \"\$N\" ]; then bo=\$(stat -c %u:%g \"\$B\"); bc=\$(ls -Zd \"\$B\" | awk '{print \$1}'); ")
+        append(RetroVault.FUNCTIONS)
         if (restore) {
             append("for f in \"\$B\"/*/*; do [ -f \"\$f\" ] || continue; case \"\$f\" in *.txt) continue;; esac; r=\"\${f#\"\$B\"/}\"; ")
             append("mkdir -p \"\$N/\${r%/*}\"; [ -f \"\$N/\$r\" ] || cp -p \"\$f\" \"\$N/\$r\"; done; ")
         }
         append("for f in \"\$N\"/*/*; do [ -f \"\$f\" ] || continue; r=\"\${f#\"\$N\"/}\"; t=\"\$B/\$r\"; d=\"\$B/\${r%/*}\"; ")
         append("[ -d \"\$d\" ] || { mkdir \"\$d\" && chown \"\$bo\" \"\$d\" && chmod 770 \"\$d\"; chcon \"\$bc\" \"\$d\" 2>/dev/null; }; ")
-        append("if [ ! -f \"\$t\" ] || [ \"\$f\" -nt \"\$t\" ]; then cp -p \"\$f\" \"\$t\" && chown \"\$bo\" \"\$t\" && chmod 660 \"\$t\"; chcon \"\$bc\" \"\$t\" 2>/dev/null; fi; done; fi; ")
+        append("if [ ! -f \"\$t\" ] || [ \"\$f\" -nt \"\$t\" ]; then if [ -s \"\$t\" ] && bad \"\$f\" && ! bad \"\$t\"; then ")
+        if (restore) {
+            // (the moment it was left at, cut off: the copy's is older than what the game itself has saved
+            // since, and would take that back with it: it stands among the places before, and the game opens at its title)
+            append("q=\"\${f%.state.auto}\"; if [ \"\$q\" != \"\$f\" ] && [ \"\$q.srm\" -nt \"\$t\" ]; then [ -e \"\$q.state.was\" ] || cp -p \"\$t\" \"\$q.state.was\"; rm -f \"\$f\" \"\$f.png\" \"\$t\" \"\$t.png\"; else cp -p \"\$t\" \"\$f\"; fi; echo \"healed \$r\"; ")
+        }
+        append("continue; fi; if mem \"\$f\"; then x=\"\${f##*/}\"; [ ! -s \"\$t\" ] || [ -d \"\$d/${RetroVault.FOLDER}/\${x%.*}\" ] || kept \"\$t\" \"\$d\" \"\${f%/*}\"; bad \"\$f\" || kept \"\$f\" \"\$d\" \"\${f%/*}\"; fi; ")
+        append("cp -p \"\$f\" \"\$t\" && chown \"\$bo\" \"\$t\" && chmod 660 \"\$t\"; chcon \"\$bc\" \"\$t\" 2>/dev/null; fi; done; fi; ")
     }
 
     /** A console's name as a folder ("GB Color" → "GB_Color"). */

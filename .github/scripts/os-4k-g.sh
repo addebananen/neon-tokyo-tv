@@ -104,18 +104,39 @@ m0=$(g_said "moments of")
 g_open "Super Mario World" channel-left-again
 key DPAD_RIGHT; sleep 2; key DPAD_CENTER; g_wait "moments of" "$m0" 60
 for _ in $(seq 1 12); do key DPAD_DOWN; sleep 0.5; done; sleep 8
+# (the list's foot: the game's own save day by day, three of them, with "From the beginning" over it)
+shot channel-saves-days
+key DPAD_UP; sleep 0.5; key DPAD_UP; sleep 0.5; key DPAD_UP; sleep 8
 shot channel-saves-beginning
 key BACK; sleep 2; key BACK; sleep 3
-# The same game left by another of the household last: mine begins of its own, theirs is under Saves
+# The same game left by another of the household last: mine begins of its own, theirs is a small screen
+# beside the buttons and under Saves
 g_open "Super Mario World" channel-theirs "--es leftby Super\\ Mario\\ World"
 m0=$(g_said "moments of"); key DPAD_RIGHT; sleep 2; key DPAD_CENTER; g_wait "moments of" "$m0" 60; sleep 8
 shot channel-theirs-saves
-key BACK; sleep 2; key BACK; sleep 3
+key BACK; sleep 3; for _ in 1 2 3 4; do key DPAD_RIGHT; sleep 1; done; sleep 6
+shot channel-their-turn
+key DPAD_CENTER; sleep 6
+[ "$(g_said "Emma's turn")" -gt 0 ] || fail "OK on somebody else's screen never made it their turn"
+sleep 6; key BACK; sleep 3
 g_open "Mario Kart 64" channel-n64; key BACK; sleep 3
 g_open "Tobu Tobu Girl" channel-handheld; key BACK; sleep 3
 g_open "Midnight Expressway" channel-no-art; key BACK; sleep 3
 g_open "Hades II" channel-pc; key BACK; sleep 3
 g_open "Cyberpunk 2077" channel-pc-2; key BACK; sleep 3
+# Its PC asleep: woken in the channel, which stands in the dark meanwhile; Back calls it off. One that
+# wakes starts the game by itself
+s0=$(g_said "showing ")
+adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Hades II'" --ef pcsleeps 75 > /dev/null 2>&1
+g_wait "showing " "$s0" 80; sleep 4
+w0=$(g_said "waking Gaming PC"); key DPAD_CENTER; g_wait "waking Gaming PC" "$w0" 40 || fail "a sleeping PC was never woken"
+sleep 14; shot channel-pc-waking
+w0=$(g_said "waking called off"); key BACK; g_wait "waking called off" "$w0" 30 || fail "Back never called the waking off"
+sleep 4; key BACK; sleep 3
+s0=$(g_said "showing "); p0=$(adb logcat -d -s AllGames:I PcLibrary:I | grep -c "play Hades II")
+adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Hades II'" --ef pcsleeps 5 > /dev/null 2>&1
+g_wait "showing " "$s0" 80; sleep 4; key DPAD_CENTER; sleep 22
+[ "$(adb logcat -d -s AllGames:I PcLibrary:I | grep -c "play Hades II")" -gt "$p0" ] || fail "the game never started once its PC was awake"
 # From the game view, as the owner does it: OK on a cover, then OK again starts the game at once
 f0=$(adb logcat -d -s AllGames:I | grep -c "in focus")
 adb shell am start -n "$HOME_AT" --es tab games --es games demo --es allgames all > /dev/null 2>&1

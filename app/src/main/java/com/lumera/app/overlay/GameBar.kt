@@ -1025,6 +1025,23 @@ internal class GameBar(private val context: Context, private val actions: Action
             }
         }
 
+        /**
+         * The classic game that plays kept where it is while it goes on ([GameMode] asks, at a quiet
+         * moment): a power cut then costs minutes, not the evening. Nothing where it is paused, under the
+         * menu, or a button was pressed meanwhile ([quiet]). [then], off the main thread: whether it was kept.
+         */
+        fun keepOn(quiet: () -> Boolean, then: (Boolean) -> Unit) {
+            retroLane.execute {
+                val status = com.lumera.app.os.RetroCommand.status()
+                val may = status?.game != null && !status.paused && !anyOpen && quiet()
+                if (may) {
+                    keepWhereItIs()
+                    android.util.Log.i("GameBar", "classic: kept where it is, while it plays")
+                }
+                then(may)
+            }
+        }
+
         /** The longest a keep before leaving may take before the leaving goes on without it. */
         private const val KEEP_LONGEST_MS = 4_000L
 

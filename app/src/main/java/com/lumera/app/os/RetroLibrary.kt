@@ -549,11 +549,16 @@ object RetroLibrary {
      * [game] at another of its moments ([RetroSaveFiles.MOMENTS]): that one is made where it opens,
      * and where it was left stands by, so going back loses nothing. Where the box can't, the game
      * starts and is taken there once it runs.
+     *
+     * With the very same game paused behind Home it needn't start over: [bringBack] has it come to the
+     * front as it is, and it goes to that save there ([backAtOnce]).
      */
-    fun playAt(context: Context, game: Game, slot: Int) {
+    fun playAt(context: Context, game: Game, slot: Int, bringBack: (() -> Unit)? = null) {
         val app = context.applicationContext
         starting {
             Log.i(TAG, "play ${game.name} at slot $slot")
+            if (bringBack != null && backAtOnce(app, game, slot, bringBack)) return@starting true
+            if (calledOff()) return@starting false
             var set = true
             justBefore.set {
                 set = RetroSaves.startAt(app, game, slot)
@@ -577,6 +582,36 @@ object RetroLibrary {
             }
             opened
         }
+    }
+
+    /**
+     * [game] taken to [slot] in the RetroArch that has it paused behind Home: a second, not a start. Only for
+     * a quick save or a slot, whose file holds all of it; a place from before, another's or an earlier day
+     * brings the game's own save too, which a running RetroArch would write over. Where it stood is set
+     * aside first, as for any other start. False, with that RetroArch ended, where it didn't answer: it starts then.
+     */
+    private fun backAtOnce(app: Context, game: Game, slot: Int, bringBack: () -> Unit): Boolean {
+        if (slot !in 0..9 || game.pkg.isEmpty() || OsGames.demo || !RootShell.possible) return false
+        if (!RetroPeople.mine(app, game) || playing(app, game.pkg)?.path != game.path) return false
+        if (RootShell.run("pidof ${RootShell.quote(game.pkg)} >/dev/null && echo up || echo down", 3_000)?.contains("up") != true) return false
+        if (!RetroSaves.startAt(app, game, slot, stop = false)) return false
+        synchronized(gate) { if (calledOff()) return true; launched = true }
+        android.os.Handler(android.os.Looper.getMainLooper()).post(bringBack)
+        // (it answers once it is in front; the game's name is asked again, or a game changed in its own menu would be taken there)
+        repeat(25) {
+            Thread.sleep(120L)
+            val s = RetroCommand.status(300) ?: return@repeat
+            val said = s.game
+            if (said != null && RetroCommand.sameName(listOf(game.name, game.label, game.path.substringAfterLast('/').substringBeforeLast('.')), said)) {
+                RetroCommand.send("LOAD_STATE_SLOT $slot")
+                Log.i(TAG, "${game.name}: at slot $slot at once")
+                return true
+            }
+        }
+        Log.i(TAG, "${game.name}: RetroArch behind didn't answer, started over")
+        RootShell.run("am force-stop ${RootShell.quote(game.pkg)}; echo ok", 4_000)
+        launched = false
+        return false
     }
 
     /**

@@ -23,7 +23,9 @@ object RetroSaves {
      */
     data class Slot(val slot: Int, val at: Long, val picture: ImageBitmap?, val known: Boolean = true, /** Whose place it is, where it is another's ([RetroPeople]). */ val whose: String? = null) {
         val empty: Boolean get() = known && at == 0L
-        val name: String get() = if (whose != null) "Where $whose left it" else RetroSaveFiles.slotName(slot)
+        /** The game's own memory as it was an earlier day ([RetroVault]). */
+        val earlier: Boolean get() = RetroVault.secondsOf(slot) != null
+        val name: String get() = if (earlier) "The game\u2019s own save" else if (whose != null) "Where $whose left it" else RetroSaveFiles.slotName(slot)
     }
 
     /** The menu's slots with nothing known of them. */
@@ -48,13 +50,15 @@ object RetroSaves {
 
     /**
      * The moments of [game] its channel can start it at (where it was left, its saves, where it stood
-     * before one of them was gone back to), only those there are, with when and no pictures. Null where
-     * the box can't look.
+     * before one of them was gone back to, its own save as it was earlier days), only those there are, with
+     * when and no pictures. Null where the box can't look.
      */
-    fun moments(context: Context, game: RetroLibrary.Game): List<Slot>? = found(context, game, RetroSaveFiles.MOMENTS + RetroPeople.others(context), pictures = false)
+    fun moments(context: Context, game: RetroLibrary.Game): List<Slot>? =
+        found(context, game, RetroSaveFiles.MOMENTS + RetroPeople.others(context), pictures = false)?.let { it + earlier(context, game).orEmpty() }
 
     /** [slots] of [game] that hold one, their pictures up to [wide] across. */
     fun found(context: Context, game: RetroLibrary.Game, slots: List<Int>, pictures: Boolean, wide: Int = SLOT_PICTURE_MIN_WIDE): List<Slot>? {
+        slots.singleOrNull()?.takeIf { RetroVault.secondsOf(it) != null }?.let { return earlier(context, game, it, pictures, wide) }
         if (OsGames.demo) return demoMoments(context, game, pictures).filter { it.slot in slots }
         // (each asked for in the file it is in now: where it was left may be another's)
         val file = slots.associateWith { RetroPeople.fileOf(context, game, it) }
@@ -69,13 +73,37 @@ object RetroSaves {
     }
 
     /**
-     * [slot]'s moment is the one [game] opens at from now on; where it was left stands by beside it.
-     * Its RetroArch is ended first. Whether it is so. Never on the main thread.
+     * [game]'s own memory as it was earlier days, the latest first, the one at the TV's alone ([only]: that
+     * one). Null where the box can't look.
      */
-    fun startAt(context: Context, game: RetroLibrary.Game, slot: Int): Boolean {
+    fun earlier(context: Context, game: RetroLibrary.Game, only: Int? = null, pictures: Boolean = false, wide: Int = SLOT_PICTURE_MIN_WIDE): List<Slot>? {
+        if (OsGames.demo) return demoEarlier(context, game, pictures).filter { only == null || it.slot == only }
+        if (!RootShell.possible) return null
+        val base = RetroSaveFiles.base(game.path)
+        val stem = RetroSaveFiles.stateName(base, RetroPeople.fileOf(context, game, RetroSaveFiles.AUTO)).let { if (it == RetroSaveFiles.stateName(base, RetroSaveFiles.AUTO)) base else it }
+        val out = RootShell.run(
+            RetroVault.script(RetroStage.lower(RetroLibrary.savesFolder(context, game)), RetroStage.lower(RetroLibrary.savesCopy(game)), base, stem, people(context), pictures, only), if (pictures) 8_000 else 4_000
+        )?.takeIf { RetroSaveFiles.whole(it) } ?: return null
+        return RetroSaveFiles.parse(out).map { f -> Slot(f.slot, f.at, f.picture?.let { decode(it, wide) }) }
+    }
+
+    /** Whose earlier memories are the one's at the TV: their own, and for the household's first those from before anybody was noted. */
+    private fun people(context: Context): List<Int> = listOfNotNull(RetroPeople.me(context), 0.takeIf { RetroPeople.isFirst(context) })
+
+    /**
+     * [slot]'s moment is the one [game] opens at from now on; where it was left stands by beside it.
+     * Its RetroArch is ended first ([stop]). Whether it is so. Never on the main thread.
+     */
+    fun startAt(context: Context, game: RetroLibrary.Game, slot: Int, stop: Boolean = true): Boolean {
         if (OsGames.demo) return true
         if (!RootShell.possible) return false
-        val out = RootShell.run(RetroSaveFiles.startAtScript(RetroStage.lower(RetroLibrary.savesFolder(context, game)), RetroSaveFiles.base(game.path), slot, game.pkg.takeIf { it.isNotEmpty() }, listOf(RetroStage.lower(RetroLibrary.savesCopy(game)))), 12_000)
+        if (RetroVault.secondsOf(slot) != null) {
+            val out = synchronized(RetroPeople.files) {
+                RootShell.run(RetroVault.startScript(RetroStage.lower(RetroLibrary.savesFolder(context, game)), RetroStage.lower(RetroLibrary.savesCopy(game)), RetroSaveFiles.base(game.path), slot, people(context), game.pkg.takeIf { it.isNotEmpty() }), 12_000)
+            }
+            return (out?.lineSequence()?.lastOrNull { it.isNotBlank() }?.trim() == "set").also { Log.i(TAG, "${game.name}: opens with an earlier memory=$it") }
+        }
+        val out = RootShell.run(RetroSaveFiles.startAtScript(RetroStage.lower(RetroLibrary.savesFolder(context, game)), RetroSaveFiles.base(game.path), slot, game.pkg.takeIf { stop && it.isNotEmpty() }, listOf(RetroStage.lower(RetroLibrary.savesCopy(game)))), 12_000)
         return (out?.lineSequence()?.lastOrNull { it.isNotBlank() }?.trim() == "set").also { Log.i(TAG, "${game.name}: opens at slot $slot=$it") }
     }
 
@@ -95,7 +123,7 @@ object RetroSaves {
             fun f(slot: Int, end: String = "") = java.io.File(dir, RetroSaveFiles.stateName(RetroSaveFiles.base(game.path), slot) + end)
             if (java.io.File(dir).list() == null) return@all false
             if (!f(RetroSaveFiles.AUTO).exists()) return@all true
-            for ((to, from) in RetroSaveFiles.PLACES.reversed().zipWithNext()) for (end in listOf("", ".png", ".srm")) if (f(from, end).exists()) f(from, end).renameTo(f(to, end))
+            for ((to, from) in RetroSaveFiles.PLACES.reversed().zipWithNext()) for (end in listOf("", ".png") + RetroSaveFiles.OWN) if (f(from, end).exists()) f(from, end).renameTo(f(to, end))
             f(RetroSaveFiles.AUTO, ".png").renameTo(f(RetroSaveFiles.WAS, ".png"))
             f(RetroSaveFiles.AUTO).renameTo(f(RetroSaveFiles.WAS))
         }
@@ -208,6 +236,17 @@ object RetroSaves {
         // (somebody else had it last: their place, and none of one's own yet)
         if (!RetroPeople.mine(context, game)) return listOf(one(RetroSaveFiles.by(RetroPeople.DEMO_OTHER), 41 * 60_000L, 1).copy(whose = "Emma"))
         return listOf(one(RetroSaveFiles.AUTO, 12 * 60_000L, 1), one(0, 3 * 3_600_000L, 2), one(1, 26 * 3_600_000L, 3), one(RetroSaveFiles.WAS, 50 * 3_600_000L, 5))
+    }
+
+    /** The CI's earlier days of a game's own memory: three evenings, each with its picture. */
+    private fun demoEarlier(context: Context, game: RetroLibrary.Game, pictures: Boolean): List<Slot> {
+        if (!RetroPeople.mine(context, game) || demoMoments(context, game, false).isEmpty()) return emptyList()
+        val scene = if (pictures) RetroLibrary.scene(context, game) else null
+        val midnight = java.util.Calendar.getInstance().apply { for (f in listOf(java.util.Calendar.HOUR_OF_DAY, java.util.Calendar.MINUTE, java.util.Calendar.SECOND, java.util.Calendar.MILLISECOND)) set(f, 0) }.timeInMillis
+        return listOf(1 to 21 * 60 + 14, 3 to 19 * 60 + 52, 8 to 20 * 60 + 37).mapIndexed { i, (days, minute) ->
+            val at = midnight - days * 86_400_000L + minute * 60_000L
+            Slot(RetroVault.slot(at / 1000), at, scene?.let { com.lumera.app.launcher.CaptureDemo.graded(it, i + 6) })
+        }
     }
 
     /**

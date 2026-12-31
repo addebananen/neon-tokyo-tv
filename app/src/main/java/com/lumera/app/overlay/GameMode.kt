@@ -123,6 +123,7 @@ internal class GameMode(private val context: Context, private val banner: (Banne
         game?.takeIf { OsGames.serviceOf(it)?.name == "RetroArch" }?.let { com.lumera.app.os.RetroLibrary.backupSaves(context, it); com.lumera.app.os.RetroLeft.left() }
         hear(false)
         clock.removeCallbacks(ask)
+        clock.removeCallbacks(keep)
         game?.let { addTime(it) }
         if (game != null) GameClips.gameChanged(context, null)
         game = null
@@ -158,10 +159,27 @@ internal class GameMode(private val context: Context, private val banner: (Banne
         }
     }
 
+    // Keeps where the game is every ten minutes of play, at a moment no button is pressed (a breath of
+    // the game goes to it, and a quick save made in the same breath would land in the wrong slot), and
+    // the saves copied beside the games after: the box losing its power costs minutes, not the evening
+    private val keep = object : Runnable {
+        override fun run() {
+            val pkg = game?.takeIf { OsGames.serviceOf(it)?.name == "RetroArch" } ?: return
+            val quiet = { android.os.SystemClock.uptimeMillis() - keyAt > QUIET_MS }
+            // (the screen off: nothing plays)
+            if (OsGames.demo || OsGames.since <= 0L || !quiet()) { clock.postDelayed(this, if (OsGames.since <= 0L) KEEP_EVERY_MS else QUIET_MS); return }
+            GameBar.keepOn(quiet) { kept ->
+                if (kept) com.lumera.app.os.RetroLibrary.backupSaves(context, pkg)
+                clock.post { if (game == pkg) { clock.removeCallbacks(this); clock.postDelayed(this, if (kept) KEEP_EVERY_MS else 20_000L) } }
+            }
+        }
+    }
+
     private fun follow() {
         clock.removeCallbacks(ask)
+        clock.removeCallbacks(keep)
         banker = { bank() }
-        if (game?.let { OsGames.serviceOf(it)?.name } == "RetroArch") clock.postDelayed(ask, ASK_EVERY_MS)
+        if (game?.let { OsGames.serviceOf(it)?.name } == "RetroArch") { clock.postDelayed(ask, ASK_EVERY_MS); clock.postDelayed(keep, KEEP_EVERY_MS) }
     }
 
     private fun addTime(pkg: String) {
@@ -206,6 +224,10 @@ internal class GameMode(private val context: Context, private val banner: (Banne
     companion object {
         private const val TAG = "GameMode"
         private const val ASK_EVERY_MS = 60_000L
+        private const val KEEP_EVERY_MS = 10 * 60_000L
+        private const val QUIET_MS = 1_300L
+        /** When a key last went down or up, of any remote or pad (the service hears them all). */
+        @Volatile internal var keyAt = 0L
 
         /** Puts the play time so far down to the game known now (the game menu finds RetroArch in another). */
         internal var banker: (() -> Unit)? = null

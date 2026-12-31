@@ -35,6 +35,13 @@ object RetroSaveFiles {
     fun personOf(slot: Int): Int? = (BY - slot).takeIf { it in 1..99 }
     private const val BY = -100
 
+    /**
+     * The files a game's own memory may be in, as the players name them: the battery save (`.srm`), a DS
+     * game's (melonDS writes `<game>.sav` itself, beside RetroArch's), its clock, a Mega-CD's, a Lynx's, a
+     * Neo Geo Pocket's. All of them are one's own and go with one's place.
+     */
+    val OWN = listOf(".srm", ".sav", ".rtc", ".brm", ".eeprom", ".flash")
+
     /** One save state found: its [slot], when it was made (ms) and its picture, as base64 PNG (or null). */
     data class Found(val slot: Int, val at: Long, val picture: String?)
 
@@ -91,15 +98,15 @@ object RetroSaveFiles {
         if (stop != null) append("am force-stop ${quote(stop)}; sleep 0.3; ")
         for (dir in dirs.distinct()) for (slot in slots) {
             val f = "${quote(dir)}/${quote(stateName(base, slot))}"
-            append("rm -f $f $f.png${if (kind(slot) in PLACES) " $f.srm" else ""}; [ ! -e $f ] || left=1; ")
+            append("rm -f $f $f.png${if (kind(slot) in PLACES) OWN.joinToString("") { " $f$it" } else ""}; [ ! -e $f ] || left=1; ")
         }
         append("[ -z \"\$left\" ] && echo forgotten || echo left")
     }
 
-    private const val LIKE = "like() { chown \$(stat -c %u:%g \"\$1\") \"\$2\"; chmod \$(stat -c %a \"\$1\") \"\$2\"; chcon \"\$(ls -Z \"\$1\" | awk '{print \$1}')\" \"\$2\" 2>/dev/null; true; }; "
+    internal const val LIKE = "like() { chown \$(stat -c %u:%g \"\$1\") \"\$2\"; chmod \$(stat -c %a \"\$1\") \"\$2\"; chcon \"\$(ls -Z \"\$1\" | awk '{print \$1}')\" \"\$2\" 2>/dev/null; true; }; "
 
     /** Its RetroArch [pkg] ended, once the moment it writes as it is left ([auto]) has stopped growing. */
-    private fun ended(pkg: String?, auto: String): String = if (pkg == null) "" else
+    internal fun ended(pkg: String?, auto: String): String = if (pkg == null) "" else
         "if pidof ${quote(pkg)} >/dev/null 2>&1; then sleep 0.4; s=; for i in 1 2 3 4 5 6 7 8; do n=\$(stat -c %s-%Y $auto 2>/dev/null); [ \"\$n\" = \"\$s\" ] && break; s=\$n; sleep 0.3; done; fi; " +
             "am force-stop ${quote(pkg)}; sleep 0.3; "
 
@@ -109,7 +116,7 @@ object RetroSaveFiles {
      * it is a copy of another save, or only a look at one (under two minutes since [startAtScript] put
      * it there): then it goes, and the places before stay.
      */
-    private fun placed(base: String): String = buildString {
+    internal fun placed(base: String): String = buildString {
         fun f(slot: Int) = quote("./" + stateName(base, slot))
         val auto = f(AUTO)
         val mark = quote("./$base.state.from")
@@ -118,10 +125,10 @@ object RetroSaveFiles {
         append("aside() { [ -s $auto ] || return 0; k=1; for o in ${((0..9) + PLACES).joinToString(" ") { f(it) }} ${quote("./$base.state.by")}[0-9]*; do cmp -s \"\$o\" $auto && k=; done; ")
         append("if [ -f $mark ]; then d=\$((\$(stat -c %Y $auto) - \$(stat -c %Y $mark))); [ \$d -ge 0 ] && [ \$d -lt 120 ] && k=; fi; ")
         append("if [ -n \"\$k\" ]; then ")
-        for ((to, from) in PLACES.reversed().zipWithNext()) for (end in listOf("", ".png", ".srm"))
+        for ((to, from) in PLACES.reversed().zipWithNext()) for (end in listOf("", ".png") + OWN)
             append("rm -f ${f(to)}$end; [ -f ${f(from)}$end ] && mv ${f(from)}$end ${f(to)}$end; ")
         append("mv $auto ${f(WAS)} || return 1; [ -f $auto.png ] && mv $auto.png ${f(WAS)}.png; ")
-        append("if [ -f ${quote("./$base.srm")} ]; then cp ${quote("./$base.srm")} ${f(WAS)}.srm && like ${quote("./$base.srm")} ${f(WAS)}.srm; fi; fi; ")
+        append("for e in ${OWN.joinToString(" ")}; do if [ -f ${quote("./$base")}\$e ]; then cp ${quote("./$base")}\$e ${f(WAS)}\$e && like ${quote("./$base")}\$e ${f(WAS)}\$e; fi; done; fi; ")
         append("rm -f $auto $auto.png; return 0; }; ")
     }
 
@@ -140,15 +147,16 @@ object RetroSaveFiles {
         append(ended(stop, auto))
         append(placed(base))
         // (whole and aside first, on the disk itself, so a full box or a power cut leaves both as they were)
-        append("rm -f .going .going.png .going.srm; cp $from .going && cmp -s $from .going && like $from .going || { rm -f .going; echo not; exit; }; ")
+        val going = ".going .going.png" + OWN.joinToString("") { " .going$it" }
+        append("rm -f $going; cp $from .going && cmp -s $from .going && like $from .going || { rm -f .going; echo not; exit; }; ")
         append("[ -f $from.png ] && cp $from.png .going.png && like $from.png .going.png; ")
         val own = slot in PLACES || personOf(slot) != null
-        if (own) append("[ -f $from.srm ] && cp $from.srm .going.srm && like $from.srm .going.srm; ")
-        append("fsync .going 2>/dev/null; aside || { rm -f .going .going.png .going.srm; echo not; exit; }; ")
+        if (own) append("for e in ${OWN.joinToString(" ")}; do [ -f $from\$e ] && cp $from\$e .going\$e && like $from\$e .going\$e; done; ")
+        append("fsync .going 2>/dev/null; aside || { rm -f $going; echo not; exit; }; ")
         append("mv .going $auto; [ -f .going.png ] && mv .going.png $auto.png && touch $auto.png; ")
         // (the save it takes the place of is kept beside it: it may be newer than any place)
-        val srm = quote("./$base.srm")
-        if (own) append("if [ -f .going.srm ]; then [ -f $srm ] && ! cmp -s .going.srm $srm && mv $srm $srm.before; mv .going.srm $srm; fi; ")
+        val mem = quote("./$base")
+        if (own) append("for e in ${OWN.joinToString(" ")}; do if [ -f .going\$e ]; then [ -f $mem\$e ] && ! cmp -s .going\$e $mem\$e && mv $mem\$e $mem\$e.before; mv .going\$e $mem\$e; fi; done; ")
         for (c in copies.distinct()) if (c != dir) append("rm -f ${quote(c + "/" + stateName(base, AUTO) + ".png")}; ")
         append("touch $auto $mark; [ -s $auto ] && echo set || echo not")
     }
@@ -182,18 +190,18 @@ object RetroSaveFiles {
      * [copies] beside the games turn the same way. Says "yours", else "not".
      */
     fun handOverScript(dir: String, base: String, from: Int, to: Int, stop: String? = null, copies: List<String> = emptyList()): String = buildString {
-        append("B=${quote("./$base.state")}; S=${quote("./$base.srm")}; ")
+        append("B=${quote("./$base.state")}; P=${quote("./$base")}; ")
         // (no folder yet: nobody has played it)
         append("cd ${quote(dir)} 2>/dev/null || { echo yours; exit; }; ")
         append(ended(stop, "\"\$B.auto\""))
         append(LIKE)
         // Everything in place, to stand aside as person $1's; "q": a slot or a place, by its own ending
-        append("off() { rm -f .pass.srm; if [ -f \"\$S\" ]; then cp \"\$S\" .pass.srm && cmp -s \"\$S\" .pass.srm && like \"\$S\" .pass.srm && touch -r \"\$S\" .pass.srm && mv -f .pass.srm \"\$B.by\$1.srm\" || { rm -f .pass.srm; return 1; }; fi; ")
+        append("off() { for e in ${OWN.joinToString(" ")}; do S=\"\$P\$e\"; rm -f .pass.srm; if [ -f \"\$S\" ]; then cp \"\$S\" .pass.srm && cmp -s \"\$S\" .pass.srm && like \"\$S\" .pass.srm && touch -r \"\$S\" .pass.srm && mv -f .pass.srm \"\$B.by\$1\$e\" || { rm -f .pass.srm; return 1; }; fi; done; ")
         append("for f in \"\$B\"*; do [ -f \"\$f\" ] || continue; r=\"\${f#\"\$B\"}\"; case \"\$r\" in .by*|.who*|.turn*) continue;; .auto*) n=\".by\$1\${r#.auto}\";; *) n=\".by\$1.q\$r\";; esac; mv -f \"\$f\" \"\$B\$n\" || return 1; done; return 0; }; ")
         // Person $1's own, back in place; [$2] the game's own save counts as newer than any copy
         append("on() { m=\"\$B.by\$1\"; for f in \"\$m\".q*; do [ -f \"\$f\" ] || continue; mv -f \"\$f\" \"\$B\${f#\"\$m\".q}\" || return 1; done; ")
         append("if [ -f \"\$m.png\" ]; then mv -f \"\$m.png\" \"\$B.auto.png\" || return 1; fi; if [ -f \"\$m\" ]; then mv -f \"\$m\" \"\$B.auto\" || return 1; fi; ")
-        append("if [ -f \"\$m.srm\" ]; then [ -n \"\$2\" ] && touch \"\$m.srm\"; mv -f \"\$m.srm\" \"\$S\" || return 1; fi; ")
+        append("for e in ${OWN.joinToString(" ")}; do if [ -f \"\$m\$e\" ]; then [ -n \"\$2\" ] && touch \"\$m\$e\"; mv -f \"\$m\$e\" \"\$P\$e\" || return 1; fi; done; ")
         // (a full box can't write a new word: the turn's own then says it)
         append("echo \"\$1\" > \"\$B.who.new\" && [ \"\$(cat \"\$B.who.new\")\" = \"\$1\" ] && mv -f \"\$B.who.new\" \"\$B.who\" && rm -f \"\$B.turned\"; return 0; }; ")
         append("who() { w=\$(cat \"\$B.turned\" 2>/dev/null); w=\"\${w#*>}\"; [ -n \"\$w\" ] || w=\$(cat \"\$B.who\" 2>/dev/null); echo \"\${w:-\$1}\"; }; ")
@@ -285,5 +293,5 @@ object RetroSaveFiles {
     }
 
     /** [s] in single quotes for the shell. */
-    private fun quote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
+    internal fun quote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
 }
