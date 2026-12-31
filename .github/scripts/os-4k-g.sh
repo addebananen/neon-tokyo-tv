@@ -70,7 +70,7 @@ g_open "Super Mario World" channel-classic
 # Its options beside the game's own screen, then its music (Start, Saves, Options, Music)
 o0=$(g_said "options of"); key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 2; key DPAD_CENTER
 g_wait "options of" "$o0" 40 || fail "a game's options never opened"
-sleep 5; shot channel-options
+sleep 12; shot channel-options
 key DPAD_DOWN; sleep 1; key DPAD_DOWN; sleep 3; shot channel-options-down
 key BACK; sleep 3; key DPAD_RIGHT; sleep 3
 shot channel-music-focus
