@@ -3871,10 +3871,15 @@ adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/nul
 in_front NeonHomeActivity || true
 # (first a walk that isn't timed: the emulator links every shader of a new install in software, half a
 # minute in one frame, and Android ended the app for it with the count, runs 921 and 928)
-for _ in 1 2 3 4 5; do
+# (until it answers, at most five minutes: in runs 939, 945 and 961 that one frame took 30 s, Android
+# closed the app for it, and the presses went to the emulator's own launcher while Home began again)
+settled=$((SECONDS + 300))
+while [ "$SECONDS" -lt "$settled" ]; do
+  anr_wait
+  adb shell dumpsys window 2>/dev/null | grep -m1 "mCurrentFocus" | grep -q NeonHomeActivity || { adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 15; }
   walk DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_LEFT DPAD_LEFT; sleep 3
-  t=$(adb logcat -d -s NeonAnswer:I | grep "arrow answered" | tail -n 4 | grep -oE "in [0-9]+ ms" | grep -oE "[0-9]+" | sort -n | tail -n 1)
-  [ -n "$t" ] && [ "$t" -lt 2500 ] && in_front NeonHomeActivity && break
+  t=$(adb logcat -d --pid="$(adb shell pidof "$PKG" | tr -d '\r' | awk '{print $1 + 0}')" -s NeonAnswer:I | grep "arrow answered" | tail -n 4 | grep -oE "in [0-9]+ ms" | grep -oE "[0-9]+" | sort -n | tail -n 1)
+  [ -n "$t" ] && [ "$t" -lt 2500 ] && in_front NeonHomeActivity && { echo "Home answers, $((SECONDS - settled + 300)) s after it was opened"; break; }
 done
 home_pid=$(adb shell pidof "$PKG" | tr -d '\r')
 adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label from > /dev/null 2>&1; sleep 1
