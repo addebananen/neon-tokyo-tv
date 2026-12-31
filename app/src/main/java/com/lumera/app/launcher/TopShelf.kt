@@ -743,8 +743,8 @@ private fun ShelfTitle(name: String, video: Boolean) {
         if (sub != null) BasicText(
             sub,
             style = TextStyle(
-                fontFamily = OutfitFamily, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Normal,
-                color = Color.White.copy(alpha = 0.88f), textAlign = androidx.compose.ui.text.style.TextAlign.End, shadow = shadow,
+                fontFamily = OutfitFamily, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Normal,
+                color = Color.White.copy(alpha = 0.8f), textAlign = androidx.compose.ui.text.style.TextAlign.End, shadow = shadow,
                 lineBreak = androidx.compose.ui.text.style.LineBreak.Heading
             ),
             // (h11: a long one across the picture's middle: two even lines in a narrower block)

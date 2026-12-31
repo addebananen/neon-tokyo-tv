@@ -2,10 +2,12 @@
 # notifications as banners and in the Control Center (the Home & Control Center thread's own part).
 # os-4k.sh sources this for part h after its setup (the emulator at 3840x2160 and density 640, the
 # app installed, the log cleared); its helpers (shot, glass_caught_up, fail) and $OUT/$PKG are set.
+# (every start holds the sea at its plain night: New Year's fireworks took the software emulator 15
+# to 50 s behind, and shots showed the step before, run 1040; the looks themselves are part a3's)
 step=150
 h_log="$OUT/home-cc.txt"
 : > "$h_log"
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide night > /dev/null 2>&1
 sleep 14
 shot h-home
 
@@ -238,7 +240,7 @@ key BACK; sleep 3
 # An app inside Neon Tokyo (the bass thread's Dojo registers itself; a stand-in here): its own tile
 # after the four on Home, a place in All apps, and a card of its own in the app switcher
 adb shell am force-stop "$PKG"
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es extra demo > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide night --es extra demo > /dev/null 2>&1
 sleep 16
 shot home-extra
 key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; sleep 3
@@ -249,7 +251,7 @@ adb logcat -d -s HomeExtraApps:I | tail -n 2 >> "$h_log"
 adb logcat -d -s HomeExtraApps:I | grep -q "stand-in registered" || echo "::warning::the stand-in app inside Neon Tokyo never registered"
 adb shell am force-stop "$PKG"
 sw0=$(adb logcat -d -s AppSwitcher:I | grep -c "shown")
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es extra demo --es switcher "com.android.tv.settings,neon.demo" > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide night --es extra demo --es switcher "com.android.tv.settings,neon.dojo" > /dev/null 2>&1
 h_switcher "$sw0"
 shot switcher-extra
 key BACK; sleep 3
@@ -262,7 +264,7 @@ if [ "$PART" = h2 ]; then step=185; adb shell settings delete secure enabled_acc
 # becomes YouTube's (four of Blender's open films stand in for a feed here)
 adb shell am force-stop "$PKG"
 yt0=$(adb logcat -d -s TopShelf:I | grep -c "showing")
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf youtube > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide night --es shelf youtube > /dev/null 2>&1
 sleep 16
 # (Left more than once: run 51255346954's system dialog took a key and left the focus on YT Music)
 key DPAD_RIGHT; sleep 2; key DPAD_LEFT DPAD_LEFT
@@ -309,7 +311,7 @@ key BACK; sleep 3
 # YouTube Music's Top Shelf: the tile in focus (a song's cover and light, stand-ins here)
 adb shell am force-stop "$PKG"
 mu0=$(adb logcat -d -s TopShelf:I MusicShelf:I | grep -c "showing")
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf music > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide night --es shelf music > /dev/null 2>&1
 sleep 16
 key DPAD_RIGHT; sleep 2; key DPAD_LEFT DPAD_LEFT; sleep 2; key DPAD_RIGHT
 for _ in $(seq 1 30); do [ "$(adb logcat -d -s TopShelf:I MusicShelf:I | grep -c "showing")" -gt "$mu0" ] && break; sleep 0.5; done
@@ -319,7 +321,7 @@ h_shot music-shelf
 # The widgets on Home: chosen, moved, sized, taken away and put back with the remote alone
 b_home() { # <board>: that board (stand-ins for a family's own), the focus on the apps
   adb shell am force-stop "$PKG"; sleep 1
-  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 12
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide night > /dev/null 2>&1; sleep 12
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es os_board "$1" > /dev/null 2>&1
   local _; for _ in $(seq 1 60); do adb logcat -d -s OsCiHooks:I | grep -q "board $1:" && break; sleep 0.5; done
   # (run 962 shot each board before the emulator had drawn it: it is a dozen seconds behind here)
@@ -359,20 +361,44 @@ key BACK; sleep 3
 # A note written to whoever is on Home waits there, first in line, until it is read
 b_home mail; sleep 14
 h_shot board-mail
+# (read and answered on its own page; "On my way" goes back to whoever wrote it)
+b_up; n=$(b_said "mail from"); key DPAD_CENTER; b_until "mail from" "$n"; sleep 14
+h_shot mail-page
+key DPAD_RIGHT; sleep 3; n=$(b_said "answered"); key DPAD_CENTER; b_until "answered" "$n"; sleep 14
+h_shot mail-answered
 b_home morning; b_up; sleep 8
 h_shot board-morning
 b_home days; b_up; sleep 12
 h_shot board-days
 # A new profile's own: out of sight, one press down; its gallery and a countdown of one's own
-b_home default
+b_home default; sleep 14
 h_shot board-new-rest
 b_up
 h_shot board-new
-# (OK on a city: its light on Home's own sea for a few seconds, held here by pressing it as the shot is due)
-key DPAD_RIGHT; sleep 4; key DPAD_CENTER; sleep 3
+# (OK on a city: the day here and there, and an hour the box says when it comes)
+n=$(b_said "hours,"); key DPAD_RIGHT; sleep 4; key DPAD_CENTER; b_until "hours," "$n"; sleep 14
+h_shot city-hours
+key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 2; key DPAD_CENTER; sleep 7
+h_shot city-hours-set
+key BACK; sleep 3
 h_shot board-city-look
-sleep 8
-n=$(b_said "gallery,"); key DPAD_RIGHT; sleep 2; key DPAD_CENTER; b_until "gallery," "$n"; sleep 14
+sleep 10
+h_shot board-city-call
+# (the plus of a board nobody has touched: Home made one's own from three questions)
+n=$(b_said "start,"); key DPAD_DOWN; sleep 3; key DPAD_CENTER; b_until "start," "$n"; sleep 14
+h_shot start-page
+key DPAD_UP; sleep 2; key DPAD_CENTER; sleep 2; key DPAD_UP; sleep 2; key DPAD_CENTER; sleep 2; key DPAD_UP; sleep 9
+h_shot start-answered
+n=$(b_said "started anew"); key DPAD_CENTER; sleep 2; key DPAD_CENTER; b_until "started anew" "$n"; sleep 16
+h_shot board-made
+adb logcat -d -s HomeBoard:I | tail -n 20 >> "$h_log"
+grep -q "call Tokyo" "$h_log" || fail "widgets: no reminder could be set on a city"
+grep -q "started anew" "$h_log" || fail "widgets: the three questions made no board"
+# (then one at a time, from the gallery: the first row's tools, Add a widget)
+b_home default; b_up
+n=$(b_said "tools for"); adb shell input keyevent --longpress DPAD_CENTER; b_until "tools for" "$n"; sleep 4
+key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 2
+n=$(b_said "gallery,"); key DPAD_CENTER; b_until "gallery," "$n"; sleep 14
 h_shot board-gallery
 key DPAD_RIGHT; sleep 9
 h_shot board-gallery-photo
@@ -388,6 +414,11 @@ key DPAD_RIGHT; sleep 2; n=$(b_said "added countdown"); key DPAD_CENTER; b_until
 h_shot board-new-with-countdown
 adb logcat -d -s HomeBoard:I | tail -n 12 >> "$h_log"
 grep -q "added countdown" "$h_log" || fail "widgets: a countdown could not be added from the gallery"
+# (OK held on an app's tile: another app in its place; Home is blurred light behind it, no word of it to read)
+b_home default
+adb shell input keyevent --longpress DPAD_CENTER; sleep 14
+h_shot home-change-tile
+key BACK; sleep 3
 
 fi
 

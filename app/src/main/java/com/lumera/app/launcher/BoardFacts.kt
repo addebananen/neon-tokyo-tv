@@ -44,7 +44,7 @@ internal fun dayOf(at: Long, zone: TimeZone = TimeZone.getDefault()): Long = Mat
 // ---- Tonight ----
 
 /** One thing the evening could be: [minutes] of it left, so it ends [Evening.end]; [sure] when its length is known. */
-internal data class EveningPick(val title: String, val part: String?, val minutes: Int, val sure: Boolean, val progress: Float, val art: String?, val entry: ContinueEntry? = null) {
+internal data class EveningPick(val title: String, val part: String?, val minutes: Int, val sure: Boolean, val progress: Float, val art: String?, val entry: ContinueEntry? = null, /** From the watchlist: not begun, so OK opens its page. */ val saved: Boolean = false) {
     val key: String get() = entry?.let { "${it.type}:${it.id}" } ?: title
     val series: Boolean get() = entry?.type == "series"
     /** A whole one of it, from how much of it is left: what the episode after it takes. */
@@ -98,20 +98,24 @@ internal data class Evening(val now: Long, val picks: List<EveningPick>, val mat
 
     /** The same with a match on: what else there would be time for ([EveningPlan]). */
     fun withAny(): Evening = if (picks.isNotEmpty()) this else copy(picks = listOf(
-        EveningPick("A film", null, 115, false, 0f, null), EveningPick("An episode", null, 50, false, 0f, null)
+        EveningPick(ANY[0], null, 115, false, 0f, null), EveningPick(ANY[1], null, 50, false, 0f, null)
     ))
 
     companion object {
+        /** What an evening has room for with nothing begun and nothing saved. */
+        val ANY = listOf("A film", "An episode")
+
         /** The evening [entries] (what a profile is in the middle of) make from [now]. */
-        fun of(entries: List<ContinueEntry>, now: Long, match: Pair<Long, String>? = null): Evening = Evening(
+        fun of(entries: List<ContinueEntry>, now: Long, match: Pair<Long, String>? = null, saved: List<ContinueEntry> = emptyList()): Evening = Evening(
             now,
-            entries.take(4).map { e ->
+            // (what is begun comes first; what one has saved fills the evening up to three)
+            (entries.take(4) + saved.take((3 - entries.size).coerceAtLeast(0))).mapIndexed { i, e ->
                 val known = (e.leftMs / MIN).toInt()
                 EveningPick(
                     e.name, episodeLabel(e),
                     // (a next episode not begun has no length yet: an hour less a little for an episode, two for a film)
                     if (known > 0) known else if (e.type == "series") 50 else 115,
-                    known > 0, e.progress, e.background ?: e.poster, e
+                    known > 0, e.progress, e.background ?: e.poster, e, saved = i >= minOf(entries.size, 4)
                 )
             },
             match?.takeIf { it.first in now - 2 * HOUR..now + 6 * HOUR }
@@ -162,13 +166,23 @@ internal data class Countdown(val name: String, val day: Long, val days: Int, va
         return when (turn % 3) {
             1 -> if (days >= 14) "${days / 7}" to "weeks${if (days % 7 > 0) " and ${days % 7} ${if (days % 7 == 1) "day" else "days"}" else ""} to" else hours()
             2 -> if (days >= 14) hours() else "$days" to (if (days == 1) "day to" else "days to")
-            else -> "$days" to (if (days == 1) "day to" else "days to")
+            // (its last evening is told in hours and minutes: "1 day to" stood there until midnight)
+            else -> last() ?: ("$days" to (if (days == 1) "day to" else "days to"))
         }
     }
 
+    private val left: Long get() = day * DAY - TimeZone.getDefault().getOffset(now) - now
+
+    /** "5:47 hours to", "47 min to", once under twelve hours are left. */
+    private fun last(): Pair<String, String>? = when {
+        left !in 1 until 12 * HOUR -> null
+        left < HOUR -> "${(left + MIN - 1) / MIN}" to "min to"
+        else -> "${left / HOUR}:${"%02d".format(Locale.ROOT, left % HOUR / MIN)}" to "hours to"
+    }
+
     private fun hours(): Pair<String, String> {
-        val zone = TimeZone.getDefault()
-        val left = ((day * DAY - zone.getOffset(now) - now) / HOUR).coerceAtLeast(1)
+        last()?.let { return it }
+        val left = (left / HOUR).coerceAtLeast(1)
         return "%,d".format(Locale.ROOT, left).replace(',', '\u2009') to (if (left == 1L) "hour to" else "hours to")
     }
 
@@ -225,7 +239,10 @@ internal data class Countdown(val name: String, val day: Long, val days: Int, va
         }
 
         /** The next of the days most of the country waits for. */
-        fun feast(today: Long): Pair<String, Long> {
+        fun feast(today: Long): Pair<String, Long> = feasts(today).first()
+
+        /** Each of them the next time it comes, the nearest first. */
+        fun feasts(today: Long): List<Pair<String, Long>> {
             val y = parts(today).first
             return (y..y + 1).flatMap { year ->
                 listOf(
@@ -236,7 +253,7 @@ internal data class Countdown(val name: String, val day: Long, val days: Int, va
                     "Halloween" to dayOf(year, 10, 31),
                     "Christmas Eve" to dayOf(year, 12, 24)
                 )
-            }.first { it.second >= today }
+            }.filter { it.second >= today }.distinctBy { it.first }
         }
     }
 }
@@ -374,10 +391,13 @@ internal fun Forecast.standing(now: Long): Pair<Forecast, String?> {
 // ---- Note ----
 
 /** A few words left on the board: by whom and when, and for whom ([to], null for everyone) and since when they have [read] it (0: not yet). */
-internal data class BoardNote(val words: String, val who: HomeProfile?, val at: Long, val to: HomeProfile? = null, val read: Long = 0L) {
+internal data class BoardNote(val words: String, val who: HomeProfile?, val at: Long, val to: HomeProfile? = null, val read: Long = 0L,
+    /** What it answers, when it is an answer. */
+    val re: String? = null
+) {
     /** The line under the words as the one on Home reads it, [mine] when it was written to them: from or for whom, when, and whether it is read. */
     fun under(now: Long, mine: Boolean): String = when {
-        mine -> listOfNotNull(who?.name?.let { "From $it" }, boardAgo(at, now)).joinToString(" \u00B7 ")
+        mine -> listOfNotNull(who?.name?.let { if (re != null) "$it, to \u201C${if (re.length > 26) re.take(24).trimEnd() + "\u2026" else re}\u201D" else "From $it" }, boardAgo(at, now)).joinToString(" \u00B7 ")
         to != null && read > 0L -> "${to.name} read it ${boardAgo(read, now)}"
         to != null -> "For ${to.name} \u00B7 ${boardAgo(at, now)}"
         else -> listOfNotNull(who?.name, boardAgo(at, now)).joinToString(" \u00B7 ")

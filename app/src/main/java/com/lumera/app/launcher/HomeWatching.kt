@@ -33,7 +33,12 @@ interface HomeWatchingEntryPoint {
 }
 
 /** What one Neon Tokyo profile has left to watch, for the home profile of the same name. */
-data class HomeWatching(val profileId: Int, val entries: List<ContinueEntry>)
+data class HomeWatching(
+    val profileId: Int,
+    val entries: List<ContinueEntry>,
+    /** Neon Tokyo OS: what it put on its watchlist last, for an evening with nothing begun. */
+    val saved: List<ContinueEntry> = emptyList()
+)
 
 internal object HomeWatchingSource {
     /** How many titles the row shows: as many as the apps above it. */
@@ -55,8 +60,12 @@ internal object HomeWatchingSource {
                 if (id == null) {
                     flowOf(null)
                 } else {
-                    combine(dao.getUnfinishedHistoryFlowOf(id), dao.getActiveSeriesNextUpFlowOf(id)) { history, nextUp ->
-                        HomeWatching(id, continueWatching(history, nextUp).take(SHOWN))
+                    val saved = if (com.lumera.app.os.NeonOs.active) dao.getSavedFlowOf(id) else flowOf(emptyList())
+                    combine(dao.getUnfinishedHistoryFlowOf(id), dao.getActiveSeriesNextUpFlowOf(id), saved) { history, nextUp, list ->
+                        val going = continueWatching(history, nextUp).take(SHOWN)
+                        HomeWatching(id, going, list.filter { w -> going.none { it.id == w.id } }.map {
+                            ContinueEntry(it.id, it.type, it.title, it.poster, null, null, 0f, false, null, null, it.addedAt)
+                        })
                     }
                 }
             }

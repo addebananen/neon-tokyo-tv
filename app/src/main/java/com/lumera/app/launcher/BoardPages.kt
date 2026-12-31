@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -78,7 +79,8 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
         if (over) { was[0] = true; return@LaunchedEffect }
         if (!was[0]) return@LaunchedEffect
         was[0] = false
-        val id = ui.focused ?: return@LaunchedEffect
+        // (what it stood on may be gone: a note answered, a board made anew)
+        val id = ui.focused?.takeIf { f -> f == BoardRules.PLUS || ui.shown.any { it.id == f } } ?: ui.places.firstOrNull()?.id ?: BoardRules.PLUS
         for (n in 0 until 20) {
             withFrameNanos { }
             if (runCatching { ui.requester(id).requestFocus() }.isSuccess && ui.open) break
@@ -122,6 +124,47 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
             onDone = { HomeNote.write(context, it, room.profile); ui.panel = null }, onClose = { ui.panel = null }
         )
         BoardPanel.Evening -> EveningPage(room, onClose = { ui.panel = null })
+        BoardPanel.Start -> StartPage(
+            room, photos = rememberPhotos().isNotEmpty(), people = HomeProfiles.get(context).profiles.value.size,
+            onDone = { made, own ->
+                Log.i(TAG, "started anew, ${made.joinToString { "${it.id} ${it.size}" }}")
+                ui.before = items
+                ui.anew = true
+                // (an hour set for a city that is no longer there is not told of another one)
+                items.filter { was -> was.kind == BoardKind.City && made.none { it.id == was.id && it.opts["city"] == was.opts["city"] } }
+                    .forEach { HomeCalls.drop(context, HomeCalls.keyOf(room.profile.id, it.id)) }
+                keep(made)
+                ui.focused = made.firstOrNull()?.id
+                ui.panel = null
+                // (a day of one's own is said next)
+                if (own) made.firstOrNull { it.kind == BoardKind.Countdown }?.let { ui.focused = it.id; ui.setUp = it.id }
+            },
+            onOne = { ui.panel = null; ui.gallery = true }, onClose = { ui.panel = null }
+        )
+        BoardPanel.Mail -> {
+            val people = HomeProfiles.get(context).profiles.value
+            val minute = rememberMinute()
+            // (kept as it was opened: answered, it is another note)
+            val note = remember { HomeNote.mail(context, people, room.profile, minute) }
+            var writing by remember { mutableStateOf(false) }
+            fun away() { ui.mail = false; ui.panel = null }
+            if (note == null) LaunchedEffect(Unit) { ui.panel = null }
+            else if (writing) OsNameSheet(
+                title = "To ${note.who?.name}", initial = "", face = null, maxLength = HomeNote.MOST, extra = HomeNote.SIGNS, mark = Glyph.Pencil, night = true, words = true,
+                onDone = { said -> if (said.isBlank()) writing = false else { HomeNote.answer(context, note, said, room.profile); away() } }, onClose = { writing = false }
+            )
+            else MailPage(
+                note, maxOf(minute, note.at), face = { who, d -> BoardPerson(who, d) },
+                onAnswer = { a ->
+                    Log.i(TAG, "answered $a")
+                    if (a == NoteAnswer.Read) HomeNote.read(context) else HomeNote.answer(context, note, a.words, room.profile)
+                    away()
+                }, onWrite = { writing = true }, onClose = { ui.panel = null }
+            )
+        }
+        is BoardPanel.Hours -> items.firstOrNull { it.id == p.id }.let { item ->
+            if (item == null) LaunchedEffect(p) { ui.panel = null } else HoursPage(item, room, onClose = { ui.panel = null })
+        }
         is BoardPanel.Who -> {
             val item = items.firstOrNull { it.id == p.id }
             if (item == null) LaunchedEffect(p) { ui.panel = null }
@@ -178,7 +221,7 @@ internal fun BoardPage(label: String, onClose: () -> Unit, covered: Boolean = fa
 
 /** A widget shown on a page: a pane of night glass of its own, as a page is a window Home's glass doesn't reach. */
 @Composable
-private fun BoardStand(item: BoardItem, room: BoardRoom, modifier: Modifier = Modifier) {
+internal fun BoardStand(item: BoardItem, room: BoardRoom, modifier: Modifier = Modifier) {
     val (w, h) = boardDims(item.size)
     val width by animateDpAsState(w, spring(dampingRatio = 0.86f, stiffness = 380f), label = "StandWidth")
     val height by animateDpAsState(h, spring(dampingRatio = 0.86f, stiffness = 380f), label = "StandHeight")
@@ -203,10 +246,10 @@ internal fun galleryOf(items: List<BoardItem>, extras: List<Pair<String, String>
         HomeBoard.fresh(items, k, opts)
     } + extras.filter { (key, _) -> items.none { it.id == "extra-$key" } }.map { (key, _) -> BoardItem("extra-$key", BoardKind.Extra, opts = mapOf("key" to key)) }
 
-private fun titleOf(item: BoardItem): String = if (item.kind == BoardKind.Extra) TodayExtra.cards.firstOrNull { it.key == item.opts["key"] }?.title ?: "Widget" else item.kind.title
+internal fun titleOf(item: BoardItem): String = if (item.kind == BoardKind.Extra) TodayExtra.cards.firstOrNull { it.key == item.opts["key"] }?.title ?: "Widget" else item.kind.title
 
 /** The sign each kind goes by in the gallery's line. */
-private fun glyphOf(kind: BoardKind): Glyph = when (kind) {
+internal fun glyphOf(kind: BoardKind): Glyph = when (kind) {
     BoardKind.Tonight -> Glyph.Moon
     BoardKind.Countdown -> Glyph.Calendar
     BoardKind.Photo -> Glyph.Picture
@@ -436,7 +479,6 @@ private fun CountdownSetUp(was: BoardItem, room: BoardRoom, fresh: Boolean, onDo
         }
         Row(Modifier.align(Alignment.TopCenter).padding(top = 348.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             dials.forEachIndexed { i, dial ->
-                val on by animateFloatAsState(if (i == at) 1f else 0f, tween(120), label = "DayDial")
                 val value = when (dial) {
                     DayDial.Name -> item.opts["name"] ?: c.name
                     DayDial.Day -> "$d"
@@ -446,22 +488,8 @@ private fun CountdownSetUp(was: BoardItem, room: BoardRoom, fresh: Boolean, onDo
                     DayDial.Done -> ""
                     DayDial.Picture -> photos.indexOfFirst { it.id == item.opts["photo"] }.let { if (it < 0) "None" else "${it + 1} of ${photos.size}" }
                 }
-                val ink = androidx.compose.ui.graphics.lerp(Color.White, Color(0xFF0A1530), on)
-                // (as tall as the dials beside it: the one that puts it on the board)
-                if (dial == DayDial.Done) Box(
-                    Modifier.padding(start = 10.dp).height(DialHeight).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.16f + 0.78f * on)).padding(horizontal = 26.dp),
-                    contentAlignment = Alignment.Center
-                ) { BoardWords(if (fresh) "Add" else "Save", 18f, color = ink, bold = true) }
-                else Column(
-                    Modifier.height(DialHeight).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f + 0.87f * on)).padding(horizontal = 18.dp),
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    BoardWords(dial.title, 13f, color = ink, alpha = 0.7f)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        BoardWords(value, 20f, Modifier.widthIn(max = 220.dp), color = ink, bold = true)
-                        if (dial != DayDial.Name) { Spacer(Modifier.width(10.dp)); DialMark(ink.copy(alpha = 0.3f + 0.55f * on)) }
-                    }
-                }
+                if (dial == DayDial.Done) PageDial(null, if (fresh) "Add" else "Save", i == at, Modifier.padding(start = 10.dp))
+                else PageDial(dial.title, value, i == at, turns = dial != DayDial.Name)
             }
         }
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
@@ -486,5 +514,29 @@ private fun CountdownSetUp(was: BoardItem, room: BoardRoom, fresh: Boolean, onDo
 }
 
 private val DialHeight = 58.dp
+
+/** One of a page's dials: what it is ([title]) over what it stands at; without a title a plain button as tall as they are. */
+@Composable
+internal fun PageDial(title: String?, value: String, lit: Boolean, modifier: Modifier = Modifier, turns: Boolean = false, /** Every answer it has: it is as wide as the longest, so nothing beside it moves as it turns (h16). */ all: List<String> = emptyList(), /** A little closer, where five stand in a row. */ tight: Boolean = false) {
+    val on by animateFloatAsState(if (lit) 1f else 0f, tween(120), label = "PageDial")
+    val ink = androidx.compose.ui.graphics.lerp(Color.White, Color(0xFF0A1530), on)
+    if (title == null) Box(
+        modifier.height(DialHeight).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.16f + 0.78f * on)).padding(horizontal = if (tight) 20.dp else 26.dp),
+        contentAlignment = Alignment.Center
+    ) { BoardWords(value, if (tight) 17f else 18f, color = ink, bold = true) }
+    else Column(
+        modifier.height(DialHeight).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f + 0.87f * on)).padding(horizontal = if (tight) 15.dp else 18.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        BoardWords(title, 13f, color = ink, alpha = 0.7f)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                remember(all) { all.sortedByDescending { it.length }.take(3) }.forEach { BoardWords(it, if (tight) 18f else 20f, Modifier.widthIn(max = 220.dp).graphicsLayer { alpha = 0f }.clearAndSetSemantics { }, bold = true) }
+                BoardWords(value, if (tight) 18f else 20f, Modifier.widthIn(max = 220.dp), color = ink, bold = true)
+            }
+            if (turns) { Spacer(Modifier.width(10.dp)); DialMark(ink.copy(alpha = 0.3f + 0.55f * on)) }
+        }
+    }
+}
 
 private val MONTHS = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")

@@ -86,7 +86,9 @@ class HomeBoardTest {
     fun aNewBoardIsInSightAndOldCardsComeAlong() {
         val new = HomeBoard.starting(null, emptySet())
         assertTrue(new.inSight)
-        assertEquals(listOf(BoardKind.Tonight, BoardKind.City), new.items.map { it.kind })
+        // (its first row is full)
+        assertEquals(listOf(BoardKind.Tonight, BoardKind.City, BoardKind.Countdown), new.items.map { it.kind })
+        assertTrue(BoardRules.lay(new.items)!!.all { it.row == 0 })
         val had = HomeBoard.starting(setOf(TodayCard.Weather, TodayCard.Hockey), setOf("dojo"))
         assertTrue(had.inSight)
         assertTrue(BoardRules.fits(had.items))
@@ -148,6 +150,30 @@ class HomeBoardTest {
     }
 
     @Test
+    fun anEveningWithNothingBegunTakesFromTheWatchlist() = inSweden {
+        val now = at("2026-12-31 20:00")
+        fun film(id: String, left: Long = 0L, progress: Float = 0f) = com.lumera.app.domain.ContinueEntry(id, "movie", id, null, null, null, progress, false, null, null, 0L, left)
+        val saved = listOf(film("s1"), film("s2"), film("s3"), film("s4"))
+        assertEquals(listOf("s1", "s2", "s3"), Evening.of(emptyList(), now, null, saved).orAny().picks.map { it.title })
+        assertTrue(Evening.of(emptyList(), now, null, saved).picks.all { it.saved })
+        // (what is begun comes first, and is played; the rest is opened)
+        val mixed = Evening.of(listOf(film("a", 40 * 60_000L, 0.5f)), now, null, saved).picks
+        assertEquals(listOf("a" to false, "s1" to true, "s2" to true), mixed.map { it.title to it.saved })
+        assertEquals(4, Evening.of((1..5).map { film("a$it", 60_000L, 0.5f) }, now, null, saved).picks.size)
+    }
+
+    @Test
+    fun theMoonMovesAndTheFilmsStay() = inSweden {
+        val e = Evening(at("2026-12-31 20:00"), listOf(EveningPick("A", null, 90, true, 0f, null)))
+        val first = EveningPlan(e, at("2026-12-31 23:30"))
+        val earlier = EveningPlan(e, at("2026-12-31 22:30"), first.span)
+        assertEquals(first.span, earlier.span)
+        assertEquals(first.share(e.end(e.picks[0])), earlier.share(e.end(e.picks[0])), 0.0001f)
+        // (past the line's end it goes further out)
+        assertTrue(EveningPlan(e, at("2027-01-01 02:00"), first.span).span > first.span)
+    }
+
+    @Test
     fun citiesHaveTheirOwnHourAndLight() = inSweden {
         val c = CityNow.of(BoardCity.Tokyo, at("2026-12-31 20:14"))
         assertEquals("04:14", c.clock)
@@ -196,8 +222,8 @@ class HomeBoardTest {
 
     @Test
     fun `in the morning the day's light stands first, until the board is one's own`() {
-        assertEquals(listOf(BoardKind.Sky, BoardKind.Tonight, BoardKind.City), HomeBoard.starting(null, emptySet(), morning = true).items.map { it.kind })
-        assertEquals(listOf(BoardKind.Tonight, BoardKind.City), HomeBoard.starting(null, emptySet()).items.map { it.kind })
+        assertEquals(listOf(BoardKind.Sky, BoardKind.Tonight, BoardKind.City, BoardKind.Countdown), HomeBoard.starting(null, emptySet(), morning = true).items.map { it.kind })
+        assertEquals(listOf(BoardKind.Tonight, BoardKind.City, BoardKind.Countdown), HomeBoard.starting(null, emptySet()).items.map { it.kind })
         inSweden {
             assertTrue(HomeBoard.morning(at("2026-12-31 07:30")))
             assertFalse(HomeBoard.morning(at("2026-12-31 11:00")))
@@ -267,7 +293,7 @@ class HomeBoardTest {
         assertTrue(BoardTool.For in toolsOf(note, listOf(note), false, 0, people = 2))
         val city = small("city1")
         assertTrue(BoardTool.Who in toolsOf(city, listOf(city), false, 0))
-        assertEquals(listOf(BoardTool.Add, BoardTool.Sight), toolsOf(null, listOf(city), false, 0))
+        assertEquals(listOf(BoardTool.Add, BoardTool.Anew, BoardTool.Sight), toolsOf(null, listOf(city), false, 0))
     }
 
     @Test
@@ -279,5 +305,66 @@ class HomeBoardTest {
         assertTrue(tones[0][0] < tones[1][0] && tones[1][0] < tones[2][0])
         // (a desert is orange: to the red and the yellow in all three)
         assertTrue(tones.all { it[1] > 0 && it[2] > 0 })
+    }
+
+    @Test
+    fun `the last evening of a wait is told in hours and minutes`() = inSweden {
+        fun said(now: String, turn: Int = 0) = Countdown.of(emptyMap(), at(now)).count(turn)
+        assertEquals("1" to "day to", said("2026-12-31 11:30"))
+        assertEquals("5:47" to "hours to", said("2026-12-31 18:13"))
+        assertEquals("47" to "min to", said("2026-12-31 23:13"))
+        assertEquals("1" to "day to", said("2026-12-31 18:13", turn = 2))
+        assertEquals("Today" to "", said("2027-01-01 00:01"))
+    }
+
+    @Test
+    fun `three answers make a board whose first row is full and that never overflows`() {
+        val today = Countdown.dayOf(2026, 12, 31)
+        val days = BoardStart.days(today)
+        assertEquals("New Year", days.first().title)
+        assertTrue(days.last().own)
+        for (e in StartEvenings.entries) for (c in BoardCity.entries.toList<BoardCity?>() + null) for (d in days + null) for (photos in listOf(true, false)) for (people in 1..3) {
+            val made = BoardStart.of(e, c, d, photos, people)
+            val places = BoardRules.lay(made)!!
+            assertTrue("$e $c ${d?.title}", (0..3).all { col -> places.any { it.covers(col, 0) } })
+            assertEquals(made.size, made.map { it.id }.toSet().size)
+            // (weather and hockey are only ever put up by whoever wants them)
+            assertTrue(made.none { it.kind == BoardKind.Weather || it.kind == BoardKind.Hockey })
+            assertEquals(c != null, made.any { it.kind == BoardKind.City })
+            assertEquals(d != null, made.any { it.kind == BoardKind.Countdown })
+            if (photos) assertTrue(made.any { it.kind == BoardKind.Photo })
+        }
+        // (a feast by name is the day it says)
+        days.filter { !it.own && it.opts.isNotEmpty() }.forEach { assertEquals(it.title, Countdown.of(it.opts, today * 86_400_000L).name) }
+    }
+
+    @Test
+    fun `an hour is good when both are up`() = inSweden {
+        val plan = TwoDays(at("2026-12-31 18:10"), BoardCity.Sydney)
+        // 04:10 there: the first good hour is eight here, six in the evening there
+        assertFalse(plan.good(plan.now))
+        assertEquals("08:00", boardClock(plan.at(plan.best)))
+        assertEquals(1, plan.stretches.size)
+        assertEquals("Mum sleeps", plan.words(plan.now, "Mum"))
+        assertEquals("A good time for both of you", plan.words(plan.at(plan.best), "Mum"))
+        assertTrue(plan.days(plan.at(plan.best)).startsWith("Tomorrow morning here"))
+        assertEquals("18:30", boardClock(plan.at(1)))
+        // now, when now will do
+        assertEquals(0, TwoDays(at("2026-12-31 18:10"), BoardCity.London).best)
+    }
+
+    @Test
+    fun `a call is kept as it was asked for`() {
+        val call = HomeCalls.made("3", "city1", BoardCity.Sydney, "Mum", 1_800_000_000_000L)
+        assertEquals("Time to call Mum", call.title)
+        assertEquals(call, HomeCalls.read(call.key, HomeCalls.write(call)))
+        assertNull(HomeCalls.read("x", "nonsense"))
+    }
+
+    @Test
+    fun `an answer says what it answers`() {
+        val sara = HomeProfile("1", "Sara", HomeStyle.DeepBlue)
+        val now = 1_800_000_000_000L
+        assertTrue(BoardNote("On my way", sara, now, sara, re = "Dinner at six").under(now, mine = true).startsWith("Sara, to \u201CDinner at six\u201D"))
     }
 }

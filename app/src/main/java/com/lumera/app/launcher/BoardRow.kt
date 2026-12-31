@@ -101,7 +101,7 @@ internal fun boardHeight(rows: Int): Dp = if (rows <= 0) 0.dp else BoardRowHeigh
 internal val LocalTileHold = compositionLocalOf<(() -> Unit)?> { null }
 
 /** What the arrows do while a widget's tools are up. */
-internal enum class BoardTool { Undo, Move, Size, City, Who, Lamp, Every, For, Clear, SetUp, Remove, Add, Sight }
+internal enum class BoardTool { Undo, Move, Size, City, Who, Lamp, Every, For, Clear, SetUp, Remove, Add, Anew, Sight }
 
 /** A widget being changed: its tools, or on its way somewhere ([moving], from the order it had). */
 internal data class BoardEdit(val id: String, val at: Int = 0, val moving: List<BoardItem>? = null)
@@ -128,6 +128,8 @@ internal class BoardUi {
     var panel by mutableStateOf<BoardPanel?>(null)
     /** What it was before the last Remove. */
     var before by mutableStateOf<List<BoardItem>?>(null)
+    /** That was the whole of it, made anew: kept longer than one widget is. */
+    var anew by mutableStateOf(false)
     val up get() = open || edit != null || gallery || setUp != null || panel != null
 
     // (a mode in use puts its own card first, by itself, for as long as it lasts: the bass)
@@ -182,7 +184,7 @@ internal fun BoardMapHint(ui: BoardUi, on: Boolean, lit: () -> Float, modifier: 
     // pane was on its way up; speed critic round 28)
     // (gone at once when the widgets themselves come into sight: they stand where it stood, round 64)
     if (ui.inSight) return
-    val hint = animateFloatAsState(if (on) 1f else 0f, tween(220), label = "BoardMap")
+    val hint = animateFloatAsState(if (on) 1f else 0f, if (on) tween(220, delayMillis = 170) else tween(120), label = "BoardMap")
     val there by remember { derivedStateOf { hint.value > 0.01f } }
     if (there) Column(modifier.graphicsLayer { alpha = 0.6f * hint.value * lit() }, horizontalAlignment = Alignment.CenterHorizontally) {
         BoardMap(ui.places, cell = 14.dp, tall = 6.dp)
@@ -211,6 +213,7 @@ internal fun toolsOf(item: BoardItem?, items: List<BoardItem>, undo: Boolean, la
         add(BoardTool.Remove)
     }
     add(BoardTool.Add)
+    if (item == null) add(BoardTool.Anew)
     add(BoardTool.Sight)
 }
 
@@ -263,8 +266,9 @@ internal fun HomeBoardRow(
     // (what was taken away can be put back for a while after its tools have gone too, h14)
     LaunchedEffect(ui.before, editing == null) {
         if (ui.before == null || editing != null) return@LaunchedEffect
-        delay(12_000)
+        delay(if (ui.anew) 90_000L else 12_000L)
         ui.before = null
+        ui.anew = false
     }
     /** The dial [tool] turned one step: the widget itself shows it. */
     fun turn(tool: BoardTool, step: Int) {
@@ -277,7 +281,7 @@ internal fun HomeBoardRow(
                 if (to === items) refuse() else { keep(to); OsSounds.play(OsSounds.Kind.Move) }
                 null
             }
-            BoardTool.City -> item.with("city", BoardCity.entries.let { c -> c[Math.floorMod(BoardCity.of(item.opts["city"]).ordinal + step, c.size)] }.key)
+            BoardTool.City -> item.also { HomeCalls.drop(context, HomeCalls.keyOf(profile.id, it.id)) }.with("city", BoardCity.entries.let { c -> c[Math.floorMod(BoardCity.of(item.opts["city"]).ordinal + step, c.size)] }.key)
             BoardTool.Lamp -> lampList.takeIf { it.isNotEmpty() }?.let { l -> item.with("lamp", l[Math.floorMod(l.indexOfFirst { it.key == item.opts["lamp"] } + step, l.size)].key) }
             BoardTool.For -> {
                 HomeNote.turn(context, people.map { it.id } - profile.id, step)
@@ -297,7 +301,8 @@ internal fun HomeBoardRow(
                 val back = was.firstOrNull { w -> items.none { it.id == w.id } }
                 keep(was)
                 ui.before = null
-                ui.edit = editing?.copy(id = back?.id ?: editing.id, at = 0)
+                ui.anew = false
+                ui.edit = editing?.copy(id = back?.id ?: editing.id.takeIf { id -> was.any { it.id == id } } ?: was.firstOrNull()?.id ?: BoardRules.PLUS, at = 0)
             }
             BoardTool.Move -> ui.edit = editing?.copy(moving = items)
             // (OK on a dial turns it too, round and round)
@@ -318,12 +323,15 @@ internal fun HomeBoardRow(
                 val at = places.firstOrNull { it.id == item!!.id }
                 keep(next)
                 ui.before = was
+                ui.anew = false
+                if (item!!.kind == BoardKind.City) HomeCalls.drop(context, HomeCalls.keyOf(profile.id, item.id))
                 // The focus goes to what now stands where it stood
                 val there = BoardRules.lay(next).orEmpty().firstOrNull { p -> at != null && p.covers(at.col, at.row) }?.id
                     ?: next.lastOrNull()?.id ?: BoardRules.PLUS
                 ui.edit = BoardEdit(there, 0)
             }
             BoardTool.Add -> { ui.gallery = true; done() }
+            BoardTool.Anew -> { ui.panel = BoardPanel.Start; done() }
         }
     }
 
@@ -421,6 +429,9 @@ internal fun HomeBoardRow(
     // (what was here from the start is just there; what comes later comes in)
     val settled = remember { booleanArrayOf(false) }
     LaunchedEffect(Unit) { settled[0] = true }
+    // (the plus stands where another widget is going: it is let out first, none slides over its words, h16)
+    val plusWas = remember { arrayOf(plus) }
+    val clears = remember(shown, plus) { (plusWas[0]?.let { p -> p != plus && places.any { it.covers(p.col, p.row) } } == true).also { plusWas[0] = plus } }
     Box(
         Modifier
             .size(BoardCell * 4 + BoardGap * 3, boardHeight(ui.rows))
@@ -442,7 +453,7 @@ internal fun HomeBoardRow(
                     // (at rest a large one stands as its wide self, and unfolds as Home rises)
                     folded = !open && inSight && place.row == 0 && item.size == BoardSize.Large,
                     alpha = { if (place.row == 0) maxOf(sightK, shownK) else shownK },
-                    comesIn = settled[0], goes = goes, after = if (leaving.isEmpty()) 0L else 90L,
+                    comesIn = settled[0], goes = goes, after = if (leaving.isNotEmpty()) 90L else if (clears) 80L else 0L,
                     onFocus = onFocus,
                     onHold = {
                         if (ui.edit == null && !item.id.startsWith("guest-")) {
@@ -457,7 +468,9 @@ internal fun HomeBoardRow(
             }
         }
         if (plus != null) key(BoardRules.PLUS) {
-            PlusTile(plus, ui, shape, { shownK }, onFocus, onAdd = { ui.gallery = true }, onHold = { armed[1] = false; ui.edit = BoardEdit(BoardRules.PLUS, if (ui.before != null) 1 else 0) })
+            // (a board nobody has touched is made one's own from three questions)
+            val new = remember(setup) { HomeBoard.untouched(context, profile.id) }
+            PlusTile(plus, ui, shape, if (new) "Make it yours" else "Add a widget", { shownK }, onFocus, late = settled[0], onAdd = { if (new) ui.panel = BoardPanel.Start else ui.gallery = true }, onHold = { armed[1] = false; ui.edit = BoardEdit(BoardRules.PLUS, if (ui.before != null) 1 else 0) })
         }
     }
 
@@ -478,18 +491,20 @@ private class Placed(val at: () -> IntOffset, val there: () -> Float)
  * other as one took more room (critic h15).
  */
 @Composable
-private fun placedAt(place: BoardPlace, moving: Boolean, after: Long = 0L, hops: Boolean = false): Placed {
+private fun placedAt(place: BoardPlace, moving: Boolean, after: Long = 0L, hops: Boolean = false, late: Boolean = false): Placed {
     val density = LocalDensity.current
     val to = with(density) { Offset((BoardCell + BoardGap).toPx() * place.col, (BoardRowHeight + BoardGap).toPx() * place.row) }
     val at = remember { Animatable(to, Offset.VectorConverter) }
-    val there = remember { Animatable(1f) }
+    // ([late]: it comes in where another may still be on its way out)
+    val there = remember { Animatable(if (late && !OsAccess.still) 0f else 1f) }
     LaunchedEffect(to) {
-        if (at.value == to) { if (there.value < 1f) there.animateTo(1f, tween(120)); return@LaunchedEffect }
+        if (at.value == to) { if (late && there.value == 0f) delay(460); if (there.value < 1f) there.animateTo(1f, tween(120)); return@LaunchedEffect }
         if (OsAccess.still) { at.snapTo(to); there.snapTo(1f); return@LaunchedEffect }
         if (!moving && (hops || at.targetValue.y != to.y)) {
             there.animateTo(0f, tween(80))
             at.snapTo(to)
-            delay(if (hops) 280 else 60)
+            // (the plus waits until the last of the others has slid away from where it goes)
+            delay(if (hops) 460 else 60)
             there.animateTo(1f, tween(160))
             return@LaunchedEffect
         }
@@ -560,6 +575,9 @@ private fun BoxScope.BoardTile(
         focusRequester = ui.requester(item.id),
         onFocus = { ui.focused = item.id; onFocus(fact.label, fact.color) },
         lift = if (edit == null) Lift.None else if (!mine) Lift.Other else if (edit.moving != null) Lift.Lifted else Lift.None,
+        // (the one being changed is outlined for as long as it is, wherever the focus is on its way: one
+        // line, in the place of the focus's own; two of them made white corners, h16)
+        ringed = mine,
         onGlass = { BoardFold(size, shape, item.kind == BoardKind.Photo) { s -> fact.under?.invoke(this, s) } }
     ) { focused ->
         BoardFold(size, shape, item.kind == BoardKind.Photo) { s -> fact.face(this, s, focused && ui.edit == null) }
@@ -586,8 +604,8 @@ internal fun BoardFold(size: BoardSize, shape: RoundedCornerShape, flows: Boolea
 }
 
 @Composable
-private fun PlusTile(place: BoardPlace, ui: BoardUi, shape: RoundedCornerShape, alpha: () -> Float, onFocus: (String, Color) -> Unit, onAdd: () -> Unit, onHold: () -> Unit) {
-    val placed = placedAt(place, false, hops = true)
+private fun PlusTile(place: BoardPlace, ui: BoardUi, shape: RoundedCornerShape, words: String, alpha: () -> Float, onFocus: (String, Color) -> Unit, late: Boolean, onAdd: () -> Unit, onHold: () -> Unit) {
+    val placed = placedAt(place, false, hops = true, late = late)
     val (w, h) = boardDims(BoardSize.Small)
     val edit = ui.edit
     NeonTile(
@@ -596,7 +614,7 @@ private fun PlusTile(place: BoardPlace, ui: BoardUi, shape: RoundedCornerShape, 
         onClick = { if (ui.edit == null) onAdd() },
         onLongClick = onHold,
         focusRequester = ui.requester(BoardRules.PLUS),
-        onFocus = { ui.focused = BoardRules.PLUS; onFocus("Add a widget", Color(0xFF9FC4FF)) },
+        onFocus = { ui.focused = BoardRules.PLUS; onFocus(words, Color(0xFF9FC4FF)) },
         lift = if (edit == null || edit.id == BoardRules.PLUS) Lift.None else Lift.Other
     ) {
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
@@ -606,7 +624,7 @@ private fun PlusTile(place: BoardPlace, ui: BoardUi, shape: RoundedCornerShape, 
                 drawLine(c, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 2.2.dp.toPx(), StrokeCap.Round)
             }
             Spacer(Modifier.width(11.dp))
-            BoardWords("Add a widget", 15f, bold = true)
+            BoardWords(words, 15f, bold = true)
         }
     }
 }
@@ -627,6 +645,7 @@ private fun toolWords(tool: BoardTool, item: BoardItem?, inSight: Boolean, lamps
     BoardTool.SetUp -> "Set it up" to null
     BoardTool.Remove -> "Remove" to null
     BoardTool.Add -> "Add a widget" to null
+    BoardTool.Anew -> "Start over" to null
     BoardTool.Sight -> "" to if (inSight) "Always shown" else "Shown after Down"
 }
 
@@ -686,8 +705,14 @@ internal fun BoardTools(ui: BoardUi, modifier: Modifier = Modifier) {
                 SheetHint("OK", "Put down")
                 SheetHint("Back", "Cancel")
             } else Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                val (whole, own) = tools.indices.partition { tools[it] == BoardTool.Add || tools[it] == BoardTool.Sight }
-                if (own.isNotEmpty()) capsule(own)
+                val (whole, own) = tools.indices.partition { tools[it] in setOf(BoardTool.Add, BoardTool.Anew, BoardTool.Sight) }
+                // (whose tools they are, said first: nothing but the light on it told which one was being changed)
+                if (own.isNotEmpty()) capsule(own, item?.let { i ->
+                    {
+                        NeonGlyph(glyphOf(i.kind), BoardWarm, Modifier.padding(start = 12.dp).size(18.dp), plain = true)
+                        BoardWords(titleOf(i), 14f, Modifier.padding(start = 7.dp, end = 6.dp), color = BoardWarm, bold = true)
+                    }
+                })
                 capsule(whole) { BoardMap(ui.places, Modifier.padding(start = 12.dp, end = 2.dp).graphicsLayer { alpha = 0.8f }, cell = 6.dp, tall = 4.dp, gap = 1.5.dp) }
             }
         }

@@ -314,6 +314,27 @@ class NeonOverlayService : AccessibilityService() {
         }
     }
 
+    /**
+     * Neon Tokyo OS: the hour to call somebody in another city, asked for on their widget
+     * ([com.lumera.app.launcher.HomeCalls]), said over whatever is on. One the box slept through is
+     * only kept among the notices. Looked at again every ten minutes at the most, for a clock that
+     * was set or a box that rested.
+     */
+    private val callTick = object : Runnable {
+        override fun run() {
+            handler.removeCallbacks(this)
+            val calls = com.lumera.app.launcher.HomeCalls
+            val now = System.currentTimeMillis()
+            calls.due(this@NeonOverlayService, now).forEach { c ->
+                Log.i(TAG, "call reminder: ${c.words}")
+                if (now - c.at < calls.LATE_MS) showBanner(BannerNote(com.lumera.app.launcher.Glyph.Phone, c.title, c.words), REMINDER_BANNER_MS)
+                else com.lumera.app.os.OsNotices.add(this@NeonOverlayService, com.lumera.app.launcher.Glyph.Phone, c.title, c.words)
+            }
+            val next = calls.all(this@NeonOverlayService).firstOrNull() ?: return
+            handler.postDelayed(this, (next.at - now).coerceIn(1_000L, 10 * 60_000L))
+        }
+    }
+
     private fun connected() {
         probe = SignalProbe(this)
         gestures = OverlayPrefs.gestures(this)
@@ -366,6 +387,12 @@ class NeonOverlayService : AccessibilityService() {
             }
             handler.removeCallbacks(reminderTick)
             handler.postDelayed(reminderTick, REMINDER_TICK_MS)
+        }
+        // The calls asked for on a city's widget
+        if (com.lumera.app.os.NeonOs.box) {
+            com.lumera.app.launcher.HomeCalls.onChange = { handler.post(callTick) }
+            handler.removeCallbacks(callTick)
+            handler.postDelayed(callTick, 4_000L)
         }
         // The phone remote's page runs as long as this does, and steers the TV through it
         PhoneRemote.ensureRunning()
@@ -833,6 +860,8 @@ class NeonOverlayService : AccessibilityService() {
     override fun onDestroy() {
         // (the reminders' object would keep this service, gone, through its tick)
         com.lumera.app.livetv.LiveReminders.onSet = null
+        com.lumera.app.launcher.HomeCalls.onChange = null
+        handler.removeCallbacks(callTick)
         if (instance === this) {
             instance = null
             // (nobody hears what comes to the front any more)

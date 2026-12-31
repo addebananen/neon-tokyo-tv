@@ -722,10 +722,12 @@ private fun ExtraMark(extra: com.lumera.app.launcher.TrackExtra, ink: () -> Colo
             }
             "shuffle" in name -> {
                 val st = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                drawLine(c, Offset(s * 0.1f, s * 0.28f), Offset(s * 0.8f, s * 0.72f), w, StrokeCap.Round)
-                drawLine(c, Offset(s * 0.1f, s * 0.72f), Offset(s * 0.8f, s * 0.28f), w, StrokeCap.Round)
-                drawPath(Path().apply { moveTo(s * 0.66f, s * 0.2f); lineTo(s * 0.86f, s * 0.26f); lineTo(s * 0.8f, s * 0.46f) }, c, style = st)
-                drawPath(Path().apply { moveTo(s * 0.8f, s * 0.54f); lineTo(s * 0.86f, s * 0.74f); lineTo(s * 0.66f, s * 0.8f) }, c, style = st)
+                // (two ways that cross and go on level, each with an open head: crossed straight into its
+                // head it closed into a loop, h16)
+                drawPath(Path().apply { moveTo(s * 0.05f, s * 0.27f); lineTo(s * 0.22f, s * 0.27f); lineTo(s * 0.62f, s * 0.73f); lineTo(s * 0.92f, s * 0.73f) }, c, style = st)
+                drawPath(Path().apply { moveTo(s * 0.05f, s * 0.73f); lineTo(s * 0.22f, s * 0.73f); lineTo(s * 0.36f, s * 0.57f) }, c, style = st)
+                drawPath(Path().apply { moveTo(s * 0.49f, s * 0.42f); lineTo(s * 0.62f, s * 0.27f); lineTo(s * 0.92f, s * 0.27f) }, c, style = st)
+                for (y in listOf(0.27f, 0.73f)) drawPath(Path().apply { moveTo(s * 0.79f, s * (y - 0.15f)); lineTo(s * 0.94f, s * y); lineTo(s * 0.79f, s * (y + 0.15f)) }, c, style = st)
             }
             "repeat" in name || "loop" in name -> {
                 val st = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round)

@@ -754,7 +754,7 @@ private fun Words(
 @Composable
 private fun BoxScope.SkyCard(sky: SkyDay, color: Color, focused: Boolean, wide: Boolean = false, roomy: Boolean = false, narrow: Boolean = false) {
     val next = sky.next
-    val moon = "Moon ${(sky.moon * 100).toInt()}% lit"
+    val moon = "Moon ${(sky.moon * 100).roundToInt()}% lit"
     // The next light, and the sun times not already said by it (round 19: "Dawn at 07:40" over
     // "Sunrise 07:40" said the same time twice)
     val toSunrise = next.look == "dawn" && kotlin.math.abs(next.at % 24 - sky.rise) < 0.02
@@ -810,8 +810,6 @@ internal fun SkyPanel(sky: SkyDay, onDismiss: () -> Unit) {
     val first = remember { FocusRequester() }
     TodayDialog(onDismiss) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SkyArc(sky, Modifier.size(120.dp, 64.dp))
-            Spacer(Modifier.width(18.dp))
             Column {
                 PanelTitle(if (sky.sea) "The sea today" else "The sky today", look)
                 val hours = sky.daylightMinutes / 60
@@ -819,34 +817,22 @@ internal fun SkyPanel(sky: SkyDay, onDismiss: () -> Unit) {
                 PanelNote(
                     listOfNotNull(
                         "Sunrise ${OsSky.clock(sky.rise)}", "Sunset ${OsSky.clock(sky.set)}",
-                        "$hours h $minutes min of daylight", "Moon ${(sky.moon * 100).toInt()}% lit"
+                        "$hours h $minutes min of daylight", "Moon ${(sky.moon * 100).roundToInt()}% lit"
                     ).joinToString("  ·  "),
                     look
                 )
             }
         }
-        // Each light of the day with the hour it comes; the one in force now ringed in its colour
-        // (each light in a column of one width, their dots on one thin track: round 18 found the gaps uneven)
-        val n = sky.beats.size
-        Row(
-            Modifier.fillMaxWidth().drawBehind {
-                val y = 11.dp.toPx()
-                val inset = size.width / n / 2f
-                drawLine(Color.White.copy(alpha = 0.16f), Offset(inset, y), Offset(size.width - inset, y), strokeWidth = 1.dp.toPx())
-            }
-        ) {
+        // One sun on its way over the whole panel, and under it each light of the day with the hour it
+        // comes, the one in force now in full light (a small sun beside a second row of dots with a
+        // ring of its own said "now" twice, round 65)
+        SkyArc(sky, Modifier.fillMaxWidth().height(112.dp))
+        Row(Modifier.fillMaxWidth()) {
             sky.beats.forEach { beat ->
                 val now = beat.look == sky.look
                 val c = OsSky.colour(beat.look)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Box(
-                        Modifier
-                            .size(22.dp)
-                            .then(if (now) Modifier.border(1.5.dp, c, CircleShape) else Modifier),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(Modifier.size(10.dp).background(Brush.verticalGradient(listOf(lerp(c, Color.White, 0.3f), c)), CircleShape))
-                    }
+                    Box(Modifier.size(28.dp, 5.dp).background(Brush.horizontalGradient(listOf(lerp(c, Color.White, 0.3f), c)), CircleShape))
                     Words(OsSky.clock(beat.at), 13.sp, bold = true, alpha = if (now) 1f else 0.85f)
                     Words(OsSky.name(beat.look), 11.sp, alpha = if (now) 0.95f else 0.6f)
                 }
@@ -1401,7 +1387,7 @@ internal fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () ->
                 if (coming.isEmpty()) Words("No games left this season", 12.sp, alpha = 0.6f)
                 coming.forEach { game ->
                     val home = game.home.code == team
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(if (os) Modifier.height(18.dp) else Modifier, verticalAlignment = Alignment.CenterVertically) {
                         val live = game.live(now)
                         val score = if (live && game.homeScore != null && game.awayScore != null) {
                             val mine = if (home) game.homeScore else game.awayScore
@@ -1422,7 +1408,7 @@ internal fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () ->
                     val won = game.won(team)
                     val mineScore = if (game.home.code == team) game.homeScore else game.awayScore
                     val theirs = if (game.home.code == team) game.awayScore else game.homeScore
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(if (os) Modifier.height(18.dp) else Modifier, verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier.size(18.dp).background((if (won == true) Color(0xFF34D27B) else LiveRed).copy(alpha = 0.85f), CircleShape),
                             contentAlignment = Alignment.Center
@@ -1891,6 +1877,28 @@ internal fun HuePairPanel(ip: String, onDone: () -> Unit) {
 @Composable
 private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, gap: Dp = 16.dp, content: @Composable () -> Unit) {
     val look = LocalHomeLook.current
+    val os = com.lumera.app.os.NeonOs.active
+    HomePanelDialog(onDismiss) {
+        Column(
+            Modifier
+                .widthIn(max = width)
+                .fillMaxWidth()
+                .panelIn()
+                // (deep enough that Home's tabs and tiles, kept dim behind, don't read through
+                // the panel's own words: round 30, "Home / All apps / Games" over the sky's arc)
+                .homePanelGround()
+                .homePanel(look, RoundedCornerShape(18.dp))
+                // (Neon Tokyo OS: a little less air top and foot, so the tallest, the hockey
+                // panel, stays clear of Home's date: round 55)
+                .padding(horizontal = 30.dp, vertical = if (os) 20.dp else 24.dp),
+            verticalArrangement = Arrangement.spacedBy(gap)
+        ) { content() }
+    }
+}
+
+/** A panel over Home, in the middle of the screen; on the box Home is blurred light behind it. */
+@Composable
+internal fun HomePanelDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     // Neon Tokyo OS: Home blurs into light behind the panel, as behind Settings (round 26: a
     // panel over Home dimmed to near black read as a different, heavier way of opening something)
     if (com.lumera.app.os.NeonOs.active) VeilsHome()
@@ -1898,8 +1906,7 @@ private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, gap: Dp = 16.
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             // Neon Tokyo OS: a dialog is a window of its own, which NeonGlass doesn't draw under,
             // so it brings its own night: the blurred home behind steps back and the panel is dark smoked glass
-            val os = com.lumera.app.os.NeonOs.active
-            if (os) {
+            if (com.lumera.app.os.NeonOs.active) {
                 val view = androidx.compose.ui.platform.LocalView.current
                 androidx.compose.runtime.DisposableEffect(view) {
                     (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { window ->
@@ -1921,23 +1928,13 @@ private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, gap: Dp = 16.
                 }
                 Box(Modifier.fillMaxSize().background(Color(0xFF050B1E).copy(alpha = if (com.lumera.app.os.OsAccess.contrast) 0.66f else 0.46f)))
             }
-            Column(
-                Modifier
-                    .widthIn(max = width)
-                    .fillMaxWidth()
-                    .panelIn()
-                    // (deep enough that Home's tabs and tiles, kept dim behind, don't read through
-                    // the panel's own words: round 30, "Home / All apps / Games" over the sky's arc)
-                    .then(if (os) Modifier.background(Color(0xEB0B1A33), RoundedCornerShape(18.dp)) else Modifier)
-                    .homePanel(look, RoundedCornerShape(18.dp))
-                    // (Neon Tokyo OS: a little less air top and foot, so the tallest, the hockey
-                    // panel, stays clear of Home's date: round 55)
-                    .padding(horizontal = 30.dp, vertical = if (os) 20.dp else 24.dp),
-                verticalArrangement = Arrangement.spacedBy(gap)
-            ) { content() }
+            content()
         }
     }
 }
+
+/** What lies under a panel's glass on the box: deep enough that nothing behind reads through its words. */
+internal fun Modifier.homePanelGround(): Modifier = if (com.lumera.app.os.NeonOs.active) background(Color(0xEB0B1A33), RoundedCornerShape(18.dp)) else this
 
 // ---- The profile menu's Today page ----
 

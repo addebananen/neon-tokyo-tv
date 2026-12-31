@@ -72,12 +72,15 @@ import kotlinx.coroutines.delay
 internal data class EveningStop(val pick: EveningPick?, val at: Long)
 
 /** Everything the page shows, worked out from the evening and the hour one goes to bed. */
-internal class EveningPlan(val evening: Evening, val bed: Long?) {
+internal class EveningPlan(val evening: Evening, val bed: Long?, /** How far the line went a moment ago: kept while everything still stands well on it. */ held: Long? = null) {
     val stops: List<EveningStop> =
         (evening.picks.map { EveningStop(it, evening.end(it)) } + listOfNotNull(bed?.let { EveningStop(null, it) })).sortedBy { it.at }
 
     /** How far the line goes: a little past the last thing on it, three hours at the least. */
-    val span: Long = ((stops.maxOfOrNull { it.at } ?: evening.now) - evening.now).let { far -> (far + maxOf(far / 14, 12 * 60_000L)).coerceAtLeast(3 * 3_600_000L) }
+    val span: Long = ((stops.maxOfOrNull { it.at } ?: evening.now) - evening.now).let { far ->
+        // (the bedtime turned: the moon goes along the line and the films stay where they are, h16)
+        held?.takeIf { far in it / 2..it * 24 / 25 } ?: (far + maxOf(far / 14, 12 * 60_000L)).coerceAtLeast(3 * 3_600_000L)
+    }
 
     fun share(at: Long): Float = ((at - evening.now).toFloat() / span).coerceIn(0f, 1f)
 
@@ -93,7 +96,7 @@ internal class EveningPlan(val evening: Evening, val bed: Long?) {
     /** The line under a title: how long is left of it and what that means for the night; for a series, how many there is time for. (When it ends stands under its card.) */
     fun words(pick: EveningPick): String {
         val n = if (pick.sure) pick.minutes else (pick.minutes + 2) / 5 * 5
-        val long = (if (pick.sure) "" else "About ") + (if (n < 60) "$n min" else if (n % 60 == 0) "${n / 60} h" else "${n / 60} h ${n % 60} min") + (if (pick.sure && pick.progress > 0.01f) " left" else "")
+        val long = (if (pick.saved) "On your watchlist. " else "") + (if (pick.sure) "" else "About ") + (if (n < 60) "$n min" else if (n % 60 == 0) "${n / 60} h" else "${n / 60} h ${n % 60} min") + (if (pick.sure && pick.progress > 0.01f) " left" else "")
         val bed = bed ?: return long
         val many = if (pick.series) evening.before(pick, bed) else 0
         return if (many >= 2) "$long. Time for ${COUNT[many]} before bed, the last one done ${boardClock(evening.end(pick, many))}"
@@ -138,7 +141,8 @@ internal fun EveningPage(room: BoardRoom, onClose: () -> Unit) {
     val had = rememberEvening(room)
     val evening = remember(had) { had.withAny() }
     var bedAt by remember { mutableIntStateOf(HomeBoard.bed(context, room.profile.id) ?: Bedtime.FIRST) }
-    val plan = remember(evening, bedAt) { EveningPlan(evening, Bedtime.next(bedAt, evening.now)) }
+    val held = remember { longArrayOf(0L) }
+    val plan = remember(evening, bedAt) { EveningPlan(evening, Bedtime.next(bedAt, evening.now), held[0].takeIf { it > 0 }).also { held[0] = it.span } }
     // (which one by what it is, not where: turning the bedtime moves the moon past the films)
     var on by remember { mutableStateOf(evening.picks.first().key) }
     val at = plan.stops.indexOfFirst { (it.pick?.key ?: BED) == on }.let { if (it >= 0) it else 0 }
@@ -178,7 +182,10 @@ internal fun EveningPage(room: BoardRoom, onClose: () -> Unit) {
                 going = true
                 val id = room.watching?.profileId
                 if (HomeBoard.demo) Unit
-                else if (pick.entry != null && id != null) HomeWatchingSource.play(context, id, pick.entry)
+                else if (pick.entry != null && id != null) {
+                    // (one not begun opens on its page: what it is, and who from)
+                    if (pick.saved) HomeWatchingSource.open(context, id, pick.entry) else HomeWatchingSource.play(context, id, pick.entry)
+                }
                 else HomeApps.open(context, HomeCatalog.NeonTokyo)
             }
         }
@@ -316,7 +323,7 @@ internal fun BoxScope.EveningView(plan: EveningPlan, at: Int, off: Boolean, goin
             }
             Spacer(Modifier.height(3.dp))
             BoardWords(
-                if (going) "Starting" else if (pick != null) plan.words(pick) else if (off) "The TV turns itself off then" else "The TV stays on",
+                if (going) (if (pick?.saved == true) "Opening" else "Starting") else if (pick != null) plan.words(pick) else if (off) "The TV turns itself off then" else "The TV stays on",
                 16f, alpha = 0.84f, color = if (pick != null && plan.bed != null && plan.evening.end(pick) > plan.bed + 5 * 60_000L) lerp(BoardLate, Color.White, 0.25f) else null
             )
         }
@@ -324,7 +331,7 @@ internal fun BoxScope.EveningView(plan: EveningPlan, at: Int, off: Boolean, goin
     Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
         SheetHint("\u25C0 \u25B6", "Choose")
         if (plan.bed != null) SheetHint("\u25B2 \u25BC", "Bedtime")
-        SheetHint("OK", if (stop.pick != null) "Start" else if (off) "Leave it on" else "Turn off then")
+        SheetHint("OK", if (stop.pick?.saved == true) "Open" else if (stop.pick != null) "Start" else if (off) "Leave it on" else "Turn off then")
         SheetHint("Back", "Close")
     }
 }
@@ -338,11 +345,16 @@ private fun DrawScope.horizon(left: Float, wide: Float, y: Float, drawn: Float, 
     val end = left + wide * drawn
     // (the last of the day's light over it, highest where the evening is young, gone by bedtime)
     clipTo(0f, 0f, end, y) {
+        // (let out toward the screen's edge, where no line hides that it ends at the horizon: h16)
+        val all = androidx.compose.ui.geometry.Rect(0f, (y - 130f * d).coerceAtLeast(0f), end.coerceAtLeast(1f), y)
+        drawContext.canvas.saveLayer(all, androidx.compose.ui.graphics.Paint())
         val far = wide * bed.coerceAtMost(1f) * 0.62f
         val c = Offset(left + far * 0.6f, y)
         withTransform({ scale(1f, 0.24f, pivot = c) }) {
             drawCircle(Brush.radialGradient(0f to BoardWarm.copy(alpha = 0.26f), 0.5f to BoardWarm.copy(alpha = 0.1f), 1f to Color.Transparent, center = c, radius = far), far, c)
         }
+        drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = 0f, endX = left + 26f * d), all.topLeft, all.size, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        drawContext.canvas.restore()
     }
     val warm = Brush.horizontalGradient(0f to Color.White.copy(alpha = 0.5f), 1f to Color.White.copy(alpha = 0.22f), startX = left, endX = left + wide)
     drawLine(warm, Offset(left, y), Offset(end, y), 1.8f * d, StrokeCap.Round)

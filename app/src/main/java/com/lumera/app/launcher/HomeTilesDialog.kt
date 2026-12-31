@@ -31,8 +31,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -71,13 +69,13 @@ internal fun PinToHomeDialog(app: InstalledApp, slots: List<HomeSlot>, onPick: (
     val kind = remember(app) { HomeApps.kind(context, app.packageName) }
     val first = remember { FocusRequester() }
     val already = slots.indexOfFirst { it.key == app.packageName }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    HomePanelDialog(onDismiss) {
         LaunchedEffect(Unit) {
             withFrameNanos { }
             runCatching { first.requestFocus() }
         }
         Column(
-            modifier = Modifier.width(720.dp).panelIn().homePanel(look, RoundedCornerShape(18.dp)).padding(28.dp),
+            modifier = Modifier.width(720.dp).panelIn().homePanelGround().homePanel(look, RoundedCornerShape(18.dp)).padding(28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             PanelNote("HOME", look)
@@ -148,13 +146,13 @@ internal fun ChangeHomeTileDialog(
     val look = LocalHomeLook.current
     val first = remember { FocusRequester() }
     val choices = remember(apps, slot) { apps.filter { it.packageName != slot.key } }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    HomePanelDialog(onDismiss) {
         LaunchedEffect(Unit) {
             withFrameNanos { }
             runCatching { first.requestFocus() }
         }
         Column(
-            modifier = Modifier.width(760.dp).panelIn().homePanel(look, RoundedCornerShape(18.dp)).padding(28.dp),
+            modifier = Modifier.width(760.dp).panelIn().homePanelGround().homePanel(look, RoundedCornerShape(18.dp)).padding(28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             PanelNote("HOME", look)
@@ -242,7 +240,7 @@ private fun SlotChoice(slot: HomeSlot, caption: String?, modifier: Modifier = Mo
 internal fun HiddenAppsDialog(apps: List<InstalledApp>, onShow: (InstalledApp) -> Unit, onDismiss: () -> Unit) {
     val look = LocalHomeLook.current
     val first = remember { FocusRequester() }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    HomePanelDialog(onDismiss) {
         LaunchedEffect(apps.isEmpty()) {
             if (apps.isEmpty()) {
                 onDismiss()
@@ -252,7 +250,7 @@ internal fun HiddenAppsDialog(apps: List<InstalledApp>, onShow: (InstalledApp) -
             runCatching { first.requestFocus() }
         }
         Column(
-            modifier = Modifier.width(760.dp).panelIn().homePanel(look, RoundedCornerShape(18.dp)).padding(28.dp),
+            modifier = Modifier.width(760.dp).panelIn().homePanelGround().homePanel(look, RoundedCornerShape(18.dp)).padding(28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             PanelNote("ALL APPS", look)
