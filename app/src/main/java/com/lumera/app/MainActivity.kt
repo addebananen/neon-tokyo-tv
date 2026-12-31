@@ -186,23 +186,29 @@ private class PlayerState {
     /** Neon Tokyo OS: the film pressed on begins under the signs going out, its screen takes it over. */
     fun beginAhead(
         activity: android.app.Activity,
-        scope: kotlinx.coroutines.CoroutineScope,
         id: String,
+        type: String,
         settings: PlaybackSettings,
         url: String,
         title: String,
+        show: String?,
+        poster: String?,
         tracks: PlaybackTrackSelectionStore.Selection?
-    ) = com.lumera.app.ui.player.os.FilmAhead.begin(
-        activity, scope, id, settings,
-        com.lumera.app.ui.player.base.PlayerLoadRequest(
-            mediaUrl = url,
-            title = title,
-            sources = selectedPlayerSources,
-            subtitles = playerSubtitlesOf(selectedPlayerSubtitles),
-            preferredAudioTrackId = tracks?.audioTrackId,
-            preferredSubtitleTrackId = tracks?.subtitleTrackId
+    ) {
+        // (named before it begins, as its screen names it)
+        if (com.lumera.app.os.NeonOs.box) com.lumera.app.ui.player.os.FilmSession.describe(id, type, title, show, poster, currentEpisodeList)
+        com.lumera.app.ui.player.os.FilmAhead.begin(
+            activity, id, settings,
+            com.lumera.app.ui.player.base.PlayerLoadRequest(
+                mediaUrl = url,
+                title = title,
+                sources = selectedPlayerSources,
+                subtitles = playerSubtitlesOf(selectedPlayerSubtitles),
+                preferredAudioTrackId = tracks?.audioTrackId,
+                preferredSubtitleTrackId = tracks?.subtitleTrackId
+            )
         )
-    )
+    }
 }
 
 private fun resolveSubtitleUrl(rawUrl: String, addonTransportUrl: String?): String? {
@@ -868,6 +874,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         dismissSplash()
+        com.lumera.app.ui.player.os.FilmAhead.goodbye(this)
         super.onDestroy()
     }
 
@@ -2266,7 +2273,7 @@ class MainActivity : ComponentActivity() {
                                             "ask" -> playerState.showPlayerChoiceDialog = true
                                             else -> {
                                                 // (Neon Tokyo OS: the film begins here, under the signs going out)
-                                                playerState.beginAhead(this@MainActivity, uiScope, playbackId, playbackSettingsOf(currentProfile), url, resolvedPlaybackTitle.ifBlank { selectedMovieTitle }, playbackTrackSelectionStore.getSelection(playbackId))
+                                                playerState.beginAhead(this@MainActivity, playbackId, playbackType, playbackSettingsOf(currentProfile), url, resolvedPlaybackTitle.ifBlank { selectedMovieTitle }, selectedMovieTitle.takeIf { playbackType.equals("series", true) }, selectedMoviePoster, playbackTrackSelectionStore.getSelection(playbackId))
                                                 com.lumera.app.ui.player.os.NeonStartAhead.light(this@MainActivity, uiScope, playbackId, selectedMovieTitle.takeIf { playbackType.equals("series", true) }, resolvedPlaybackTitle.ifBlank { selectedMovieTitle })
                                                 com.lumera.app.ui.motion.NeonMotion.lightsOut { activeView = "player" }
                                             }
@@ -3032,7 +3039,7 @@ class MainActivity : ComponentActivity() {
                             onInternal = {
                                 playerState.showPlayerChoiceDialog = false
                                 com.lumera.app.ui.player.os.NeonStartAhead.light(this@MainActivity, updateScope, selectedPlaybackId, selectedMovieTitle.takeIf { selectedPlaybackType.equals("series", true) }, selectedPlaybackTitle.ifBlank { selectedMovieTitle })
-                                playerState.beginAhead(this@MainActivity, updateScope, selectedPlaybackId, playbackSettingsOf(currentProfile), selectedVideoUrl, selectedPlaybackTitle.ifBlank { selectedMovieTitle }, playbackTrackSelectionStore.getSelection(selectedPlaybackId))
+                                playerState.beginAhead(this@MainActivity, selectedPlaybackId, selectedPlaybackType, playbackSettingsOf(currentProfile), selectedVideoUrl, selectedPlaybackTitle.ifBlank { selectedMovieTitle }, selectedMovieTitle.takeIf { selectedPlaybackType.equals("series", true) }, selectedPlaybackPoster, playbackTrackSelectionStore.getSelection(selectedPlaybackId))
                                 com.lumera.app.ui.motion.NeonMotion.lightsOut { activeView = "player" }
                             },
                             onExternal = {

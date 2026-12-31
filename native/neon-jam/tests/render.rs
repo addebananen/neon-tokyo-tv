@@ -524,3 +524,55 @@ fn an_echo_switched_on_again_is_empty() {
         assert!(was < db_to_gain(-70.0), "the old tail came back at {:.1} dB", gain_to_db(was));
     }
 }
+
+/// Eight bars kept and played back beside the player: on the very frame, never past the ceiling.
+#[test]
+fn tape_comes_back_on_its_frame() {
+    let mut run = Run::new();
+    run.set(p::TEST_SOURCE, 3.0);
+    run.set(p::CEILING_DB, -6.0);
+    run.render(0.5, None);
+    let at = run.sh.frame() + 4_800;
+    let len = 48_000usize;
+    assert!(run.sh.tape.record(at, len));
+    assert!(run.sh.notes.push(33.0, at + 9_600));
+    run.render(1.5, None);
+    let mut kept = vec![0i16; len + 100];
+    assert_eq!(run.sh.tape.recorded(&mut kept), len, "all of it, and no more");
+    let first = kept.iter().position(|v| v.abs() > 300).expect("the note is on it");
+    assert!((9_600..9_600 + 480).contains(&first), "where it was played: {first}");
+
+    // played back with the bass silent: the same note, as far in (after the chain's own hold-back)
+    let mut run = Run::new();
+    run.set(p::CEILING_DB, -6.0);
+    run.render(0.5, None);
+    assert_eq!(run.sh.tape.load(&kept[..len]), len);
+    let at = run.sh.frame() + 4_800;
+    run.sh.tape.play(at, 1.0);
+    let from = run.render(1.4, None);
+    let heard = run.l[from..].iter().position(|v| v.abs() > 0.008).expect("it is heard") as i64;
+    let want = 4_800 + first as i64 + run.sh.round_trip() as i64;
+    assert!((heard - want).abs() < 480, "heard at {heard}, wanted {want}");
+
+    // as loud as there is, on top of a hot bass: still under the ceiling
+    let mut run = Run::new();
+    run.set(p::CEILING_DB, -6.0);
+    run.set(p::LEVEL_DB, 6.0);
+    run.sh.tape.load(&vec![i16::MAX; len]);
+    run.sh.tape.play(0, 2.0);
+    run.render(0.9, Some(&|i| (i as f32 * 0.02).sin()));
+    assert!(run.peak(0) <= db_to_gain(-6.0) * 1.001, "{}", run.peak(0));
+
+    // stopped in the middle: it fades, never a step
+    let mut run = Run::new();
+    let tone: Vec<i16> = (0..len).map(|i| ((i as f32 * 0.02).sin() * 9_000.0) as i16).collect();
+    run.sh.tape.load(&tone);
+    run.sh.tape.play(0, 1.0);
+    run.render(0.4, None);
+    run.sh.tape.stop();
+    let from = run.render(0.3, None);
+    let step = run.l[from..].windows(2).fold(0f32, |m, w| m.max((w[1] - w[0]).abs()));
+    assert!(step < 0.02, "{step}");
+    assert!(run.l[from + 9_600..].iter().all(|v| v.abs() < 1e-3), "and is gone");
+    assert!(!run.sh.tape.record(0, neon_jam::tape::TAPE_LEN + 1), "more than there is room for");
+}

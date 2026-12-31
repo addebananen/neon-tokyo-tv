@@ -656,6 +656,12 @@ internal object Jam {
     fun testNote(midi: Float, atFrame: Long): Boolean = handle != 0L && JamNative.nativeTestNote(handle, midi, atFrame)
     /** Drops the demo's notes still to come (a lesson left before its demo had played them all). */
     fun testClear() { if (handle != 0L) JamNative.nativeTestClear(handle) }
+    /** Bass Dojo's other player: eight bars kept, and played back beside the bass. */
+    fun tapeRecord(from: Long, len: Int): Boolean = handle != 0L && JamNative.nativeTapeRecord(handle, from, len)
+    fun tapeRead(out: ShortArray): Int = if (handle == 0L) 0 else JamNative.nativeTapeRead(handle, out)
+    fun tapeLoad(data: ShortArray, n: Int): Int = if (handle == 0L) 0 else JamNative.nativeTapeLoad(handle, data, n)
+    fun tapePlay(from: Long, gain: Float) { if (handle != 0L) JamNative.nativeTapePlay(handle, from, gain) }
+    fun tapeStop() { if (handle != 0L) JamNative.nativeTapeStop(handle) }
     fun curve(freqs: FloatArray, out: FloatArray) { if (handle != 0L) JamNative.nativeCurve(handle, freqs, out) }
 
     private val tunerOut = FloatArray(4)

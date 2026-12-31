@@ -44,6 +44,9 @@ internal object AlbumStore {
     /** Whether there is anything in the album, told without reading it. */
     fun any(context: Context): Boolean = if (loaded) _photos.value.isNotEmpty() else index(context).length() > 4
 
+    /** The list is in memory: [photos] is the album. */
+    val ready: Boolean get() = loaded
+
     /** Reads the album if it hasn't been; for a worker, or where a few milliseconds don't matter. */
     fun load(context: Context): List<Photo> {
         if (loaded) return _photos.value
@@ -102,8 +105,8 @@ internal object AlbumStore {
         if (!file.renameTo(kept)) { file.delete(); return Added.NotAPicture }
         synchronized(lock) {
             if (_photos.value.none { it.id == id }) _photos.value = listOf(photo) + _photos.value
-            write(context)
         }
+        write(context)
         android.util.Log.i(TAG, "in: ${photo.w}x${photo.h}, ${kept.length() / 1024} kB, taken ${photo.taken}, ${_photos.value.size} in the album")
         return Added.In(photo)
     }
@@ -127,7 +130,8 @@ internal object AlbumStore {
             last = at to photo
         }
         later {
-            synchronized(lock) { if (_photos.value.none { it.id == photo.id }) photo.file.renameTo(File(gone(context), photo.file.name)); write(context) }
+            synchronized(lock) { if (_photos.value.none { it.id == photo.id }) photo.file.renameTo(File(gone(context), photo.file.name)) }
+            write(context)
         }
         android.util.Log.i(TAG, "out: ${photo.id}, ${_photos.value.size} left")
     }
@@ -144,13 +148,16 @@ internal object AlbumStore {
                 val away = File(gone(context), photo.file.name)
                 if (away.exists()) away.renameTo(photo.file)
                 if (!photo.file.exists()) _photos.value = _photos.value.filter { it.id != photo.id }
-                write(context)
             }
+            write(context)
             then()
         }
     }
 
-    private fun write(context: Context) {
+    private val pen = Any()
+
+    /** The list as it is now, in its file. Never under [lock]: Remove and Undo ask for that on the main thread. */
+    private fun write(context: Context) = synchronized(pen) {
         val out = index(context)
         val part = File(out.path + ".new")
         runCatching {

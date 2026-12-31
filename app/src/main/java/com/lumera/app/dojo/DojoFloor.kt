@@ -130,7 +130,9 @@ internal fun DojoFloor(accent: Color, modifier: Modifier, run: () -> Float, walk
         val h = size.height
         val gold = heat().coerceIn(0f, 1f)
         val lit = lerp(accent, Gold, gold)
-        val floorColor = lit.copy(alpha = 0.16f + 0.16f * gold)
+        // (in the dark until it is played: a neon grid that always shows was the one thing here seen a
+        // thousand times before, round 65. In a lesson it is the player's own way, and stays lit)
+        val floorColor = lit.copy(alpha = if (walk != null) 0.07f + 0.03f * gold else 0.045f)
         val stroke = 1.2f * density
         val alive = waves.tick >= 0 && waves.moving
         val way = walk?.invoke()?.coerceAtLeast(0f)
@@ -151,7 +153,7 @@ internal fun DojoFloor(accent: Color, modifier: Modifier, run: () -> Float, walk
         for (k in 0 until 9) {
             val p = (k + r) / 9f
             val first = bars && way != null && Math.floorMod(way.toInt() - k, 4) == 0
-            val c = floorColor.copy(alpha = floorColor.alpha * p * if (first) 3f else if (way != null) 1.5f else 1f)
+            val c = floorColor.copy(alpha = floorColor.alpha * p * if (first) 2.4f else if (way != null) 1.5f else 1f)
             val s = stroke * if (first) 1.8f else 1f
             if (!alive) drawLine(c, Offset(0f, h * p * p), Offset(w, h * p * p), strokeWidth = s)
             else wave(line, crests, 64, c, s) { u, q ->
@@ -159,9 +161,12 @@ internal fun DojoFloor(accent: Color, modifier: Modifier, run: () -> Float, walk
                 q[0] = w * u; q[1] = h * p * p - up * h * RISE * (0.25f + 0.75f * p); q[2] = up
             }
         }
-        if (alive) crests.draw(this, lit, stroke)
+        // (in a lesson its waves stay under the lane: their crests outshone the notes to play, round 21)
+        if (alive) crests.draw(this, lit, stroke, if (walk != null) 0.36f else 1f)
         // (it dips into the dark under the line of words at the foot: a gold line ran through them, round 17)
-        drawRect(Brush.verticalGradient(0.56f to Color.Transparent, 0.68f to Night.copy(alpha = 0.8f), 0.84f to Night.copy(alpha = 0.8f), 0.97f to Color.Transparent))
+        // (only as deep as the lines there are bright: over a resting floor it was a dark band of its own)
+        val dip = if (walk != null) 0.8f else if (alive) 0.35f else 0f
+        if (dip > 0f) drawRect(Brush.verticalGradient(0.56f to Color.Transparent, 0.68f to Night.copy(alpha = dip), 0.84f to Night.copy(alpha = dip), 0.97f to Color.Transparent))
     })
 }
 
@@ -209,11 +214,11 @@ private class Crests {
         filled[s] = n + 4
     }
 
-    fun draw(on: DrawScope, crest: Color, stroke: Float) {
+    fun draw(on: DrawScope, crest: Color, stroke: Float, most: Float) {
         for (s in 0 until STEPS) {
             if (filled[s] == 0) continue
             val hi = (s + 0.5f) / STEPS
-            paint.color = lerp(crest, Color.White, 0.5f * hi).copy(alpha = (1.35f * hi).coerceAtMost(0.98f)).toArgb()
+            paint.color = lerp(crest, Color.White, 0.5f * hi).copy(alpha = (1.35f * hi).coerceAtMost(0.98f) * most).toArgb()
             paint.strokeWidth = stroke * (1.2f + 2.4f * hi)
             on.drawContext.canvas.nativeCanvas.drawLines(lines[s], 0, filled[s], paint)
             filled[s] = 0

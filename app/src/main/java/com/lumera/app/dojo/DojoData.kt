@@ -359,6 +359,8 @@ internal object DojoProgress {
             when {
                 k == "fresh" -> sp.edit().clear().commit()
                 k == "saves" -> demoSaves = true
+                // (the other player: they have waited N days; below nought nobody)
+                k.startsWith("other:") -> OtherPlayer.debug(context, k.removePrefix("other:").toIntOrNull() ?: 1)
                 // (a neck in use, for the pictures: the low strings known, the fifth fret quick, one place weak)
                 k == "neck" -> {
                     val ed = sp.edit()

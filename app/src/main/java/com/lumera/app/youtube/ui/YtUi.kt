@@ -96,6 +96,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 /** Where a card reports that it took focus, so focus can come back to it after the player closes. */
 /** Neon Tokyo OS: the card in focus says what holding OK on it does (the first visits: YtBrowse's HoldHint). */
@@ -1013,6 +1014,7 @@ fun YtRowView(
     // itself while a page that didn't come is waited for: at the last card no arrow moves the focus
     // any more, so nobody asked and the row stood still for good; speed critic round 28)
     val rowNow by androidx.compose.runtime.rememberUpdatedState(row)
+    val screen = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(row.items.size, row.canGrow, if (com.lumera.app.os.NeonOs.active) row.raw?.nextPageKey else null) {
         if (com.lumera.app.os.NeonOs.active) {
             if (!row.canGrow || cards.size != row.items.size) return@LaunchedEffect
@@ -1022,10 +1024,13 @@ fun YtRowView(
                 .collectLatest { near ->
                     var tries = 0
                     while (near) {
-                        onNeedMore(rowNow)
+                        if (screen.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) onNeedMore(rowNow)
                         // (for as long as one stands there, slower and slower, and at once as the network is back:
                         // after six tries the row stood still until the focus went back up it; critic round 75)
                         kotlinx.coroutines.withTimeoutOrNull((4_000L * ++tries).coerceAtMost(60_000L)) { com.lumera.app.youtube.YtNet.back.first() }
+                        // (a short row is always near its end: asked again only once someone stands in it,
+                        // or the network is back; every one on the page asked for ever; round 29)
+                        if (!mine) kotlinx.coroutines.flow.merge(snapshotFlow { mine }.filter { it }.map { }, com.lumera.app.youtube.YtNet.back.map { }).first()
                     }
                 }
             return@LaunchedEffect

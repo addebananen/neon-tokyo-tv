@@ -27,6 +27,13 @@ internal object JamNative {
     @JvmStatic external fun nativeSongReset(h: Long, keepKey: Boolean)
     @JvmStatic external fun nativeSongDemo(h: Long, on: Boolean)
     @JvmStatic external fun nativePluckPitch(h: Long, onset: Long, minHz: Float, maxHz: Float, out: FloatArray)
+    /** Keeps [len] frames of the bass as it sounds from engine frame [from] on; false when there is no room for them. */
+    @JvmStatic external fun nativeTapeRecord(h: Long, from: Long, len: Int): Boolean
+    @JvmStatic external fun nativeTapeRead(h: Long, out: ShortArray): Int
+    @JvmStatic external fun nativeTapeLoad(h: Long, data: ShortArray, n: Int): Int
+    /** Plays what is loaded, its first sample on engine frame [from], under the same ceiling as everything. */
+    @JvmStatic external fun nativeTapePlay(h: Long, from: Long, gain: Float)
+    @JvmStatic external fun nativeTapeStop(h: Long)
     @JvmStatic external fun nativeLastError(h: Long): String?
     @JvmStatic external fun nativeSetParam(h: Long, i: Int, v: Float)
     @JvmStatic external fun nativeSetAll(h: Long, vals: FloatArray)

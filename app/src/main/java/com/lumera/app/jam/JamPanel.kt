@@ -115,7 +115,6 @@ internal sealed class JLine(val key: String) {
     val focusable: Boolean get() = this !is Head
 }
 
-internal val Numbers = FontFamily(Font(R.font.oswald_medium, FontWeight.Medium))
 internal val Body = FontFamily(Font(R.font.outfit_medium, FontWeight.Medium))
 internal val LiveGreen = Color(0xFF4CD07D)
 internal val WarnAmber = Color(0xFFFFB340)
@@ -498,7 +497,8 @@ internal object JamPanel {
         out += JLine.Slider("ceiling", "Never louder than", { Jam.ceilingDb }, -24f, -1f, 1f, { dbText(it) }, { Jam.setCeiling(it) })
         // (then where it plays: the output in use was below the fold, round 18)
         out += JLine.Head("h-out", "Play through")
-        val kinds = ctx?.let { JamDevices.outputs(it) } ?: listOf(OutKind.Tv)
+        // (what it plays through now always among them, first: a list without it had nothing ticked)
+        val kinds = (ctx?.let { JamDevices.outputs(it) } ?: listOf(OutKind.Tv)).let { all -> Jam.route?.outKind?.takeIf { it !in all }?.let { listOf(it) + all } ?: all }
         val now = Jam.route?.outKind ?: Jam.outPick ?: OutKind.Card
         for (k in kinds) {
             val detail = when (k) {
@@ -542,18 +542,18 @@ internal object JamPanel {
 
 // ==================================================================== the drawing
 
-private fun style(size: TextUnit, color: Color, numbers: Boolean = false, align: TextAlign = TextAlign.Start, shade: Boolean = true) =
+private fun style(size: TextUnit, color: Color, align: TextAlign = TextAlign.Start, shade: Boolean = true) =
     TextStyle(
         color = color,
         fontSize = size,
-        fontFamily = if (numbers) Numbers else Body,
+        fontFamily = Body,
         textAlign = align,
         shadow = if (shade) Shadow(Color.Black.copy(alpha = 0.45f), Offset(0f, 1f), 6f) else null
     )
 
 @Composable
-private fun Words(text: String, size: TextUnit, color: Color = Color.White, modifier: Modifier = Modifier, numbers: Boolean = false, align: TextAlign = TextAlign.Start, shade: Boolean = true) {
-    BasicText(text, modifier, style = style(size, color, numbers, align, shade), maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun Words(text: String, size: TextUnit, color: Color = Color.White, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Start, shade: Boolean = true) {
+    BasicText(text, modifier, style = style(size, color, align, shade), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -645,30 +645,31 @@ private fun MainPage() {
     val accent = accentOf(guitar)
     Column(Modifier.width(W.dp).onSizeChanged { JamPanel.mainHeight = it.height }) {
         Header(accent)
-        // (the spacing a little tighter for the larger words: the sheet keeps its margin at the foot)
-        // (tighter again: the sheet's foot sat under the TV's title-safe line, round 14)
-        Spacer(Modifier.height(8.dp))
+        // (one line that moves, a hand's breadth of air round it: with its words and its chip the meter
+        // was a row to read before the sounds, the whole-OS critic, round 65)
         Meter(accent)
-        Spacer(Modifier.height(8.dp))
+        val p = Jam.problem
+        if (p != null) {
+            LaunchedEffect(p) { JamPanel.songLineGone() }
+            ProblemBox(p)
+        } else SongLine(accent, JamPanel.page == JamPage.Main && JamPanel.row == JamRow.Song)
+        Spacer(Modifier.height(12.dp))
         ModeGrid(accent)
         val focusMode = if (JamPanel.row == JamRow.Modes) Jam.modes.getOrNull(JamPanel.col) else Jam.current
-        // (a warning takes the song line's place at the same height: nothing under it moves)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         val main = JamPanel.page == JamPage.Main
         val words = when {
             main && JamPanel.row == JamRow.Song -> if (JamSong.enabled) "Song chords on · the music's chord and key · OK turns them off" else "Song chords off · OK turns them on"
             main && JamPanel.row == JamRow.Board -> pedalsOf(guitar).filter { Jam.on(it.on) }.map { it.name }.let { on -> if (on.isEmpty()) "No pedals on · OK opens the board" else "${on.joinToString(", ")} · OK opens the board" }
-            main && JamPanel.row == JamRow.Instrument && (JamPanel.col == 1) != guitar -> { val g = JamPanel.col == 1; val a = MyAxe.of(g); if (g == guitar) "${a.finish.label} · ${a.strings} strings · OK ${if (MyAxe.own(g)) "changes it" else "makes it yours"}" else "OK plays the ${if (g) "guitar" else "bass"}" }
+            main && JamPanel.row == JamRow.Instrument && (JamPanel.col == 1) != guitar -> "OK plays the ${if (guitar) "bass" else "guitar"}"
             else -> focusMode?.what ?: ""
         }
         Words(words, 12.sp, Soft, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(12.dp))
         ChainLine(accent, main && JamPanel.row == JamRow.Board, JamPanel.give)
-        Spacer(Modifier.height(6.dp))
-        LevelLine("YouTube music", pct(Jam.music), Jam.music, JamPanel.row == JamRow.Music,
-            // (not white: white is focus alone, critic round 61)
-            Color(0xFF9DB4DA))
         Spacer(Modifier.height(8.dp))
+        MusicLine(JamPanel.row == JamRow.Music)
+        Spacer(Modifier.height(12.dp))
         Bottom()
     }
 }
@@ -695,9 +696,12 @@ private fun Header(accent: Color) {
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
             // (theirs by name, where it fits beside the two chips)
-            Words(ownerOf(Jam.guitar).takeIf { it.length <= 13 } ?: if (Jam.guitar) "Guitar" else "Bass", 19.sp)
+            Words(ownerOf(Jam.guitar).takeIf { it.length <= 16 } ?: if (Jam.guitar) "Guitar" else "Bass", 19.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val p = Jam.problem
+                // (the instrument in focus: what it is and that OK opens it, in the line it already has.
+                // As a row of its own it pushed the meter out, round 65)
+                val own = JamPanel.page == JamPage.Main && JamPanel.row == JamRow.Instrument && (JamPanel.col == 1) == Jam.guitar && p == null
                 val dot = when {
                     p != null -> WarnAmber
                     live -> LiveGreen
@@ -707,6 +711,7 @@ private fun Header(accent: Color) {
                 Box(Modifier.size(7.dp).drawBehind { drawCircle(dot) })
                 Spacer(Modifier.width(6.dp))
                 val status = when {
+                    own -> MyAxe.of(Jam.guitar).let { a -> "${a.finish.label} · ${if (MyAxe.own(Jam.guitar)) "OK changes it" else "OK makes it yours"}" }
                     p != null && !live -> p.title
                     // (the guard at work said here too: a plain "Live" stood over the warning, round 16)
                     live && p == JamProblem.Feedback -> listOfNotNull("Turned down", Jam.current?.name).joinToString(" · ")
@@ -714,7 +719,7 @@ private fun Header(accent: Color) {
                     Jam.waking -> "Starting · ${Jam.current?.name ?: ""}"
                     else -> "Ready · ${Jam.current?.name ?: ""}"
                 }
-                Words(status, 13.sp, if (p != null && !live) WarnAmber else Soft)
+                Words(status, 13.sp, if (p != null && !live) WarnAmber else if (own) Color.White else Soft)
             }
         }
         // bass or guitar
@@ -773,8 +778,9 @@ private fun Chip(label: String, focused: Boolean, chosen: Boolean, accent: Color
 }
 
 /**
- * What comes out: a bar to the ceiling (the end of the bar is the loudest any sample may be), the
- * peak held a moment, a lamp when the limiter holds it down, and the tuner's note when one rings.
+ * What comes out, as one thin line: its end is the loudest any sample may be, marked in amber. It says
+ * a word only when something holds the sound down (the limiter, the feedback guard); how loud it may
+ * get is said where it is set, under Output.
  */
 @Composable
 private fun Meter(accent: Color) {
@@ -789,91 +795,36 @@ private fun Meter(accent: Color) {
     val limiting = m.limitDb < -0.5f
     // (the guard at work: by how much it holds the sound down, or, while its warning shows, on)
     val guarding = m.duckDb > 0.5f || Jam.problem == JamProblem.Feedback
-    // (while the instrument is in focus its own line stands here, right under its name and the button
-    // that opens it: at the panel's middle it read as a row to go down to, critic round 20)
-    val own = JamPanel.page == JamPage.Main && JamPanel.row == JamRow.Instrument && (JamPanel.col == 1) == Jam.guitar && Jam.problem == null
-    Column {
-        Box {
-        if (own) Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { AxeLine(Jam.guitar) }
-        Row(Modifier.graphicsLayer { alpha = if (own) 0f else 1f }, verticalAlignment = Alignment.CenterVertically) {
-            // (larger and brighter: a tiny grey "Out" was lost, round 14)
-            Words("Out", 12.5.sp, Color.White.copy(alpha = 0.85f))
-            Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier.weight(1f).height(10.dp).drawBehind {
-                    val r = CornerRadius(size.height / 2f)
-                    drawRoundRect(Color.White.copy(alpha = 0.1f), cornerRadius = r)
-                    // the last 3 dB under the ceiling, the track's own end in amber: loud, the guard
-                    // near (flat where it starts, rounded with the track where it ends)
-                    val hot = place(ceil - 3f)
-                    clipPath(Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, r)) }) {
-                        // (quiet at rest: a faint amber glow into the end, no block (a tan stub read as
-                        // dirt, round 9); only the guard's own amber is loud)
-                        // (nor a block while it guards: the hatch below runs all the way to the ceiling)
-                        if (!guarding) {
-                            val from = size.width * minOf(hot, 0.92f)
-                            drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to WarnAmber.copy(alpha = 0.25f), startX = from, endX = size.width), Offset(from, 0f), Size(size.width - from, size.height))
-                        }
-                    }
-                    val w = size.width * level
-                    // (while the feedback guard holds the sound down the bar says so, as the warning
-                    // does: amber, and what it cut drawn after it, hatched)
-                    if (guarding) {
-                        if (w > 0f) drawRoundRect(WarnAmber.copy(alpha = 0.85f), size = Size(w, size.height), cornerRadius = r)
-                        // (one stretch from the sound to the ceiling, shrinking as the guard lets go: a
-                        // hatch, a gap and a block at the end were three things to decode, round 16)
-                        val to = size.width
-                        clipPath(Path().apply { addRect(androidx.compose.ui.geometry.Rect(w, 0f, to, size.height)) }) {
-                            drawRect(WarnAmber.copy(alpha = 0.18f), Offset(w, 0f), Size(to - w, size.height))
-                            var hx = w - size.height
-                            while (hx < to) {
-                                drawLine(WarnAmber.copy(alpha = 0.7f), Offset(hx, size.height), Offset(hx + size.height, 0f), 1.5.dp.toPx())
-                                hx += 5.dp.toPx()
-                            }
-                        }
-                    } else if (w > 0f) drawRoundRect(
-                        // (a cool white whatever the instrument wears: a sunburst's own was the warning's amber, critic round 19)
-                        Brush.horizontalGradient(0f to MeterCool.copy(alpha = 0.7f), 0.82f to MeterCool, 1f to Color.White, endX = size.width),
-                        size = Size(w, size.height), cornerRadius = r
-                    )
-                    // (no scale under it: unlabelled ticks said nothing; the amber end and the
-                    // ceiling's bar are the marks that matter)
-                    // the ceiling: the track's end, marked (nothing ever goes past it)
-                    // (a crisp amber tick, standing proud of the track)
-                    drawRect(WarnAmber, Offset(size.width - 1.5.dp.toPx(), -4.dp.toPx()), Size(1.5.dp.toPx(), size.height + 8.dp.toPx()))
-                    // the peak, held for a second: a bead, never mistaken for the ceiling's bar
-                    val now = System.nanoTime() / 1e9f
-                    if (peak >= hold[0] || now - hold[1] > 1.2f) { hold[0] = peak; hold[1] = now }
-                    val x = (size.width * hold[0]).coerceAtMost(size.width - 6.dp.toPx())
-                    if (hold[0] > 0.02f && !guarding) drawLine(if (hold[0] >= hot) WarnAmber else Color.White.copy(alpha = 0.85f), Offset(x, -1.dp.toPx()), Offset(x, size.height + 1.dp.toPx()), 2.dp.toPx())
-                }
-            )
-            Spacer(Modifier.width(8.dp))
-            // the limiter's lamp: amber while it holds the sound under the ceiling
-            val lamp by animateFloatAsState(if (limiting || guarding) 1f else 0f, tween(if (limiting || guarding) 40 else 400), label = "JamLamp")
-            // (it says what holds the sound down while it does: the feedback guard, by how much, or
-            // the limiter at the ceiling; at rest, the ceiling)
-            val say = when {
-                guarding -> if (m.duckDb > 0.5f) "Guard −${m.duckDb.roundToInt()} dB" else "Guard on"
-                limiting -> "Limiting"
-                else -> "Max ${dbText(ceil)}"
+    val lamp by animateFloatAsState(if (limiting || guarding) 1f else 0f, tween(if (limiting || guarding) 40 else 400), label = "JamLamp")
+    val told = remember { arrayOf("Limiting") }
+    if (guarding) told[0] = if (m.duckDb > 0.5f) "Guard −${m.duckDb.roundToInt()} dB" else "Guard on" else if (limiting) told[0] = "Limiting"
+    Box(Modifier.fillMaxWidth().height(26.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterEnd) {
+        Spacer(
+            Modifier.fillMaxWidth().height(4.dp).drawBehind {
+                val r = CornerRadius(size.height / 2f)
+                val hot = place(ceil - 3f)
+                val w = size.width * level
+                drawRoundRect(Color.White.copy(alpha = 0.10f), cornerRadius = r)
+                if (guarding) {
+                    // (held down: amber, and what the guard cut after it, fainter)
+                    drawRoundRect(WarnAmber.copy(alpha = 0.30f), cornerRadius = r)
+                    if (w > 0f) drawRoundRect(WarnAmber, size = Size(w, size.height), cornerRadius = r)
+                } else if (w > 0f) drawRoundRect(
+                    // (a cool white whatever the instrument wears: a sunburst's own was the warning's amber, critic round 19)
+                    Brush.horizontalGradient(0f to MeterCool.copy(alpha = 0.55f), 0.82f to MeterCool, 1f to Color.White, endX = size.width),
+                    size = Size(w, size.height), cornerRadius = r
+                )
+                // the ceiling: the line's end, marked (nothing ever goes past it)
+                drawRoundRect(WarnAmber.copy(alpha = 0.85f), Offset(size.width - 2.dp.toPx(), -3.dp.toPx()), Size(2.dp.toPx(), size.height + 6.dp.toPx()), CornerRadius(1.dp.toPx()))
+                // the peak, held for a second
+                val now = System.nanoTime() / 1e9f
+                if (peak >= hold[0] || now - hold[1] > 1.2f) { hold[0] = peak; hold[1] = now }
+                if (hold[0] > 0.02f && !guarding) drawCircle(if (hold[0] >= hot) WarnAmber else Color.White, 3.dp.toPx(), Offset((size.width * hold[0]).coerceIn(3.dp.toPx(), size.width - 7.dp.toPx()), size.height / 2f))
             }
-            Box(
-                Modifier.width(84.dp).drawBehind {
-                    drawRoundRect(lerpColor(Color.White.copy(alpha = 0.12f), WarnAmber, lamp), cornerRadius = CornerRadius(size.height / 2f))
-                }.padding(vertical = 2.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Words(say, 10.sp, if (lamp > 0.5f) Ink else Soft, shade = false)
-            }
-        }
-        }
-        Spacer(Modifier.height(6.dp))
-        val p = Jam.problem
-        if (p != null) {
-            LaunchedEffect(p) { JamPanel.songLineGone() }
-            ProblemBox(p)
-        } else SongLine(accent, JamPanel.page == JamPage.Main && JamPanel.row == JamRow.Song)
+        )
+        if (lamp > 0.01f) Box(
+            Modifier.padding(end = 10.dp).graphicsLayer { alpha = lamp }.drawBehind { drawRoundRect(WarnAmber, cornerRadius = CornerRadius(size.height / 2f)) }.padding(horizontal = 9.dp, vertical = 2.dp)
+        ) { Words(told[0], 10.5.sp, Ink, shade = false) }
     }
 }
 
@@ -911,11 +862,9 @@ private fun SongLine(accent: Color, focused: Boolean) {
             // place on the Amp page, a row that turned into a tuner read as another control)
             if (chord != null) SongNow(chord, accent, plate) else SongIdle(plate)
         }
-        Spacer(Modifier.width(8.dp))
-        // (the OS's one switch, as Settings and the Control Center have it; named, once a chord
-        // stands where "Song chords" stood)
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (chord != null) { Words("Chords", 9.5.sp, if (plate) Ink.copy(alpha = 0.7f) else Soft, shade = !plate); Spacer(Modifier.height(2.dp)) }
+        // (the OS's one switch, there while the line is in focus: the line under the sounds says what it is)
+        if (focused) {
+            Spacer(Modifier.width(8.dp))
             OsSwitch(JamSong.enabled, { lit })
         }
     }
@@ -1003,7 +952,7 @@ private fun TunerLine(accent: Color, plate: Boolean = false) {
             }
         )
         Spacer(Modifier.width(8.dp))
-        Words(if (inTune) "In tune" else "${if (n.cents > 0) "+" else "−"}${abs(n.cents).roundToInt()} ¢", 11.sp, c, numbers = false, shade = !plate)
+        Words(if (inTune) "In tune" else "${if (n.cents > 0) "+" else "−"}${abs(n.cents).roundToInt()} ¢", 11.sp, c, shade = !plate)
     }
 }
 
@@ -1059,7 +1008,7 @@ private fun ModeTile(m: JamMode, chosen: Boolean, focused: Boolean, accent: Colo
             Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 5.dp).size(13.dp),
             contentAlignment = Alignment.Center
         ) {
-            Words(key, 9.sp, if (dark) Ink.copy(alpha = 0.7f) else Soft, numbers = true, shade = false)
+            Words(key, 11.sp, if (dark) Ink.copy(alpha = 0.55f) else Faint, shade = false)
         }
         // (the mode playing keeps a mark when focus turns it white: its colour's dot at the top right)
         // (its dot at rest too: one mark for "playing", with focus or without)
@@ -1147,30 +1096,30 @@ private fun SideArrows() = Spacer(Modifier.width(30.dp).height(9.dp).drawBehind 
     }
 })
 
+/** How loud the music under the bass is: one slim line, its bar between its name and its figure. */
 @Composable
-private fun LevelLine(label: String, value: String, fill: Float, focused: Boolean, color: Color, mark: Float? = null) {
+private fun MusicLine(focused: Boolean) {
     val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 1f, stiffness = 700f), label = "JamLine")
-    val shape = RoundedCornerShape(14.dp)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .ccPane(shape, { lit })
-            .padding(horizontal = 12.dp, vertical = 7.dp)
+    val plate = lit > 0.5f
+    val fill = Jam.music
+    Row(
+        Modifier.fillMaxWidth().height(34.dp).ccPane(RoundedCornerShape(50), { lit }).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Words(label, 12.5.sp, if (lit > 0.5f) Ink else Color.White, Modifier.weight(1f), shade = lit < 0.5f)
-            if (focused) SideArrows()
-            Words(value, 12.5.sp, if (lit > 0.5f) Ink else Soft, numbers = true, shade = lit < 0.5f)
-        }
-        Spacer(Modifier.height(5.dp))
-        Box(
-            Modifier.fillMaxWidth().height(4.dp).drawBehind {
+        Words("Music", 12.5.sp, if (plate) Ink else Color.White, shade = !plate)
+        Spacer(Modifier.width(12.dp))
+        Spacer(
+            Modifier.weight(1f).height(4.dp).drawBehind {
                 val r = CornerRadius(size.height / 2f)
-                drawRoundRect((if (lit > 0.5f) Ink else Color.White).copy(alpha = 0.15f), cornerRadius = r)
-                drawRoundRect(if (lit > 0.5f) Ink else color, size = Size(size.width * fill, size.height), cornerRadius = r)
-                if (mark != null) drawRect((if (lit > 0.5f) Ink else Color.White).copy(alpha = 0.5f), Offset(size.width * mark - 0.5.dp.toPx(), -2.dp.toPx()), Size(1.dp.toPx(), size.height + 4.dp.toPx()))
+                drawRoundRect((if (plate) Ink else Color.White).copy(alpha = 0.15f), cornerRadius = r)
+                // (not white: white is focus alone, critic round 61)
+                drawRoundRect(if (plate) Ink else Color(0xFF9DB4DA), size = Size(size.width * fill, size.height), cornerRadius = r)
+                if (plate) drawCircle(Ink, 5.dp.toPx(), Offset((size.width * fill).coerceIn(5.dp.toPx(), size.width - 5.dp.toPx()), size.height / 2f))
             }
         )
+        Spacer(Modifier.width(12.dp))
+        if (focused) SideArrows()
+        Words(pct(Jam.music), 12.5.sp, if (plate) Ink else Soft, Modifier.width(34.dp), align = TextAlign.End, shade = !plate)
     }
 }
 
@@ -1196,8 +1145,9 @@ private fun Bottom() {
                     .gives(JamPanel.give, focused)
                     .graphicsLayer { val s = 1f + 0.06f * lit; scaleX = s; scaleY = s }
                     .ccPane(RoundedCornerShape(50), { lit })
-                    // (Stop a solid red with white words at rest, plain from the sofa; white in focus)
-                    .drawBehind { if (primary && litNow < 1f) drawRoundRect(tint.copy(alpha = 1f - litNow), cornerRadius = CornerRadius(size.height / 2f)) },
+                    // (Stop the same glass as its neighbours, a breath of red in it and its square red: solid,
+                    // it was the brightest thing in a panel about playing, round 65. Play stays filled.)
+                    .drawBehind { if (primary && litNow < 1f) drawRoundRect(tint.copy(alpha = (if (playing) 0.22f else 1f) * (1f - litNow)), cornerRadius = CornerRadius(size.height / 2f)) },
                 contentAlignment = Alignment.Center
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1209,7 +1159,7 @@ private fun Bottom() {
                     // (the button's sign before its word: ■ stops, ▶ plays)
                     if (primary) {
                         Box(Modifier.size(10.dp).drawBehind {
-                            if (playing) drawRoundRect(ink, Offset(0.5.dp.toPx(), 0.5.dp.toPx()), Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), CornerRadius(1.5.dp.toPx()))
+                            if (playing) drawRoundRect(if (litNow > 0.5f) StopRed else StopLit, Offset(0.5.dp.toPx(), 0.5.dp.toPx()), Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), CornerRadius(1.5.dp.toPx()))
                             else drawPath(Path().apply { moveTo(1.dp.toPx(), 0f); lineTo(size.width, size.height / 2f); lineTo(1.dp.toPx(), size.height); close() }, ink)
                         })
                         Spacer(Modifier.width(7.dp))
@@ -1326,9 +1276,6 @@ private fun ListPage(p: JamPage) {
     }
 }
 
-/** The accent deepened a touch, for a bar on the white focus plate (a black bar there read as a fault, round 14). */
-private fun onPlate(c: Color) = androidx.compose.ui.graphics.lerp(c, Ink, 0.22f)
-
 @Composable
 private fun LineUi(l: JLine, focused: Boolean) {
     if (l is JLine.Head) {
@@ -1360,7 +1307,7 @@ private fun LineUi(l: JLine, focused: Boolean) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Words(l.label, 12.5.sp, ink, Modifier.weight(1f), shade = lit < 0.5f)
                     if (focused) SideArrows()
-                    Words(l.text(v), 12.5.sp, soft, numbers = true, shade = lit < 0.5f)
+                    Words(l.text(v), 12.5.sp, soft, shade = lit < 0.5f)
                 }
                 Spacer(Modifier.height(5.dp))
                 val f = ((v - l.min) / (l.max - l.min)).coerceIn(0f, 1f)
@@ -1372,12 +1319,12 @@ private fun LineUi(l: JLine, focused: Boolean) {
                         if (c != null) {
                             val a = size.width * minOf(c, f)
                             val b = size.width * maxOf(c, f)
-                            val col = if (lit > 0.5f) onPlate(accentOf(Jam.guitar)) else accentOf(Jam.guitar)
+                            val col = if (lit > 0.5f) Ink else accentOf(Jam.guitar)
                             drawRoundRect(col, Offset(a, 0f), Size(b - a, size.height), r)
                             drawRect(ink.copy(alpha = 0.5f), Offset(size.width * c - 0.5.dp.toPx(), -2.dp.toPx()), Size(1.dp.toPx(), size.height + 4.dp.toPx()))
                             // (a round thumb where it stands: at nought a crumb of the bar sat beside its middle, round 18)
                             drawCircle(col, 4.5.dp.toPx(), Offset((size.width * f).coerceIn(4.5.dp.toPx(), size.width - 4.5.dp.toPx()), size.height / 2f))
-                        } else drawRoundRect(if (lit > 0.5f) onPlate(accentOf(Jam.guitar)) else accentOf(Jam.guitar), size = Size(size.width * f, size.height), cornerRadius = r)
+                        } else drawRoundRect(if (lit > 0.5f) Ink else accentOf(Jam.guitar), size = Size(size.width * f, size.height), cornerRadius = r)
                     }
                 )
                 // (the ceiling's ruler: where the slider's ends and middle are in dB, so "−6 dB"
@@ -1388,7 +1335,7 @@ private fun LineUi(l: JLine, focused: Boolean) {
                         for ((at, say) in listOf(l.min to dbText(l.min), -12f to dbText(-12f), -6f to dbText(-6f), l.max to dbText(l.max))) {
                             val k = ((at - l.min) / (l.max - l.min)).coerceIn(0f, 1f)
                             Words(
-                                say, 9.5.sp, soft.copy(alpha = 0.8f),
+                                say, 11.sp, soft,
                                 // (its middle under the very place on the bar, the ends kept inside: a
                                 // bias put "−6 dB" 7 dp short of the bar's own −6, round 16)
                                 Modifier.layout { m, c ->
@@ -1419,3 +1366,5 @@ private fun LineUi(l: JLine, focused: Boolean) {
 }
 
 private val MeterCool = Color(0xFFA9C6F2)
+/** Stop's square on dark glass: [StopRed] sinks into it. */
+private val StopLit = Color(0xFFFF5A5F)

@@ -228,7 +228,7 @@ internal fun ChordTones(chord: SongChord, accent: Color, ink: Color, modifier: M
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     // (a touch smaller: the row's top edge had no air over them, round 16)
-                    Modifier.size(24.dp).drawBehind {
+                    Modifier.size(24.dp).graphicsLayer { val z = 1f + 0.12f * lit; scaleX = z; scaleY = z }.drawBehind {
                         val r = size.minDimension / 2f
                         if (i == 0) drawCircle(accent, r)
                         // (the third in the instrument's colour, as the corner card rings it)
@@ -237,16 +237,16 @@ internal fun ChordTones(chord: SongChord, accent: Color, ink: Color, modifier: M
                             drawCircle(accent, r - 1.25.dp.toPx(), style = Stroke(2.5.dp.toPx()))
                         }
                         else drawCircle(ink.copy(alpha = 0.7f), r - 0.8.dp.toPx(), style = Stroke(1.6.dp.toPx()))
-                        // (played: a white ring round it, the root's fill and the third's ring kept,
-                        // as on the corner card; a green fill wiped them out, round 10)
-                        // (closer in: further out it covered the degree under it, round 15)
-                        if (lit > 0f) drawCircle(Color.White.copy(alpha = lit), r + 1.5.dp.toPx(), style = Stroke(2.dp.toPx()))
+                        // (played: filled with the instrument's own colour and a touch larger; a white
+                        // ring is the remote's focus everywhere else, round 21)
+                        if (lit > 0f && i != 0) drawCircle(accent.copy(alpha = lit), r)
+                        if (lit > 0f && i == 0) drawCircle(Color.White.copy(alpha = 0.45f * lit), r)
                     },
                     contentAlignment = Alignment.Center
                 ) {
                     BasicText(
                         JamSong.noteName(pc, key), maxLines = 1,
-                        style = TextStyle(color = if (i == 0) Ink0 else ink, fontSize = 12.sp, fontFamily = Body)
+                        style = TextStyle(color = if (i == 0 || lit > 0.5f) Ink0 else ink, fontSize = 12.sp, fontFamily = Body)
                     )
                 }
                 Spacer(Modifier.height(1.dp))

@@ -98,6 +98,10 @@ object NeonMotion {
     internal val dark = Animatable(0f)
     internal var going by mutableStateOf<(() -> Unit)?>(null)
 
+    /** The lights are on their way down and the player not asked for yet: Back still means "no". */
+    internal var onTheWay by mutableStateOf(false)
+    private var down: kotlinx.coroutines.Job? = null
+
     /** Whether the way into the player is under way (the page's own lights are off until it is done). */
     val leaving: Boolean get() = going != null
 
@@ -121,6 +125,24 @@ object NeonMotion {
             return
         }
         going = start
+    }
+
+    /** The dark's way down, for [callOff] to end. */
+    internal fun goesDown(job: kotlinx.coroutines.Job) { down = job; onTheWay = true }
+    internal fun isDown() { down = null; onTheWay = false }
+
+    /**
+     * Neon Tokyo OS: Back while the lights go down. The page did its own step back and the film
+     * opened over it all the same (speed critic, round 29): the lights come up again instead, on
+     * the page as it stood, and what had begun for the film is let go.
+     */
+    fun callOff() {
+        if (!onTheWay) return
+        onTheWay = false
+        down?.cancel()
+        com.lumera.app.ui.player.os.FilmAhead.letGo()
+        com.lumera.app.ui.player.os.NeonStartAhead.letGo()
+        android.util.Log.i("NeonMotion", "called off: the page stands as it did")
     }
 }
 
@@ -342,7 +364,20 @@ fun LightsOutLayer() {
                 // goes: one motion from the press to the film, not a dark in between; whole-OS
                 // critic round 64)
                 val lit = com.lumera.app.ui.player.os.NeonStartAhead.lit
-                NeonMotion.dark.animateTo(1f, tween(ms, easing = LinearEasing)) { lit?.way(value) }
+                if (!NeonOs.active) NeonMotion.dark.animateTo(1f, tween(ms, easing = LinearEasing)) else {
+                    val whole = kotlinx.coroutines.coroutineScope {
+                        val down = launch { NeonMotion.dark.animateTo(1f, tween(ms, easing = LinearEasing)) { lit?.way(value) } }
+                        NeonMotion.goesDown(down)
+                        try { down.join() } finally { NeonMotion.isDown() }
+                        !down.isCancelled
+                    }
+                    if (!whole) {
+                        NeonMotion.signsLeft = false
+                        if (NeonMotion.going === start) NeonMotion.going = null
+                        NeonMotion.dark.animateTo(0f, tween(120))
+                        return@collect
+                    }
+                }
                 start()
                 if (lit != null) {
                     // (the street lives on until the player's own start has it; a player that never
@@ -368,6 +403,8 @@ fun LightsOutLayer() {
         }
     }
     if (!NeonMotion.enabled) return
+    // (put in as it is asked for: the last one in is the first one asked, before the page's own)
+    if (NeonOs.active && NeonMotion.onTheWay) androidx.activity.compose.BackHandler { NeonMotion.callOff() }
     val accent = androidx.compose.material3.MaterialTheme.colorScheme.primary
     // The cinema's curtain: black bars close in to a wide-screen frame, a thin neon line on their
     // edges, then the room goes dark and the film starts. Read only where it is drawn.

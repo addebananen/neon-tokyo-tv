@@ -1,5 +1,6 @@
 package com.lumera.app.livetv
 
+import com.lumera.app.ui.player.base.letGo
 import com.lumera.app.ui.motion.osTrailingFade
 import android.view.TextureView
 import androidx.annotation.OptIn
@@ -723,7 +724,7 @@ private fun MultiviewTile(
         player.prepare()
         onDispose {
             player.removeListener(listener)
-            player.release()
+            player.letGo()
         }
     }
     PlayerRests(player, live = true, onRest = cut::back)

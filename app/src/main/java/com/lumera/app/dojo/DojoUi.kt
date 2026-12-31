@@ -41,7 +41,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.width
 import com.lumera.app.R
 import kotlin.math.PI
 import kotlin.math.cos
@@ -51,7 +53,6 @@ import kotlin.math.sin
 internal val Display = FontFamily(Font(R.font.outfit_semibold, FontWeight.SemiBold))
 internal val Heavy = FontFamily(Font(R.font.outfit_semibold, FontWeight.SemiBold))
 internal val Text = FontFamily(Font(R.font.outfit_medium, FontWeight.Medium))
-internal val Digits = FontFamily(Font(R.font.oswald_medium, FontWeight.Medium))
 
 internal val Night = Color(0xFF050B18)
 internal val Deep = Color(0xFF0B1A33)
@@ -142,6 +143,36 @@ internal fun DojoBackdrop(accent: Color, modifier: Modifier = Modifier, walk: ((
         // the floor (from the horizon at 70 % of the height down): each note played sends a wave over it
         DojoFloor(accent, Modifier.fillMaxWidth().fillMaxHeight(0.3f).align(Alignment.BottomCenter), { run.value }, walk, bars, heat, place)
     }
+}
+
+/**
+ * What the remote's keys do here, at the foot of the Dojo's pages, in the OS's own keycaps (each page said it its own way, in a sentence, or not at all: round 65).
+ */
+@Composable
+internal fun DojoKeys(vararg keys: Pair<String, String>, modifier: Modifier = Modifier) {
+    androidx.compose.material3.ProvideTextStyle(TextStyle(fontFamily = Text)) {
+        androidx.compose.foundation.layout.Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            keys.forEachIndexed { i, (key, what) ->
+                if (i > 0) Spacer(Modifier.width(18.dp))
+                com.lumera.app.os.OsKeyHint(key, what, small = true)
+            }
+        }
+    }
+}
+
+/**
+ * The OS's focus round a card: a white line on its edge, over a soft shadow. (A line in each skill's
+ * colour made the focus blue on one card and pink on the next, round 65; a band of it outside the
+ * white was a second frame, round 21.)
+ */
+internal fun DrawScope.focusRim(lit: Float, corner: Float) {
+    if (lit <= 0f) return
+    for (i in 1..5) {
+        val out = i * 3.dp.toPx()
+        val round = corner + out
+        drawRoundRect(Color.Black.copy(alpha = 0.10f * lit), Offset(-out, -out + 2.dp.toPx()), Size(size.width + 2 * out, size.height + 2 * out), CornerRadius(round), style = Stroke(6.dp.toPx()))
+    }
+    drawRoundRect(Color.White.copy(alpha = lit), Offset(-1.5.dp.toPx(), -1.5.dp.toPx()), Size(size.width + 3.dp.toPx(), size.height + 3.dp.toPx()), CornerRadius(corner + 1.5.dp.toPx()), style = Stroke(3.dp.toPx()))
 }
 
 /** Stars, [lit] of [of], filled in gold. */

@@ -36,6 +36,8 @@ internal object DojoNav {
         data class Sync(val test: DojoSync) : Screen()
         /** The player's own bass, and what it can wear. */
         data object Bass : Screen()
+        /** The other player: the player, the day before. */
+        data class Other(val duet: Duet) : Screen()
     }
 
     var screen by mutableStateOf<Screen>(Screen.Home)
@@ -46,6 +48,8 @@ internal object DojoNav {
     const val CONTINUE = -1
     /** The player's own bass, at the head of the page. */
     const val BASS = -2
+    /** The other player, beside it. */
+    const val OTHER = -3
     val axe = com.lumera.app.jam.AxeEditor { OsSounds.play(it, claim = true) }
     var levelFocus by mutableIntStateOf(0)
     var resultFocus by mutableIntStateOf(0)
@@ -101,9 +105,11 @@ class DojoActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             (DojoNav.screen as? DojoNav.Screen.Play)?.lesson?.stop()
             (DojoNav.screen as? DojoNav.Screen.Sync)?.test?.stop()
+            (DojoNav.screen as? DojoNav.Screen.Other)?.duet?.stop()
             DojoNav.screen = DojoNav.Screen.Home
             DojoNav.homeFocus = DojoNav.CONTINUE
         }
+        Thread({ OtherPlayer.load(applicationContext) }, "NeonOther").start()
         handle(intent)
         setContent { DojoRoot() }
     }
@@ -131,6 +137,7 @@ class DojoActivity : ComponentActivity() {
         // a lesson stops where it is (its click too) when the Dojo is left
         (DojoNav.screen as? DojoNav.Screen.Play)?.lesson?.let { if (!it.done) { it.stop(); DojoNav.screen = DojoNav.Screen.Levels(it.skill) } }
         (DojoNav.screen as? DojoNav.Screen.Sync)?.test?.let { if (it.doneAt == 0L) { it.stop(); DojoNav.screen = DojoNav.Screen.Home } }
+        (DojoNav.screen as? DojoNav.Screen.Other)?.duet?.let { if (it.phase == Duet.Phase.Play) it.leave() }
     }
 
     override fun onStart() {
@@ -158,7 +165,7 @@ class DojoActivity : ComponentActivity() {
         if (startedSim && Jam.simulated) Jam.stop("Bass Dojo left")
         startedSim = false
         when (DojoNav.screen) {
-            is DojoNav.Screen.Tune, is DojoNav.Screen.Sync -> DojoNav.screen = DojoNav.Screen.Home
+            is DojoNav.Screen.Tune, is DojoNav.Screen.Sync, is DojoNav.Screen.Other -> DojoNav.screen = DojoNav.Screen.Home
             else -> {}
         }
     }
@@ -179,7 +186,7 @@ class DojoActivity : ComponentActivity() {
     private fun handle(i: Intent?) {
         i ?: return
         val skill = i.getStringExtra("skill")?.let { id -> DojoData.SKILLS.firstOrNull { it.id == id } }
-        if (i.hasExtra("focus")) DojoNav.homeFocus = i.getIntExtra("focus", 1).coerceIn(DojoNav.BASS, DojoData.SKILLS.size - 1)
+        if (i.hasExtra("focus")) DojoNav.homeFocus = i.getIntExtra("focus", 1).coerceIn(DojoNav.OTHER, DojoData.SKILLS.size - 1)
         when (i.getStringExtra("open")) {
             "home" -> DojoNav.screen = DojoNav.Screen.Home
             // (the activity is exported: a level that isn't there is ignored, never a crash)
@@ -190,6 +197,7 @@ class DojoActivity : ComponentActivity() {
             "lesson" -> if (skill != null && i.getIntExtra("level", 0) in skill.levels.indices) play(skill, i.getIntExtra("level", 0))
             "tuner" -> tune()
             "sync" -> sync()
+            "other" -> other()
             "bass" -> { DojoNav.axe.begin(); DojoNav.screen = DojoNav.Screen.Bass }
         }
     }
@@ -224,6 +232,14 @@ class DojoActivity : ComponentActivity() {
         Jam.testClear()
         DojoNav.screen = DojoNav.Screen.Sync(DojoSync(demoInput()))
         Log.i(TAG, "sync")
+    }
+
+    /** The other player's page. */
+    fun other() {
+        (DojoNav.screen as? DojoNav.Screen.Other)?.duet?.stop()
+        Jam.testClear()
+        DojoNav.screen = DojoNav.Screen.Other(Duet(demoInput()))
+        Log.i(TAG, "other player")
     }
 
     /** Whether the lessons play themselves: no sound card live. Starts the engine's own clock then. */
@@ -287,13 +303,24 @@ class DojoActivity : ComponentActivity() {
                 val n = DojoData.SKILLS.size
                 val f = DojoNav.homeFocus
                 val go = DojoProgress.continueAt()
-                // the player's own bass, over Continue
+                // the player's own bass, at the head of the page
                 if (f == DojoNav.BASS) {
                     when (code) {
-                        KeyEvent.KEYCODE_DPAD_DOWN -> { DojoNav.homeFocus = if (go != null) DojoNav.CONTINUE else DojoNav.homeLast.coerceIn(0, minOf(4, n - 1)); snd(OsSounds.Kind.Move); return true }
+                        KeyEvent.KEYCODE_DPAD_DOWN -> { DojoNav.homeFocus = if (go != null) DojoNav.CONTINUE else DojoNav.OTHER; snd(OsSounds.Kind.Move); return true }
                         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> { snd(OsSounds.Kind.Edge); return true }
                     }
                     if (ok && repeat == 0) { DojoNav.axe.begin(); DojoNav.screen = DojoNav.Screen.Bass; snd(OsSounds.Kind.Select); return true }
+                    return false
+                }
+                // the other player, beside Continue
+                if (f == DojoNav.OTHER) {
+                    when (code) {
+                        KeyEvent.KEYCODE_DPAD_LEFT -> { if (go != null) DojoNav.homeFocus = DojoNav.CONTINUE; snd(if (go != null) OsSounds.Kind.Move else OsSounds.Kind.Edge); return true }
+                        KeyEvent.KEYCODE_DPAD_UP -> { DojoNav.homeFocus = DojoNav.BASS; snd(OsSounds.Kind.Move); return true }
+                        KeyEvent.KEYCODE_DPAD_DOWN -> { DojoNav.homeFocus = DojoNav.homeLast.coerceIn(0, minOf(4, n - 1)); snd(OsSounds.Kind.Move); return true }
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> { snd(OsSounds.Kind.Edge); return true }
+                    }
+                    if (ok && repeat == 0) { other(); snd(OsSounds.Kind.Select); return true }
                     return false
                 }
                 // Continue: the card over the skills (Down goes back to the skill it came from)
@@ -301,7 +328,8 @@ class DojoActivity : ComponentActivity() {
                     when (code) {
                         KeyEvent.KEYCODE_DPAD_DOWN -> { DojoNav.homeFocus = DojoNav.homeLast.coerceIn(0, minOf(4, n - 1)); snd(OsSounds.Kind.Move); return true }
                         KeyEvent.KEYCODE_DPAD_UP -> { DojoNav.homeFocus = DojoNav.BASS; snd(OsSounds.Kind.Move); return true }
-                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> { snd(OsSounds.Kind.Edge); return true }
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> { DojoNav.homeFocus = DojoNav.OTHER; snd(OsSounds.Kind.Move); return true }
+                        KeyEvent.KEYCODE_DPAD_LEFT -> { snd(OsSounds.Kind.Edge); return true }
                     }
                     if (ok && repeat == 0) {
                         if (go != null) { play(go.first, go.second); snd(OsSounds.Kind.Select) }
@@ -317,7 +345,7 @@ class DojoActivity : ComponentActivity() {
                     KeyEvent.KEYCODE_DPAD_UP -> if (f >= 5) f - 5 else -3
                     else -> -2
                 }
-                if (to == -3) { DojoNav.homeLast = f; DojoNav.homeFocus = if (go != null) DojoNav.CONTINUE else DojoNav.BASS; snd(OsSounds.Kind.Move); return true }
+                if (to == -3) { DojoNav.homeLast = f; DojoNav.homeFocus = if (go != null && f < 2) DojoNav.CONTINUE else DojoNav.OTHER; snd(OsSounds.Kind.Move); return true }
                 if (to >= 0) { DojoNav.homeFocus = to; snd(OsSounds.Kind.Move); return true }
                 if (to == -1) { snd(OsSounds.Kind.Edge); return true }
                 if (ok && repeat == 0) {
@@ -345,6 +373,28 @@ class DojoActivity : ComponentActivity() {
                     // (what is tried on is worn already: OK and Back both leave with it)
                     KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { DojoNav.homeFocus = DojoNav.BASS; DojoNav.screen = DojoNav.Screen.Home; snd(OsSounds.Kind.Back) }
                     else -> { if (!ok) return false; if (repeat == 0) { DojoNav.homeFocus = DojoNav.BASS; DojoNav.screen = DojoNav.Screen.Home; snd(OsSounds.Kind.Select) } }
+                }
+                return true
+            }
+            is DojoNav.Screen.Other -> {
+                val d = s.duet
+                fun home() { d.stop(); DojoNav.homeFocus = DojoNav.OTHER; DojoNav.screen = DojoNav.Screen.Home }
+                val step = when (code) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> -1 to 0
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> 1 to 0
+                    KeyEvent.KEYCODE_DPAD_UP -> 0 to 1
+                    KeyEvent.KEYCODE_DPAD_DOWN -> 0 to -1
+                    else -> null
+                }
+                when {
+                    step != null -> snd(if (d.phase != Duet.Phase.Play && d.move(step.first, step.second)) OsSounds.Kind.Move else OsSounds.Kind.Edge)
+                    code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE -> { if (d.phase == Duet.Phase.Play) d.leave() else home(); snd(OsSounds.Kind.Back) }
+                    ok -> if (repeat == 0) {
+                        if (d.phase == Duet.Phase.Kept) { home(); snd(OsSounds.Kind.Select) }
+                        // (no click of the menu's in the count, nor in what is recorded)
+                        else d.choices().getOrNull(d.focus)?.let { DojoNav.give.press(); it.second() }
+                    }
+                    else -> return false
                 }
                 return true
             }
@@ -409,6 +459,7 @@ class DojoActivity : ComponentActivity() {
     companion object {
         private const val TAG = "BassDojo"
         @Volatile var current: DojoActivity? = null
+        internal val main = android.os.Handler(android.os.Looper.getMainLooper())
     }
 }
 
@@ -433,6 +484,7 @@ private fun DojoRoot() = Box(Modifier.fillMaxSize()) {
                 is DojoNav.Screen.Play -> { LessonLoop(s.lesson); LessonScreen(s.lesson) }
                 is DojoNav.Screen.Tune -> { TunerLoop(s.tuner); TunerScreen(s.tuner) }
                 is DojoNav.Screen.Bass -> AxeScreen()
+                is DojoNav.Screen.Other -> { DuetLoop(s.duet); DuetScreen(s.duet) }
                 is DojoNav.Screen.Sync -> { SyncLoop(s.test); SyncScreen(s.test) }
             }
         }
@@ -482,6 +534,24 @@ private fun SyncLoop(t: DojoSync) {
             onsets.clear(); notes.clear()
             ear.poll(onsets, notes)
             t.tick(onsets)
+        }
+    }
+}
+
+@Composable
+private fun DuetLoop(d: Duet) {
+    LaunchedEffect(d, d.phase == Duet.Phase.Play) {
+        if (d.phase != Duet.Phase.Play) return@LaunchedEffect
+        val ear = DojoEar()
+        val onsets = ArrayList<Onset>()
+        val notes = ArrayList<Heard>()
+        ear.reset()
+        while (d.phase == Duet.Phase.Play && !d.stopped) {
+            withFrameMillis { }
+            if (d.stopped) break
+            onsets.clear(); notes.clear()
+            ear.poll(onsets, notes)
+            d.tick(onsets, notes)
         }
     }
 }
