@@ -212,7 +212,9 @@ adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME
 t0=$SECONDS
 if until_code "$NEW" 150; then say "back by itself after $((SECONDS - t0)) s"; else fail "a version that dies at every start was not left by itself: $(sh_ tail -n 4 /data/adb/neon-os/log | tr '\n' ' ')"; fi
 for _ in $(seq 1 30); do [ "$(count OsVersions "arrived: auto")" -gt 0 ] && break; sleep 2; done
-sleep 8
+# (as it says so: round 63's critic saw a Home that said nothing. The words stand 7 s from when they
+# are drawn, and a shot 8 s after the arrival came before them in run 961, after them in run 969)
+until_log OsBanner "drawn Back on" 0 60 || fail "Home did not say that it went back by itself"
 shot 06-back-by-itself
 [ "$(count OsVersions "arrived: auto $BAD -> $NEW")" -gt 0 ] || fail "Home did not come back after the broken version"
 

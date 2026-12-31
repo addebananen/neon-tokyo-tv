@@ -443,10 +443,10 @@
             <p class="say" id="where-say"></p>
             <div class="found" id="found" hidden>
               <div class="section" id="f-apps-h" hidden>Apps</div><div class="f-apps" id="f-apps"></div>
+              <div class="section" id="f-titles-h" hidden>Films and series</div><div class="f-titles" id="f-titles"></div>
               <div class="section" id="f-games-h" hidden>Games</div><div class="list" id="f-games"></div>
               <div class="section" id="f-live-h" hidden>Live TV</div><div class="list" id="f-live"></div>
               <div class="section" id="f-shows-h" hidden>On TV</div><div class="list" id="f-shows"></div>
-              <div class="section" id="f-titles-h" hidden>Films and series</div><div class="f-titles" id="f-titles"></div>
               <div class="section" id="f-videos-h" hidden>On YouTube</div><div class="list" id="f-videos"></div>
               <p class="say" id="f-none" hidden></p>
             </div>
@@ -1072,6 +1072,12 @@
           $('#f-games').innerHTML = games.map((g) => `<button class="row f-game" data-game="${esc(g.key)}" data-label="${esc(g.title)}"><span class="logo">${svg('gamepad')}</span><span class="two">${esc(g.title)}<em class="sub">${esc(g.pc ? `On ${g.where}` : g.where)}</em></span>${svg('send')}</button>`).join('');
           $('#f-apps-h').hidden = !apps.length;
           $('#f-apps').innerHTML = apps.map((a) => `<button class="f-app" data-pkg="${esc(a.pkg)}" data-label="${esc(a.label)}"><span class="art"><img alt="" decoding="async" src="/api/icon?pkg=${encodeURIComponent(a.pkg)}&k=${encodeURIComponent(key)}"><b class="letter">${esc((a.label || '?').slice(0, 1))}</b></span><span class="name">${esc(a.label)}</span></button>`).join('');
+          // (films come a moment after what the box has itself, and stand first: their row is there
+          // from the start, so nothing under a finger moves as they land)
+          if (keep && wants('titles') && !$('#f-titles').children.length) {
+            $('#f-titles-h').hidden = false;
+            $('#f-titles').innerHTML = '<span class="f-title ghost"><span class="poster"></span><span class="name">&nbsp;</span><span class="meta">&nbsp;</span></span>'.repeat(4);
+          }
           if (!keep) $('#f-titles-h').hidden = !titles.length;
           if (!keep) $('#f-titles').innerHTML = titles.map((t) => `<button class="f-title" data-link="${esc(t.link)}" data-label="${esc(t.name)}"><span class="poster"><img alt="" loading="lazy" decoding="async" src="${esc(t.poster)}"><b>${esc(t.name)}</b></span><span class="name">${esc(t.name)}</span><span class="meta">${esc(t.year)}${t.type === 'series' ? ' · Series' : ''}</span></button>`).join('');
           if (!keep) $('#f-videos-h').hidden = !videos.length;
@@ -1093,7 +1099,7 @@
           let r;
           // (the box's apps, games and channels first, at once; then films and YouTube with them)
           const quick = api(`find?q=${encodeURIComponent(text)}&local=1`).then((l) => { if (q.value.trim() === text && !r) fill(l); }).catch(() => {});
-          try { r = await api(`find?q=${encodeURIComponent(text)}`); } catch { return; }
+          try { r = await api(`find?q=${encodeURIComponent(text)}`); } catch { $('#f-titles .ghost') && fill({ q: text, titles: [] }); return; }
           await quick;
           if (q.value.trim() === text) fill(r);
         };
