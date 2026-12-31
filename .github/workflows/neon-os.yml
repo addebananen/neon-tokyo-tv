@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
       four_k:
-        description: "4K parts, comma-separated (a1,a2,a3,b1,b2,c1,c2,g,t1,t2,u,h1,h2,j,o), none, or auto: what the change touches"
+        description: "4K parts, comma-separated (a1,a2,a3,b1,b2,c1,c2,g,t1,t2,t3,t4,u,h1,h2,j,o), none, or auto: what the change touches"
         default: auto
       motion:
         description: "Motion parts, comma-separated (a,b1,b2,b3,b4,c1,c2,c3,l,m1,m2), none, or auto"

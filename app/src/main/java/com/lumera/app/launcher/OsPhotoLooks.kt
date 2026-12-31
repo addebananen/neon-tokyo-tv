@@ -126,7 +126,9 @@ internal object OsPhotoLooks {
         made.mapNotNull { id -> photos.firstOrNull { it.id == id } }.forEach { if (it !in out && out.size < MOST) out.add(it) }
         if (out.size >= MOST) return out
         val new = photos.filter { it !in out }.sortedByDescending { it.added }
-        val filling = new.filter { AlbumWallpaper.fills(it) }.ifEmpty { new.filter { !it.upright }.ifEmpty { new } }.take(READ)
+        // (those that fill the screen first, then the wide ones that don't, and an upright one only where
+        // there is no other: with two that fill it there were two looks and a gap, run 1028)
+        val filling = (new.filter { AlbumWallpaper.fills(it) } + new.filter { !AlbumWallpaper.fills(it) && !it.upright }).ifEmpty { new }.take(READ)
         val lights = out.map(light).toMutableSet()
         for (p in filling) if (out.size < MOST && lights.add(light(p))) out.add(p)
         for (p in filling) if (out.size < MOST && p !in out) out.add(p)
@@ -187,11 +189,21 @@ internal object OsPhotoLooks {
         }
     }
 
+    /** The neon a photo's [light] is written in. */
+    fun tubeOf(light: String): androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(when (light) {
+        "warm" -> 0xFFFFB65C; "ice" -> 0xFF9CE8FF; "violet" -> 0xFFB08CFF; "pink" -> 0xFFFF8FC4; "green" -> 0xFF7BF0A8; "silver" -> 0xFFD6E2F5; else -> 0xFF62B4FF
+    })
+
     /** What the look of a photo is called: the month it was taken in, or its light's own words, and its colour. */
     internal fun nameOf(taken: Long, light: String, taken2: List<String>, random: Random): String {
-        val colour = when (light) { "warm" -> "Gold"; "ice" -> "Frost"; "violet" -> "Violet"; "pink" -> "Rose"; "green" -> "Green"; "silver" -> "Silver"; else -> "Blue" }
+        // (three words for each: a second photo of the same month was "December Gold 2")
+        val colours = when (light) {
+            "warm" -> listOf("Gold", "Amber", "Honey"); "ice" -> listOf("Frost", "Ice", "Mist"); "violet" -> listOf("Violet", "Dusk", "Lilac")
+            "pink" -> listOf("Rose", "Blush", "Blossom"); "green" -> listOf("Green", "Moss", "Fern"); "silver" -> listOf("Silver", "Pearl", "Ash")
+            else -> listOf("Blue", "Tide", "Indigo")
+        }
         val month = if (taken <= 0L) null else java.text.SimpleDateFormat("MMMM", Locale.ENGLISH).format(taken)
-        val name = if (month != null) "$month $colour" else OsLookMix.word(light, random) + " Days"
+        val name = if (month != null) colours.map { "$month $it" }.let { all -> all.firstOrNull { n -> taken2.none { it.equals(n, ignoreCase = true) } } ?: all.first() } else OsLookMix.word(light, random) + " Days"
         return OsMyLooks.freeName(name, taken2)
     }
 

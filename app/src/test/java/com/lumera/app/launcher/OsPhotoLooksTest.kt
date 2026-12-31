@@ -37,10 +37,17 @@ class OsPhotoLooksTest {
         assertTrue(OsPhotoLooks.choose(emptyList(), null, emptyList()) { "blue" }.isEmpty())
     }
 
+    @Test fun `with two that fill the screen a wide smaller one makes the third, an upright one never`() {
+        val all = listOf(photo("a", 1), photo("b", 2), photo("small", 3, 1920, 1080), photo("tall", 4, 2688, 4032))
+        assertEquals(listOf("b", "a", "small"), OsPhotoLooks.choose(all, null, emptyList()) { "blue" }.map { it.id })
+        assertEquals(listOf("tall"), OsPhotoLooks.choose(all.takeLast(1), null, emptyList()) { "blue" }.map { it.id })
+    }
+
     @Test fun `it is named by its month and colour, or by its colour alone`() {
         val july = java.util.GregorianCalendar(2026, java.util.Calendar.JULY, 14, 20, 0).timeInMillis
         assertEquals("July Gold", OsPhotoLooks.nameOf(july, "warm", emptyList(), Random(1)))
-        assertEquals("July Gold 2", OsPhotoLooks.nameOf(july, "warm", listOf("July Gold"), Random(1)))
+        assertEquals("July Amber", OsPhotoLooks.nameOf(july, "warm", listOf("July Gold"), Random(1)))
+        assertEquals("July Gold 2", OsPhotoLooks.nameOf(july, "warm", listOf("July Gold", "July Amber", "July Honey"), Random(1)))
         assertTrue(OsPhotoLooks.nameOf(0L, "ice", emptyList(), Random(1)).endsWith(" Days"))
     }
 

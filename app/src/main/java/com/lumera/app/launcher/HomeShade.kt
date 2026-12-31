@@ -24,7 +24,11 @@ import kotlinx.coroutines.withContext
  * photo from a phone alike (the themes' shots 352 and 353: "Today" and "Watch & listen" on Sakura
  * Tree's white cloud at about 1.5:1).
  */
-internal data class PictureLight(val clock: Float, val rows: Float, val buttons: Float) {
+internal data class PictureLight(
+    val clock: Float, val rows: Float, val buttons: Float,
+    /** The colour of night a picture of one's own asks for, out of its own shadows; null: the sea's. */
+    val night: androidx.compose.ui.graphics.Color? = null
+) {
     companion object {
         val None = PictureLight(0f, 0f, 0f)
     }
@@ -59,6 +63,20 @@ internal object PictureLightRules {
             rows = place(0.04f, 0.3f, 0.42f, 0.72f),
             buttons = place(0.74f, 0.96f, 0.04f, 0.18f)
         )
+    }
+
+    /** The night of a picture (its points as 0xRRGGBB): the colour its darker half leans to, brought down deep. */
+    fun nightOf(points: IntArray): Int {
+        if (points.isEmpty()) return 0x0A1430
+        fun light(p: Int) = 0.2126f * (p shr 16 and 255) + 0.7152f * (p shr 8 and 255) + 0.0722f * (p and 255)
+        val dark = points.sortedBy { light(it) }.take((points.size + 1) / 2)
+        val r = dark.sumOf { it shr 16 and 255 } / dark.size.toFloat()
+        val g = dark.sumOf { it shr 8 and 255 } / dark.size.toFloat()
+        val b = dark.sumOf { it and 255 } / dark.size.toFloat()
+        val top = maxOf(r, g, b).coerceAtLeast(1f)
+        // (never more colour than a night has: the least of the three stays above a third of the most)
+        fun deep(v: Float) = (34f * (0.34f + 0.66f * (v / top))).toInt().coerceIn(0, 255)
+        return (deep(r) shl 16) or (deep(g) shl 8) or deep(b)
     }
 
     const val WIDE = 96
@@ -98,10 +116,13 @@ private fun read(context: Context, style: HomeStyle, picture: String?): PictureL
     val h = minOf(seen.height, seen.width * PictureLightRules.TALL / PictureLightRules.WIDE).coerceAtLeast(1)
     val cut = Bitmap.createBitmap(seen, (seen.width - w) / 2, (seen.height - h) / 2, w, h)
     val fit = Bitmap.createScaledBitmap(cut, PictureLightRules.WIDE, PictureLightRules.TALL, true)
-    return PictureLightRules.of { x, y ->
+    val light = PictureLightRules.of { x, y ->
         val p = fit.getPixel(x, y)
         (0.2126f * android.graphics.Color.red(p) + 0.7152f * android.graphics.Color.green(p) + 0.0722f * android.graphics.Color.blue(p)) / 255f
     }
+    if (picture == null) return light
+    val points = IntArray(PictureLightRules.WIDE * PictureLightRules.TALL).also { fit.getPixels(it, 0, PictureLightRules.WIDE, 0, 0, PictureLightRules.WIDE, PictureLightRules.TALL) }
+    return light.copy(night = androidx.compose.ui.graphics.Color(0xFF000000.toInt() or PictureLightRules.nightOf(points)))
 }
 
 /** A soft pool of night behind words standing straight on a picture, as deep as [depth] asks; none on a dark one. */

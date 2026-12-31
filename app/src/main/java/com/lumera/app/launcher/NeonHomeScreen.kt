@@ -300,7 +300,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // changes; round t2 found Home's words no heavier with Bold text on)
     val bold = com.lumera.app.os.OsAccess.bold
     val look = remember(style, glass, focusMotion, contrast, bold) {
-        style.look.inGlass(glass).copy(focusMotion = focusMotion).let { if (contrast) it.copy(dim = lerp(it.dim, it.text, 0.8f)) else it }
+        // (a style keeps the face it was made with, so the one in use is asked for here: critic t13 measured
+        // Home's words no heavier with Bold text on)
+        style.look.inGlass(glass).copy(focusMotion = focusMotion).let { if (com.lumera.app.os.NeonOs.active) it.copy(font = OutfitFamily) else it }.let { if (contrast) it.copy(dim = lerp(it.dim, it.text, 0.8f)) else it }
     }
     val inputs = remember { TvInputs(appContext) }
     val links = remember { ConsoleLinks(appContext) }
@@ -654,7 +656,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // Neon Tokyo OS: Home goes quiet after a while with no key (HomeAmbient): the rows, shelves
     // and glass fade slowly out over the film and a large clock comes in; any key wakes it
     val bare = tab == HomeTab.Home && !switcher && lifted == null && board?.edit == null && board?.gallery != true && board?.setUp == null && board?.panel == null && linking == null && woke == null && pinning == null && changing == null &&
-        !showProfiles && !showThemes && !showInputs && !showUpdates && !showBluetooth && !showMotion && !com.lumera.app.control.CcShown.on
+        !showProfiles && !showThemes && !showInputs && !showUpdates && !showBluetooth && !showMotion && !com.lumera.app.control.CcShown.on &&
+        // (nor under a sheet that came up by itself while Home was quiet: its large clock stood through the
+        // welcome's buttons, run 1028)
+        OsWelcome.step == null && !showSettings && HomeSheets.open == 0
     val quietAllowed = com.lumera.app.os.NeonOs.active && (com.lumera.app.launcher.glass.NeonGlass.real || HomeAmbient.force) && bare
     // (its picture is kept with this version, for the list of earlier ones: only as it stands by itself)
     val pictured = bare && !HomeAmbient.on
@@ -1205,6 +1210,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     // from the top of the screen to its foot; each had a pool of its own, black blots
                     // on Sakura's and Block Sunset's bright skies)
                     val litSide = LocalPictureLight.current.let { maxOf(it.clock, it.rows) }
+                    // (under a picture of one's own the night is that picture's: its deepest colours, never
+                    // the sea's blue across a warm room; critic t13)
+                    val ownNight = LocalPictureLight.current.night
+                    val sea = ownNight ?: Color(0xFF0A1430)
                     // (the gradients made once per brightness, not on every draw: round 6)
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }.drawWithCache {
                         val k = maxOf(bright(), pictured)
@@ -1212,17 +1221,17 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         // clock, the tabs and the row names, so no word sits straight on a bright sea
                         // (round 27: on, it changed almost nothing on Home)
                         val contrast = if (com.lumera.app.os.OsAccess.contrast)
-                            Brush.verticalGradient(0f to Color(0x0A1430).copy(alpha = 0.32f), 0.55f to Color(0x0A1430).copy(alpha = 0.18f), 1f to Color.Transparent)
+                            Brush.verticalGradient(0f to sea.copy(alpha = 0.32f), 0.55f to sea.copy(alpha = 0.18f), 1f to Color.Transparent)
                         else null
                         // and a breath of it from the tabs down, which a golden sky otherwise washes out
-                        val breath = Brush.verticalGradient(0.34f to Color.Transparent, 0.46f to Color(0x0A1430).copy(alpha = 0.06f + 0.2f * k), 0.74f to Color(0x0A1430).copy(alpha = 0.30f + 0.22f * k), 1f to Color(0x0A1430).copy(alpha = 0.60f + 0.2f * k))
+                        val breath = Brush.verticalGradient(0.34f to Color.Transparent, 0.46f to sea.copy(alpha = 0.06f + 0.2f * k), 0.74f to sea.copy(alpha = 0.30f + 0.22f * k), 1f to sea.copy(alpha = 0.60f + 0.2f * k))
                         onDrawBehind {
                             if (contrast != null) {
-                                drawRect(Color(0x0A1430).copy(alpha = 0.36f))
+                                drawRect(sea.copy(alpha = 0.36f))
                                 drawRect(contrast)
                             }
                             drawRect(breath)
-                            nightLeft(0.66f * litSide, 0.6f)
+                            nightLeft(0.66f * litSide, 0.6f, ownNight ?: NightFrame.Night)
                         }
                     })
                     TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() }, now = filmNow)
@@ -1597,6 +1606,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     )
                 }
             }
+            // (a look just put on: its name once in neon, where no row stands)
+            LookSignOver(seen = !showThemes && !showProfiles && !showUpdates && !showBluetooth && !showMotion && !showInputs && !HomeSheets.veiled && pinning == null && changing == null)
             val wakeShown = remember { arrayOfNulls<Console>(1) }
             woke?.let { wakeShown[0] = it }
             AnimatedVisibility(
@@ -1986,6 +1997,8 @@ private fun WatchRow(
             // Keyed, so a tile that moves keeps its focus and slides over to its new place
             key(appKey) {
                 val color = look.tint(slot.color)
+                // Neon Tokyo OS: the light round the tile is the remixed icon's (gold icons stood in YouTube's red)
+                val lit = if (com.lumera.app.os.NeonOs.active) LocalIconTint.current.glow(slot.color) else slot.color
                 val known = slot.known
                 NeonTile(
                     width = size.first,
@@ -1993,7 +2006,7 @@ private fun WatchRow(
                     shape = tileShape,
                     color = color,
                     onClick = { onOpenApp(slot) },
-                    onFocus = { onFocusColor(appKey, slot.name, slot.color) },
+                    onFocus = { onFocusColor(appKey, slot.name, lit) },
                     modifier = Modifier.animatePlacement(),
                     focusRequester = when {
                         index == 0 -> firstFavourite
@@ -2006,7 +2019,7 @@ private fun WatchRow(
                     lift = liftOf(lifted, HomeOrder.Row.Favourites, appKey),
                     // Not on the TV yet: dimmed, and opening it goes to its Play Store page
                     dimmed = !isInstalled(slot),
-                    onFocusRect = { onSpot(Spot(it, slot.color)) },
+                    onFocusRect = { onSpot(Spot(it, lit)) },
                     caption = slot.name,
                     captionAlways = namesAlways,
                     behind = { if (known == HomeCatalog.NeonTokyo) NeonAura(tileShape, it, outer = true) },
@@ -2391,13 +2404,14 @@ private fun AllApps(
             val known = app.known
             val ownColor = known?.color ?: HomeExtraApps.of(app.packageName)?.color ?: HomeCatalog.monogramColor(app.label)
             val color = look.tint(ownColor)
+            val lit = if (com.lumera.app.os.NeonOs.active) LocalIconTint.current.glow(ownColor) else ownColor
             NeonTile(
                 width = SmallTile.first,
                 height = SmallTile.second,
                 shape = tileShape,
                 color = color,
                 onClick = { onOpen(app) },
-                onFocus = { onFocusColor(app.packageName, app.name, ownColor) },
+                onFocus = { onFocusColor(app.packageName, app.name, lit) },
                 modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
                 focusRequester = if (index == 0) firstApp else null,
                 // A short hold puts the app on Home; the full three seconds lifts it

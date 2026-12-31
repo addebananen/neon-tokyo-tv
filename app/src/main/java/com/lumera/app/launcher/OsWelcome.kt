@@ -27,6 +27,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -275,7 +276,7 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
             if (clear > 0f) WelcomeLookRoom(profile, Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = Side).graphicsLayer { alpha = clear * rise.value * under })
             WelcomeRoom(
                 step, profile,
-                Modifier.align(Alignment.CenterEnd).padding(end = Side - 22.dp, bottom = 14.dp).graphicsLayer { alpha = rise.value * under }
+                Modifier.align(Alignment.CenterEnd).padding(end = Side - 22.dp, bottom = 14.dp).wideLayer(80.dp) { alpha = rise.value * under }
             )
         }
         }
@@ -314,12 +315,17 @@ private fun WelcomeRoom(step: WelcomeStep, profile: HomeProfile, modifier: Modif
     val shown = last[0]
     if (shown != null && (scene != null || there > 0f)) Box(modifier) {
         Box(
-            Modifier.graphicsLayer {
-                alpha = there * up
-            }
+            Modifier.wideLayer(80.dp) { alpha = there * up }
         ) { OsRoom(shown, profile, scale = 1.24f) }
     }
 }
+
+/** A layer [by] wider than what it holds, all round: a faded layer is cut at its edges, and the room's shadow ran past them (a straight line across it, critic t13). */
+private fun Modifier.wideLayer(by: androidx.compose.ui.unit.Dp, block: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit): Modifier = layout { it, limits ->
+    val p = by.roundToPx()
+    val held = it.measure(androidx.compose.ui.unit.Constraints(maxWidth = if (limits.hasBoundedWidth) limits.maxWidth + 2 * p else androidx.compose.ui.unit.Constraints.Infinity, maxHeight = if (limits.hasBoundedHeight) limits.maxHeight + 2 * p else androidx.compose.ui.unit.Constraints.Infinity))
+    layout(held.width - 2 * p, held.height - 2 * p) { held.place(-p, -p) }
+}.graphicsLayer(block).padding(by)
 
 /** Up at the room's TV in the welcome, [k] times the size it has in Settings. */
 @Composable
@@ -790,7 +796,7 @@ private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> 
         onNext()
     }
     Row(
-        Modifier.fillMaxSize().typesNames("", onKey = { name = typed(name, it, 20) }, onSpace = { name = spaced(name, 20) }, onDelete = { name = name.dropLast(1) }, onDone = { save() })
+        Modifier.fillMaxSize().typesNames(Digits, onKey = { name = typed(name, it, 20) }, onSpace = { name = spaced(name, 20) }, onDelete = { name = name.dropLast(1) }, onDone = { save() })
     ) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
             BasicText("What should we call you?", style = TitleStyle)
@@ -812,7 +818,8 @@ private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> 
             Spacer(Modifier.height(ButtonsFoot))
         }
         Keys(
-            keys = Letters,
+            // (the digits too, as on every other sheet: one keyboard all through the box)
+            keys = Letters + Digits.toList(),
             first = first,
             onLanded = { has = true },
             onKey = { name = typed(name, it, 20) },
