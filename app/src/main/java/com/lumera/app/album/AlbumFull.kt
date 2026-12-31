@@ -16,11 +16,13 @@ import kotlin.math.sin
  * screen is wide; one with too few pixels for either hangs at its real size in its own light.
  */
 internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
-    private class Piece(val pic: Pic, val r: RectF)
+    private data class Piece(val pic: Pic, val r: RectF)
     private inner class Page(val pieces: List<Piece>, val kind: Kind, val from: Float, val to: Float, val zoomFrom: Float, val zoomTo: Float) {
+        /** What fills the screen round one that can't: the colours along its own edges, carried on. */
+        val light = if (kind == Kind.Hung || kind == Kind.Tall) pieces[0].let { (pic, r) -> stage.loader.later { AlbumWall(pic.photo, stage.w, stage.h) { p, w, h -> stage.loader.now(p, w, h) }.light(r, LIGHT) } } else null
         var since = -1.0
         val lead get() = pieces.first().pic.photo
-        val settled get() = pieces.all { it.pic.settled }
+        val settled get() = pieces.all { it.pic.settled } && light?.done != false
         val spot = if (kind == Kind.Fill) stage.quietCorner(lead) else AlbumStage.Corner.BottomLeft to false
         // (a row of several says when only if it is true of them all)
         val caption = stage.wordsFor(lead)?.takeIf { it == pieces.map { p -> stage.wordsFor(p.pic.photo) }.distinct().singleOrNull() }
@@ -30,7 +32,7 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
         val life = stage.hold(HOLD) + 2 * FADE
     }
 
-    private enum class Kind { Fill, Row, Hung }
+    private enum class Kind { Fill, Row, Tall, Hung }
 
     private var now = 0.0
     private var page: Page? = null
@@ -47,11 +49,16 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
     private var wayBack: Photo? = null
     private var turned = 0
     private var held: Photo? = null
+    /** The one likely to be held after it, read meanwhile. */
+    private var likely: Photo? = null
 
     /** [photo] at once, by itself, and nothing after it until another is asked for: what the album page looks at. */
-    fun hold(photo: Photo) {
+    fun hold(photo: Photo, then: Photo? = null) {
+        likely = then?.takeIf { it != photo }
         if (held == photo) return
         held = photo
+        // (the one that was thought to come next, and it is read)
+        ahead?.takeIf { it !== before && it.pieces.size == 1 && it.lead == photo }?.let { wayBack = null; onward.clear(); owed = 1; return }
         if (before != null && before === ahead) before = null
         let(ahead)
         ahead = null
@@ -75,13 +82,14 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
     /** [p] laid as it was, its pictures read anew; null when one of them is no longer in the album. */
     private fun again(p: Page): Page? {
         if (p.pieces.any { !stage.deck.has(it.pic.photo) }) return null
-        return Page(p.pieces.map { stage.deck.take(it.pic.photo); Piece(want(it.pic.photo, it.pic.w.toFloat(), it.pic.h.toFloat()), it.r) }, p.kind, p.from, p.to, p.zoomFrom, p.zoomTo)
+        return Page(p.pieces.map { take(it.pic.photo); Piece(want(it.pic.photo, it.pic.w.toFloat(), it.pic.h.toFloat()), it.r) }, p.kind, p.from, p.to, p.zoomFrom, p.zoomTo)
     }
 
     override fun step(now: Double, dt: Float) {
         this.now = now
         if (ahead == null) {
             while (ahead == null && held == null && onward.isNotEmpty()) ahead = again(onward.removeFirst())
+            if (ahead == null && held != null && wayBack == null && (page?.k ?: 0f) >= 1f && page?.lead == held) likely?.let { wayBack = it; likely = null }
             if (ahead == null && (held == null || wayBack != null)) ahead = compose()
         }
         // (the one before is read once the one on the screen has come, never in its way)
@@ -93,7 +101,7 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
         if (owed < 0 && behind == null && history.isEmpty()) owed = 0
         val back = owed < 0
         val next = if (back) behind else ahead
-        val due = p == null || owed != 0 || now - p.since > p.life - FADE
+        val due = p == null || owed != 0 || (held == null && keep == null && now - p.since > p.life - FADE)
         if (next == null || !next.settled || !due || (p != null && p.k < 1f)) return
         // (a picture that can't be read is passed over)
         if (next.pieces.all { it.pic.failed }) { let(next); if (back) behind = null else ahead = null; return }
@@ -112,12 +120,12 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
 
     private fun compose(): Page? {
         if (stage.deck.size == 0) return null
-        val near = stage.deck.ahead(14)
+        val near = nextUp(14)
         val p = wayBack?.also { wayBack = null } ?: near.first()
         val cover = max(w / p.w, h / p.h)
         val shown = (w * h) / (p.w * cover * p.h * cover)
         if (cover <= 1.004f && shown >= 0.62f) {
-            stage.deck.take(p)
+            take(p)
             // Looked over along the side that doesn't fit, a hand's breadth at most, ending on what it is
             // of; with pixels to spare it also comes a little nearer, never past its own
             val zoom = min(1f / cover, 1.06f).let { if (it < 1.02f || stage.look.still) 1f else it }
@@ -136,18 +144,20 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
         // Two or three side by side, each whole or nearly, none larger than it is
         (if (held != null) null else row(p, near))?.let { (photos, layout) ->
             return Page(photos.mapIndexed { i, q ->
-                stage.deck.take(q)
+                take(q)
                 val r = AlbumStage.rect(layout.rects[i])
                 Piece(want(q, max(r.width(), r.height() * q.aspect), max(r.height(), r.width() / q.aspect)), r)
             }, Kind.Row, 0f, 0f, 1f, 1f)
         }
-        stage.deck.take(p)
-        val fit = min(1f, min(w * 0.72f / p.w, h * 0.76f / p.h))
+        take(p)
+        // One with the lines for it stands as high as the screen, whole; one without hangs at its real size
+        val tall = p.h >= h && p.w * h / p.h < w * 0.9f
+        val fit = if (tall) h / p.h else min(1f, min(w * 0.72f / p.w, h * 0.76f / p.h))
         val pw = p.w * fit
         val ph = p.h * fit
         // (a wide one steps aside for the clock in the corner rather than hang over it)
         val left = if (stage.look.clock) max((w - pw) / 2, min(660f * s, w - pw - 120f * s)) else (w - pw) / 2
-        return Page(listOf(Piece(want(p, pw, ph), AlbumStage.rect(floatArrayOf(left, (h - ph) / 2, left + pw, (h + ph) / 2)))), Kind.Hung, 0f, 0f, 1f, 1f)
+        return Page(listOf(Piece(want(p, pw, ph), AlbumStage.rect(floatArrayOf(left, (h - ph) / 2, left + pw, (h + ph) / 2)))), if (tall) Kind.Tall else Kind.Hung, 0f, 0f, 1f, 1f)
     }
 
     private fun row(p: Photo, near: List<Photo>): Pair<List<Photo>, AlbumCollage.Layout>? {
@@ -206,18 +216,24 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
                 if (alpha >= 1f) c.drawColor(0xFF05070C.toInt()) else c.drawColor(Color.argb((alpha * 255).toInt(), 5, 7, 12))
                 p.pieces.forEach { stage.picture(c, it.pic, it.r, alpha) }
             }
+            Kind.Tall -> {
+                val piece = p.pieces[0]
+                val a = if (alpha >= 1f) -1 else c.saveLayerAlpha(null, (alpha * 255).toInt())
+                ground(c, p)
+                aside(piece, r)
+                stage.shadow(c, r, 190f * s, 0f, 0f, 0.42f)
+                stage.picture(c, piece.pic, r)
+                if (a >= 0) c.restoreToCount(a)
+            }
             Kind.Hung -> {
                 val piece = p.pieces[0]
                 val a = if (alpha >= 1f) -1 else c.saveLayerAlpha(null, (alpha * 255).toInt())
-                stage.night(c, piece.pic.photo.tone)
-                r.set(piece.r)
+                ground(c, p)
+                aside(piece, r)
                 val t = now - p.since
-                // (beside the words while the album's page lies over it; always on whole pixels, so it is as sharp as it is)
-                val aside = (w * 0.66f - r.width() / 2).coerceIn(120f * s, max(120f * s, w - r.width() - 120f * s))
-                r.offsetTo(Math.round(AlbumStage.lerp(aside, r.left, stage.voiced)).toFloat(), r.top)
                 // The picture hangs still; it is its light that breathes
                 val breath = if (stage.look.still) 0f else sin(t * 2 * PI / 11).toFloat()
-                stage.glow(c, r.centerX(), r.centerY() - 60 * s, r.width() * (0.95f + 0.05f * breath), r.height() * (1.15f + 0.05f * breath), piece.pic.photo.tone, 0.55f + 0.06f * breath)
+                stage.glow(c, r.centerX(), r.centerY() - 60 * s, r.width() * (0.95f + 0.05f * breath), r.height() * (1.15f + 0.05f * breath), piece.pic.photo.tone, 0.38f + 0.06f * breath)
                 val edge = 26f * s
                 r.inset(-edge, -edge)
                 stage.shadow(c, r, 150f * s, 0f, 46f * s, 0.6f)
@@ -228,6 +244,38 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
                 if (a >= 0) c.restoreToCount(a)
             }
         }
+    }
+
+    private val soft = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+    private val all = RectF(0f, 0f, w, h)
+    private fun ground(c: Canvas, p: Page) {
+        val light = p.light?.value
+        if (light == null) { stage.night(c, p.lead.tone); return }
+        c.drawBitmap(light, null, all, soft)
+        stage.grain(c, all)
+    }
+
+    /** Where one that doesn't fill the screen stands: beside the words while the album's page lies over it; always on whole pixels, so it is as sharp as it is. */
+    private fun aside(piece: Piece, out: RectF) {
+        out.set(piece.r)
+        val aside = (w * 0.66f - out.width() / 2).coerceIn(120f * s, max(120f * s, w - out.width() - 120f * s))
+        out.offsetTo(Math.round(AlbumStage.lerp(aside, out.left, stage.voiced)).toFloat(), out.top)
+    }
+
+    private val q = RectF()
+    override fun stands(p: Photo, now: Double, out: AlbumStage.Stand): Boolean {
+        val on = page ?: return false
+        val piece = on.pieces.firstOrNull { it.pic.photo == p } ?: return false
+        if (on.kind != Kind.Fill) { aside(piece, q); if (on.kind == Kind.Row) q.set(piece.r); return out.set(piece.pic, q) }
+        val u = ((now - on.since) / on.life).toFloat().coerceIn(0f, 1f)
+        if (!out.set(piece.pic, piece.r, AlbumStage.lerp(on.from, on.to, u))) return false
+        if (max(on.zoomFrom, on.zoomTo) > 1f) {
+            val z = AlbumStage.lerp(on.zoomFrom, on.zoomTo, u)
+            val fx = p.fx.coerceIn(0.3f, 0.7f) * w
+            val fy = p.fy.coerceIn(0.3f, 0.7f) * h
+            out.whole.apply { set(fx + (left - fx) * z, fy + (top - fy) * z, fx + (right - fx) * z, fy + (bottom - fy) * z) }
+        }
+        return true
     }
 
     override fun turn(by: Int, now: Double) {
@@ -247,5 +295,7 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
     private companion object {
         const val HOLD = 14f
         const val FADE = 2.2f
+        /** How bright the light round a picture is, of the picture's own. */
+        const val LIGHT = 0.5f
     }
 }
