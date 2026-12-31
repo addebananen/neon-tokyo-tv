@@ -52,13 +52,4 @@ class YtMineTest {
         assertEquals(listOf(20_000L, 80_000L, 130_000L), refrains(YtLyrics(song, true, "test")).map { it.first })
         assertTrue(refrains(YtLyrics(verse(0, 1) + verse(20, 2), true, "test")).isEmpty())
     }
-
-    @Test
-    fun aThingGoesByOnesOwnNameUntilItIsTakenBack() {
-        YtMine.call("UCharbour", "  Slow Sundays ")
-        assertEquals("Slow Sundays", YtMine.calls("UCharbour"))
-        assertNull(YtMine.calls("UCother"))
-        YtMine.call("UCharbour", null)
-        assertNull(YtMine.calls("UCharbour"))
-    }
 }

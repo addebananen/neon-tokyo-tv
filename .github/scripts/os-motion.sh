@@ -2808,7 +2808,8 @@ if screen_has "See all"; then
   # the account shots showing Home; function critic round 24)
   key BACK; sleep 3
 else
-  echo "::warning::The library's first row ended in no See all"
+  # (a row of four or fewer has none: all of it shows)
+  echo "The library's first row ended in no See all"
 fi
 # (the history searched in by itself: its days, then a word typed; critic, 26 Dec, round 2)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez yt_past true > /dev/null 2>&1; sleep 5
@@ -2947,7 +2948,8 @@ key BACK; sleep 1; key BACK; sleep 1
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab home > /dev/null 2>&1
 sleep 4
 key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.2
-key DPAD_UP; sleep 0.8
+# (asked for beside Play, the last of its buttons)
+key DPAD_RIGHT; key DPAD_RIGHT; key DPAD_RIGHT; sleep 0.6
 key DPAD_CENTER; sleep 11
 yshot yt-time
 yt_log | grep -E "home time: " | tail -n 3 > "$OUT/yt-time.txt" 2>&1 || true

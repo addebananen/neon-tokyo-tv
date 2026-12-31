@@ -68,6 +68,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -86,6 +87,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.focusRestorer
@@ -138,7 +140,17 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
         // The rail opens over the rows instead of pushing them: the feed keeps its width, so
         // opening the menu never re-measures every row and picture on each frame
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().padding(start = RailClosed).onFocusChanged { model.pageHeld = it.hasFocus }) {
+            val railSpots = remember { railItems.associate { it.tab to FocusRequester() } }
+            val across = androidx.compose.ui.platform.LocalFocusManager.current
+            Box(Modifier.fillMaxSize().padding(start = RailClosed).onFocusChanged { model.pageHeld = it.hasFocus }
+                // (Left from what stands at the page's own left edge is the menu, however narrow it is: the menu's
+                // buttons are as wide as when it is open, and Home's Play ended before they did, so nothing
+                // lay to its left; the walk of round 76)
+                .then(if (!com.lumera.app.os.NeonOs.active) Modifier else Modifier.onKeyEvent { e ->
+                    if (e.key != androidx.compose.ui.input.key.Key.DirectionLeft || e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onKeyEvent false
+                    if (!across.moveFocus(androidx.compose.ui.focus.FocusDirection.Left)) runCatching { railSpots[tab]?.requestFocus() }
+                    true
+                })) {
                 AnimatedContent(
                     targetState = tab,
                     transitionSpec = {
@@ -222,7 +234,7 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
             // (Neon Tokyo OS: a red dot on Subscriptions while one of one's channels streams)
             val homeMore by model.homeExtras.collectAsState()
             val onesLive = com.lumera.app.os.NeonOs.active && homeMore.subs?.items?.any { it.isLive } == true
-            YtRail(tab, account, live = onesLive, asleep = com.lumera.app.os.NeonOs.active && !model.touched, may = { !com.lumera.app.os.NeonOs.active || model.menuMay() }, onPlaying = { model.push(YtScreen.NowPlaying) }, onOpen = { railOpen = it; model.railOpen = it }, onPick = { picked ->
+            YtRail(tab, account, requesters = railSpots, live = onesLive, asleep = com.lumera.app.os.NeonOs.active && !model.touched, may = { !com.lumera.app.os.NeonOs.active || model.menuMay() }, onPlaying = { model.push(YtScreen.NowPlaying) }, onOpen = { railOpen = it; model.railOpen = it }, onPick = { picked ->
                 // Neon Tokyo OS: Search from the music (its tab, or with Now Playing open) searches
                 // YouTube Music first, as the music tab's own pill does; asked as the tab is left,
                 // by focus or by OK alike (function critic round 7: by focus it kept the last
@@ -381,7 +393,7 @@ private val railItems = listOf(
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun YtRail(selected: YtTab, account: YtAccount?, live: Boolean = false, onOpen: (Boolean) -> Unit, onPick: (YtTab) -> Unit, onSearchClick: () -> Unit, musicSearch: Boolean = false,
+private fun YtRail(selected: YtTab, account: YtAccount?, requesters: Map<YtTab, FocusRequester>, live: Boolean = false, onOpen: (Boolean) -> Unit, onPick: (YtTab) -> Unit, onSearchClick: () -> Unit, musicSearch: Boolean = false,
     /** Neon Tokyo OS: no key has been pressed yet: the focus rests here only because the page has nothing to put it on */
     asleep: Boolean = false,
     /** Whether the focus may come here as it is given out now ([YtModel.menuMay]) */
@@ -391,7 +403,6 @@ private fun YtRail(selected: YtTab, account: YtAccount?, live: Boolean = false, 
 ) {
     var open by remember { mutableStateOf(false) }
     // Coming into the rail lands on the tab you are on, never on Search just because it is on top
-    val requesters = remember { railItems.associate { it.tab to FocusRequester() } }
     // (Neon Tokyo OS: open while one of its own buttons has the focus, told by the buttons
     // themselves. The column's word for it stood at "has it" on a start with the page read from the
     // disk, its first card taking the focus just as the window got its own: the menu lay open over
@@ -1005,7 +1016,9 @@ fun FeedScreen(
     var timeHeld by remember { mutableStateOf(false) }
     val timeSpot = remember { FocusRequester() }
     var timeAsked by remember { mutableStateOf(false) }
-    if (timeAsked) LaunchedEffect(Unit) { com.lumera.app.os.OsFocus.whenThere(timeSpot); timeAsked = false }
+    // (the pill first, the focus on it, and only then the time: the button asked for it is gone with the
+    // first one chosen, and the focus went with it)
+    if (timeAsked) LaunchedEffect(Unit) { com.lumera.app.os.OsFocus.whenThere(timeSpot); model.stepTime(); withFrameNanos { }; timeAsked = false }
     val timeUp = !staged || timeAsked || timeHeld || timeNow != com.lumera.app.youtube.YtWhen.Time.Any
     // (nor does its name come back beside the time chosen, pushing it along, while what fits is looked for)
     val nameless = staged || (isHome && com.lumera.app.os.NeonOs.active && (timeHeld || timeAsked || timeNow != com.lumera.app.youtube.YtWhen.Time.Any))
@@ -1129,7 +1142,7 @@ fun FeedScreen(
                         goOn = evening?.takeIf { !timed }?.let { "Your evening  \u00B7  ${it.at + 1} of ${it.run.size}" },
                         onGoOn = { open(com.lumera.app.youtube.YtVideo.bare(com.lumera.app.youtube.YtEvening.CARD), null, false) },
                         onStage = { stageLit = it },
-                        onTime = if (timeUp || offline) null else ({ timeAsked = true; model.stepTime() }),
+                        onTime = if ((timeUp && !timeAsked) || offline) null else ({ timeAsked = true }),
                         onFocused = {
                             model.focused.value = lead.video; focusedKey = null; model.focusedRow = "lead"
                             rowZero[0] = true

@@ -628,6 +628,8 @@ class YtModel(private val scope: CoroutineScope) {
         val time = homeTime.value
         val (feed, extras) = homeFits()
         val fresh = (if (time == YtWhen.Time.Live) HomeLead.onAir(rows) else null) ?: HomeLead.pick(feed, extras, now, { LocalResume.whenSeen(it) }, { LocalResume.seen(it) }, { YtSeries.waits(it.id, HomeLead.LATELY_MS) }, { YtPassed.led(it) }, usual = if (time == YtWhen.Time.Any) usual() else null)
+            // (the row it came from stands right under it by the same name)
+            ?.let { l -> if (!l.why.equals(rows.firstOrNull()?.title?.trim(), ignoreCase = true)) l else if (l.kind == HomeLead.Kind.Pick) l.copy(why = "Picked for you") else if (l.kind == HomeLead.Kind.Resume) l.copy(why = "Where you left off") else l }
         val next = HomeLead.keep(lead, leadSince, fresh, rows, touched, now) { LocalResume.whenSeen(it) }
         if (next?.video?.id != lead?.video?.id) {
             leadSince = now
