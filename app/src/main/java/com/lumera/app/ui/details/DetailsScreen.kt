@@ -75,6 +75,7 @@ import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -918,7 +919,7 @@ private fun DetailsScreenBody(
                         val notOut = com.lumera.app.os.NeonOs.active && remember(currentMovie.id, currentMovie.released) {
                             com.lumera.app.os.OsComingSoon.dayFor(currentMovie.id, currentMovie.released) != null
                         }
-                        if (currentMovie.type == "movie" && it in 20..400 && !notOut) {
+                        if (currentMovie.type == "movie" && it in 20..400 && !notOut && !(com.lumera.app.os.NeonOs.active && state.sourcesNone)) {
                             // A film already started ends when what is left of it has played
                             val leftMs = state.movieLeftMs?.takeIf { left -> left < it * 60_000L }
                             // (OS: while the On TV button has the focus, the airing's own times:
@@ -1295,7 +1296,8 @@ private fun DetailsScreenBody(
                             )
                         } else ExpandableIconButton(
                             label = if (state.sourcesNone) "Find sources" else if (resumePlaybackId != null) "Resume" else "Play",
-                            icon = Icons.Default.PlayArrow,
+                            // (what it does: a play mark on a button that plays nothing, critic film round 67)
+                            icon = if (com.lumera.app.os.NeonOs.active && state.sourcesNone) Icons.Default.Search else Icons.Default.PlayArrow,
                             alwaysLabel = com.lumera.app.os.NeonOs.active,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
                             pinLeft = com.lumera.app.os.NeonOs.active,

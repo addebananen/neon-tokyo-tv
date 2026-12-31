@@ -264,7 +264,7 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
             // more channels: three whole tiles ending 12 px short of it read as all there was,
             // critic film round 38)
             .width(300.dp)
-            .height(112.dp)
+            .height(138.dp)
             .graphicsLayer {
                 scaleX = lift; scaleY = lift
                 if (first) transformOrigin = TransformOrigin(0f, 0.5f)
@@ -330,6 +330,20 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            // (and what is on after it: the tiles were half a line of facts over a hole, and the
+            // next programme was said for the one in focus alone, critic film round 67)
+            l.next?.let { n ->
+                Spacer(Modifier.height(9.dp))
+                Text(
+                    "Next ${hhmm(n.start)}  \u00B7  ${n.title}",
+                    fontFamily = GlassFamily,
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                    color = ink.copy(alpha = if (focused) 0.56f else 0.46f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -371,9 +385,8 @@ internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) 
                 listOfNotNull(
                     // (no range: the tile in focus under it gives it, and with the score the
                     // line ran out at "SHL Stu…", critic film round 40)
-                    osLeftWords(l.show.stop, now),
-                    // ("Next 20:42 · SHL Studio", as the guide and the banner say it, critic film round 39)
-                    l.next?.let { "Next ${hhmm(it.start)}  \u00B7  ${it.title}" }
+                    // (what comes next stands on each channel's own tile, critic film round 67)
+                    osLeftWords(l.show.stop, now)
                 ).joinToString("  \u00B7  "),
                 fontFamily = GlassFamily,
                 fontSize = 16.sp,

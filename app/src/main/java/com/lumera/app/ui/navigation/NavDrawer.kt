@@ -109,18 +109,20 @@ fun NavDrawer(
     Box(modifier = Modifier.fillMaxSize()) {
 
         // LAYER 1: Content
-        // (OS: under the open menu the page itself is gone to the menu's edge and back past it: a
-        // shade over it, however deep, still let its words read through "Change Profile" and
-        // "Home", whole-OS critic round 62. A layer of its own only while the menu is open)
+        // (OS: the page steps aside for the open menu, whole: a shade over it let its words read
+        // through "Home" and "Change Profile" (whole-OS critic round 62), and faded where it stood
+        // it left cut words beside the menu, "URDER OF" (critic film round 67). Only its own dark
+        // margin goes under the menu, and melts there. A layer of its own only while it is open)
         val away = animateFloatAsState(
             targetValue = if (com.lumera.app.os.NeonOs.active && isMenuFocused && !hidden) 1f else 0f,
-            animationSpec = tween(if (isMenuFocused) 120 else 180), label = "PageAway"
+            animationSpec = tween(if (isMenuFocused) 240 else 200, easing = FastOutSlowInEasing), label = "PageAway"
         )
         val awayAtAll by remember { derivedStateOf { away.value > 0f } }
         // (one box either way: a page is never moved to another as the menu opens)
         Box(
             modifier = Modifier.fillMaxSize()
                 .graphicsLayer {
+                    translationX = PAGE_ASIDE.toPx() * away.value
                     compositingStrategy = if (awayAtAll) androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                         else androidx.compose.ui.graphics.CompositingStrategy.Auto
                 }
@@ -129,7 +131,7 @@ fun NavDrawer(
                     if (!awayAtAll) return@drawWithContent
                     val gone = Color.Black.copy(alpha = 1f - away.value)
                     drawRect(
-                        Brush.horizontalGradient(0f to gone, 0.56f to gone, 1f to Color.Black, startX = 0f, endX = 430.dp.toPx()),
+                        Brush.horizontalGradient(0f to gone, 0.5f to gone, 1f to Color.Black, startX = 0f, endX = 112.dp.toPx()),
                         blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                     )
                 }
@@ -686,3 +688,6 @@ object OsRailDim {
         }
     }
 }
+
+/** How far a page steps to the right for the open menu: its text line clear of the menu's pills. */
+private val PAGE_ASIDE = 116.dp

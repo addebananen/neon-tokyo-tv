@@ -1500,6 +1500,22 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
+                        // Neon Tokyo OS: a film gone to the corner lets go of the focus a moment after the
+                        // page came back under it, and it fell to the first thing there, the profile, with
+                        // the menu open: the page takes it back (critic film round 67)
+                        if (com.lumera.app.os.NeonOs.active) LaunchedEffect(osMini.on) {
+                            if (!osMini.on || activeView != "menu") return@LaunchedEffect
+                            repeat(4) { androidx.compose.runtime.withFrameNanos { } }
+                            com.lumera.app.os.OsFocus.whenThere(when (currentNav) {
+                                NavDestination.Search -> searchEntryRequester
+                                NavDestination.Settings -> settingsEntryRequester
+                                NavDestination.Watchlist -> watchlistEntryRequester
+                                NavDestination.LiveTv -> liveTvEntryRequester
+                                else -> homeEntryRequester
+                            })
+                            android.util.Log.i("NeonMoments", "corner film: the page has the focus")
+                        }
+
                         // Focus restoration after navPosition change (Crossfade animation)
                         val navPosition = currentProfile?.navPosition ?: "left"
                         LaunchedEffect(navPosition) {

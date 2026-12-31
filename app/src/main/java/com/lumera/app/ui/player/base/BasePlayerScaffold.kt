@@ -4,6 +4,7 @@ import com.lumera.app.os.osPress
 import com.lumera.app.ui.motion.osBottomFade
 import com.lumera.app.ui.motion.osMoreBelow
 import com.lumera.app.ui.motion.osTopFade
+import com.lumera.app.ui.motion.osNeonRim
 import androidx.compose.ui.zIndex
 
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1523,7 +1524,9 @@ fun BasePlayerScaffold(
 
         // (an error closes Picture & sound and the other panels, which stood open beside it;
         // Sources stays, the way on from an error, critic film round 39)
-        if (com.lumera.app.os.NeonOs.active) LaunchedEffect(uiState.errorMessage.isNullOrBlank()) {
+        // (one opened over the error too: there its buttons were left out and the way on with them,
+        // critic film round 67)
+        if (com.lumera.app.os.NeonOs.active) LaunchedEffect(uiState.errorMessage.isNullOrBlank(), activePanel) {
             if (!uiState.errorMessage.isNullOrBlank() && activePanel != PlayerPanel.NONE && activePanel != PlayerPanel.SOURCES) activePanel = PlayerPanel.NONE
         }
         // (in the corner the strip says it stopped: this page, laid out for the whole screen, took the
@@ -3170,9 +3173,10 @@ private fun OsSceneTile(number: Int, startMs: Long, frame: androidx.compose.ui.g
                 // the scene in focus stood 7 px left of the "SCENES" label over it, critic film
                 // round 26)
                 .graphicsLayer { val sc = 1f + 0.05f * lift; scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f) }
+                .osNeonRim(12.dp) { lift }
                 .clip(shape)
                 .background(Color(0xFF16213A))
-                .border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.12f), shape)
+                .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
                 .focusRequester(requester)
                 .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
                 .onKeyEvent { e ->
@@ -4054,7 +4058,9 @@ private fun PlayerErrorOverlay(
     val secondFocus = remember { FocusRequester() }
     val thirdFocus = remember { FocusRequester() }
 
-    LaunchedEffect(Unit) {
+    // (again once a panel beside it has closed: the way on from the error has the focus)
+    LaunchedEffect(aside) {
+        if (aside) return@LaunchedEffect
         delay(100)
         runCatching { firstFocus.requestFocus() }
     }

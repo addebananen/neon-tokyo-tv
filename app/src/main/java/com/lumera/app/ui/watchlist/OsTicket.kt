@@ -106,7 +106,9 @@ internal fun OsTicket(
     admit: String,
     whenLine: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** The row's first card: its left edge stays on the page's line. */
+    first: Boolean = false
 ) {
     var focused by remember { mutableStateOf(false) }
     val litNow = animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 180 else 150), label = "ticketLit")
@@ -118,12 +120,14 @@ internal fun OsTicket(
             .width(OsTickets.width(torn))
             .height(OsTickets.HEIGHT)
             .zIndex(if (focused) 1f else 0f)
-            // (grows to the right and down from the page's own line, as the row's posters did)
+            // (the first grows from the page's own line, the rest from their middle: grown to the
+            // right, a ticket stood 7 px from the next and 28 from the one before, critic film
+            // round 67)
             .graphicsLayer {
                 val s = 1f + 0.045f * litNow.value
                 scaleX = s
                 scaleY = s
-                transformOrigin = TransformOrigin(0f, 0.5f)
+                transformOrigin = TransformOrigin(if (first) 0f else 0.5f, 0.5f)
             }
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null) {
@@ -134,14 +138,16 @@ internal fun OsTicket(
                 val shape = ticketPath(size, w.item.id, torn, this)
                 val perf = (OsTickets.POSTER + OsTickets.PAPER).toPx()
                 val posterEnds = OsTickets.POSTER.toPx()
-                val halo = Stroke(12.dp.toPx(), join = StrokeJoin.Round)
+                // (the posters' own soft glow, widest first: one thin line of cyan was another
+                // focus than the rest of the system's, critic film round 67)
+                val halo = List(8) { Stroke((6 + 26 * (8 - it) / 8f).dp.toPx(), join = StrokeJoin.Round) }
                 val tube = Stroke(6.dp.toPx(), join = StrokeJoin.Round)
                 val edge = Stroke(1.dp.toPx())
                 onDrawWithContent {
                     val lit = litNow.value
                     // the neon follows the paper's own edge, its tear and notches too
                     if (lit > 0f) {
-                        drawPath(shape, NeonPalette.Cyan, alpha = 0.16f * lit, style = halo)
+                        for (h in halo) drawPath(shape, com.lumera.app.ui.motion.OsLookLight.primary, alpha = 0.075f * lit, style = h)
                         drawPath(shape, light, alpha = lit, style = tube)
                     }
                     clipPath(shape) {

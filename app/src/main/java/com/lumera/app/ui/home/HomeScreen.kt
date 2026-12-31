@@ -1030,7 +1030,7 @@ fun CinematicLayout(
                                 )
                                 // (the next row's head where every row's stands at the foot: under this
                                 // short one it came 120 px early, over nothing, critic film round 66)
-                                Spacer(Modifier.height(90.dp))
+                                Spacer(Modifier.height(64.dp))
                             }
                             itemsIndexed(
                                 items = state.mixedRows.drop(1),

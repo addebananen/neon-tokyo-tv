@@ -617,6 +617,7 @@ internal enum class WatchlistOrder(val label: String) {
  * ([OsTicket]) saying when ("Today", "Monday", "2 Dec"); OK opens its page, OK held takes it out of the history and so out of the
  * rows it feeds (Netflix's viewing history, critic film round 26).
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun OsWatchedRow(
     list: List<OsWatched>,
@@ -706,6 +707,7 @@ private fun OsWatchedRow(
                     w,
                     admit = admit,
                     whenLine = osTicketWhen(w.at, now),
+                    first = i == 0 && !yearFirst,
                     onClick = { if (!swallowUntilUp) onOpen(w.item) },
                     modifier = Modifier
                             .graphicsLayer { alpha = if (going?.item?.id == w.item.id) 0.35f else 1f }

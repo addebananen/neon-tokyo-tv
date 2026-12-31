@@ -146,7 +146,7 @@ fun OsMoreText(
                     osNeonRimAt(
                         Offset(-pxStart - ring, -py - ring),
                         Size(size.width + pxStart + px + 2 * ring, size.height + py + pyEnd + 2 * ring),
-                        12.dp.toPx() + ring, ring, 1f
+                        12.dp.toPx() + ring, ring, 1f, reach = 8.dp.toPx()
                     )
                 }
             }

@@ -330,7 +330,7 @@ internal fun OsGuideHero(
                 // later: when it starts (the day too, once it is another), and how soon
                 Text("${osGuideDayWord(on.start, now)?.let { "$it  " } ?: ""}${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, lineHeight = 19.sp)
                 Spacer(Modifier.width(12.dp))
-                val wait = ((on.start - now) / 60_000L).coerceAtLeast(1)
+                val wait = ((on.start - now + 59_999L) / 60_000L).coerceAtLeast(1)
                 // (in the cyan the banner and the reminder say it in, critic film round 19)
                 Text(if (wait >= 60) "Starts in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "Starts in $wait min", color = NeonPalette.Cyan.copy(alpha = 0.92f), fontSize = 15.sp, lineHeight = 19.sp)
             } else if (on != null) {
@@ -344,7 +344,7 @@ internal fun OsGuideHero(
                 // was only as wide as its fill and "left" slid along with it, critic film round 22)
                 Progress(
                     on.progress(now),
-                    if (narrow) Modifier.weight(1f).widthIn(max = 96.dp) else Modifier.width(96.dp),
+                    if (narrow) Modifier.weight(1f).widthIn(max = 84.dp) else Modifier.width(84.dp),
                     track = 0.24f
                 )
                 Spacer(Modifier.width(12.dp))

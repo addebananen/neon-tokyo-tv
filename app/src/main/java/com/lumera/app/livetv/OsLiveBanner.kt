@@ -770,7 +770,9 @@ internal fun OsLiveBehind(paused: Boolean, behindMs: Long, modifier: Modifier = 
 
 /** "Starts in 25 min", "Starts in 1 h 10 min", as the guide's hero writes it. */
 internal fun startsIn(ms: Long): String {
-    val wait = (ms / 60_000L).coerceAtLeast(1)
+    // (whole minutes up, as [leftOf]: "39 min left" stood over a next one that "Starts in 38 min",
+    // critic film round 67)
+    val wait = ((ms + 59_999L) / 60_000L).coerceAtLeast(1)
     return if (wait >= 60) "Starts in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "Starts in $wait min"
 }
 
