@@ -266,15 +266,23 @@ internal fun OsLiveBanner(
                             // critic film round 10; live, what is left of it)
                             // (catching up, said so here too and down to the last seconds: under a
                             // minute it fell back to "1 h 4 min left" while still behind, batch 69)
-                            if (fromStart != 0L && on.start == fromStart && (behindMs >= 60_000L || catchUp == 2)) Text(
+                            if (fromStart != 0L && on.start == fromStart && (behindMs >= 60_000L || catchUp == 2)) androidx.compose.foundation.layout.BoxWithConstraints {
+                                val far = if (catchUp == 2) "${osBehindShort(behindMs)} behind live" else "${behindOf(behindMs)} behind live"
+                                // (never a time before the programme began: a stream's own start is a little early)
+                                val placed = if (catchUp == 2) null else hhmm(now - behindMs).takeIf { now - behindMs >= on.start + 60_000L && it != hhmm(on.start) }?.let { "At $it  \u00B7  $far" }
+                                val style = words(15.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.Medium)
+                                val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+                                // (the time first to go where both don't fit: "57 min behind liv" was cut,
+                                // critic film round 68)
+                                val fits = placed != null && measurer.measure(placed, style, softWrap = false, maxLines = 1).size.width <= constraints.maxWidth
+                                Text(
                                 // (where the picture is, in the match's own time, beside how far behind: in a pill
                                 // over the mark it stood on the title's letters, critic film round 67)
-                                if (catchUp == 2) "${osBehindShort(behindMs)} behind live"
-                                else listOfNotNull(hhmm(now - behindMs).takeIf { it != hhmm(on.start) }?.let { "At $it" }, "${behindOf(behindMs)} behind live").joinToString("  \u00B7  "),
-                                style = words(15.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.Medium),
+                                if (fits && placed != null) placed else far,
+                                style = style,
                                 maxLines = 1,
                                 softWrap = false
-                            ) else Text(leftOf(on.stop - now), style = words(15.sp, Color.White.copy(alpha = 0.8f)))
+                            ) } else Text(leftOf(on.stop - now), style = words(15.sp, Color.White.copy(alpha = 0.8f)))
                         }
                         // What follows on a line of its own, whole (beside the times it was cut to
                         // "Next 09:44 H…", critic round 1)
@@ -607,12 +615,12 @@ internal fun OsLiveReminderLine(reminder: LiveReminders.Reminder, now: Long, mod
     val when_ = if (reminder.start > now) (if (wait >= 1) startsIn(reminder.start - now) else "Starting now") else "On now"
     Row(
         modifier
-            .widthIn(max = 470.dp)
+            .widthIn(max = 480.dp)
             .height(46.dp)
             .clip(shape)
             .background(Brush.verticalGradient(listOf(Color(0xFF142640), Color(0xFF0A1426))))
             .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.3f), Color.White.copy(alpha = 0.08f))), shape)
-            .padding(start = 14.dp, end = 8.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(when_, style = words(13.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold), maxLines = 1)

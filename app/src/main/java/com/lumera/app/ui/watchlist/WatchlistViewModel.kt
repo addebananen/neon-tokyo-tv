@@ -93,13 +93,22 @@ class WatchlistViewModel @Inject constructor(
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    /** The box's other profiles, whom one may have watched with. */
+    val others: StateFlow<List<com.lumera.app.data.model.ProfileEntity>> = dao.getProfiles()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     /** The year's page is up. */
     var yearOpen by androidx.compose.runtime.mutableStateOf(false)
     /** Where in it a title was opened from, and when: Back from that title's page comes back there. */
     var yearLeft: Triple<Int, Int, Long>? = null
 
     /** The CI's OS pass ("nt_tickets"): some titles seen on other days, so the row has its tickets. */
-    fun seedTickets() {
+    fun seedTickets(context: android.content.Context, profile: Int?) {
+        // (their films' colours, and one seen with a guest)
+        listOf("tt15239678" to 1f, "tt11280740:1:3" to 0.4f, "tt0099785" to 1f, "tt0816692" to 0.55f).forEachIndexed { i, (id, upTo) ->
+            com.lumera.app.ui.player.os.OsFilmColours.keep(context, profile, id, com.lumera.app.ui.player.os.OsFilmColours.made(i * 3 + 1, upTo))
+        }
+        OsTickets.setWith(context, profile, "tt0099785", OsTickets.GUEST)
         viewModelScope.launch(Dispatchers.IO) {
             val now = System.currentTimeMillis()
             fun row(id: String, title: String, tt: String, type: String, hoursAgo: Int, share: Float, min: Int) = com.lumera.app.data.model.WatchHistoryEntity(
@@ -189,7 +198,9 @@ data class OsWatched(
     /** What is left of it, for its ticket's stub ("1 h 12" over "LEFT"); null once seen to the end. */
     val left: Pair<String, String>? = null,
     /** The episode last watched, "S2 E5"; null for a film. */
-    val episode: String? = null
+    val episode: String? = null,
+    /** The history row last watched: its colours are the ticket's. */
+    val lastId: String = ids.firstOrNull() ?: item.id
 )
 
 /** The history once per title (a series' episodes "tt123:1:3" under "tt123"), newest first, at most [max]. */
@@ -203,7 +214,8 @@ internal fun osWatchedLately(rows: List<com.lumera.app.data.model.WatchHistoryEn
                 ids = all.map { it.id },
                 done = last.watched,
                 left = if (last.watched) null else OsTickets.left(last.position, last.duration, last.isShare),
-                episode = if (last.type == "series") OsTickets.episode(last.id) else null
+                episode = if (last.type == "series") OsTickets.episode(last.id) else null,
+                lastId = last.id
             )
         }
         .sortedByDescending { it.at }

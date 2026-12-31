@@ -1317,10 +1317,12 @@ class MainActivity : ComponentActivity() {
                 activeView = "player"
             }
 
+            val playKept: ((String) -> Unit)? = remember { if (com.lumera.app.BuildConfig.NEON_OS) { uri: String -> ntPlay.value = uri } else null }
             LumeraTheme(theme = currentTheme) {
                 CompositionLocalProvider(
                     LocalRoundCorners provides roundCorners,
-                    LocalHubRoundCorners provides hubRoundCorners
+                    LocalHubRoundCorners provides hubRoundCorners,
+                    com.lumera.app.ui.details.LocalOsPlayKept provides playKept
                 ) {
                 LumeraBackground {
                     if (currentProfile == null) {
@@ -1631,6 +1633,7 @@ class MainActivity : ComponentActivity() {
                                                             onMovieClick = { movie ->
                                                                 // Neon Tokyo OS: the title's page opens on the picture Home showed for it
                                                                 if (com.lumera.app.ui.motion.NeonMotion.enabled) com.lumera.app.ui.components.DetailsHint.put("${movie.type}:${movie.id}", movie.background, movie.poster)
+                                                                com.lumera.app.ui.components.DetailsHint.card("${movie.type}:${movie.id}", movie)
                                                                 selectedMovieId = movie.id
                                                                 selectedMovieType = movie.type
                                                                 selectedMovieTitle = movie.name
@@ -1834,6 +1837,7 @@ class MainActivity : ComponentActivity() {
                                                             drawerRequester = drawerRequesters[currentNav]!!,
                                                             onMovieClick = { movie ->
                                                                 if (com.lumera.app.ui.motion.NeonMotion.enabled) com.lumera.app.ui.components.DetailsHint.put("${movie.type}:${movie.id}", movie.background, movie.poster)
+                                                                com.lumera.app.ui.components.DetailsHint.card("${movie.type}:${movie.id}", movie)
                                                                 selectedMovieId = movie.id
                                                                 selectedMovieType = movie.type
                                                                 selectedMovieTitle = movie.name

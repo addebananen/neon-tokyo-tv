@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import com.lumera.app.livetv.okPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,6 +67,8 @@ internal object OsTickets {
     val POSTER: Dp = 100.dp
     val PAPER: Dp = 176.dp
     val STUB: Dp = 66.dp
+    /** The film's colours along the ticket's foot. */
+    val BAND: Dp = 9.dp
 
     fun width(torn: Boolean): Dp = POSTER + PAPER + if (torn) 0.dp else STUB
 
@@ -94,6 +97,29 @@ internal object OsTickets {
         val e = p.last().toIntOrNull() ?: return null
         return "S$s E$e"
     }
+
+    /** A guest with no profile here, on the ticket as a guest list says it. */
+    const val GUEST = "+1"
+
+    /** The ticket's head and, for two, whose it is: "ADMIT ADRIAN"; "ADMIT TWO" over "ADRIAN + VILMA". */
+    fun admit(name: String, with: String?): Pair<String, String?> {
+        val who = name.trim().uppercase()
+        val other = with?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        return when {
+            other != null -> "ADMIT TWO" to (if (who.isEmpty()) null else if (other == GUEST) "$who + 1" else "$who + $other")
+            who.isEmpty() -> "ADMIT ONE" to null
+            else -> "ADMIT $who" to null
+        }
+    }
+
+    // (whom a title was seen with: said by the viewer on the ticket itself, kept on this box)
+    private const val PREFS = "os_tickets_with"
+    fun with(context: android.content.Context, profile: Int?, title: String): String? =
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getString("${profile ?: 0}|$title", null)
+    fun setWith(context: android.content.Context, profile: Int?, title: String, name: String?) {
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
+            .apply { if (name == null) remove("${profile ?: 0}|$title") else putString("${profile ?: 0}|$title", name) }.apply()
+    }
 }
 
 private val Paper = Color(0xFFF4FBFF)
@@ -108,8 +134,15 @@ internal fun OsTicket(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     /** The row's first card: its left edge stays on the page's line. */
-    first: Boolean = false
+    first: Boolean = false,
+    /** Whom it was seen with, [OsTickets.GUEST] for one with no profile here. */
+    with: String? = null,
+    /** The film's own colours along its foot ([com.lumera.app.ui.player.os.OsFilmColours]), what wasn't seen blank. */
+    colours: IntArray? = null,
+    /** OK held on it: what to do about it. */
+    onHold: (() -> Unit)? = null
 ) {
+    val band = remember(colours) { colours?.let { com.lumera.app.ui.player.os.OsFilmColours.picture(it) } }
     var focused by remember { mutableStateOf(false) }
     val litNow = animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 180 else 150), label = "ticketLit")
     val anchor = remember { PosterFlight.Anchor() }
@@ -130,6 +163,9 @@ internal fun OsTicket(
                 transformOrigin = TransformOrigin(if (first) 0f else 0.5f, 0.5f)
             }
             .onFocusChanged { focused = it.isFocused }
+            // (the release of a held OK comes here too, as the menu's window takes the keys: left to
+            // the click it opened the title's page under the menu)
+            .okPress(onClick = { PosterFlight.launch(w.item.poster, anchor); onClick() }, onHold = onHold)
             .clickable(remember { MutableInteractionSource() }, indication = null) {
                 PosterFlight.launch(w.item.poster, anchor)
                 onClick()
@@ -158,6 +194,16 @@ internal fun OsTicket(
                             Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent), startX = posterEnds, endX = posterEnds + 12.dp.toPx()),
                             topLeft = Offset(posterEnds, 0f), size = Size(12.dp.toPx(), size.height)
                         )
+                        if (band != null) {
+                            val tall = OsTickets.BAND.roundToPx()
+                            val from = posterEnds.toInt()
+                            val wide = size.width.toInt() - from
+                            drawRect(lerp(Color.White.copy(alpha = 0.10f), Ink.copy(alpha = 0.10f), lit), Offset(from.toFloat(), size.height - tall), Size(wide.toFloat(), tall.toFloat()))
+                            drawImage(
+                                band, dstOffset = androidx.compose.ui.unit.IntOffset(from, size.height.toInt() - tall), dstSize = androidx.compose.ui.unit.IntSize(wide, tall),
+                                filterQuality = androidx.compose.ui.graphics.FilterQuality.None
+                            )
+                        }
                         if (!torn) {
                             // the holes it will tear along
                             val dot = 1.4.dp.toPx()
@@ -191,13 +237,18 @@ internal fun OsTicket(
             )
         }
         Column(
-            Modifier.width(OsTickets.PAPER).fillMaxHeight().padding(start = 16.dp, end = 14.dp, top = 15.dp, bottom = 14.dp)
+            Modifier.width(OsTickets.PAPER).fillMaxHeight().padding(start = 16.dp, end = 14.dp, top = if (with != null) 12.dp else 15.dp, bottom = if (band != null) 18.dp else 14.dp)
         ) {
+            val (head, names) = OsTickets.admit(admit, with)
             Line(
-                if (admit.isBlank()) "ADMIT ONE" else "ADMIT ${admit.trim().uppercase()}", litNow,
+                head, litNow,
                 rest = NeonPalette.Cyan.copy(alpha = 0.92f), on = Color(0xFF0A6F88), size = 10.5f, line = 14f, weight = FontWeight.Bold, spacing = 1.4f
             )
-            Spacer(Modifier.height(7.dp))
+            if (names != null) Line(
+                names, litNow,
+                rest = Color.White.copy(alpha = 0.86f), on = Ink.copy(alpha = 0.86f), size = 10.5f, line = 14f, weight = FontWeight.Bold, spacing = 1.2f
+            )
+            Spacer(Modifier.height(if (names != null) 4.dp else 7.dp))
             Line(
                 w.item.name, litNow, rest = Color.White.copy(alpha = 0.96f), on = Ink,
                 size = 17f, line = 21f, weight = FontWeight.SemiBold, lines = 2
@@ -210,7 +261,7 @@ internal fun OsTicket(
         }
         w.left?.let { (big, small) ->
             Column(
-                Modifier.width(OsTickets.STUB).fillMaxHeight(),
+                Modifier.width(OsTickets.STUB).fillMaxHeight().padding(bottom = if (band != null) OsTickets.BAND else 0.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -152,6 +153,28 @@ internal object OsYearCity {
     /** How many floors a month of [things] has: about three windows in five lit, so it reads as a city. */
     fun floors(things: Int): Int = ((things + 2) / 3).coerceIn(2, MOST_ROWS)
 
+    /** How tall [floors] of [floor] each stand, the roof's own wall with them. */
+    fun height(floors: Int, floor: Float): Float = floors * floor + floor * 0.9f
+
+    /** A floor's height where the year's tallest, [floors] of them, is to stand [tall]; a quiet year's are no taller than [most]. */
+    fun floor(floors: Int, tall: Float, most: Float): Float = (tall / (floors + 0.9f)).coerceAtMost(most)
+
+    /** The city behind: buildings side by side across [width], each its left edge, its width and its height as shares of 1. */
+    fun behind(): List<Triple<Float, Float, Float>> {
+        val out = mutableListOf<Triple<Float, Float, Float>>()
+        var x = -0.02f
+        var h = 0x51ED27
+        while (x < 1.04f) {
+            h = h * 1103515245 + 12345
+            val w = 0.022f + ((h ushr 16) and 0xFF) / 255f * 0.034f
+            h = h * 1103515245 + 12345
+            val t = 0.3f + ((h ushr 16) and 0xFF) / 255f * 0.7f
+            out += Triple(x, w, t)
+            x += w + 0.002f
+        }
+        return out
+    }
+
     /** Month [m]'s windows in the order they are lit, the same city every time it is seen. */
     fun order(m: Int, floors: Int): List<Int> = (0 until floors * ACROSS).sortedBy { i ->
         var h = (m + 1) * 0x2C1B3C6D + i * 0x9E3779B1.toInt()
@@ -192,12 +215,44 @@ private fun towersOf(year: OsYear): List<Tower> = year.months.mapIndexed { m, mo
     }.toMap(), lights)
 }
 
-/** [tower] standing on [ground] at [x], [w] wide; [near] 0 to 1 how much it is the one looked at. */
-private fun DrawScope.tower(tower: Tower, x: Float, ground: Float, w: Float, floor: Float, near: Float, lights: Float, beacon: Boolean, only: Int = -1) {
-    val h = tower.floors * floor + floor * 0.9f
+/**
+ * [tower] standing on [ground] at [x], [w] wide; [near] 0 to 1 how much it is the one looked at.
+ * [roof] is which of five it carries: twelve flat boxes in a row were a bar chart, not a city
+ * (whole-OS critic round 63).
+ */
+private fun DrawScope.tower(tower: Tower, x: Float, ground: Float, w: Float, floor: Float, near: Float, lights: Float, beacon: Boolean, only: Int = -1, roof: Int = 0) {
+    val h = OsYearCity.height(tower.floors, floor)
     val top = ground - h
+    val stone = lerp(Color(0xFF16294A), Color(0xFF25477A), near)
+    val rise = floor.coerceAtMost(14.dp.toPx())
+    val sky = Color.White.copy(alpha = 0.14f + 0.2f * near)
+    when (roof % 5) {
+        // a step back, and a smaller one on it
+        1 -> {
+            drawRect(stone, Offset(x + w * 0.16f, top - rise * 0.6f), Size(w * 0.68f, rise * 0.6f + 1f))
+            drawRect(sky, Offset(x + w * 0.16f, top - rise * 0.6f), Size(w * 0.68f, 1.dp.toPx()))
+            drawRect(stone, Offset(x + w * 0.32f, top - rise * 1.1f), Size(w * 0.36f, rise * 0.5f + 1f))
+        }
+        // two masts
+        2 -> {
+            drawLine(stone, Offset(x + w * 0.3f, top), Offset(x + w * 0.3f, top - rise * 1.3f), 1.5.dp.toPx())
+            drawLine(stone, Offset(x + w * 0.42f, top), Offset(x + w * 0.42f, top - rise * 0.8f), 1.5.dp.toPx())
+        }
+        // cut on the slant
+        3 -> {
+            val slant = androidx.compose.ui.graphics.Path().apply { moveTo(x, top + 1f); lineTo(x + w, top - rise * 1.1f); lineTo(x + w, top + 1f); close() }
+            drawPath(slant, stone)
+            drawLine(sky, Offset(x, top), Offset(x + w, top - rise * 1.1f), 1.dp.toPx())
+        }
+        // a water tank on its legs
+        4 -> {
+            drawRect(stone, Offset(x + w * 0.58f, top - rise * 0.95f), Size(w * 0.26f, rise * 0.62f))
+            drawLine(stone, Offset(x + w * 0.62f, top), Offset(x + w * 0.62f, top - rise * 0.4f), 1.dp.toPx())
+            drawLine(stone, Offset(x + w * 0.8f, top), Offset(x + w * 0.8f, top - rise * 0.4f), 1.dp.toPx())
+        }
+    }
     drawRect(
-        Brush.verticalGradient(listOf(lerp(Color(0xFF16294A), Color(0xFF25477A), near), Color(0xFF0A1530)), startY = top, endY = ground),
+        Brush.verticalGradient(listOf(stone, Color(0xFF0A1530)), startY = top, endY = ground),
         topLeft = Offset(x, top), size = Size(w, h)
     )
     // the edge the sky catches
@@ -258,7 +313,7 @@ internal fun OsYearCard(year: OsYear, onClick: () -> Unit, modifier: Modifier = 
                 val edge = 16.dp.toPx()
                 val pitch = (size.width - 2 * edge) / 12f
                 towers.forEachIndexed { m, t ->
-                    tower(t, edge + m * pitch, size.height, pitch * 0.84f, 6.2.dp.toPx(), 0.45f + 0.55f * lit.value, 1f, m == busiest)
+                    tower(t, edge + m * pitch, size.height, pitch * 0.84f, 6.2.dp.toPx(), 0.45f + 0.55f * lit.value, 1f, m == busiest, roof = m * 2)
                 }
                 // (the words' own dark, from the top)
                 drawRect(Brush.verticalGradient(listOf(Color(0xE6071024), Color(0x8C071024), Color.Transparent), endY = 74.dp.toPx()))
@@ -278,18 +333,26 @@ internal fun OsYearCard(year: OsYear, onClick: () -> Unit, modifier: Modifier = 
 }
 
 private val PITCH: Dp = 72.dp
-private val TOWER: Dp = 52.dp
-private val FLOOR: Dp = 10.dp
-private val CITY: Dp = 141.dp
-private val POSTER_W: Dp = 90.dp
-private val POSTER_H: Dp = 135.dp
-private const val POSTERS = 8
+/** The ground the city stands on, from the screen's top, and how tall its tallest stands. */
+private val GROUND: Dp = 462.dp
+private val TALLEST: Dp = 272.dp
+private val FLOOR_MOST: Dp = 34.dp
+private val POSTER_W: Dp = 78.dp
+private val POSTER_H: Dp = 117.dp
+private val POSTER_GAP: Dp = 12.dp
+/** The posters never stand higher than this: the words are above it. */
+private val POSTER_TOP: Dp = 130.dp
+private const val POSTERS = 6
+
+/** A month's tower: its width, and with it the room it leaves its neighbours. */
+private fun towerWide(m: Int): Dp = when (m % 4) { 0 -> 54.dp; 1 -> 48.dp; 2 -> 58.dp; else -> 51.dp }
 
 /**
  * Neon Tokyo OS: "Your 2026": the year's evenings as a city at night, a tower for each month and a
  * lit window for each film and episode seen, coming on one by one as it opens (Adrian, 30 Dec: a
  * system of one's own, with the things one does not expect). Left and Right walk the months, Up
- * goes to a month's titles, OK opens one. Made from this box's own history, shown to no one else.
+ * goes to a month's titles, which stand over its roof, OK opens one. A second city lies behind and
+ * moves a little as one walks. Made from this box's own history, shown to no one else.
  */
 @Composable
 internal fun OsYearPage(
@@ -319,11 +382,70 @@ internal fun OsYearPage(
         val where = animateFloatAsState(month.toFloat(), tween(170), label = "yearMonth")
         val onCity = animateFloatAsState(if (pick < 0) 1f else 0f, tween(150), label = "yearCity")
         val here = year.months[month]
-        Column(
+        val behind = remember { OsYearCity.behind() }
+        val most = remember(year) { towers.maxOf { it.floors } }
+        Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = come.value }
-                .background(Brush.verticalGradient(0f to Color(0xFF040A18), 0.5f to Color(0xFF0B1A3D), 0.86f to Color(0xFF3A2A62), 1f to Color(0xFF0A1024)))
+                .background(Brush.verticalGradient(0f to Color(0xFF040A18), 0.45f to Color(0xFF0B1A3D), 0.84f to Color(0xFF432C6B), 0.86f to Color(0xFF070D1E), 1f to Color(0xFF050914)))
+                .drawBehind {
+                    val ground = GROUND.toPx()
+                    val floor = OsYearCity.floor(most, TALLEST.toPx(), FLOOR_MOST.toPx())
+                    val at0 = where.value
+                    // the city behind, in the evening's haze, a few of its windows lit
+                    val deep = 210.dp.toPx()
+                    val drift = -at0 * 1.4.dp.toPx()
+                    behind.forEachIndexed { i, (bx, bw, bt) ->
+                        val h = deep * bt
+                        val x = bx * size.width + drift
+                        val w = bw * size.width
+                        drawRect(
+                            Brush.verticalGradient(listOf(Color(0xFF1B2B57), Color(0xFF352A63)), startY = ground - h, endY = ground),
+                            Offset(x, ground - h), Size(w, h)
+                        )
+                        val step = 11.dp.toPx()
+                        var wy = ground - h + 7.dp.toPx()
+                        var n = i
+                        while (wy < ground - 10.dp.toPx()) {
+                            n = n * 31 + 17
+                            val k = (n ushr 3) and 15
+                            if (k < 5) drawRect(
+                                (if (k == 0) FilmLight else Color(0xFF9CB6FF)).copy(alpha = 0.2f),
+                                Offset(x + w * (0.18f + 0.14f * k), wy), Size(2.5.dp.toPx(), 3.dp.toPx())
+                            )
+                            wy += step
+                        }
+                    }
+                    // (and the haze between it and the year's own)
+                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99432C6B)), startY = ground - deep * 0.7f, endY = ground), Offset(0f, ground - deep * 0.7f), Size(size.width, deep * 0.7f))
+                    val pitch = PITCH.toPx()
+                    val left = 48.dp.toPx()
+                    val e = evening.value
+                    fun x(m: Int) = left + m * pitch + (pitch - towerWide(m).toPx()) / 2
+                    towers.forEachIndexed { m, t ->
+                        val near = (1f - kotlin.math.abs(at0 - m)).coerceIn(0f, 1f) * (0.55f + 0.45f * onCity.value)
+                        // (the lights come on from January on, one month a step behind the other)
+                        val lights = ((e * (1f + 11 * 0.09f) - m * 0.09f)).coerceIn(0f, 1f)
+                        tower(t, x(m), ground, towerWide(m).toPx(), floor, near, lights, m == busiest, only = if (m == month) pick else -1, roof = if (m == busiest) 0 else m * 2)
+                    }
+                    // the bay the city stands on
+                    drawRect(
+                        Brush.horizontalGradient(listOf(Color.Transparent, NeonPalette.Cyan.copy(alpha = 0.7f), Color(0xFFFF7AC8).copy(alpha = 0.7f), Color.Transparent)),
+                        topLeft = Offset(0f, ground), size = Size(size.width, 1.5.dp.toPx())
+                    )
+                    // the light round the month looked at goes with it from tower to tower
+                    val a = at0.toInt().coerceIn(0, 11)
+                    val b = (a + 1).coerceAtMost(11)
+                    val f = at0 - a
+                    fun between(of: (Int) -> Float) = of(a) + (of(b) - of(a)) * f
+                    val h = between { OsYearCity.height(towers[it].floors, floor) }
+                    val pad = 5.dp.toPx()
+                    osNeonRimAt(
+                        Offset(between { x(it) } - pad, ground - h - pad), Size(between { towerWide(it).toPx() } + 2 * pad, h + pad + 1.dp.toPx()),
+                        8.dp.toPx(), 2.5.dp.toPx(), onCity.value
+                    )
+                }
                 .focusRequester(focus)
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -342,81 +464,80 @@ internal fun OsYearPage(
                     }
                 }
                 .focusable()
-                .padding(start = 48.dp, end = 48.dp, top = 34.dp)
         ) {
-            Text(
-                (if (name.isBlank()) "YOUR ${year.year}" else "${name.trim()}  \u00B7  ${year.year}").uppercase(),
-                fontFamily = GlassFamily, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp,
-                color = NeonPalette.Cyan.copy(alpha = 0.92f), maxLines = 1
-            )
-            Spacer(Modifier.height(4.dp))
-            NeonText(osYearWords(year.films, year.episodes), style = NeonType.headline(34.sp, glow = NeonPalette.Cyan), color = Color.White, maxLines = 1)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                listOfNotNull(
-                    year.hours?.let { if (it == 1) "1 hour" else "$it hours" },
-                    year.most?.let { (t, n) -> "Most of all $t, $n episodes" },
-                    year.latest?.let { "Latest night $it" }
-                ).joinToString("  \u00B7  "),
-                fontFamily = GlassFamily, fontSize = 15.sp, lineHeight = 20.sp, color = Color.White.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(14.dp))
-            Row(Modifier.height(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(MONTHS[month], fontFamily = GlassFamily, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.95f))
-                Spacer(Modifier.width(14.dp))
-                val picked = here.titles.getOrNull(pick)
-                Text(
-                    when {
-                        picked != null -> picked.item.name + if (picked.item.type == "series") "  \u00B7  " + osYearWords(0, picked.things) else ""
-                        here.things == 0 -> "Nothing watched here"
-                        else -> osYearWords(here.films, here.episodes, ", ")
-                    },
-                    fontFamily = GlassFamily, fontSize = 15.sp, lineHeight = 20.sp, color = Color.White.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
+            Row(Modifier.fillMaxWidth().padding(start = 48.dp, end = 48.dp, top = 34.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        (if (name.isBlank()) "YOUR ${year.year}" else "${name.trim()}  \u00B7  ${year.year}").uppercase(),
+                        fontFamily = GlassFamily, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp,
+                        color = NeonPalette.Cyan.copy(alpha = 0.92f), maxLines = 1
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    NeonText(osYearWords(year.films, year.episodes), style = NeonType.headline(32.sp, glow = NeonPalette.Cyan), color = Color.White, maxLines = 1)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        listOfNotNull(
+                            year.hours?.let { if (it == 1) "1 hour" else "$it hours" },
+                            year.most?.let { (t, n) -> "Most of all $t, $n episodes" },
+                            year.latest?.let { "Latest night $it" }
+                        ).joinToString("  \u00B7  "),
+                        fontFamily = GlassFamily, fontSize = 15.sp, lineHeight = 20.sp, color = Color.White.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(24.dp))
+                // (the month looked at, or the title: level with the year's own words)
+                Column(Modifier.width(250.dp).padding(top = 20.dp), horizontalAlignment = Alignment.End) {
+                    val picked = here.titles.getOrNull(pick)
+                    Text(
+                        picked?.item?.name ?: MONTHS[month], fontFamily = GlassFamily, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.96f), maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        when {
+                            picked != null -> if (picked.item.type == "series") osYearWords(0, picked.things) else "Film  \u00B7  ${MONTHS[month]}"
+                            here.things == 0 -> "Nothing watched here"
+                            else -> osYearWords(here.films, here.episodes, ", ")
+                        },
+                        fontFamily = GlassFamily, fontSize = 15.sp, lineHeight = 20.sp, color = Color.White.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            Spacer(Modifier.height(10.dp))
-            // (the month's posters, eight across; further ones come in from the right as they are walked to)
+            // (the month's posters: over its roof where there is room for them, else beside the tower
+            // at its shoulder, never over it: October's covered its own top floors and red light,
+            // critic film round 68. Further ones come in from the right as they are walked to)
             val from = (pick - (POSTERS - 1)).coerceAtLeast(0)
-            Row(Modifier.fillMaxWidth().height(POSTER_H), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                here.titles.drop(from).take(POSTERS).forEachIndexed { i, t ->
-                    key(month, t.item.id) { YearPoster(t, focused = from + i == pick) }
+            val signs = here.titles.drop(from).take(POSTERS)
+            key(month) {
+                val up = remember { Animatable(if (at != null && at.first == month) 1f else 0f) }
+                LaunchedEffect(Unit) { up.animateTo(1f, tween(160)) }
+                Row(
+                    Modifier
+                        .offset {
+                            val floor = OsYearCity.floor(most, TALLEST.toPx(), FLOOR_MOST.toPx())
+                            val roof = GROUND.toPx() - OsYearCity.height(towers[month].floors, floor)
+                            val wide = signs.size * POSTER_W.toPx() + (signs.size - 1) * POSTER_GAP.toPx()
+                            val mid = 48.dp.toPx() + (month + 0.5f) * PITCH.toPx()
+                            val over = roof - (if (month == busiest) floor * 1.1f + 12.dp.toPx() else 26.dp.toPx()) - POSTER_H.toPx()
+                            if (over >= POSTER_TOP.toPx()) androidx.compose.ui.unit.IntOffset(
+                                (mid - wide / 2).coerceAtMost(912.dp.toPx() - wide).coerceAtLeast(48.dp.toPx()).toInt(), over.toInt()
+                            ) else {
+                                val aside = towerWide(month).toPx() / 2 + 20.dp.toPx()
+                                val left = mid - aside - wide
+                                val right = mid + aside
+                                androidx.compose.ui.unit.IntOffset(
+                                    (if (left >= 48.dp.toPx()) left else right.coerceAtMost(912.dp.toPx() - wide)).toInt(),
+                                    (roof + 6.dp.toPx()).coerceAtLeast(POSTER_TOP.toPx()).toInt()
+                                )
+                            }
+                        }
+                        .graphicsLayer { alpha = up.value; translationY = (1f - up.value) * 10.dp.toPx() },
+                    horizontalArrangement = Arrangement.spacedBy(POSTER_GAP)
+                ) {
+                    signs.forEachIndexed { i, t -> key(t.item.id) { YearPoster(t, focused = from + i == pick) } }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Box(
-                Modifier.fillMaxWidth().height(CITY).drawBehind {
-                    val pitch = PITCH.toPx()
-                    val w = TOWER.toPx()
-                    val floor = FLOOR.toPx()
-                    val inset = (pitch - w) / 2
-                    val at0 = where.value
-                    val e = evening.value
-                    towers.forEachIndexed { m, t ->
-                        val near = (1f - kotlin.math.abs(at0 - m)).coerceIn(0f, 1f) * (0.55f + 0.45f * onCity.value)
-                        // (the lights come on from January on, one month a step behind the other)
-                        val lights = ((e * (1f + 11 * 0.09f) - m * 0.09f)).coerceIn(0f, 1f)
-                        tower(t, m * pitch + inset, size.height, w, floor, near, lights, m == busiest, only = if (m == month) pick else -1)
-                    }
-                    // the bay the city stands on
-                    drawRect(
-                        Brush.horizontalGradient(listOf(Color.Transparent, NeonPalette.Cyan.copy(alpha = 0.7f), Color(0xFFFF7AC8).copy(alpha = 0.7f), Color.Transparent)),
-                        topLeft = Offset(0f, size.height), size = Size(size.width, 1.5.dp.toPx())
-                    )
-                    // the light round the month looked at goes with it from tower to tower
-                    val a = at0.toInt().coerceIn(0, 11)
-                    val b = (a + 1).coerceAtMost(11)
-                    val f = at0 - a
-                    fun tall(m: Int) = towers[m].floors * floor + floor * 0.9f
-                    val h = tall(a) + (tall(b) - tall(a)) * f
-                    val pad = 5.dp.toPx()
-                    osNeonRimAt(
-                        Offset(at0 * pitch + inset - pad, size.height - h - pad), Size(w + 2 * pad, h + pad + 1.dp.toPx()),
-                        8.dp.toPx(), 2.5.dp.toPx(), onCity.value
-                    )
-                }
-            )
-            Spacer(Modifier.height(8.dp))
-            Row {
+            Row(Modifier.offset(x = 48.dp, y = GROUND + 9.dp)) {
                 MONTHS.forEachIndexed { m, word ->
                     Text(
                         word.take(3), Modifier.width(PITCH), fontFamily = GlassFamily, fontSize = 13.sp, lineHeight = 17.sp,
@@ -426,8 +547,7 @@ internal fun OsYearPage(
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 48.dp, end = 48.dp, bottom = 22.dp), verticalAlignment = Alignment.CenterVertically) {
                 LightKey("Film", FilmLight)
                 Spacer(Modifier.width(18.dp))
                 LightKey("Episode", EpisodeLight)
