@@ -159,13 +159,13 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
         }
     }
     return listOfNotNull(
-        OsSetRow("classic:play", if (!dolphin && com.lumera.app.os.RetroLibrary.lastGame(context)?.path == game.path) "Continue" else "Start", null, kind = RowKind.Act, glyph = Glyph.Play,
+        OsSetRow("classic:play", if (!dolphin && (com.lumera.app.os.RetroLibrary.lastGame(context)?.path == game.path || com.lumera.app.os.RetroLeft.knownMoments(game)?.any { it.slot == com.lumera.app.os.RetroSaveFiles.AUTO } == true)) "Continue" else "Start", null, kind = RowKind.Act, glyph = Glyph.Play,
             note = if (dolphin) "Starts it in Dolphin, set for your controller" else "Picks up where you left it, set for your controller") { onPlay() },
         // (the game over from its title, and its save slots cleared: a save manager's two jobs,
         // each asked once as Remove is; function critic 13)
         if (dolphin) null else askedRow(
             "classic:fresh", game.path, "Start from the beginning", "Start over? Press again", Glyph.Restart,
-            "Where you left it goes; its save slots and the game's own save stay", changed
+            "Where you left it stands by under Saves; nothing is deleted", changed
         ) {
             if (onFresh != null) onFresh() else {
                 com.lumera.app.os.RetroLibrary.playFromStart(context, game)
@@ -238,7 +238,7 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
         },
         if (dolphin) null else askedRow(
             "classic:forget", game.path, "Delete its save slots", "Delete them? Press again", Glyph.Bin,
-            "The four slots and where you left it. The game's own save stays, and this can't be undone", changed,
+            "Every slot and every place you left it. The game's own save stays, and this can't be undone", changed,
             value = forgetSaid?.takeIf { it.first == game.path }?.second
         ) {
             val app = context.applicationContext

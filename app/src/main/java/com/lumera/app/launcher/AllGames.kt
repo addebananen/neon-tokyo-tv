@@ -270,7 +270,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
             else { play(context, h); onDone() }
         }
         when {
-            h.classic != null -> ClassicOptions(h.classic, onPlay = playIt, onDone = close)
+            h.classic != null -> ClassicOptions(h.classic, onPlay = playIt, onDone = close, onFresh = { held = null; channel = ChannelAsk(h, listOf(h), null, cover = true).also { it.fresh = true; it.again = true } })
             h.pc != null -> PcGameOptions(h.pc, onPlay = playIt, onDone = close)
             h.app != null -> GameOptions(h.app, onDone = close)
         }
@@ -279,7 +279,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
     // (after the search, so it stands over it)
     channel?.let { c -> GameChannel(c, onStarted = { channel = null; searching = false; onDone() }, onDone = { channel = null }) }
     // The focused game's theme and pictures made ready, so its channel opens with them
-    GameAhead(focused?.let(::hasChannel) == true && channel == null, focused?.title, focused?.classic?.console?.short)
+    GameAhead(focused?.let(::hasChannel) == true && channel == null, focused?.title, focused?.classic?.console?.short, focused?.classic)
 
     LaunchedEffect(Unit) {
         com.lumera.app.os.OsHealth.behind("the game view", Unit) {
@@ -567,21 +567,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                     Row(
                         Modifier
                             .align(Alignment.BottomStart)
-                            // (a pool of night under them, as the player's words have: the next
-                            // row's covers pass behind)
-                            .drawBehind {
-                                val c = Offset(size.width / 2f + Side.toPx() / 2f, size.height - 25.dp.toPx())
-                                val r = (size.width - Side.toPx()) / 2f + 64.dp.toPx()
-                                scale(1f, 42.dp.toPx() / r, pivot = c) {
-                                    drawCircle(
-                                        Brush.radialGradient(
-                                            0f to Night.copy(alpha = 0.9f), 0.55f to Night.copy(alpha = 0.7f), 1f to Color.Transparent,
-                                            center = c, radius = r
-                                        ),
-                                        radius = r, center = c
-                                    )
-                                }
-                            }
+                            // (on the sheet alone, the covers gone before them: a pool under them read as a smudge; whole-OS round 64)
                             // (the keys on the line every games sheet says them on: games critic round 2 found them 13 px lower here)
                             .padding(start = Side, bottom = 24.dp, top = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(26.dp)
@@ -828,14 +814,14 @@ internal suspend fun steamFace(context: android.content.Context, title: String):
         val a = SteamArt.cached(context, title)
         val ownHero = GameFaces.file(context, title, GameFaces.Slot.Picture)
         val ownCover = GameFaces.file(context, title, GameFaces.Slot.Cover)
-        if (a == null && ownHero == null && ownCover == null) return@withLock null
         val coverFile = ownCover ?: a?.cover
-        val heroFile = ownHero ?: a?.hero
+        // (no art of it anywhere: the last screen kept from it)
+        val heroFile = ownHero ?: a?.hero ?: LastKept.file(context, title)
         val kept = steamFaces.get(title)
         if (kept != null && (kept.cover != null || coverFile == null) && (kept.hero != null || heroFile == null) && (kept.logo != null || a?.logo == null)) return@withLock kept
         val hero = kept?.hero ?: heroFile?.let(::decode)
         SteamFace(kept?.cover ?: coverFile?.let(::decode), hero, kept?.logo ?: a?.logo?.let(::decode), kept?.light ?: hero?.let(::lightIn))
-            .also { if (it.bytes > 0) steamFaces.put(title, it) }
+            .takeIf { it.bytes > 0 }?.also { steamFaces.put(title, it) }
     }
 }
 
@@ -929,7 +915,7 @@ private fun HeroPicture(g: AnyGame) {
     val wide = steam.second
     val cover = rememberCover(g)
     // A classic game's own moment (a frame of play, else its title screen), wide over the right
-    val scene = g.classic?.let { rememberClassicScene(it) }
+    val scene = g.classic?.let { rememberGameScene(it) }
     Box(
         Modifier
             .fillMaxSize()
@@ -970,9 +956,9 @@ private fun HeroPicture(g: AnyGame) {
                 Image(
                     scene, null,
                     contentScale = ContentScale.Crop,
-                    // (from a little above its middle: who plays stands higher than the ground, and
-                    // was cut away; visual critic 12)
-                    alignment = androidx.compose.ui.BiasAlignment(0f, -0.62f),
+                    // (from its very top: who plays stands high, and the score line over them is whole;
+                    // any lower cut into one or the other; visual critics 12 and 14)
+                    alignment = Alignment.TopCenter,
                     filterQuality = pixelsOf(scene),
                     modifier = Modifier.fillMaxSize()
                 )
@@ -1161,10 +1147,12 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
             }
         }
         Spacer(Modifier.height(4.dp))
+        // (one line under the name: what is known of it, else what OK does; four stacked lines read as
+        // a form; whole-OS round 64)
         // (kept off the hero's art at the right: a PC game's longer line names one controller,
         // games critic round 3 found two running into Hades II's picture)
         Row(Modifier.widthIn(max = 540.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicText(does, style = words, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            BasicText(facts.ifEmpty { does }, style = words, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (pads.isNotEmpty()) {
                 Spacer(Modifier.width(16.dp))
                 Box(Modifier.size(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.5f)))
@@ -1181,15 +1169,6 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
                     }
                 }
             }
-        }
-        if (facts.isNotEmpty()) {
-            Spacer(Modifier.height(1.dp))
-            BasicText(
-                facts,
-                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.68f), shadow = OnPicture),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
@@ -1364,28 +1343,29 @@ internal fun keepLastWord(title: String): String {
  * colour's light. Dimmed a little at rest, a white rim as [lit] rises.
  */
 @Composable
-internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyph, title: String, lit: Float, modifier: Modifier = Modifier, frame: Float = CoverShape) {
+internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyph, title: String, lit: Float, modifier: Modifier = Modifier, frame: Float = CoverShape, /** Its own white rim in focus; not where the card puts one over it. */ rim: Boolean = true) {
     val shape = RoundedCornerShape(10.dp)
     Box(
         modifier
             .clip(shape)
             .background(
                 Brush.verticalGradient(
-                    0f to lerp(shadeOf(color), Color(0xFF0A1430), 0.4f),
-                    0.62f to lerp(shadeOf(color), Color(0xFF050A1A), 0.74f),
-                    1f to Color(0xFF050A1A)
+                    // (the colours of the plain box in its channel: gold there stood brown here)
+                    0f to lerp(color, Night, 0.34f),
+                    0.55f to lerp(color, Night, 0.7f),
+                    1f to lerp(color, Night, 0.88f)
                 )
             )
             .drawWithContent {
                 drawContent()
                 if (lit < 1f) drawRect(Color(0xFF050A1A).copy(alpha = 0.24f * (1f - lit)))
-                if (lit > 0f) {
-                    val rim = 3.5.dp.toPx()
-                    drawRoundRect(Color.White.copy(alpha = lit), cornerRadius = CornerRadius(10.dp.toPx()), style = Stroke(rim))
+                if (rim && lit > 0f) {
+                    val broad = 3.5.dp.toPx()
+                    drawRoundRect(Color.White.copy(alpha = lit), cornerRadius = CornerRadius(10.dp.toPx()), style = Stroke(broad))
                     // (a dark line inside the white rim, so it reads on a white box too: games
                     // visual critic 8 found Super Boss Gaiden's focus invisible, white on white)
                     val line = 1.5.dp.toPx()
-                    val inset = rim / 2f + line / 2f
+                    val inset = broad / 2f + line / 2f
                     drawRoundRect(
                         Night.copy(alpha = 0.62f * lit),
                         topLeft = Offset(inset, inset),

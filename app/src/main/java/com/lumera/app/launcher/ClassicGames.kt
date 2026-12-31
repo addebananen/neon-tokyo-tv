@@ -222,7 +222,7 @@ internal fun ClassicCard(
         focusRequester = focus,
         onHold = onHold
     ) { focused ->
-        GameAhead(focused, game.name, game.console.short)
+        GameAhead(focused, game.name, game.console.short, game)
         Row(Modifier.fillMaxSize().padding(start = 9.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BoxFace(game, art, RoundedCornerShape(7.dp), modifier = Modifier.size(width = 50.dp, height = 64.dp))
             Spacer(Modifier.width(11.dp))
@@ -275,7 +275,8 @@ internal fun ClassicLibrary(startAt: String? = null, onDone: () -> Unit) {
     var channel by remember { mutableStateOf<ChannelAsk?>(null) }
     held?.let { g ->
         // (started from here its channel opens and starts at once, round 27)
-        ClassicOptions(g, onPlay = { held = null; channel = ChannelAsk(anyGameOf(g), listOf(anyGameOf(g)), null, cover = true).also { it.again = true } }, onDone = { held = null })
+        ClassicOptions(g, onPlay = { held = null; channel = ChannelAsk(anyGameOf(g), listOf(anyGameOf(g)), null, cover = true).also { it.again = true } }, onDone = { held = null },
+            onFresh = { held = null; channel = ChannelAsk(anyGameOf(g), listOf(anyGameOf(g)), null, cover = true).also { it.fresh = true; it.again = true } })
     }
     channel?.let { c -> GameChannel(c, onStarted = { channel = null; onDone() }, onDone = { channel = null }) }
 
@@ -544,7 +545,7 @@ private fun BoxCard(
 ) {
     var focused by remember { mutableStateOf(false) }
     val place = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
-    GameAhead(focused, game.name, game.console.short)
+    GameAhead(focused, game.name, game.console.short, game)
     val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused || waiting) 180 else 240), label = "BoxCardLit")
     val art = rememberArt(game)
     val shape = RoundedCornerShape(10.dp)

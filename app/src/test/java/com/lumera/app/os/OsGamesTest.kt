@@ -72,4 +72,17 @@ class OsGamesTest {
         assertEquals(week("2027-01-01"), week("2027-01-03", 23))
         assertEquals(week("2027-01-03") + 1, week("2027-01-04", 0))
     }
+
+    @Test
+    fun aMonthOfPlayingIsCountedByDay() {
+        val a = OsGames.daysWith(null, 20_000L, 12)
+        val b = OsGames.daysWith(a, 20_000L, 8)
+        assertEquals("20000:20", b)
+        val c = OsGames.daysWith(b, 20_029L, 5)
+        assertEquals(25, OsGames.monthOf(c, 20_029L))
+        assertEquals(5, OsGames.monthOf(c, 20_030L))
+        // (two months of them are kept, and what is not a day is left out)
+        assertEquals("20061:3", OsGames.daysWith(b, 20_061L, 3))
+        assertEquals(0, OsGames.monthOf("x:1,,20", 20_029L))
+    }
 }

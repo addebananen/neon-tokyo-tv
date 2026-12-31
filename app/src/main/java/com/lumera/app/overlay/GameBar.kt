@@ -564,7 +564,10 @@ internal class GameBar(private val context: Context, private val actions: Action
                 // held still there: sent while the menu had it, the hotkey was lost and the game
                 // played on unseen until the retry, its exit save of that moment; function critic 13)
                 close(fast = true) {
-                    catchPlaying()
+                    // (kept with its picture first, as leaving does: ended alone it wrote where it was
+                    // with the picture of the time before beside it)
+                    if (catchPlaying()) Thread.sleep(SLOT_STEP_MS)
+                    keepWhereItIs()
                     com.lumera.app.os.RetroCommand.send("QUIT")
                     Thread.sleep(1_200L)
                     if (com.lumera.app.os.RetroCommand.status() != null) com.lumera.app.os.RetroCommand.send("QUIT")

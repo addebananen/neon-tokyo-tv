@@ -166,6 +166,8 @@ internal fun GamesTab(
             (com.lumera.app.overlay.GameCapture.list(context, 600) + com.lumera.app.overlay.GameClips.list(context, 100))
                 .sortedByDescending { it.at }
         }
+        // (each one's own shape, for the row, the signs and the wall)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { CaptureShapes.learn(context, captures) } }
         val newest = captures.firstOrNull()?.at ?: return@LaunchedEffect
         // (the first time of all, only the newest is new; the CI's held one always)
         val seen = CaptureUse.seenAt(context)
@@ -274,10 +276,11 @@ internal fun GamesTab(
         if (HomeGamesHook.viewCapture && captures.isNotEmpty()) {
             HomeGamesHook.viewCapture = false
             android.util.Log.i("HomeCaptures", "open 1 (asked)")
+            spot[0] = null
             viewing = 0
         }
     }
-    viewing?.let { i -> CaptureViewer(captures, i, onDeleted = { c -> captures = captures - c }) { viewing = null } }
+    viewing?.let { i -> CaptureViewer(captures, i, onDeleted = { c -> captures = captures - c }, from = spot[0]) { viewing = null } }
     // Every one of them, hung on one wall by game
     var wall by remember { mutableStateOf(false) }
     if ((wall || HomeGamesHook.captureWall) && captures.isNotEmpty()) CaptureWall(captures, onDeleted = { c -> captures = captures - c }) { wall = false; HomeGamesHook.captureWall = false }
@@ -293,7 +296,7 @@ internal fun GamesTab(
     // (function critic 14: held here it did nothing)
     var classicHeld by remember { mutableStateOf<com.lumera.app.os.RetroLibrary.Game?>(null) }
     classicHeld?.let { g ->
-        ClassicOptions(g, onPlay = { classicHeld = null; startShown(anyGameOf(g)) }, onDone = { classicHeld = null })
+        ClassicOptions(g, onPlay = { classicHeld = null; startShown(anyGameOf(g)) }, onFresh = { classicHeld = null; show(ChannelAsk(anyGameOf(g), listOf(anyGameOf(g)), spot[0]).also { it.fresh = true; it.again = true }) }, onDone = { classicHeld = null })
     }
     var pcHeld by remember { mutableStateOf<com.lumera.app.os.PcLibrary.Game?>(null) }
     pcHeld?.let { g ->
@@ -312,7 +315,15 @@ internal fun GamesTab(
     val density = androidx.compose.ui.platform.LocalDensity.current
     val rowTop = remember(density) { RowTopSpec(with(density) { RowTileTop.toPx() }) }
     val sideways = remember(density) { with(density) { PitchSpec(Side.toPx(), (BigTile.first + Gap).toPx()) } }
-    val signs = remember(classics) { signsOf(classics, com.lumera.app.os.RetroLibrary.lastGame(context)?.console?.short) }
+    // (as bright as each has been played this month: read again as a game's time is added, behind)
+    val month = androidx.compose.runtime.produceState(monthSeen, classics, OsGames.played, looked) {
+        value = if (demo) mapOf("NES" to 420, "SNES" to 95, "GBA" to 25)
+        else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            classics.games.groupBy { it.console.short }.mapValues { (_, l) -> OsGames.monthMinutes(context, l.map { OsGames.classicKey(it.path) }) }
+        }
+        monthSeen = value
+    }.value
+    val signs = remember(classics, month) { signsOf(classics, com.lumera.app.os.RetroLibrary.lastGame(context)?.console?.short, month) }
     // The newest still from each console, behind its sign's glass
     val lastSeen = remember(captures, classics) {
         HashMap<String, com.lumera.app.overlay.GameCapture.Capture>().apply {
@@ -409,7 +420,7 @@ internal fun GamesTab(
             // (always there: with nothing streamed yet, the way to set a PC up)
             val lead = takeFirst()
             item(key = "streamed") {
-                Section("From your PC", pcAlong) {
+                Section("From your PC", pcAlong, across = PcTall.first) {
                     // The PCs' own games (Moonlight's lists): OK starts one on its PC
                     itemsIndexed(pcRow, key = { _, g -> "pcgame:${g.key}" }) { i, g ->
                         PcGameTile(g, shape, focus = if (landed == anyGameOf(g).own) landing else if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = spotted, onHold = { pcHeld = g }) {
@@ -420,10 +431,10 @@ internal fun GamesTab(
                         StreamTile(e, shape, focus = if (i == 0 && pcRow.isEmpty()) lead else null, onFocusColor = onFocusColor, onSpot = onSpot, onHold = { kept = e })
                     }
                     if (pcLibrary.games.size > pcRow.size || pcRow.size >= 4) item(key = "pc:all") {
-                        InfoTile(
-                            glyph = Glyph.Gamepad,
+                        TallTile(
+                            glyph = Glyph.Grid,
                             title = "All PC games",
-                            detail = "${pcLibrary.games.count { !it.isFrontEnd }} games · ${pcLibrary.pcs.size} PC" + if (pcLibrary.pcs.size == 1) "" else "s",
+                            detail = "${pcLibrary.games.count { !it.isFrontEnd }} games",
                             brand = Color(0xFF8AB4FF),
                             shape = shape,
                             onFocusColor = onFocusColor,
@@ -432,7 +443,7 @@ internal fun GamesTab(
                         )
                     }
                     item(key = "pc:setup") {
-                        InfoTile(
+                        TallTile(
                             glyph = Glyph.Pc,
                             title = if (streamed.isEmpty() && pcRow.isEmpty()) "Play from your PC" else "Manage PCs",
                             detail = if (streamed.isEmpty() && pcRow.isEmpty()) "Set up in four steps" else "Find and pair",
@@ -564,13 +575,13 @@ internal fun GamesTab(
         }
 
         if (captures.isNotEmpty()) item(key = "captures") {
-            Section("Captures") {
+            Section("Captures", across = CaptureTile.first) {
                 // (the newest, then the way to all of them: the row held 48 cards, and what was kept a
                 // month ago was as many presses away)
                 val near = captures.take(CapturesInRow)
                 val fresh = near.count { it.at > newSince }
                 itemsIndexed(near, key = { _, c -> "cap:${c.uri}" }) { i, c ->
-                    CaptureCard(c, shape, onFocusColor, onSpot, new = c.at > newSince && c.uri !in developedOnes, after = (fresh - 1 - i).coerceAtLeast(0),
+                    CaptureCard(c, shape, onFocusColor, spotted, new = c.at > newSince && c.uri !in developedOnes, after = (fresh - 1 - i).coerceAtLeast(0),
                         scrolledTo = { rows.canScrollBackward },
                         onDeveloped = { developedOnes += c.uri; if (near.none { it.at > newSince && it.uri !in developedOnes }) seenAll() }) { android.util.Log.i("HomeCaptures", "open ${i + 1}"); viewing = i }
                 }
@@ -588,6 +599,9 @@ internal fun GamesTab(
     }
 }
 
+/** Each console's minutes as last read, so its sign stands in its place from the tab's first frame. */
+private var monthSeen = emptyMap<String, Int>()
+
 /** How many of the newest captures stand in the row; all of them hang on the wall after them. */
 internal const val CapturesInRow = 3
 
@@ -598,7 +612,7 @@ private val RowFade = 16.dp
  * (round 24: brought up to the list's very top, the name of the row in focus stood in the fade,
  * dimmed), and where the first row's cards stand at rest, so a row comes up to the same place.
  */
-private val RowTileTop = RowFade + 26.dp
+private val RowTileTop = RowFade + 23.dp
 /** A row's name and its cards, as laid out by [Section], a little less so the last one can come up whole. */
 private val RowHeight = 96.dp
 
@@ -655,10 +669,12 @@ private class PitchSpec(private val keyline: Float, private val pitch: Float) : 
 /** A row's name over a row of cards that glides along under the focus. */
 @OptIn(ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Section(title: String, along: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+private fun Section(title: String, along: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), /** How wide its cards are. */ across: androidx.compose.ui.unit.Dp = BigTile.first, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     // Room round the tiles for a focused tile's glow, as on the other tabs
     val room = 12.dp
-    val sideways = LocalRowSideways.current ?: LocalBringIntoViewSpec.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val own = remember(density, across) { with(density) { PitchSpec(Side.toPx(), (across + Gap).toPx()) } }
+    val sideways = if (across != BigTile.first) own else LocalRowSideways.current ?: LocalBringIntoViewSpec.current
     CompositionLocalProvider(LocalBringIntoViewSpec provides sideways) {
         Column {
             Box(Modifier.padding(start = Side)) { RowTitle(title) }
@@ -680,7 +696,7 @@ private fun Section(title: String, along: androidx.compose.foundation.lazy.LazyL
             // short of that, so a row at its end showed a cut card on the left and 270 px of
             // nothing on the right)
             val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
-            val pitch = BigTile.first + Gap
+            val pitch = across + Gap
             val places = kotlin.math.floor((wide - Side * 2 + Gap) / pitch).toInt().coerceAtLeast(1)
             val tail = (wide - Side - pitch * places + Gap).coerceAtLeast(Side)
             // A row left by the focus goes back to its start, so every row not in focus begins
@@ -779,7 +795,7 @@ private fun GameTile(
     } else null
     // (the card's backdrop is the game's own moment, as the game view's top, not its box: a box
     // cropped there read as a box's writing and spine dots; games critic round 3)
-    val classicScene = classicGame?.let { rememberClassicScene(it) }
+    val classicScene = classicGame?.let { rememberGameScene(it) }
     // (its box and scene fetched as the tab first shows, not only once the game view has been
     // opened: the card stood on a drawn tile until it was focused; games critic 4)
     androidx.compose.runtime.LaunchedEffect(classicGame?.path) {
@@ -917,7 +933,7 @@ private fun GameTile(
         }
     ) { focused ->
         val l by lit(focused)
-        GameAhead(focused, classicGame?.name ?: app.label.takeIf { service == null }, classicGame?.console?.short)
+        GameAhead(focused, classicGame?.name ?: app.label.takeIf { service == null }, classicGame?.console?.short, classicGame)
         if (wide) {
             val words = if (picture != null || classicScene != null) Color.White else look.text
             // Over a picture the small lines stand brighter and carry a soft shadow (round 35:
@@ -991,62 +1007,12 @@ private fun StreamTile(
     }.value
     // (a PC's own icon is the app's drawing of a computer: the OS's own mark stands in for it)
     val picture = art?.takeIf { e.pinned }
-    val box = picture != null && com.lumera.app.os.OsShortcuts.isBox(picture)
-    NeonTile(
-        width = BigTile.first,
-        height = BigTile.second,
-        shape = shape,
-        color = look.tint(brand),
-        onClick = { com.lumera.app.os.OsShortcuts.open(context, e) },
-        onFocus = { onFocusColor(null, e.name, brand) },
-        onFocusRect = { onSpot(Spot(it, brand)) },
-        focusRequester = focus,
-        // OK held: play, where it plays, its app, and taking it off the tab
-        onLongClick = onHold
-    ) { focused ->
-        val l by lit(focused)
-        Row(Modifier.fillMaxSize().padding(start = if (picture != null) 9.dp else 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            when {
-                // The game's box, as the classic games' cards show theirs
-                box -> androidx.compose.foundation.Image(
-                    picture!!, null,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.size(width = 50.dp, height = 64.dp).clip(RoundedCornerShape(7.dp))
-                )
-                picture != null -> androidx.compose.foundation.Image(
-                    picture, null,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.size(52.dp).clip(RoundedCornerShape(11.dp))
-                )
-                else -> NeonGlyph(
-                    if (e.pinned) Glyph.Gamepad else Glyph.Pc,
-                    { lerp(Color.White.copy(alpha = 0.9f), brand, l) },
-                    Modifier.size(30.dp),
-                    plain = look.glassy
-                )
-            }
-            Spacer(Modifier.width(if (picture != null) 11.dp else 12.dp))
-            // (the name at the one height every card of the tab has it: round 41 found "Your PCs"
-            // 4 px above the names of the cards beside it, which centred theirs)
-            Column(Modifier.weight(1f).align(Alignment.Top).padding(top = CardNameTop)) {
-                BasicText(
-                    e.name,
-                    style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 14.sp, color = look.text, lineHeight = 16.sp),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(3.dp))
-                // Where a game plays (the PC), or by what a PC is reached
-                val app = e.service?.name ?: "Moonlight"
-                BasicText(
-                    if (e.pinned) e.host?.let { "On $it" } ?: app else app,
-                    style = TextStyle(fontFamily = look.font, fontSize = 11.5.sp, color = look.text.copy(alpha = 0.72f)),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
+    // Where a game plays (the PC), or by what a PC is reached
+    val app = e.service?.name ?: "Moonlight"
+    val line = if (e.pinned) e.host?.let { "On $it" } ?: app else app
+    if (e.pinned) CoverTile(picture, e.name, line, "PC", Glyph.Gamepad, brand, RoundedCornerShape(minOf(look.corner, 14.dp)), focus, onFocusColor, onSpot, onHold, onClick = { com.lumera.app.os.OsShortcuts.open(context, e) })
+    // OK held: play, where it plays, its app, and taking it off the tab
+    else TallTile(Glyph.Pc, e.name, line, brand, shape, focus, onHold, onFocusColor, onSpot) { com.lumera.app.os.OsShortcuts.open(context, e) }
 }
 
 /** One of a PC's games on the Games tab: its cover small on the left, its name and its PC beside it; OK starts it there. */
@@ -1060,54 +1026,78 @@ private fun PcGameTile(
     onHold: () -> Unit,
     onPlay: () -> Unit
 ) {
-    val look = LocalHomeLook.current
     val context = LocalContext.current
     val brand = Color(0xFF8AB4FF)
-    val cover = rememberPcCover(g)
+    val look = LocalHomeLook.current
     val onePc = com.lumera.app.os.PcLibrary.now.pcs.size <= 1
+    // (which PC only where there are several to tell apart; else when it was last played from here,
+    // and HDR beside it)
+    val line = remember(g.key, onePc, com.lumera.app.os.PcLibrary.now.at) {
+        if (!onePc) "On ${g.pcName}"
+        else listOfNotNull(playedWords(com.lumera.app.os.PcLibrary.playedAt(context, g)) ?: "Not played yet", "HDR".takeIf { g.hdr }).joinToString(" \u00B7 ")
+    }
+    CoverTile(rememberPcCover(g), g.title, line, "PC", Glyph.Gamepad, brand, RoundedCornerShape(minOf(look.corner, 14.dp)), focus, onFocusColor, onSpot, onHold, onPlay) { GameAhead(it, g.title, null) }
+}
+
+/** A card of the PC's row: as tall as a game's cover (whole-OS round 63: every row of the tab was the same card). */
+internal val PcTall = 96.dp to 144.dp
+
+/**
+ * A game standing in its cover, as on a shelf: the cover is the card, its name and when it was
+ * played come up at its foot in focus.
+ */
+@Composable
+private fun CoverTile(
+    cover: androidx.compose.ui.graphics.ImageBitmap?, title: String, line: String, tag: String, glyph: Glyph, brand: Color, shape: RoundedCornerShape,
+    focus: FocusRequester?, onFocusColor: (String?, String, Color) -> Unit, onSpot: (Spot) -> Unit, onHold: () -> Unit, onClick: () -> Unit,
+    ahead: @Composable (Boolean) -> Unit = {}
+) {
+    val look = LocalHomeLook.current
     NeonTile(
-        width = BigTile.first,
-        height = BigTile.second,
-        shape = shape,
-        color = look.tint(brand),
-        onClick = onPlay,
-        onHold = onHold,
-        onFocus = { onFocusColor(null, g.title, brand) },
+        width = PcTall.first, height = PcTall.second, shape = shape, color = look.tint(brand),
+        onClick = onClick, onHold = onHold,
+        onFocus = { onFocusColor(null, title, brand) },
+        onFocusRect = { onSpot(Spot(it, brand)) },
+        focusRequester = focus,
+        onGlass = { focused ->
+            val l by lit(focused)
+            CoverFace(brand, cover, tag, glyph, "", lit = 1f, rim = false, modifier = Modifier.fillMaxSize().clip(shape))
+            Box(
+                Modifier.fillMaxSize().clip(shape).graphicsLayer { alpha = if (cover != null) l else 1f }
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(0.42f to Color.Transparent, 0.74f to Color(0xFF040914).copy(alpha = 0.78f), 1f to Color(0xFF040914).copy(alpha = 0.95f))),
+                contentAlignment = Alignment.BottomStart
+            ) {
+                Column(Modifier.padding(start = 9.dp, end = 8.dp, bottom = 9.dp)) {
+                    // (a cover without a picture says its name always)
+                    BasicText(keepLastWord(title), style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 12.sp, lineHeight = 14.sp, color = Color.White), maxLines = if (cover != null) 2 else 3, overflow = TextOverflow.Ellipsis)
+                    BasicText(line, style = TextStyle(fontFamily = look.font, fontSize = 10.5.sp, color = Color.White.copy(alpha = 0.8f)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+            PictureRim(focused, shape)
+        }
+    ) { focused -> ahead(focused) }
+}
+
+/** What else the PC's row leads to, on a card as tall as the covers beside it: its mark over its words. */
+@Composable
+private fun TallTile(
+    glyph: Glyph, title: String, detail: String, brand: Color, shape: RoundedCornerShape, focus: FocusRequester? = null,
+    onHold: (() -> Unit)? = null, onFocusColor: (String?, String, Color) -> Unit, onSpot: (Spot) -> Unit, onClick: () -> Unit
+) {
+    val look = LocalHomeLook.current
+    NeonTile(
+        width = PcTall.first, height = PcTall.second, shape = shape, color = look.tint(brand),
+        onClick = onClick, onLongClick = onHold,
+        onFocus = { onFocusColor(null, title, brand) },
         onFocusRect = { onSpot(Spot(it, brand)) },
         focusRequester = focus
     ) { focused ->
         val l by lit(focused)
-        GameAhead(focused, g.title, null)
-        Row(Modifier.fillMaxSize().padding(start = if (cover != null) 9.dp else 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (cover != null) androidx.compose.foundation.Image(
-                cover, null,
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier.size(width = 44.dp, height = 64.dp).clip(RoundedCornerShape(7.dp))
-            ) else NeonGlyph(Glyph.Gamepad, { lerp(Color.White.copy(alpha = 0.9f), brand, l) }, Modifier.size(30.dp), plain = look.glassy)
-            Spacer(Modifier.width(if (cover != null) 11.dp else 12.dp))
-            Column(Modifier.weight(1f).align(Alignment.Top).padding(top = CardNameTop)) {
-                BasicText(
-                    g.title,
-                    style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 14.sp, color = look.text, lineHeight = 16.sp),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(3.dp))
-                // (which PC only where there are several to tell apart: the row is called "From your
-                // PC", and "On Gaming PC" under every card said nothing; with one, when it was last
-                // played from here; visual critic 9)
-                val line = remember(g.key, onePc, com.lumera.app.os.PcLibrary.now.at) {
-                    if (!onePc) "On ${g.pcName}"
-                    // (always when, and HDR beside it: one card said "In HDR" where the next said when)
-                    else listOfNotNull(playedWords(com.lumera.app.os.PcLibrary.playedAt(context, g)) ?: "Not played yet", "HDR".takeIf { g.hdr }).joinToString(" · ")
-                }
-                BasicText(
-                    line,
-                    style = TextStyle(fontFamily = look.font, fontSize = 11.5.sp, color = look.text.copy(alpha = 0.72f)),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+        Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 8.dp, top = 16.dp, bottom = 13.dp)) {
+            NeonGlyph(glyph, { lerp(Color.White.copy(alpha = 0.9f), brand, l) }, Modifier.size(30.dp), plain = look.glassy)
+            Spacer(Modifier.weight(1f))
+            BasicText(title, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 13.5.sp, lineHeight = 16.sp, color = look.text), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            BasicText(detail, style = TextStyle(fontFamily = look.font, fontSize = 11.sp, lineHeight = 13.sp, color = look.text.copy(alpha = 0.72f)), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
         }
     }
 }

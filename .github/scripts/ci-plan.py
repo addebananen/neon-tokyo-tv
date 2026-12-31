@@ -73,7 +73,8 @@ RULES = [
     # a game opened as a channel, with its own theme
     ([J + "launcher/GameChannel*", J + "launcher/GameTheme*", J + "os/GameTheme*",
       # (a game's own picture and the wall of captures)
-      J + "launcher/GamePictures*", J + "launcher/CaptureWall*", J + "launcher/CaptureLight*", J + "launcher/CaptureUse*", J + "os/GameFaces*"], "k:g"),
+      J + "launcher/GamePictures*", J + "launcher/CaptureWall*", J + "launcher/CaptureLight*", J + "launcher/CaptureUse*", J + "os/GameFaces*",
+      J + "launcher/CaptureShapes*", J + "launcher/GameScenes*", J + "launcher/GameStreet*", J + "os/RetroLeft*"], "k:g"),
     # games: the tab, the library, the sheets, the controllers
     ([J + "launcher/*Game*", J + "launcher/Pad*", J + "launcher/Pc*", J + "os/Game*",
       J + "os/Retro*", J + "os/Pc*", J + "os/Dolphin*", J + "os/Moonlight*", J + "os/Steam*", J + "os/PackedGames*",
