@@ -1538,9 +1538,9 @@ class NeonOverlayService : AccessibilityService() {
         }
 
         /** Neon Tokyo OS: the box came back to an earlier version (its notice is kept already); false when the service is off. */
-        fun versionBanner(title: String, words: String, mark: com.lumera.app.launcher.Glyph = com.lumera.app.launcher.Glyph.Restart): Boolean {
+        fun versionBanner(title: String, words: String, mark: com.lumera.app.launcher.Glyph = com.lumera.app.launcher.Glyph.Restart, holdMs: Long = 7_000L): Boolean {
             val service = instance ?: return false
-            service.handler.post { service.showBanner(BannerNote(mark, title, words), holdMs = 7_000L, notice = false) }
+            service.handler.post { service.showBanner(BannerNote(mark, title, words), holdMs = holdMs, notice = false) }
             return true
         }
 

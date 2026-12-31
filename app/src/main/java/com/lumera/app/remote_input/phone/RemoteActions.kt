@@ -279,7 +279,7 @@ object RemoteActions {
             // (one picked on the phone is known already: its name and picture stand at the press)
             if (handed != null) NeonOverlayService.handed(handed)
             else if (com.lumera.app.os.NeonOs.box && link.asksTheWeb) NeonOverlayService.sentFromPhone(link.coming, notice = false)
-            val did = openLink(context, link)
+            val did = openLink(context, link, handed?.title)
             if (did == null) {
                 // (the TV has said it is coming: it says that it isn't, too)
                 if (handed != null) NeonOverlayService.sentFromPhone("“${handed.title}” couldn’t be opened")
@@ -325,7 +325,7 @@ object RemoteActions {
     }
 
     /** Opens [link] on the box; what the phone is told was done, or null when nothing could open it. */
-    private fun openLink(context: Context, link: com.lumera.app.os.SentLink): String? = when (link) {
+    private fun openLink(context: Context, link: com.lumera.app.os.SentLink, title: String? = null): String? = when (link) {
         is com.lumera.app.os.SentLink.YouTube -> {
             // The video's name and channel from YouTube's oEmbed (a second at most), so the player
             // names it from the first frame, even where the streams are refused
@@ -340,7 +340,7 @@ object RemoteActions {
                         .putExtra(com.lumera.app.youtube.YouTubeActivity.EXTRA_VIDEO, link.id)
                         .putExtra("fromPhone", true)
                         .apply { link.list?.let { putExtra("list", it); putExtra("index", link.index) } }
-                        .apply { named?.let { (title, channel) -> putExtra("title", title); putExtra("channel", channel) } }
+                        .apply { named?.let { (title, channel) -> putExtra("title", title); putExtra("channel", channel) } ?: title?.let { putExtra("title", it) } }
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 )
             }

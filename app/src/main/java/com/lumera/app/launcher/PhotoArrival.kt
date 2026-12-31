@@ -67,7 +67,7 @@ internal object PhotoArrival {
      * The album's picture [id] behind Home for who is there now, or Home as it was before (null).
      * True once it hangs there. Waits a second or two: never on the main thread.
      */
-    fun hang(context: Context, id: String?): Boolean {
+    fun hang(context: Context, id: String?, name: String = "", seat: Int? = null): Boolean {
         val app = context.applicationContext
         val photo = id?.let { i -> AlbumStore.load(app).firstOrNull { it.id == i } ?: return false }
         val main = android.os.Handler(android.os.Looper.getMainLooper())
@@ -75,6 +75,9 @@ internal object PhotoArrival {
         val done = java.util.concurrent.CompletableFuture<Boolean>()
         // (in the line where captures are put on Home too: two asked for quickly end as the last one)
         CaptureUse.behind {
+            // (noted before it hangs: Home reads it as the wall changes)
+            val by = app.getSharedPreferences(NOTED, Context.MODE_PRIVATE).edit()
+            if (photo == null || name.isEmpty()) by.clear().apply() else by.putString("by", "${photo.id}|${seat ?: -1}|${System.currentTimeMillis()}|$name").apply()
             done.complete(runCatching {
                 if (photo != null) CaptureUse.albumToHome(app, photo)
                 else CaptureUse.hungFromPhone(app).also { if (it) CaptureUse.offHome(app) }
@@ -85,6 +88,25 @@ internal object PhotoArrival {
         Log.i("PhotoArrival", if (photo == null) "off the wall: $ok" else "on the wall: $ok, ${if (home) "seen on Home" else "Home is not in front"}")
         return ok
     }
+
+    /** Whose picture [id] is, hung on Home this very evening: what they are called and their phone's seat. */
+    fun by(context: Context, id: String?): Pair<String, Int?>? =
+        read(context.applicationContext.getSharedPreferences(NOTED, Context.MODE_PRIVATE).getString("by", null), id, System.currentTimeMillis())
+
+    /** (it stands until five in the morning after: then it is simply Home's picture) */
+    internal fun read(said: String?, id: String?, now: Long): Pair<String, Int?>? {
+        val (of, seat, at, name) = said?.split('|', limit = 4)?.takeIf { it.size == 4 } ?: return null
+        val then = at.toLongOrNull() ?: return null
+        if (of != id || now < then) return null
+        val ends = java.util.Calendar.getInstance().apply {
+            timeInMillis = then - 5 * 3_600_000L
+            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0)
+            add(java.util.Calendar.DAY_OF_YEAR, 1); add(java.util.Calendar.HOUR_OF_DAY, 5)
+        }.timeInMillis
+        return if (now < ends) name to seat.toIntOrNull()?.takeIf { it >= 0 } else null
+    }
+
+    private const val NOTED = "neon_photo_by"
 }
 
 private val Paper = Color(0xFFF4F1EA)

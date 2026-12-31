@@ -1836,7 +1836,7 @@ print(a[0] if a else sys.argv[2])" "$pd" "$(dirname "$0")/photo-fixture.jpg"); [
   pid_=$(echo "$rp" | sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p')
   echo "a picture for the wall: $(basename "$pic") $rp" >> "$pc"
   if [ -z "$pid_" ]; then fail "a picture from the phone was not taken in ($rp)"; else
-    curl -s -m 30 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d "{\"id\":\"$pid_\"}" "http://127.0.0.1:18765/api/wall" > /tmp/wall.txt 2>&1 & wallp=$!
+    curl -s -m 30 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d "{\"id\":\"$pid_\",\"who\":\"phoneadrian\",\"name\":\"Adrian\"}" "http://127.0.0.1:18765/api/wall" > /tmp/wall.txt 2>&1 & wallp=$!
     sleep 2; SHOT_NOW=1 shot phone-wall-print
     SHOT_NOW=1 shot phone-wall-print-2
     wait "$wallp"; cat /tmp/wall.txt >> "$pc"; echo >> "$pc"

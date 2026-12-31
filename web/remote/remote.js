@@ -1102,7 +1102,7 @@
           // (it follows its bytes: half the way as they leave, off the edge once the TV has them)
           const r = await post(files[0], (k) => card.style.setProperty('--y', `${from - (way * 0.45) * k}px`));
           if (r.result === 'ok') { card.style.setProperty('--y', `${-way}px`); haptic(true); }
-          const w = r.result === 'ok' ? await api('wall', { id: r.id }).catch(() => ({})) : {};
+          const w = r.result === 'ok' ? await api('wall', { id: r.id, who, name: called.value.trim().slice(0, 18) }).catch(() => ({})) : {};
           busy = false;
           if (mine !== turn) return;
           if (w.result === 'ok') { haptic(true); show('hangs', `It hangs on ${tv()} now, and lies in its album.`, 'Another one', 'Take it down'); return; }
@@ -1311,7 +1311,9 @@
         // at the press, and comes up on the TV with this phone's colour and its owner's name
         const hand = (b, label) => {
           const pic = b.querySelector('.poster, .thumb'), img = pic?.querySelector('img');
+          let flew = false;
           if (pic && img?.naturalWidth && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            flew = true;
             const at = pic.getBoundingClientRect(), off = pic.cloneNode(true);
             off.className = 'handed';
             off.innerHTML = '';
@@ -1327,7 +1329,7 @@
               { transform: `translate(${over}px, ${gone}px) scale(1.12) rotate(3deg)` },
             ], { duration: 560, fill: 'forwards' }).finished.catch(() => {}).then(() => off.remove());
           }
-          return { title: label, art: img?.getAttribute('src') || '', who, name: store.get('nt.name', '') };
+          return { flew, says: { title: label, art: img?.getAttribute('src') || '', who, name: store.get('nt.name', '') } };
         };
         const pick = (b, how) => {
           haptic(true);
@@ -1337,9 +1339,11 @@
           const label = b.dataset.label;
           const says = how === 'live' ? `Tuning in ${label} on the TV` : `Opening ${label} on the TV`;
           b.classList.add('going');
-          toast(says, false, 4000);
+          const over = how === 'link' && isOs() ? hand(b, label) : null;
+          // (a picture seen to leave says it better than words over the rows)
+          if (!over?.flew) toast(says, false, 4000);
           (how === 'open' ? send('open', { pkg: b.dataset.pkg }) : how === 'play' ? send('play', { key: b.dataset.game })
-            : how === 'live' ? send('live', { id: b.dataset.live }) : send('search', { q: b.dataset.link, where: 'smart', ...(isOs() ? hand(b, label) : {}) })).then((r) => {
+            : how === 'live' ? send('live', { id: b.dataset.live }) : send('search', { q: b.dataset.link, where: 'smart', ...over?.says })).then((r) => {
             r = outcome(r);
             b.classList.remove('going');
             if (r?.result === 'ok' || r === 'ok') return;

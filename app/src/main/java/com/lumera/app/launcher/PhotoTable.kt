@@ -402,7 +402,7 @@ private fun DrawScope.print(one: PhotoTable.Laid, i: Int, n: Int, w: Float, h: F
     val m = if (place == null) 0f else FastOutSlowInEasing.transform(((order - from) / 0.66f).coerceIn(0f, 1f))
     val far = 1f - come
     val x = lerp(lerp(w * 0.5f + side.x * w * 0.02f, spot.middle.x, down) + side.x * w * 0.75f * far, place?.center?.x ?: 0f, m)
-    val y = lerp(lerp(h * 0.46f, spot.middle.y, down) + side.y * h * 0.95f * far, place?.center?.y ?: 0f, m)
+    val y = lerp(lerp(h * 0.53f, spot.middle.y, down) + side.y * h * 0.95f * far, place?.center?.y ?: 0f, m)
     val pw = lerp(small.width, place?.width ?: 0f, m)
     val ph = lerp(small.height, place?.height ?: 0f, m)
     val lean = (spot.lean * lerp(0.4f, 1f, down) + far * (if (side.x < 0f || side.x == 0f && i % 2 == 0) -24f else 24f)) * (1f - m)

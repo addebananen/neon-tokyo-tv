@@ -145,10 +145,12 @@ async function visit(browser, port, kind, phone) {
         await page.click('#f-titles .f-title[data-link]');
         const off = await page.waitForSelector('.handed img', { timeout: 1000, state: 'attached' }).then(() => true, () => false);
         const b = await told;
+        const words = await page.$eval('.toast', (t) => /^Opening Dune/.test(t.textContent)).catch(() => false);
         await page.waitForTimeout(900);
         const left = await page.$$eval('.handed', (h) => h.length);
         if (!b || b.title !== 'Dune' || !b.art || !/^[a-z0-9]{16}$/.test(b.who || '') || b.name !== 'Adrian') fail(`${name}: the film handed over says ${JSON.stringify(b)}`);
         else if (!off || left) fail(`${name}: the poster ${off ? 'stayed on the page' : 'did not leave at the press'}`);
+        else if (words) fail(`${name}: words lie over the rows although the poster was seen to leave`);
         else ok(`${name}: a film is handed over: the poster leaves at the press, with its name, its picture and whose it is`);
       }
       const live = await page.$$eval('#f-live .f-live', (r) => r.length).catch(() => 0);

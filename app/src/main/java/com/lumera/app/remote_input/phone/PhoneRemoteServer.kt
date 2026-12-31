@@ -176,7 +176,8 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 val off = b.get("off")?.asBooleanOrNull() == true
                 val id = b.get("id")?.asStringOrNull()?.takeIf { it.length == 32 }
                 if (!off && id == null) return bad()
-                result(if (com.lumera.app.launcher.PhotoArrival.hang(context, if (off) null else id)) "ok" else "none")
+                result(if (com.lumera.app.launcher.PhotoArrival.hang(context, if (off) null else id,
+                    com.lumera.app.overlay.Handed.name(b.get("name")?.asStringOrNull()), com.lumera.app.launcher.PhoneSeats.of(context, b.get("who")?.asStringOrNull()))) "ok" else "none")
             }
             "apps" -> json(Response.Status.OK, JsonObject().apply {
                 add("apps", RemoteActions.apps(context))

@@ -532,14 +532,14 @@ object OsVersions {
         // (the version left isn't offered again at every start, only what comes after it)
         prefs(app).edit().putLong("left", maxOf(n.from, n.to)).apply()
         val (title, words) = when {
-            n.why == "auto" -> "Back on ${nameOf(n.to)} by itself" to "${nameOf(n.from)} didn\u2019t start. Nothing is lost"
+            n.why == "auto" -> "Back on the version before" to "The new one didn\u2019t start, so the box went back by itself. Nothing is lost"
             OsHandover.tookSettings -> "Back on ${nameOf(n.to)}" to "Home and settings are as they were then. Your profiles and history came along"
             else -> "${if (n.to > n.from) "Now" else "Back"} on ${nameOf(n.to)}" to "Your profiles, history and settings came along"
         }
         OsNotices.add(app, Glyph.Restart, title, words, key = "version")
         // (said on the screen too, once Home is up and the overlay it is drawn on is there)
         Thread.sleep(4_000L)
-        for (i in 1..20) { if (com.lumera.app.overlay.NeonOverlayService.versionBanner(title, words)) break; Thread.sleep(1_000L) }
+        for (i in 1..20) { if (com.lumera.app.overlay.NeonOverlayService.versionBanner(title, words, holdMs = if (n.why == "auto") 12_000L else 7_000L)) break; Thread.sleep(1_000L) }
     }
 
     /** [name] was tried and left: it stays in the list, and is not put forward by itself. */

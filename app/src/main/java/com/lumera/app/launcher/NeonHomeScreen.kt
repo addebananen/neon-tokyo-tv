@@ -838,6 +838,11 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         // mid-wait, so the tab never opened, runs 157 and 158)
         HomeGamesHook.open = false
     }
+    // Neon Tokyo OS: a picture on its way up from a phone is met at Home's top, where its rows hide
+    // the least of it (further down they stood over the people in it, whole-OS critic 66)
+    LaunchedEffect(PhotoArrival.coming) {
+        if (PhotoArrival.coming != null && tab == HomeTab.Home && !switcher) focusFirst++
+    }
     LaunchedEffect(focusFirst) {
         // A tab that just opened is only there after a frame or two
         repeat(10) {
