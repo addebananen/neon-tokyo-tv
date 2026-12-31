@@ -36,6 +36,9 @@ jobs:
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973" > /dev/null && break
             rm -rf "$ANDROID_HOME/ndk/27.0.12077973"; sleep $((i * 10))
           done
+      # (Kotlin ran out of its 4 GB on the whole app, run 473: the same memory as the OS build)
+      - name: Gradle's memory
+        run: bash .github/scripts/ci-gradle.sh
       - name: Compile engine and app
         run: |
           set -o pipefail
