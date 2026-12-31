@@ -319,7 +319,7 @@ internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Long
         val hours = remember(plan, zone) { plan.hours(zone) }
         Along(hours.map { it.second }, Modifier.fillMaxWidth().padding(top = SkyTall - 23.dp)) { 
             // (none under the hand: it struck the hour through, h16)
-            hours.forEach { BoardWords(it.first, 13f, alpha = if (kotlin.math.abs(it.second - plan.share(moment)) < 0.016f) 0f else 0.9f, shade = true) }
+            hours.forEach { BoardWords(if (kotlin.math.abs(it.second - plan.share(moment)) < 0.016f) " " else it.first, 13f, alpha = 0.9f, shade = true) }
         }
     }
     sky(SkyOne, "Here", plan.here)

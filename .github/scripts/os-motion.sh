@@ -160,6 +160,9 @@ adb shell am force-stop "$PKG"
 sleep 2
 
 if want a; then
+# (Android never ends an app it takes to be under a debugger for being slow to take a key, as in part
+# l: in runs 1040 and 1045 it ended Home in its first frames, and its own launcher stood in every shot)
+adb shell am set-debug-app --persistent "$PKG" > /dev/null 2>&1 || true
 # The app switcher: the newest card shrinks out of the whole screen, cards glide, Up throws one
 # away, holding Up throws them all away (made-up apps: the preview never closes real ones)
 # The Top Shelf: the Neon Tokyo tile in focus turns the picture behind Home into what you were
