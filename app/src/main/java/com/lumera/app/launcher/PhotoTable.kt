@@ -372,7 +372,8 @@ private fun Table(onQuiet: () -> Unit) {
 
         val hint by animateFloatAsState(if (told) 1f else 0f, tween(500), label = "hint")
         Row(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp).graphicsLayer { alpha = hint }
+            // (at the top: the names stand at the pictures' feet, and it lay on one, run 1029)
+            Modifier.align(Alignment.TopCenter).padding(top = 26.dp).graphicsLayer { alpha = hint }
                 .background(Color(0xCC060C1C), RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp)
         ) {
