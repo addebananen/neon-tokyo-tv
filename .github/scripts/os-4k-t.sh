@@ -429,7 +429,10 @@ t_settings() {
 t_close() {
   local c0 u0; c0=$(t_count OsSettings "closed"); u0=$(t_count NeonHome "unveiled")
   for _ in 1 2 3 4; do
-    key BACK; sleep 3
+    key BACK
+    # (given ten seconds before it is pressed again: a second Back on Home leaves it where it isn't
+    # the box's own Home, and run 952's 434 was the emulator's launcher)
+    t_wait OsSettings "closed" "$c0" 10
     # (and Home back in full: the slow emulator shot it as light alone, run 947's 434 and 450)
     [ "$(t_count OsSettings "closed")" -gt "$c0" ] && { t_wait NeonHome "unveiled" "$u0" 20; return 0; }
   done
