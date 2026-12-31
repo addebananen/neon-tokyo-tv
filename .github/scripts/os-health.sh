@@ -775,9 +775,9 @@ if [ -z "$LITE" ]; then
   if wait_for "No network right now" 40; then
     adb exec-out screencap -p > "$OUT/health-page-offline.png"
     adb shell svc wifi enable; adb shell svc data enable
-    # ("Shawshank" is on the page that says so too: Play is what only the film's own page has, or
-    # Find sources with none in, as here)
-    if wait_for '"Play\|"Find sources' 60; then echo "a page opened with no network opened by itself once online"
+    # ("Shawshank" and Play stand there from the card at once: the page itself says so in the log)
+    for _ in $(seq 1 60); do adb logcat -d -s HandoffOpen:I | grep -q "page up: tt0111161" && break; sleep 2; done
+    if adb logcat -d -s HandoffOpen:I | grep -q "page up: tt0111161" && wait_for '"Play' 20; then echo "a page opened with no network opened by itself once online"
     else fail "a title's page opened with no network never opened once the box was online"; fi
   else
     adb exec-out screencap -p > "$OUT/health-page-offline.png"
