@@ -117,6 +117,58 @@ object DeepBlueTide {
             changes.intValue++
         }
 
+    // ---- a look in on another city ([visit]) ----
+
+    /** How long another city's light stays, the way there and back in it. */
+    const val VISIT_MS = 6_500L
+    private const val THERE_MS = 700L
+    private const val BACK_MS = 900L
+    @Volatile private var visiting = ""
+    @Volatile private var visitFrom = 0L
+    @Volatile private var visitTo = 0L
+    private val visitOut = FloatArray(FLOATS)
+    private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    private val stillsHome = Runnable { changes.intValue++ }
+
+    /** The sea in [look]'s light for a few seconds, and back by itself (a city's widget on Home). */
+    fun visit(look: String) {
+        if (look !in LOOK_NAMES) return
+        val now = android.os.SystemClock.uptimeMillis()
+        visiting = look
+        visitFrom = now
+        visitTo = now + VISIT_MS
+        Log.i(TAG, "a look in: $look")
+        changes.intValue++
+        main.removeCallbacks(stillsHome)
+        main.postDelayed(stillsHome, VISIT_MS - BACK_MS / 2)
+    }
+
+    /** Back in the home's own light, now. */
+    fun home() {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (visitTo <= now + BACK_MS) return
+        visitTo = now + BACK_MS
+        main.removeCallbacks(stillsHome)
+        main.postDelayed(stillsHome, BACK_MS / 2)
+    }
+
+    /** How far there it is, 0 home .. 1 there; still 0 while it shows none. */
+    internal fun visitShare(now: Long, from: Long = visitFrom, to: Long = visitTo): Float =
+        if (now >= to || from == 0L) 0f
+        else minOf(smooth(0.0, THERE_MS.toDouble(), (now - from).toDouble()), smooth(0.0, BACK_MS.toDouble(), (to - now).toDouble())).toFloat()
+
+    /** The light is on its way there or back: every frame has another. */
+    fun onItsWay(): Boolean {
+        val now = android.os.SystemClock.uptimeMillis()
+        return now < visitTo + 60L && (now - visitFrom < THERE_MS + 60L || visitTo - now < BACK_MS)
+    }
+
+    /** The look of the stills: the city's from the press till it is half way home. */
+    private fun visited(): String? {
+        val now = android.os.SystemClock.uptimeMillis()
+        return visiting.takeIf { it.isNotEmpty() && now < visitTo - BACK_MS / 2 - 8L }
+    }
+
     /** How far ahead of now the sea is while a whole day passes over it (the picker's Hold OK), in ms; 0 = now. */
     @Volatile private var shift = 0L
     /** The same for what is drawn by Compose: read it to follow the day as it passes. */
@@ -335,7 +387,7 @@ object DeepBlueTide {
     data class Turn(val from: String, val to: String, val f: Double, val dayLook: String, val rise: Double, val set: Double)
 
     /** Where in the day's looks [millis] falls (or the look [test] names, held). */
-    fun turn(millis: Long = clock(), look: String = held()): Turn {
+    fun turn(millis: Long = clock(), look: String = if (passing) held() else visited() ?: held()): Turn {
         val cal = Calendar.getInstance().apply { timeInMillis = millis }
         val test = look
         if (test in LOOK_NAMES) return Turn(test, test, 0.0, test, 0.0, 0.0)
@@ -427,6 +479,20 @@ object DeepBlueTide {
 
     /** The uniforms for now, or null when the looks could not be read (the film then shows as it is). */
     fun now(out: FloatArray, millis: Long = clock()): Boolean {
+        if (!home(out, millis)) return false
+        val k = if (passing) 0f else visitShare(android.os.SystemClock.uptimeMillis())
+        val there = looks?.get(visiting)
+        if (k > 0f && there != null) synchronized(visitOut) {
+            mix(there, there, 0.0, visitOut)
+            // (a light with none of its own, the film as made, is come to by its share alone)
+            val bare = visitOut[MIX] <= 0f
+            for (i in 0 until FLOATS) if (!bare || i == MIX) out[i] += (visitOut[i] - out[i]) * k
+        }
+        return true
+    }
+
+    /** The home's own light, by its clock. */
+    private fun home(out: FloatArray, millis: Long): Boolean {
         val all = looks ?: return false
         val held = held()
         all[held]?.let { one ->
@@ -434,7 +500,7 @@ object DeepBlueTide {
             tell("look $held (set)")
             return true
         }
-        val t = turn(millis)
+        val t = turn(millis, held)
         val la = all[t.from] ?: return false
         val lb = all[t.to] ?: return false
         mix(la, lb, t.f, out)

@@ -332,7 +332,7 @@ private fun SyncResult(t: DojoSync, accent: Color, now: () -> Long) {
             Spacer(Modifier.height(4.dp))
             Say("±${t.spreadMs} ms spread", 14.sp, color = if (t.spreadMs <= 15) Mint else Soft, font = Heavy)
             if (t.demo) { Spacer(Modifier.height(4.dp)); Say("A demo: not kept", 13.sp, color = Soft) }
-            else { Spacer(Modifier.height(10.dp)); Say("IN SYNC · LET’S PLAY", 20.sp, font = Display, color = Mint, glow = Mint) }
+            else { Spacer(Modifier.height(10.dp)); Say("In sync · let’s play", 20.sp, font = Display, color = Mint, glow = Mint) }
         }
     }
 }

@@ -246,6 +246,8 @@ fun BasePlayerScaffold(
     filmEndItems: List<com.lumera.app.data.tmdb.TmdbMetaPreview> = emptyList(),
     /** Neon Tokyo OS: a scene the film keeps in or after its credits, said at its end. */
     filmEndScene: String? = null,
+    /** Neon Tokyo OS: the film's own colours, a stripe for each part of it ([com.lumera.app.ui.player.os.OsFilmColours]). */
+    filmColours: IntArray? = null,
     onFilmEndOpen: ((com.lumera.app.data.tmdb.TmdbMetaPreview) -> Unit)? = null,
     /** Neon Tokyo OS: what the profile thought of the film (-1, 1, 2; 0 unsaid), and saying it at its end. */
     filmRating: Int = 0,
@@ -2377,7 +2379,8 @@ fun BasePlayerScaffold(
                 modifier = Modifier.graphicsLayer { alpha = filmEnd },
                 rating = filmRating,
                 onRate = onRateFilm,
-                scene = filmEndScene
+                scene = filmEndScene,
+                colours = filmColours
             )
         }
         LaunchedEffect(filmEndOpen) {
@@ -3712,9 +3715,15 @@ private fun ProgressBar(
         0f
     }
 
+    // (a step of its own glides; playing on, the line is where the film is: a new place before the
+    // last glide had drawn a frame began it anew each time, so on a busy box the knob stood still
+    // seconds behind its own time, critic film round 68)
+    val lastAt = remember { floatArrayOf(progress) }
+    val jumped = kotlin.math.abs(progress - lastAt[0]) > 0.004f
+    androidx.compose.runtime.SideEffect { lastAt[0] = progress }
     val animatedProgress = animateFloatAsState(
         targetValue = progress,
-        animationSpec = tween(100),
+        animationSpec = if (jumped || glow == null) tween(100) else androidx.compose.animation.core.snap(),
         label = "progress"
     )
     val focus = animateFloatAsState(

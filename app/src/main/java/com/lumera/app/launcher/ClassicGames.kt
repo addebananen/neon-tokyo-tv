@@ -516,6 +516,10 @@ internal fun rememberClassicScene(game: RetroLibrary.Game): ImageBitmap? {
     }.value
 }
 
+/** An old console's few pixels are drawn up square and sharp; a picture of one's own, of many, softly. */
+internal fun pixelsOf(scene: ImageBitmap): androidx.compose.ui.graphics.FilterQuality =
+    if (scene.height > 480) androidx.compose.ui.graphics.FilterQuality.Medium else androidx.compose.ui.graphics.FilterQuality.None
+
 /** [game]'s box, small (the Games tab's "Continue playing" card shows the classic game left in it). */
 @Composable
 internal fun ClassicBox(game: RetroLibrary.Game, modifier: Modifier = Modifier) {

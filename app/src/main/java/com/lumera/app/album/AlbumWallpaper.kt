@@ -142,6 +142,11 @@ internal object AlbumWallpaper {
     /** The one just put on, before Home has taken it up. */
     fun lastWorn(context: Context): String? = prefs(context).getString("wall:${HomeProfiles.get(context).active().id}", null)?.substringBefore('|')
 
+    /** [file], a picture put back on Home by who took it down, is the album's [id] again (null: not one of its). */
+    fun noted(context: Context, profile: String, id: String?, file: String) {
+        prefs(context).edit().apply { if (id == null) remove("wall:$profile") else putString("wall:$profile", "$id|$file") }.apply()
+    }
+
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     // (a worker of its own: a picture made for Home takes a second or so, and one put back in the album

@@ -17,6 +17,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -89,6 +93,7 @@ import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
 
 /** Where a card reports that it took focus, so focus can come back to it after the player closes. */
 /** Neon Tokyo OS: the card in focus says what holding OK on it does (the first visits: YtBrowse's HoldHint). */
@@ -449,6 +454,10 @@ fun YtCard(
     val listPageNow = LocalYtListPage.current
     val accountRowNow = LocalYtAccountRow.current
     val lift by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "lift")
+    // (Neon Tokyo OS: the ring is there and gone faster than the card grows: the row had moved on and a
+    // sliver of it stood at the row's start with nothing lit; looks critic round 74)
+    val ringed by animateFloatAsState(if (focused) 1f else 0f, if (com.lumera.app.os.NeonOs.active) tween(if (focused) 70 else 50) else Yt.focusSpring, label = "ring")
+    val asksNow = com.lumera.app.os.NeonOs.active && square && video.kind == YtVideo.Kind.Playlist && YtCardMenu.working.collectAsState().value == video.id
     val voice = LocalYtVoice.current
     val channel = video.kind == YtVideo.Kind.Channel
     val width = if (vertical) Yt.ShortCard else if (channel) LocalYtDisc.current ?: Yt.SquareCard else if (square) Yt.SquareCard else LocalYtCardWidth.current ?: Yt.CardWidth
@@ -527,8 +536,10 @@ fun YtCard(
                     val s = 1f + 0.06f * lift
                     scaleX = s; scaleY = s
                 }
-                .ytFocusRing(Color.White, if (channel) width / 2 else Yt.CardCorner) { lift }
+                .ytFocusRing(Color.White, if (channel) width / 2 else Yt.CardCorner) { ringed }
                 .then(if (!square && !vertical && !channel && video.kind == YtVideo.Kind.Video) Modifier.ytThread { lift } else Modifier)
+                // (Play from its menu: the record's songs are on their way, and its card says so; critic round 74)
+                .then(if (asksNow) Modifier.ytThread { 1f } else Modifier)
                 .clip(cardShape)
                 // Neon Tokyo OS: until the picture comes, a quiet card rather than an empty box:
                 // a little light from the top and a faint play mark (a channel: a faint face)
@@ -688,6 +699,8 @@ fun YtCard(
         // (Neon Tokyo OS, round 47: a card's second line held one short word, "Came / From":
         // the last two words kept together, as YouTube Music's own titles are)
         val osTitle = com.lumera.app.os.NeonOs.active && !vertical
+        // (the words go down clear of the red thread, where there is one: looks critic round 74)
+        val under = if (osTitle && !square && !channel && video.kind == YtVideo.Kind.Video) 9.dp else 4.dp
         val rowLines = LocalYtRowLines.current
         var ownLines by remember(video.title) { androidx.compose.runtime.mutableIntStateOf(2) }
         val ownName = LocalYtOwnChannel.current
@@ -769,7 +782,7 @@ fun YtCard(
                     if (r.isLineEllipsized(last)) cutAtWord(titleText, r.getLineStart(last), r.getLineEnd(last, visibleEnd = true))?.let { cutTitle = it }
                 }
             },
-            modifier = Modifier.graphicsLayer { alpha = (0.78f + 0.22f * lift) * (voice?.value ?: 1f); translationY = 4.dp.toPx() * lift }
+            modifier = Modifier.graphicsLayer { alpha = (0.78f + 0.22f * lift) * (voice?.value ?: 1f); translationY = under.toPx() * lift }
         )
         // Under the title, as on YouTube: the channel, the views and how long ago, on one grey line
         val ownChannel = LocalYtOwnChannel.current
@@ -778,7 +791,7 @@ fun YtCard(
         // (Neon Tokyo OS: a followed channel with something new since it was last opened says so, as
         // YouTube's own list of them does with its dot)
         val news = com.lumera.app.os.NeonOs.active && channel && com.lumera.app.youtube.YtChannelNews.hasNews(video)
-        if (news) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp).graphicsLayer { translationY = 4.dp.toPx() * lift }) {
+        if (news) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp).graphicsLayer { translationY = under.toPx() * lift }) {
             Box(Modifier.size(7.dp).background(Yt.Red, CircleShape))
             Text("New videos", style = Yt.body(11.5.sp, Yt.Text, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(start = 6.dp))
         }
@@ -843,7 +856,7 @@ fun YtCard(
             var cutSub by remember(subLine) { mutableStateOf<String?>(null) }
             // (Neon Tokyo OS: the first visits' word of what holding OK does, on the card it is about)
             val hinted = com.lumera.app.os.NeonOs.active && focused && holdHintOn.value && holdHintFits(video)
-            if (hinted) Text("Hold OK: play next, save", style = Yt.body(11.5.sp, Color.White, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { translationY = 4.dp.toPx() * lift })
+            if (hinted) Text("Hold OK: play next, save", style = Yt.body(11.5.sp, Color.White, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { translationY = under.toPx() * lift })
             else Text(
                 cutSub ?: subLine,
                 style = Yt.body(11.5.sp, Yt.Muted),
@@ -857,7 +870,7 @@ fun YtCard(
                         else if (it.lineCount > 0) cutAtWord(subLine, it.getLineStart(0), it.getLineEnd(0, visibleEnd = true))?.let { c -> cutSub = c }
                     }
                 },
-                modifier = Modifier.padding(top = 2.dp).graphicsLayer { alpha = voice?.value ?: 1f; translationY = 4.dp.toPx() * lift }
+                modifier = Modifier.padding(top = 2.dp).graphicsLayer { alpha = voice?.value ?: 1f; translationY = under.toPx() * lift }
             )
         }
         val spare = if (osTitle) (rowLines?.intValue?.coerceIn(1, 2) ?: 2) - ownLines else 0
@@ -1032,12 +1045,19 @@ fun YtRowView(
         // the one that came into its place; it went to the page's first card)
         val heir = remember { Heir() }
         if (com.lumera.app.os.NeonOs.active) LaunchedEffect(row.items) { heir.handOver(row.items.map { it.key }, last = cards.lastIndex) }
+        // (Right at the row's last card: the row gives a little and comes back, so the press is answered)
+        val give = remember { androidx.compose.animation.core.Animatable(0f) }
+        val giving = rememberCoroutineScope()
         LazyRow(
             state = state,
             // Coming back into the row lands on the card you left in it, not the nearest one
             // In the OS, cards that have gone past the start fade out before the menu, and the
             // ones still to come melt into the right margin instead of being cut by the screen
-            modifier = Modifier.onFocusChanged { heir.focus(it.hasFocus); mine = it.hasFocus }.focusRestorer()
+            modifier = (if (!com.lumera.app.os.NeonOs.active || com.lumera.app.os.OsAccess.still) Modifier else Modifier.graphicsLayer { translationX = -give.value * 6.dp.toPx() }.onPreviewKeyEvent { e ->
+                if (e.key == androidx.compose.ui.input.key.Key.DirectionRight && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0 && !state.canScrollForward && focusedIndex >= cards.lastIndex && !(onSeeAll != null && row.items.size > 1))
+                    giving.launch { give.animateTo(1f, tween(80)); give.animateTo(0f, tween(200)) }
+                false
+            }).onFocusChanged { heir.focus(it.hasFocus); mine = it.hasFocus }.focusRestorer()
                 .osLeadingFade(clearUntil = gutter - Yt.CardGap, opaqueAt = gutter - 5.dp)
                 .osTrailingFade(gutter + 72.dp, clear = 14.dp) { state.canScrollForward },
             contentPadding = PaddingValues(start = gutter, end = gutter, top = if (com.lumera.app.os.NeonOs.active) 12.dp else 8.dp, bottom = 8.dp), // (the ring clear of the row's name over it: looks critic round 44, m-171)
@@ -1170,12 +1190,15 @@ fun YtSkeletonRows(
     val glow by rememberInfiniteTransition(label = "skeleton").animateFloat(
         0.45f, 0.8f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "glow"
     )
+    // (what is here within the blink of the press shows no waiting at all: [com.lumera.app.os.OsSteady]; critic round 74)
+    val late = remember { Animatable(if (com.lumera.app.os.NeonOs.active) 0f else 1f) }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) { delay(com.lumera.app.os.OsSteady.AFTER); late.animateTo(1f, tween(140)) }
     Column(
         modifier
             .fillMaxWidth()
             .padding(top = 8.dp)
             .graphicsLayer {
-                alpha = glow
+                alpha = glow * late.value
                 compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
             }
     ) {

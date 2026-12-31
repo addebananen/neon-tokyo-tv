@@ -499,13 +499,6 @@ internal fun OsSearch(
                     }
                     Spacer(Modifier.height(10.dp))
                 }
-                if (gameHits.isNotEmpty()) {
-                    OsGameHits(gameHits) { g ->
-                        android.util.Log.i("OsSearch", "play ${g.title}")
-                        com.lumera.app.launcher.playGame(context, g)
-                    }
-                    Spacer(Modifier.height(10.dp))
-                }
                 if (channelHits.isNotEmpty()) {
                     val now = remember(channelHits) { System.currentTimeMillis() }
                     OsChannelHits(channelHits, onAir = { c -> guide[c.epgId]?.firstOrNull { it.isOn(now) }?.title }) { c ->
@@ -522,24 +515,6 @@ internal fun OsSearch(
                 val tvHits = remember(showHits, listed) {
                     val t = System.currentTimeMillis()
                     showHits.filterNot { (c, p) -> c.id in listed && p.isOn(t) }
-                }
-                if (tvHits.isNotEmpty()) {
-                    val showHits = tvHits
-                    var reminded by remember(showHits) {
-                        mutableStateOf(showHits.filter { (c, p) -> com.lumera.app.livetv.LiveReminders.has(c.id, p.start) }.map { (c, p) -> c.id + "@" + p.start }.toSet())
-                    }
-                    OsProgrammeHits(showHits, reminded) { (c, p) ->
-                        RecentSearches.add(context, state.query)
-                        if (p.start <= System.currentTimeMillis()) {
-                            android.util.Log.i("OsSearch", "tune ${c.name} for ${p.title}")
-                            com.lumera.app.livetv.LiveTv.want(c.id)
-                        } else {
-                            val on = com.lumera.app.livetv.LiveReminders.toggle(com.lumera.app.livetv.LiveReminders.Reminder(c.id, c.name, p.title, p.start))
-                            android.util.Log.i("OsSearch", "reminder ${if (on) "on" else "off"}: ${p.title} on ${c.name}")
-                            reminded = if (on) reminded + (c.id + "@" + p.start) else reminded - (c.id + "@" + p.start)
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
                 }
                 // A name typed whole ("zendaya", "tom hanks") puts that person first, as the wide
                 // best match, and the line holds the others (critic film round 5: a pill for
@@ -577,14 +552,61 @@ internal fun OsSearch(
                     kotlinx.coroutines.delay(400)
                     state.results.take(15).forEach { viewModel.notOutOf(it) }
                 }
-                if (searching && otherPeople.isNotEmpty()) {
-                    OsPeopleHits(otherPeople) { p ->
-                        android.util.Log.i("OsSearch", "open person ${p.name}")
-                        RecentSearches.add(context, state.query)
-                        onPersonClick(p.tmdbId, p.name)
+                // (and which of them is on the household's channels today: Dune: Part Two on Cinema
+                // Blue at 07:22 went unsaid under the results, critic film round 68; a name two
+                // results share says nothing, the guide does not tell them apart)
+                LaunchedEffect(resultIds, channels, guide) {
+                    if (resultIds.isEmpty() || channels.isEmpty() || guide.isEmpty()) { OsSearchAirs.chips = emptyMap(); return@LaunchedEffect }
+                    kotlinx.coroutines.delay(300)
+                    val items = state.results.take(15)
+                    OsSearchAirs.chips = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        OsSearchAirs.of(items, channels, guide, System.currentTimeMillis())
                     }
-                    Spacer(Modifier.height(10.dp))
+                    if (OsSearchAirs.chips.isNotEmpty()) android.util.Log.i("OsSearch", "on tv today: ${OsSearchAirs.chips.values.joinToString()}")
                 }
+                // (games, programmes and people that fit too stand under the best match, not over it: what
+                // one looks for in the film app's search first is a film, Home+CC's critic, 31 Dec.
+                // With no best match, or a search read as a wish, they lead as before)
+                val besides: @Composable () -> Unit = {
+                    Column {
+                        if (gameHits.isNotEmpty()) {
+                            OsGameHits(gameHits) { g ->
+                                android.util.Log.i("OsSearch", "play ${g.title}")
+                                com.lumera.app.launcher.playGame(context, g)
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        if (tvHits.isNotEmpty()) {
+                            val showHits = tvHits
+                            var reminded by remember(showHits) {
+                                mutableStateOf(showHits.filter { (c, p) -> com.lumera.app.livetv.LiveReminders.has(c.id, p.start) }.map { (c, p) -> c.id + "@" + p.start }.toSet())
+                            }
+                            OsProgrammeHits(showHits, reminded) { (c, p) ->
+                                RecentSearches.add(context, state.query)
+                                if (p.start <= System.currentTimeMillis()) {
+                                    android.util.Log.i("OsSearch", "tune ${c.name} for ${p.title}")
+                                    com.lumera.app.livetv.LiveTv.want(c.id)
+                                } else {
+                                    val on = com.lumera.app.livetv.LiveReminders.toggle(com.lumera.app.livetv.LiveReminders.Reminder(c.id, c.name, p.title, p.start))
+                                    android.util.Log.i("OsSearch", "reminder ${if (on) "on" else "off"}: ${p.title} on ${c.name}")
+                                    reminded = if (on) reminded + (c.id + "@" + p.start) else reminded - (c.id + "@" + p.start)
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        if (searching && otherPeople.isNotEmpty()) {
+                            OsPeopleHits(otherPeople) { p ->
+                                android.util.Log.i("OsSearch", "open person ${p.name}")
+                                RecentSearches.add(context, state.query)
+                                onPersonClick(p.tmdbId, p.name)
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                    }
+                }
+                val bestFirst = searching && state.wish.isEmpty() && state.results.isNotEmpty()
+                val hasBesides = gameHits.isNotEmpty() || tvHits.isNotEmpty() || otherPeople.isNotEmpty()
+                if (!bestFirst && hasBesides) besides()
                 // Before a search: the catalogs as chips, one line, no menus to open
                 if (!searching && state.availableCatalogs.size + state.availableTypes.size > 1) {
                     OsChips(state, viewModel)
@@ -632,6 +654,7 @@ internal fun OsSearch(
                         // (a search read as a wish has no one best match: its head says what was
                         // understood, "Comedy · 1990s · Under 2 h · Films", over the titles)
                         topHit = searching && state.wish.isEmpty(),
+                        besides = if (bestFirst && hasBesides) besides else null,
                         person = topPerson,
                         fullHit = fullHit,
                         known = if (topPerson != null) known else emptyList(),
@@ -1283,7 +1306,9 @@ private fun OsResults(
     wish: List<String> = emptyList(),
     onDropWish: (String) -> Unit = {},
     wishLeftOut: List<String> = emptyList(),
-    onRestoreWish: (String) -> Unit = {}
+    onRestoreWish: (String) -> Unit = {},
+    /** What else fits the search (games, programmes, people), a line each, under the best match. */
+    besides: (@Composable () -> Unit)? = null
 ) {
     val grid = rememberLazyGridState()
     val bothKinds = remember(items) { items.map { it.type == "series" || it.type == "anime" }.distinct().size > 1 }
@@ -1342,6 +1367,7 @@ private fun OsResults(
                     OsPosterCell(k.first, i, remembered, personFirst, entryRequester, watchedIds, onFocusedIdChange, onClick, part = k.second, shownName = shown.getOrNull(i))
                 }
             }
+            if (besides != null) item(key = "besides", span = { GridItemSpan(maxLineSpan) }) { besides() }
             if (rest.isNotEmpty()) item(key = "person-films-title", span = { GridItemSpan(maxLineSpan) }) {
                 OsSectionLabel(if (knownRow.isNotEmpty()) "More films and series" else "Films and series")
             }
@@ -1353,9 +1379,10 @@ private fun OsResults(
                     modifier = Modifier
                         .then(if (remembered == 0) Modifier.focusRequester(entryRequester) else Modifier)
                         .onFocusChanged { if (it.isFocused) onFocusedIdChange(hit.id) }
-                        .osAhead { this.title(hit.type, hit.id, hit.addonBaseUrl, hit.name, hit.background, hit.poster) }
+                        .osAhead { this.title(hit.type, hit.id, hit.addonBaseUrl, hit.name, hit.background, hit.poster, card = hit) }
                 )
             } }
+            if (besides != null) item(key = "besides", span = { GridItemSpan(maxLineSpan) }) { besides() }
         } else if (wish.isNotEmpty()) {
             item(key = "wish", span = { GridItemSpan(maxLineSpan) }) {
                 OsWishHead(wish, wishLeftOut, onDropWish, onRestoreWish)
@@ -1438,13 +1465,13 @@ private fun OsPosterCell(
             onClick = { onClick(m) },
             isWatched = m.id in watchedIds,
             // (one not out at home says so at its top, as the title page's rows do: "In cinemas")
-            badge = com.lumera.app.os.OsComingSoon.searchChips[m.id]?.takeIf { it.isNotEmpty() }?.let { com.lumera.app.os.OsComingSoon.TOP + it },
+            badge = (OsSearchAirs.chips[m.id] ?: com.lumera.app.os.OsComingSoon.searchChips[m.id]?.takeIf { it.isNotEmpty() })?.let { com.lumera.app.os.OsComingSoon.TOP + it },
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
                 .then(if (index == remembered && !(hasHit && remembered == 0)) Modifier.focusRequester(entryRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocusedIdChange(m.id) }
-                .osAhead { this.title(m.type, m.id, m.addonBaseUrl, m.name, m.background, m.poster) }
+                .osAhead { this.title(m.type, m.id, m.addonBaseUrl, m.name, m.background, m.poster, card = m) }
         )
         val year = m.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } }
         // (under the lift of the poster in focus, which grows some 8 dp at its foot)
@@ -1523,6 +1550,29 @@ private fun OsPosterCell(
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 2.dp)
         )
+    }
+}
+
+/** Neon Tokyo OS: which of the results are on the household's channels today, by id: "On TV 21:00", "On TV now". */
+internal object OsSearchAirs {
+    var chips by mutableStateOf<Map<String, String>>(emptyMap())
+
+    fun of(
+        items: List<MetaItem>, channels: List<com.lumera.app.livetv.IptvChannel>,
+        guide: Map<String, List<com.lumera.app.livetv.Programme>>, now: Long,
+        zone: java.util.TimeZone = java.util.TimeZone.getDefault()
+    ): Map<String, String> {
+        val twice = items.groupingBy { com.lumera.app.livetv.osTitleKey(it.name) }.eachCount().filterValues { it > 1 }.keys
+        val out = HashMap<String, String>()
+        for (m in items) {
+            if (com.lumera.app.livetv.osTitleKey(m.name) in twice) continue
+            val (_, p) = com.lumera.app.livetv.osTvAiring(channels, guide, m.name, now) ?: continue
+            if (p.start <= now) { out[m.id] = "On TV now"; continue }
+            // (today's alone: a day's name with it no longer fits a poster)
+            val at = com.lumera.app.livetv.osAiringWhen(p.start, now, zone).removePrefix("Tonight ").removePrefix("Today ")
+            if (at.length == 5) out[m.id] = "On TV $at"
+        }
+        return out
     }
 }
 

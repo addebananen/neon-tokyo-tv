@@ -99,7 +99,7 @@ fun YtMusicPageScreen(
     val state by produceState<Pair<Boolean, YtMusicApi.MusicPage?>>((kept == null) to (kept?.page as? YtMusicApi.MusicPage), screen.id, attempt) {
         if (attempt == 0 && kept != null && YtPagesKept.fresh(kept, place?.back == true, list = screen.id.startsWith("VL"))) return@produceState
         if (value.second == null) value = true to null
-        val got = runCatching { if (os) YtPagesKept.read(screen.id) else YtMusicApi.page(screen.id) }.getOrNull()
+        val got = runCatching { if (os) YtPagesKept.read(screen.id) { part -> if (value.second == null) value = false to part } else YtMusicApi.page(screen.id) }.getOrNull()
         if (!isActive) return@produceState
         // (a page that can't be read afresh stays as it was)
         if (got != null || value.second == null) value = false to got
@@ -157,13 +157,19 @@ fun YtMusicPageScreen(
             }
             artist -> ArtistPage(model, page, first, open, onPlay, onRadio, onRadioList, waiting = came == null)
             // (an album or playlist played from its page is kept for Listen again: function critic round 14)
-            else -> AlbumPage(model, page, first, open, { songs, shuffle ->
+            else -> AlbumPage(model, page, first, { v, r, music -> open(v, r, music); if (r?.items === page.songs) goOn(page) }, { songs, shuffle ->
                 if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.MusicListens.addPage(page)
                 onPlay(songs, shuffle)
+                goOn(page)
             }, onRadio, onRadioList, waiting = came == null)
         }
         }
     }
+}
+
+/** Neon Tokyo OS: played while only its first hundred were here: the rest come behind them once they are. */
+private fun goOn(page: YtMusicApi.MusicPage) {
+    if (page.comes) com.lumera.app.youtube.YtPlayback.goOnWith(page.songs) { YtPagesKept.read(page.id)?.songs.orEmpty() }
 }
 
 /**
@@ -171,7 +177,7 @@ fun YtMusicPageScreen(
  * brought down to it, its colour kept, and white or grey leans to the night's blue: a white sleeve
  * made its album's page a grey slab (looks critic round 66).
  */
-private object Dusk : coil.transform.Transformation {
+internal object Dusk : coil.transform.Transformation {
     override val cacheKey = "dusk-v1"
     override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
         val out = input.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
@@ -260,9 +266,9 @@ private fun eyebrowOf(id: String, page: YtMusicApi.MusicPage?): String = when (p
 private fun factsOf(page: YtMusicApi.MusicPage): String {
     val parts = page.subtitle.split(" • ").map { it.trim() }.filter { it.isNotEmpty() }.drop(1)
     val total = page.songs.sumOf { it.durationMs }
-    val count = page.songs.size
+    val count = if (page.comes) 0 else page.songs.size
     return (listOfNotNull(page.artist.ifBlank { null }) + parts +
-        listOfNotNull(if (count > 0) "$count ${if (count == 1) "song" else "songs"}" else null, if (total > 0) ((total + 30_000) / 60_000).let { m -> if (m >= 60 && com.lumera.app.os.NeonOs.active) "${m / 60} h ${m % 60} min" else "$m min" } else null))
+        listOfNotNull(if (count > 0) "$count ${if (count == 1) "song" else "songs"}" else null, if (total > 0 && !page.comes) ((total + 30_000) / 60_000).let { m -> if (m >= 60 && com.lumera.app.os.NeonOs.active) "${m / 60} h ${m % 60} min" else "$m min" } else null))
         .distinct().joinToString("  ·  ")
 }
 
@@ -336,14 +342,14 @@ private fun AlbumPage(
     // (and Down from the buttons goes to that song, not to the first)
     val goal = if (onIt) hereHeld[0] else markAt
     val goalRow = remember { FocusRequester() }
-    // Neon Tokyo OS: which of its songs were heard here: a ring by the ones that never were, once some have been
-    val heardHere by produceState<Set<Int>>(emptySet(), page.id, page.songs.size) {
-        value = emptySet()
+    // Neon Tokyo OS: one's own story with it, a line under its facts, and its songs' grooves worn by how
+    // often they were heard here. (Red rings by the never heard read as faults: looks critic round 74)
+    val notesHere by produceState<com.lumera.app.youtube.MusicDiary.Notes?>(null, page.id, page.songs.size) {
+        value = null
         if (!osPage || page.songs.size < 3) return@produceState
-        delay(300)
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lumera.app.youtube.MusicDiary.heardOf(page.songs) }
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lumera.app.youtube.MusicDiary.notesOf(page.songs, System.currentTimeMillis()) }
+        value?.let { android.util.Log.i("NeonYouTube", "page ${page.id}: its own notes, ${it.plays} plays since ${it.since}") }
     }
-    val rings = heardHere.isNotEmpty() && heardHere.size < page.songs.size
     // Neon Tokyo OS: what is written about it, read whole: two lines of it were all one got ([SleeveNotes])
     var reading by remember(page.id) { mutableStateOf(false) }
     val notes = remember { FocusRequester() }
@@ -391,7 +397,18 @@ private fun AlbumPage(
                             com.lumera.app.launcher.keepLastWord(page.title), style = YtType.headline(30.sp),
                             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)
                         )
-                        CutText(factsOf(page) + if (rings) "  \u00B7  ${heardHere.size} of ${page.songs.size} heard" else "", style = Yt.body(15.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        CutText(factsOf(page), style = Yt.body(15.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        // (its room kept from the first frame: nothing under it moves as the diary is read)
+                        if (osPage && page.songs.size >= 3) Box(Modifier.height(22.dp)) {
+                            androidx.compose.animation.AnimatedVisibility(notesHere != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(1))) {
+                                notesHere?.let { n ->
+                                    CutText(
+                                        "Yours since ${n.since}  \u00B7  ${n.plays} plays" + (page.songs.getOrNull(n.most)?.let { "  \u00B7  most of all ${playerTitle(it.title)}" } ?: ""),
+                                        style = Yt.body(14.sp, Yt.Sun, FontWeight.Medium).copy(lineHeight = 18.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                }
+                            }
+                        }
                         if (page.description.length > NOTES_LONG && osPage) NotesDoor(page.description, Modifier.padding(top = 8.dp).widthIn(max = 560.dp), notes) { reading = true }
                         else if (page.description.isNotBlank()) CutText(
                             page.description, style = Yt.body(13.sp, if (com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.72f) else Yt.Muted.copy(alpha = 0.85f)), maxLines = 2, // (white at 72 %: grey on the cover's tint read at about 3:1; looks critic round 37)
@@ -530,11 +547,12 @@ private fun AlbumPage(
                 // (Neon Tokyo OS: the first songs fit under the cover and name, which stay in sight
                 // for them as Apple Music's albums do; run 435's third song had scrolled both away)
                 // (an album's own artist isn't said again under every song: looks critic round 12, m-115)
-                TrackRow(v, i + 1, playing = v.id == playsId, moves = playsNow, marked = markAt > 0 && i == markAt, ring = rings && i !in heardHere, showCover = page.type == YtMusicParse.Type.Playlist, modifier = (if (i < 4) pinTop else Modifier).then(if (i == goal) Modifier.focusRequester(goalRow) else Modifier).padding(horizontal = LocalYtGutter.current - 8.dp),
+                TrackRow(v, i + 1, playing = v.id == playsId, moves = playsNow, marked = markAt > 0 && i == markAt, worn = notesHere?.let { n -> n.counts.getOrElse(i) { 0 }.toFloat() / n.counts.max() } ?: 0f, showCover = page.type == YtMusicParse.Type.Playlist, modifier = (if (i < 4) pinTop else Modifier).then(if (i == goal) Modifier.focusRequester(goalRow) else Modifier).padding(horizontal = LocalYtGutter.current - 8.dp),
                     hideArtist = com.lumera.app.os.NeonOs.active && page.type == YtMusicParse.Type.Album && v.channel.trim().equals(page.artist.substringBefore(" \u2022 ").substringBefore(" \u00B7 ").trim(), ignoreCase = true)) {
                     open(v, songsRow, true)
                 }
             }
+            if (page.comes) item(key = "comes") { WaitingTracks(3, covers = true) }
             itemsIndexed(page.shelves, key = { i, r -> "row:${r.title}#$i" }) { _, row ->
                 YtRowView(
                     row,
@@ -992,6 +1010,9 @@ internal fun PlaysMark(moves: Boolean, f: Float, modifier: Modifier = Modifier) 
 private fun Modifier.semanticsLabel(what: String): Modifier = this.then(Modifier.semantics { this.contentDescription = what })
 
 /** One song in an album's or a playlist's list: its number (or cover), name, singer, time. */
+/** So many grooves at the most by a song. */
+private const val GROOVES_MOST = 5
+
 @Composable
 private fun TrackRow(
     v: YtVideo, number: Int, showCover: Boolean, modifier: Modifier = Modifier, hideArtist: Boolean = false, numbered: Boolean = false,
@@ -999,8 +1020,8 @@ private fun TrackRow(
     playing: Boolean = false, moves: Boolean = false,
     /** Neon Tokyo OS: the record was left at this one ([com.lumera.app.youtube.YtMarks]) */
     marked: Boolean = false,
-    /** Neon Tokyo OS: others here have been heard on this TV and this one never was: a small ring before its number */
-    ring: Boolean = false,
+    /** Neon Tokyo OS: how worn its grooves are, against the most heard song here (0: never heard on this TV) */
+    worn: Float = 0f,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -1044,11 +1065,7 @@ private fun TrackRow(
             .onFocusChanged { focused = it.isFocused }
             .holdForMenu { YtCardMenu.ask(v) }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 7.dp)
-            .then(if (ring) Modifier.drawBehind {
-                val r = 3.dp.toPx()
-                drawCircle(androidx.compose.ui.graphics.lerp(Yt.Red, Color(0xFFC4001D), f), r, androidx.compose.ui.geometry.Offset(if (showCover) -1.dp.toPx() else 4.dp.toPx(), size.height / 2), style = Stroke(1.5.dp.toPx()))
-            } else Modifier),
+            .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // (Neon Tokyo OS: a numbered list with covers shows both, the number first: function critic
@@ -1074,6 +1091,19 @@ private fun TrackRow(
         if (marked) {
             Spacer(Modifier.width(12.dp))
             androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Bookmark, "Left here", tint = Yt.Red, modifier = Modifier.size(18.dp))
+        }
+        // (a slice of the record's own grooves, one more of them the more it was heard)
+        if (worn > 0f) {
+            Spacer(Modifier.width(12.dp))
+            Box(Modifier.size(width = 26.dp, height = 18.dp).drawBehind {
+                val many = (worn * GROOVES_MOST).toInt().coerceIn(1, GROOVES_MOST)
+                val ink = ink(Yt.Sun, f)
+                val hub = androidx.compose.ui.geometry.Offset(size.width - 58.dp.toPx(), size.height / 2)
+                for (g in 0 until many) {
+                    val r = (56 - g * 4.4f).dp.toPx()
+                    drawArc(ink, -9f, 18f, false, androidx.compose.ui.geometry.Offset(hub.x - r, hub.y - r), androidx.compose.ui.geometry.Size(r * 2, r * 2), alpha = 0.75f - g * 0.09f, style = Stroke(1.4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                }
+            })
         }
         // (no empty column where YouTube Music gives no length)
         if (v.durationMs > 0 || !numbered) {

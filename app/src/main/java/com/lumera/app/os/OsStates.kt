@@ -12,7 +12,7 @@ internal object OsStates {
     fun make(): Int {
         val all = listOf<Any>(
             // Home, its Today row and what it says
-            com.lumera.app.launcher.HomeToday, com.lumera.app.launcher.TodayExtra, com.lumera.app.launcher.HomeExtraApps,
+            com.lumera.app.launcher.HomeToday, com.lumera.app.launcher.TodayExtra, com.lumera.app.launcher.HomeBoard, com.lumera.app.launcher.HomeExtraApps,
             com.lumera.app.launcher.OsMyLooks, com.lumera.app.launcher.OsCat, com.lumera.app.launcher.QuietClock, com.lumera.app.launcher.PictureStill,
             com.lumera.app.launcher.HomeGamesHook, com.lumera.app.launcher.AppLeave, com.lumera.app.overlay.OsBanners,
             OsNotices, OsAppLooks, OsAccess, OsRest,
@@ -20,6 +20,7 @@ internal object OsStates {
             com.lumera.app.livetv.OsLiveScore, com.lumera.app.livetv.OsTeams, com.lumera.app.livetv.LiveRecordings,
             com.lumera.app.livetv.LiveReminders, OsComingSoon, com.lumera.app.ui.home.OsHomeSeasons,
             com.lumera.app.ui.details.OsSpoilers, com.lumera.app.remote_input.phone.RemoteSearch,
+            com.lumera.app.ui.search.OsSearchAirs,
             // YouTube
             com.lumera.app.youtube.YtChannelNews, com.lumera.app.youtube.ui.YtPicture, com.lumera.app.youtube.ui.YtAmbient,
             // the Control Center
@@ -27,6 +28,6 @@ internal object OsStates {
         )
         if (!NeonOs.box) return all.size
         OsGames.states()
-        return all.size + listOf<Any>(com.lumera.app.jam.JamSong, com.lumera.app.launcher.glass.DeepBlueTide, OsVersions).size
+        return all.size + listOf<Any>(com.lumera.app.jam.JamSong, com.lumera.app.launcher.glass.DeepBlueTide, OsVersions, GameFaces, com.lumera.app.launcher.CaptureUse).size
     }
 }

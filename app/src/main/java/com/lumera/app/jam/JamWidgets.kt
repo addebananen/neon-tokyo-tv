@@ -63,6 +63,11 @@ internal object JamWidgets {
     @Volatile var ownFlash = false
     private var icons = HashMap<Boolean, androidx.compose.ui.graphics.ImageBitmap>()
 
+    /** The instrument was made anew: the banner's picture of it with it. */
+    fun newLook() {
+        icons.clear()
+    }
+
     fun panelOpen(open: Boolean) {
         panelUp = open
     }

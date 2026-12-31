@@ -17,6 +17,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.traverseAncestors
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
@@ -263,6 +264,7 @@ object NeonGlass {
             } else {
                 out[n++] = 0f; out[n++] = 0f
             }
+            out[n++] = node.strength()
         }
         var same = n == last.size
         var k = 0
@@ -327,6 +329,24 @@ internal fun Modifier.paneTrail(trail: PaneTrail): Modifier =
 /** False over content on its way out (a Home tab being left): its panes are not drawn. */
 internal val LocalPanesLive = androidx.compose.runtime.compositionLocalOf { true }
 
+/**
+ * What fades by a layer's alpha says it to its glass too: NeonGlass draws the panes under Home, where
+ * no layer reaches them (run 962: the widgets out of sight stood as three empty panes at Home's foot,
+ * and the round buttons as blank discs once Home had risen).
+ */
+internal fun Modifier.panesAt(strength: () -> Float): Modifier = this then PanesAtElement(strength)
+
+private data class PanesAtElement(val strength: () -> Float) : ModifierNodeElement<PanesAtNode>() {
+    override fun create() = PanesAtNode(strength)
+    override fun update(node: PanesAtNode) { node.strength = strength }
+    override fun InspectorInfo.inspectableProperties() { name = "panesAt" }
+}
+
+internal class PanesAtNode(var strength: () -> Float) : Modifier.Node(), androidx.compose.ui.node.TraversableNode {
+    override val traverseKey: Any get() = PanesAtNode
+    companion object
+}
+
 /** Marks a pane of glass for NeonGlass to fill with the blurred film behind it. */
 internal fun Modifier.neonGlassPane(shape: Shape, kind: Float): Modifier = this then PaneElement(shape, kind)
 
@@ -346,7 +366,19 @@ internal class PaneNode(var shape: Shape, var kind: Float) :
     var hostView: View? = null
     var radiusPx = 0f
 
+    // (found once: what a pane stands in does not change while it is there)
+    private val fades = ArrayList<PanesAtNode>(2)
+
+    /** How much of the pane shows by the layers it stands in ([panesAt]). */
+    fun strength(): Float {
+        var k = 1f
+        for (f in fades) k *= f.strength()
+        return k.coerceIn(0f, 1f)
+    }
+
     override fun onAttach() {
+        fades.clear()
+        traverseAncestors(PanesAtNode) { (it as? PanesAtNode)?.let(fades::add); true }
         hostView = currentValueOf(LocalView)
         NeonGlass.add(this)
     }

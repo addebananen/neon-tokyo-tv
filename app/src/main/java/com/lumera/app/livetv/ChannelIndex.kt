@@ -28,15 +28,17 @@ class ChannelIndex private constructor(
     companion object {
         val EMPTY = build(emptyList())
 
-        fun build(channels: List<IptvChannel>): ChannelIndex {
-            val normalized = channels.map { PopularChannels.normalize(it.name) }
+        fun build(listed: List<IptvChannel>): ChannelIndex {
+            val normalized = listed.map { PopularChannels.normalize(it.name) }
+            // (the OS: the box's own country not said on each of its channels)
+            val channels = if (com.lumera.app.os.NeonOs.active) OsChannelNames.atHome(listed) else listed
             return ChannelIndex(
                 channels = channels,
                 byId = channels.associateBy { it.id },
                 groups = channels.mapTo(LinkedHashSet()) { it.group }.toList(),
                 counts = channels.groupingBy { it.group }.eachCount(),
                 popular = PopularChannels.sweden(channels, normalized),
-                searchable = channels.mapIndexed { i, it -> normalized[i] + " " + it.name.lowercase() },
+                searchable = listed.mapIndexed { i, it -> normalized[i] + " " + it.name.lowercase() },
                 normalized = normalized,
                 byGroup = channels.groupBy { it.group }
             )

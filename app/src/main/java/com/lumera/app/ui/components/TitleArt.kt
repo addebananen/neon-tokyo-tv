@@ -108,7 +108,7 @@ fun TitleLogo(
         var loaded by remember(url) { mutableStateOf(false) }
         var fitted by remember(url) { mutableStateOf<androidx.compose.ui.unit.DpSize?>(null) }
         var slow by remember(url) { mutableStateOf(false) }
-        androidx.compose.runtime.LaunchedEffect(url) { kotlinx.coroutines.delay(260); slow = true }
+        androidx.compose.runtime.LaunchedEffect(url) { kotlinx.coroutines.delay(260); if (!loaded) slow = true }
         val shown by androidx.compose.animation.core.animateFloatAsState(if (loaded) 1f else 0f, androidx.compose.animation.core.tween(280), label = "logoIn")
         androidx.compose.foundation.layout.Box(contentAlignment = Alignment.BottomStart) {
             if (slow && shown < 1f) androidx.compose.foundation.layout.Box(Modifier.graphicsLayer { alpha = 1f - shown }) { fallback() }
@@ -372,6 +372,18 @@ object DetailsHint {
         art[key] = background to poster
     }
     fun get(key: String): Pair<String?, String?>? = art[key]
+    private val cards = java.util.concurrent.ConcurrentHashMap<String, com.lumera.app.data.model.stremio.MetaItem>()
+    /**
+     * Neon Tokyo OS: what the pressed card knew of its title (name, logo, story, facts), so the page
+     * stands with its words and its Play from its first frame. [better] says it over what is there
+     * (the hero's, with TMDB's words laid over it); a bare card never takes that one's place.
+     */
+    fun card(key: String, item: com.lumera.app.data.model.stremio.MetaItem, better: Boolean = false) {
+        if (item.name.isBlank()) return
+        if (cards.size > 64) cards.clear()
+        if (better) cards[key] = item else cards.putIfAbsent(key, item)
+    }
+    fun card(key: String): com.lumera.app.data.model.stremio.MetaItem? = cards[key]
     /** Neon Tokyo OS: the title's name, when what opened the page knew it (a page opened from outside). */
     fun name(key: String): String? = names[key]
 }

@@ -370,9 +370,18 @@ shot film-home
 # A film's page, the rows under it, a series' page with its seasons and episodes, and the sources
 # a held OK on Play opens. Opened the way Neon Home's Continue watching opens them (the profile
 # made above is the first, id 1)
+pages_up() { adb logcat -d -s HandoffOpen:I 2>/dev/null | grep -c "page up"; }
 open_title() {
+  UP0=$(pages_up)
   adb shell am start -n "$PKG/com.lumera.app.MainActivity" --ei nt_open_profile 1 \
     --es nt_open_type "$1" --es nt_open_id "$2" --es nt_open_name "'$3'" > /dev/null 2>&1
+}
+# The page itself, not its first look: Play and the words stand there from the card at once, the
+# rows and the picture come with the answer ("page up" in the log)
+page_ready() {
+  local end=$((SECONDS + $1 * 3))
+  while [ "$(pages_up)" -le "${UP0:-0}" ]; do [ "$SECONDS" -ge "$end" ] && return 1; sleep 0.7; done
+  wait_for "Play\\|Resume" 10
 }
 # A made-up sources addon on the runner (its sources the test film, named as a service's are),
 # so the page shows its best source under Play and a held Play the whole list. (Sizes in GiB as
@@ -601,7 +610,7 @@ if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
 else echo "::warning::no Coming soon row was built (see coming-log.txt)"; fi
 
 open_title movie tt15239678 "Dune: Part Two"
-wait_for "Play\\|Resume" 30 || echo "::warning::the film's page never showed its Play button"
+page_ready 30 || echo "::warning::the film's page never showed its Play button"
 sleep 6
 shot page-film
 # (the box: at rest on Play the trailer comes in silent behind the buttons; a bare screencap)
@@ -648,7 +657,7 @@ shot page-film-info
 # The page again from its top (Back, then opened anew) for the sources
 key BACK; sleep 2
 open_title movie tt15239678 "Dune: Part Two"
-wait_for "Play\\|Resume" 30 || echo "::warning::the film's page never came back"
+page_ready 30 || echo "::warning::the film's page never came back"
 sleep 4
 # Right along the buttons to Rate, OK: the "How was it?" menu (a bare screencap; Back closes it
 # with nothing rated), then Left as many times back to Play
@@ -734,7 +743,7 @@ for b in 1 2 3; do
 done
 key BACK; sleep 2
 open_title series tt2788316 "Shogun"
-wait_for "Play\\|Resume" 30 || echo "::warning::the series' page never showed its Play button"
+page_ready 30 || echo "::warning::the series' page never showed its Play button"
 sleep 6
 shot page-series
 kill "$ADDON" 2> /dev/null
@@ -747,6 +756,13 @@ shot page-series-episode-focus
 # where the page shows them itself)
 key DPAD_DOWN; sleep 2.5
 shot page-series-below
+# One of its networks, under the cast: its page, lit by its own titles (bare caps), and back
+key DPAD_DOWN; sleep 1.2; key DPAD_CENTER; sleep 8
+adb exec-out screencap -p > "$OUT/page-studio.png"
+key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT; sleep 2.5
+adb exec-out screencap -p > "$OUT/page-studio-next.png"
+key BACK; sleep 3
+key DPAD_UP; sleep 1.5
 # Up to the episodes again, OK held on one: its menu (a source, watched, watched up to here);
 # Back closes it only when it came up, so the Back after it still leaves the page
 key DPAD_UP; sleep 2.5
@@ -1352,12 +1368,18 @@ sleep 6
 adb logcat -d -s OsSearch:I | grep -E "channels:|programmes:" | tail -n 3 > "$OUT/search-live.txt"
 grep -q "News 24" "$OUT/search-live.txt" || echo "::warning::the search never found the live channel News 24"
 grep -q "programmes: .*News at Eight" "$OUT/search-live.txt" || echo "::warning::the search never found the programme News at Eight on TV"
+# (a film found that is on one of the channels today says so on its poster: "On TV 21:00")
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search dune > /dev/null 2>&1
+for i in $(seq 1 12); do sleep 2; adb logcat -d -s OsSearch:I | grep -q "on tv today" && break; done; sleep 1
+adb exec-out screencap -p > "$OUT/search-on-tv.png"
+adb logcat -d -s OsSearch:I | grep "on tv today" | tail -n 1 >> "$OUT/search-live.txt"
+grep -q "on tv today" "$OUT/search-live.txt" || echo "::warning::no result said it is on TV today (Dune: Part Two on Cinema Blue)"
 key BACK; sleep 1
 # A film of the catalog on a channel later (the guide's last airing on Cinema Blue): its page
 # says so beside Play, "On TV ... · Cinema Blue" (a bare cap with the button in focus)
 adb logcat -c
 open_title movie tt15239678 "Dune: Part Two"
-if wait_for "Play\\|Resume" 30; then
+if page_ready 30; then
   sleep 4
   if [ -z "$LITE" ] && focus_seek "On TV" DPAD_RIGHT 6; then
     sleep 1; adb exec-out screencap -p > "$OUT/page-film-on-tv.png"
@@ -1376,6 +1398,15 @@ adb reverse --remove tcp:8092 > /dev/null 2>&1
 key BACK; sleep 1.5
 kill "$IPTV" 2> /dev/null
 adb reverse --remove tcp:8091 > /dev/null 2>&1
+# A title's page with no network: it says so in the look's light, with what is recorded on the box
+# to watch meanwhile (a bare cap; health's walk checks that it opens by itself afterwards)
+adb shell svc wifi disable; adb shell svc data disable; sleep 4
+open_title movie tt0111161 "The Shawshank Redemption"
+wait_for "No network right now" 20 || echo "::warning::a title's page with no network did not say so"
+sleep 1.5
+adb exec-out screencap -p > "$OUT/page-offline.png"
+adb shell svc wifi enable; adb shell svc data enable
+sleep 8; key BACK; sleep 1
 
 fi
 
@@ -1649,7 +1680,11 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   for i in 1 2 3 4; do key DPAD_DOWN; sleep 0.7; done
   sleep 1.2
   adb exec-out screencap -p > "$OUT/film-watched.png"
+  # (OK held on a ticket asks what about it: with whom it was seen, or off the list, the last line)
   hold_keys 23 1.4; sleep 2
+  adb exec-out screencap -p > "$OUT/film-ticket-menu.png"
+  focus_seek "Clear from" DPAD_DOWN 8 || echo "::warning::the ticket's menu has no Clear from Watched lately"
+  key DPAD_CENTER; sleep 2
   adb exec-out screencap -p > "$OUT/film-watched-forgot.png"
   adb logcat -d -s NeonWatched:* | tail -n 3 > "$OUT/watched-log.txt"
   grep -q "forgot " "$OUT/watched-log.txt" || echo "::warning::OK held in Watched lately took nothing off the list"
@@ -1729,6 +1764,10 @@ sleep 8
 # (Down from "Browse popular films" lands on the ticket under it, then Left to the year)
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
 shot watchlist-tickets
+# (what OK held on one asks: with whom it was seen)
+hold_keys 23 1.4; sleep 1.5
+adb exec-out screencap -p > "$OUT/watchlist-ticket-ask.png"
+key BACK; sleep 1
 key DPAD_LEFT; sleep 1
 # (the row's first card in December and January: the year, its city's lights coming on, a month, a
 # title in it, then Back)
@@ -1749,6 +1788,10 @@ if [ "$(adb shell date +%m | tr -dc 0-9)" = 12 ] || [ "$(adb shell date +%m | tr
 fi
 key DPAD_RIGHT DPAD_RIGHT; sleep 1.5
 shot watchlist-ticket-stub
+# (its page: Resume says where it was left, in the colours of what was seen; a bare cap)
+key DPAD_CENTER; sleep 9
+adb exec-out screencap -p > "$OUT/page-resume-colours.png"
+key BACK; sleep 2
 fi
 [ -n "${SRV:-}" ] && { adb reverse --remove tcp:8090 > /dev/null 2>&1; kill "$SRV" 2> /dev/null; }
 key HOME; sleep 2
@@ -3183,6 +3226,17 @@ key DPAD_RIGHT; sleep 3
 yshot ytm-look-artist
 key DPAD_RIGHT; sleep 2
 yshot ytm-look-sleeve
+# (the record on its first side, turned over by hand, no run plays half an album; and after ten at night)
+yts --es rest_side a; key DPAD_RIGHT; sleep 3.5
+yshot ytm-look-side-a
+yts --es rest_side b; sleep 1.2
+yshot ytm-look-turning
+sleep 3
+yshot ytm-look-side-b
+yt_log | grep -q "turned over to side B" || echo "::warning::The record at rest was never turned over"
+yts --ez bedtime true; key DPAD_RIGHT; sleep 34
+yshot ytm-look-late
+yts --ez bedtime false; key DPAD_LEFT; key DPAD_LEFT; sleep 1
 key DPAD_CENTER; sleep 1; key DPAD_DOWN; sleep 1.5
 yt_log | grep "rest look: " | tail -n 12 > "$OUT/ytm-look.txt" 2>&1 || true
 yt_log | grep -E "repeat|shuffle|card menu|radio|fade between songs|end card" | tail -n 16 > "$OUT/ytm-modes.txt" 2>&1 || true
@@ -3813,7 +3867,7 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
     echo "::warning::Signed in with things saved on this TV before, it was not asked where they are to be"
   fi
   yta --es account_test "''"; sleep 3
-  # (and one signed out by Google: said once, and where to sign in again)
+  # (and one signed out by Google: said once, by the tab itself with its way to sign in again)
   yta --es account_lost "'Mira Vale'"; sleep 2
   key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.5
   yshot yt-in-lost

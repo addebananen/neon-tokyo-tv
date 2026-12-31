@@ -459,6 +459,12 @@ fun PlayerScreen(
         onDispose { if (lightsAvailable) CinemaLights.restore(context) }
     }
 
+    // Neon Tokyo OS: the film's colours, a look at the picture a minute, for its credits and its ticket
+    val filmColours by com.lumera.app.ui.player.os.rememberFilmColours(
+        on = com.lumera.app.os.NeonOs.osPlayer && !isTrailer && uiState.isPlaying && uiState.hasRenderedFirstFrame && !inCredits,
+        profile = profileId, id = movieId
+    ) { liveUiState.value.let { it.positionMs to it.durationMs } }
+
     // Neon Tokyo OS: the corner film ends as Back would end it (place, Trakt, the source kept), and
     // its strip names it; the whole player screen glides into the corner and back
     val osMini = com.lumera.app.ui.player.os.OsMini
@@ -499,6 +505,10 @@ fun PlayerScreen(
             // in for Dune: Part Two, TMDB 693134, so the row has something to show)
             filmEndItems = filmEndItems,
             filmEndScene = filmEndScene,
+            // (the CI's six-minute film is jumped to its end: a made one there)
+            // (the CI's test film is one gradient a few minutes long: a made-up night's colours instead)
+            filmColours = if (com.lumera.app.os.NeonOs.active && com.lumera.app.os.OsPlayerPreview.testFile != null) remember { com.lumera.app.ui.player.os.OsFilmColours.made(5) }
+                else filmColours?.takeIf { com.lumera.app.ui.player.os.OsFilmColours.enough(it) },
             filmRating = filmRating,
             onRateFilm = if (isTrailer) null else { key ->
                 filmRating = key

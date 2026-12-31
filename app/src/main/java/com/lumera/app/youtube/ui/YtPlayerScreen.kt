@@ -278,7 +278,6 @@ fun YtPlayerScreen(
     // (Back then steps up to them) or straight from a button (Back goes to the controls)
     var menu by remember { mutableStateOf<Menu?>(null) }
     /** "Intro skipped" stands at the foot. */
-    var skipSaid by remember { mutableStateOf(false) }
     // (Neon Tokyo OS: a page saying the video can't play closes what was open over the video: run
     // 548's captions panel stood through it, looks critic round 12)
     val problemNow = now.problem != null
@@ -450,6 +449,8 @@ fun YtPlayerScreen(
         // tried again until it lands: a sheet closing or the deck sliding in can swallow the first ask
         if (controls) {
             val target = returnTo[0] ?: if (toBar[0]) bar else if (os && YtPlayback.state.value.asking != null) skipChip else playButton
+            // (in the first frame the deck stands: its white came last; looks critic round 74)
+            if (os) com.lumera.app.os.OsFocus.whenThere(target, 12)
             repeat(15) {
                 delay(40)
                 if (deckFocus) return@repeat
@@ -789,7 +790,7 @@ fun YtPlayerScreen(
         // whole again for the end's card, a problem's page and a Short
         // (and not while the card's picture is on its way: it lands whole, then steps back)
         val chatAside = os && YtFlight.flight == null && chatBesideOn.value && !now.shorts && now.problem == null && now.countdown == null && !now.endedAlone && ((now.chatKey != null && chatShown(now)) || chatWaiting)
-        val asideIn = animateFloatAsState(if (chatAside) 1f else 0f, tween(460, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "chatAside")
+        val asideIn = animateFloatAsState(if (chatAside) 1f else 0f, tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "chatAside")
         // (lower while the controls are away, up and clear of the deck while they show)
         val lowIn = animateFloatAsState(if (chatAside && !controls && menu == null) 1f else 0f, tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "chatLow")
         val asideShown by remember { derivedStateOf { asideIn.value > 0f } }
@@ -984,7 +985,7 @@ fun YtPlayerScreen(
                     // their own line, kept clear of the pill at both sides, not lifted over it;
                     // looks critic round 24, m-86)
                     // (and "Intro skipped", which stands on the same line at the left: critics, round 47, m-131)
-                    val pillAtFoot = os && (now.asking != null || skipSaid) && !controls && menu == null && !browseShown
+                    val pillAtFoot = os && now.asking != null && !controls && menu == null && !browseShown
                     // (214 dp beside a chip of the moment, the chip's 190 and 24 of air: Large words
                     // ended 10 px from "Play next now"; looks critic round 39, m-97/m-88)
                     val chipSide = if (panelW != 0f) 0 else if (momentChip) (214f * dp).toInt() else if (pillAtFoot) (205f * dp).toInt() else 0
@@ -1140,7 +1141,8 @@ fun YtPlayerScreen(
         // words as Now Playing's; away while the deck, which has Undo skip, or a panel shows: looks
         // critic round 8 found it top right with the deck's chip bottom left, and over the comments)
         // (and kept away while the end's card shows, never beside it: looks critic round 17, m-99)
-        if (os) SkipToast(now, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 36.dp), hidden = controls || menu != null || browseShown || now.countdown != null || now.shorts, shortWords = true, fromStart = true, onShown = { skipSaid = it })
+        // (and since the notes of the whole OS have one place, there: [OsNote.TOP]; from the themes thread, 31 Dec)
+        if (os) SkipToast(now, Modifier.align(Alignment.TopCenter).padding(top = com.lumera.app.os.OsNote.TOP.dp), hidden = controls || menu != null || browseShown || now.countdown != null || now.shorts, shortWords = true, fromTop = true)
         else SkipToast(now, Modifier.align(Alignment.TopEnd).padding(start = 36.dp, end = 36.dp, bottom = 36.dp, top = 36.dp))
         // Neon Tokyo OS: an intro, recap or credits offered for skipping (a key shows the deck, its
         // "Skip intro" first in focus; OK there skips it)
@@ -1342,8 +1344,9 @@ fun YtPlayerScreen(
         SidePanel(menu == Menu.Share && now.video != null, swaps) {
             SharePanel(now, { player.currentPosition }, active = menu == Menu.Share, back = viaSettings, hold = shareHold)
         }
-        SidePanel(menu == Menu.Comments && now.commentsKey != null, swaps) {
+        SidePanel(menu == Menu.Comments && (now.commentsKey != null || os), swaps) {
             now.commentsKey?.let { k -> CommentsPanel(k, active = menu == Menu.Comments, back = viaSettings) }
+                ?: if (os) CommentsSoon(now.video?.id, back = viaSettings) else Unit
         }
         SidePanel(menu == Menu.Audio && now.audioTracks.size > 1, swaps) {
             AudioSheet(now, active = menu == Menu.Audio, back = viaSettings) { tag -> YtPlayback.pickAudio(tag); closeMenu() }
@@ -1504,10 +1507,14 @@ private fun BoxScope.SidePanel(visible: Boolean, swaps: Boolean = false, content
     if (os) {
         AnimatedVisibility(
             visible,
-            enter = if (swaps) fadeIn(tween(90)) + androidx.compose.animation.expandVertically(tween(220), Alignment.Bottom) { panelTall[0].coerceIn(1, it.coerceAtLeast(1)) } else fadeIn(tween(160)) + slideInHorizontally(tween(260)) { it / 6 },
-            exit = if (swaps) fadeOut(tween(90)) else fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { it / 8 },
+            enter = if (swaps) androidx.compose.animation.expandVertically(tween(220), Alignment.Bottom) { panelTall[0].coerceIn(1, it.coerceAtLeast(1)) } else fadeIn(tween(160)) + slideInHorizontally(tween(260)) { it / 6 },
+            exit = if (swaps) fadeOut(tween(1)) else fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { it / 8 },
             modifier = Modifier.align(Alignment.BottomEnd)
-        ) { Box(Modifier.onSizeChanged { if (visible) panelTall[0] = it.height }) { content() } }
+        ) {
+            // (the new plate whole from the first frame, the old one gone at once: two half-clear plates let
+            // the film flash through between them; looks critic round 74)
+            Box(Modifier.onSizeChanged { if (visible) panelTall[0] = it.height }) { content() }
+        }
         return
     }
     AnimatedVisibility(
@@ -1524,11 +1531,15 @@ private fun BoxScope.SidePanel(visible: Boolean, swaps: Boolean = false, content
  */
 @Composable
 private fun PlayerHead(now: YtNowPlaying, /** Neon Tokyo OS: the live chat has its column beside the picture, or is on its way there */ besideChat: Boolean = false, clock: () -> Clock) {
+    val bareNow = animateFloatAsState(if (com.lumera.app.os.NeonOs.active && OpeningBare.value) 1f else 0f, tween(200), label = "bare")
+    val bare = { bareNow.value }
     // A little night along the top, deeper in a soft pool right under the words, so they hold over
     // a bright picture and the picture's middle stays clear
     if (com.lumera.app.os.NeonOs.active) {
-        Box(Modifier.fillMaxWidth().height(170.dp).background(Brush.verticalGradient(0f to Color(0x6B000000), 0.5f to Color(0x2E000000), 1f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().drawBehind {
+        // (over a picture only: on the plain night a video opens in, the pools read as a black box with an
+        // edge of its own; whole-OS critic round 63)
+        Box(Modifier.fillMaxWidth().height(170.dp).graphicsLayer { alpha = 1f - bare() }.background(Brush.verticalGradient(0f to Color(0x6B000000), 0.5f to Color(0x2E000000), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - bare() }.drawBehind {
             val c1 = androidx.compose.ui.geometry.Offset(size.width * 0.2f, size.height * 0.07f)
             // (round 40: still too light, "RICK" read through the channel line: deeper where the
             // words are, the picture's middle as clear as before)
@@ -1577,10 +1588,11 @@ private fun PlayerHead(now: YtNowPlaying, /** Neon Tokyo OS: the live chat has i
                 // (Neon Tokyo OS: the initial only once no picture is coming, an empty dark disc
                 // while one is asked or loading, so a letter never gives way to a face: looks
                 // critic round 39, m-72/m-74)
-                var letterOk by remember(now.video?.id, who) { mutableStateOf(!com.lumera.app.os.NeonOs.active) }
+                // (and at once when no face is kept: an empty disc read as a button; the face fades in over it; looks critic round 74)
+                var letterOk by remember(now.video?.id, who) { mutableStateOf(!com.lumera.app.os.NeonOs.active || (now.channelAvatar == null && now.channelId?.let { ChannelPictures.of(it) } == null)) }
                 if (who.isNotEmpty()) { if (letterOk) Text(who.take(1).uppercase(), style = Yt.body(20.sp, Color.White, FontWeight.SemiBold)) }
                 // (the title there and no channel: YouTube's mark, not an empty disc; looks critic round 10)
-                else if (now.title.isNotBlank()) Icon(Icons.Rounded.PlayArrow, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(24.dp))
+                else if (now.title.isNotBlank() && !com.lumera.app.os.NeonOs.active) Icon(Icons.Rounded.PlayArrow, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(24.dp))
                 // (Neon Tokyo OS: the channel's picture over its initial, so a picture slow to
                 // come, or never coming, leaves the initial rather than an empty spot: looks
                 // critic round 20, m-72)
@@ -1680,7 +1692,7 @@ private fun PlayerHead(now: YtNowPlaying, /** Neon Tokyo OS: the live chat has i
             val pool = if (com.lumera.app.os.NeonOs.active) Modifier.wordPool(
                 // (round 49: deeper while the poster is up, until the video has played its
                 // first second, a failed one too: "RICK" still read under the title)
-                alpha = { if (now.loading || clock().pos < 1000) 0.74f else 0.4f },
+                alpha = { (if (now.loading || clock().pos < 1000) 0.74f else 0.4f) * (1f - bare()) },
                 // (critic round 4: the right and lower edges still read as a box's: a longer
                 // feather there, out to nothing well past the last word)
                 padStart = 96.dp, padEnd = 132.dp, padY = 36.dp
@@ -2579,7 +2591,7 @@ fun TextChip(
             // (Neon Tokyo OS: a chip of the moment ("Play next now", "Skip intro") on the same dark
             // glass as the others, set apart by a brighter rim and bolder words: a pale see-through
             // fill was the weakest thing in the deck over a bright picture; looks critic round 14, m-97)
-            .background(if (focused) Yt.GlowCore else if (picked) Color(0x4DFFFFFF) else if (low) Color.White.copy(alpha = 0.08f) else if (os) Color(if (lit) 0xB3101318 else 0x99101318) else if (lit) Yt.Glow.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.12f))
+            .background(if (focused) Yt.GlowCore else if (picked) Color(0x4DFFFFFF) else if (low) Color.White.copy(alpha = 0.08f) else if (os) Yt.Panel.copy(alpha = if (lit) 0.72f else 0.62f) else if (lit) Yt.Glow.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.12f))
             // (in the OS a fine light edge at rest, as the buttons have; a lit one a little brighter,
             // never the focus's bright rim)
             .then(if (os && !focused && !low) Modifier.border(1.dp, Color.White.copy(alpha = if (picked) 0.26f else if (lit) 0.34f else 0.18f), RoundedCornerShape(26.dp)) else Modifier)
@@ -2696,10 +2708,8 @@ fun SkipToast(
     hidden: Boolean = false,
     /** Neon Tokyo OS: the two words ("Intro skipped") at the full size */
     shortWords: Boolean = compact,
-    /** Neon Tokyo OS: slides in from the left, for a place at the left */
-    fromStart: Boolean = false,
-    /** Neon Tokyo OS: told as it comes and goes, for what else stands on its line */
-    onShown: (Boolean) -> Unit = {}
+    /** Neon Tokyo OS: comes down a little into its place at the top, as every note of the OS */
+    fromTop: Boolean = false
 ) {
     var shown by remember { mutableStateOf<String?>(null) }
     // (the words kept while it slides away: run 585 caught a pill of the mark alone as it went, m-97)
@@ -2708,20 +2718,20 @@ fun SkipToast(
         val s = now.skipped ?: return@LaunchedEffect
         if (System.currentTimeMillis() - s.second > 3000) return@LaunchedEffect
         shown = if (com.lumera.app.os.NeonOs.active) (if (shortWords) osSkippedShort(s.first) else osSkipped(s.first)) else osEn("Hoppade över ", "Skipped ") + (YtSettings.CATEGORIES[s.first] ?: s.first)
-        onShown(true)
-        try { delay(2600) } finally { onShown(false) }
+        delay(2600)
         shown = null
     }
     AnimatedVisibility(
         shown != null && !hidden, modifier = modifier,
-        enter = fadeIn(tween(160)) + slideInHorizontally(tween(320)) { if (fromStart) -it / 2 else it / 2 },
-        exit = fadeOut(tween(260)) + slideOutHorizontally(tween(320)) { if (fromStart) -it / 2 else it / 2 }
+        enter = if (fromTop) fadeIn(tween(160)) + androidx.compose.animation.slideInVertically(tween(200)) { -it / 5 } else fadeIn(tween(160)) + slideInHorizontally(tween(320)) { it / 2 },
+        exit = if (fromTop) fadeOut(tween(170)) else fadeOut(tween(260)) + slideOutHorizontally(tween(320)) { it / 2 }
     ) {
         Row(
             Modifier
                 .clip(RoundedCornerShape(28.dp))
                 // (Neon Tokyo OS: the night's own dark, not a green one, beside the white mark)
-                .background(if (com.lumera.app.os.NeonOs.active) Color(0xE60D0F1C) else Color(0xE6071A12))
+                .background(if (com.lumera.app.os.NeonOs.active) Yt.Panel.copy(alpha = 0.97f) else Color(0xE6071A12))
+                .then(if (fromTop) Modifier.border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(28.dp)) else Modifier)
                 .padding(horizontal = if (compact) 16.dp else 20.dp, vertical = if (compact) 9.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -2850,6 +2860,8 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
         // (always named, saying why when there are none to open: looks critic round 13 found More
         // two rows long, the comments gone without a word)
         // (a Short's More too: looks critic round 40 found it without Comments while a video's had them)
+        // (still being asked for: the panel opens all the same, their shapes in it; whole-OS critic round 63)
+        else if (com.lumera.app.os.NeonOs.active && now.video?.isLive != true && now.video?.id != detailsFor && now.video?.id != failedFor) add(PickItem(Menu.Comments.ordinal, "Comments"))
         else if (now.video?.isLive != true) add(PickItem(MORE_NO_COMMENTS, "Comments", when (now.video?.id) {
             detailsFor -> "Turned off"
             // (asked and not sent: OK asks again, function critic round 14)
@@ -3023,15 +3035,19 @@ internal fun PickSheet(
         val list = rememberLazyListState(initialFirstVisibleItemIndex = items.indexOfFirst { it.key == current }.coerceAtLeast(0))
         LazyColumn(state = list, contentPadding = PaddingValues(horizontal = 10.dp)) {
             items(items, key = { "pick${it.key}" }) { item ->
-                PickRow(item, dots && item.key == current, more, if (item.key == current) Modifier.focusRequester(start) else Modifier) { if (active) onPick(item.key) }
+                PickRow(item, dots && item.key == current, more, if (item.key == current) Modifier.focusRequester(start) else Modifier, lead = active && item.key == current) { if (active) onPick(item.key) }
             }
         }
     }
 }
 
 @Composable
-internal fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modifier, dot: Boolean = true, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
+internal fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modifier, dot: Boolean = true,
+    /** Neon Tokyo OS: the row the focus is on its way to as its list opens: lit from the first frame (looks critic round 74) */
+    lead: Boolean = false, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(lead && com.lumera.app.os.NeonOs.active) }
+    val had = remember { booleanArrayOf(false) }
+    if (com.lumera.app.os.NeonOs.active && lead) LaunchedEffect(Unit) { delay(300); if (!had[0]) focused = false }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "pick")
     Row(
         modifier
@@ -3044,7 +3060,7 @@ internal fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modif
                     drawRoundRect(Yt.GlowCore, cornerRadius = r, alpha = f)
                 }
             }
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged { if (it.isFocused) had[0] = true; if (it.isFocused || had[0] || !lead) focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically

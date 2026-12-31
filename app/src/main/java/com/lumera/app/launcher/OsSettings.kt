@@ -1017,7 +1017,15 @@ private fun rowsOf(
                     choices = listOf(SetChoice("wide", "Wide", "Wide tiles, as the apps’ banners are drawn"), SetChoice("square", "Square icons", "Square tiles, more of them on a row")),
                     chosen = if (pr.square) "square" else "wide", choose = { k -> hp.edit(pr.id) { it.copy(squareIcons = k == "square") } }),
                 OsSetRow("profile:widgets", "Under the clock", null, glyph = Glyph.Sun, note = "What stands under $who’s clock on Home") { profileSheet("widgets") },
-                OsSetRow("profile:today", "Today cards", null, glyph = Glyph.Calendar, note = "The cards in $who’s Today row: the weather, the match, the lights") { profileSheet("today") },
+                if (com.lumera.app.os.NeonOs.box) {
+                    val board = HomeBoard.get(context, pr.id)
+                    OsSetRow("profile:board", "Widgets on Home", if (board.inSight) "In sight" else "One press down", glyph = Glyph.Tiles,
+                        note = "Whether the first row of $who’s widgets stands under the apps, or waits there until Down is pressed. Hold OK on a widget to change it",
+                        choices = listOf(SetChoice("sight", "In sight", "The first row of widgets stands under the apps"), SetChoice("down", "One press down", "Home stays bare, and Down from the apps brings the widgets up")),
+                        chosen = if (board.inSight) "sight" else "down", choose = { k -> HomeBoard.set(context, pr.id, HomeBoard.get(context, pr.id).copy(inSight = k == "sight")); changed() })
+                } else null,
+                OsSetRow("profile:today", if (com.lumera.app.os.NeonOs.box) "What the widgets show" else "Today cards", null, glyph = Glyph.Calendar,
+                    note = if (com.lumera.app.os.NeonOs.box) "The town for the weather, the team to follow and the lamps at home" else "The cards in $who’s Today row: the weather, the match, the lights") { profileSheet("today") },
                 OsSetRow("profile:background", "Background photo", if (pr.background != null) "From a phone" else null, glyph = Glyph.Phone,
                     note = "A photo of their own behind Home instead of the wallpaper, sent from a phone") {
                     // (whoever is on Home chooses among the album's pictures, in their full resolution)
@@ -1683,6 +1691,24 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.sheetNight(a: Floa
             1f to Sea.copy(alpha = a * (0.5f + more))
         )
     )
+}
+
+/** A full sheet's way in, 0..1: its night first ([sheetNight]), its words after ([sheetWords]). */
+@Composable
+internal fun rememberSheetRise(): androidx.compose.runtime.State<Float> {
+    val rise = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 260 else 480, easing = FastOutSlowInEasing)) }
+    return rise.asState()
+}
+
+/**
+ * A full sheet's words come once Home's own have gone into the light under them: both were read at
+ * once for a moment, the clock and the tabs through the sheet's title (whole-OS round 62).
+ */
+internal fun Modifier.sheetWords(rise: androidx.compose.runtime.State<Float>): Modifier = graphicsLayer {
+    val a = rise.value
+    alpha = ((a - 0.3f) / 0.7f).coerceIn(0f, 1f)
+    if (!OsAccess.still) translationY = (1f - a) * 18.dp.toPx()
 }
 
 /** The ">" at the end of a row that opens something. */

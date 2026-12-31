@@ -607,6 +607,7 @@ fun YtSearch(
                     pastSize = pastSize,
                     lead = named,
                     top = com.lumera.app.os.NeonOs.active && channel == null && !forMusic,
+                    musicComing = forMusic && model.musicComing.collectAsState().value,
                     onUnfiltered = {
                         if (inPast) { model.searchEverywhere(query.trim()); return@SearchResults }
                         android.util.Log.i("NeonYouTube", "search: without filters")
@@ -1244,7 +1245,9 @@ private fun SearchResults(
     /** Neon Tokyo OS: the channel whose name the words are, and its newest: first in the answer */
     lead: Pair<YtVideo, List<YtVideo>>? = null,
     /** Neon Tokyo OS: the first find stands wide over the rest */
-    top: Boolean = false
+    top: Boolean = false,
+    /** Neon Tokyo OS: YouTube Music's own answer is still on its way, over what stands here */
+    musicComing: Boolean = false
 ) {
     // (never "No results on YouTube" for "Live" of today: the filters are what is in the way)
     val filtered = under.isNotEmpty() && !results.unanswered
@@ -1311,6 +1314,17 @@ private fun SearchResults(
         if (was == null || topHit == null || was == topHit) return@LaunchedEffect
         repeat(2) { androidx.compose.runtime.withFrameNanos { } }
         if (grid.firstVisibleItemIndex > 0 && grid.layoutInfo.visibleItemsInfo.firstOrNull()?.key == was) grid.scrollToItem(0)
+    }
+    // (and the music that came in over YouTube's own hits, for whoever isn't among them; critic round 74)
+    val shelfTop = if (best != null) "top-result" else shelfKeys.firstOrNull()
+    val shelfWas = remember { arrayOfNulls<Any>(1) }
+    var amongShelves by remember { mutableStateOf(false) }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(shelfTop) {
+        val was = shelfWas[0]
+        shelfWas[0] = shelfTop
+        if (was == null || shelfTop == null || was == shelfTop || amongShelves) return@LaunchedEffect
+        repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+        if (shelves.firstVisibleItemIndex > 0) shelves.scrollToItem(0)
     }
     // (words typed and not asked for yet are waited for, not said to have found nothing)
     val waiting = results.loading || (!asked && (past != null || query.trim().length >= (if (com.lumera.app.os.NeonOs.active) 1 else 2)))
@@ -1404,11 +1418,18 @@ private fun SearchResults(
             else -> if (inShelves) YtRowsPivot(at = 24.dp) {
                 val mine = if (query.isBlank()) emptyList() else own
                 androidx.compose.foundation.lazy.LazyColumn(
-                    Modifier.fillMaxSize().ytFootFade { true }, state = shelves,
+                    Modifier.fillMaxSize().onFocusChanged { amongShelves = it.hasFocus }.graphicsLayer { alpha = standsBack.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.ytFootFade { true }, state = shelves,
                     contentPadding = PaddingValues(top = 12.dp, bottom = 150.dp), verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
                     items(mine.size, key = { "own:${mine[it].title}" }) { i -> shelf(mine[i], allSongs(mine[i]), if (i == 0) firstRequester else null) }
                     if (ofMusic.isEmpty()) item(key = "wait") { rest() }
+                    // (YouTube's hits are here first: where the music's own answer goes, its shape)
+                    else if (musicComing && best == null) item(key = "music-coming") {
+                        Column(Modifier.padding(horizontal = inset)) {
+                            OsGhostLine(rememberOsBreath(), 96.dp, 13.dp, Modifier.padding(top = 4.dp, bottom = 13.dp))
+                            HitsComing(wide = true, square = true, lines = 0)
+                        }
+                    }
                     if (best != null) item(key = "top-result") {
                         Column(Modifier.padding(horizontal = inset)) {
                             Text(best.title, style = YtType.rowTitle(16.sp).copy(color = Yt.Text), modifier = Modifier.padding(bottom = 10.dp))

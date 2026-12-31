@@ -81,6 +81,13 @@ internal object HomeGamesHook {
     var pcOptions by mutableStateOf(false)
     /** The CI opens the newest capture in the viewer (`--es viewcapture 1`): keys lost by a stalled emulator opened a controller instead. */
     var viewCapture by mutableStateOf(false)
+    /** The CI opens the captures' wall over the tab (`--es capturewall 1`), hangs some first (`--ei democaptures 24`). */
+    var captureWall by mutableStateOf(false)
+    var demoCaptures by mutableStateOf(0)
+    /** and holds a new one there in the darkroom's tray (`--ef developat 0.4`). */
+    @Volatile var developAt: Float? = null
+    /** The CI opens the pictures a game can wear over the tab (`--es gamepictures "Super Mario World"`). */
+    var gamePictures by mutableStateOf<String?>(null)
     /** The CI opens the game view over the tab (`--es allgames all|pc|classic`). */
     var allGames by mutableStateOf<String?>(null)
     /** The CI opens the classic games' library over the tab (`--es classic 1`). */
@@ -148,13 +155,26 @@ internal fun GamesTab(
     var pairing by remember { mutableStateOf(false) }
     // The screens kept from games (the game bar's Create), newest first; read as the tab opens
     var captures by remember { mutableStateOf(emptyList<com.lumera.app.overlay.GameCapture.Capture>()) }
-    LaunchedEffect(Unit) {
+    // (kept from another game since: a new one is there when the tab is come back to)
+    var newSince by remember { mutableStateOf(Long.MAX_VALUE) }
+    var looked by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { looked++ }
+    LaunchedEffect(HomeGamesHook.demoCaptures, com.lumera.app.overlay.GameClips.changed, looked) {
         // (the pictures and Instant replay's clips together, newest first)
         captures = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            // (48, not 12: the viewer pages through every one the row holds; function critic 4)
-            (com.lumera.app.overlay.GameCapture.list(context, 48) + com.lumera.app.overlay.GameClips.list(context, 48))
-                .sortedByDescending { it.at }.take(48)
+            if (HomeGamesHook.demoCaptures > 0) android.util.Log.i("HomeCaptures", "hung ${CaptureDemo.hang(context, HomeGamesHook.demoCaptures)}")
+            (com.lumera.app.overlay.GameCapture.list(context, 600) + com.lumera.app.overlay.GameClips.list(context, 100))
+                .sortedByDescending { it.at }
         }
+        val newest = captures.firstOrNull()?.at ?: return@LaunchedEffect
+        // (the first time of all, only the newest is new; the CI's held one always)
+        val seen = CaptureUse.seenAt(context)
+        if (newSince == Long.MAX_VALUE) newSince = if (seen == 0L || HomeGamesHook.developAt != null) newest - 1 else seen
+    }
+    // Those come up as prints: seen once they have, not as the tab opens with the row still below
+    val developedOnes = remember { mutableSetOf<android.net.Uri>() }
+    val seenAll = {
+        captures.firstOrNull()?.at?.let { newest -> newSince = newest; kotlin.concurrent.thread(name = "captures-seen") { CaptureUse.seen(context, newest) } }
     }
     // The classic games one by one (RetroArch's playlists), read behind as the tab opens; their
     // boxes brought into the cache for the row
@@ -258,6 +278,10 @@ internal fun GamesTab(
         }
     }
     viewing?.let { i -> CaptureViewer(captures, i, onDeleted = { c -> captures = captures - c }) { viewing = null } }
+    // Every one of them, hung on one wall by game
+    var wall by remember { mutableStateOf(false) }
+    if ((wall || HomeGamesHook.captureWall) && captures.isNotEmpty()) CaptureWall(captures, onDeleted = { c -> captures = captures - c }) { wall = false; HomeGamesHook.captureWall = false }
+    HomeGamesHook.gamePictures?.let { name -> gameNamed(name)?.let { g -> GamePictures(g) { HomeGamesHook.gamePictures = null } } }
     if (testing || HomeGamesHook.padTest) PadTest(onClose = { testing = false; HomeGamesHook.padTest = false })
     if (pairing || HomeGamesHook.padPair) PadPair(onClose = { pairing = false; HomeGamesHook.padPair = false })
     // A kept game's or a PC's options: OK held on its card
@@ -289,6 +313,12 @@ internal fun GamesTab(
     val rowTop = remember(density) { RowTopSpec(with(density) { RowTileTop.toPx() }) }
     val sideways = remember(density) { with(density) { PitchSpec(Side.toPx(), (BigTile.first + Gap).toPx()) } }
     val signs = remember(classics) { signsOf(classics, com.lumera.app.os.RetroLibrary.lastGame(context)?.console?.short) }
+    // The newest still from each console, behind its sign's glass
+    val lastSeen = remember(captures, classics) {
+        HashMap<String, com.lumera.app.overlay.GameCapture.Capture>().apply {
+            for (c in captures) if (!c.clip) gameNamed(c.game)?.classic?.console?.short?.let { putIfAbsent(it, c) }
+        }
+    }
     LaunchedEffect(landed) {
         if (landed == null) return@LaunchedEffect
         val pc = pcRow.indexOfFirst { anyGameOf(it).own == landed }
@@ -367,7 +397,7 @@ internal fun GamesTab(
         if (signs.size > 1) item(key = "street") {
             Section("Consoles") {
                 items(signs, key = { "sign:${it.key}" }) { s ->
-                    NeonSign(s, shape, onFocusColor, onSpot) {
+                    NeonSign(s, lastSeen[s.key], shape, onFocusColor, onSpot) {
                         android.util.Log.i("HomeGames", "sign ${s.name}")
                         console = s.key
                     }
@@ -535,9 +565,16 @@ internal fun GamesTab(
 
         if (captures.isNotEmpty()) item(key = "captures") {
             Section("Captures") {
-                itemsIndexed(captures, key = { _, c -> "cap:${c.uri}" }) { i, c ->
-                    CaptureCard(c, shape, onFocusColor, onSpot) { android.util.Log.i("HomeCaptures", "open ${i + 1}"); viewing = i }
+                // (the newest, then the way to all of them: the row held 48 cards, and what was kept a
+                // month ago was as many presses away)
+                val near = captures.take(CapturesInRow)
+                val fresh = near.count { it.at > newSince }
+                itemsIndexed(near, key = { _, c -> "cap:${c.uri}" }) { i, c ->
+                    CaptureCard(c, shape, onFocusColor, onSpot, new = c.at > newSince && c.uri !in developedOnes, after = (fresh - 1 - i).coerceAtLeast(0),
+                        scrolledTo = { rows.canScrollBackward },
+                        onDeveloped = { developedOnes += c.uri; if (near.none { it.at > newSince && it.uri !in developedOnes }) seenAll() }) { android.util.Log.i("HomeCaptures", "open ${i + 1}"); viewing = i }
                 }
+                if (captures.size > 2) item(key = "wall") { WallCard(captures, shape, onFocusColor, onSpot) { android.util.Log.i("HomeCaptures", "to the wall"); seenAll(); wall = true } }
             }
         }
 
@@ -550,6 +587,9 @@ internal fun GamesTab(
     }
     }
 }
+
+/** How many of the newest captures stand in the row; all of them hang on the wall after them. */
+internal const val CapturesInRow = 3
 
 /** Room over the first row, where a row passing up under the tabs fades out. */
 private val RowFade = 16.dp
@@ -718,6 +758,8 @@ private fun GameTile(
     // Where the game was left: its picture from the app switcher, else the last screen kept
     // from it (the game bar's Create), filling the card behind the words, as on a console
     val picture = if (!wide) null else androidx.compose.runtime.produceState(RecentApps.cachedShot(app.packageName), app.packageName) {
+        // (set anew for another game: the state outlives the change, and the last one's picture stood under it)
+        value = RecentApps.cachedShot(app.packageName)
         if (value == null) value = RecentApps.shot(context, app.packageName)
             ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 // (a classic game's screens are kept under its own name)
@@ -779,7 +821,8 @@ private fun GameTile(
         // words and icon lift off it in focus (run 50362687991: drawn with them, it grew 10 % past
         // the card with square corners)
         onGlass = { focused ->
-            val pic = picture
+            // (a picture chosen for it stands before the screen it was left on)
+            val pic = picture.takeUnless { classicGame != null && com.lumera.app.os.GameFaces.has(context, classicGame.name, com.lumera.app.os.GameFaces.Slot.Picture) }
             if (pic == null && classicGame != null) {
                 // No screen kept from it yet: the right of the card takes the game's own box art,
                 // wide and soft, fading in from under the words, else its console's colour (round
@@ -806,7 +849,7 @@ private fun GameTile(
                     androidx.compose.foundation.Image(
                         classicScene, null,
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
+                        filterQuality = pixelsOf(classicScene),
                         modifier = Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(0.58f)
@@ -943,6 +986,7 @@ private fun StreamTile(
     val look = LocalHomeLook.current
     val brand = e.service?.color ?: Color(0xFF8AB4FF)
     val art = androidx.compose.runtime.produceState(com.lumera.app.os.OsShortcuts.cachedIcon(e), e.key) {
+        value = com.lumera.app.os.OsShortcuts.cachedIcon(e)
         if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.os.OsShortcuts.icon(context, e) }
     }.value
     // (a PC's own icon is the app's drawing of a computer: the OS's own mark stands in for it)

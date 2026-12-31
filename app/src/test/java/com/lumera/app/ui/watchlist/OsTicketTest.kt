@@ -38,4 +38,12 @@ class OsTicketTest {
         val then = ZonedDateTime.of(2026, 12, 23, 12, 5, 0, 0, zone).toInstant().toEpochMilli()
         assertEquals("Yesterday  ·  12:05", osTicketWhen(then, now, zone))
     }
+
+    @Test fun `made out to one, to two, or to one with a guest`() {
+        assertEquals("ADMIT ADRIAN" to null, OsTickets.admit("Adrian", null))
+        assertEquals("ADMIT ADRIAN" to null, OsTickets.admit(" Adrian ", "  "))
+        assertEquals("ADMIT TWO" to "ADRIAN + VILMA", OsTickets.admit("Adrian", "Vilma"))
+        assertEquals("ADMIT TWO" to "ADRIAN + 1", OsTickets.admit("Adrian", OsTickets.GUEST))
+        assertEquals("ADMIT ONE" to null, OsTickets.admit("", null))
+    }
 }

@@ -156,6 +156,7 @@ internal object Jam {
         handle = JamNative.nativeCreate()
         val sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         guitar = sp.getBoolean("guitar", false)
+        MyAxe.init(sp)
         mode = sp.getInt(if (guitar) "mode_g" else "mode_b", if (guitar) 0 else 1)
         levelDb = sp.getFloat("level", 0f)
         inGainDb = sp.getFloat("in_gain", 0f)
@@ -378,6 +379,7 @@ internal object Jam {
     fun stop(why: String) {
         if (!live && !starting) return
         Log.i(TAG, "stop ($why)")
+        MyAxe.keepPlayed()
         startToken++
         starting = false
         opening = false
@@ -809,7 +811,11 @@ internal object Jam {
         // put down and forgotten: half an hour without a note and the card rests (it said how to
         // play on), instead of an open amp in an empty room
         val plucks = counters[JamP.C_ONSETS]
-        if (plucks != seenOnsets) { seenOnsets = plucks; playedAt = now }
+        if (plucks != seenOnsets) {
+            // (the time between plucks while it is being played: what the instrument remembers)
+            if (!simulated && seenOnsets >= 0L) MyAxe.played(guitar, (now - playedAt).coerceIn(0L, 6_000L))
+            seenOnsets = plucks; playedAt = now
+        }
         if (!simulated && now - playedAt > REST_AFTER_MS) {
             stop("no note for half an hour")
             JamWidgets.banner("${if (guitar) "Guitar" else "Bass"} rests", "No note for half an hour · play again in Control Center", holdMs = 6_000L)

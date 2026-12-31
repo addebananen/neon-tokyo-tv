@@ -71,12 +71,16 @@ RULES = [
     ([J + "ui/*", J + "data/*", J + "domain/*", J + "handoff/*", J + "MainActivity.kt", J + "os/OsMoreText.kt",
       J + "os/OsComingSoon.kt", J + "os/OsServiceApps.kt", J + "os/OsLogoInk.kt", J + "os/WordPool.kt"], "m:b1"),
     # a game opened as a channel, with its own theme
-    ([J + "launcher/GameChannel*", J + "launcher/GameTheme*", J + "os/GameTheme*"], "k:g"),
+    ([J + "launcher/GameChannel*", J + "launcher/GameTheme*", J + "os/GameTheme*",
+      # (a game's own picture and the wall of captures)
+      J + "launcher/GamePictures*", J + "launcher/CaptureWall*", J + "launcher/CaptureUse*", J + "os/GameFaces*"], "k:g"),
     # games: the tab, the library, the sheets, the controllers
-    ([J + "launcher/*Game*", J + "launcher/Pad*", J + "launcher/Pc*", J + "launcher/HomeCaptures*", J + "os/Game*",
+    ([J + "launcher/*Game*", J + "launcher/Pad*", J + "launcher/Pc*", J + "os/Game*",
       J + "os/Retro*", J + "os/Pc*", J + "os/Dolphin*", J + "os/Moonlight*", J + "os/Steam*", J + "os/PackedGames*",
       J + "os/ConsoleFolders*", J + "os/OsGames*", J + "overlay/UsbGames*"], "k:b2"),
     ([J + "overlay/Game*", J + "overlay/ScreenStill*"], "k:c1"),
+    # (the viewer of a capture is walked after one is taken over a game)
+    ([J + "launcher/HomeCaptures*"], "k:g,c1"),
     # looks: the theme picker, waking, the quiet Home, the screensaver, the welcome
     ([J + "launcher/OsThemes*", J + "launcher/OsMyLooks*", J + "launcher/OsDayPass*", J + "launcher/OsAppLook*", J + "launcher/HomeStyle*",
       J + "launcher/HomeIcons*", J + "launcher/IconRemix*", J + "launcher/NeonAura*", J + "launcher/TileScenes*",
@@ -100,6 +104,8 @@ RULES = [
       J + "launcher/SoundOutputs*", J + "launcher/NowGuess*", J + "launcher/HomeBluetooth*", J + "launcher/BluetoothHelper*"], "k:c1,h"),
     ([J + "launcher/AppSwitcher*", J + "launcher/RecentApps*", J + "launcher/AppLeave*", J + "launcher/HomeBackTo*",
       J + "launcher/MusicShelf*", J + "launcher/TopShelf*", J + "launcher/YtShelf*", J + "launcher/HomeExtraApps*"], "k:h m:a"),
+    # the widgets on Home
+    ([J + "launcher/Board*", J + "launcher/HomeBoard*"], "k:a1,h m:a"),
     # Home itself (the light on Deep Blue; the picker's own files are above)
     ([J + "launcher/glass/*", "app/src/os/assets/tide/*"], "k:a1,a3"),
     ([J + "launcher/*"], "k:a1 m:a"),

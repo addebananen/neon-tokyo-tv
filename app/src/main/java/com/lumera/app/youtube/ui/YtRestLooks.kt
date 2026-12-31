@@ -82,19 +82,34 @@ internal enum class RestLook(val key: String, val title: String, /** the sleeve 
 /** The look at rest, and whether it is being chosen now. */
 internal object YtRestLook {
     private var read by mutableStateOf<RestLook?>(null)
+    /** Nothing chosen by hand: the sleeve, and the wall by itself once there are records enough to hang ([WALL_OWN]). */
+    var unchosen by mutableStateOf(false)
+        private set
     /** Turned over and not kept yet. */
     var trying by mutableStateOf<RestLook?>(null)
         private set
     val now: RestLook get() = trying ?: read ?: RestLook.Sleeve
     val choosing: Boolean get() = trying != null
 
-    fun init(context: android.content.Context) { if (read == null) read = RestLook.of(YtSettings.get(context).restLook) }
+    fun init(context: android.content.Context) {
+        if (read != null) return
+        val s = YtSettings.get(context)
+        unchosen = !s.restLookChosen
+        read = RestLook.of(s.restLook)
+    }
+    /** So many covers of one's own are known now. */
+    fun filled(covers: Int) {
+        if (!unchosen || covers < WALL_OWN || read == RestLook.Wall) return
+        read = RestLook.Wall
+        android.util.Log.i("NeonYouTube", "rest look: the wall by itself, $covers covers of one's own")
+    }
     fun choose() { trying = now }
     fun turn(by: Int) { with(RestLook) { trying = now.step(by) }; android.util.Log.i("NeonYouTube", "rest look: ${now.key}") }
     fun keep(context: android.content.Context) { trying?.let { set(context, it) }; trying = null }
     fun leave() { trying = null }
     fun set(context: android.content.Context, look: RestLook) {
         read = look
+        unchosen = false
         YtSettings.get(context).restLook = look.key
         android.util.Log.i("NeonYouTube", "rest look: ${look.key}, kept")
     }
@@ -108,7 +123,7 @@ internal val restLookAsked = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 internal fun RestLookBar(modifier: Modifier) {
     AnimatedVisibility(YtRestLook.choosing, modifier, enter = fadeIn(tween(200)) + slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it / 3 }, exit = fadeOut(tween(140))) {
         Column(
-            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f), Color.Black.copy(alpha = 0.9f)))).padding(top = 44.dp, bottom = 26.dp),
+            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f), Color.Black.copy(alpha = 0.9f)))).padding(top = 16.dp, bottom = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -128,12 +143,55 @@ internal fun RestLookBar(modifier: Modifier) {
     }
 }
 
+/** Which side of a record of [songs] (their lengths in ms, 0: not known) its song [at] (from 1) is on, and how far into that side it begins and ends (0 to 1). */
+internal class DiscSide(val b: Boolean, val from: Float, val to: Float) {
+    companion object {
+        fun of(songs: List<Long>, at: Int): DiscSide? {
+            if (at !in 1..songs.size) return null
+            // (a single has one side worth hearing)
+            if (songs.size < 4) return DiscSide(false, (at - 1f) / songs.size, at.toFloat() / songs.size)
+            val known = songs.filter { it > 0 }
+            val mean = if (known.isEmpty()) 1L else known.average().toLong().coerceAtLeast(1L)
+            val long = songs.map { if (it > 0) it else mean }
+            val all = long.sum()
+            // (turned over between two songs, the one nearest the middle)
+            var turn = 1
+            var best = Long.MAX_VALUE
+            var sum = 0L
+            for (i in 1 until long.size) { sum += long[i - 1]; val off = kotlin.math.abs(sum * 2 - all); if (off < best) { best = off; turn = i } }
+            val b = at > turn
+            val side = if (b) long.drop(turn) else long.take(turn)
+            val i = if (b) at - turn else at
+            val whole = side.sum().toFloat()
+            return DiscSide(b, side.take(i - 1).sum() / whole, side.take(i).sum() / whole)
+        }
+    }
+}
+
 /**
  * The record itself, [size] across, out of its sleeve by [out] (0 to 1): its grooves and the light on
- * them stand still, as they do in a room; only the label turns.
+ * them stand still, as they do in a room; only the label turns. Its arm stands as far in as the side
+ * is played ([into]). Halfway through an album the arm lifts, the disc is turned over, and the arm
+ * comes down on side B; the sound knows nothing of it.
  */
 @Composable
-internal fun RestRecord(cover: String?, size: Dp, turns: Boolean, modifier: Modifier) {
+internal fun RestRecord(cover: String?, size: Dp, turns: Boolean, modifier: Modifier, /** null: no album, no sides */ sideB: Boolean? = null, into: () -> Float = { 0f }, light: androidx.compose.ui.graphics.ColorFilter? = null) {
+    // (0: down in the groove, 1: lifted and out of the way; it comes down as the record comes out)
+    val lifted = remember { androidx.compose.animation.core.Animatable(1f) }
+    val over = remember { androidx.compose.animation.core.Animatable(0f) }
+    var onB by remember { mutableStateOf(sideB) }
+    LaunchedEffect(sideB) {
+        val turned = onB == false && sideB == true
+        if (turned && !OsAccess.still) {
+            android.util.Log.i("NeonYouTube", "rest: the record is turned over to side B")
+            lifted.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+            over.animateTo(0.5f, tween(600, easing = androidx.compose.animation.core.CubicBezierEasing(0.5f, 0f, 0.8f, 0.6f)))
+            onB = sideB
+            over.animateTo(1f, tween(600, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.4f, 0.3f, 1f)))
+            over.snapTo(0f)
+        } else { onB = sideB; over.snapTo(0f) }
+        if (OsAccess.still) lifted.snapTo(0f) else { kotlinx.coroutines.delay(if (turned) 120 else 700); lifted.animateTo(0f, tween(760, easing = FastOutSlowInEasing)) }
+    }
     val angle = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(turns) {
         if (!turns || OsAccess.still) return@LaunchedEffect
@@ -146,7 +204,12 @@ internal fun RestRecord(cover: String?, size: Dp, turns: Boolean, modifier: Modi
             last = t
         }
     }
-    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size)) {
+    Box(Modifier.fillMaxSize().graphicsLayer {
+        // (edge on halfway: the side that shows after it is never drawn from behind)
+        val a = over.value
+        if (a > 0f) { rotationX = if (a < 0.5f) a * 180f else (a - 1f) * 180f; cameraDistance = 14f * density }
+    }, contentAlignment = Alignment.Center) {
         Box(Modifier.fillMaxSize().graphicsLayer { shadowElevation = 24.dp.toPx(); shape = CircleShape; clip = true }.drawWithCache {
             val c = Offset(this.size.width / 2f, this.size.height / 2f)
             val r = this.size.minDimension / 2f
@@ -169,14 +232,74 @@ internal fun RestRecord(cover: String?, size: Dp, turns: Boolean, modifier: Modi
             }
         })
         Box(Modifier.size(size * 0.36f).graphicsLayer { rotationZ = angle.floatValue; shape = CircleShape; clip = true }.background(Yt.Raised)) {
-            AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            AsyncImage(cover, null, contentScale = ContentScale.Crop, colorFilter = light, modifier = Modifier.fillMaxSize())
+            // (the side's letter, printed on the label where a pressing has it)
+            onB?.let { b ->
+                Box(Modifier.align(Alignment.CenterEnd).padding(end = 6.dp).size(20.dp).background(Color.Black.copy(alpha = 0.62f), CircleShape), contentAlignment = Alignment.Center) {
+                    Text(if (b) "B" else "A", style = Yt.body(12.sp, Color.White.copy(alpha = 0.92f), FontWeight.Bold).copy(lineHeight = 14.sp), maxLines = 1)
+                }
+            }
         }
         Box(Modifier.size(size * 0.36f).drawBehind {
             drawCircle(Color.Black.copy(alpha = 0.5f), style = Stroke(1.5.dp.toPx()))
             drawCircle(Color(0xFF08090B), 4.5.dp.toPx())
         })
     }
+    Box(Modifier.fillMaxSize().drawBehind { arm(into().coerceIn(0f, 1f), lifted.value) })
+    }
 }
+
+/** The arm over a disc that fills the drawing, its needle [into] the side (0 to 1), [lifted] (0 to 1) off it and out to its rest. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.arm(into: Float, lifted: Float) {
+    val s = size.minDimension
+    val foot = Offset(s * ARM_X, s * ARM_Y)
+    val way = Math.toRadians(androidx.compose.ui.util.lerp(armAngle(into), ARM_REST, lifted).toDouble())
+    val dir = Offset(kotlin.math.cos(way).toFloat(), kotlin.math.sin(way).toFloat())
+    val needle = foot + dir * (s * ARM_LONG)
+    val metal = Color(0xFFB4B8C0)
+    val thick = 2.6.dp.toPx()
+    // (its shadow falls further off as it is lifted)
+    val fall = androidx.compose.ui.util.lerp(2.dp.toPx(), 9.dp.toPx(), lifted)
+    val under = Offset(-fall * 0.6f, fall)
+    drawLine(Color.Black.copy(alpha = androidx.compose.ui.util.lerp(0.42f, 0.2f, lifted)), foot + under * 0.3f, needle + under, thick * 1.5f, androidx.compose.ui.graphics.StrokeCap.Round)
+    drawLine(metal, foot, needle, thick, androidx.compose.ui.graphics.StrokeCap.Round)
+    drawLine(Color.White.copy(alpha = 0.35f), foot + Offset(-0.7f, 0f), needle + Offset(-0.7f, 0f), thick * 0.3f)
+    // the head it carries the needle in, and the weight behind its foot
+    drawLine(Color(0xFF2A2C31), needle - dir * 13.dp.toPx(), needle + dir * 2.dp.toPx(), 7.dp.toPx())
+    drawLine(metal.copy(alpha = 0.7f), needle - dir * 13.dp.toPx(), needle - dir * 11.dp.toPx(), 7.dp.toPx())
+    drawLine(Color(0xFF34373D), foot - dir * 4.dp.toPx(), foot - dir * 13.dp.toPx(), 9.dp.toPx())
+    drawCircle(Color(0xFF1C1E22), 8.dp.toPx(), foot)
+    drawCircle(metal.copy(alpha = 0.55f), 8.dp.toPx(), foot, style = Stroke(1.dp.toPx()))
+    drawCircle(metal, 2.4.dp.toPx(), foot)
+}
+
+private const val ARM_X = 1.0f
+private const val ARM_Y = 0.04f
+private const val ARM_LONG = 0.62f
+/** Degrees, out beside the disc. */
+private const val ARM_REST = 82f
+
+/** The way the arm points (degrees, 90: straight down) with its needle [into] the side: from the outermost groove to the label. */
+internal fun armAngle(into: Float): Float {
+    val dx = 0.5 - ARM_X; val dy = 0.5 - ARM_Y
+    val d = kotlin.math.hypot(dx, dy)
+    val r = 0.47 - (0.47 - 0.21) * into.coerceIn(0f, 1f)
+    val off = kotlin.math.acos(((ARM_LONG * ARM_LONG + d * d - r * r) / (2 * ARM_LONG * d)).coerceIn(-1.0, 1.0))
+    return Math.toDegrees(kotlin.math.atan2(dy, dx) - off).toFloat()
+}
+
+/** Neon Tokyo OS: after ten in the evening the pictures at rest warm and sink a little, as a lamp does; null by day. */
+@Composable
+internal fun lateLight(): androidx.compose.ui.graphics.ColorFilter? {
+    val late by androidx.compose.runtime.produceState(com.lumera.app.youtube.YtNight.bedtime()) {
+        while (true) { com.lumera.app.youtube.delayInFront(30_000); value = com.lumera.app.youtube.YtNight.bedtime() }
+    }
+    val f by animateFloatAsState(if (late) 1f else 0f, tween(2_000), label = "lateLight")
+    return if (f == 0f) null else remember(f) { androidx.compose.ui.graphics.ColorFilter.tint(lerp(Color.White, Color(0xFFD8CBB8), f), androidx.compose.ui.graphics.BlendMode.Modulate) }
+}
+
+/** So many covers of one's own and the wall hangs by itself. */
+internal const val WALL_OWN = 30
 
 /** Once round; a real one takes 1.8 s, which in a dark room is all one sees. */
 private const val TURN_MS = 14_000f
@@ -211,7 +334,7 @@ private const val WALL_MOST = 90
  * changed for another now and then.
  */
 @Composable
-internal fun RestWall(covers: List<String>, left: Dp, top: Dp, side: Dp, shown: () -> Float, place: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit) {
+internal fun RestWall(covers: List<String>, /** the one playing: large in the middle, so nowhere else */ playing: String?, light: androidx.compose.ui.graphics.ColorFilter?, left: Dp, top: Dp, side: Dp, shown: () -> Float, place: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit) {
     if (covers.isEmpty()) return
     val gap = 8.dp
     val tile = (side - gap * 2) / 3
@@ -235,8 +358,11 @@ internal fun RestWall(covers: List<String>, left: Dp, top: Dp, side: Dp, shown: 
         spots.forEachIndexed { i, (col, row) ->
             val near = if (col <= 2) 0.62f else 0.17f
             Box(Modifier.offset(left + (tile + gap) * col, top + (tile + gap) * row).size(tile).graphicsLayer { alpha = near; shape = RoundedCornerShape(8.dp); clip = true }.background(Yt.Raised)) {
-                Crossfade(covers[hung[i].coerceIn(covers.indices)], animationSpec = tween(1_400), label = "wallCover") { u ->
-                    AsyncImage(u, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                // (its place taken by one that hangs nowhere, so no song's turn moves the whole wall)
+                val here = covers[hung[i].coerceIn(covers.indices)]
+                val shows = if (playing == null || coverOf(here) != playing) here else covers.indices.firstOrNull { it !in hung && coverOf(covers[it]) != playing }?.let { covers[it] }
+                Crossfade(shows, animationSpec = tween(1_400), label = "wallCover") { u ->
+                    if (u != null) AsyncImage(u, null, colorFilter = light, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
             }
         }

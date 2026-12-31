@@ -45,7 +45,7 @@ internal object GameCapture {
         if (Build.VERSION.SDK_INT < 30) return done(null)
         // (asked from the worker, so a slow answer never holds the game menu's own keys)
         worker.execute {
-            runCatching { shoot(service, game, done) }.onFailure {
+            runCatching { shoot(service, game, done = done) }.onFailure {
                 Log.w(TAG, "No capture: ${it.javaClass.simpleName}")
                 main.post { done(null) }
             }
@@ -53,7 +53,7 @@ internal object GameCapture {
     }
 
     @RequiresApi(30)
-    private fun shoot(service: AccessibilityService, game: String, done: (Uri?) -> Unit) {
+    private fun shoot(service: AccessibilityService, game: String, again: Boolean = true, done: (Uri?) -> Unit) {
         service.takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : AccessibilityService.TakeScreenshotCallback {
             override fun onSuccess(shot: AccessibilityService.ScreenshotResult) {
                 val buffer = shot.hardwareBuffer
@@ -65,6 +65,8 @@ internal object GameCapture {
                     // never said to be "kept to itself"; function critic 13)
                     val emulated = com.lumera.app.os.OsGames.inFront?.let { com.lumera.app.os.OsGames.serviceOf(it)?.name == "RetroArch" || it == com.lumera.app.os.RetroLibrary.DOLPHIN } == true
                     soft?.let { pic -> (if (!emulated && black(pic)) null else save(service, pic, game)).also { pic.recycle() } }
+                        // (into the album too, where that was asked for on the captures' wall)
+                        ?.also { runCatching { com.lumera.app.launcher.CaptureUse.newOne(service, Capture(it, game, System.currentTimeMillis())) } }
                 } catch (e: Throwable) {
                     Log.w(TAG, "Capture failed: ${e.javaClass.simpleName}")
                     null
@@ -77,7 +79,11 @@ internal object GameCapture {
 
             override fun onFailure(errorCode: Int) {
                 Log.i(TAG, "No capture, code $errorCode")
-                main.post { done(null) }
+                // (busy for a moment, as when another was taken just before: once more. A game that
+                // keeps its picture to itself says so at once)
+                val may = again && errorCode != AccessibilityService.ERROR_TAKE_SCREENSHOT_NO_ACCESSIBILITY_ACCESS && errorCode != 6
+                if (may) main.postDelayed({ worker.execute { runCatching { shoot(service, game, again = false, done = done) }.onFailure { main.post { done(null) } } } }, 450)
+                else main.post { done(null) }
             }
         })
     }
@@ -96,9 +102,9 @@ internal object GameCapture {
     }
 
     @RequiresApi(30)
-    private fun save(context: Context, pic: Bitmap, game: String): Uri? {
-        val stamp = SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.ROOT).format(Date())
-        val clean = game.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifBlank { "Screen" }
+    internal fun save(context: Context, pic: Bitmap, game: String, at: Long = System.currentTimeMillis()): Uri? {
+        val stamp = SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.ROOT).format(Date(at))
+        val clean = clean(game)
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "$clean $stamp.jpg")
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
@@ -125,6 +131,21 @@ internal object GameCapture {
             .onFailure { Log.w(TAG, "Not deleted: ${it.javaClass.simpleName}") }
             .getOrDefault(false)
 
+    /** The moment in a kept file's name ("Game 2026-12-18 21.04.33"), or null. */
+    internal fun stampOf(name: String): Long? = STAMP.find(name)?.let { m ->
+        runCatching { SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.ROOT).parse(m.groupValues[1])?.time }.getOrNull()
+    }
+    private val STAMP = Regex("\\s(\\d{4}-\\d{2}-\\d{2} \\d{2}\\.\\d{2}\\.\\d{2})$")
+
+    /** [game] as it can stand in a file's name. */
+    private fun clean(game: String) = game.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifBlank { "Screen" }
+
+    /**
+     * [game] as a capture's name is compared with a game's: a colon and the like can't stand in a
+     * file's name, so "NieR: Automata" comes back from one as "NieR  Automata".
+     */
+    internal fun key(game: String): String = clean(game).lowercase().replace(Regex("\\s+"), " ")
+
     /** The newest pictures kept here, newest first (the box's own: they need no permission to read). */
     fun list(context: Context, max: Int = 12): List<Capture> {
         if (Build.VERSION.SDK_INT < 30) return emptyList()
@@ -142,7 +163,7 @@ internal object GameCapture {
                     val name = c.getString(1).orEmpty().substringBeforeLast('.')
                     // "Game 2026-12-18 21.04.33": the game is the name before its date
                     val game = name.replace(Regex("\\s\\d{4}-\\d{2}-\\d{2} \\d{2}\\.\\d{2}\\.\\d{2}$"), "").ifBlank { "Screen" }
-                    out += Capture(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id), game, c.getLong(2) * 1000L)
+                    out += Capture(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id), game, stampOf(name) ?: (c.getLong(2) * 1000L))
                 }
             }
             out
