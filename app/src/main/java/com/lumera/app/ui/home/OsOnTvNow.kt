@@ -367,6 +367,8 @@ private val ON_TV_HERO_TEXT: Dp = 488.dp
 @Composable
 internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) {
     androidx.compose.runtime.LaunchedEffect(l.channel.id) { android.util.Log.i("NeonFilm", "on tv now: hero ${l.show.title}") }
+    // (a film in the corner beside it: smaller, so the name ends clear of it)
+    val beside = com.lumera.app.ui.player.os.OsMini.on
     Column(modifier.padding(top = 28.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).background(com.lumera.app.livetv.OsRecRed, CircleShape))
@@ -379,16 +381,16 @@ internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) 
         Spacer(Modifier.height(8.dp))
         com.lumera.app.ui.components.NeonText(
             text = l.show.title,
-            style = com.lumera.app.ui.components.NeonType.display(48.sp).themed(),
+            style = com.lumera.app.ui.components.NeonType.display(if (beside) 38.sp else 48.sp).themed(),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             // (clear of the live window at the right, OsOnTvBackdrop)
-            modifier = Modifier.widthIn(max = ON_TV_HERO_TEXT)
+            modifier = Modifier.widthIn(max = (if (beside) 448.dp else ON_TV_HERO_TEXT))
         )
         Spacer(Modifier.height(10.dp))
         // (a match on: its score as the banner's chip shows it, at the head of the times line; on
         // a line of its own it pushed the story down onto the row's head, CI run 674)
-        Row(Modifier.widthIn(max = ON_TV_HERO_TEXT), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.widthIn(max = (if (beside) 448.dp else ON_TV_HERO_TEXT)), verticalAlignment = Alignment.CenterVertically) {
             OsOnTvFocus.scoreOf(l, now)?.let { score ->
                 com.lumera.app.livetv.OsScoreChip(score)
                 Spacer(Modifier.width(14.dp))
