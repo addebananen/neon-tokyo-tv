@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -120,7 +122,7 @@ internal class OsPausePrint {
     fun letGo() { picture = null; taken = null; kept = Kept.NO }
 
     /** Into the album: said at the press, written behind it, and taken back if it could not be. */
-    fun keep(context: Context, title: String) {
+    fun keep(context: Context, title: String, then: (photo: String) -> Unit = {}) {
         val shot = taken ?: return
         if (kept != Kept.NO) return
         kept = Kept.YES
@@ -138,9 +140,9 @@ internal class OsPausePrint {
                     setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, title)
                     saveAttributes()
                 }
-                when (AlbumStore.add(app, file, "still.jpg")) {
-                    is AlbumStore.Added.In -> Kept.YES
-                    is AlbumStore.Added.Twice -> Kept.ALREADY
+                when (val added = AlbumStore.add(app, file, "still.jpg")) {
+                    is AlbumStore.Added.In -> { then(added.photo.id); Kept.YES }
+                    is AlbumStore.Added.Twice -> { then(added.photo.id); Kept.ALREADY }
                     else -> Kept.FULL
                 }
             }.onFailure { android.util.Log.w("NeonFilm", "pause print: not kept", it) }.getOrDefault(Kept.FULL)
@@ -183,6 +185,8 @@ internal class OsPausePrint {
 }
 
 private val PAPER = Color(0xFFF4F1EA)
+/** The picture's top on the print, under the clock. */
+private val PRINT_TOP = 76.dp
 private val PAPER_INK = Color(0xFF1B2333)
 
 /**
@@ -202,19 +206,21 @@ internal fun OsPausePrintLayer(print: OsPausePrint, title: String, at: String, s
     val held = print.kept == OsPausePrint.Kept.YES || print.kept == OsPausePrint.Kept.ALREADY
     LaunchedEffect(held) { if (held) { if (still) press.snapTo(1f) else press.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 420f)) } else press.snapTo(0f) }
     val measurer = rememberTextMeasurer(8)
+    val shape = remember { androidx.compose.ui.graphics.Path() }
     val day = remember { SimpleDateFormat("d MMM yyyy", Locale.ENGLISH).format(Date()) }
     Canvas(Modifier.fillMaxSize()) {
         val t = fly.value.coerceIn(0f, 1f)
         val p = press.value
         // The film itself goes out behind its print, its light left in the room
-        drawRect(Color(0xFF04070F), alpha = 0.9f * t)
+        // (a third of it still there: whoever paused to look lost the picture, critic film round 69)
+        drawRect(Color(0xFF04070F), alpha = 0.5f * t)
         val light = tint() ?: Color(0xFF3A62B8)
         val aspect = picture.width.toFloat() / picture.height
         val high = highOf(aspect).toPx()
         val wide = high * aspect
         val margin = 10.dp.toPx()
         val foot = 40.dp.toPx()
-        val end = Rect(Offset(size.width - edge.toPx() - margin - wide - 4.dp.toPx(), 78.dp.toPx()), Size(wide, high))
+        val end = Rect(Offset(size.width - edge.toPx() - margin - wide - 4.dp.toPx(), PRINT_TOP.toPx()), Size(wide, high))
         drawRect(
             Brush.radialGradient(listOf(light.copy(alpha = 0.30f * t), Color.Transparent), center = end.center, radius = 460.dp.toPx())
         )
@@ -229,13 +235,22 @@ internal fun OsPausePrintLayer(print: OsPausePrint, title: String, at: String, s
         rotate(lean, paper.center) {
             scale(1f - 0.02f * kotlin.math.sin(p.coerceIn(0f, 1f) * Math.PI.toFloat()), paper.center) {
                 shadow(paper, t)
-                drawRoundRect(PAPER, topLeft = paper.topLeft, size = paper.size, cornerRadius = CornerRadius(3.dp.toPx() + 24.dp.toPx() * (1f - t)), alpha = (t * 4f).coerceAtMost(1f))
-                drawImage(
-                    picture,
-                    dstOffset = IntOffset(r.left.roundToInt(), r.top.roundToInt()),
-                    dstSize = IntSize(r.width.roundToInt(), r.height.roundToInt()),
-                    filterQuality = FilterQuality.Medium
-                )
+                // (round as the inset film it leaves, then the paper's own corners: the picture's square
+                // ones poked out of the frame on the way, critic film round 69)
+                val round = 3.dp.toPx() + 21.dp.toPx() * (1f - t)
+                drawRoundRect(PAPER, topLeft = paper.topLeft, size = paper.size, cornerRadius = CornerRadius(round), alpha = (t * 4f).coerceAtMost(1f))
+                shape.rewind()
+                shape.addRoundRect(androidx.compose.ui.geometry.RoundRect(r, CornerRadius(round * (1f - t) + 1f)))
+                clipPath(shape) {
+                    drawImage(
+                        picture,
+                        dstOffset = IntOffset(r.left.roundToInt(), r.top.roundToInt()),
+                        dstSize = IntSize(r.width.roundToInt(), r.height.roundToInt()),
+                        filterQuality = FilterQuality.Medium
+                    )
+                }
+                // (the paper over the picture's own edge: a tilted picture ends in a stair)
+                if (t > 0.6f) drawRect(PAPER, r.topLeft, r.size, style = Stroke(2.dp.toPx()), alpha = ((t - 0.6f) / 0.2f).coerceAtMost(1f))
                 // (a photograph's own gloss: a faint light from the upper left)
                 drawRect(
                     Brush.linearGradient(listOf(Color.White.copy(alpha = 0.10f * t), Color.Transparent), start = r.topLeft, end = Offset(r.left + r.width * 0.6f, r.bottom)),
@@ -269,7 +284,7 @@ internal fun OsPausePrintLayer(print: OsPausePrint, title: String, at: String, s
         androidx.compose.foundation.layout.Row(
             Modifier
                 .align(androidx.compose.ui.Alignment.TopEnd)
-                .padding(top = 78.dp + highOf(picture.width.toFloat() / picture.height) + 40.dp + 9.dp, end = edge + 6.dp)
+                .padding(top = PRINT_TOP + highOf(picture.width.toFloat() / picture.height) + 40.dp + 7.dp, end = edge + 6.dp)
                 .graphicsLayer { alpha = ((fly.value - 0.8f) / 0.2f).coerceIn(0f, 1f) },
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {
@@ -289,7 +304,7 @@ private fun Said(words: String) = androidx.compose.material3.Text(
 )
 
 /** How tall the picture on the print is: clear of the faces that stand at the foot of the screen. */
-private fun highOf(aspect: Float): Dp = minOf(152f, 290f / aspect).dp
+private fun highOf(aspect: Float): Dp = minOf(170f, 322f / aspect).dp
 
 /** A soft shadow under the print as it lifts off the screen. */
 private fun DrawScope.shadow(paper: Rect, t: Float) {

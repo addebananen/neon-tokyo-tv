@@ -206,7 +206,9 @@ fun Modifier.neonFocus(
         this.shape = shape
         clip = false
         // The spin on Apple's lift: the shadow under the card in focus carries the theme's neon
-        if (glow.isSpecified) {
+        // (the OS draws its own light, even on all sides: the system's shadow falls down and to one
+        // side, so the neon was a smear under the left edge, critic film round 69)
+        if (glow.isSpecified && !NeonOs.active) {
             ambientShadowColor = glow
             spotShadowColor = glow
         } else {
@@ -215,8 +217,10 @@ fun Modifier.neonFocus(
         }
         transformOrigin = TransformOrigin.Center
     }.drawWithCache {
+        val outline = shape.createOutline(size, layoutDirection, this@drawWithCache)
+        val round = (outline as? androidx.compose.ui.graphics.Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f
         val path = Path().apply {
-            when (val o = shape.createOutline(size, layoutDirection, this@drawWithCache)) {
+            when (val o = outline) {
                 is androidx.compose.ui.graphics.Outline.Rectangle -> addRect(o.rect)
                 is androidx.compose.ui.graphics.Outline.Rounded -> addRoundRect(o.roundRect)
                 is androidx.compose.ui.graphics.Outline.Generic -> addPath(o.path)
@@ -226,6 +230,7 @@ fun Modifier.neonFocus(
         val h = size.height
         val band = w * 0.55f
         onDrawWithContent {
+            if (NeonOs.active && glow.isSpecified) osNeonGlowAt(Offset.Zero, size, round, 0.8f * t.value.coerceIn(0f, 1f))
             drawContent()
             val k = t.value.coerceIn(0f, 1f)
             if (k < 0.01f) return@onDrawWithContent
@@ -372,7 +377,7 @@ fun LightsOutLayer() {
         val ahead = com.lumera.app.ui.player.os.NeonStartAhead.lit
         val street = ahead?.scene
         if (street != null) {
-            drawIntoCanvas { street.drawOver(it.nativeCanvas, size.width, size.height, ahead.clock.floatValue, ((d - 0.3f) / 0.7f).coerceIn(0f, 1f)) }
+            drawIntoCanvas { street.drawOver(it.nativeCanvas, size.width, size.height, ahead.clock.floatValue, ((d - 0.2f) / 0.55f).coerceIn(0f, 1f)) }
             return@drawBehind
         }
         if (NeonMotion.signs) {
@@ -593,6 +598,16 @@ fun Modifier.osNeonRim(
 /** [osNeonRim]'s light round the box at [at] of [box], its tube just inside the edge. */
 internal fun androidx.compose.ui.graphics.drawscope.DrawScope.osNeonRimAt(at: Offset, box: Size, corner: Float, thick: Float, lit: Float, reach: Float = OS_RIM_REACH.toPx()) {
     if (lit <= 0f) return
+    osNeonGlowAt(at, box, corner, lit, reach)
+    drawRoundRect(
+        OsLookLight.ring, topLeft = at + Offset(thick / 2f, thick / 2f), size = Size(box.width - thick, box.height - thick),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius((corner - thick / 2f).coerceAtLeast(0f)), style = Stroke(thick), alpha = lit
+    )
+}
+
+/** [osNeonRimAt]'s light alone, without its tube. */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.osNeonGlowAt(at: Offset, box: Size, corner: Float, lit: Float, reach: Float = OS_RIM_REACH.toPx()) {
+    if (lit <= 0f) return
     val glow = OsLookLight.primary
     // (one soft fall-off, ring by ring: three wide steps read as three boxes round it, critic film
     // round 67)
@@ -605,10 +620,6 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.osNeonRimAt(at: Of
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner + out), style = Stroke(step + 0.5f), alpha = 0.5f * far * far * lit
         )
     }
-    drawRoundRect(
-        OsLookLight.ring, topLeft = at + Offset(thick / 2f, thick / 2f), size = Size(box.width - thick, box.height - thick),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius((corner - thick / 2f).coerceAtLeast(0f)), style = Stroke(thick), alpha = lit
-    )
 }
 
 private const val OS_RIM_STEPS = 9

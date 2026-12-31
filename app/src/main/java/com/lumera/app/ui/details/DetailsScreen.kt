@@ -1147,7 +1147,7 @@ private fun DetailsScreenBody(
                             alwaysLabel = com.lumera.app.os.NeonOs.active,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
                             pinLeft = com.lumera.app.os.NeonOs.active,
-                            onClick = { playEpisode(choose = false) },
+                            onClick = { com.lumera.app.ui.player.os.OsFilmPrints.forget(); playEpisode(choose = false) },
                             onHold = { playEpisode(choose = true) }
                         )
 
@@ -1273,6 +1273,12 @@ private fun DetailsScreenBody(
                                 onClick = { showClearProgressDialog = true }
                             )
                         }
+
+                        // (a print kept from the episode Resume starts)
+                        if (resumeEpisode != null && resumePlaybackId != null) com.lumera.app.ui.player.os.OsFilmPrintButton(viewModel.osProfile, resumePlaybackId, { com.lumera.app.ui.player.base.formatTime(it) }) { at ->
+                            com.lumera.app.ui.player.os.OsFilmPrints.playFrom(resumePlaybackId, at)
+                            playEpisode(choose = false)
+                        }
                     }
                 } else {
                     // Neon Tokyo OS: a film not out yet asks to be told when it is, in Play's place
@@ -1359,6 +1365,7 @@ private fun DetailsScreenBody(
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
                             pinLeft = com.lumera.app.os.NeonOs.active,
                             onClick = {
+                                com.lumera.app.ui.player.os.OsFilmPrints.forget()
                                 pendingPlaybackId = streamId
                                 pendingPlaybackType = type
                                 pendingPlaybackTitle = currentMovie.name
@@ -1422,6 +1429,15 @@ private fun DetailsScreenBody(
                                 icon = if (com.lumera.app.os.NeonOs.active) Icons.Rounded.HistoryToggleOff else Icons.Default.Close,
                                 onClick = { showClearProgressDialog = true }
                             )
+                        }
+
+                        // (a print kept from it in the pause: OK plays from that very picture)
+                        if (osComingDay == null) com.lumera.app.ui.player.os.OsFilmPrintButton(viewModel.osProfile, streamId, { com.lumera.app.ui.player.base.formatTime(it) }) { at ->
+                            com.lumera.app.ui.player.os.OsFilmPrints.playFrom(streamId, at)
+                            pendingPlaybackId = streamId
+                            pendingPlaybackType = type
+                            pendingPlaybackTitle = currentMovie.name
+                            viewModel.loadStreams(type, streamId, currentMovie.name, autoSelectSource = autoSelectSource, rememberSourceSelection = rememberSourceSelection)
                         }
 
                         // Works around a Compose focus-tree bug where requestFocus()
@@ -3287,7 +3303,7 @@ private fun BestSourceLine(
  * Neon Tokyo OS: where Resume picks up, at the head of the line under it: how far in as a small band
  * in the film's own colours, what was seen of it in its stripes and the rest blank, as its ticket
  * carries it (white where too little of it was watched here to know them); an episode's says how long
- * is left too, a film's facts already do.
+ * is left too, and so does a film's: a bar alone said neither where nor how much, critic film round 69.
  */
 @Composable
 private fun OsLeftAt(at: DetailsViewModel.LeftAt, series: Boolean, ink: Color) {
@@ -3313,7 +3329,7 @@ private fun OsLeftAt(at: DetailsViewModel.LeftAt, series: Boolean, ink: Color) {
             }
         }
     )
-    if (series && at.leftMs > 60_000L) {
+    if (at.leftMs > 60_000L) {
         Spacer(Modifier.width(10.dp))
         Text(com.lumera.app.ui.player.base.durationWords(at.leftMs) + " left", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 8f)), color = ink.copy(alpha = 0.92f), maxLines = 1, softWrap = false)
     }

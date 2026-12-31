@@ -955,6 +955,15 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
+                // (the household's own team on it, as the guide says it, critic film round 69)
+                if (channel.id in OsMyTeam.led) {
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "YOUR TEAM",
+                        style = words(10.sp, if (chosen) com.lumera.app.os.OsOn.ink else Color(0xFF7CC4FF), FontWeight.Bold).copy(letterSpacing = 1.sp, lineHeight = 10.sp, shadow = null),
+                        maxLines = 1, softWrap = false
+                    )
+                }
                 // the one on screen says so in a word (critic round 3: a bare cyan dot said nothing)
                 if (playing) {
                     Spacer(Modifier.width(10.dp))

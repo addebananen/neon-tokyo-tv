@@ -36,6 +36,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,6 +67,7 @@ import com.lumera.app.livetv.okPress
 import com.lumera.app.os.OsOn
 import com.lumera.app.ui.home.FocusPivotSpec
 import com.lumera.app.ui.motion.neonFocus
+import com.lumera.app.ui.motion.osLeadingFade
 import com.lumera.app.ui.theme.GlassFamily
 
 /**
@@ -108,13 +110,19 @@ internal fun OsListStart(
     wide: Dp = 150.dp
 ) {
     var at by remember { mutableIntStateOf(0) }
+    var inRow by remember { mutableStateOf(false) }
     val keyline = with(LocalDensity.current) { startPadding.toPx() }
     val pivot = remember(keyline) { FocusPivotSpec(customOffset = keyline, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }) }
     LaunchedEffect(ideas) { android.util.Log.i("NeonFilm", "watchlist start: ${ideas.size} ideas, first ${ideas.firstOrNull()?.name}") }
     Column {
         CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot) {
             LazyRow(
-                Modifier.focusGroup(),
+                // (gone before the menu's icons, as the home's rows: they stood on a poster, critic
+                // film round 69)
+                Modifier
+                    .onFocusChanged { inRow = it.hasFocus }
+                    .osLeadingFade(clearUntil = startPadding - 16.dp, opaqueAt = startPadding - 6.dp, tail = 40.dp)
+                    .focusGroup(),
                 contentPadding = PaddingValues(start = startPadding, end = 160.dp, top = 14.dp, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(18.dp)
             ) {
@@ -149,10 +157,14 @@ internal fun OsListStart(
                     m.releaseInfo?.let { r -> Regex("\\d{4}").find(r)?.value }
                 ).joinToString("  \u00B7  ")
                 Text("   $facts", fontFamily = GlassFamily, fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1, softWrap = false)
-                Spacer(Modifier.width(22.dp))
-                com.lumera.app.os.OsKeyHint("OK", if (saved) "Take it off" else "Save", small = true)
-                Spacer(Modifier.width(16.dp))
-                com.lumera.app.os.OsKeyHint("Hold OK", if (m.type == "series") "About the series" else "About the film", small = true)
+                // (what OK does, only while it would: with a ticket in focus under it two OKs stood on
+                // the page, critic film round 69; their room is kept)
+                Row(Modifier.graphicsLayer { alpha = if (inRow) 1f else 0f }, verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.width(22.dp))
+                    com.lumera.app.os.OsKeyHint("OK", if (saved) "Take it off" else "Save", small = true)
+                    Spacer(Modifier.width(16.dp))
+                    com.lumera.app.os.OsKeyHint("Hold OK", if (m.type == "series") "About the series" else "About the film", small = true)
+                }
             }
         }
     }
@@ -189,7 +201,7 @@ private fun IdeaPoster(m: MetaItem, saved: Boolean, wide: Dp, order: Int, modifi
                 alpha = dealt.value
                 translationY = (1f - dealt.value) * 18.dp.toPx()
             }
-            .neonFocus(focused, shape, lift = 1.06f, glow = androidx.compose.material3.MaterialTheme.colorScheme.primary, shadow = 8.dp, pinLeft = order == 0)
+            .neonFocus(focused, shape, lift = 1.06f, glow = androidx.compose.material3.MaterialTheme.colorScheme.primary, shadow = 8.dp, pinLeft = true)
             .clip(shape)
             .background(Color.White.copy(alpha = 0.06f))
             .okPress(onClick, onHold)

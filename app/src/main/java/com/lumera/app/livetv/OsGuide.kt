@@ -131,8 +131,50 @@ internal fun guideStart(now: Long): Long {
  * the focus lands on is a block that shows, never the last minutes of one that began before the
  * line ("from 03:30" lit a 2-minute sliver of a 03:02 programme, critic film round 16).
  */
-internal fun guideAt(now: Long, shift: Long): Long =
-    if (shift <= 0L) now else guideFrom(now, shift) + GUIDE_AT_PAST
+internal fun guideAt(now: Long, shift: Long, look: Long = 0L): Long =
+    if (look > now) look else if (shift <= 0L) now else guideFrom(now, shift) + GUIDE_AT_PAST
+
+/** How much time the rows show, as last drawn: which programmes Right can light where they stand. */
+internal var guideSpan = 3 * 60 * 60_000L
+
+/** Past a programme's start, so it is the one on there. */
+private const val GUIDE_LOOK_PAST = 60_000L
+
+/** Less of a programme than this in sight is not somewhere to land (the row leaves it out, 56 dp). */
+private const val GUIDE_LOOK_LEAST = 11 * 60_000L
+
+/**
+ * One press of Right in the guide: the next programme on the row in focus lights where it stands,
+ * and the time line moves on only when that is past its end. Every press moved the whole board an
+ * hour, so a programme in plain sight could not be picked (critic film round 69). The new shift
+ * and the time looked at (0: the line's own).
+ */
+internal fun guideRight(programmes: List<Programme>, now: Long, shift: Long, look: Long, span: Long): Pair<Long, Long> {
+    val at = guideAt(now, shift, look)
+    val next = programmes.filter { it.start > at }.minByOrNull { it.start }
+    if (next != null && next.start < guideFrom(now, shift) + span - GUIDE_LOOK_LEAST) return shift to next.start + GUIDE_LOOK_PAST
+    if (shift >= GUIDE_SHIFT_MAX) return shift to look
+    val on = shift + GUIDE_SHIFT_STEP
+    val end = guideFrom(now, on) + span - GUIDE_LOOK_LEAST
+    return on to when {
+        next != null && next.start < end -> next.start + GUIDE_LOOK_PAST
+        // (a long one still on: it stays lit while the line goes on under it)
+        else -> 0L
+    }
+}
+
+/** One press of Left: the programme before, then an hour back; null when now itself is lit and Left leaves the rows. */
+internal fun guideLeft(programmes: List<Programme>, now: Long, shift: Long, look: Long): Pair<Long, Long>? {
+    val at = guideAt(now, shift, look)
+    if (shift <= 0L && at == now) return null
+    val lit = programmes.firstOrNull { it.isOn(at) }
+    val before = programmes.filter { it.stop <= (lit?.start ?: at) + 60_000L && it !== lit }.maxByOrNull { it.start }
+    val from = guideFrom(now, shift)
+    if (before == null || before.stop <= now) return (shift - GUIDE_SHIFT_STEP).coerceAtLeast(0L) to 0L
+    val less = if (before.stop > from + GUIDE_LOOK_LEAST) shift else (shift - GUIDE_SHIFT_STEP).coerceAtLeast(0L)
+    if (less <= 0L && before.isOn(now)) return 0L to 0L
+    return less to maxOf(before.start, guideFrom(now, less)) + GUIDE_LOOK_PAST
+}
 
 private const val GUIDE_AT_PAST = 12 * 60_000L
 
@@ -164,6 +206,8 @@ internal fun OsGuideRuler(
     now: Long,
     modifier: Modifier = Modifier,
     shift: Long = 0L,
+    /** The time looked at, lit further along the line than its own; 0 for none. */
+    look: Long = 0L,
     /** The rows have the focus: the keys that move the line stand at its two ends, where each leads. */
     keys: Boolean = false
 ) {
@@ -172,7 +216,7 @@ internal fun OsGuideRuler(
         // (Left goes to the groups, or back towards now with the line moved on; one wording each)
         Box(Modifier.width(GUIDE_CELL).fillMaxHeight()) {
             if (keys) com.lumera.app.os.OsKeyHint(
-                "\u25C0", if (shift > 0L) "Earlier" else "Groups and search",
+                "\u25C0", if (shift > 0L || look > now) "Earlier" else "Groups and search",
                 wordColor = Color.White.copy(alpha = 0.62f), small = true
             )
         }
@@ -263,11 +307,13 @@ internal fun OsGuideHero(
     now: Long,
     modifier: Modifier = Modifier,
     shift: Long = 0L,
+    /** The time looked at ([guideRight]). */
+    look: Long = 0L,
     /** A due reminder stands beside it: "Next" is left out, as cut to a stub it said nothing. */
     narrow: Boolean = false
 ) {
     // With the line moved later, what is on at its start (the plate the row in focus lights)
-    val at = guideAt(now, shift)
+    val at = guideAt(now, shift, look)
     val nowNext = remember(programmes, at) { programmes?.nowNext(at) }
     val on = nowNext?.now
     val next = nowNext?.next
@@ -404,6 +450,8 @@ internal fun OsGuideRow(
     onHold: () -> Unit,
     /** How far past now the time line starts (Right moves it on) */
     shift: Long = 0L,
+    /** The time looked at ([guideRight]): what is on then is the programme the plate lights. */
+    look: Long = 0L,
     /** Which row down the board it is ([osBoardFlip]). */
     boardRow: () -> Int = { 0 },
     /**
@@ -425,7 +473,7 @@ internal fun OsGuideRow(
     val start = guideFrom(now, shift)
     // The time the row is about: now, or with the line moved later the start of the line, so the
     // plate in focus lands on what is on then (critic round 3: after Right only the channel lit)
-    val at = guideAt(now, shift)
+    val at = guideAt(now, shift, look)
     // (the tail of a programme that began before the line, left with under 44 dp of it, is left
     // out, and the one after it reaches back to the line's start as [lead] below: a blank stub
     // at the row's start read as something broken, critic film round 28; never the one on at
@@ -688,7 +736,7 @@ internal fun OsGuideRow(
                 val w = maxWidth
                 // (where the window ends in time, for the row end's bell)
                 val endsAt = start + (w / GUIDE_HALF_HOUR * HALF_HOUR).toLong()
-                androidx.compose.runtime.SideEffect { if (visibleEnd != endsAt) visibleEnd = endsAt }
+                androidx.compose.runtime.SideEffect { if (visibleEnd != endsAt) visibleEnd = endsAt; guideSpan = endsAt - start }
                 val density = androidx.compose.ui.platform.LocalDensity.current
                 val tail = with(density) { tailOf(constraints.maxWidth.toFloat(), GUIDE_HALF_HOUR.toPx(), 56.dp.toPx()) }
                 // The programme in focus, on a block too narrow for its whole name and when: it

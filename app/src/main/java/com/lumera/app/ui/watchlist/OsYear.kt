@@ -527,7 +527,9 @@ internal fun OsYearPage(
                                 val right = mid + aside
                                 androidx.compose.ui.unit.IntOffset(
                                     (if (left >= 48.dp.toPx()) left else right.coerceAtMost(912.dp.toPx() - wide)).toInt(),
-                                    (roof + 6.dp.toPx()).coerceAtLeast(POSTER_TOP.toPx()).toInt()
+                                    // (as high as they go, over the neighbours' roofs: December's hung over
+                                    // October's tower, the year's tallest, critic film round 69)
+                                    POSTER_TOP.toPx().toInt()
                                 )
                             }
                         }

@@ -1008,11 +1008,14 @@ quick DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 1
 sleep 5
 lshot live-guide-hockey
 adb logcat -d -s NeonLive:* | grep "preview" | tail -n 3 > "$OUT/live-preview-log.txt"
-# Right moves the guide's time line on: two hours later, then Left twice back to now
+# Right lights the next programme where it stands (guideRight); fast forward moves the time line two
+# hours on, and rewind brings it back to now
 key DPAD_RIGHT; sleep 1.5
+lshot live-guide-next
+adb logcat -d -s NeonGuide:* | grep -q "next: \|later: " || echo "::warning::Right in the guide lit nothing further on"
 # (the second step slowed down: the rows turn as a departure board does, caught on its way)
 adb shell settings put global animator_duration_scale 14; sleep 0.5
-adb shell input keyevent DPAD_RIGHT; slow_caps slow-board 5
+adb shell input keyevent MEDIA_FAST_FORWARD; slow_caps slow-board 5
 adb shell settings put global animator_duration_scale 0; sleep 2.5
 lshot live-guide-later
 adb logcat -d -s NeonGuide:* | grep "later\|earlier" | tail -n 3 >> "$OUT/guide-log.txt"
@@ -1024,7 +1027,7 @@ lshot live-guide-remind
 # (Record leads the menu since round 51: down to Remind me first)
 focus_seek "Remind me" DPAD_DOWN 6 || echo "::warning::the guide's menu had no Remind me"
 key DPAD_CENTER; sleep 1
-key DPAD_LEFT DPAD_LEFT; sleep 6
+key MEDIA_REWIND; sleep 6
 lshot live-guide-reminder
 adb logcat -d -s NeonLive:* | grep "reminder" | tail -n 4 > "$OUT/live-reminder-log.txt"
 grep -q "reminder due" "$OUT/live-reminder-log.txt" || echo "::warning::A Live TV reminder never came up"
@@ -1633,6 +1636,22 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   grep -q "rated movie .*: Love it" "$OUT/film-end-log.txt" || echo "::warning::the film's end never took a rating"
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent BACK; sleep 2
+  # The print kept in the pause lies on the film's page after its round buttons (the test film stands
+  # in for Dune: Part Two), and OK on it plays from there (bare caps, logged)
+  adb logcat -c
+  open_title movie tt15239678 "Dune: Part Two"
+  if page_ready 30; then
+    sleep 4
+    adb exec-out screencap -p > "$OUT/page-film-print.png"
+    if focus_seek "Your print" DPAD_RIGHT 9; then
+      sleep 1; adb exec-out screencap -p > "$OUT/page-film-print-focus.png"
+      key DPAD_CENTER; sleep 9
+      adb exec-out screencap -p > "$OUT/page-film-print-playing.png"
+      adb logcat -d -s NeonFilm:* | grep "film print" | tail -n 3 > "$OUT/film-print-log.txt"
+      grep -q "film print: play" "$OUT/film-print-log.txt" || echo "::warning::OK on the film's print played nothing"
+      key BACK; sleep 1.5; key BACK; sleep 2
+    else echo "::warning::the print kept in the pause was not on the film's page"; fi
+  fi
 else
   echo "no test film" > "$OUT/player-log.txt"
 fi
@@ -1840,12 +1859,14 @@ adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/nul
 for i in $(seq 1 30); do adb logcat -d -s NeonFilm:* | grep -q "morning stub: " && break; sleep 1; done
 sleep 6
 adb exec-out screencap -p > "$OUT/home-morning-stub.png"
+# (the first Down lifts Home so the widgets stand whole, the next goes to them)
+key DPAD_DOWN; sleep 2.5
 key DPAD_DOWN; sleep 2.5
 adb exec-out screencap -p > "$OUT/home-morning-stub-focus.png"
 adb logcat -d -s NeonFilm:* | grep "morning stub" | tail -n 3 > "$OUT/morning-stub-log.txt"
 # (what fell, if anything did: the crash log whole, the app's own and the system's)
 adb logcat -d -b crash 2>/dev/null | tail -n 160 > "$OUT/crash-log.txt"
-[ "$(grep -c . "$OUT/crash-log.txt")" -gt 2 ] && echo "::warning::something crashed: $(grep -m1 -E "Process:|>>> " "$OUT/crash-log.txt" | cut -c1-160) (crash-log.txt)"
+grep -qE "Process:|>>> " "$OUT/crash-log.txt" && echo "::warning::something crashed: $(grep -m1 -E "Process:|>>> " "$OUT/crash-log.txt" | cut -c1-160) (crash-log.txt)"
 grep -q "morning stub: " "$OUT/morning-stub-log.txt" || echo "::warning::last night's ticket never came to Home"
 fi
 [ -n "${SRV:-}" ] && { adb reverse --remove tcp:8090 > /dev/null 2>&1; kill "$SRV" 2> /dev/null; }

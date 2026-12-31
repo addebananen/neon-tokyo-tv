@@ -276,8 +276,10 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
             // (300 dp, so the third tile runs on past the screen's edge and the row says there are
             // more channels: three whole tiles ending 12 px short of it read as all there was,
             // critic film round 38)
-            .width(300.dp)
-            .height(138.dp)
+            // (and as tall as the page has room for: 50 dp of it lay empty under them, critic film
+            // round 69)
+            .width(312.dp)
+            .height(166.dp)
             .graphicsLayer {
                 scaleX = lift; scaleY = lift
                 if (first) transformOrigin = TransformOrigin(0f, 0.5f)
@@ -292,12 +294,12 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
             // navy on the white plate)
             .drawBehind {
                 val inset = 16.dp.toPx()
-                val y = size.height - 10.dp.toPx()
+                val y = size.height - 13.dp.toPx()
                 val w = (size.width - inset * 2f).coerceAtLeast(0f)
                 drawLine(ink.copy(alpha = 0.16f), Offset(inset, y), Offset(inset + w, y), 3.dp.toPx(), StrokeCap.Round)
                 drawLine(if (focused) Color(0xFF0A1426) else com.lumera.app.os.OsOn.lit, Offset(inset, y), Offset(inset + w * run, y), 3.dp.toPx(), StrokeCap.Round)
             }
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp)
     ) {
         Column(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -315,15 +317,15 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(9.dp))
             // (scores hidden: the tile leaves it out, the hero's chip says so)
             val score = OsOnTvFocus.scoreOf(l, now)?.takeIf { !com.lumera.app.livetv.OsLiveScore.hidden }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     l.show.title,
                     fontFamily = GlassFamily,
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
+                    fontSize = 18.sp,
+                    lineHeight = 23.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = ink,
                     maxLines = 1,
@@ -348,7 +350,7 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
             // (and what is on after it: the tiles were half a line of facts over a hole, and the
             // next programme was said for the one in focus alone, critic film round 67)
             l.next?.let { n ->
-                Spacer(Modifier.height(9.dp))
+                Spacer(Modifier.height(13.dp))
                 Text(
                     "Next ${hhmm(n.start)}  \u00B7  ${n.title}",
                     fontFamily = GlassFamily,

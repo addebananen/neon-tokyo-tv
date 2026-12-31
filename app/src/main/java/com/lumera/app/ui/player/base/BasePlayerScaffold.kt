@@ -246,6 +246,8 @@ fun BasePlayerScaffold(
     filmEndItems: List<com.lumera.app.data.tmdb.TmdbMetaPreview> = emptyList(),
     /** Neon Tokyo OS: a scene the film keeps in or after its credits, said at its end. */
     filmEndScene: String? = null,
+    /** Neon Tokyo OS: a pause print went into the album, and where in the film it was (not on the main thread). */
+    onPrintKept: ((photo: String, atMs: Long) -> Unit)? = null,
     /** Neon Tokyo OS: the film's own colours, a stripe for each part of it ([com.lumera.app.ui.player.os.OsFilmColours]). */
     filmColours: IntArray? = null,
     onFilmEndOpen: ((com.lumera.app.data.tmdb.TmdbMetaPreview) -> Unit)? = null,
@@ -1018,7 +1020,7 @@ fun BasePlayerScaffold(
                     val down = keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN
                     if (down && keyEvent.nativeKeyEvent.repeatCount == 0) {
                         printUp = showPauseOverlay && pausePrint.offers
-                        if (printUp) pausePrint.keep(context, pauseInfo?.title.orEmpty())
+                        if (printUp) liveUiState.value.positionMs.let { at -> pausePrint.keep(context, pauseInfo?.title.orEmpty()) { photo -> onPrintKept?.invoke(photo, at) } }
                     }
                     if (printUp) {
                         if (!down) printUp = false
@@ -2936,11 +2938,10 @@ private fun OsTimeRow(currentPositionMs: Long, durationMs: Long) {
         // While the playhead carries the spot over the line, the same time down here goes quiet
         // but stays (round 45 read it gone as the time going missing, round 46 read it at full
         // strength beside the pill as the time said twice)
-        // (now, while scrubbing, it keeps where the scrub set out, the start mark's time, at full
-        // strength: the pill says where it lands, this where it came from, critic film round 19)
-        val from = OsScrubFrom.longValue
-        val keepsStart = OsScrubbing.value && from >= 0L
-        Text(formatTime(if (keepsStart) from else currentPositionMs), style = timeStyle, color = Color.White.copy(alpha = 0.86f))
+        // (where the knob is, as the time left and "Ends at" beside it: kept at the scrub's start,
+        // round 19, the two never added up, critic film rounds 67 to 69; the dark dot on the line
+        // marks where the film was)
+        Text(formatTime(currentPositionMs), style = timeStyle, color = Color.White.copy(alpha = 0.86f))
         Spacer(Modifier.weight(1f))
         if (durationMs > 0L) {
             val remainingMs = (durationMs - currentPositionMs).coerceAtLeast(0L)
@@ -3649,11 +3650,13 @@ private fun FocusableSeekBar(
             }
             .focusable(interactionSource = interactionSource)
     ) {
+        val glide = rememberBarGlide(currentPosition, duration, glow == null)
         ProgressBar(
             currentPosition = currentPosition,
             duration = duration,
             isFocused = isFocused,
-            glow = glow
+            glow = glow,
+            glide = glide
         )
         // Neon Tokyo OS: while the line has the focus, the time rides above the playhead in a
         // small glass pill, so a skip shows where it lands without looking down at the corner
@@ -3666,7 +3669,6 @@ private fun FocusableSeekBar(
             var pillW by remember { mutableIntStateOf(0) }
             Box(Modifier.matchParentSize().onSizeChanged { barW = it.width })
             if (shown > 0.01f) {
-                val at = (currentPosition.toFloat() / duration).coerceIn(0f, 1f)
                 val origin = OsScrubFrom.longValue.takeIf { it >= 0L } ?: currentPosition
                 val from = (origin.toFloat() / duration).coerceIn(0f, 1f)
                 val moved = currentPosition - origin
@@ -3698,6 +3700,8 @@ private fun FocusableSeekBar(
                         .wrapContentSize(unbounded = true)
                         .onSizeChanged { pillW = it.width }
                         .offset {
+                            // (on the knob as it glides)
+                            val at = glide.value.coerceIn(0f, 1f)
                             val x = (barW * at - pillW / 2f).coerceIn(0f, (barW - pillW).toFloat().coerceAtLeast(0f))
                             IntOffset(x.roundToInt(), -(27.dp.toPx() + 6.dp.toPx() * (1f - shown)).roundToInt())
                         }
@@ -3714,6 +3718,24 @@ private fun FocusableSeekBar(
 }
 
 /**
+ * Where the line's knob is drawn: a step of its own glides there in a tenth of a second; playing on,
+ * it is where the film is (a new place before the last glide had drawn a frame began it anew each
+ * time, so on a busy box the knob stood still seconds behind its own time, critic film round 68).
+ */
+@Composable
+private fun rememberBarGlide(position: Long, duration: Long, always: Boolean): androidx.compose.runtime.State<Float> {
+    val progress = if (duration > 0) (position.toFloat() / duration.toFloat()).coerceIn(0f, 1f) else 0f
+    val lastAt = remember { floatArrayOf(progress) }
+    val jumped = kotlin.math.abs(progress - lastAt[0]) > 0.004f
+    androidx.compose.runtime.SideEffect { lastAt[0] = progress }
+    return animateFloatAsState(
+        targetValue = progress,
+        animationSpec = if (jumped || always) tween(100) else androidx.compose.animation.core.snap(),
+        label = "progress"
+    )
+}
+
+/**
  * The video's progress as one calm white line on a faint track, the way Apple TV draws it: the
  * part played is white, and a small white playhead grows (with a soft shadow) while the bar has
  * the focus. It is all drawn, and the position is read while drawing, so playing and seeking
@@ -3726,30 +3748,15 @@ private fun ProgressBar(
     isFocused: Boolean = false,
     // Neon Tokyo OS: the small spin on Apple's line. The part played sits on a soft neon glow, a
     // glint runs along it once as the controls come up, and the playhead carries a halo
-    glow: Color? = null
+    glow: Color? = null,
+    /** Where the knob is drawn this frame ([rememberBarGlide]), for what stands over it. */
+    glide: androidx.compose.runtime.State<Float> = rememberBarGlide(currentPosition, duration, glow == null)
 ) {
     val glint = remember { androidx.compose.animation.core.Animatable(if (glow != null) 0f else 1f) }
     if (glow != null) LaunchedEffect(Unit) {
         delay(160)
         glint.animateTo(1f, tween(1_100, easing = androidx.compose.animation.core.FastOutSlowInEasing))
     }
-    val progress = if (duration > 0) {
-        (currentPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-
-    // (a step of its own glides; playing on, the line is where the film is: a new place before the
-    // last glide had drawn a frame began it anew each time, so on a busy box the knob stood still
-    // seconds behind its own time, critic film round 68)
-    val lastAt = remember { floatArrayOf(progress) }
-    val jumped = kotlin.math.abs(progress - lastAt[0]) > 0.004f
-    androidx.compose.runtime.SideEffect { lastAt[0] = progress }
-    val animatedProgress = animateFloatAsState(
-        targetValue = progress,
-        animationSpec = if (jumped || glow == null) tween(100) else androidx.compose.animation.core.snap(),
-        label = "progress"
-    )
     val focus = animateFloatAsState(
         targetValue = if (isFocused) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.8f, stiffness = 520f),
@@ -3762,7 +3769,7 @@ private fun ProgressBar(
             .height(18.dp)
             .drawBehind {
                 val f = focus.value
-                val played = animatedProgress.value.coerceIn(0f, 1f)
+                val played = glide.value.coerceIn(0f, 1f)
                 val track = (4.dp + 2.dp * f).toPx()
                 val y = size.height / 2f
                 val start = Offset(track / 2f, y)
@@ -3860,7 +3867,10 @@ private fun SeekOverlay(
             var barW by remember { androidx.compose.runtime.mutableIntStateOf(0) }
             var pillW by remember { androidx.compose.runtime.mutableIntStateOf(0) }
             Box(Modifier.fillMaxWidth().height(20.dp).onSizeChanged { barW = it.width }) {
-                ProgressBar(currentPosition = currentPositionMs, duration = durationMs, isFocused = true, glow = light)
+                // (the pill rides on the knob as it glides, not where it is going: 25 px ahead of it
+                // on the way, critic film rounds 67 to 69)
+                val glide = rememberBarGlide(currentPositionMs, durationMs, false)
+                ProgressBar(currentPosition = currentPositionMs, duration = durationMs, isFocused = true, glow = light, glide = glide)
                 // (the bar alone after a step: the time under it says where, so the pill says how far,
                 // "+0:10", as on the full controls; critic film round 63's "2:05 · +0:10" over "2:05"
                 // was this bar)
@@ -3870,7 +3880,6 @@ private fun SeekOverlay(
                     else "${formatTime(currentPositionMs)}  \u00b7  ${if (moved > 0) "+" else "\u2212"}${formatTime(kotlin.math.abs(moved))}"
                 } else null
                 if (words != null && durationMs > 0L) {
-                    val at = (currentPositionMs.toFloat() / durationMs).coerceIn(0f, 1f)
                     Text(
                         words,
                         style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
@@ -3879,6 +3888,7 @@ private fun SeekOverlay(
                             .wrapContentSize(unbounded = true)
                             .onSizeChanged { pillW = it.width }
                             .offset {
+                                val at = glide.value.coerceIn(0f, 1f)
                                 val x = (barW * at - pillW / 2f).coerceIn(0f, (barW - pillW).toFloat().coerceAtLeast(0f))
                                 IntOffset(x.roundToInt(), -27.dp.roundToPx())
                             }

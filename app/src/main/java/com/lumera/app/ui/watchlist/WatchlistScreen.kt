@@ -85,8 +85,11 @@ fun WatchlistScreen(
     val watchedLately by viewModel.watchedLately.collectAsState()
     val showWatched = com.lumera.app.os.NeonOs.active && watchedLately.isNotEmpty()
     var order by remember { mutableStateOf(WatchlistOrder.fromSaved(context)) }
-    val movies = remember(savedMovies, order, watchedIds) { order.apply(savedMovies, watchedIds) }
-    val series = remember(savedSeries, order, watchedIds) { order.apply(savedSeries, watchedIds) }
+    // Neon Tokyo OS: a short list stands on one row, films and series together: two titles filled two
+    // rows, one poster each, with the page empty beside them (critic film round 69)
+    val together = com.lumera.app.os.NeonOs.active && savedMovies.isNotEmpty() && savedSeries.isNotEmpty() && savedMovies.size + savedSeries.size <= ONE_ROW
+    val movies = remember(savedMovies, savedSeries, together, order, watchedIds) { order.apply(if (together) savedMovies + savedSeries else savedMovies, watchedIds) }
+    val series = remember(savedSeries, together, order, watchedIds) { if (together) emptyList() else order.apply(savedSeries, watchedIds) }
 
     androidx.activity.compose.BackHandler { drawerRequester.requestFocus() }
 
@@ -352,7 +355,7 @@ fun WatchlistScreen(
                     modifier = Modifier.padding(start = startPadding, end = 50.dp)
                 ) {
                     NeonText(
-                        text = if (starting) watchlistCount(offered.count { it.type != "series" && it.id in begun.orEmpty() }, offered.count { it.type == "series" && it.id in begun.orEmpty() }) else watchlistCount(movies.size, series.size),
+                        text = if (starting) watchlistCount(offered.count { it.type != "series" && it.id in begun.orEmpty() }, offered.count { it.type == "series" && it.id in begun.orEmpty() }) else watchlistCount(savedMovies.size, savedSeries.size),
                         style = NeonType.eyebrow(13.sp).themed().osLabelSpaced(3f).osPageHead(),
                         maxLines = 1
                     )
@@ -436,7 +439,7 @@ fun WatchlistScreen(
                         startPadding = startPadding,
                         isTopNav = isTopNav,
                         rowIndex = 0,
-                        title = if (com.lumera.app.os.NeonOs.active) "Films" else "Movies",
+                        title = if (together) "On your list" else if (com.lumera.app.os.NeonOs.active) "Films" else "Movies",
                         items = movies,
                         onMovieClick = onMovieClick,
                         onViewMore = {},
@@ -592,6 +595,9 @@ internal fun startHead(kept: Int): String = when (kept) {
     1 -> "Your list has begun"
     else -> "$kept on your list"
 }
+
+/** As many titles as stand on one row without moving it. */
+private const val ONE_ROW = 6
 
 /** "WATCHLIST · 2 MOVIES · 1 SERIES", leaving out a kind with nothing saved. */
 internal fun watchlistCount(movies: Int, series: Int): String = buildList {

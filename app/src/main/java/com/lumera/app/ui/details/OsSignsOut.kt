@@ -60,7 +60,9 @@ internal object OsSignsOut {
     private const val SIGNS = 5
 
     /** All out in this long; what is left of the picture and the title goes last, with the veil. */
-    const val OUT_MS = 250
+    // (130: the tube runs out over the page from the press, and buttons still lit under it read as
+    // cut through by it, critic film round 69)
+    const val OUT_MS = 130
 
     /** The way into the player from a page with signs: they go out where they stand, then the veil. (The player is not there before it: 330 were ninety more to wait for every film; speed critic 26.) */
     const val LEAVE_MS = 240

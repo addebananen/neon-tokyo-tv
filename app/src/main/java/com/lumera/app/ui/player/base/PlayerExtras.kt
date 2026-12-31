@@ -333,7 +333,13 @@ internal fun CinematicPauseOverlay(
                 // (OS: its end on the player's keyline, where the bar and the time below end,
                 // critic film round 21: 9 px further out)
                 .padding(top = 36.dp, end = if (com.lumera.app.os.NeonOs.osPlayer) PlayerEdge else 48.dp)
-                .step(1)
+                // (last, over the print come to rest: its white edge flew through the clock, critic
+                // film round 69)
+                .then(if (print == null) Modifier.step(1) else {
+                    val come = remember { Animatable(0f) }
+                    LaunchedEffect(Unit) { come.animateTo(1f, androidx.compose.animation.core.tween(220, delayMillis = 760)) }
+                    Modifier.graphicsLayer { alpha = come.value }
+                })
         )
         Column(
             modifier = Modifier
@@ -504,8 +510,11 @@ internal fun CinematicPauseOverlay(
                         .then(if (com.lumera.app.os.NeonOs.osPlayer) Modifier.fillMaxWidth() else Modifier)
                         .padding(top = if (com.lumera.app.os.NeonOs.osPlayer) 4.dp else 0.dp).step(5)
                 ) {
+                // (OS: the controls' own size and figures: "3:11" was a quarter narrower here and
+                // jumped as they came up, critic film round 69)
+                val timeStyle = if (com.lumera.app.os.NeonOs.osPlayer) MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium, fontSize = 14.sp) else MaterialTheme.typography.labelLarge
                 if (com.lumera.app.os.NeonOs.osPlayer) {
-                    Text(formatTime(positionMs), style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.86f))
+                    Text(formatTime(positionMs), style = timeStyle, color = Color.White.copy(alpha = 0.86f))
                     Spacer(Modifier.weight(1f))
                 }
                 Text(
@@ -520,7 +529,7 @@ internal fun CinematicPauseOverlay(
                         append("\u2003\u2002")
                         append("\u2212${formatTime(remaining)}")
                     } else androidx.compose.ui.text.AnnotatedString("${durationWords(remaining)} left  ·  Ends at $endsAt"),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = timeStyle,
                     color = Color.White.copy(alpha = if (com.lumera.app.os.NeonOs.osPlayer) 0.86f else 0.85f),
                     // (OS: at the line's right end, where the controls say how long is left,
                     // critic film round 14: the two screens put the time on opposite sides)
