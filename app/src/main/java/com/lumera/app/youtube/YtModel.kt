@@ -1327,6 +1327,8 @@ class YtModel(private val scope: CoroutineScope) {
 
     /** The card that had focus before a screen opened on top, to give it back afterwards. */
     var lastFocus: FocusRequester? = null
+    /** Neon Tokyo OS: the same, of the tab under the screens: their own cards take [lastFocus]. */
+    var tabFocus: FocusRequester? = null
 
     /** Neon Tokyo OS: YouTube opened again hours later: the page begins from its top ([freshStart]). */
     val toTop = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -1342,6 +1344,7 @@ class YtModel(private val scope: CoroutineScope) {
         partySheet.value = false
         renaming.value = null
         lastFocus = null
+        tabFocus = null
         focusedRow = null
         touched = false
         // (nor how long one had then)

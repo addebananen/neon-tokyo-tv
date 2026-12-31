@@ -3780,7 +3780,11 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
     else
       echo "::warning::A video on the account's own playlist could not be taken out of it"
     fi
-    key BACK; sleep 2
+    # (and Back stands on the playlist's card again, not in the menu at the left)
+    n=$(yt_log | grep -c "menu: open" || true)
+    key BACK; sleep 2.5
+    yshot yt-in-playlist-back
+    [ "$(yt_log | grep -c "menu: open" || true)" -gt "$n" ] && echo "::warning::Back from a playlist's page put the focus in the menu at the left"
   else
     echo "::warning::The library's own playlist offered no Delete ($(menu_rows | cut -c1-200))"
   fi

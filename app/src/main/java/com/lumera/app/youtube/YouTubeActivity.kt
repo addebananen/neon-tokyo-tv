@@ -181,7 +181,7 @@ class YouTubeActivity : ComponentActivity() {
                     model.refreshResume()
                 }
                 if (model.pop()) {
-                    lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() }.onFailure { model.focusLost.tryEmit(Unit) } }
+                    focusBack()
                     return
                 }
                 if (model.tab.value != YtTab.Home) { model.tab.value = YtTab.Home; return }
@@ -265,7 +265,7 @@ class YouTubeActivity : ComponentActivity() {
 
             val open: OpenCard = { video, row, music -> openCard(video, row, music, plain = true) }
 
-            CompositionLocalProvider(LocalFocusSink provides { model.lastFocus = it }, com.lumera.app.youtube.ui.LocalTabsShown provides (top == null), com.lumera.app.youtube.ui.LocalCardMove provides ::cardAction) {
+            CompositionLocalProvider(LocalFocusSink provides { model.lastFocus = it; if (model.stack.value.isEmpty()) model.tabFocus = it }, com.lumera.app.youtube.ui.LocalTabsShown provides (top == null), com.lumera.app.youtube.ui.LocalCardMove provides ::cardAction) {
                 Box(Modifier.fillMaxSize()) {
                     // Neon Tokyo OS: the video's one picture, under every page; the player and the corner are windows to it
                     if (NeonOs.active) com.lumera.app.youtube.ui.YtPictureLayer()
@@ -477,11 +477,11 @@ class YouTubeActivity : ComponentActivity() {
                         val asked by com.lumera.app.youtube.ui.YtCardMenu.shown.collectAsState()
                         com.lumera.app.youtube.ui.CardMenuSheet(asked, scrim = top != YtScreen.Player) { v, a -> cardAction(v, a) }
                     }
-                    if (NeonOs.active) Box(sheetBack) { com.lumera.app.youtube.ui.RenameOver(model) { lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() }.onFailure { model.focusLost.tryEmit(Unit) } } } }
+                    if (NeonOs.active) Box(sheetBack) { com.lumera.app.youtube.ui.RenameOver(model) { focusBack() } }
                     val partyOpen by model.partySheet.collectAsState()
                     val closeParty = {
                         model.partySheet.value = false
-                        lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() }.onFailure { model.focusLost.tryEmit(Unit) } }
+                        focusBack()
                         Unit
                     }
                     LaunchedEffect(partyOpen) {
@@ -683,7 +683,7 @@ class YouTubeActivity : ComponentActivity() {
         if (alone) { finish(); return }
         model.popTo { it == YtScreen.Player }
         model.refreshResume()
-        lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() }.onFailure { model.focusLost.tryEmit(Unit) } }
+        focusBack()
     }
 
     /** The corner video, in its own scope so what plays is read only here (OS app only). */
@@ -744,7 +744,7 @@ class YouTubeActivity : ComponentActivity() {
         // row) itself; the feed's last card under it would pull the focus into the hidden feed
         // first (run 326: More's menu closed onto Play, so Right went to Next)
         if (NeonOs.active && model.stack.value.lastOrNull() == YtScreen.NowPlaying) return
-        lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() }.onFailure { model.focusLost.tryEmit(Unit) } }
+        focusBack()
     }
 
     /** Neon Tokyo OS: what a card's menu does to one's own pages rather than to what the card is of ([YtMine]); false: something else was asked. */
@@ -1495,9 +1495,22 @@ class YouTubeActivity : ComponentActivity() {
         job?.invokeOnCompletion { com.lumera.app.youtube.ui.YtCardMenu.working.compareAndSet(video.id, null) }
     }
 
+    /**
+     * The focus back to the card it was on. Neon Tokyo OS: back on a tab, to the tab's own card: the page
+     * that closed had told of its cards too, and one of those took the focus while the page faded and let
+     * it go as it went, and the menu at the left stood with it (run 1012, a video taken out of a playlist).
+     */
+    private fun focusBack() {
+        lifecycleScope.launch {
+            delay(60)
+            val to = if (NeonOs.active && model.stack.value.isEmpty()) model.tabFocus ?: model.lastFocus else model.lastFocus
+            runCatching { to?.requestFocus() }.onFailure { model.focusLost.tryEmit(Unit) }
+        }
+    }
+
     private fun closeAddSheet() {
         model.pendingAdd.value = null
-        lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() }.onFailure { model.focusLost.tryEmit(Unit) } }
+        focusBack()
     }
 
     /** What is said of [video] put last: its place, which among guests who take turns isn't the last one. */
