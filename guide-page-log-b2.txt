@@ -1,0 +1,2 @@
+12-31 13:03:18.460  3461  3461 I NeonGuide: page down: News 24
+12-31 13:03:21.308  3461  3461 I NeonGuide: page up: Neon One

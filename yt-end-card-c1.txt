@@ -1,0 +1,6 @@
+12-31 12:58:52.883  3431  3431 I NeonYouTube: autoplay off (test hook)
+12-31 12:58:59.814  3431  3431 I NeonYouTube: end card: nMAcZp5Tpjw ended with Autoplay off
+12-31 12:58:59.897  3431  3431 I NeonYouTube: end card: next video shown with its still (s4GC755fA5c, 23:56), 4 more under it
+12-31 12:59:13.881  3431  3431 I NeonYouTube: end card: Play pressed the chip in focus
+12-31 12:59:13.881  3431  3431 I NeonYouTube: end card: Play on the "Play now" chip
+12-31 12:59:13.881  3431  3431 I NeonYouTube: end card: playing s4GC755fA5c

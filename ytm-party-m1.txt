@@ -1,0 +1,24 @@
+12-31 12:59:00.238  3872  3872 I NeonYouTube: party: Moa's play-next waits its turn
+12-31 12:59:00.239  3872  3872 I NeonYouTube: party mix: a song from a new guest, what plays after the queue blended again
+12-31 12:59:00.347  3872  3872 I NeonYouTube: party unqueue by Sara: BciS5krYL80
+12-31 12:59:01.600  3872  3872 I NeonYouTube: party search "plastic love": 27 songs from YouTube Music, 3 albums (MPREb_gj1XqhBT1CW)
+12-31 12:59:02.923  3872  3872 I NeonYouTube: music radio from FTQbiNvZqaY: 105 songs blended with 2 more guests' songs' radios (party mix)
+12-31 12:59:35.543  3872  3872 I NeonYouTube: party host's phone: Sara on
+12-31 13:00:11.297  3872  3872 I NeonYouTube: party library hidden
+12-31 13:00:13.952  3872  3872 I NeonYouTube: party library shared
+12-31 13:00:19.295  3872  3872 I NeonYouTube: party last round planned in 29 min
+12-31 13:00:21.897  3872  3872 I NeonYouTube: party: the hour planned for the last round has come
+12-31 13:00:21.899  3872  3872 I NeonYouTube: party: one song each, 1 set aside
+12-31 13:00:21.899  3872  3872 I NeonYouTube: party adding last round
+12-31 13:00:22.763  3872  3872 I NeonYouTube: party: the last round, Sara has had theirs
+12-31 13:00:24.374  3872  3872 I NeonYouTube: party: 1 songs back in the line
+12-31 13:00:24.374  3872  3872 I NeonYouTube: party adding open
+12-31 13:00:43.473  3872  3872 I NeonYouTube: party sheet: closed by Back
+12-31 13:00:46.751  3872  3872 I NeonYouTube: party skip by Erik
+12-31 13:00:52.548  3872  3872 I NeonYouTube: party: one song each, 1 set aside
+12-31 13:00:52.548  3872  3872 I NeonYouTube: party adding last round
+12-31 13:00:53.757  3872  3872 I NeonYouTube: party: the last round, Moa has had theirs
+12-31 13:00:55.057  3872  3872 I NeonYouTube: party: 1 songs back in the line
+12-31 13:00:55.057  3872  3872 I NeonYouTube: party adding open
+12-31 13:00:57.388  3872  3872 I NeonYouTube: party typed "hotel cal": 12 songs
+12-31 13:00:59.516  3872  3872 I NeonYouTube: party: Erik added 1 songs from a list, in turns

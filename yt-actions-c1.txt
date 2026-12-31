@@ -1,0 +1,7 @@
+12-31 12:51:48.125  3431  3431 I NeonYouTube: card menu: Video u0M0FpOHxNk (Card)
+12-31 12:51:48.470  3431  3431 I NeonYouTube: card menu rows: Play|Play next|Save to Watch later|More like this|Not interested|Don't recommend Don't Tell Comedy|Go to Don't Tell Comedy|Add to queue|Save to a playlist on this TV|Listen (sound only)|Share
+12-31 12:51:51.490  3431  3431 I NeonYouTube: card menu: closed by Back
+12-31 12:51:56.422  3431  3431 I NeonYouTube: up next: 1 other take(s) of dQw4w9WgXcQ moved back
+12-31 12:56:33.276  3431  3431 I NeonYouTube: up next: 1 other take(s) of dQw4w9WgXcQ moved back
+12-31 12:58:34.375  3431  3431 I NeonYouTube: up next in 9 s, over the video's end: nMAcZp5Tpjw
+12-31 12:58:49.865  3431  3431 I NeonYouTube: up next: playing nMAcZp5Tpjw
