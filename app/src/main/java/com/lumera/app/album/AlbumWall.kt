@@ -39,8 +39,28 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
 
     fun covers(r: RectF) = r.left <= 0.5f && r.top <= 0.5f && r.right >= w - 0.5f && r.bottom >= h - 0.5f
 
-    /** [b], the picture read to about the size of [r], standing there. */
-    fun draw(c: Canvas, b: Bitmap, r: RectF) {
+    private val split = Paint().apply { color = 0xFF05070C.toInt() }
+    /** The thin dark between two pictures side by side. */
+    private val gap = w * 7f / 3840f
+
+    /** Another upright one in the left half, [m] read to the size of [r]; come [k] (0..1) of its way in from the left. */
+    fun mate(c: Canvas, m: Bitmap, r: RectF, k: Float, alpha: Float = 1f) {
+        if (k <= 0f || alpha <= 0f) return
+        val half = w * 0.5f
+        c.save()
+        c.translate(-(1f - k) * half, 0f)
+        c.drawRect(half - gap, 0f, half + gap, h.toFloat(), split)
+        c.clipRect(0f, 0f, half - gap, h.toFloat())
+        paint.alpha = (alpha * 255).roundToInt()
+        c.drawBitmap(m, r.left.roundToInt().toFloat(), r.top.roundToInt().toFloat(), paint)
+        paint.alpha = 255
+        c.restore()
+        // (Home's own words lie over this half)
+        if (k >= 1f && alpha >= 1f) calm(c)
+    }
+
+    /** [b], the picture read to about the size of [r], standing there. [joined]: how far (0..1) another has come in beside it: then no edge of it melts. */
+    fun draw(c: Canvas, b: Bitmap, r: RectF, joined: Float = 0f) {
         // (read for this very size it stands pixel for pixel)
         val exact = kotlin.math.abs(b.width - r.width()) < 1.5f
         if (covers(r)) { if (exact) c.drawBitmap(b, r.left.roundToInt().toFloat(), r.top.roundToInt().toFloat(), paint) else c.drawBitmap(b, null, r, paint); calm(c); return }
@@ -53,10 +73,11 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         if (exact) c.drawBitmap(b, r.left.roundToInt().toFloat(), r.top.roundToInt().toFloat(), paint) else c.drawBitmap(b, null, r, paint)
         // (an edge that leaves the screen's own begins to melt as it goes, not all at once)
         val near = w * 0.05f
-        val l = (r.left / near).coerceIn(0f, 1f)
-        val t = (r.top / near).coerceIn(0f, 1f)
-        val e = ((w - r.right) / near).coerceIn(0f, 1f)
-        val f = ((h - r.bottom) / near).coerceIn(0f, 1f)
+        val open = 1f - joined
+        val l = (r.left / near).coerceIn(0f, 1f) * open
+        val t = (r.top / near).coerceIn(0f, 1f) * open
+        val e = ((w - r.right) / near).coerceIn(0f, 1f) * open
+        val f = ((h - r.bottom) / near).coerceIn(0f, 1f) * open
         val wide = r.width() * (if (l > 0f && e > 0f) 0.30f else 0.5f)
         val high = r.height() * (if (t > 0f && f > 0f) 0.28f else 0.4f)
         if (l > 0f) edge(c, r.left, 0f, r.left + wide * l, 0f, r.left, r.top, r.left + wide * l, r.bottom)
@@ -64,7 +85,8 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         if (t > 0f) edge(c, 0f, r.top, 0f, r.top + high * t, r.left, r.top, r.right, r.top + high * t)
         if (f > 0f) edge(c, 0f, r.bottom, 0f, r.bottom - high * f, r.left, r.bottom - high * f, r.right, r.bottom)
         c.restoreToCount(layer)
-        calm(c)
+        // (under two side by side it is laid once, by the other)
+        if (joined < 1f) calm(c)
     }
 
     private val steps = IntArray(9) { val u = it / 8f; Color.argb((255 * u * u * (3 - 2 * u)).roundToInt(), 0, 0, 0) }

@@ -622,7 +622,7 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
             val half = ink.measureText(it) / 2 + 34f * s
             val x0 = r.centerX()
             // (gone before it comes over the clock in the corner)
-            val a = if (stage.look.clock) ((x0 - half - 640f * s) / (260f * s)).coerceIn(0f, 1f) else 1f
+            val a = if (stage.look.clock) ((x0 - half - 696f * s) / (260f * s)).coerceIn(0f, 1f) else 1f
             if (a > 0f) {
                 val top = r.bottom + 34f * s
                 q.set(x0 - half, top, x0 + half, top + 72f * s)

@@ -52,6 +52,10 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
     /** 0..1 as the next melts in, or -1. */
     private var melt = -1f
     private var meltFor = 1f
+    /** How fast time goes in the view on the screen: it runs out softly before the next melts in, and what goes stands still. */
+    private var pace = 1f
+    /** What goes, kept as one picture of itself while the next plays under it: one view is drawn a frame, never two. */
+    private val still: AlbumStill? = if (android.os.Build.VERSION.SDK_INT >= 29) AlbumStill() else null
 
     // ---- The picture that goes with it ----
     /** The one that leads as the next view is asked for: it goes from its place in the one to its place in the other. */
@@ -123,6 +127,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         if (melt >= 0f) { waits = asked to turn; meltFor = min(meltFor, 0.16f / (1f - melt).coerceAtLeast(0.1f)); return }
         next?.leave()
         next = null
+        pace = 1f
         if (scene == null || stage.deck.size == 0) return
         nextView = asked.of(stage.deck.size)
         next = made(asked)
@@ -151,6 +156,8 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         began = time
         next = null
         melt = -1f
+        pace = 1f
+        still?.drop()
         flies = false
         hero = null
         scene?.lead = null
@@ -218,6 +225,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
             val first = scene != null || time == dt.toDouble()
             scene?.leave(); scene = null
             next?.leave(); next = null
+            still?.drop(); pace = 1f
             melt = -1f; waits = null; pinned = null; placing = null; curtain = 1f
             return first
         }
@@ -235,8 +243,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         if ((scene as? MosaicScene)?.hopeless == true) { scene?.leave(); scene = FullScene(stage); sceneTime = 0.0 }
         if ((next as? MosaicScene)?.hopeless == true) { next?.leave(); next = FullScene(stage); nextTime = 0.0 }
         val s = scene ?: return true
-        sceneTime += dt
-        s.step(sceneTime, dt)
+        if (melt < 0f) { sceneTime += dt * pace; s.step(sceneTime, dt * pace) }
         val words = s.tell(dt)
         // (a view that drifts on faster than its pictures are read was never ready, and the screen stayed dark)
         if (s.ready || sceneTime > SLOW) {
@@ -251,7 +258,9 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         if (n != null) {
             // (once it is there it waits as it is for its turn)
             if (melt >= 0f || !n.ready) { nextTime += dt; n.step(nextTime, dt); n.tell(dt) }
-            if (melt < 0f && (!inTurn || time - began > stage.hold(MIX)) && (n.ready || time - nextAsked > PATIENCE)) {
+            val due = melt < 0f && (!inTurn || time - began > stage.hold(MIX)) && (n.ready || time - nextAsked > PATIENCE)
+            if (due && inTurn) pace = (pace - dt / BRAKE).coerceAtLeast(0f)
+            if (due && (!inTurn || pace <= 0f)) {
                 melt = 0f
                 flies = hero?.let { p -> s.stands(p, sceneTime, here) && n.stands(p, nextTime, there) } == true
                 meltFor = if (pinned != null || placing != null) 0.3f else if (inTurn) (if (flies) 2.4f else 1.8f) else if (flies) 0.75f else 0.45f
@@ -271,14 +280,22 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         val n = next
         val p = hero.takeIf { flies && n != null && melt > 0f }
         stage.flying = p
-        s.show(c, sceneTime)
-        if (n != null && melt > 0f) {
-            val at = c.saveLayerAlpha(null, (AlbumStage.ease(if (flies) melt * 1.25f else melt) * 255).roundToInt())
+        if (n == null || melt <= 0f) s.show(c, sceneTime)
+        else {
+            // (the next beneath, whole; what goes fades from over it)
+            val left = 1f - AlbumStage.ease(if (flies) melt * 1.25f else melt)
             n.show(c, nextTime)
-            c.restoreToCount(at)
+            if (left > 0.003f) {
+                if (still != null && c.isHardwareAccelerated) still.over(c, stage.w, stage.h, left) { s.show(it, sceneTime) }
+                else {
+                    val at = c.saveLayerAlpha(null, (left * 255).roundToInt())
+                    s.show(c, sceneTime)
+                    c.restoreToCount(at)
+                }
+            }
         }
         stage.flying = null
-        // (both views go on moving meanwhile: it leaves from where it is in the one and lands where it is in the other)
+        // (the next goes on moving meanwhile: it lands where it is there)
         if (p != null && n != null) { s.stands(p, sceneTime, here); n.stands(p, nextTime, there); stage.fly(c, here, there, AlbumStage.ease(melt)) }
         if (curtain > 0f) {
             black.color = Color.argb((AlbumStage.ease(curtain) * 255).roundToInt(), 0, 0, 0)
@@ -286,7 +303,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         }
     }
 
-    fun leave() { scene?.leave(); scene = null; next?.leave(); next = null; melt = -1f; waits = null; stage.loader.sweep(stage.frame + 100) }
+    fun leave() { still?.drop(); scene?.leave(); scene = null; next?.leave(); next = null; melt = -1f; waits = null; stage.loader.sweep(stage.frame + 100) }
 
     private companion object {
         /** Seconds of each view while they take turns. */
@@ -297,5 +314,27 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         const val PATIENCE = 14.0
         /** And the first one of all comes up after this, with what it has. */
         const val SLOW = 5.0
+        /** And how long the view on the screen takes to come to rest before it goes. */
+        const val BRAKE = 1.1f
     }
+}
+
+/** A view that stands still, drawn once and kept in the graphics memory, and laid over another again and again. */
+@android.annotation.TargetApi(29)
+private class AlbumStill {
+    private val node = android.graphics.RenderNode("album-still").apply { setUseCompositingLayer(true, null) }
+    private var kept = false
+
+    fun over(c: Canvas, w: Int, h: Int, alpha: Float, draw: (Canvas) -> Unit) {
+        if (!kept || !node.hasDisplayList()) {
+            node.setPosition(0, 0, w, h)
+            draw(node.beginRecording(w, h))
+            node.endRecording()
+            kept = true
+        }
+        node.alpha = alpha
+        c.drawRenderNode(node)
+    }
+
+    fun drop() { if (kept) { kept = false; node.discardDisplayList() } }
 }

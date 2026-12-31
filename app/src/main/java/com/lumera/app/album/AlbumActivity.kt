@@ -50,6 +50,8 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     /** The picture being put on Home, under Home's own outline, and where it stands there. */
     var placing by mutableStateOf<Photo?>(null)
     var place by mutableStateOf<AlbumWallpaper.Place?>(null)
+    /** The upright ones that can share Home with it, the nearest in time first. */
+    var mates by mutableStateOf<List<Photo>>(emptyList())
     /** OK is down on a card: what it does comes as it is let go of, or once it has been held. */
     var pressed by mutableStateOf(false)
     var adding by mutableStateOf(false)
@@ -137,6 +139,13 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         Log.i(TAG, "added $arrived")
         if (photos.isEmpty()) { close(); return }
         if (arrived > 0) { toLanded(); if (tab == Tab.Photos) row = Row.Cards }
+        // (an album somebody has filled is what the box rests on, unless they have picked something else for that)
+        if (arrived > 0 && photos.size >= FEW && !NeonDreamStyle.chosen(context)) {
+            NeonDreamStyle.set(context, NeonDreamStyle.ALBUM)
+            saver = true
+            OsNote.say(context, "Your album is the screensaver now")
+            Log.i(TAG, "screensaver by itself")
+        }
     }
 
     /** The one that landed last, wherever its day put it on the shelf. */
@@ -164,7 +173,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         if (!pressed) return
         letGo()
         val p = placing
-        if (p != null && AlbumWallpaper.sizes(p).size < 2) { OsSounds.play(OsSounds.Kind.Edge, claim = true); return }
+        if (p != null && mates.isEmpty() && AlbumWallpaper.sizes(p).size < 2) { OsSounds.play(OsSounds.Kind.Edge, claim = true); return }
         when {
             p != null -> size(p)
             tab == Tab.View -> watch()
@@ -253,6 +262,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
 
     private fun place(p: Photo) {
         val at = AlbumWallpaper.placeOf(context, p)
+        mates = AlbumWallpaper.mates(p, photos)
         placing = p
         place = at
         surface.place(p, at)
@@ -263,6 +273,14 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     private fun move(p: Photo, code: Int, repeat: Int): OsSounds.Kind? {
         val by = if (repeat == 0) 160f else 96f
         val at = place ?: return null
+        // (side by side, across changes the one beside it, and up and down still move it)
+        val beside = at.beside
+        if (beside != null && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+            val next = mates.getOrNull(mates.indexOf(beside) + if (code == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
+            if (next == null || repeat % 3 != 0) return if (repeat == 0) OsSounds.Kind.Edge else null
+            stand(p, at.copy(beside = next))
+            return OsSounds.Kind.Move
+        }
         val to = when (code) {
             KeyEvent.KEYCODE_DPAD_LEFT -> AlbumWallpaper.moved(p, at, -by, 0f)
             KeyEvent.KEYCODE_DPAD_RIGHT -> AlbumWallpaper.moved(p, at, by, 0f)
@@ -275,7 +293,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         return if (repeat == 0) OsSounds.Kind.Move else null
     }
 
-    private fun size(p: Photo) { place?.let { stand(p, AlbumWallpaper.sized(p, it)) } }
+    private fun size(p: Photo) { place?.let { at -> stand(p, AlbumWallpaper.sized(p, at, mates = mates)); if (place?.beside != null) Log.i(TAG, "side by side") } }
 
     private fun stand(p: Photo, to: AlbumWallpaper.Place) { place = to; surface.place(p, to) }
 
@@ -458,6 +476,8 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     companion object {
         const val TAG = "AlbumPage"
         const val HOLD_MS = 450L
+        /** An album of fewer than this says little about anybody. */
+        const val FEW = 8
         val DAY = java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.ENGLISH)
     }
 }
@@ -498,12 +518,12 @@ class AlbumActivity : ComponentActivity() {
         if (intent.hasExtra("rest")) ui.restAfter = intent.getIntExtra("rest", 40).coerceIn(5, 3_600)
         // (the emulator's walk: the first picture there is without the pixels for the whole screen, or the last that has them)
         val asked = intent.getStringExtra("photo")
-        if (asked == "small" || asked == "whole") {
+        if (asked == "small" || asked == "whole" || asked == "pair") {
             ui.plain()
             ui.settle()
             ui.tab = AlbumUi.Tab.Photos
             val order = ui.shelf.order
-            ui.photoAt = (if (asked == "small") order.indexOfFirst { !AlbumWallpaper.fills(it) && !it.upright } else order.indexOfLast { AlbumWallpaper.fills(it) && !it.upright && it.id != ui.worn }).coerceAtLeast(0) + 1
+            ui.photoAt = (if (asked == "pair") order.indexOfFirst { AlbumDeck.yearsAgo(it.taken, System.currentTimeMillis()) != null && AlbumWallpaper.mates(it, order).isNotEmpty() } else if (asked == "small") order.indexOfFirst { !AlbumWallpaper.fills(it) && !it.upright } else order.indexOfLast { AlbumWallpaper.fills(it) && !it.upright && it.id != ui.worn }).coerceAtLeast(0) + 1
             ui.row = AlbumUi.Row.Cards
             return
         }

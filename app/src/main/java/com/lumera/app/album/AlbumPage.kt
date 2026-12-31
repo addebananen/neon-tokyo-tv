@@ -490,9 +490,10 @@ private fun BoxScope.HomeOver(ui: AlbumUi) {
         ) {
             val (photo, place) = now
             val sizes = photo?.let { AlbumWallpaper.sizes(it) }.orEmpty()
-            BasicText(if (photo != null && place != null) sizeOf(photo, place.k, sizes) else "", style = words(13f))
-            if (photo != null && AlbumWallpaper.moves(photo)) SheetHint("Arrows", "Move it")
-            if (sizes.size > 1) SheetHint("Hold OK", "Size")
+            BasicText(if (photo != null && place != null) (place.beside?.let { AlbumWallpaper.together(photo, it) } ?: sizeOf(photo, place.k, sizes)) else "", style = words(13f))
+            if (place?.beside != null) { if (ui.mates.size > 1) SheetHint("Arrows", "Another beside it") }
+            else if (photo != null && AlbumWallpaper.moves(photo)) SheetHint("Arrows", "Move it")
+            if (sizes.size > 1 || ui.mates.isNotEmpty()) SheetHint("Hold OK", "Size")
             SheetHint("OK", "Put it there")
             SheetHint("Back", "Cancel")
         }
@@ -673,8 +674,12 @@ private fun Table(prints: List<AlbumUi.Landing>, modifier: Modifier) {
                 val spot = remember { SPOTS[Spots.next()] .let { Offset(it.x + (r.nextFloat() - 0.5f) * 0.05f, it.y + (r.nextFloat() - 0.5f) * 0.05f) } }
                 val turn = remember { (r.nextFloat() - 0.5f) * 15f }
                 val fall = remember { Animatable(if (OsAccess.still) 1f else 0f) }
-                LaunchedEffect(Unit) { fall.animateTo(1f, tween(620, easing = CubicBezierEasing(0.16f, 0.9f, 0.25f, 1f))) }
                 val photo = p.photo
+                val small = photo?.let { smallPicture(it) }
+                // (it comes down with something on it: a blank card on the table was only a brown patch; and waits no longer than this for it)
+                val seen = p.small != null || small != null
+                val late by produceState(false) { delay(700); value = true }
+                LaunchedEffect(seen || late) { if (seen || late) fall.animateTo(1f, tween(620, easing = CubicBezierEasing(0.16f, 0.9f, 0.25f, 1f))) }
                 val aspect = remember { p.small?.let { it.width.toFloat() / it.height } ?: photo?.aspect ?: 1.35f }
                 val veil by animateFloatAsState(if (photo == null) 0.5f else 0f, tween(700, easing = LinearOutSlowInEasing), label = "albumVeil")
                 val stays by animateFloatAsState(if (i < prints.size - 15) 0f else 1f, tween(500), label = "albumUnder")
@@ -695,7 +700,7 @@ private fun Table(prints: List<AlbumUi.Landing>, modifier: Modifier) {
                     ground = photo?.let { Color(it.tone or 0xFF000000.toInt()) } ?: Color(0xFFD9D5CB)
                 ) {
                     p.small?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                    photo?.let { Arriving(smallPicture(it)) }
+                    if (photo != null) Arriving(small)
                     // (under a thin veil, like a print still in its bath, until the picture itself is here)
                     Box(Modifier.fillMaxSize().drawBehind { if (veil > 0f) drawRect(Color(0xFF10131C), alpha = veil) })
                 }

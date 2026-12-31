@@ -361,7 +361,7 @@ internal class AlbumStage(
      * The time and the date in a corner, white over a breath of night or, on a calm bright sky, night
      * on the sky itself; [caption]: when the picture was taken, under the date.
      */
-    fun clock(c: Canvas, corner: Corner, shown: Float, dark: Boolean = false, shade: Float = 0.5f, caption: String? = null, margin: Float = 116f * s) {
+    fun clock(c: Canvas, corner: Corner, shown: Float, dark: Boolean = false, shade: Float = 0.5f, caption: String? = null, margin: Float = 172f * s) {
         val alpha = shown
         // (the thread the view is on, and the month beside it where the thread doesn't say when; the years since say more than either)
         val thread = told?.takeIf { look.dates && caption?.endsWith(AGO) != true }

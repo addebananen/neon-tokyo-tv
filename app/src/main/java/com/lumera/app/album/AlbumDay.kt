@@ -290,7 +290,7 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
         const val HOLD = 13f
         const val SLOW = 2.4f
         const val QUICK = 0.85f
-        const val LEFT = 116f
+        const val LEFT = 172f
         val TENS = intArrayOf(1, 10, 100, 1000)
         /** Where the pictures stand, of the screen. */
         val ROOM = floatArrayOf(0.365f, 0.085f, 0.962f, 0.845f)

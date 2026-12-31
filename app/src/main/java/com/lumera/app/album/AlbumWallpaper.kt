@@ -29,16 +29,60 @@ internal object AlbumWallpaper {
         val b = read(photo, (photo.w * at.k).roundToInt().coerceIn(1, photo.w), (photo.h * at.k).roundToInt().coerceIn(1, photo.h)) ?: return null
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val r = rect(photo, at, w, h)
-        AlbumWall(photo, w, h, read).apply { field = light(r) }.draw(Canvas(out), b, r)
+        val wall = AlbumWall(photo, w, h, read)
+        val mate = at.beside
+        if (mate == null) wall.field = wall.light(r)
+        wall.draw(Canvas(out), b, r, if (mate != null) 1f else 0f)
+        if (mate != null) {
+            // (one that can't be read leaves no half in the dark: the other stands alone)
+            val m = beside(mate, w, h)
+            val mb = read(mate, (mate.w * m.k).roundToInt().coerceIn(1, mate.w), (mate.h * m.k).roundToInt().coerceIn(1, mate.h)) ?: run { b.recycle(); out.recycle(); return compose(photo, w, h, placed(photo, w, h), read) }
+            wall.mate(Canvas(out), mb, rect(mate, m, w, h), 1f)
+            mb.recycle()
+        }
         b.recycle()
         return out
     }
 
     /**
      * Where a picture stands behind Home: [x] and [y] 0..1 from one end to the other of the room it has
-     * to move in, along each side; [k] of its own pixels for one, never more than 1.
+     * to move in, along each side; [k] of its own pixels for one, never more than 1. [beside]: an
+     * upright one that shares the screen with it, itself in the right half and the other in the left.
      */
-    internal data class Place(val x: Float, val y: Float, val k: Float)
+    internal data class Place(val x: Float, val y: Float, val k: Float, val beside: Photo? = null)
+
+    // ---- Two upright ones side by side ----
+
+    /** Whether [photo] fills half of the screen with its own pixels. */
+    fun halves(photo: Photo, w: Int = W, h: Int = H) = photo.aspect in 0.4f..(w * 0.5f / h) && photo.w >= w * 0.498f && photo.h >= h * 0.996f
+
+    private fun half(photo: Photo, w: Int, h: Int) = max(w * 0.5f / photo.w, h.toFloat() / photo.h).coerceAtMost(1f)
+
+    /** [photo] in the right half, where most of it is seen, with [mate] in the left. */
+    fun paired(photo: Photo, mate: Photo, w: Int = W, h: Int = H): Place = high(photo, 1f, w, h).copy(beside = mate)
+
+    /** Where the one in the left half stands. */
+    fun beside(mate: Photo, w: Int = W, h: Int = H): Place = high(mate, 0f, w, h)
+
+    private fun high(photo: Photo, x: Float, w: Int, h: Int): Place {
+        val k = half(photo, w, h)
+        return (0..12).map { Place(x, it / 12f, k) }.maxByOrNull { worth(photo, it, w, h) }!!
+    }
+
+    /** Those of [all] that can stand beside [photo], the ones taken nearest it first; none when it isn't one for that itself. */
+    fun mates(photo: Photo, all: List<Photo>, w: Int = W, h: Int = H): List<Photo> {
+        if (!halves(photo, w, h)) return emptyList()
+        // (the other of a burst is no company)
+        fun apart(p: Photo) = kotlin.math.abs(p.taken - photo.taken)
+        return all.filter { it.id != photo.id && halves(it, w, h) && !(it.taken > 0 && photo.taken > 0 && apart(it) < 4_000L) }
+            .sortedBy { if (it.taken > 0 && photo.taken > 0) apart(it) else Long.MAX_VALUE }.take(12)
+    }
+
+    /** What two that stand side by side have in common, in words. */
+    fun together(a: Photo, b: Photo): String {
+        val d = if (a.taken > 0 && b.taken > 0) kotlin.math.abs(a.taken - b.taken) / 3_600_000L else Long.MAX_VALUE
+        return if (d < 20) "Two of the same day" else if (d < 24 * 8) "Two of the same week" else "Two side by side"
+    }
 
     /** [photo] at [at] on a screen of [w] x [h], on whole pixels. */
     fun rect(photo: Photo, at: Place, w: Int = W, h: Int = H): RectF {
@@ -166,9 +210,11 @@ internal object AlbumWallpaper {
         return listOf(whole, own, if (fills(photo, w, h)) own else widest(photo, w, h), min(most, own * 1.45f)).sorted().fold(ArrayList()) { all, k -> if (all.isEmpty() || k > all.last() * 1.03f) all.add(k); all }
     }
 
-    /** [at] in the next size; the smallest again after the largest. */
-    fun sized(photo: Photo, at: Place, w: Int = W, h: Int = H): Place {
+    /** [at] in the next size; past the largest with one of [mates] beside it, and then the smallest again. */
+    fun sized(photo: Photo, at: Place, w: Int = W, h: Int = H, mates: List<Photo> = emptyList()): Place {
         val all = sizes(photo, w, h)
+        if (at.beside != null) return own(photo, all.first(), w, h)
+        if (mates.isNotEmpty() && all.none { it > at.k * 1.03f }) return paired(photo, mates.first(), w, h)
         val k = all.firstOrNull { it > at.k * 1.03f } ?: all.first()
         if (same(at, own(photo, at.k, w, h))) return own(photo, k, w, h)
         // (moved by hand: what is in the middle of the free part stays there)
@@ -225,7 +271,7 @@ internal object AlbumWallpaper {
     fun making(work: () -> Unit) { maker.execute { runCatching(work).onFailure { android.util.Log.w("Album", "Home's picture failed", it) } } }
 
     /** [photo] made into Home's picture and put on for the profile there now. Not for the main thread. */
-    fun wear(context: Context, photo: Photo, place: Place? = null): Boolean {
+    fun wear(context: Context, photo: Photo, place: Place? = null, /** Where it was put is remembered as its own place. */ keep: Boolean = true): Boolean {
         val app = context.applicationContext
         val at = android.os.SystemClock.uptimeMillis()
         val stood = place ?: placeOf(app, photo)
@@ -236,7 +282,7 @@ internal object AlbumWallpaper {
         whole.recycle()
         if (!ok) { file.delete(); return false }
         val id = profiles.active().id
-        if (place != null) prefs(app).edit().putString("place:${photo.id}", "${place.x}|${place.y}|${place.k}").apply()
+        if (place != null && keep) prefs(app).edit().putString("place:${photo.id}", "${place.x}|${place.y}|${place.k}" + (place.beside?.let { "|${it.id}" } ?: "")).apply()
         prefs(app).edit().putString("wall:$id", "${photo.id}|${file.absolutePath}").putLong("wall_day:$id", today()).apply()
         android.os.Handler(android.os.Looper.getMainLooper()).post { profiles.edit(id) { it.copy(background = file.absolutePath) } }
         android.util.Log.i("Album", "on Home: ${photo.w}x${photo.h}, ${if (fills(photo)) "the whole screen" else "at its real size"}, ${android.os.SystemClock.uptimeMillis() - at} ms")
@@ -245,8 +291,11 @@ internal object AlbumWallpaper {
 
     /** Where [photo] was last put behind Home by hand, or its own place. */
     fun placeOf(context: Context, photo: Photo): Place {
-        val said = prefs(context).getString("place:${photo.id}", null)?.split('|')?.mapNotNull { it.toFloatOrNull() }
-        return if (said?.size == 3 && said[2] in 0.01f..1f) Place(said[0].coerceIn(0f, 1f), said[1].coerceIn(0f, 1f), said[2]) else placed(photo)
+        val told = prefs(context).getString("place:${photo.id}", null)?.split('|')
+        val said = told?.take(3)?.mapNotNull { it.toFloatOrNull() }
+        if (said?.size != 3 || said[2] !in 0.01f..1f) return placed(photo)
+        val mate = told.getOrNull(3)?.let { id -> AlbumStore.photos.value.firstOrNull { it.id == id } ?: return placed(photo) }
+        return Place(said[0].coerceIn(0f, 1f), said[1].coerceIn(0f, 1f), said[2], mate)
     }
 
     /** Home's own wallpaper again. */
@@ -277,8 +326,21 @@ internal object AlbumWallpaper {
         val photos = AlbumStore.load(context)
         val now = worn(context)
         val others = photos.filter { it.id != now }
-        val best = others.filter { fills(it) }.ifEmpty { others }
-        val day = best.filter { AlbumDeck.yearsAgo(it.taken, System.currentTimeMillis()) != null }.ifEmpty { best }
-        return day.randomOrNull()?.let { wear(context, it) } ?: false
+        // (those that fill the screen, alone or two upright ones of the same days together)
+        fun mate(p: Photo) = mates(p, photos).firstOrNull()?.takeIf { together(p, it) != "Two side by side" }
+        val best = others.filter { fills(it) || mate(it) != null }.ifEmpty { others }
+        // (this week in other years first, whatever its shape: that is the one to wake up to)
+        val day = others.filter { AlbumDeck.yearsAgo(it.taken, System.currentTimeMillis()) != null }.let { l -> l.filter { it in best }.ifEmpty { l } }.ifEmpty { best }
+        val p = day.randomOrNull() ?: return false
+        val own = prefs(context).contains("place:${p.id}")
+        return wear(context, p, if (own || fills(p)) null else mate(p)?.let { paired(p, it) }, keep = false)
+    }
+
+    /** How long ago the picture on Home was taken, when it was these very days: said beside Home's tabs. Not for the main thread. */
+    fun memory(context: Context): String? {
+        val id = worn(context) ?: return null
+        val photo = AlbumStore.load(context).firstOrNull { it.id == id } ?: return null
+        if (!AlbumStore.setup.value.dates) return null
+        return AlbumDeck.yearsAgo(photo.taken, System.currentTimeMillis())?.let { AlbumStage.spelt(it) + " ago this week" }
     }
 }

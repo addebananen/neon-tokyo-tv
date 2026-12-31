@@ -157,7 +157,7 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
         val pw = p.w * fit
         val ph = p.h * fit
         // (a wide one steps aside for the clock in the corner rather than hang over it)
-        val left = if (stage.look.clock) max((w - pw) / 2, min(660f * s, w - pw - 120f * s)) else (w - pw) / 2
+        val left = if (stage.look.clock) max((w - pw) / 2, min(716f * s, w - pw - 120f * s)) else (w - pw) / 2
         return Page(listOf(Piece(want(p, pw, ph), AlbumStage.rect(floatArrayOf(left, (h - ph) / 2, left + pw, (h + ph) / 2)))), if (tall) Kind.Tall else Kind.Hung, 0f, 0f, 1f, 1f)
     }
 
