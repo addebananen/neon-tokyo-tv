@@ -484,6 +484,9 @@ internal class NeonGlassRenderer private constructor() {
         handler.post { tideAt = 0L; dirty = true; wake() }
     }
 
+    /** The light on a photo of one's own has moved ([NeonGlass.evening]): it is drawn again, once. */
+    fun relit() { handler.post { dirty = true; wake() } }
+
     fun setVideoAspect(aspect: Float) {
         videoAspect = aspect
         handler.post { dirty = true; wake() }
@@ -1201,6 +1204,8 @@ internal class NeonGlassRenderer private constructor() {
         // r is in 0..1 of the target, top-down; in clip space the bottom-left corner comes first
         GLES20.glUniform4f(loc(prog, "uQuad"), r[0] * 2 - 1, 1 - r[3] * 2, r[2] * 2 - 1, 1 - r[1] * 2)
         if (prog == progTide || prog == progMotes) tideUniforms(prog, w, h, r)
+        // (a photo of one's own in the evening's light; the film's raw light, read for the tide, as it is)
+        if (prog == progOes || prog == progOes4) GLES20.glUniform2f(loc(prog, "uEve"), if (tideOn) 0f else NeonGlass.eveGold, if (tideOn) 0f else NeonGlass.eveNight)
         // a quarter of one target pixel, in the film's own 0..1: the four taps' offsets
         if (prog == progOes4) GLES20.glUniform2f(loc(prog, "uStep"), 0.25f / maxOf(1e-4f, (r[2] - r[0]) * w), 0.25f / maxOf(1e-4f, (r[3] - r[1]) * h))
         ndc(r[0], r[1], r[2], r[3])
@@ -1511,6 +1516,20 @@ void main() {
 
         // The film: vUv runs 0..1 over the film's own rectangle (in full precision: mediump tells
         // some 1000 places apart across it, a film pixel in four at 4K; the speed critic, round 22)
+        // A photo of one's own at the hour it is (uEve: a low sun's gold, the night). The gold warms
+        // what is lit and turns the shadows blue; the night lets it all down but the lights in it
+        private const val EVE = """
+uniform vec2 uEve;
+vec3 evening(vec3 c) {
+    if (uEve.x + uEve.y < 0.004) return c;
+    float l = dot(c, vec3(0.30, 0.59, 0.11));
+    vec3 gold = c * vec3(1.05, 0.92, 0.74) + (1.0 - l) * (1.0 - l) * vec3(0.012, 0.008, 0.045);
+    c = mix(c, gold, uEve.x);
+    float lamp = smoothstep(0.72, 0.98, l);
+    vec3 dark = mix(vec3(l), c, 0.86) * mix(vec3(0.46, 0.54, 0.72), vec3(0.80, 0.74, 0.62), lamp);
+    return clamp(mix(c, dark, uEve.y), 0.0, 1.0);
+}"""
+
         private const val FS_OES = """
 #extension GL_OES_EGL_image_external : require
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -1521,9 +1540,10 @@ precision mediump float;
 uniform samplerExternalOES uTex;
 uniform mat4 uTexMatrix;
 varying vec2 vUv;
+$EVE
 void main() {
     vec2 uv = (uTexMatrix * vec4(vUv, 0.0, 1.0)).xy;
-    gl_FragColor = vec4(texture2D(uTex, uv).rgb, 1.0);
+    gl_FragColor = vec4(evening(texture2D(uTex, uv).rgb), 1.0);
 }"""
 
         // The film made four times smaller as a box of it: four bilinear taps a quarter of a target
@@ -1539,12 +1559,13 @@ uniform samplerExternalOES uTex;
 uniform mat4 uTexMatrix;
 uniform vec2 uStep;
 varying vec2 vUv;
+$EVE
 vec3 at(vec2 o) {
     return texture2D(uTex, (uTexMatrix * vec4(vUv + o, 0.0, 1.0)).xy).rgb;
 }
 void main() {
     vec3 c = at(vec2(-uStep.x, -uStep.y)) + at(vec2(uStep.x, -uStep.y)) + at(vec2(-uStep.x, uStep.y)) + at(vec2(uStep.x, uStep.y));
-    gl_FragColor = vec4(c * 0.25, 1.0);
+    gl_FragColor = vec4(evening(c * 0.25), 1.0);
 }"""
 
         private const val EASE_SECONDS = 0.45f
