@@ -1723,7 +1723,7 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   hold_keys 23 1.4; sleep 2
   adb exec-out screencap -p > "$OUT/film-ticket-menu.png"
   focus_seek "Clear from" DPAD_DOWN 8 || echo "::warning::the ticket's menu has no Clear from Watched lately"
-  key DPAD_CENTER; sleep 2
+  key DPAD_CENTER; sleep 1
   adb exec-out screencap -p > "$OUT/film-watched-forgot.png"
   adb logcat -d -s NeonWatched:* | tail -n 3 > "$OUT/watched-log.txt"
   grep -q "forgot " "$OUT/watched-log.txt" || echo "::warning::OK held in Watched lately took nothing off the list"
@@ -1843,6 +1843,9 @@ adb exec-out screencap -p > "$OUT/home-morning-stub.png"
 key DPAD_DOWN; sleep 2.5
 adb exec-out screencap -p > "$OUT/home-morning-stub-focus.png"
 adb logcat -d -s NeonFilm:* | grep "morning stub" | tail -n 3 > "$OUT/morning-stub-log.txt"
+# (what fell, if anything did: the crash log whole, the app's own and the system's)
+adb logcat -d -b crash 2>/dev/null | tail -n 160 > "$OUT/crash-log.txt"
+[ "$(grep -c . "$OUT/crash-log.txt")" -gt 2 ] && echo "::warning::something crashed: $(grep -m1 -E "Process:|>>> " "$OUT/crash-log.txt" | cut -c1-160) (crash-log.txt)"
 grep -q "morning stub: " "$OUT/morning-stub-log.txt" || echo "::warning::last night's ticket never came to Home"
 fi
 [ -n "${SRV:-}" ] && { adb reverse --remove tcp:8090 > /dev/null 2>&1; kill "$SRV" 2> /dev/null; }
