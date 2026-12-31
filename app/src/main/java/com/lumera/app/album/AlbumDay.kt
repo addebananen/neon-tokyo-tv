@@ -75,6 +75,7 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
     override val ready get() = stop(to).settled
     override val leading: Photo? get() = stop(to).photos.firstOrNull()
     override val moving get() = way < 1f
+    override val calm get() = way >= 1f
 
     override fun step(now: Double, dt: Float) {
         if (stops.isEmpty()) return
@@ -92,7 +93,7 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
         next.open()
         if (next.settled) before.open()
         stops.forEach { if (it !== here && it !== next && it !== before) it.close() }
-        val by = if (owed != 0) Integer.signum(owed) else if (keep == null && now - since > stage.hold(HOLD)) 1 else 0
+        val by = if (owed != 0) Integer.signum(owed) else if (goes && now - since > stage.hold(HOLD)) 1 else 0
         if (by == 0 || !stop(to + by).settled) return
         wayFor = if (owed != 0) QUICK else SLOW
         owed -= if (owed != 0) by else 0
@@ -196,6 +197,7 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
         }
     }
 
+    private val wide = FloatArray(10)
     private val first = min(last, stops.minOfOrNull { it.then.year } ?: last)
 
     /** The year, turning as it goes from [a]'s to [b]'s, what it was, and the line of them all. */
@@ -205,7 +207,9 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
         ink.textAlign = Paint.Align.CENTER
         ink.textSize = 430f * s
         ink.color = Color.WHITE
-        val cell = "0123456789".maxOf { ink.measureText(it.toString()) } * 0.98f
+        for (n in 0..9) wide[n] = ink.measureText(DIGITS[n])
+        // (each as wide as it is, between two of them on its way from the one's width to the other's)
+        var pen = LEFT * s - 22f * s
         val base = h * 0.575f
         // As a counter turns: a figure goes on as the one after it goes from nine to nought
         val told = AlbumStage.lerp(a.then.year.toFloat(), b.then.year.toFloat(), k)
@@ -215,13 +219,15 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
             val rest = told - whole * unit
             val at = whole % 10 + (rest - (unit - 1)).coerceIn(0f, 1f)
             val under = floor(at)
+            val cell = AlbumStage.lerp(wide[under.toInt() % 10], wide[(under.toInt() + 1) % 10], at - under) + 6f * s
             for (n in 0..1) {
                 val off = under + n - at
                 val alpha = (1f - abs(off) * 1.45f).coerceIn(0f, 1f)
                 if (alpha <= 0f) continue
                 ink.alpha = (alpha * 245).roundToInt()
-                c.drawText(((under.toInt() + n) % 10).toString(), LEFT * s - 22f * s + cell * (i + 0.5f), base + off * 400f * s, ink)
+                c.drawText(DIGITS[(under.toInt() + n) % 10], pen + cell / 2, base + off * 400f * s, ink)
             }
+            pen += cell
         }
         ink.textAlign = Paint.Align.LEFT
         small.textAlign = Paint.Align.LEFT
@@ -290,7 +296,8 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
         const val HOLD = 13f
         const val SLOW = 2.4f
         const val QUICK = 0.85f
-        const val LEFT = 116f
+        const val LEFT = 172f
+        val DIGITS = Array(10) { it.toString() }
         val TENS = intArrayOf(1, 10, 100, 1000)
         /** Where the pictures stand, of the screen. */
         val ROOM = floatArrayOf(0.365f, 0.085f, 0.962f, 0.845f)

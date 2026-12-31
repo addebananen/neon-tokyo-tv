@@ -68,6 +68,8 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
 
     override val ready get() = page != null
     override val leading get() = page?.tiles?.maxByOrNull { it.at.width() * it.at.height() }?.photo
+    override fun shown(each: (Photo) -> Unit) { page?.tiles?.forEach { t -> each(t.photo); t.old?.let { each(it.photo) } }; turning?.tiles?.forEach { each(it.photo) } }
+    override val calm get() = turning == null && swapped < 0f
     override val moving get() = turning != null || swapped >= 0f || fresh
     /** A sharper reading has just taken a picture's place: drawn once more. */
     private var fresh = false
@@ -131,7 +133,7 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
         }
         if (owed < 0 && behind == null && history.isEmpty()) owed = 0
         val rest = now - rested > stage.hold(REST)
-        if (owed != 0 || (rest && changes >= CHANGES && keep == null)) {
+        if (owed != 0 || (rest && changes >= CHANGES && goes)) {
             val next = if (owed < 0) behind else ahead
             if (next?.settled != true) return
             unplan(p)
@@ -184,7 +186,7 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
             }
             return
         }
-        if (rest) plansSwap(p)
+        if (rest && !closing) plansSwap(p)
     }
 
     private fun sharpen(x: Tile) {
@@ -216,7 +218,7 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
     }
 
     private fun ask() {
-        val near = nextUp(18)
+        val near = nextUp(18, 9)
         val must = lead
         val clock = stage.look.clock
         val rnd = java.util.Random(stage.rnd.nextLong())
@@ -230,7 +232,7 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
     }
 
     private fun plansSwap(p: Page) {
-        val near = stage.deck.ahead(18).filter { n -> p.tiles.none { it.photo == n } }
+        val near = ahead(18, 3).filter { n -> p.tiles.none { it.photo == n } }
         val shown = p.tiles.map { it.photo }
         val ages = p.tiles.map { it.changed }
         val rects = p.tiles.map { RectF(it.at) }
@@ -299,6 +301,7 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
         c.clipRect(r)
         stage.glow(c, r.left, r.top, r.width() * 0.9f, r.height() * 1.1f, Color.WHITE, 0.10f)
         c.restore()
+        stage.clockAt = "plate"
         val (time, date) = stage.clockWords()
         val pad = min(r.width() * 0.1f, r.height() * 0.13f)
         val ink = stage.ink
@@ -313,8 +316,19 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
         ink.textSize = min(min(fit * 0.86f, r.height() * 0.42f), 236f * s)
         small.textSize = 100f
         small.textSize = min(100f * (r.width() - 2 * pad) / small.measureText(date), min(ink.textSize * 0.27f, 52f * s))
-        ink.alpha = 255
-        c.drawText(date, r.left + pad, r.bottom - pad, small.apply { alpha = (205 * stage.fine).toInt() })
+        // (what they have in common stands at the plate's head)
+        stage.told?.takeIf { stage.look.dates }?.let { t ->
+            val size = min(small.textSize * 1.1f, small.textSize * (r.width() - 2 * pad) / small.measureText(t.title))
+            if (r.height() - 2 * pad - ink.textSize * 0.8f - small.textSize * 1.6f > size * 1.3f) {
+                val time = ink.textSize
+                ink.textSize = size
+                ink.alpha = (245 * stage.toldBy * stage.fine * stage.clockBy).toInt()
+                c.drawText(t.title, r.left + pad, r.top + pad + size * 0.8f, ink)
+                ink.textSize = time
+            }
+        }
+        ink.alpha = (255 * stage.clockBy).toInt()
+        c.drawText(date, r.left + pad, r.bottom - pad, small.apply { alpha = (205 * stage.fine * stage.clockBy).toInt() })
         c.drawText(time, r.left + pad - ink.textSize * 0.05f, r.bottom - pad - small.textSize * 1.55f, ink)
     }
 

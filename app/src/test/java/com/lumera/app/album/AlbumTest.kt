@@ -211,4 +211,78 @@ class AlbumTest {
         assertEquals("no further than the corner it stands in", s, AlbumWallpaper.moved(small, s, 160f, 0f))
         assertEquals(-160f, AlbumWallpaper.corner(small, AlbumWallpaper.moved(small, s, -160f, 0f)).first - AlbumWallpaper.corner(small, s).first, 1.5f)
     }
+
+    @Test
+    fun `a thread is true of all its pictures, and says nothing of nearly the whole album`() {
+        val rnd = Random(3)
+        val summer = List(12) { photo(it, 4000, 3000, day(2024, 5 + it % 3, 2 + it)) }
+        val others = List(30) { photo(100 + it, 4000, 3000, day(2020 + rnd.nextInt(4), listOf(0, 3, 9)[rnd.nextInt(3)], 1 + rnd.nextInt(27))) }
+        val all = AlbumThreads.of(summer + others)
+        val found = all.first { it.title == "Summer 2024" }
+        assertEquals(summer.toSet(), found.photos.toSet())
+        assertTrue(all.all { it.photos.size in AlbumThreads.LEAST..(42 * 7 / 10) })
+        // (one picture leads on: the next thread has it too, and none is told twice in a row)
+        val next = AlbumThreads.next(all, AlbumView.Gallery, summer[0], listOf(found.key), rnd)
+        assertTrue(next == null || (summer[0] in next && next.key != found.key))
+        assertTrue(AlbumThreads.of(emptyList()).isEmpty())
+        // December belongs to the winter of the year after
+        assertTrue(AlbumThreads.of(List(6) { photo(it, 9, 9, day(2023, 11, 3 + it)) } + List(4) { photo(20 + it, 9, 9, day(2024, 1, 3 + it)) } + others).any { it.title == "Winter 2023\u201324" && it.photos.size == 10 })
+    }
+
+    @Test
+    fun `a view on a thread shows all of it before anything else`() {
+        val all = List(40) { photo(it, 4000, 3000, day(2024, if (it < 9) 6 else it % 5, 1 + it % 27)) }
+        val thread = AlbumThreads.of(all).first { it.title == "July 2024" }
+        val deck = AlbumDeck(all, AlbumOrder.Moments, 0L, Random(2))
+        val dealt = HashSet<String>()
+        repeat(9) { val p = deck.ahead(2, thread, dealt, 1).first(); assertTrue(p in thread); assertTrue(dealt.add(p.id)); deck.take(p); deck.leave(p) }
+        assertFalse(deck.ahead(2, thread, dealt, 1).first() in thread && deck.ahead(2, thread, dealt, 1).first().id !in dealt)
+        assertEquals(12, deck.ahead(12, thread, dealt, 3).distinct().size)
+    }
+
+    @Test
+    fun `two upright ones fill Home side by side, each with its own pixels`() {
+        val t = day(2025, 6, 1)
+        val a = photo(1, 3024, 4032, t)
+        val same = photo(2, 3024, 4032, t + 3_600_000L)
+        val later = photo(3, 2160, 3840, t + 40 * 86_400_000L)
+        val mates = AlbumWallpaper.mates(a, listOf(later, a, same, photo(4, 1080, 1920, t), photo(5, 4032, 3024, t)))
+        assertEquals(listOf(same, later), mates)
+        for (m in mates) {
+            val at = AlbumWallpaper.paired(a, m)
+            val there = AlbumWallpaper.beside(m)
+            assertTrue(at.k <= 1f && there.k <= 1f && at.beside == m)
+            val (x, y) = AlbumWallpaper.corner(a, at)
+            assertTrue(x in 1919f..1921f && y <= 0f && y + a.h * at.k >= 2159f)
+            val (u, v) = AlbumWallpaper.corner(m, there)
+            assertTrue(abs(u) <= 1f && u + m.w * there.k >= 1919f && v <= 0f && v + m.h * there.k >= 2159f)
+        }
+        // Round all the sizes and back to where it began
+        var at = AlbumWallpaper.placed(a)
+        val seen = ArrayList<AlbumWallpaper.Place>()
+        repeat(AlbumWallpaper.sizes(a).size + 1) { at = AlbumWallpaper.sized(a, at, mates = mates); seen.add(at) }
+        assertEquals(1, seen.count { it.beside != null })
+    }
+
+    @Test
+    fun `a picture alone under its year stands as high as both rows, and is reached from either`() {
+        val shelf = AlbumShelf(listOf(photo(99, 4000, 3000, day(2026, 5, 1))) + List(20) { photo(it, 4000, 3000, day(2024, 1 + it % 9, 1 + it)) })
+        assertEquals(2, shelf.rows)
+        val alone = shelf.placeOf("p99")
+        assertTrue(shelf.spots[alone - 1].tall && shelf.spots.count { it.tall } == 1)
+        for (row in 0..1) assertEquals(alone, shelf.side(0, 1, row))
+        // (and on from it along the row one came by)
+        for (row in 0..1) assertEquals(row, shelf.spots[shelf.side(alone, 1, row) - 1].row)
+        assertNull(shelf.other(alone, 1))
+    }
+
+    @Test
+    fun `a colour has a name only where there is some of it`() {
+        assertEquals(3, Photo.lightOf(0xFF2060D0.toInt()))
+        assertEquals(1, Photo.lightOf(0xFFE0A030.toInt()))
+        assertEquals(2, Photo.lightOf(0xFF30A040.toInt()))
+        assertEquals(0, Photo.lightOf(0xFFD02020.toInt()))
+        assertEquals(-1, Photo.lightOf(0xFF808488.toInt()))
+        assertEquals(-1, Photo.lightOf(0xFF050A14.toInt()))
+    }
 }

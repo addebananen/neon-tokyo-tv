@@ -197,7 +197,7 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
                 }
             }
             val n = s.showing to s.leading
-            if (n != told) { told = n; android.util.Log.i(TAG, "now ${n.first.key} ${n.second?.id?.take(6)}"); main.post { onNow?.invoke(n.first, n.second) } }
+            if (n != told) { told = n; android.util.Log.i(TAG, "now ${n.first.key} ${n.second?.id?.take(6)}${s.of?.let { ", $it" } ?: ""}"); main.post { onNow?.invoke(n.first, n.second) } }
             // (a still picture is looked at again ten times a second, not at every beat of the panel)
             if (draw) beat?.postFrameCallback(this) else beat?.postFrameCallbackDelayed(this, 90L)
         }

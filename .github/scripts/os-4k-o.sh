@@ -76,6 +76,14 @@ adb shell run-as "$PKG" ls files/album 2>/dev/null | grep -q "$(md5sum "$first" 
 key DPAD_CENTER
 sleep 25
 shot album-view-mix
+# (the mix by itself: what its view is of is told under the clock, and two minutes later it is of something else)
+key MEDIA_PLAY_PAUSE
+sleep 8
+shot album-mix
+sleep 125
+shot album-mix-next
+key BACK
+sleep 3
 for v in full day mosaic gallery prints rivers lanterns; do
   p0=$(o_count Album "now $v")
   key DPAD_RIGHT
@@ -147,7 +155,7 @@ key DPAD_CENTER
 o_wait Album "on Home:" "$w0" 60 || fail "the picture was never put on Home"
 sleep 3
 shot album-picture-worn
-key DPAD_CENTER DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER
+key DPAD_CENTER DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER
 sleep 4
 shot album-picture-out
 key DPAD_CENTER
@@ -183,6 +191,27 @@ o_wait Album "on Home:" "$w0" 60 || true
 key BACK
 sleep 20
 shot home-own-photo-small
+
+# Two upright ones side by side over all of Home, the one chosen from this week two years ago
+o_page --es tab photos --es photo pair
+sleep 12
+key DPAD_CENTER
+sleep 1
+key DPAD_CENTER
+sleep 6
+for _ in 1 2 3 4 5; do
+  [ "$(o_count AlbumPage "side by side")" -gt 0 ] && break
+  adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 3
+done
+[ "$(o_count AlbumPage "side by side")" -gt 0 ] || fail "no two pictures could stand side by side on Home"
+sleep 4
+shot album-placing-pair
+w0=$(o_count Album "on Home:")
+key DPAD_CENTER
+o_wait Album "on Home:" "$w0" 60 || true
+key BACK
+sleep 20
+shot home-own-photo-pair
 
 # The whole box dressed in one of them
 o_page --es tab photos --es photo whole

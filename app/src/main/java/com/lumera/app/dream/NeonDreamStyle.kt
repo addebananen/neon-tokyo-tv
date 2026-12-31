@@ -22,6 +22,9 @@ object NeonDreamStyle {
     fun get(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, HOME) ?: HOME
 
+    /** Somebody has picked one, here or with a theme: until then it is the box's own. */
+    fun chosen(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains(KEY)
+
     fun set(context: Context, style: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, style).apply()
     }

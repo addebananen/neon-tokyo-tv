@@ -23,7 +23,7 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
         var since = -1.0
         val lead get() = pieces.first().pic.photo
         val settled get() = pieces.all { it.pic.settled } && light?.done != false
-        val spot = if (kind == Kind.Fill) stage.quietCorner(lead) else AlbumStage.Corner.BottomLeft to false
+        val spot = when (kind) { Kind.Fill -> stage.quietCorner(lead); Kind.Row -> stage.quietCorner(lead, pieces.last().pic.photo); else -> AlbumStage.Corner.BottomLeft to false }
         // (a row of several says when only if it is true of them all)
         val caption = stage.wordsFor(lead)?.takeIf { it == pieces.map { p -> stage.wordsFor(p.pic.photo) }.distinct().singleOrNull() }
         var fade = FADE
@@ -71,6 +71,8 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
 
     override val ready get() = page != null
     override val leading get() = (page ?: ahead)?.lead
+    override fun shown(each: (Photo) -> Unit) { page?.pieces?.forEach { each(it.pic.photo) }; before?.pieces?.forEach { each(it.pic.photo) } }
+    override val calm get() = (page?.k ?: 0f) >= 1f
     override val moving: Boolean
         get() {
             val p = page ?: return true
@@ -101,7 +103,7 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
         if (owed < 0 && behind == null && history.isEmpty()) owed = 0
         val back = owed < 0
         val next = if (back) behind else ahead
-        val due = p == null || owed != 0 || (held == null && keep == null && now - p.since > p.life - FADE)
+        val due = p == null || owed != 0 || (held == null && goes && now - p.since > p.life - FADE)
         if (next == null || !next.settled || !due || (p != null && p.k < 1f)) return
         // (a picture that can't be read is passed over)
         if (next.pieces.all { it.pic.failed }) { let(next); if (back) behind = null else ahead = null; return }
@@ -120,7 +122,7 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
 
     private fun compose(): Page? {
         if (stage.deck.size == 0) return null
-        val near = nextUp(14)
+        val near = nextUp(14, 3)
         val p = wayBack?.also { wayBack = null } ?: near.first()
         val cover = max(w / p.w, h / p.h)
         val shown = (w * h) / (p.w * cover * p.h * cover)
@@ -142,7 +144,7 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
             return Page(listOf(Piece(pic, RectF(0f, 0f, w, h))), Kind.Fill, from.coerceIn(0f, 1f), best, if (nearer) 1f else zoom, if (nearer) zoom else 1f)
         }
         // Two or three side by side, each whole or nearly, none larger than it is
-        (if (held != null) null else row(p, near))?.let { (photos, layout) ->
+        (if (held != null) null else row(p, near) ?: (if (thread != null) row(p, stage.deck.ahead(14)) else null))?.let { (photos, layout) ->
             return Page(photos.mapIndexed { i, q ->
                 take(q)
                 val r = AlbumStage.rect(layout.rects[i])
@@ -156,7 +158,7 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
         val pw = p.w * fit
         val ph = p.h * fit
         // (a wide one steps aside for the clock in the corner rather than hang over it)
-        val left = if (stage.look.clock) max((w - pw) / 2, min(660f * s, w - pw - 120f * s)) else (w - pw) / 2
+        val left = if (stage.look.clock) max((w - pw) / 2, min(716f * s, w - pw - 120f * s)) else (w - pw) / 2
         return Page(listOf(Piece(want(p, pw, ph), AlbumStage.rect(floatArrayOf(left, (h - ph) / 2, left + pw, (h + ph) / 2)))), if (tall) Kind.Tall else Kind.Hung, 0f, 0f, 1f, 1f)
     }
 
@@ -291,6 +293,6 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
         const val HOLD = 14f
         const val FADE = 2.2f
         /** How bright the light round a picture is, of the picture's own. */
-        const val LIGHT = 0.5f
+        const val LIGHT = 0.62f
     }
 }

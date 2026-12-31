@@ -1422,6 +1422,13 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     }
                     if (!look.glassy) TabGlide(tabSpots.getValue(tab).value, focused = { onTabs })
                 }
+                // (a picture of one's own taken these very days: how long ago, at the other end of the tabs' line)
+                if (com.lumera.app.os.NeonOs.box && tab == HomeTab.Home) com.lumera.app.album.AlbumMemory(
+                    ownPicture,
+                    Modifier.align(Alignment.TopEnd).padding(end = Side, top = tabsTop + 5.dp)
+                        .offset { IntOffset(0, (drop.value - rise.value).roundToInt()) }
+                        .graphicsLayer { alpha = shown() * (1f - maxOf(ccHush, switchBack)) * tabsLeft() }
+                )
 
                 AnimatedContent(
                     targetState = tab,

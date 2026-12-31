@@ -3,6 +3,7 @@ package com.lumera.app.album
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlin.math.min
 
 /**
  * One picture of your own in the album, kept as the file the phone sent, untouched: [w] x [h] are its
@@ -31,13 +32,15 @@ internal class Photo(
     /** Where in it there is something to see: an [EYES] x [EYES] grid that sums to 1, or null where that was never looked for. */
     val busy: FloatArray? = null,
     /** The faces found in it, three figures each: where the eyes are, as parts of it, and how far apart, as a part of its width. */
-    val faces: FloatArray? = null
+    val faces: FloatArray? = null,
+    /** How much of it is of each colour, by its [LIGHTS]: red, golden, green, blue, pink; null where that was never looked for. */
+    val hues: FloatArray? = null
 ) {
     val aspect: Float get() = w.toFloat() / h
     val upright: Boolean get() = h > w
 
     /** The same picture in the file it is kept in, or drawn smaller ([k]) from another file of it. */
-    fun kept(file: File, k: Float = 1f) = Photo(id, file, (w * k).toInt().coerceAtLeast(1), (h * k).toInt().coerceAtLeast(1), taken, added, fx, fy, tone, sharp, corners, shot, busy, faces)
+    fun kept(file: File, k: Float = 1f) = Photo(id, file, (w * k).toInt().coerceAtLeast(1), (h * k).toInt().coerceAtLeast(1), taken, added, fx, fy, tone, sharp, corners, shot, busy, faces, hues)
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("file", file.name); put("w", w); put("h", h)
@@ -46,6 +49,7 @@ internal class Photo(
         if (!shot) put("shot", false)
         busy?.let { b -> put("busy", JSONArray().also { a -> b.forEach { a.put((it * 10_000).toInt()) } }) }
         faces?.let { b -> put("faces", JSONArray().also { a -> b.forEach { a.put((it * 10_000).toInt()) } }) }
+        hues?.let { b -> put("hues", JSONArray().also { a -> b.forEach { a.put((it * 1000).toInt()) } }) }
         put("tone", tone); put("sharp", sharp.toDouble())
         put("corners", JSONArray().also { a -> corners.forEach { a.put((it * 1000).toInt()) } })
     }
@@ -55,6 +59,19 @@ internal class Photo(
 
     companion object {
         const val EYES = 10
+        const val LIGHTS = 5
+
+        /** Which of the [LIGHTS] [colour] is of, or -1: of none, too grey or too dark to be any. */
+        fun lightOf(colour: Int): Int {
+            val r = colour shr 16 and 255
+            val g = colour shr 8 and 255
+            val b = colour and 255
+            val top = maxOf(r, g, b)
+            val span = top - minOf(r, g, b)
+            if (top < 36 || span * 100 < top * 30) return -1
+            val h = (when (top) { r -> (g - b) / span.toFloat(); g -> 2f + (b - r) / span.toFloat(); else -> 4f + (r - g) / span.toFloat() } * 60f + 360f) % 360f
+            return when { h < 16f || h >= 342f -> 0; h < 54f -> 1; h in 72f..165f -> 2; h in 188f..252f -> 3; h in 285f..342f -> 4; else -> -1 }
+        }
 
         fun of(o: JSONObject, dir: File): Photo? {
             val w = o.optInt("w")
@@ -68,7 +85,8 @@ internal class Photo(
                 FloatArray(8) { i -> (c?.optInt(i, 500) ?: 500) / 1000f },
                 o.optBoolean("shot", true),
                 o.optJSONArray("busy")?.takeIf { it.length() == EYES * EYES }?.let { b -> FloatArray(EYES * EYES) { b.optInt(it) / 10_000f } },
-                o.optJSONArray("faces")?.takeIf { it.length() >= 3 }?.let { b -> FloatArray(b.length() / 3 * 3) { b.optInt(it) / 10_000f } }
+                o.optJSONArray("faces")?.takeIf { it.length() >= 3 }?.let { b -> FloatArray(b.length() / 3 * 3) { b.optInt(it) / 10_000f } },
+                o.optJSONArray("hues")?.takeIf { it.length() == LIGHTS }?.let { b -> FloatArray(LIGHTS) { b.optInt(it) / 1000f } }
             )
         }
     }
@@ -101,6 +119,13 @@ internal class AlbumDeck(photos: List<Photo>, order: AlbumOrder, now: Long, priv
     fun ahead(n: Int): List<Photo> {
         val free = cards.filter { it.id !in standing }
         return if (free.size >= n) free.take(n) else free + cards.filter { it.id in standing }.take(n - free.size)
+    }
+
+    /** The next [n] for a view on [thread]: those of it that are free and not in [dealt], while at least [least] are left; then the others after them. */
+    fun ahead(n: Int, thread: AlbumThread?, dealt: Set<String>, least: Int): List<Photo> {
+        if (thread == null) return ahead(n)
+        val on = cards.filter { it.id !in standing && it.id !in dealt && it in thread }
+        return if (on.size >= min(n, least)) on.take(n) else (on + ahead(n + on.size).filter { it !in on }).take(n)
     }
 
     fun take(): Photo = take(ahead(1).first())

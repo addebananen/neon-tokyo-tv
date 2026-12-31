@@ -54,11 +54,14 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
     override val ready get() = prints.size >= min(places.size - 1, stage.deck.size)
     override val leading get() = prints.lastOrNull { it.lifting < 0 }?.pic?.photo
 
+    override val calm get() = prints.none { it.lifting >= 0 || it.leaving >= 0 || now - it.landed < LAND }
+    override fun shown(each: (Photo) -> Unit) = prints.forEach { each(it.lie.photo) }
+
     private fun deal(): Print? {
         if (stage.deck.size == 0) return null
         // (the one handed over from the view before lies on top of the first of them)
         val led = lead?.takeIf { dealt >= min(places.size - 1, stage.deck.size) - 1 }
-        val p = led ?: stage.deck.ahead(2).let { l -> l.firstOrNull { it != lead } ?: l.first() }
+        val p = led ?: ahead(2).let { l -> l.firstOrNull { it != lead } ?: l.first() }
         take(p)
         val place = dealt % places.size
         val (px, high) = places[place]
@@ -73,16 +76,22 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         val wide = p.w * fit
         val tall = p.h * fit
         // (a hand looks where it lays it: of eight places beside each other the one that hides least of what is in the others)
+        // (a face under it, or one of its own off the table, is worse than anything; if there is one wherever it is laid, it is a smaller print)
         var cx = 0f
         var cy = 0f
+        var size = 1f
         var least = Float.MAX_VALUE
-        for (i in 0 until 8) {
-            val x = (px + (r.nextFloat() - 0.5f) * 0.11f) * w
-            val y = (py + (r.nextFloat() - 0.5f) * (if (p.upright) 0.05f else 0.13f)) * h
-            val hides = hides(x, y, wide, tall, place) + i * 0.004f
-            if (hides < least) { least = hides; cx = x; cy = y }
+        for (k in SIZES) {
+            for (i in 0 until 24) {
+                val far = 0.11f + 0.14f * (i / 24f)
+                val x = (px + (r.nextFloat() - 0.5f) * far) * w
+                val y = (py + (r.nextFloat() - 0.5f) * (if (p.upright) far * 0.6f else far * 1.2f)) * h
+                val hides = hides(x, y, wide * k, tall * k, place) + lost(p, x, y, wide * k, tall * k) + i * 0.003f + (1f - k) * 0.6f
+                if (hides < least) { least = hides; cx = x; cy = y; size = k }
+            }
+            if (least < 0.5f) break
         }
-        return print(Lie(p, place, cx, cy, lean, wide, tall, if (stage.look.dates && p.taken > 0) stampOf(p.taken) else null))
+        return print(Lie(p, place, cx, cy, lean, wide * size, tall * size, if (stage.look.dates && p.taken > 0) stampOf(p.taken) else null))
     }
 
     /** How much of what there is to see in the ones that lie there one laid at [x], [y] would cover. */
@@ -93,6 +102,14 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
             val l = p.lie
             if (l.place == place || p.lifting >= 0 || p.leaving >= 0) continue
             if (kotlin.math.abs(l.cx - x) > (l.wide + wide) / 2 || kotlin.math.abs(l.cy - y) > (l.tall + tall) / 2) continue
+            l.photo.faces?.let { f ->
+                for (i in 0 until f.size / 3) {
+                    val fx = l.cx + (f[i * 3] - 0.5f) * l.wide
+                    val fy = l.cy + (f[i * 3 + 1] - 0.5f) * l.tall
+                    val room = f[i * 3 + 2] * l.wide
+                    if (kotlin.math.abs(fx - x) < wide / 2 + room && kotlin.math.abs(fy - y) < tall / 2 + room) sum += 1f
+                }
+            }
             val busy = l.photo.busy ?: continue
             for (i in busy.indices) {
                 val bx = l.cx + ((i % n + 0.5f) / n - 0.5f) * l.wide
@@ -101,6 +118,20 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
             }
         }
         return sum
+    }
+
+    /** How many of [p]'s own faces would lie outside the screen, or that it would lie on the clock. */
+    private fun lost(p: Photo, x: Float, y: Float, wide: Float, tall: Float): Float {
+        // (and nothing is laid over the clock in its corner)
+        var n = if (stage.look.clock && x - wide / 2 < w * 0.205f && y + tall / 2 > h * 0.80f) 1f else 0f
+        val f = p.faces ?: return n
+        for (i in 0 until f.size / 3) {
+            val room = f[i * 3 + 2] * wide * 1.6f
+            val fx = x + (f[i * 3] - 0.5f) * wide
+            val fy = y + (f[i * 3 + 1] - 0.5f) * tall
+            if (fx < room || fx > w - room || fy < room || fy > h - room) n += 1f
+        }
+        return n
     }
 
     private fun print(l: Lie) = Print(want(l.photo, l.wide * ZOOM, l.tall * ZOOM), l)
@@ -128,7 +159,7 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         }
         val next = coming ?: return
         if (!next.pic.settled) return
-        val due = laying || owed > 0 || now - last > stage.hold(REST)
+        val due = laying || owed > 0 || (!closing && now - last > stage.hold(REST))
         if (!due) return
         coming = null
         if (next.pic.failed) { drop(next.pic); return }
@@ -278,6 +309,7 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         /** Waiting for its picture to be read before it is seen again. */
         const val PENDING = 1e12
         const val ZOOM = 1.05f
+        val SIZES = floatArrayOf(1f, 0.86f, 0.74f)
         val SEGMENTS = intArrayOf(63, 6, 91, 79, 102, 109, 125, 7, 127, 111)
     }
 }
