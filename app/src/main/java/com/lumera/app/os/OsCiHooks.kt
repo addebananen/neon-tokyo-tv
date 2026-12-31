@@ -77,11 +77,14 @@ object OsCiHooks {
             Log.i(TAG, "today cards ${today.cards(context, id).joinToString()}")
             took = true
         }
-        // `os_board <what>`: a board of widgets for the shots (HomeBoard.staged), `default` for a new one's
+        // `os_board <what>`: a board of widgets for the shots (HomeBoard.staged), `default` for a new
+        // one's as the evening has it, `morning` as the morning has it, `mail` with a note for whoever is on Home
         intent.getStringExtra("os_board")?.let {
             val board = com.lumera.app.launcher.HomeBoard
             val id = profiles.active().id
-            board.demo = it != "default"
+            board.demo = it !in setOf("default", "morning")
+            board.asMorning = it == "morning"
+            com.lumera.app.launcher.HomeNote.demoMail = it == "mail"
             board.staged(it)?.let { s -> board.set(context, id, s) } ?: board.reset(context, id)
             Log.i(TAG, "board $it: ${board.get(context, id).items.joinToString { i -> "${i.id} ${i.size}" }}")
             took = true

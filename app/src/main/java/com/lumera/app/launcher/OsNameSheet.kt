@@ -79,6 +79,8 @@ internal fun OsNameSheet(
     night: Boolean = false,
     /** Words rather than a name: a capital only where a sentence starts. */
     words: Boolean = false,
+    /** Nothing at all is an answer too: Done with every letter gone gives an empty one. */
+    blank: Boolean = false,
     onDone: (String) -> Unit,
     onClose: () -> Unit
 ) {
@@ -89,7 +91,7 @@ internal fun OsNameSheet(
     fun done() {
         val clean = name.trim().replace(Regex(" +"), " ")
         Log.i("OsName", "done ${if (clean.isEmpty()) "(kept)" else clean}")
-        if (clean.isNotEmpty()) onDone(clean) else onClose()
+        if (clean.isNotEmpty() || (blank && initial.isNotEmpty())) onDone(clean) else onClose()
     }
     LaunchedEffect(Unit) { Log.i("OsName", "open $title") }
     // A phone's keyboard types the name too: it comes up by itself on a phone with the remote open

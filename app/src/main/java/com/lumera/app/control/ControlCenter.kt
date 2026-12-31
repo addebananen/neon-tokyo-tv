@@ -1752,6 +1752,9 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         handler.post(sleepTick)
     }
 
+    /** What is left of it now, or null while there is none. */
+    fun sleepLeftNow(): Long? = sleepEndsAt[0].takeIf { it > 0L }?.let { (it - SystemClock.elapsedRealtime()).coerceAtLeast(0L) }
+
     private fun sleepStep() {
         val end = sleepEndsAt[0]
         if (end <= 0L) return

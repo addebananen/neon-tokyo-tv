@@ -35,9 +35,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -74,6 +74,8 @@ import com.lumera.app.launcher.glass.panesAt
 import com.lumera.app.os.OsAccess
 import com.lumera.app.os.OsSounds
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.lifecycle.repeatOnLifecycle
 import kotlin.math.roundToInt
 
 /*
@@ -99,21 +101,26 @@ internal fun boardHeight(rows: Int): Dp = if (rows <= 0) 0.dp else BoardRowHeigh
 internal val LocalTileHold = compositionLocalOf<(() -> Unit)?> { null }
 
 /** What the arrows do while a widget's tools are up. */
-internal enum class BoardTool { Undo, Move, Size, City, Lamp, Every, Clear, SetUp, Remove, Add, Sight }
+internal enum class BoardTool { Undo, Move, Size, City, Who, Lamp, Every, For, Clear, SetUp, Remove, Add, Sight }
 
 /** A widget being changed: its tools, or on its way somewhere ([moving], from the order it had). */
 internal data class BoardEdit(val id: String, val at: Int = 0, val moving: List<BoardItem>? = null)
 
-/** The board's state, kept over Home's tabs: read by Home for how far it rises. */
+/**
+ * The board's state, kept over Home's tabs. What stands on it is worked out here and nowhere else:
+ * the row that draws the widgets and the Home that makes room for them read one answer in one
+ * frame (round 64: two rows of cards and the small map lay on top of each other for a moment,
+ * as Home heard of a change a frame after the row).
+ */
 internal class BoardUi {
+    /** The person's own board, changed at the press. */
+    var setup by mutableStateOf(BoardSetup(emptyList()))
+    /** A note that waits for this person ([HomeNote]): it stands first until it is read. */
+    var mail by mutableStateOf(false)
     /** The focus is among the widgets. */
     var open by mutableStateOf(false)
     var edit by mutableStateOf<BoardEdit?>(null)
     var focused by mutableStateOf<String?>(null)
-    /** Rows it has now, the plus's own among them. */
-    var rows by mutableIntStateOf(0)
-    var inSight by mutableStateOf(false)
-    var places by mutableStateOf<List<BoardPlace>>(emptyList())
     var gallery by mutableStateOf(false)
     var setUp by mutableStateOf<String?>(null)
     /** A countdown on its way from the gallery: on the board once it is said and done. */
@@ -122,19 +129,63 @@ internal class BoardUi {
     /** What it was before the last Remove. */
     var before by mutableStateOf<List<BoardItem>?>(null)
     val up get() = open || edit != null || gallery || setUp != null || panel != null
+
+    // (a mode in use puts its own card first, by itself, for as long as it lasts: the bass)
+    private val guests by derivedStateOf {
+        (if (mail) listOf(BoardItem(MAIL, BoardKind.Note)) else emptyList()) +
+            TodayExtra.cards.filter { !it.byChoice }.map { BoardItem("guest-${it.key}", BoardKind.Extra, opts = mapOf("key" to it.key)) }
+    }
+    /** What is drawn: the guests, then the person's own as far as there is room. */
+    val shown: List<BoardItem> by derivedStateOf {
+        val known = TodayExtra.cards.map { it.key }
+        (guests + setup.items.filter { (it.kind != BoardKind.Extra || it.opts["key"] in known) && !(mail && it.kind == BoardKind.Note) })
+            .fold(emptyList<BoardItem>()) { kept, i -> if (BoardRules.fits(kept + i)) kept + i else kept }
+    }
+    val places: List<BoardPlace> by derivedStateOf { BoardRules.lay(shown).orEmpty() }
+    val plus: BoardPlace? by derivedStateOf { BoardRules.free(shown) }
+    val all: List<BoardPlace> by derivedStateOf { places + listOfNotNull(plus) }
+    /** Rows it has now, the plus's own among them. */
+    val rows: Int by derivedStateOf { all.maxOfOrNull { it.foot } ?: 0 }
+    val inSight: Boolean by derivedStateOf { (setup.inSight || guests.isNotEmpty()) && shown.isNotEmpty() }
+    /** It is there, under the screen's edge. */
+    val waits: Boolean by derivedStateOf { !inSight && shown.isNotEmpty() }
+
     val requesters = HashMap<String, FocusRequester>()
     fun requester(id: String) = requesters.getOrPut(id) { FocusRequester() }
+
+    companion object { const val MAIL = "guest-note" }
+}
+
+/** Keeps [ui] with [profile]'s board: there in Home's first frame, and after that whenever it changes elsewhere. */
+@Composable
+internal fun BoardFollows(ui: BoardUi, profile: HomeProfile) {
+    val context = LocalContext.current
+    remember(profile.id) { ui.setup = HomeBoard.get(context, profile.id); ui.mail = HomeNote.waits(context, profile.id); ui }
+    LaunchedEffect(profile.id) {
+        launch { HomeBoard.version.collect { ui.setup = HomeBoard.get(context, profile.id) } }
+        launch { HomeToday.version.collect { if (HomeBoard.untouched(context, profile.id)) ui.setup = HomeBoard.get(context, profile.id) } }
+        launch { HomeNote.version.collect { ui.mail = HomeNote.waits(context, profile.id) } }
+    }
+    // (a board nobody has touched follows the hour, seen again after a while away: never under the eyes)
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(profile.id, lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            if (!ui.up && HomeBoard.untouched(context, profile.id)) ui.setup = HomeBoard.get(context, profile.id)
+        }
+    }
 }
 
 /** Widgets that wait out of sight show as their own small map at the foot, [on] while they do; [lit] is Home's own light. */
 @Composable
-internal fun BoardMapHint(places: List<BoardPlace>, on: Boolean, lit: () -> Float, modifier: Modifier) {
+internal fun BoardMapHint(ui: BoardUi, on: Boolean, lit: () -> Float, modifier: Modifier) {
     // (read as it is drawn: in Home's own scope each step of its fade composed Home again as every
     // pane was on its way up; speed critic round 28)
+    // (gone at once when the widgets themselves come into sight: they stand where it stood, round 64)
+    if (ui.inSight) return
     val hint = animateFloatAsState(if (on) 1f else 0f, tween(220), label = "BoardMap")
-    val there by remember { androidx.compose.runtime.derivedStateOf { hint.value > 0.01f } }
+    val there by remember { derivedStateOf { hint.value > 0.01f } }
     if (there) Column(modifier.graphicsLayer { alpha = 0.6f * hint.value * lit() }, horizontalAlignment = Alignment.CenterHorizontally) {
-        BoardMap(places, cell = 14.dp, tall = 6.dp)
+        BoardMap(ui.places, cell = 14.dp, tall = 6.dp)
         // (and which way it is: h14 read the map alone as a stray pill)
         Canvas(Modifier.padding(top = 6.dp).size(13.dp, 6.dp)) {
             val p = Path().apply { moveTo(0f, 0f); lineTo(size.width / 2, size.height); lineTo(size.width, 0f) }
@@ -144,17 +195,17 @@ internal fun BoardMapHint(places: List<BoardPlace>, on: Boolean, lit: () -> Floa
 }
 
 /** The tools of [item] (null: the plus), in their order. */
-internal fun toolsOf(item: BoardItem?, items: List<BoardItem>, undo: Boolean, lamps: Int): List<BoardTool> = buildList {
+internal fun toolsOf(item: BoardItem?, items: List<BoardItem>, undo: Boolean, lamps: Int, people: Int = 1): List<BoardTool> = buildList {
     if (undo) add(BoardTool.Undo)
     if (item != null) {
         if (items.size > 1) add(BoardTool.Move)
         if (item.kind.sizes.size > 1) add(BoardTool.Size)
         when (item.kind) {
-            BoardKind.City -> add(BoardTool.City)
+            BoardKind.City -> { add(BoardTool.City); add(BoardTool.Who) }
             BoardKind.Lights -> if (item.size == BoardSize.Small && lamps > 1) add(BoardTool.Lamp)
             BoardKind.Photo -> add(BoardTool.Every)
             BoardKind.Countdown -> add(BoardTool.SetUp)
-            BoardKind.Note -> add(BoardTool.Clear)
+            BoardKind.Note -> { if (people > 1) add(BoardTool.For); add(BoardTool.Clear) }
             else -> Unit
         }
         add(BoardTool.Remove)
@@ -174,32 +225,22 @@ internal fun HomeBoardRow(
     onFocus: (String, Color) -> Unit
 ) {
     val context = LocalContext.current
-    val version by HomeBoard.version.collectAsState()
-    val today by HomeToday.version.collectAsState()
-    val setup = remember(version, today, profile.id) { HomeBoard.get(context, profile.id) }
+    val setup = ui.setup
+    val items = setup.items
     // (what was chosen shows at once, before the store has said so)
-    var items by remember(setup) { mutableStateOf(setup.items) }
     fun keep(next: List<BoardItem>, sight: Boolean = setup.inSight) {
-        items = next
-        HomeBoard.set(context, profile.id, BoardSetup(next, sight))
+        ui.setup = BoardSetup(next, sight)
+        HomeBoard.set(context, profile.id, ui.setup)
     }
-    // A mode in use puts its own card first, by itself, for as long as it lasts (the bass)
-    val guests = TodayExtra.cards.filter { !it.byChoice }.map { BoardItem("guest-${it.key}", BoardKind.Extra, opts = mapOf("key" to it.key)) }
-    val known = TodayExtra.cards.map { it.key }
-    val shown = remember(items, guests, known) {
-        (guests + items.filter { it.kind != BoardKind.Extra || it.opts["key"] in known }).fold(emptyList<BoardItem>()) { kept, i -> if (BoardRules.fits(kept + i)) kept + i else kept }
-    }
-    val places = remember(shown) { BoardRules.lay(shown).orEmpty() }
-    val plus = remember(shown) { BoardRules.free(shown) }
-    val all = remember(places, plus) { if (plus == null) places else places + plus }
-    val inSight = (setup.inSight || guests.isNotEmpty()) && shown.isNotEmpty()
-    LaunchedEffect(all, inSight, places) {
-        ui.places = places
-        ui.inSight = inSight
-        ui.rows = all.maxOfOrNull { it.foot } ?: 0
-    }
+    val shown = ui.shown
+    val places = ui.places
+    val plus = ui.plus
+    val all = ui.all
+    val inSight = ui.inSight
     val open = ui.up
     val shownK by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 240 else 180), label = "Board")
+    // (kept in sight from now on, or a guest's card come by itself: the first row comes up out of the dark)
+    val sightK by animateFloatAsState(if (inSight) 1f else 0f, tween(if (inSight) 260 else 160), label = "BoardSight")
 
     val room = remember(profile, watching, sea, shown) {
         BoardRoom(
@@ -211,7 +252,8 @@ internal fun HomeBoardRow(
     val editing = ui.edit
     val lampList = if (editing != null) TodayCache.allLights.ifEmpty { if (HomeToday.demo || HomeBoard.demo) TodayDemo.lights else emptyList() } else emptyList()
     val editItem = editing?.let { e -> shown.firstOrNull { it.id == e.id } }
-    val tools = if (editing != null) toolsOf(editItem, items, ui.before != null, lampList.size) else emptyList()
+    val people = if (editing != null) HomeProfiles.get(context).profiles.value else emptyList()
+    val tools = if (editing != null) toolsOf(editItem, items, ui.before != null, lampList.size, people.size) else emptyList()
 
     fun refuse() { editing?.let { HomeEdge.nudge(1, 0) } }
     fun done() {
@@ -237,6 +279,11 @@ internal fun HomeBoardRow(
             }
             BoardTool.City -> item.with("city", BoardCity.entries.let { c -> c[Math.floorMod(BoardCity.of(item.opts["city"]).ordinal + step, c.size)] }.key)
             BoardTool.Lamp -> lampList.takeIf { it.isNotEmpty() }?.let { l -> item.with("lamp", l[Math.floorMod(l.indexOfFirst { it.key == item.opts["lamp"] } + step, l.size)].key) }
+            BoardTool.For -> {
+                HomeNote.turn(context, people.map { it.id } - profile.id, step)
+                OsSounds.play(OsSounds.Kind.Move)
+                null
+            }
             BoardTool.Every -> item.with("every", if (item.opts["every"] == "hour") "day" else "hour")
             else -> null
         }
@@ -261,7 +308,8 @@ internal fun HomeBoardRow(
                 }
                 keep(to)
             }
-            BoardTool.City, BoardTool.Lamp, BoardTool.Every, BoardTool.Sight -> turn(tool, 1)
+            BoardTool.City, BoardTool.Lamp, BoardTool.Every, BoardTool.For, BoardTool.Sight -> turn(tool, 1)
+            BoardTool.Who -> { ui.panel = BoardPanel.Who(item!!.id); done() }
             BoardTool.Clear -> HomeNote.write(context, null, profile)
             BoardTool.SetUp -> { ui.setUp = item?.id; done() }
             BoardTool.Remove -> {
@@ -356,10 +404,26 @@ internal fun HomeBoardRow(
         return arrow || ok || back
     }
 
-    val rowsNow = all.maxOfOrNull { it.foot } ?: 0
+    // What has just gone, still where it stood while it fades
+    val was = remember { arrayOf(shown.zip(places)) }
+    var leaving by remember(shown) {
+        mutableStateOf(was[0].filter { (i, _) -> shown.none { it.id == i.id } }).also { was[0] = shown.zip(places) }
+    }
+    LaunchedEffect(leaving) { if (leaving.isNotEmpty()) { delay(240); leaving = emptyList() } }
+    // (one that went by itself, a note once it is read, hands the focus to what takes its place)
+    LaunchedEffect(shown) {
+        val id = ui.focused ?: return@LaunchedEffect
+        if (!ui.open || ui.edit != null || id == BoardRules.PLUS || shown.any { it.id == id }) return@LaunchedEffect
+        val to = (places.firstOrNull { it.covers(0, 0) } ?: all.firstOrNull())?.id ?: return@LaunchedEffect
+        withFrameNanos { }
+        runCatching { ui.requester(to).requestFocus() }
+    }
+    // (what was here from the start is just there; what comes later comes in)
+    val settled = remember { booleanArrayOf(false) }
+    LaunchedEffect(Unit) { settled[0] = true }
     Box(
         Modifier
-            .size(BoardCell * 4 + BoardGap * 3, boardHeight(rowsNow))
+            .size(BoardCell * 4 + BoardGap * 3, boardHeight(ui.rows))
             .onPreviewKeyEvent { keys(it.nativeKeyEvent, it.type == KeyEventType.KeyDown) }
             .onFocusChanged {
                 if (it.hasFocus && !ui.open) Log.i(TAG, "up, ${shown.joinToString { i -> "${i.id} ${i.size}" }}")
@@ -370,14 +434,15 @@ internal fun HomeBoardRow(
             .focusProperties { exit = { if (it == FocusDirection.Up || it == FocusDirection.Enter || it == FocusDirection.Exit) FocusRequester.Default else FocusRequester.Cancel } }
             .focusGroup()
     ) {
-        shown.forEach { item ->
-            val place = places.first { it.id == item.id }
+        (shown.zip(places) + leaving).forEach { (item, place) ->
+            val goes = leaving.any { it.first.id == item.id }
             key(item.id) {
                 BoardTile(
                     item, place, room, ui, shape,
                     // (at rest a large one stands as its wide self, and unfolds as Home rises)
                     folded = !open && inSight && place.row == 0 && item.size == BoardSize.Large,
-                    alpha = { if (inSight && place.row == 0) 1f else shownK },
+                    alpha = { if (place.row == 0) maxOf(sightK, shownK) else shownK },
+                    comesIn = settled[0], goes = goes, after = if (leaving.isEmpty()) 0L else 90L,
                     onFocus = onFocus,
                     onHold = {
                         if (ui.edit == null && !item.id.startsWith("guest-")) {
@@ -401,16 +466,17 @@ internal fun HomeBoardRow(
 
 private const val TAG = "HomeBoard"
 private val BoardOk = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A)
-internal val Dials = setOf(BoardTool.Size, BoardTool.City, BoardTool.Lamp, BoardTool.Every, BoardTool.Sight)
+internal val Dials = setOf(BoardTool.Size, BoardTool.City, BoardTool.Lamp, BoardTool.Every, BoardTool.For, BoardTool.Sight)
 
 /** Slides to its place on the board; where it first stands shows at once. */
 @Composable
-private fun placedAt(place: BoardPlace, moving: Boolean): () -> IntOffset {
+private fun placedAt(place: BoardPlace, moving: Boolean, after: Long = 0L): () -> IntOffset {
     val density = LocalDensity.current
     val to = with(density) { Offset((BoardCell + BoardGap).toPx() * place.col, (BoardRowHeight + BoardGap).toPx() * place.row) }
     val at = remember { Animatable(to, Offset.VectorConverter) }
     LaunchedEffect(to) {
         if (at.value == to) return@LaunchedEffect
+        if (after > 0L && !OsAccess.still) delay(after)
         if (OsAccess.still) at.snapTo(to) else at.animateTo(to, spring(dampingRatio = 0.82f, stiffness = if (moving) 520f else 340f))
     }
     return { IntOffset(at.value.x.roundToInt(), at.value.y.roundToInt()) }
@@ -425,18 +491,33 @@ private fun BoxScope.BoardTile(
     shape: RoundedCornerShape,
     folded: Boolean,
     alpha: () -> Float,
+    comesIn: Boolean,
+    goes: Boolean,
+    after: Long,
     onFocus: (String, Color) -> Unit,
     onHold: () -> Unit
 ) {
     val edit = ui.edit
     val mine = edit?.id == item.id
-    val at = placedAt(place, mine)
+    // (the others close up once what went is gone, so none passes over its words)
+    val at = placedAt(place, mine, after)
+    // One put up while the board stands comes in once the others have stepped aside for it
+    val here = remember { Animatable(if (comesIn && !OsAccess.still) 0f else 1f) }
+    LaunchedEffect(goes) {
+        val to = if (goes) 0f else 1f
+        if (here.value != to) { if (OsAccess.still) here.snapTo(to) else here.animateTo(to, if (goes) tween(120) else tween(260, delayMillis = 120)) }
+    }
+    fun light() = alpha() * here.value
     val size = if (folded) BoardSize.Wide else item.size
     val (w, h) = boardDims(size)
     val width by animateDpAsState(w, spring(dampingRatio = 0.86f, stiffness = 380f), label = "BoardWidth")
     val height by animateDpAsState(h, spring(dampingRatio = 0.86f, stiffness = 380f), label = "BoardHeight")
     // (the one in the hand passes over the others)
-    val place0 = Modifier.zIndex(if (mine) 1f else 0f).offset { at() }.panesAt(alpha).graphicsLayer { this.alpha = alpha() }
+    val place0 = Modifier.zIndex(if (mine) 1f else if (goes) -1f else 0f).offset { at() }.panesAt { light() }.graphicsLayer {
+        this.alpha = light()
+        scaleX = 0.94f + 0.06f * here.value
+        scaleY = scaleX
+    }
     if (item.kind == BoardKind.Extra) {
         val card = TodayExtra.cards.firstOrNull { it.key == item.opts["key"] } ?: return
         Box(
@@ -512,24 +593,30 @@ private fun PlusTile(place: BoardPlace, ui: BoardUi, shape: RoundedCornerShape, 
 
 // ---- The tools at the foot ----
 
-/** The words of [tool] for [item]: its name, and what a dial stands at. */
-private fun toolWords(tool: BoardTool, item: BoardItem?, inSight: Boolean, lamps: List<HomeLight>): Pair<String, String?> = when (tool) {
+/** The words of [tool] for [item]: its name (empty where the value says it all), and what a dial stands at. */
+private fun toolWords(tool: BoardTool, item: BoardItem?, inSight: Boolean, lamps: List<HomeLight>, noteFor: String?): Pair<String, String?> = when (tool) {
     BoardTool.Undo -> "Put it back" to null
     BoardTool.Move -> "Move" to null
     BoardTool.Size -> "Size" to item?.size?.title
-    BoardTool.City -> "City" to BoardCity.of(item?.opts?.get("city")).title
+    BoardTool.City -> "" to BoardCity.of(item?.opts?.get("city")).title
+    BoardTool.Who -> (item?.opts?.get("who")?.let { "$it lives there" } ?: "Who lives there?") to null
     BoardTool.Lamp -> "Lamp" to (lamps.firstOrNull { it.key == item?.opts?.get("lamp") } ?: lamps.firstOrNull())?.name
     BoardTool.Every -> "New photo" to if (item?.opts?.get("every") == "hour") "Every hour" else "Every day"
+    BoardTool.For -> "For" to (noteFor ?: "Everyone")
     BoardTool.Clear -> "Clear" to null
     BoardTool.SetUp -> "Set it up" to null
     BoardTool.Remove -> "Remove" to null
     BoardTool.Add -> "Add a widget" to null
-    BoardTool.Sight -> "Widgets" to if (inSight) "Always shown" else "Shown after Down"
+    BoardTool.Sight -> "" to if (inSight) "Always shown" else "Shown after Down"
 }
 
-/** The tools of the widget being changed, in a line at the foot of the screen; drawn by Home over everything. */
+/**
+ * The tools at the foot of the screen, drawn by Home over everything: the widget's own in one
+ * capsule, the whole board's in another beside it with the board drawn small (round 64 read them
+ * as one line of the widget's).
+ */
 @Composable
-internal fun BoardTools(ui: BoardUi, profile: HomeProfile, modifier: Modifier = Modifier) {
+internal fun BoardTools(ui: BoardUi, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val edit = ui.edit
     val k by animateFloatAsState(if (edit != null) 1f else 0f, tween(if (edit != null) 200 else 140), label = "BoardTools")
@@ -537,40 +624,51 @@ internal fun BoardTools(ui: BoardUi, profile: HomeProfile, modifier: Modifier = 
     if (edit != null) last.value = edit
     if (k <= 0.01f && edit == null) return
     val e = last.value ?: return
-    val version by HomeBoard.version.collectAsState()
-    val setup = remember(version, profile.id) { HomeBoard.get(context, profile.id) }
+    val setup = ui.setup
     val item = setup.items.firstOrNull { it.id == e.id }
     val lamps = TodayCache.allLights.ifEmpty { if (HomeToday.demo || HomeBoard.demo) TodayDemo.lights else emptyList() }
-    val tools = toolsOf(item, setup.items, ui.before != null, lamps.size)
+    val people by HomeProfiles.get(context).profiles.collectAsState()
+    val told by HomeNote.version.collectAsState()
+    val noteFor = remember(told, people) { HomeNote.to(context)?.let { id -> people.firstOrNull { it.id == id }?.name } }
+    val tools = toolsOf(item, setup.items, ui.before != null, lamps.size, people.size)
+    val at = e.at.coerceIn(tools.indices)
+    @Composable
+    fun one(i: Int) {
+        val tool = tools[i]
+        val on by animateFloatAsState(if (i == at) 1f else 0f, tween(120), label = "BoardTool")
+        val (name, value) = toolWords(tool, item, setup.inSight, lamps, noteFor)
+        val ink = androidx.compose.ui.graphics.lerp(Color.White, Color(0xFF0A1530), on)
+        Row(
+            Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.94f * on)).padding(horizontal = 14.dp).height(32.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (name.isNotEmpty()) BoardWords(name, 14f, color = ink, alpha = if (value == null) 0.86f + 0.14f * on else 0.66f, bold = value == null)
+            if (value != null) {
+                if (name.isNotEmpty()) Spacer(Modifier.width(7.dp))
+                BoardWords(value, 14f, color = ink, bold = true)
+                Spacer(Modifier.width(6.dp))
+                DialMark(ink.copy(alpha = 0.35f + 0.5f * on))
+            }
+        }
+    }
+    @Composable
+    fun capsule(which: List<Int>, mark: (@Composable () -> Unit)? = null) = Row(
+        Modifier.clip(RoundedCornerShape(50)).background(ToolsGlass).border(1.dp, ToolsRim, RoundedCornerShape(50)).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically
+    ) {
+        mark?.invoke()
+        which.forEach { one(it) }
+    }
     Box(modifier.graphicsLayer { alpha = k; translationY = (1f - k) * 12.dp.toPx() }) {
         AnimatedContent(e.moving != null, transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) using null }, contentAlignment = Alignment.Center, label = "BoardToolLine") { moving ->
             if (moving) Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(36.dp)) {
                 SheetHint("\u25C0 \u25B6 \u25B2 \u25BC", "Move")
                 SheetHint("OK", "Put down")
                 SheetHint("Back", "Cancel")
-            } else Row(
-                Modifier.clip(RoundedCornerShape(50)).background(ToolsGlass).border(1.dp, ToolsRim, RoundedCornerShape(50)).padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically
-            ) {
-                tools.forEachIndexed { i, tool ->
-                    // (what follows is about the whole board, not this widget: h14 read one line of both)
-                    if (tool == BoardTool.Add && i > 0) Box(Modifier.padding(horizontal = 6.dp).size(1.dp, 18.dp).background(Color.White.copy(alpha = 0.24f)))
-                    val on by animateFloatAsState(if (i == e.at.coerceIn(tools.indices)) 1f else 0f, tween(120), label = "BoardTool")
-                    val (name, value) = toolWords(tool, item, setup.inSight, lamps)
-                    val ink = androidx.compose.ui.graphics.lerp(Color.White, Color(0xFF0A1530), on)
-                    Row(
-                        Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.94f * on)).padding(horizontal = 14.dp).height(32.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        BoardWords(name, 14f, color = ink, alpha = if (value == null) 0.86f + 0.14f * on else 0.66f, bold = value == null)
-                        if (value != null) {
-                            Spacer(Modifier.width(7.dp))
-                            BoardWords(value, 14f, color = ink, bold = true)
-                            Spacer(Modifier.width(6.dp))
-                            DialMark(ink.copy(alpha = 0.35f + 0.5f * on))
-                        }
-                    }
-                }
+            } else Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                val (whole, own) = tools.indices.partition { tools[it] == BoardTool.Add || tools[it] == BoardTool.Sight }
+                if (own.isNotEmpty()) capsule(own)
+                capsule(whole) { BoardMap(ui.places, Modifier.padding(start = 12.dp, end = 2.dp).graphicsLayer { alpha = 0.8f }, cell = 6.dp, tall = 4.dp, gap = 1.5.dp) }
             }
         }
     }

@@ -114,14 +114,24 @@ internal fun BoxScope.BoardHush(glyph: Glyph, title: String, line: String?, size
     }
 }
 
-/** Words set along a line, each with its middle at its share of the width, never outside it. */
+/** Words set along a line, each with its middle at its share of the width, never outside it; one that would touch the word before it, or the last, is left out ("Now" and "08" stood on each other, round 64). */
 @Composable
-private fun Along(at: List<Float>, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun Along(at: List<Float>, modifier: Modifier = Modifier, keepLast: Boolean = false, content: @Composable () -> Unit) {
     Layout(content, modifier) { children, c ->
         val placed = children.map { it.measure(Constraints()) }
         val h = placed.maxOfOrNull { it.height } ?: 0
         layout(c.maxWidth, h) {
-            placed.forEachIndexed { i, p -> p.place((c.maxWidth * at.getOrElse(i) { 0f } - p.width / 2f).roundToInt().coerceIn(0, (c.maxWidth - p.width).coerceAtLeast(0)), 0) }
+            fun x(i: Int) = (c.maxWidth * at.getOrElse(i) { 0f } - placed[i].width / 2f).roundToInt().coerceIn(0, (c.maxWidth - placed[i].width).coerceAtLeast(0))
+            val air = 10.dp.roundToPx()
+            val end = placed.lastIndex
+            var free = 0
+            placed.forEachIndexed { i, p ->
+                val at0 = x(i)
+                if (i > 0 && at0 < free) return@forEachIndexed
+                if (i in 1 until end && keepLast && at0 + p.width + air > x(end)) return@forEachIndexed
+                p.place(at0, 0)
+                free = at0 + p.width + air
+            }
         }
     }
 }
@@ -167,16 +177,26 @@ private fun DrawScope.stretch(to: Float, midnight: Float?, y: Float, thick: Floa
 @Composable
 private fun EveningLine(e: Evening, to: Float, modifier: Modifier, thick: Float = 5f, glint: () -> Float = { -1f }) {
     val hours = remember(e) { e.hours }
-    val mid = remember(e) { e.midnight?.let { e.share(it) } }
+    // (what lies past one's own bedtime, or past midnight while there is none, in the late colour)
+    val mid = remember(e) { (e.bed ?: e.midnight)?.takeIf { it - e.now < e.span }?.let { e.share(it) } }
     Canvas(modifier) {
         val y = size.height / 2
         val d = density
         drawLine(Color.White.copy(alpha = 0.2f), Offset(0f, y), Offset(size.width, y), 1.6f * d, StrokeCap.Round)
         hours.forEach { (_, x) -> drawLine(Color.White.copy(alpha = 0.34f), Offset(size.width * x, y - 4.5f * d), Offset(size.width * x, y + 4.5f * d), 1.4f * d, StrokeCap.Round) }
         // (midnight is the one hour worth a mark of its own)
-        mid?.takeIf { it in 0.02f..0.98f }?.let { drawLine(BoardLate, Offset(size.width * it, y - 5.5f * d), Offset(size.width * it, y + 5.5f * d), 1.8f * d, StrokeCap.Round) }
+        mid?.takeIf { e.bed == null && it in 0.02f..0.98f }?.let { drawLine(BoardLate, Offset(size.width * it, y - 5.5f * d), Offset(size.width * it, y + 5.5f * d), 1.8f * d, StrokeCap.Round) }
         stretch(to, mid, y, thick * d, glint())
+        if (e.bed != null) mid?.takeIf { it in 0.05f..0.97f && it > to + 0.03f }?.let { moonAt(Offset(size.width * it, y), 5f * d) }
     }
+}
+
+/** A thin moon, where the night begins. */
+private fun DrawScope.moonAt(c: Offset, r: Float) {
+    fun round(o: Offset, r: Float) = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(o.x - r, o.y - r, o.x + r, o.y + r)) }
+    val thin = androidx.compose.ui.graphics.Path().apply { op(round(c, r), round(c + Offset(r * 0.52f, -r * 0.34f), r * 0.88f), androidx.compose.ui.graphics.PathOperation.Difference) }
+    drawCircle(Color(0xFF14244E), r * 1.5f, c)
+    drawPath(thin, Color(0xFFDCE8FF))
 }
 
 @Composable
@@ -226,7 +246,7 @@ internal fun BoxScope.TonightFace(e: Evening, size: BoardSize, focused: Boolean)
             Column(Modifier.fillMaxSize()) {
                 BoardWords("If you start now", 14f, Modifier.height(20.dp), alpha = 0.78f)
                 Column(Modifier.weight(1f).padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val rows = e.picks.take(if (match != null) 2 else 3)
+                    val rows = e.picks.take(if (match != null) 2 else 3).sortedBy { it.minutes }
                     rows.forEachIndexed { i, p -> EveningRow(p.title, p.part, "", e.endWords(p)) { EveningLine(e, e.share(e.end(p)), it, 5f, if (i == 0) glint else ({ -1f })) } }
                     if (match != null) EveningRow(match.second, null, "starts", boardClock(match.first)) { m ->
                         Canvas(m) {
@@ -364,7 +384,7 @@ internal fun BoxScope.CountdownFace(c: Countdown, from: Long, turn: Int, size: B
             Canvas(Modifier.fillMaxWidth().height(15.dp)) { wayTo(c.share, stops.map { it.second }, this.size.height / 2, glint()) }
             // (a name to every stop while they have room, every other one when they are many)
             val named = stops.filter { it.first.isNotEmpty() }.let { all -> if (all.size > 7) all.filterIndexed { i, _ -> i % 2 == 0 } else all }.filter { it.second < 0.86f }
-            Along(named.map { 0.012f + it.second * 0.97f } + 1f, Modifier.fillMaxWidth().padding(top = 3.dp)) {
+            Along(named.map { 0.012f + it.second * 0.97f } + 1f, Modifier.fillMaxWidth().padding(top = 3.dp), keepLast = true) {
                 named.forEach { BoardWords(it.first, 13f, alpha = 0.72f) }
                 BoardWords(if (named.isEmpty()) c.date else shortDay(c), 13f, alpha = 0.9f)
             }
@@ -418,21 +438,28 @@ internal fun BoxScope.HouseholdFace(seen: List<Seen>, now: Long, size: BoardSize
 // ---- Note: a few words for whoever sits down next ----
 
 @Composable
-internal fun BoxScope.NoteFace(note: BoardNote?, ink: Color, now: Long, size: BoardSize, face: @Composable (HomeProfile, Dp) -> Unit) {
+internal fun BoxScope.NoteFace(note: BoardNote?, ink: Color, now: Long, size: BoardSize, mail: Boolean = false, mine: Boolean = mail, hidden: Boolean = false, face: @Composable (HomeProfile, Dp) -> Unit) {
     if (note == null) {
-        BoardHush(Glyph.Pencil, "Write a note", if (size == BoardSize.Small) "OK, here or on the phone" else "A few words for whoever sits down next. The phone's keyboard works too", size)
+        BoardHush(Glyph.Pencil, "Write a note", if (size == BoardSize.Small) "OK, here or on the phone" else "A few words for whoever sits down next, or for one of you", size)
         return
     }
-    Row(Modifier.fillMaxSize().padding(start = Pad, end = 16.dp, top = if (size == BoardSize.Wide) 8.dp else 12.dp, bottom = if (size == BoardSize.Wide) 8.dp else 12.dp)) {
-        // The writer's own colour down the side, as the edge of a page
-        Box(Modifier.width(3.5.dp).fillMaxHeight().background(Brush.verticalGradient(listOf(ink, ink.copy(alpha = 0.45f))), RoundedCornerShape(2.dp)))
-        Spacer(Modifier.width(if (size == BoardSize.Large) 16.dp else 12.dp))
+    // (somebody else's: that there is one, never what it says)
+    if (hidden) {
+        BoardHush(Glyph.Pencil, "A note for ${note.to?.name}", if (note.read > 0L) "Read ${boardAgo(note.read, now)}" else "It waits on ${note.to?.name}\u2019s Home", size)
+        return
+    }
+    Row(Modifier.fillMaxSize().padding(start = Pad, end = 16.dp, top = if (size == BoardSize.Wide) 8.dp else 12.dp, bottom = if (size == BoardSize.Wide) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The writer's own colour down the side, as the edge of a page; a note for you has their face
+        if (mail && note.who != null) face(note.who, 46.dp)
+        else Box(Modifier.width(3.5.dp).fillMaxHeight().background(Brush.verticalGradient(listOf(ink, ink.copy(alpha = 0.45f))), RoundedCornerShape(2.dp)))
+        Spacer(Modifier.width(if (size == BoardSize.Large || mail) 16.dp else 12.dp))
         if (size == BoardSize.Small) Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) { BoardWords(note.words, noteSize(note.words, size), lines = 3) }
         else Column(Modifier.weight(1f).fillMaxHeight()) {
             Box(Modifier.weight(1f), contentAlignment = if (size == BoardSize.Large) Alignment.TopStart else Alignment.CenterStart) { BoardWords(note.words, noteSize(note.words, size), lines = if (size == BoardSize.Large) 4 else 2) }
             Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (size == BoardSize.Large) note.who?.let { face(it, 24.dp); Spacer(Modifier.width(9.dp)) }
-                BoardWords(listOfNotNull(note.who?.name, boardAgo(note.at, now)).joinToString(" \u00B7 "), if (size == BoardSize.Large) 14f else 13f, alpha = 0.74f)
+                BoardWords(note.under(now, mine), if (size == BoardSize.Large) 14f else 13f, Modifier.weight(1f), alpha = 0.74f)
+                if (mail) BoardWords("OK when read", 13f, Modifier.padding(start = 10.dp), alpha = 0.74f)
             }
         }
     }
@@ -441,30 +468,35 @@ internal fun BoxScope.NoteFace(note: BoardNote?, ink: Color, now: Long, size: Bo
 // ---- City: another city's hour ----
 
 @Composable
-internal fun BoxScope.CityFace(c: CityNow, size: BoardSize, looking: Boolean = false, sea: Boolean = false) {
+internal fun BoxScope.CityFace(c: CityNow, size: BoardSize, looking: Boolean = false, sea: Boolean = false, who: String? = null) {
     // (OK looks in on it: what the small one has no room for, and whose light the sea has taken)
-    val under = if (looking && sea) "Its light is on your sea" else listOfNotNull(c.gapWords, c.dayWords).joinToString(", ")
+    val gap = listOfNotNull(c.gapWords, c.dayWords).joinToString(", ")
+    val under = if (looking && sea) "Its light is on your sea" else if (who != null && size == BoardSize.Wide) c.callWords else gap
     @Composable
     fun said(text: String, size: Float, alpha: Float, bold: Boolean = false) = AnimatedContent(
         text, transitionSpec = { fadeIn(tween(160, delayMillis = 40)) togetherWith fadeOut(tween(90)) using null }, label = "CitySaid"
     ) { BoardWords(it, size, alpha = alpha, bold = bold, shade = true) }
     when (size) {
         BoardSize.Small -> Column(Modifier.align(Alignment.TopStart).padding(start = Pad, top = 8.dp)) {
-            said(if (looking) c.gapWords else c.city.title, 14.5f, 0.95f, bold = true)
+            said(if (looking) (if (who != null) c.callWords else c.gapWords) else if (who != null) "$who \u00B7 ${c.city.title}" else c.city.title, 14.5f, 0.95f, bold = true)
             BoardWords(c.clock, 30f, bold = true, shade = true)
         }
         BoardSize.Wide -> Column(Modifier.align(Alignment.CenterStart).padding(start = 16.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 BoardWords(c.clock, 36f, bold = true, shade = true)
-                BoardWords(c.city.title, 18f, Modifier.padding(start = 11.dp, bottom = 5.dp), bold = true, shade = true)
+                BoardWords(who ?: c.city.title, 18f, Modifier.padding(start = 11.dp, bottom = 5.dp), bold = true, shade = true)
+                if (who != null) BoardWords(c.city.title, 14f, Modifier.padding(start = 8.dp, bottom = 6.5.dp), alpha = 0.86f, shade = true)
             }
             said(under, 13.5f, 0.92f)
         }
         BoardSize.Large -> Column(Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 12.dp)) {
-            BoardWords(c.city.title, 20f, bold = true, shade = true)
+            Row(verticalAlignment = Alignment.Bottom) {
+                BoardWords(who ?: c.city.title, 20f, bold = true, shade = true)
+                if (who != null) BoardWords(c.city.title, 15f, Modifier.padding(start = 9.dp, bottom = 1.5.dp), alpha = 0.86f, shade = true)
+            }
             BoardWords(c.clock, 58f, bold = true, shade = true)
             said(under, 14.5f, 0.94f)
-            BoardWords(c.light, 14.5f, alpha = 0.86f, shade = true)
+            BoardWords(if (who != null) c.callWords else c.light, 14.5f, alpha = 0.86f, shade = true)
         }
     }
 }
@@ -520,9 +552,9 @@ private fun BoardFigure(name: String, value: String) = Column {
 // ---- Weather ----
 
 @Composable
-internal fun BoxScope.BoardWeatherFace(f: Forecast, now: Long, size: BoardSize) {
+internal fun BoxScope.BoardWeatherFace(f: Forecast, now: Long, size: BoardSize, since: String? = null) {
     val w = f.now
-    val words = HomeWeather.words(w.kind, w.day)
+    val words = HomeWeather.words(w.kind, w.day).let { if (since != null && size != BoardSize.Small) "$it, $since" else since ?: it }
     val hours = remember(f, now) { f.hours.filter { it.at > now } }
     val clock = remember { SimpleHour }
     @Composable
@@ -754,6 +786,57 @@ internal fun BoxScope.BoardPicture(size: BoardSize, words: Boolean, picture: @Co
         drawRect(Brush.verticalGradient(0.25f to Color.Transparent, 1f to Color(0xD9050A1E)))
         if (size == BoardSize.Small) drawRect(Brush.horizontalGradient(0f to Color(0x80050A1E), 0.7f to Color.Transparent))
     })
+}
+
+/** How many prints of [shapes] (width by height), from the first, best fill a frame [frame] wide for its height with the least cut off them. */
+internal fun printsIn(shapes: List<Float>, frame: Float): Int =
+    (1..minOf(MOST_PRINTS, shapes.size.coerceAtLeast(1))).minByOrNull { n -> kotlin.math.abs(kotlin.math.ln(shapes.take(n).sum().coerceAtLeast(0.1f) / frame)) } ?: 1
+
+internal const val MOST_PRINTS = 6
+
+/**
+ * [prints] (what each goes by, and its width by its height) in a row as tall as the widget, each as
+ * near its own shape as the row's two ends let it be: a wide widget cut one picture to a strip five
+ * times as wide as tall, and the mountains' tops went (round 64). Opened out to the large one the
+ * first takes the whole of it and the others leave past its edge: it is all worked out from the
+ * size the tile has just now, so it moves as one. [print] draws one, told how large it gets.
+ */
+@Composable
+internal fun PrintRow(prints: List<Pair<String, Float>>, size: BoardSize, full: BoardSize, print: @Composable (Int, Pair<Dp, Dp>) -> Unit) {
+    val row = if (size == BoardSize.Small) BoardSize.Small else BoardSize.Wide
+    val (rowWide, rowTall) = boardDims(row)
+    val n = remember(prints, row) { printsIn(prints.map { it.second }, rowWide / rowTall) }
+    val shown = prints.take(n)
+    val sum = shown.sumOf { it.second.toDouble() }.toFloat()
+    val gap = 3.dp
+    val room = rowWide - gap * (n - 1)
+    Layout(
+        content = {
+            shown.forEachIndexed { i, (key, shape) ->
+                // (the first is read at the size it opens out to, so it is sharp all the way)
+                androidx.compose.runtime.key(key) { Box { print(i, if (i == 0 && full == BoardSize.Large) boardDims(full) else (room * (shape / sum)) to rowTall) } }
+            }
+        },
+        modifier = Modifier.fillMaxSize()
+    ) { children, c ->
+        val h = c.maxHeight
+        val w = c.maxWidth
+        val low = rowTall.toPx()
+        val high = boardDims(BoardSize.Large).second.toPx()
+        val open = if (size == BoardSize.Small) 0f else ((h - low) / (high - low)).coerceIn(0f, 1f)
+        val g = gap.roundToPx()
+        val between = g * (children.size - 1)
+        var x = 0
+        val placed = children.mapIndexed { i, m ->
+            val own = (w - between) * (shown[i].second / sum)
+            // (the last one takes what the rounding left)
+            val wide = if (i == 0) (own + (w - own) * open).roundToInt() else if (i == children.lastIndex && open == 0f) w - x else own.roundToInt()
+            val at = x
+            x += wide + g
+            at to m.measure(Constraints.fixed(wide.coerceAtLeast(1), h))
+        }
+        layout(w, h) { placed.forEach { (at, p) -> if (at < w) p.place(at, 0) } }
+    }
 }
 
 /** Fades what it is on away to nothing at its left. */

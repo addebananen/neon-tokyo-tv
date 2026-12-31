@@ -193,4 +193,80 @@ class HomeBoardTest {
         assertEquals(0f, tide.visitShare(50L, 0L, 0L), 0.001f)
         BoardCity.entries.forEach { c -> assertTrue(CityNow.of(c, 1_800_000_000_000L).look in tide.LOOK_NAMES) }
     }
+
+    @Test
+    fun `in the morning the day's light stands first, until the board is one's own`() {
+        assertEquals(listOf(BoardKind.Sky, BoardKind.Tonight, BoardKind.City), HomeBoard.starting(null, emptySet(), morning = true).items.map { it.kind })
+        assertEquals(listOf(BoardKind.Tonight, BoardKind.City), HomeBoard.starting(null, emptySet()).items.map { it.kind })
+        inSweden {
+            assertTrue(HomeBoard.morning(at("2026-12-31 07:30")))
+            assertFalse(HomeBoard.morning(at("2026-12-31 11:00")))
+            assertFalse(HomeBoard.morning(at("2026-12-31 02:00")))
+        }
+    }
+
+    @Test
+    fun `pictures hang as whole prints, as many as fill the wall`() {
+        assertEquals(3, printsIn(listOf(1.5f, 1.5f, 1.5f, 1.5f), 4.9f))
+        assertEquals(1, printsIn(listOf(1.78f), 4.9f))
+        assertTrue(printsIn(List(12) { 0.56f }, 4.9f) <= MOST_PRINTS)
+        val ids = (1..9).map { "p$it" }
+        val now = photosOf(ids, "photo1", 4L, 4)
+        assertEquals(4, now.toSet().size)
+        // (each day one new comes in first and the others move along)
+        assertEquals(now.take(3), photosOf(ids, "photo1", 5L, 4).drop(1))
+        assertEquals(2, photosOf(ids.take(2), "photo1", 0L, 4).size)
+    }
+
+    @Test
+    fun `the bedtime is turned by quarters and is tonight's`() = inSweden {
+        assertEquals(23 * 60 + 45, Bedtime.turned(Bedtime.FIRST, 1))
+        assertEquals(15, Bedtime.turned(23 * 60 + 45, 2))
+        assertEquals(23 * 60 + 45, Bedtime.turned(15, -2))
+        assertEquals(4 * 60, Bedtime.turned(4 * 60, 1))
+        assertEquals(at("2027-01-01 00:15"), Bedtime.next(15, at("2026-12-31 22:10")))
+        assertNull(Bedtime.next(Bedtime.FIRST, at("2026-12-31 08:00")))
+        assertEquals("49 min before bed", Bedtime.words(at("2026-12-31 22:41"), at("2026-12-31 23:30")))
+        assertEquals("1 h 10 min past bedtime", Bedtime.words(at("2027-01-01 00:40"), at("2026-12-31 23:30")))
+        assertEquals("right at bedtime", Bedtime.words(at("2026-12-31 23:27"), at("2026-12-31 23:30")))
+    }
+
+    @Test
+    fun `what there is time for stands in order and never on each other`() = inSweden {
+        val now = at("2026-12-31 20:00")
+        val long = EveningPick("Long", null, 150, true, 0f, null)
+        val short = EveningPick("Short", null, 45, true, 0f, null)
+        val e = Evening(now, listOf(long, short))
+        assertEquals(4, e.before(short, at("2026-12-31 23:00")))
+        assertEquals(0, e.before(long, at("2026-12-31 22:00")))
+        val plan = EveningPlan(e, at("2026-12-31 22:00"))
+        assertEquals(listOf("Short", null, "Long"), plan.stops.map { it.pick?.title })
+        assertEquals("Ends 22:30, 30 min past bedtime", plan.words(long))
+        assertTrue(plan.stops.all { plan.share(it.at) in 0f..1f })
+        val wide = listOf(100f, 100f, 60f)
+        val x = EveningPlan.spread(listOf(10f, 20f, 395f), wide, 10f, 400f)
+        assertTrue(x[0] - 50f >= 0f && x[2] + 30f <= 400f)
+        assertTrue(x[1] - x[0] >= 110f && x[2] - x[1] >= 90f)
+    }
+
+    @Test
+    fun `a note says from whom, for whom and when it was read`() {
+        val sara = HomeProfile("1", "Sara", HomeStyle.DeepBlue); val adam = HomeProfile("2", "Adam", HomeStyle.DeepBlue)
+        val now = 1_800_000_000_000L
+        val n = BoardNote("Hi", sara, now - 3_600_000L, adam)
+        assertTrue(n.under(now, mine = true).startsWith("From Sara"))
+        assertTrue(n.under(now, mine = false).startsWith("For Adam"))
+        assertTrue(n.copy(read = now - 60_000L).under(now, mine = false).startsWith("Adam read it"))
+        assertTrue(n.copy(to = null).under(now, mine = false).startsWith("Sara"))
+    }
+
+    @Test
+    fun `a note can be for one person only where there are more than one`() {
+        val note = BoardItem("note1", BoardKind.Note)
+        assertFalse(BoardTool.For in toolsOf(note, listOf(note), false, 0))
+        assertTrue(BoardTool.For in toolsOf(note, listOf(note), false, 0, people = 2))
+        val city = small("city1")
+        assertTrue(BoardTool.Who in toolsOf(city, listOf(city), false, 0))
+        assertEquals(listOf(BoardTool.Add, BoardTool.Sight), toolsOf(null, listOf(city), false, 0))
+    }
 }

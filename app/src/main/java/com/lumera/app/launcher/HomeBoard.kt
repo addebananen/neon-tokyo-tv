@@ -146,7 +146,8 @@ internal object BoardRules {
 /**
  * Each profile's board on Home (Neon Tokyo OS on the box): which widgets, in what order, how large,
  * and what each was told. Nobody has to choose any: a new profile starts with its evening and the
- * hour in Tokyo, kept out of sight under the apps until Down is pressed.
+ * hour in Tokyo (and in the morning the day's light), kept out of sight under the apps until Down
+ * is pressed.
  */
 internal object HomeBoard {
     private const val PREFS = "neon_home_board"
@@ -171,6 +172,14 @@ internal object HomeBoard {
 
     fun changed() = _version.update { it + 1 }
 
+    /** When [profileId] wants to be in bed, minutes into the day; null until they have said. */
+    fun bed(context: Context, profileId: String): Int? = context.prefsOf(PREFS).getInt("bed:$profileId", -1).takeIf { it >= 0 }
+
+    fun setBed(context: Context, profileId: String, minutes: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("bed:$profileId", minutes).apply()
+        _version.update { it + 1 }
+    }
+
     /** A new widget of [kind]: an id nobody on [items] has. */
     fun fresh(items: List<BoardItem>, kind: BoardKind, opts: Map<String, String> = emptyMap()): BoardItem {
         val used = items.map { it.id }.toSet()
@@ -184,9 +193,18 @@ internal object HomeBoard {
      * what it had chosen as Today cards before there was a board, which then stay in sight.
      */
     private fun started(context: Context, profileId: String): BoardSetup =
-        starting(HomeToday.chosen(context, profileId), HomeToday.added(context, profileId))
+        starting(HomeToday.chosen(context, profileId), HomeToday.added(context, profileId), morning = asMorning ?: morning(System.currentTimeMillis()))
 
-    internal fun starting(cards: Set<TodayCard>?, added: Set<String>): BoardSetup {
+    /** The hour of a new board for the emulator's shots, whatever its clock says. */
+    @Volatile var asMorning: Boolean? = null
+
+    /** The box's own clock says it is before noon, and no longer night. */
+    internal fun morning(now: Long): Boolean = java.util.Calendar.getInstance().run { timeInMillis = now; get(java.util.Calendar.HOUR_OF_DAY) in 5..10 }
+
+    /** Nobody has touched [profileId]'s board: it is still the OS's to put in the hour's order. */
+    fun untouched(context: Context, profileId: String): Boolean = context.prefsOf(PREFS).getString(profileId, null) == null
+
+    internal fun starting(cards: Set<TodayCard>?, added: Set<String>, morning: Boolean = false): BoardSetup {
         val had = buildList {
             if (cards != null) {
                 if (TodayCard.Hockey in cards) add(BoardItem("hockey1", BoardKind.Hockey))
@@ -194,7 +212,12 @@ internal object HomeBoard {
             }
             added.forEach { add(BoardItem("extra-$it", BoardKind.Extra, opts = mapOf("key" to it))) }
         }
-        val own = listOf(BoardItem("tonight1", BoardKind.Tonight), BoardItem("city1", BoardKind.City, opts = mapOf("city" to "tokyo")))
+        // (what the hour asks for stands first: the day's light in the morning, how late it gets for
+        // the rest of it. Only until the board is one's own: then nothing on it moves by itself)
+        val own = listOfNotNull(
+            BoardItem("sky1", BoardKind.Sky).takeIf { morning && had.none { it.kind == BoardKind.Sky } },
+            BoardItem("tonight1", BoardKind.Tonight), BoardItem("city1", BoardKind.City, opts = mapOf("city" to "tokyo"))
+        )
         val items = (had + own).let { all -> all.filterIndexed { i, _ -> BoardRules.fits(all.take(i + 1)) } }
         return BoardSetup(items, inSight = had.isNotEmpty())
     }
@@ -228,7 +251,7 @@ internal object HomeBoard {
         val day = "${dayOf(System.currentTimeMillis()) + 45}"
         return when (name) {
             "family" -> BoardSetup(listOf(
-                i(BoardKind.Photo, BoardSize.Large), i(BoardKind.Tonight, BoardSize.Wide), i(BoardKind.City, BoardSize.Small, "city" to "tokyo"),
+                i(BoardKind.Photo, BoardSize.Large), i(BoardKind.Tonight, BoardSize.Wide), i(BoardKind.City, BoardSize.Small, "city" to "sydney", "who" to "Mum"),
                 i(BoardKind.Countdown, BoardSize.Small, "day" to day, "name" to "S\u00e4len"), i(BoardKind.Note, BoardSize.Wide), i(BoardKind.Household, BoardSize.Wide)
             ), inSight = true)
             "evening" -> BoardSetup(listOf(

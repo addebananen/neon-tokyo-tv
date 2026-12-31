@@ -44,10 +44,15 @@ internal fun dayOf(at: Long, zone: TimeZone = TimeZone.getDefault()): Long = Mat
 // ---- Tonight ----
 
 /** One thing the evening could be: [minutes] of it left, so it ends [Evening.end]; [sure] when its length is known. */
-internal data class EveningPick(val title: String, val part: String?, val minutes: Int, val sure: Boolean, val progress: Float, val art: String?, val entry: ContinueEntry? = null)
+internal data class EveningPick(val title: String, val part: String?, val minutes: Int, val sure: Boolean, val progress: Float, val art: String?, val entry: ContinueEntry? = null) {
+    val key: String get() = entry?.let { "${it.type}:${it.id}" } ?: title
+    val series: Boolean get() = entry?.type == "series"
+    /** A whole one of it, from how much of it is left: what the episode after it takes. */
+    val whole: Int get() = if (sure && progress in 0.02f..0.95f) (minutes / (1f - progress)).roundToInt().coerceIn(minutes, 180) else minutes
+}
 
 /** The evening from [now] on: what could fill it, and what is already in it. */
-internal data class Evening(val now: Long, val picks: List<EveningPick>, val match: Pair<Long, String>? = null) {
+internal data class Evening(val now: Long, val picks: List<EveningPick>, val match: Pair<Long, String>? = null, val bed: Long? = null) {
     fun end(pick: EveningPick): Long = now + pick.minutes * MIN
 
     /** "22:41", or "about 22:40" where the length is a guess. */
@@ -61,6 +66,15 @@ internal data class Evening(val now: Long, val picks: List<EveningPick>, val mat
         }
 
     fun share(at: Long): Float = ((at - now).toFloat() / span).coerceIn(0f, 1f)
+
+    /** Them by when they end, the first first: lines that grow row by row (round 64). */
+    val byEnd: List<EveningPick> get() = picks.sortedBy { it.minutes }
+
+    /** Where the [n]th episode in a row ends (1 the one begun). */
+    fun end(pick: EveningPick, n: Int): Long = end(pick) + (n - 1).coerceAtLeast(0) * pick.whole * MIN
+
+    /** How many of a series there is time for before [bed], six at the most; 0 when not even the one begun. */
+    fun before(pick: EveningPick, bed: Long): Int = (0..5).takeWhile { end(pick, it + 1) <= bed }.count()
 
     /** The whole hours on it, each with its place along the line. */
     val hours: List<Pair<String, Float>>
@@ -80,7 +94,10 @@ internal data class Evening(val now: Long, val picks: List<EveningPick>, val mat
     val midnight: Long? get() = Calendar.getInstance().apply { timeInMillis = now; add(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis.takeIf { it < now + span }
 
     /** With nothing begun, what the evening has room for all the same. */
-    fun orAny(): Evening = if (picks.isNotEmpty() || match != null) this else copy(picks = listOf(
+    fun orAny(): Evening = if (match != null) this else withAny()
+
+    /** The same with a match on: what else there would be time for ([EveningPlan]). */
+    fun withAny(): Evening = if (picks.isNotEmpty()) this else copy(picks = listOf(
         EveningPick("A film", null, 115, false, 0f, null), EveningPick("An episode", null, 50, false, 0f, null)
     ))
 
@@ -88,7 +105,7 @@ internal data class Evening(val now: Long, val picks: List<EveningPick>, val mat
         /** The evening [entries] (what a profile is in the middle of) make from [now]. */
         fun of(entries: List<ContinueEntry>, now: Long, match: Pair<Long, String>? = null): Evening = Evening(
             now,
-            entries.take(3).map { e ->
+            entries.take(4).map { e ->
                 val known = (e.leftMs / MIN).toInt()
                 EveningPick(
                     e.name, episodeLabel(e),
@@ -99,6 +116,37 @@ internal data class Evening(val now: Long, val picks: List<EveningPick>, val mat
             },
             match?.takeIf { it.first in now - 2 * HOUR..now + 6 * HOUR }
         )
+    }
+}
+
+/** When the house goes to bed, minutes into the day, turned in quarters from half past eight to four in the morning. */
+internal object Bedtime {
+    const val FIRST = 23 * 60 + 30
+    const val STEP = 15
+    private const val EARLIEST = 20 * 60 + 30
+    private const val LATEST = 28 * 60
+
+    fun turned(minutes: Int, step: Int): Int {
+        val from = if (minutes < 12 * 60) minutes + 24 * 60 else minutes
+        return (from + step * STEP).coerceIn(EARLIEST, LATEST) % (24 * 60)
+    }
+
+    /** The next time it is [minutes] by the wall's clock after [now], or null while that is further off than an evening ([within]). */
+    fun next(minutes: Int, now: Long, within: Long = 9 * HOUR): Long? {
+        val at = Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.HOUR_OF_DAY, minutes / 60); set(Calendar.MINUTE, minutes % 60); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= now) add(Calendar.DAY_OF_MONTH, 1)
+        }.timeInMillis
+        return at.takeIf { it - now <= within }
+    }
+
+    /** "49 min before bed", "1 h 10 min past bedtime", "Right at bedtime". */
+    fun words(end: Long, bed: Long): String {
+        val gap = Math.round((bed - end) / MIN.toDouble())
+        val n = kotlin.math.abs(gap)
+        val long = if (n < 60) "$n min" else if (n % 60 == 0L) "${n / 60} h" else "${n / 60} h ${n % 60} min"
+        return if (n <= 5) "right at bedtime" else if (gap > 0) "$long before bed" else "$long past bedtime"
     }
 }
 
@@ -254,6 +302,22 @@ internal data class CityNow(val city: BoardCity, val at: Long, val sun: Double, 
             else -> "Night"
         }
 
+    /** The hour of its day, 0 to 23. */
+    val hour: Int get() = Calendar.getInstance(city.timeZone).run { timeInMillis = at; get(Calendar.HOUR_OF_DAY) }
+
+    /** Whoever lives there is up, by the clock alone. */
+    val awake: Boolean get() = hour in 7..22
+
+    /** What the hour there means to somebody who thinks of ringing. */
+    val callWords: String
+        get() = when (hour) {
+            in 23..23, in 0..5 -> "Asleep by now"
+            6 -> "Soon awake"
+            in 7..8 -> "Just up"
+            in 9..20 -> "A good time to call"
+            else -> "Getting late there"
+        }
+
     companion object {
         fun of(city: BoardCity, at: Long, here: TimeZone = TimeZone.getDefault()): CityNow {
             val sun = sunHeight(at, city.lat, city.lon)
@@ -293,10 +357,32 @@ internal fun skyColours(sun: Double, rising: Boolean): List<Color> {
     return (0..2).map { lerp(keys[i].second[it], keys[i + 1].second[it], f) }
 }
 
+// ---- Weather ----
+
+/**
+ * The weather to show at [now]: as read, while that is fresh; read a good while ago, what it was
+ * to be this hour, and a word on when it was read ("read 08:12").
+ */
+internal fun Forecast.standing(now: Long): Pair<Forecast, String?> {
+    val age = now - this.now.at
+    if (age < 100 * MIN) return this to null
+    val hour = hours.lastOrNull { it.at <= now && now - it.at < HOUR }
+    val since = "read ${if (dayOf(this.now.at) == dayOf(now)) boardClock(this.now.at) else boardAgo(this.now.at, now)}"
+    return (if (hour == null) this else copy(now = this.now.copy(celsius = hour.celsius, kind = hour.kind, day = hour.day))) to since
+}
+
 // ---- Note ----
 
-/** A few words left on the board: by whom ([who] a profile's id) and when. */
-internal data class BoardNote(val words: String, val who: HomeProfile?, val at: Long)
+/** A few words left on the board: by whom and when, and for whom ([to], null for everyone) and since when they have [read] it (0: not yet). */
+internal data class BoardNote(val words: String, val who: HomeProfile?, val at: Long, val to: HomeProfile? = null, val read: Long = 0L) {
+    /** The line under the words as the one on Home reads it, [mine] when it was written to them: from or for whom, when, and whether it is read. */
+    fun under(now: Long, mine: Boolean): String = when {
+        mine -> listOfNotNull(who?.name?.let { "From $it" }, boardAgo(at, now)).joinToString(" \u00B7 ")
+        to != null && read > 0L -> "${to.name} read it ${boardAgo(read, now)}"
+        to != null -> "For ${to.name} \u00B7 ${boardAgo(at, now)}"
+        else -> listOfNotNull(who?.name, boardAgo(at, now)).joinToString(" \u00B7 ")
+    }
+}
 
 /** The size a note's words are written in: as large as [words] still has room for in the widget. */
 internal fun noteSize(words: String, size: BoardSize): Float {

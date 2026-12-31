@@ -121,13 +121,23 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
             maxLength = HomeNote.MOST, extra = HomeNote.SIGNS, mark = Glyph.Pencil, night = true, words = true,
             onDone = { HomeNote.write(context, it, room.profile); ui.panel = null }, onClose = { ui.panel = null }
         )
+        BoardPanel.Evening -> EveningPage(room, onClose = { ui.panel = null })
+        is BoardPanel.Who -> {
+            val item = items.firstOrNull { it.id == p.id }
+            if (item == null) LaunchedEffect(p) { ui.panel = null }
+            else OsNameSheet(
+                title = "Who lives in ${BoardCity.of(item.opts["city"]).title}?", initial = item.opts["who"].orEmpty(), face = null, maxLength = 12, mark = Glyph.Person, night = true, blank = true,
+                onDone = { name -> keep(items.map { if (it.id == p.id) it.with("who", name.ifBlank { null }) else it }); ui.panel = null },
+                onClose = { ui.panel = null }
+            )
+        }
         null -> Unit
     }
 }
 
 /** A full page over Home blurred to light, its keys all taken by [onKey] (down and up, true when used). */
 @Composable
-private fun BoardPage(label: String, onClose: () -> Unit, covered: Boolean = false, onKey: (KeyEvent, Boolean) -> Boolean, content: @Composable BoxScope.() -> Unit) {
+internal fun BoardPage(label: String, onClose: () -> Unit, covered: Boolean = false, onKey: (KeyEvent, Boolean) -> Boolean, content: @Composable BoxScope.() -> Unit) {
     VeilsHome()
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
         val view = LocalView.current
@@ -192,6 +202,24 @@ internal fun galleryOf(items: List<BoardItem>, extras: List<Pair<String, String>
         val opts = if (k == BoardKind.City) mapOf("city" to (BoardCity.entries.firstOrNull { c -> used.none { BoardCity.of(it.opts["city"]) == c } } ?: BoardCity.Tokyo).key) else emptyMap()
         HomeBoard.fresh(items, k, opts)
     } + extras.filter { (key, _) -> items.none { it.id == "extra-$key" } }.map { (key, _) -> BoardItem("extra-$key", BoardKind.Extra, opts = mapOf("key" to key)) }
+
+private fun titleOf(item: BoardItem): String = if (item.kind == BoardKind.Extra) TodayExtra.cards.firstOrNull { it.key == item.opts["key"] }?.title ?: "Widget" else item.kind.title
+
+/** The sign each kind goes by in the gallery's line. */
+private fun glyphOf(kind: BoardKind): Glyph = when (kind) {
+    BoardKind.Tonight -> Glyph.Moon
+    BoardKind.Countdown -> Glyph.Calendar
+    BoardKind.Photo -> Glyph.Picture
+    BoardKind.Household -> Glyph.Person
+    BoardKind.Note -> Glyph.Pencil
+    BoardKind.City -> Glyph.Globe
+    BoardKind.Music -> Glyph.Note
+    BoardKind.Lights -> Glyph.Bulb
+    BoardKind.Sky -> Glyph.Sun
+    BoardKind.Weather -> Glyph.Cloud
+    BoardKind.Hockey -> Glyph.Star
+    BoardKind.Extra -> Glyph.Sparkle
+}
 
 /** The largest size [item] comes in up to [want] that [items] has room for, or null on a full board. */
 internal fun roomFor(items: List<BoardItem>, item: BoardItem, want: BoardSize): BoardSize? =
@@ -266,15 +294,32 @@ private fun BoardGallery(room: BoardRoom, items: List<BoardItem>, onAdd: (BoardI
                 }
             }
         }
-        Column(Modifier.align(Alignment.TopCenter).padding(top = 330.dp).widthIn(max = 620.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            BoardWords(if (offer.kind == BoardKind.Extra) TodayExtra.cards.firstOrNull { it.key == offer.opts["key"] }?.title ?: "Widget" else offer.kind.title, 27f, bold = true)
-            Spacer(Modifier.height(3.dp))
+        // Every kind there is, in one line, the one in the middle of the page lit in it (one name at a
+        // time under "3 of 11" said nothing of what else there was, round 64)
+        val cell = minOf(78f, 868f / offers.size).dp
+        Box(Modifier.align(Alignment.TopCenter).padding(top = 324.dp).width(cell * offers.size)) {
+            Box(
+                Modifier.graphicsLayer { translationX = cell.toPx() * shownAt }.width(cell).height(58.dp).padding(horizontal = 1.dp)
+                    .background(Color.White.copy(alpha = 0.94f), RoundedCornerShape(16.dp))
+            )
+            Row {
+                offers.forEachIndexed { i, o ->
+                    val near by animateFloatAsState(if (i == at) 1f else 0f, tween(120), label = "GalleryName")
+                    val ink = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.72f), Color(0xFF0A1530), near)
+                    Column(Modifier.width(cell).height(58.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        NeonGlyph(glyphOf(o.kind), ink, Modifier.size(24.dp), plain = true)
+                        BoardWords(titleOf(o), 12.5f, Modifier.padding(top = 3.dp), color = ink.copy(alpha = 1f), alpha = 0.72f + 0.28f * near)
+                    }
+                }
+            }
+        }
+        Column(Modifier.align(Alignment.TopCenter).padding(top = 396.dp).widthIn(max = 720.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             BoardWords(
                 if (landing == null) "No room for it at this size. Make it smaller, or take another one away first"
                 else if (offer.kind == BoardKind.Extra) "A card of its own, as it stands in its app" else offer.kind.says,
-                16f, alpha = 0.8f, color = if (landing == null) BoardLate else null
+                17f, alpha = 0.88f, color = if (landing == null) BoardLate else null
             )
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (offer.kind.sizes.size > 1) {
                     SizeDial(size)
@@ -284,7 +329,7 @@ private fun BoardGallery(room: BoardRoom, items: List<BoardItem>, onAdd: (BoardI
             }
         }
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-            SheetHint("\u25C0 \u25B6", "${at + 1} of ${offers.size}")
+            SheetHint("\u25C0 \u25B6", "Choose")
             if (offer.kind.sizes.size > 1) SheetHint("\u25B2 \u25BC", "Size")
             SheetHint("OK", "Add")
             SheetHint("Back", "Close")
@@ -292,7 +337,7 @@ private fun BoardGallery(room: BoardRoom, items: List<BoardItem>, onAdd: (BoardI
     }
 }
 
-private val GalleryOk = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A)
+internal val GalleryOk = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A)
 
 /** The size it is shown at, turned with Up and Down as the tools' dials are (h14: three sizes in a row asked for Left and Right). */
 @Composable

@@ -67,6 +67,10 @@ internal sealed class BoardPanel {
     data object Hockey : BoardPanel()
     data object Listen : BoardPanel()
     data object Note : BoardPanel()
+    /** What there is time for tonight ([EveningPage]). */
+    data object Evening : BoardPanel()
+    /** Who lives in the city of the widget [id]. */
+    data class Who(val id: String) : BoardPanel()
     data class Hue(val ip: String) : BoardPanel()
 }
 
@@ -101,7 +105,7 @@ internal fun boardFact(item: BoardItem, room: BoardRoom): BoardFact = when (item
     BoardKind.Countdown -> countdownFact(item, room)
     BoardKind.Photo -> photoFact(item, room)
     BoardKind.Household -> householdFact(room)
-    BoardKind.Note -> noteFact(room)
+    BoardKind.Note -> noteFact(item, room)
     BoardKind.City -> cityFact(item, room)
     BoardKind.Music -> musicFact(room)
     BoardKind.Lights -> lightsFact(item, room)
@@ -118,26 +122,48 @@ internal fun boardFact(item: BoardItem, room: BoardRoom): BoardFact = when (item
 
 @Composable
 private fun tonightFact(room: BoardRoom): BoardFact {
-    val context = LocalContext.current
+    val evening = rememberEvening(room)
+    // (OK asks what there is time for: the whole evening on one line, the last thing watched under
+    // the hand, so OK once more starts it)
+    return BoardFact(BoardWarm, "Tonight", act = { room.open(BoardPanel.Evening) }) { size, focused -> TonightFace(evening, size, focused) }
+}
+
+/** The evening's things as [room] has them, from this minute on. */
+@Composable
+internal fun rememberEvening(room: BoardRoom): Evening {
     val minute = rememberMinute()
     val hockey = if (HomeToday.demo) null else rememberHockey(room.hockey)
     val real = room.watching?.entries.orEmpty()
-    val demo = TopShelfDemo.on || HomeBoard.demo || (room.sample && real.isEmpty())
-    val entries = if (demo) BoardSamples.evening else real
-    val evening = remember(entries, minute, hockey) {
+    val entries = if (TopShelfDemo.on || HomeBoard.demo || (room.sample && real.isEmpty())) BoardSamples.evening else real
+    return remember(entries, minute, hockey) {
         val match = hockey?.let { h -> HomeHockey.pick(h.games, h.team, minute) }?.game?.takeIf { it.coming }
         // (nothing begun yet: how late a film and an episode would make it, h14)
         Evening.of(entries, minute, match?.let { it.start to "${it.home.short} \u2013 ${it.away.short}" }).orAny()
+    }.let { e ->
+        // (the moon stands on the widget's own line too, once somebody has said when they go to bed)
+        val context = LocalContext.current
+        val kept by HomeBoard.version.collectAsState()
+        val bed = remember(kept, room.profile.id, minute) { HomeBoard.bed(context, room.profile.id)?.let { Bedtime.next(it, minute) } }
+        remember(e, bed) { if (bed == null) e else e.copy(bed = bed) }
     }
-    val first = evening.picks.firstOrNull()?.entry
-    return BoardFact(BoardWarm, "Tonight", act = {
-        val id = room.watching?.profileId
-        when {
-            demo -> Unit
-            first != null && id != null -> HomeWatchingSource.open(context, id, first)
-            else -> HomeApps.open(context, HomeCatalog.NeonTokyo)
-        }
-    }) { size, focused -> TonightFace(evening, size, focused) }
+}
+
+/** [pick]'s own picture, or the sign of what it is while it has none. */
+@Composable
+internal fun EveningArt(pick: EveningPick, modifier: Modifier) {
+    Box(modifier, contentAlignment = androidx.compose.ui.Alignment.Center) {
+        NeonGlyph(if (pick.series || pick.title == "An episode") Glyph.Tv else Glyph.Clapper, Color.White.copy(alpha = 0.72f), Modifier.size(34.dp), plain = true)
+        if (pick.art != null) coil.compose.AsyncImage(pick.art, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.4f))
+    }
+}
+
+/** The box's own sleep timer, set to an hour rather than for a while: the Control Center keeps it. */
+internal object SleepAt {
+    /** Turns the box off at [at] (null: not at all); false when nothing could be set. */
+    fun set(at: Long?): Boolean = com.lumera.app.overlay.NeonOverlayService.sleepIn(if (at == null) 0 else ((at - System.currentTimeMillis() + 30_000L) / 60_000L).toInt().coerceAtLeast(1))
+
+    /** It is set to [at], give or take two minutes. */
+    fun isAt(at: Long): Boolean = com.lumera.app.overlay.NeonOverlayService.sleepsIn()?.let { left -> kotlin.math.abs(System.currentTimeMillis() + left - at) < 2 * 60_000L } == true
 }
 
 // ---- Countdown ----
@@ -152,7 +178,7 @@ private fun countdownFact(item: BoardItem, room: BoardRoom): BoardFact {
     return BoardFact(
         BoardWarm, "Countdown, ${c.count(0).first} ${c.count(0).second} ${c.name}",
         act = { room.change(item.with("turn", "${(turn + 1) % 3}")) },
-        under = photo?.let { p -> { size -> BoardPicture(size, words = true) { m -> PhotoView(p, size, m) } } }, whole = photo != null
+        under = photo?.let { p -> { size -> BoardPicture(size, words = true) { m -> PrintView(remember(p) { p.print() }, boardDims(size), m) } } }, whole = photo != null
     ) { size, focused -> CountdownFace(c, from, turn, size, focused, photo != null) }
 }
 
@@ -168,11 +194,32 @@ internal fun rememberPhotos(): List<Photo> {
 }
 
 /** Which of [ids] a photo widget [widget] shows in the [turn]th day or hour: each in its turn, another for every widget. */
-internal fun photoOf(ids: List<String>, widget: String, turn: Long): String? {
-    if (ids.isEmpty()) return null
+internal fun photoOf(ids: List<String>, widget: String, turn: Long): String? = photosOf(ids, widget, turn, 1).firstOrNull()
+
+/** The [turn]th one and the ones it had before it, [most] in all: a new one comes in first and the others move along. */
+internal fun photosOf(ids: List<String>, widget: String, turn: Long, most: Int): List<String> {
+    if (ids.isEmpty()) return emptyList()
     // (an order of its own that stays the same however many pictures come: by each id's own number)
     val order = ids.sortedBy { (it + "neon").hashCode() }
-    return order[Math.floorMod(turn + widget.hashCode(), order.size.toLong()).toInt()]
+    return (0 until minOf(most, order.size)).map { order[Math.floorMod(turn - it + widget.hashCode(), order.size.toLong()).toInt()] }
+}
+
+/** One picture for a widget: how it is shaped, what it is about, its light until it is read, and how it is read. */
+private class Print(val key: String, val shape: Float, val fx: Float, val fy: Float, val tone: Color, val read: (wide: Int, tall: Int) -> Bitmap?)
+
+private fun Photo.print() = Print(id, w.toFloat() / h, fx, fy, Color(tone)) { wide, tall ->
+    // (never larger than the file: a small picture is drawn from all it has)
+    val k = maxOf(wide.toFloat() / w, tall.toFloat() / h).coerceAtMost(1f)
+    AlbumRead.picture(this, (w * k).roundToInt().coerceAtLeast(1), (h * k).roundToInt().coerceAtLeast(1))
+}
+
+/** Pictures of the OS's own in the photos' place, where the gallery shows what they look like on Home. */
+private fun examples(context: Context): List<Print> = listOf<Pair<Int, Float>>(
+    com.lumera.app.R.drawable.home_style_nature to 1.5f, com.lumera.app.R.drawable.home_style_icelake to 1.78f, com.lumera.app.R.drawable.home_style_clean to 1.33f
+).map { (res, shape) ->
+    Print("example$res", shape, 0.5f, 0.5f, Color(0xFF2A4A5E)) { _, _ ->
+        android.graphics.BitmapFactory.decodeResource(context.resources, res, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2; inScaled = false })
+    }
 }
 
 @Composable
@@ -182,57 +229,44 @@ private fun photoFact(item: BoardItem, room: BoardRoom): BoardFact {
     val minute = rememberMinute()
     val every = item.opts["every"] ?: "day"
     val turn = if (every == "hour") minute / 3_600_000L else dayOf(minute)
-    val photo = remember(photos, turn, item.opts["photo"], item.id) {
-        photos.firstOrNull { it.id == item.opts["photo"] } ?: photoOf(photos.map { it.id }, item.id, turn)?.let { id -> photos.first { it.id == id } }
+    val mine = remember(photos, turn, item.opts["photo"], item.id) {
+        val picked = listOfNotNull(item.opts["photo"]?.takeIf { p -> photos.any { it.id == p } })
+        (picked + photosOf(photos.map { it.id }, item.id, turn, MOST_PRINTS)).distinct().mapNotNull { id -> photos.firstOrNull { it.id == id } }
     }
+    val photo = mine.firstOrNull()
     // (the gallery shows what it will be, also before the first picture is sent)
     val example = photo == null && (room.sample || HomeBoard.demo)
+    val prints = remember(mine, example) { if (example) examples(context.applicationContext) else mine.map { it.print() } }
+    // (the only one, in the wide frame: whole beside a word that there is room for more)
+    fun alone(size: BoardSize) = mine.size == 1 && size == BoardSize.Wide && item.size == BoardSize.Wide
     return BoardFact(
         photo?.let { Color(it.tone) } ?: Color(0xFF8FD0FF), "Photo",
         act = { AlbumActivity.open(context, "photos", add = photo == null) },
-        under = if (photo != null) ({ size -> BoardPicture(size, words = false) { m -> PhotoView(photo, size, m) } })
-        else if (example) ({ size -> BoardPicture(size, words = false) { m -> ExamplePhoto(m) } }) else null,
-        whole = photo != null || example
+        under = if (prints.isEmpty()) null else ({ size ->
+            if (alone(size)) BoardPicture(size, words = true) { m -> PrintView(prints.first(), boardDims(size), m) }
+            else PrintRow(prints.map { it.key to it.shape }, size, item.size) { i, dims -> PrintView(prints[i], dims, Modifier) }
+        }),
+        whole = prints.isNotEmpty()
     ) { size, _ ->
-        if (photo == null && !example) BoardHush(Glyph.Picture, "Your own pictures", if (size == BoardSize.Small) "OK to send some" else "OK, and send some from the phone. Another one every day", size)
+        if (prints.isEmpty()) BoardHush(Glyph.Picture, "Your own pictures", if (size == BoardSize.Small) "OK to send some" else "OK, and send some from the phone. Another one every day", size)
+        else if (alone(size)) Box(Modifier.fillMaxHeight().width(170.dp)) { BoardHush(Glyph.Picture, "One so far", "OK for more", size) }
     }
 }
 
-/** A picture of the OS's own in a photo's place, where the gallery shows what one looks like on Home. */
+/** [print] filling [modifier], what it is about kept in view, read to fill [dims]. */
 @Composable
-private fun ExamplePhoto(modifier: Modifier) {
-    val context = LocalContext.current.applicationContext
-    val picture by produceState<Bitmap?>(null) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                android.graphics.BitmapFactory.decodeResource(context.resources, com.lumera.app.R.drawable.home_style_nature, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2; inScaled = false })
-            }.getOrNull()
-        }
-    }
-    Box(modifier.background(Color(0xFF2A4A5E))) {
-        picture?.let { Image(it.asImageBitmap(), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
-    }
-}
-
-/** [photo] filling [modifier], what it is about kept in view, read to the size it is drawn at. */
-@Composable
-private fun PhotoView(photo: Photo, size: BoardSize, modifier: Modifier) {
+private fun PrintView(print: Print, dims: Pair<androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp>, modifier: Modifier) {
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val (w, h) = boardDims(size)
-    val wide = with(density) { w.toPx() }
-    val tall = with(density) { h.toPx() }
-    val picture by produceState<Bitmap?>(null, photo.id, size) {
-        value = withContext(Dispatchers.IO) {
-            // (never larger than the file: a small picture is drawn from all it has)
-            val k = maxOf(wide / photo.w, tall / photo.h).coerceAtMost(1f)
-            AlbumRead.picture(photo, (photo.w * k).roundToInt().coerceAtLeast(1), (photo.h * k).roundToInt().coerceAtLeast(1))
-        }
+    val wide = with(density) { dims.first.roundToPx() }
+    val tall = with(density) { dims.second.roundToPx() }
+    val picture by produceState<Bitmap?>(null, print.key, wide, tall) {
+        value = withContext(Dispatchers.IO) { runCatching { print.read(wide, tall) }.getOrNull() }
     }
-    Box(modifier.background(Color(photo.tone).copy(alpha = 0.5f))) {
+    Box(modifier.background(print.tone.copy(alpha = 0.5f))) {
         picture?.let {
             Image(
                 it.asImageBitmap(), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop,
-                alignment = BiasAlignment((photo.fx * 2f - 1f).coerceIn(-1f, 1f), (photo.fy * 2f - 1f).coerceIn(-1f, 1f))
+                alignment = BiasAlignment((print.fx * 2f - 1f).coerceIn(-1f, 1f), (print.fy * 2f - 1f).coerceIn(-1f, 1f))
             )
         }
     }
@@ -288,22 +322,53 @@ private fun BoardPerson(who: HomeProfile, d: androidx.compose.ui.unit.Dp) {
 
 // ---- Note ----
 
-/** The one note of the home: whoever is on Home reads it, whoever wrote it. */
+/**
+ * The one note of the home: whoever is on Home reads it, whoever wrote it. One written to somebody
+ * is theirs alone: it waits first on their Home, wherever they keep their widgets, until they have
+ * read it, and then the one who wrote it sees that they have.
+ */
 internal object HomeNote {
     private const val PREFS = "neon_home_note"
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version.asStateFlow()
+    /** A note for the one on Home, for the emulator's shots. */
+    var demoMail = false
+        set(value) { field = value; _version.value += 1 }
 
     fun get(context: Context, people: List<HomeProfile>): BoardNote? {
         val p = context.prefsOf(PREFS)
         val words = p.getString("words", null)?.takeIf { it.isNotBlank() } ?: return null
-        return BoardNote(words, people.firstOrNull { it.id == p.getString("who", null) }, p.getLong("at", 0L))
+        fun who(key: String) = people.firstOrNull { it.id == p.getString(key, null) }
+        return BoardNote(words, who("who"), p.getLong("at", 0L), who("to"), p.getLong("read", 0L))
     }
 
-    fun write(context: Context, words: String?, who: HomeProfile) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
-            if (words.isNullOrBlank()) clear() else putString("words", words.trim()).putString("who", who.id).putLong("at", System.currentTimeMillis())
-        }.apply()
+    /** Whom it is, or the next one will be, for: a profile's id, null for everyone. */
+    fun to(context: Context): String? = context.prefsOf(PREFS).getString("to", null)
+
+    /** A note written to [profileId] that they have not read yet. */
+    fun waits(context: Context, profileId: String): Boolean = demoMail || context.prefsOf(PREFS).let { p ->
+        !p.getString("words", null).isNullOrBlank() && p.getString("to", null) == profileId && p.getLong("read", 0L) == 0L
+    }
+
+    fun write(context: Context, words: String?, who: HomeProfile) = change(context) {
+        if (words.isNullOrBlank()) clear()
+        else putString("words", words.trim()).putString("who", who.id).putLong("at", System.currentTimeMillis()).remove("read")
+    }
+
+    /** The next one it can be for: everyone, then each of [others]. A note already read by one waits again for the next. */
+    fun turn(context: Context, others: List<String>, step: Int) {
+        val all = listOf<String?>(null) + others
+        val next = all[Math.floorMod(all.indexOf(to(context)).coerceAtLeast(0) + step, all.size)]
+        change(context) { if (next == null) remove("to") else putString("to", next); remove("read") }
+    }
+
+    fun read(context: Context) {
+        if (demoMail) { demoMail = false; return }
+        change(context) { putLong("read", System.currentTimeMillis()) }
+    }
+
+    private fun change(context: Context, how: android.content.SharedPreferences.Editor.() -> Unit) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply(how).apply()
         _version.value += 1
     }
 
@@ -313,16 +378,27 @@ internal object HomeNote {
 }
 
 @Composable
-private fun noteFact(room: BoardRoom): BoardFact {
+private fun noteFact(item: BoardItem, room: BoardRoom): BoardFact {
     val context = LocalContext.current
     val minute = rememberMinute()
     val people by HomeProfiles.get(context).profiles.collectAsState()
     val version by HomeNote.version.collectAsState()
     val real = remember(version, people) { HomeNote.get(context, people) }
-    val note = if (HomeBoard.demo || (room.sample && real == null)) BoardSamples.note(room.profile, minute) else real
+    val mail = item.id == BoardUi.MAIL
+    // (drawn as it was while it leaves, once it is read)
+    val kept = remember { arrayOfNulls<BoardNote>(1) }
+    val note = when {
+        mail && (HomeNote.demoMail || kept[0]?.who?.id?.startsWith("sample") == true) -> BoardSamples.mail(room.profile, minute)
+        HomeBoard.demo || (room.sample && real == null) -> BoardSamples.note(room.profile, minute)
+        else -> real
+    }
+    if (mail) kept[0] = note
     val ink = note?.who?.let { faceLight(it) } ?: Color(0xFF8FD0FF)
-    return BoardFact(ink, "Note", act = { room.open(BoardPanel.Note) }) { size, _ ->
-        NoteFace(note, ink, maxOf(minute, note?.at ?: 0L), size) { who, d -> BoardPerson(who, d) }
+    val hidden = !mail && note?.to != null && note.to.id != room.profile.id && note.who?.id != room.profile.id
+    return BoardFact(ink, if (mail) "A note for you" else "Note", act = {
+        if (mail) HomeNote.read(context) else room.open(BoardPanel.Note)
+    }) { size, _ ->
+        NoteFace(note, ink, maxOf(minute, note?.at ?: 0L), size, mail = mail, mine = mail || note?.to?.id == room.profile.id, hidden = hidden) { who, d -> BoardPerson(who, d) }
     }
 }
 
@@ -333,22 +409,24 @@ private fun cityFact(item: BoardItem, room: BoardRoom): BoardFact {
     val minute = rememberMinute()
     val city = BoardCity.of(item.opts["city"])
     val now = remember(city, minute) { CityNow.of(city, minute) }
+    // (a city means somebody: the name of whoever lives there, and whether it is an hour to ring them)
+    val who = item.opts["who"]?.takeIf { it.isNotBlank() }
     // OK looks in on it: for a few seconds Home's own sea has that city's light (its tools change
     // the city; h14: an idle press turned Tokyo into Paris for good)
     var looks by remember { mutableStateOf(0) }
     LaunchedEffect(looks) { if (looks > 0) { delay(DeepBlueTide.VISIT_MS); looks = 0 } }
     val evening = rememberSky(room.sea)?.up == false
     return BoardFact(
-        skyColours(now.sun, now.rising).last(), "${city.title}, ${now.clock}",
+        skyColours(now.sun, now.rising).last(), listOfNotNull(who, city.title, now.clock).joinToString(", "),
         act = {
             // (once more: back home at once)
             if (looks > 0) { looks = 0; DeepBlueTide.home() }
             else { looks = 1; if (room.sea) DeepBlueTide.visit(now.look) }
         },
         // (a noon sky at midnight outshone the whole of Home)
-        under = { size -> CityView(now, size, dim = if (evening && now.sun > 0) 0.24f else 0f) },
+        under = { size -> CityView(now, size, dim = if (evening && now.sun > 0) 0.24f else 0f, home = who != null) },
         whole = true
-    ) { size, _ -> CityFace(now, size, looking = looks > 0, sea = room.sea) }
+    ) { size, _ -> CityFace(now, size, looking = looks > 0, sea = room.sea, who = who) }
 }
 
 // ---- Now playing ----
@@ -468,8 +546,10 @@ private fun weatherFact(room: BoardRoom): BoardFact {
     val minute = rememberMinute()
     val real = boardForecast()
     val f = real ?: if (room.sample) remember { TodayDemo.forecast(System.currentTimeMillis()) } else null
+    // (offline for a while: what it was to be this hour, and since when it has been known)
+    val stands = remember(f, minute) { f?.standing(minute) }
     return BoardFact(f?.let { weatherColor(it.now.kind, it.now.day) } ?: Color(0xFF8FD0FF), "Weather", act = { if (real != null) room.open(BoardPanel.Weather) }) { size, _ ->
-        if (f != null) BoardWeatherFace(f, minute, size) else BoardHush(Glyph.Cloud, "The weather", if (size == BoardSize.Small) "Not in yet" else "It comes as soon as the box is online", size)
+        if (stands != null) BoardWeatherFace(stands.first, minute, size, stands.second) else BoardHush(Glyph.Cloud, "The weather", if (size == BoardSize.Small) "When online" else "It comes as soon as the box is online", size)
     }
 }
 
@@ -502,4 +582,6 @@ internal object BoardSamples {
     )
 
     fun note(me: HomeProfile, now: Long) = BoardNote("Pizza in the fridge. Home at nine, start without me", me, now - 70 * 60_000L)
+
+    fun mail(me: HomeProfile, now: Long) = BoardNote("I saved the last episode for us. Don\u2019t start without me", HomeProfile("sample1", "Sara", HomeStyle.DeepBlue), now - 3 * H, to = me)
 }

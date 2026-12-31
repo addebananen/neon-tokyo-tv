@@ -340,6 +340,20 @@ grep -q "tool Remove" "$h_log" || fail "widgets: Remove did nothing"
 grep -q "tool Undo" "$h_log" || fail "widgets: a widget taken away could not be put back"
 b_home evening; b_up; sleep 12
 h_shot board-evening
+# (OK on Tonight: what there is time for before bed; the moon turned earlier, then a film past it)
+b_ok_evening() { local n; n=$(b_said "evening,"); key DPAD_CENTER; b_until "evening," "$n"; sleep 14; }
+b_home evening; b_up; b_ok_evening
+h_shot evening-page
+key DPAD_RIGHT; sleep 6
+h_shot evening-next
+key DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 6
+h_shot evening-earlier
+key BACK; sleep 3
+# A note written to whoever is on Home waits there, first in line, until it is read
+b_home mail
+h_shot board-mail
+b_home morning; b_up; sleep 8
+h_shot board-morning
 b_home days; b_up; sleep 12
 h_shot board-days
 # A new profile's own: out of sight, one press down; its gallery and a countdown of one's own

@@ -27,7 +27,7 @@ import kotlin.math.sin
  */
 
 @Composable
-internal fun BoxScope.CityView(c: CityNow, size: BoardSize, dim: Float = 0f) {
+internal fun BoxScope.CityView(c: CityNow, size: BoardSize, dim: Float = 0f, home: Boolean = false) {
     Box(Modifier.fillMaxSize().drawWithCache {
         val sky = skyColours(c.sun, c.rising)
         val dark = (1f - ((c.sun + 7) / 12).toFloat()).coerceIn(0f, 1f)
@@ -51,8 +51,11 @@ internal fun BoxScope.CityView(c: CityNow, size: BoardSize, dim: Float = 0f) {
         val mx = w * when (size) { BoardSize.Small -> 0.77f; BoardSize.Wide -> 0.76f; BoardSize.Large -> 0.75f }
         val glowAt = Offset(mx, ground - tall * 0.4f)
         val sunAt = Offset(w * (if (c.rising) 0.5f else 0.58f), ground - h * (0.08f + (c.sun / 60.0).toFloat().coerceIn(0f, 0.7f)))
+        // (the window of whoever lives there: lit while they are up, dark once they sleep)
+        val window = if (home && c.awake) near.windows.filter { it.left in w * 0.3f..w * 0.58f }.minByOrNull { it.top } else null
         onDrawBehind {
-            drawRect(brush)
+            // (Home's own light comes through its sky a little, as through the glass beside it: round 64)
+            drawRect(brush, alpha = SKY)
             if (dark > 0.4f) stars.forEach { (x, y, a) -> drawCircle(Color.White.copy(alpha = a * (dark - 0.4f) * 1.3f), 0.75f * d, Offset(x, y)) }
             if (c.sun > -1) {
                 val r = 9f * u
@@ -63,6 +66,10 @@ internal fun BoxScope.CityView(c: CityNow, size: BoardSize, dim: Float = 0f) {
             if (dark > 0f && mark.lamp != null) drawCircle(Brush.radialGradient(listOf(mark.lamp.copy(alpha = 0.42f * dark), Color.Transparent), glowAt, tall * 0.75f), tall * 0.75f, glowAt)
             mark.draw(this, mx, ground, tall, ink, dark)
             near.draw(this, ink, dark, u)
+            window?.let { r ->
+                drawCircle(Brush.radialGradient(listOf(BoardWarm.copy(alpha = 0.3f + 0.4f * dark), Color.Transparent), r.center, 8f * u), 8f * u, r.center)
+                drawRect(Color(0xFFFFE3B0), Offset(r.left - 0.5f * u, r.top - 0.5f * u), Size(r.width + u, r.height + u))
+            }
             if (sea) {
                 // The harbour: the sky lying on the water, and the lights in it
                 drawRect(Brush.verticalGradient(listOf(lerp(sky[2], ink, 0.45f), lerp(sky[0], ink, 0.5f)), startY = ground, endY = h), Offset(0f, ground), Size(w, h - ground))
@@ -72,6 +79,9 @@ internal fun BoxScope.CityView(c: CityNow, size: BoardSize, dim: Float = 0f) {
         }
     })
 }
+
+/** How much of a city's sky is its own; the rest is Home's glass behind it. */
+private const val SKY = 0.84f
 
 private class Houses(val shape: Path, val windows: List<Rect>) {
     fun draw(s: DrawScope, ink: Color, dark: Float, u: Float) = with(s) {

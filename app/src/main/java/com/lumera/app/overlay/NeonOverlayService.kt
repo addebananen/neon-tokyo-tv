@@ -1481,6 +1481,16 @@ class NeonOverlayService : AccessibilityService() {
             return true
         }
 
+        /** Neon Tokyo OS: the sleep timer from Home's evening, in [minutes] from now (0 leaves the box on); false when the service is off. Main thread. */
+        fun sleepIn(minutes: Int): Boolean {
+            val control = instance?.control ?: return false
+            control.setSleep(minutes, quiet = true)
+            return true
+        }
+
+        /** How long is left of the sleep timer (ms), or null while none is set. */
+        fun sleepsIn(): Long? = instance?.control?.sleepLeftNow()
+
         /** Neon Tokyo OS's Settings: the Control Center open at one of its pages; false when the service is off. */
         fun openControlPage(page: CcPage): Boolean {
             val service = instance ?: return false

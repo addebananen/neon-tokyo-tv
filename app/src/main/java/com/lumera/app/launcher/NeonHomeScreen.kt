@@ -482,10 +482,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // The box: the widgets under the apps, and how far Home has risen to show them all
     val board = if (com.lumera.app.os.NeonOs.box) remember { BoardUi() } else null
     val rise = remember { Animatable(0f) }
+    if (board != null) BoardFollows(board, profile)
     // (widgets that wait out of sight are made once Home's first frames are out: eleven faces and
     // their readers were part of the first one, at no light at all; speed critic round 28)
-    val boardKept = if (board != null) remember(profile.id) { HomeBoard.get(context, profile.id) } else null
-    var boardThere by remember { mutableStateOf(board == null || boardKept?.inSight == true) }
+    var boardThere by remember { mutableStateOf(board == null || board.inSight) }
     if (!boardThere) LaunchedEffect(Unit) { repeat(3) { withFrameNanos { } }; boardThere = true }
     var wallpaper by remember { mutableStateOf(NeonWallpaper.TOKYO) }
     // The light on the floor under the tile in focus, off while the focus is anywhere else
@@ -1143,7 +1143,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             // with Today under it, or rows of one's own, it stands where it always stood)
             val sea = com.lumera.app.os.NeonOs.active && style == HomeStyle.DeepBlue
             // (widgets that wait under the apps leave room at the foot for their small map)
-            val waits = board != null && !board.inSight && (board.places.isNotEmpty() || (board.rows == 0 && boardKept?.inSight == false && boardKept.items.isNotEmpty()))
+            val waits = board?.waits == true
             val foot = if (board?.inSight == true) BoardFoot else if (sea) 62.dp else if (waits) 46.dp else 30.dp
             val lowest = with(density) { (maxHeight - foot - (rowsTop - tabsTop)).toPx() }
             // (the widgets' first row stands under the apps where it is kept in sight)
@@ -1560,8 +1560,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 }
 
                 if (board != null) {
-                    BoardMapHint(board.places, on = waits && tab == HomeTab.Home && !board.up, lit = { shown() * (1f - maxOf(ccHush, switchBack)) }, Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp))
-                    BoardTools(board, profile, Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp))
+                    BoardMapHint(board, on = waits && tab == HomeTab.Home && !board.up, lit = { shown() * (1f - maxOf(ccHush, switchBack)) }, Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp))
+                    BoardTools(board, Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp))
                 }
 
                 AnimatedVisibility(

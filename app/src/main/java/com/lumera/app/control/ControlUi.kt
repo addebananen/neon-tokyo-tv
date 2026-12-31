@@ -1038,19 +1038,17 @@ private fun Switch(on: Boolean, lit: Float) {
 }
 
 /** The round mark at a row's end: an empty ring, or a filled one with a tick for what is in use. */
-/** Where the tick will stand, while the output picked is on its way: a small ring going round. */
+/**
+ * The output picked, at the press: its tick stands at once, as every other choice's does, and fills
+ * as the sound gets there; what is on its way is said by the line under its name, and by the tick
+ * breathing (round 64: a ring going round where the tick belongs said the press had not gone in).
+ */
 @Composable
 private fun OnItsWay(ink: Color) {
-    val turn by androidx.compose.animation.core.rememberInfiniteTransition(label = "CcOnItsWay").animateFloat(
-        0f, 360f, androidx.compose.animation.core.infiniteRepeatable(tween(900, easing = androidx.compose.animation.core.LinearEasing)), label = "CcOnItsWay"
+    val breath by androidx.compose.animation.core.rememberInfiniteTransition(label = "CcOnItsWay").animateFloat(
+        0.86f, 0.42f, androidx.compose.animation.core.infiniteRepeatable(tween(760), androidx.compose.animation.core.RepeatMode.Reverse), label = "CcOnItsWay"
     )
-    Canvas(Modifier.size(18.dp)) {
-        val w = 2.dp.toPx()
-        val o = 3.dp.toPx()
-        val box = androidx.compose.ui.geometry.Size(size.width - 2 * o, size.height - 2 * o)
-        drawArc(ink.copy(alpha = 0.22f), 0f, 360f, false, Offset(o, o), box, style = Stroke(w))
-        drawArc(ink, turn, 90f, false, Offset(o, o), box, style = Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-    }
+    Box(Modifier.graphicsLayer { alpha = breath }) { Tick(true, ink, 0f) }
 }
 
 @Composable
