@@ -53,6 +53,8 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     private var tripped = false
     private var minute = -1L
     private var sign: Pair<String, Long>? = null
+    /** One picture is looked at by itself: there is no other view to go to from it. */
+    @Volatile private var single = false
     private var signs = false
     private val pill = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -68,6 +70,8 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     /** Where OK leads from it, for the sign at its foot. */
     @Volatile var home = "Home"
     private var pin: Photo? = null
+    private var likely: Photo? = null
+    private var placed: Pair<Photo, AlbumWallpaper.Place>? = null
     @Volatile private var hushed = false
     private var paused = false
 
@@ -156,7 +160,7 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         )
         st.hushed = hushed
         stage = st
-        show = AlbumShow(st, view).also { s -> s.quick = quick; pin?.let { s.pin(it) } }
+        show = AlbumShow(st, view).also { s -> s.quick = quick; pin?.let { s.pin(it, likely) }; placed?.let { (p, at) -> s.place(p, at) } }
         beat = Choreographer.getInstance()
         last = 0L
         android.util.Log.i(TAG, "playing ${view.key} at ${w}x$h, ${photos.size} pictures")
@@ -228,10 +232,13 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     // ---- What it is asked ----
 
     /** Another view, now. */
-    fun choose(next: AlbumView) { view = next; chosen = true; pin = null; on { it.choose(next) } }
+    fun choose(next: AlbumView) { view = next; chosen = true; pin = null; placed = null; on { it.choose(next) } }
 
-    /** [photo] by itself, or null: back to the view. */
-    fun pin(photo: Photo?) { if (photo == pin) return; pin = photo; on { it.pin(photo) } }
+    /** [photo] by itself, or null: back to the view. [then]: the one the next press would ask for, read ahead. */
+    fun pin(photo: Photo?, then: Photo? = null) { if (photo == pin && placed == null) return; pin = photo; likely = then; placed = null; on { it.pin(photo, then) } }
+
+    /** [photo] as Home would wear it, at [place]; null: the picture alone again. */
+    fun place(photo: Photo?, place: AlbumWallpaper.Place?) { placed = if (photo != null && place != null) photo to place else null; on { it.place(photo, place) } }
 
     /** The page's words lie over it, or no longer do. */
     fun hush(on: Boolean) { if (on == hushed) return; hushed = on; handler?.post { stage?.hushed = on; wake() } }
@@ -283,7 +290,10 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         return true
     }
 
-    private fun say(words: String) { handler?.post { sign = words to System.currentTimeMillis(); wake() } }
+    /** [photo]'s day in the capsule at the foot, and that the arrows go to the ones beside it. */
+    fun tell(words: String) { single = true; handler?.post { sign = words to System.currentTimeMillis(); wake() } }
+
+    private fun say(words: String) { single = false; handler?.post { sign = words to System.currentTimeMillis(); wake() } }
 
     // The view's name in a capsule at the foot, with what the arrows do; gone two seconds after the last press
     private val box = RectF()
@@ -305,12 +315,12 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         val a = st.ink.measureText(words)
         val arrows = 62f * s
         // (what a press does there: the ones that drift are walked along, a collage is laid anew)
-        val first = when (show?.showing) { AlbumView.Gallery, AlbumView.Rivers, AlbumView.Lanterns -> "Move along"; AlbumView.Mosaic, AlbumView.Prints -> "New picture"; else -> "Picture" }
+        val first = when (show?.showing) { AlbumView.Gallery, AlbumView.Rivers, AlbumView.Lanterns -> "Move along"; AlbumView.Mosaic -> "Collage"; else -> "Picture" }.let { if (single) "Picture" else it }
         val ok = "OK  $home"
         val picture = st.small.measureText(first)
-        val views = st.small.measureText("View")
+        val views = if (single) 0f else st.small.measureText("View")
         val home = st.small.measureText(ok)
-        val b = arrows * 2 + picture + views + home + 2 * 58f * s
+        val b = arrows * (if (single) 1 else 2) + picture + views + home + (if (single) 1 else 2) * 58f * s
         val wide = a + b + 230f * s
         box.set(st.wf / 2 - wide / 2, y - 62f * s, st.wf / 2 + wide / 2, y + 62f * s)
         pill.color = Color.argb((205 * glow).roundToInt(), 6, 12, 28)
@@ -331,10 +341,13 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         x += arrows
         c.drawText(first, x, y + 13f * s, st.small)
         x += picture + 58f * s
-        chevrons(c, x + 18f * s, y, s, upright = true)
-        x += arrows
-        c.drawText("View", x, y + 13f * s, st.small)
-        c.drawText(ok, x + views + 58f * s, y + 13f * s, st.small)
+        if (!single) {
+            chevrons(c, x + 18f * s, y, s, upright = true)
+            x += arrows
+            c.drawText("View", x, y + 13f * s, st.small)
+            x += views + 58f * s
+        }
+        c.drawText(ok, x, y + 13f * s, st.small)
     }
 
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = Color.WHITE }

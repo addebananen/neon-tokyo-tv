@@ -27,17 +27,25 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     enum class Tab(val title: String) { View("View"), Photos("Pictures"), Details("Details") }
     enum class Row { Tabs, Cards, Actions }
     /** What can be done with the picture in focus. */
-    enum class Act(val title: String) { Home("Put on Home"), Down("Take down from Home"), Remove("Take out of the album"), PutBack("Put it back") }
+    enum class Act(val title: String) { Home("Put on Home"), Move("Move it"), Down("Take down from Home"), Remove("Take out of the album"), PutBack("Put it back") }
 
     var tab by mutableStateOf(Tab.View)
     var row by mutableStateOf(Row.Cards)
     var viewAt by mutableIntStateOf(AlbumStore.setup.value.view.ordinal)
-    /** 0 is Add from phone, a picture's place is one more than in the album. */
+    /** 0 is Add from phone, a picture's place is one more than on the shelf ([AlbumShelf.order]). */
     var photoAt by mutableIntStateOf(1)
+    private var shelfRow = 0
     var detailAt by mutableIntStateOf(0)
     var actAt by mutableIntStateOf(0)
     /** The show alone, the shelf away. */
     var watching by mutableStateOf(false)
+    /** The picture in focus alone, the shelf away; the arrows go to the ones beside it. */
+    var looking by mutableStateOf(false)
+    /** The picture being put on Home, under Home's own outline, and where it stands there. */
+    var placing by mutableStateOf<Photo?>(null)
+    var place by mutableStateOf<AlbumWallpaper.Place?>(null)
+    /** OK is down on a card: what it does comes as it is let go of, or once it has been held. */
+    var pressed by mutableStateOf(false)
     var adding by mutableStateOf(false)
     /** The album is what the box's screensaver shows. */
     var saver by mutableStateOf(NeonDreamStyle.get(context) == NeonDreamStyle.ALBUM)
@@ -55,19 +63,33 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     var phone by mutableStateOf(false)
 
     val photos get() = AlbumStore.photos.value
-    val photo: Photo? get() = photos.getOrNull(photoAt - 1)
-    fun acts(): List<Act> = if (removed != null) listOf(Act.PutBack) else listOf(if (photo?.id == worn) Act.Down else Act.Home, Act.Remove)
+    private var shelved: List<Photo>? = null
+    private var stood = AlbumShelf(emptyList())
+    /** The pictures as they stand on the shelf; laid out once for an album. */
+    val shelf: AlbumShelf get() { val now = photos; if (now !== shelved) { stood = AlbumShelf(now); shelved = now }; return stood }
+    val photo: Photo? get() = shelf.order.getOrNull(photoAt - 1)
+    fun acts(): List<Act> = if (removed != null) listOf(Act.PutBack) else if (photo?.id == worn) listOf(Act.Move, Act.Down, Act.Remove) else listOf(Act.Home, Act.Remove)
+    /** Nothing of the page over the show. */
+    val away get() = watching || looking || placing != null
 
     var close: () -> Unit = {}
 
     fun open(tab: Tab?, add: Boolean) {
         val empty = photos.isEmpty()
         row = Row.Cards
-        watching = false
+        plain()
         if (tab != null) this.tab = tab
-        if (this.tab == Tab.Photos) photoAt = (photos.indexOfFirst { it.id == worn } + 1).coerceAtLeast(if (empty) 0 else 1)
+        if (this.tab == Tab.Photos) photoAt = shelf.placeOf(worn).coerceAtLeast(if (empty) 0 else 1)
         if (add || empty) startAdding()
         Log.i(TAG, "page ${this.tab.name.lowercase()}, ${photos.size} pictures${if (adding) ", adding" else ""}")
+    }
+
+    /** The page itself again, with nothing under way on it. */
+    fun plain() {
+        letGo()
+        watching = false
+        looking = false
+        if (placing != null) { placing = null; place = null; surface.place(null, null) }
     }
 
     private fun startAdding() {
@@ -83,29 +105,74 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         surface.onResume()
         Log.i(TAG, "added $arrived")
         if (photos.isEmpty()) { close(); return }
-        if (arrived > 0) { photoAt = 1; if (tab == Tab.Photos) row = Row.Cards }
+        if (arrived > 0) { toLanded(); if (tab == Tab.Photos) row = Row.Cards }
     }
+
+    /** The one that landed last, wherever its day put it on the shelf. */
+    private fun toLanded() { photoAt = shelf.placeOf(landed.lastOrNull()?.id).coerceAtLeast(1) }
 
     /** The page left while the code stood there and nothing was on its way: it is not what the album opens on next. */
     fun leftAdding() {
         if (!adding || left > 0) return
         adding = false
         surface.again()
-        if (arrived > 0) photoAt = 1
+        if (arrived > 0) toLanded()
         Log.i(TAG, "adding let go, the page was left")
         if (photos.isEmpty()) close()
     }
 
+    // ---- OK, let go of or held ----
+
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val hold = Runnable { held() }
+
+    /** Holding OK does something of its own here. */
+    private fun holds() = if (placing != null) true else !away && row == Row.Cards && (tab == Tab.View || (tab == Tab.Photos && photo != null))
+
+    private fun held() {
+        if (!pressed) return
+        letGo()
+        val p = placing
+        when {
+            p != null -> size(p)
+            tab == Tab.View -> watch()
+            else -> look()
+        }
+        OsSounds.play(OsSounds.Kind.Open, claim = true)
+    }
+
+    /** OK is up again: a short press does what a press does. */
+    fun released() { if (pressed) { letGo(); ok() } }
+
+    private fun letGo() { pressed = false; main.removeCallbacks(hold) }
+
     /** One press; the sound that answers it, or null where it isn't the page's. */
-    fun key(code: Int, repeat: Int, held: Boolean): OsSounds.Kind? {
+    fun key(code: Int, repeat: Int, long: Boolean): OsSounds.Kind? {
         val ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
         val back = code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE
+        if (ok && long) { held(); return null }
         if ((ok || back) && repeat > 0) return null
+        if (!ok) letGo()
         if (adding) {
             if (ok || back) { stopAdding(); return if (ok) OsSounds.Kind.Select else OsSounds.Kind.Back }
             return OsSounds.Kind.Edge
         }
-        if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_MEDIA_PLAY) { watch(); return OsSounds.Kind.Select }
+        if (ok && holds()) { pressed = true; main.postDelayed(hold, HOLD_MS); return OsSounds.Kind.Select }
+        val play = code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_MEDIA_PLAY
+        placing?.let { p ->
+            when {
+                back -> { plain(); Log.i(TAG, "left where it was"); return OsSounds.Kind.Back }
+                play -> { size(p); return OsSounds.Kind.Select }
+                else -> return move(p, code, repeat)
+            }
+        }
+        if (looking) return when {
+            ok || back -> { looking = false; Log.i(TAG, "shelf"); if (ok) OsSounds.Kind.Select else OsSounds.Kind.Back }
+            code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_UP -> beside(-1, repeat)
+            code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_DOWN -> beside(1, repeat)
+            else -> null
+        }
+        if (play) { watch(); return OsSounds.Kind.Select }
         return when {
             back -> { back(); OsSounds.Kind.Back }
             ok -> { ok(); OsSounds.Kind.Select }
@@ -118,16 +185,85 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         }
     }
 
+    // ---- One picture by itself ----
+
+    private fun look() {
+        val p = photo ?: return
+        looking = true
+        see(p, 1)
+        Log.i(TAG, "looking at one")
+    }
+
+    private fun see(p: Photo, by: Int) {
+        surface.pin(p, shelf.order.getOrNull(photoAt - 1 + by))
+        surface.tell(if (p.taken > 0L) DAY.format(java.util.Date(p.taken)) else "$photoAt of ${photos.size}")
+    }
+
+    private fun beside(by: Int, repeat: Int): OsSounds.Kind? {
+        if (repeat % 4 != 0) return null
+        if (photoAt + by !in 1..shelf.order.size) return OsSounds.Kind.Edge
+        photoAt += by
+        photo?.let { see(it, by) }
+        return OsSounds.Kind.Move
+    }
+
+    // ---- Where it stands behind Home ----
+
+    private fun place(p: Photo) {
+        val at = AlbumWallpaper.placeOf(context, p)
+        placing = p
+        place = at
+        surface.place(p, at)
+        Log.i(TAG, "placing")
+    }
+
+    /** An arrow moves the picture that way; held, it glides. */
+    private fun move(p: Photo, code: Int, repeat: Int): OsSounds.Kind? {
+        val by = if (repeat == 0) 160f else 96f
+        val at = place ?: return null
+        val to = when (code) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> AlbumWallpaper.moved(p, at, -by, 0f)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> AlbumWallpaper.moved(p, at, by, 0f)
+            KeyEvent.KEYCODE_DPAD_UP -> AlbumWallpaper.moved(p, at, 0f, -by)
+            KeyEvent.KEYCODE_DPAD_DOWN -> AlbumWallpaper.moved(p, at, 0f, by)
+            else -> return null
+        }
+        if (to == at) return if (repeat == 0) OsSounds.Kind.Edge else null
+        stand(p, to)
+        return if (repeat == 0) OsSounds.Kind.Move else null
+    }
+
+    private fun size(p: Photo) { place?.let { stand(p, AlbumWallpaper.sized(p, it)) } }
+
+    private fun stand(p: Photo, to: AlbumWallpaper.Place) { place = to; surface.place(p, to) }
+
+    /** Put on Home as it stands: there at once as far as the page goes, the picture is made in its full size behind it. */
+    private fun wear(p: Photo, at: AlbumWallpaper.Place?) {
+        val before = worn
+        plain()
+        worn = p.id
+        row = Row.Cards
+        AlbumWallpaper.making {
+            val done = AlbumWallpaper.wear(context, p, at)
+            main.post { if (!done && worn == p.id) worn = before; OsNote.say(context, if (done) "On Home now" else "That picture couldn\u2019t be put on Home") }
+        }
+    }
+
     private fun up(): OsSounds.Kind = when (row) {
         Row.Tabs -> OsSounds.Kind.Edge
-        Row.Cards -> { row = Row.Tabs; OsSounds.Kind.Move }
+        Row.Cards -> { val over = if (tab == Tab.Photos) shelf.other(photoAt, -1) else null; if (over != null) stand(over) else row = Row.Tabs; OsSounds.Kind.Move }
         Row.Actions -> { toCards(); OsSounds.Kind.Move }
     }
 
     /** From what can be done with a picture back to the pictures; one taken out stays out. */
     private fun toCards() { row = Row.Cards; removed = null; if (photos.isEmpty()) startAdding() }
 
-    private fun down(): OsSounds.Kind = if (row == Row.Actions && removed != null) { toCards(); OsSounds.Kind.Move } else if (row == Row.Tabs) { row = Row.Cards; OsSounds.Kind.Move } else OsSounds.Kind.Edge
+    private fun down(): OsSounds.Kind = if (row == Row.Actions && removed != null) { toCards(); OsSounds.Kind.Move } else if (row == Row.Tabs) { row = Row.Cards; OsSounds.Kind.Move } else {
+        val under = if (row == Row.Cards && tab == Tab.Photos) shelf.other(photoAt, 1) else null
+        if (under != null) { stand(under); OsSounds.Kind.Move } else OsSounds.Kind.Edge
+    }
+
+    private fun stand(at: Int) { photoAt = at; shelf.spots.getOrNull(at - 1)?.let { shelfRow = it.row } }
 
     private fun side(by: Int, repeat: Int): OsSounds.Kind {
         fun step(at: Int, count: Int, set: (Int) -> Unit): OsSounds.Kind = if (at + by in 0 until count) { set(at + by); OsSounds.Kind.Move } else OsSounds.Kind.Edge
@@ -138,8 +274,8 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
                 Tab.View -> step(viewAt, AlbumView.entries.size) { viewAt = it }
                 Tab.Photos -> {
                     val far = by * (if (repeat > 45) 9 else if (repeat > 24) 4 else if (repeat > 10) 2 else 1)
-                    val to = (photoAt + far).coerceIn(0, photos.size)
-                    if (to == photoAt) OsSounds.Kind.Edge else { photoAt = to; OsSounds.Kind.Move }
+                    val to = shelf.side(photoAt, far, shelfRow)
+                    if (to == photoAt) OsSounds.Kind.Edge else { stand(to); OsSounds.Kind.Move }
                 }
                 Tab.Details -> step(detailAt, Detail.entries.size) { detailAt = it }
             }
@@ -172,6 +308,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     fun inUse(v: AlbumView) = saver && AlbumStore.setup.value.view == v
 
     private fun ok() {
+        placing?.let { wear(it, place); return }
         when (row) {
             Row.Tabs -> row = Row.Cards
             Row.Actions -> act(acts()[actAt.coerceIn(acts().indices)])
@@ -206,16 +343,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     private fun act(what: Act) {
         val p = (if (what == Act.PutBack) removed else photo) ?: return
         when (what) {
-            Act.Home -> {
-                // (on Home at once as far as the page goes: the picture is made in its full size behind it)
-                val before = worn
-                worn = p.id
-                row = Row.Cards
-                AlbumWallpaper.making {
-                    val done = AlbumWallpaper.wear(context, p)
-                    main.post { if (!done && worn == p.id) worn = before; OsNote.say(context, if (done) "On Home now" else "That picture couldn\u2019t be put on Home") }
-                }
-            }
+            Act.Home, Act.Move -> place(p)
             Act.Down -> { worn = null; row = Row.Cards; AlbumWallpaper.takeDown(context); OsNote.say(context, "Home has its own wallpaper again") }
             Act.Remove -> {
                 removed = p
@@ -228,12 +356,10 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
                 // (back on the shelf at the press; its file a moment after, and then the show)
                 AlbumStore.putBack(context) { main.post { surface.again() } }
                 toCards()
-                photoAt = (photos.indexOfFirst { it.id == p.id } + 1).coerceAtLeast(1)
+                photoAt = shelf.placeOf(p.id).coerceAtLeast(1)
             }
         }
     }
-
-    private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     /** The things about the show that can be set, each a card that steps through its choices. */
     enum class Detail(val title: String, val blurb: String) {
@@ -264,7 +390,11 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         }
     }
 
-    companion object { const val TAG = "AlbumPage" }
+    companion object {
+        const val TAG = "AlbumPage"
+        const val HOLD_MS = 450L
+        val DAY = java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.ENGLISH)
+    }
 }
 
 /**
@@ -300,8 +430,9 @@ class AlbumActivity : ComponentActivity() {
     private fun read(intent: Intent) {
         // (the emulator's walk: the first picture there is without the pixels for the whole screen)
         if (intent.getStringExtra("photo") == "small") {
+            ui.plain()
             ui.tab = AlbumUi.Tab.Photos
-            ui.photoAt = ui.photos.indexOfFirst { !AlbumWallpaper.fills(it) && !it.upright }.coerceAtLeast(0) + 1
+            ui.photoAt = ui.shelf.order.indexOfFirst { !AlbumWallpaper.fills(it) && !it.upright }.coerceAtLeast(0) + 1
             ui.row = AlbumUi.Row.Cards
             return
         }
@@ -309,7 +440,7 @@ class AlbumActivity : ComponentActivity() {
     }
 
     override fun onResume() { super.onResume(); if (::ui.isInitialized && !ui.adding) surface.onResume() }
-    override fun onPause() { super.onPause(); if (::ui.isInitialized) surface.onPause() }
+    override fun onPause() { super.onPause(); if (::ui.isInitialized) { ui.pressed = false; surface.onPause() } }
 
     override fun onStop() { super.onStop(); if (::ui.isInitialized) ui.leftAdding() }
 
@@ -325,7 +456,11 @@ class AlbumActivity : ComponentActivity() {
         if (!::ui.isInitialized) return super.dispatchKeyEvent(event)
         OneBack.begins(this, event)
         OsAnswer.key(event)
-        if (event.action == KeyEvent.ACTION_UP) return mine.remove(event.keyCode) || super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_UP) {
+            if (!mine.remove(event.keyCode)) return super.dispatchKeyEvent(event)
+            if (event.keyCode in ENDS) ui.released()
+            return true
+        }
         if (ui.watching) {
             val used = surface.key(event)
             if (!used) {
@@ -343,7 +478,7 @@ class AlbumActivity : ComponentActivity() {
         return true
     }
 
-    override fun onUserLeaveHint() { super.onUserLeaveHint(); if (::ui.isInitialized) { ui.watching = false; ui.leftAdding() } }
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); if (::ui.isInitialized) { ui.plain(); ui.leftAdding() } }
 
     companion object {
         const val EXTRA_TAB = "tab"

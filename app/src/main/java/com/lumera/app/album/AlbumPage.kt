@@ -16,6 +16,7 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -38,7 +39,9 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -72,12 +75,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.viewinterop.AndroidView
 import com.lumera.app.launcher.Glyph
 import com.lumera.app.launcher.NeonGlyph
 import com.lumera.app.launcher.SheetHint
 import com.lumera.app.os.OsAccess
 import com.lumera.app.os.noWidow
+import com.lumera.app.os.osClock
 import com.lumera.app.remote_input.AlbumUploadServer
 import com.lumera.app.remote_input.ServerInfo
 import com.lumera.app.ui.profiles.qrCode
@@ -106,25 +111,26 @@ private fun words(size: Float, alpha: Float = 1f, line: Float = 0f) = TextStyle(
 internal fun AlbumPage(ui: AlbumUi) {
     val photos by AlbumStore.photos.collectAsState()
     val setup by AlbumStore.setup.collectAsState()
-    Follow(ui, photos)
+    Follow(ui)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView({ ui.surface }, Modifier.fillMaxSize())
         val rise = remember { Animatable(0f) }
-        val up = !ui.watching && !ui.adding && (photos.isNotEmpty() || ui.removed != null)
+        val up = !ui.away && !ui.adding && (photos.isNotEmpty() || ui.removed != null)
         LaunchedEffect(up) { rise.animateTo(if (up) 1f else 0f, tween(if (up) 240 else 200, easing = LinearOutSlowInEasing)) }
         LaunchedEffect(up) { ui.surface.hush(up) }
         if (rise.value > 0.001f || up) Shelf(ui, photos, setup) { rise.value }
+        HomeOver(ui)
         if (ui.adding) Adding(ui, photos.size)
     }
 }
 
 /** What the show behind plays, once the focus rests: the view on its card, or the picture in focus by itself. */
 @Composable
-private fun Follow(ui: AlbumUi, photos: List<Photo>) {
-    val photo = if (ui.tab == AlbumUi.Tab.Photos) photos.getOrNull(ui.photoAt - 1) else null
+private fun Follow(ui: AlbumUi) {
+    val photo = if (ui.tab == AlbumUi.Tab.Photos) ui.photo else null
     val view = if (ui.tab == AlbumUi.Tab.View) AlbumView.entries[ui.viewAt] else AlbumStore.setup.value.view
-    LaunchedEffect(ui.tab, view, photo?.id, ui.watching, ui.adding) {
-        if (ui.watching || ui.adding) return@LaunchedEffect
+    LaunchedEffect(ui.tab, view, photo?.id, ui.away, ui.adding) {
+        if (ui.away || ui.adding) return@LaunchedEffect
         if (photo != null) { delay(260); ui.surface.pin(photo) }
         else { delay(350); ui.surface.pin(null); ui.surface.choose(view) }
     }
@@ -161,22 +167,24 @@ private fun BoxScope.Shelf(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup, 
         }
         Spacer(Modifier.height(22.dp))
         val said = said(ui, photos, setup)
+        val tall = ui.tab == AlbumUi.Tab.Photos
         Column(Modifier.padding(start = 56.dp, end = 56.dp)) {
             BasicText(said.name, style = words(30f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(6.dp))
-            Column(Modifier.height(66.dp)) {
+            // (the pictures' own shelf is taller, and says what it has to in one line)
+            Column(Modifier.height(if (tall) 46.dp else 66.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     said.tags.forEach { tag ->
                         BasicText(tag, style = words(10.5f, 0.86f), modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.11f)).padding(horizontal = 9.dp, vertical = 3.dp))
                     }
                 }
                 Spacer(Modifier.height(7.dp))
-                BasicText(said.blurb.noWidow(), style = words(13f, 0.74f, 18f), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 460.dp))
+                BasicText(said.blurb.noWidow(), style = words(13f, 0.74f, 18f), maxLines = if (tall) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = if (tall) 700.dp else 460.dp))
             }
         }
         Spacer(Modifier.height(6.dp))
         // (room for the cards' names whole, whatever the letters' own height: they stood cut at the foot, run 958)
-        Box(Modifier.height(144.dp).fillMaxWidth()) {
+        Box(Modifier.height(if (tall) 164.dp else 144.dp).fillMaxWidth()) {
             // What can be done with a picture takes the row's place while it is asked
             val asked = ui.row == AlbumUi.Row.Actions
             val a by animateFloatAsState(if (asked) 1f else 0f, tween(200), label = "albumActions")
@@ -184,7 +192,7 @@ private fun BoxScope.Shelf(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup, 
                 key(ui.tab) {
                     when (ui.tab) {
                         AlbumUi.Tab.View -> Views(ui, photos)
-                        AlbumUi.Tab.Photos -> Pictures(ui, photos)
+                        AlbumUi.Tab.Photos -> Pictures(ui)
                         AlbumUi.Tab.Details -> Details(ui, setup)
                     }
                 }
@@ -207,8 +215,6 @@ private var manyAre = 0
 /** How many the show has of [photos], each burst being one; worked out once for an album. */
 private fun many(photos: List<Photo>): Int { if (photos !== manyOf) { manyAre = AlbumDeck.many(photos); manyOf = photos }; return manyAre }
 
-private val day = SimpleDateFormat("d MMMM yyyy", Locale.ENGLISH)
-
 /** The words over the shelf for what has the focus. */
 private fun said(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup): Said = when (ui.tab) {
     AlbumUi.Tab.View -> {
@@ -219,7 +225,7 @@ private fun said(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup): Said = wh
             v.title,
             (if (short) listOf("From ${v.least} pictures") else v.tags) + (if (used) listOf("Screensaver now") else emptyList()),
             if (short) "It takes ${v.least} pictures to fill this one. Until the album has them, each is shown whole, one at a time." else v.blurb,
-            listOf("OK" to (if (used) "Watch it" else "Use as the screensaver"), "Play" to "Watch it full screen", "Back" to "Close").let { if (used) it - it[1] else it }
+            listOf("OK" to (if (used) "Watch it" else "Use as the screensaver"), "Hold OK" to "Watch it full screen", "Back" to "Close").let { if (used) it - it[1] else it }
         )
     }
     AlbumUi.Tab.Photos -> {
@@ -232,12 +238,17 @@ private fun said(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup): Said = wh
                 val whole = AlbumWallpaper.fills(p)
                 val share = (p.w.coerceAtMost(3840).toFloat() * p.h.coerceAtMost(2160) / (3840f * 2160f) * 100).roundToInt()
                 Said(
-                    if (p.taken > 0L) day.format(Date(p.taken)) else "Picture ${ui.photoAt}",
+                    if (p.taken > 0L) AlbumUi.DAY.format(Date(p.taken)) else "Picture ${ui.photoAt}",
                     listOf("${p.w} \u00D7 ${p.h}", if (whole) "Fills the screen" else if (p.upright) "Upright" else "Its real size") + (if (p.id == ui.worn) listOf("On Home") else emptyList()),
-                    if (ui.row == AlbumUi.Row.Actions && ui.acts().getOrNull(ui.actAt) == AlbumUi.Act.Home) (if (whole) "Behind Home over the whole screen, at the screen\u2019s own sharpness." else "Behind Home at its real size, in the upper corner, melting into its own light.")
-                    else if (whole) "More pixels than the screen has: it fills all of it, as sharp as the screen can be."
-                    else "Its own pixels cover $share % of the screen. It is never enlarged: a frame or a collage that suits it fills the rest.",
-                    if (ui.row == AlbumUi.Row.Actions) listOf("OK" to "Do it", "Back" to "Back to the pictures") else listOf("OK" to "Put on Home, or take out", "Play" to "Watch the album", "Back" to "Close")
+                    when (if (ui.row == AlbumUi.Row.Actions) ui.acts().getOrNull(ui.actAt) else null) {
+                        AlbumUi.Act.Home -> "See it behind Home first, and move it until it stands right."
+                        AlbumUi.Act.Move -> "Where it stands behind Home, and how near."
+                        AlbumUi.Act.Down -> "Home gets its own wallpaper back. The picture stays in the album."
+                        AlbumUi.Act.Remove -> "Gone from the album and the screensaver. It is still on your phone."
+                        else -> if (whole) "More pixels than the screen has: it fills all of it, as sharp as the screen can be."
+                        else "Its own pixels cover $share % of the screen. It is never enlarged: a view that suits it fills the rest."
+                    },
+                    if (ui.row == AlbumUi.Row.Actions) listOf("OK" to "Do it", "Back" to "Back to the pictures") else listOf("OK" to "Put on Home, or take out", "Hold OK" to "See it alone", "Play" to "Watch the album", "Back" to "Close")
                 )
             }
         }
@@ -292,13 +303,14 @@ private fun CardRow(at: Int, count: Int, name: (Int) -> Any, card: @Composable (
 
 /** A card as the theme picker's: lifted and ringed in white in focus, the others a step back. */
 @Composable
-private fun Card(label: String?, lit: Boolean, wide: Dp = 164.dp, inUse: Boolean = false, ground: Color = Color(0xFF0A1424), picture: @Composable BoxScope.() -> Unit) {
+private fun Card(label: String?, lit: Boolean, wide: Dp = 164.dp, high: Dp = 92.dp, inUse: Boolean = false, ground: Color = Color(0xFF0A1424), down: Boolean = false, picture: @Composable BoxScope.() -> Unit) {
     val k by animateFloatAsState(if (lit) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "albumCard")
+    val dip by animateFloatAsState(if (down) 1f else 0f, tween(if (down) 60 else 160), label = "albumPress")
     val shape = RoundedCornerShape(13.dp)
     Column {
         Box(
-            Modifier.size(wide, 92.dp)
-                .graphicsLayer { val s = 1f + 0.1f * k; scaleX = s; scaleY = s; shadowElevation = 18.dp.toPx() * k; this.shape = shape; clip = true }
+            Modifier.size(wide, high)
+                .graphicsLayer { val s = (1f + 0.1f * k) * (1f - 0.05f * dip); scaleX = s; scaleY = s; shadowElevation = 18.dp.toPx() * k; this.shape = shape; clip = true }
                 .background(ground)
         ) {
             picture()
@@ -331,7 +343,7 @@ private fun Views(ui: AlbumUi, photos: List<Photo>) {
             if (value != null) delay(400)
             value = withContext(Dispatchers.Default) { AlbumCards.card(app, v, photos) }?.asImageBitmap() ?: value
         }
-        Card(v.title, ui.row == AlbumUi.Row.Cards && ui.viewAt == i, inUse = ui.inUse(v)) { Arriving(picture) }
+        Card(v.title, ui.row == AlbumUi.Row.Cards && ui.viewAt == i, inUse = ui.inUse(v), down = ui.pressed && ui.viewAt == i) { Arriving(picture) }
     }
 }
 
@@ -359,18 +371,135 @@ private fun smallPicture(p: Photo): ImageBitmap? {
     return picture
 }
 
+/** The album along the shelf ([AlbumShelf]): Add from phone, then every month with its name over it. */
 @Composable
-private fun Pictures(ui: AlbumUi, photos: List<Photo>) {
-    CardRow(ui.photoAt, photos.size + 1, { if (it == 0) "add" else photos[it - 1].id }) { i ->
-        val lit = ui.row != AlbumUi.Row.Tabs && ui.photoAt == i
-        if (i == 0) Card("Add from phone", lit, 118.dp) {
-            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF24417A), Color(0xFF6A2B7E)))), contentAlignment = Alignment.Center) { NeonGlyph(Glyph.Phone, Color.White, Modifier.size(38.dp), plain = true) }
-        } else {
-            val p = photos[i - 1]
-            // (in its own shape: nothing of it is cut on the shelf either)
-            Card(null, lit, (92f * p.aspect).coerceIn(46f, 230f).dp, inUse = p.id == ui.worn, ground = Color(p.tone or 0xFF000000.toInt())) { Arriving(smallPicture(p)) }
+private fun Pictures(ui: AlbumUi) {
+    val shelf = ui.shelf
+    val on = ui.row != AlbumUi.Row.Tabs
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val screen = maxWidth.value
+        val room = screen - 2 * EDGE
+        /** How far along the shelf is for the one at [at] to stand whole, with a bit of the ones beside it. */
+        fun scrollFor(at: Int, from: Float): Float {
+            val s = shelf.spots.getOrNull(at - 1) ?: return 0f
+            val peek = 54f
+            val to = when {
+                // (the first ones stand with Add from phone in sight)
+                s.x + s.wide < room * 0.6f -> 0f
+                s.x - peek < from -> s.x - peek
+                s.x + s.wide + peek > from + room -> s.x + s.wide + peek - room
+                else -> from
+            }
+            return to.coerceIn(0f, (shelf.long - room).coerceAtLeast(0f))
+        }
+        val along = remember { Animatable(scrollFor(ui.photoAt, 0f)) }
+        LaunchedEffect(ui.photoAt, shelf) {
+            val to = scrollFor(ui.photoAt, along.targetValue)
+            if (OsAccess.still) along.snapTo(to) else if (to != along.value) along.animateTo(to, spring(dampingRatio = 1f, stiffness = 380f))
+        }
+        // (only what is near the screen is there at all, looked over every third of a screen)
+        val stretch by remember { derivedStateOf { (along.value / 320f).toInt() } }
+        val from = stretch * 320f - 260f
+        val to = stretch * 320f + 320f + screen + 200f
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+                drawContent()
+                val m = EDGE.dp.toPx()
+                if (along.value > 1f) drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.4f to Color.Transparent, 0.95f to Color.Black, startX = 0f, endX = m), blendMode = BlendMode.DstIn, size = Size(m, size.height))
+                if (along.value < shelf.long - room - 1f) drawRect(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = size.width - m * 1.2f, endX = size.width), blendMode = BlendMode.DstIn, topLeft = Offset(size.width - m * 1.2f, 0f), size = Size(m * 1.2f, size.height))
+            }
+        ) {
+            fun Modifier.stand(x: Float, y: Float) = graphicsLayer { translationX = (EDGE + x - along.value).dp.toPx(); translationY = y.dp.toPx() }
+            val whole = shelf.high * shelf.rows + AlbumShelf.GAP * (shelf.rows - 1)
+            if (from < AlbumShelf.ADD) Box(Modifier.stand(0f, TOP)) {
+                Card(null, on && ui.photoAt == 0, AlbumShelf.ADD.dp, whole.dp) {
+                    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF24417A), Color(0xFF6A2B7E)))))
+                    NeonGlyph(Glyph.Phone, Color.White, Modifier.align(Alignment.Center).offset(y = (-9).dp).size(34.dp), plain = true)
+                    BasicText("Add from phone", style = words(11.5f), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 11.dp))
+                }
+            }
+            shelf.groups.forEach { g ->
+                if (g.title.isNotEmpty() && g.x + g.wide > from && g.x < to) key("g" + g.title) {
+                    // (a long month keeps its name in sight until it has gone by)
+                    BasicText(g.title, style = words(11.5f, 0.72f), maxLines = 1, softWrap = false, modifier = Modifier.graphicsLayer {
+                        val x = along.value.coerceAtMost(g.x + g.wide - size.width / density).coerceAtLeast(g.x)
+                        translationX = (EDGE + x - along.value).dp.toPx()
+                    })
+                }
+            }
+            shelf.spots.forEachIndexed { i, s ->
+                val lit = on && ui.photoAt == i + 1
+                if (lit || (s.x + s.wide > from && s.x < to)) key(s.photo.id) {
+                    // (in its own shape: nothing of it is cut on the shelf either)
+                    Box(Modifier.zIndex(if (lit) 1f else 0f).stand(s.x, TOP + s.row * (shelf.high + AlbumShelf.GAP))) {
+                        Card(null, lit, s.wide.dp, shelf.high.dp, inUse = s.photo.id == ui.worn, ground = Color(s.photo.tone or 0xFF000000.toInt()), down = lit && ui.pressed) { Arriving(smallPicture(s.photo)) }
+                    }
+                }
+            }
         }
     }
+}
+
+private const val EDGE = 56f
+private const val TOP = 25f
+
+/** Home itself over the picture being put there: where its clock, its rows and its buttons will lie. */
+@Composable
+private fun BoxScope.HomeOver(ui: AlbumUi) {
+    val shown = ui.placing != null
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(shown) { a.animateTo(if (shown) 1f else 0f, tween(if (shown) 240 else 160)) }
+    if (!shown && a.value < 0.001f) return
+    val context = LocalContext.current
+    val clock by produceState(osClock(context)) { while (true) { delay(5_000); value = osClock(context) } }
+    val today = remember { SimpleDateFormat("EEEE d MMMM", Locale.ENGLISH).format(Date()).uppercase(Locale.ENGLISH) }
+    // (what it said stays while it goes)
+    var last by remember { mutableStateOf(ui.placing to ui.place) }
+    val now = if (shown) ui.placing to ui.place else last
+    SideEffect { if (shown) last = now }
+    Box(
+        Modifier.fillMaxSize().graphicsLayer { alpha = a.value }.drawBehind {
+            // (the night Home lays over any picture, so it is judged as it will be seen)
+            drawRect(Brush.verticalGradient(0f to Night.copy(alpha = 0.34f), 0.45f to Night.copy(alpha = 0.22f), 1f to Night.copy(alpha = 0.62f)))
+            val glass = Color.White.copy(alpha = 0.10f)
+            val edge = Color.White.copy(alpha = 0.42f)
+            val line = Stroke(1.dp.toPx())
+            fun pane(x: Float, y: Float, w: Float, h: Float, round: Float) {
+                val r = CornerRadius(round.dp.toPx())
+                drawRoundRect(glass, Offset(x.dp.toPx(), y.dp.toPx()), Size(w.dp.toPx(), h.dp.toPx()), r)
+                drawRoundRect(edge, Offset(x.dp.toPx(), y.dp.toPx()), Size(w.dp.toPx(), h.dp.toPx()), r, style = line)
+            }
+            pane(49f, 350f, 170f, 108f, 17f)
+            for (i in 1..4) pane(56f + 173f * i, 354f, 157f, 100f, 15f)
+            pane(56f, 289f, 61f, 26f, 13f)
+            pane(741f, 36f, 32f, 32f, 16f)
+            for (i in 0..2) pane(781f + 44f * i, 36f, 36f, 32f, 16f)
+        }
+    ) {
+        BasicText(clock, style = words(46f), modifier = Modifier.offset(56.dp, 30.dp))
+        BasicText(today, style = words(13f, 0.78f).copy(letterSpacing = 0.6.sp), modifier = Modifier.offset(56.dp, 86.dp))
+        listOf("Home" to 68, "All apps" to 135, "Games" to 214, "Inputs" to 288).forEach { (t, x) -> BasicText(t, style = words(13.5f, 0.85f), modifier = Modifier.offset(x.dp, 293.dp)) }
+        Row(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp).clip(RoundedCornerShape(50)).background(Color(0xD0060C1C)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(50)).padding(horizontal = 20.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically
+        ) {
+            val (photo, place) = now
+            val sizes = photo?.let { AlbumWallpaper.sizes(it) }.orEmpty()
+            BasicText(if (photo != null && place != null) sizeOf(photo, place.k, sizes) else "", style = words(13f))
+            SheetHint("Arrows", "Move it")
+            if (sizes.size > 1) SheetHint("Hold OK", "Size")
+            SheetHint("OK", "Put it there")
+            SheetHint("Back", "Leave it")
+        }
+    }
+}
+
+/** The size it stands in, in words. */
+private fun sizeOf(p: Photo, k: Float, sizes: List<Float>): String = when {
+    k > 0.995f -> "Every pixel its own"
+    k <= sizes.first() * 1.01f -> "The whole picture"
+    AlbumWallpaper.fills(p) && k == AlbumWallpaper.placed(p).k -> "Fills the screen"
+    else -> "Nearer"
 }
 
 @Composable
@@ -401,7 +530,7 @@ private fun ActButton(act: AlbumUi.Act, lit: Boolean) {
             .background(lerp(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.94f), k)).padding(start = 16.dp, end = 20.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        NeonGlyph(when (act) { AlbumUi.Act.Home -> Glyph.Picture; AlbumUi.Act.Down, AlbumUi.Act.PutBack -> Glyph.Undo; AlbumUi.Act.Remove -> Glyph.Bin }, ink, Modifier.size(19.dp), plain = true, lines = true)
+        NeonGlyph(when (act) { AlbumUi.Act.Home -> Glyph.Picture; AlbumUi.Act.Move -> Glyph.Expand; AlbumUi.Act.Down, AlbumUi.Act.PutBack -> Glyph.Undo; AlbumUi.Act.Remove -> Glyph.Bin }, ink, Modifier.size(19.dp), plain = true, lines = true)
         Spacer(Modifier.width(10.dp))
         BasicText(act.title, style = words(14f).copy(color = ink))
     }

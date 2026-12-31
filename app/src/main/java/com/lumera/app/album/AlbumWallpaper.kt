@@ -3,13 +3,7 @@ package com.lumera.app.album
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
-import android.graphics.Shader
 import com.lumera.app.launcher.HomeProfiles
 import kotlin.math.max
 import kotlin.math.min
@@ -28,100 +22,83 @@ internal object AlbumWallpaper {
     /** How [photo] would be placed: true when it fills the whole screen with its own pixels. */
     fun fills(photo: Photo, w: Int = W, h: Int = H): Boolean = photo.w >= w * 0.996f && photo.h >= h * 0.996f && photo.aspect > 1.15f
 
-    /** The picture of Home's whole screen, [w] x [h]; [read] reads the photo to a size. */
-    fun compose(photo: Photo, w: Int = W, h: Int = H, read: (Photo, Int, Int) -> Bitmap?): Bitmap? {
+    /** The picture of Home's whole screen, [w] x [h]; [read] reads the photo to a size, [place]: where it was moved to. */
+    fun compose(photo: Photo, w: Int = W, h: Int = H, place: Place? = null, read: (Photo, Int, Int) -> Bitmap?): Bitmap? {
+        val at = place ?: placed(photo, w, h)
+        val b = read(photo, (photo.w * at.k).roundToInt().coerceIn(1, photo.w), (photo.h * at.k).roundToInt().coerceIn(1, photo.h)) ?: return null
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val c = Canvas(out)
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
-        if (fills(photo, w, h)) {
-            val k = max(w.toFloat() / photo.w, h.toFloat() / photo.h).coerceAtMost(1f)
-            val b = read(photo, (photo.w * k).roundToInt(), (photo.h * k).roundToInt()) ?: return null
-            val x = -((photo.fx * b.width - w * 0.56f).coerceIn(0f, max(0f, b.width - w.toFloat())))
-            val y = -((photo.fy * b.height - h * 0.36f).coerceIn(0f, max(0f, b.height - h.toFloat())))
-            c.drawBitmap(b, x.roundToInt().toFloat(), y.roundToInt().toFloat(), paint)
-            b.recycle()
-            return out
-        }
-        // As large as it is and the screen allows, in the upper right corner
-        val k = min(1f, max(h.toFloat() / photo.h, min(w * 0.66f / photo.w, 1f)))
-        val pw = (photo.w * k).roundToInt()
-        val ph = (photo.h * k).roundToInt()
-        val b = read(photo, pw, ph) ?: return null
-        val r = RectF()
-        // (in the upper corner, so it has only two edges to melt away: a picture let go on all four
-        // sides floats like a cut-out)
-        r.right = w.toFloat()
-        r.left = r.right - pw
-        r.top = if (ph >= h) -((photo.fy * ph - h * 0.4f).coerceIn(0f, ph - h.toFloat())) else 0f
-        r.bottom = r.top + ph
-        light(photo, r, c, w, h, read)
-        val layer = c.saveLayer(null, null)
-        c.drawBitmap(b, r.left, r.top, paint)
+        val r = rect(photo, at, w, h)
+        AlbumWall(photo, w, h, read).apply { field = light(r) }.draw(Canvas(out), b, r)
         b.recycle()
-        val fade = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
-        fun edge(x0: Float, y0: Float, x1: Float, y1: Float) {
-            val n = 9
-            val colours = IntArray(n) { val u = it / (n - 1f); Color.argb((255 * u * u * (3 - 2 * u)).roundToInt(), 0, 0, 0) }
-            fade.shader = LinearGradient(x0, y0, x1, y1, colours, null, Shader.TileMode.CLAMP)
-            c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fade)
-        }
-        edge(r.left, 0f, r.left + pw * 0.5f, 0f)
-        if (r.bottom < h - 1f) edge(0f, r.bottom, 0f, r.bottom - ph * 0.4f)
-        c.restoreToCount(layer)
         return out
     }
 
     /**
-     * The light of [photo], standing at [r], carried on over the rest of the screen: the colours along its
-     * edges go on outwards (the sky stays sky, the sea sea), spread until no shape is left in them.
+     * Where a picture stands behind Home: [x] and [y] 0..1 from one end to the other of the room it has
+     * to move in, along each side; [k] of its own pixels for one, never more than 1.
      */
-    private fun light(photo: Photo, r: RectF, c: Canvas, w: Int, h: Int, read: (Photo, Int, Int) -> Bitmap?) {
-        val sw = 48
-        val sh = 27
-        val tw = (r.width() * sw / w).roundToInt().coerceAtLeast(2)
-        val th = (r.height() * sh / h).roundToInt().coerceAtLeast(2)
-        val tiny = read(photo, tw, th)
-        c.drawColor(AlbumStage.shade(photo.tone, 0.2f))
-        if (tiny != null) {
-            val own = IntArray(tw * th).also { tiny.getPixels(it, 0, tw, 0, 0, tw, th) }
-            tiny.recycle()
-            val ox = (r.left * sw / w).roundToInt()
-            val oy = (r.top * sh / h).roundToInt()
-            var px = IntArray(sw * sh) { own[(it / sw - oy).coerceIn(0, th - 1) * tw + (it % sw - ox).coerceIn(0, tw - 1)] }
-            repeat(3) { px = spread(px, sw, sh, 3) }
-            // (so much mixed goes grey: the colours it had are brought back, and it is darker to the left and the foot)
-            for (i in px.indices) {
-                val c0 = px[i]
-                val r0 = Color.red(c0); val g0 = Color.green(c0); val b0 = Color.blue(c0)
-                val l = (r0 * 0.3f + g0 * 0.59f + b0 * 0.11f)
-                val k = 0.26f + 0.5f * (i % sw) / sw - 0.24f * (i / sw) / sh
-                fun one(v: Int, tone: Int) = ((l + (v - l) * 1.5f) * 0.72f + tone * 0.28f * (l / 255f + 0.25f)).let { it * k }.roundToInt().coerceIn(0, 255)
-                px[i] = Color.rgb(one(r0, Color.red(photo.tone)), one(g0, Color.green(photo.tone)), one(b0, Color.blue(photo.tone)))
-            }
-            // (straight to the screen from so few would show their grid: once by way of a middle size)
-            val field = Bitmap.createBitmap(px, sw, sh, Bitmap.Config.ARGB_8888)
-            val mid = Bitmap.createScaledBitmap(field, w / 8, h / 8, true)
-            c.drawBitmap(mid, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG))
-        }
-        // a grain, so so wide and slow a gradient never bands
-        val rnd = java.util.Random(5)
-        val g = Bitmap.createBitmap(IntArray(256 * 256) { val v = rnd.nextInt(256); Color.argb(7, v, v, v) }, 256, 256, Bitmap.Config.ARGB_8888)
-        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint().apply { shader = android.graphics.BitmapShader(g, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT) })
+    internal data class Place(val x: Float, val y: Float, val k: Float)
+
+    /** [photo] at [at] on a screen of [w] x [h], on whole pixels. */
+    fun rect(photo: Photo, at: Place, w: Int = W, h: Int = H): RectF {
+        val (left, top) = corner(photo, at, w, h)
+        return RectF(left, top, left + (photo.w * at.k).roundToInt(), top + (photo.h * at.k).roundToInt())
     }
 
-    private fun spread(px: IntArray, w: Int, h: Int, by: Int): IntArray {
-        fun pass(from: IntArray, dx: Int, dy: Int) = IntArray(from.size) { i ->
-            var r = 0; var g = 0; var b = 0
-            val x = i % w
-            val y = i / w
-            for (k in -by..by) {
-                val c = from[(y + dy * k).coerceIn(0, h - 1) * w + (x + dx * k).coerceIn(0, w - 1)]
-                r += Color.red(c); g += Color.green(c); b += Color.blue(c)
-            }
-            val n = by * 2 + 1
-            Color.rgb(r / n, g / n, b / n)
-        }
-        return pass(pass(px, 1, 0), 0, 1)
+    /** Its upper left corner there. */
+    fun corner(photo: Photo, at: Place, w: Int = W, h: Int = H): Pair<Float, Float> =
+        ((w - (photo.w * at.k).roundToInt()) * at.x).roundToInt().toFloat() to ((h - (photo.h * at.k).roundToInt()) * at.y).roundToInt().toFloat()
+
+    /** Where it stands before anyone has moved it: over the whole screen cut round what it is of, or at the upper right. */
+    fun placed(photo: Photo, w: Int = W, h: Int = H): Place {
+        if (fills(photo, w, h)) return seen(photo, max(w.toFloat() / photo.w, h.toFloat() / photo.h).coerceAtMost(1f), w, h)
+        // As large as it is and the screen allows, in the upper right corner: so it has only two edges to
+        // melt away, where one let go on all four sides floats like a cut-out
+        val k = min(1f, max(h.toFloat() / photo.h, min(w * 0.66f / photo.w, 1f)))
+        val over = photo.h * k - h
+        return Place(1f, if (over <= 0f) 0f else ((photo.fy * photo.h * k - h * 0.4f) / over).coerceIn(0f, 1f), k)
+    }
+
+    /** At [k] with what it is of in the part of the screen Home leaves free. */
+    private fun seen(photo: Photo, k: Float, w: Int, h: Int): Place {
+        val ox = photo.w * k - w
+        val oy = photo.h * k - h
+        return Place(
+            if (ox < 1f) 1f else ((photo.fx * photo.w * k - w * 0.56f) / ox).coerceIn(0f, 1f),
+            if (oy < 1f) 0f else ((photo.fy * photo.h * k - h * 0.36f) / oy).coerceIn(0f, 1f), k
+        )
+    }
+
+    /** The sizes it can stand in, the smallest first: all of it, over the whole screen, and nearer, up to its own pixels. */
+    fun sizes(photo: Photo, w: Int = W, h: Int = H): List<Float> {
+        val whole = min(1f, min(w.toFloat() / photo.w, h.toFloat() / photo.h))
+        val own = placed(photo, w, h).k
+        return listOf(whole, own, min(1f, own * 1.45f)).fold(ArrayList()) { all, k -> if (all.isEmpty() || k > all.last() * 1.06f) all.add(k); all }
+    }
+
+    /** [at] in the next size; the smallest again after the largest. */
+    fun sized(photo: Photo, at: Place, w: Int = W, h: Int = H): Place {
+        val all = sizes(photo, w, h)
+        val k = all.firstOrNull { it > at.k * 1.03f } ?: all.first()
+        if (same(at, own(photo, at.k, w, h))) return own(photo, k, w, h)
+        // (moved by hand: what is in the middle of the free part stays there)
+        val (left, top) = corner(photo, at, w, h)
+        val sx = w * 0.6f
+        val sy = h * 0.4f
+        val by = k / at.k
+        fun along(from: Float, s: Float, room: Float) = if (kotlin.math.abs(room) < 2f) 0f else ((s - (s - from) * by) / room).coerceIn(0f, 1f)
+        return Place(along(left, sx, w - photo.w * k), along(top, sy, h - photo.h * k), k)
+    }
+
+    /** Where it stands by itself at the size [k]. */
+    private fun own(photo: Photo, k: Float, w: Int, h: Int) = placed(photo, w, h).let { if (k == it.k) it else seen(photo, k, w, h) }
+
+    private fun same(a: Place, b: Place) = kotlin.math.abs(a.x - b.x) < 0.001f && kotlin.math.abs(a.y - b.y) < 0.001f
+
+    /** [at] moved by [dx], [dy] pixels of the screen, as far as there is room; the same one where there is none. */
+    fun moved(photo: Photo, at: Place, dx: Float, dy: Float, w: Int = W, h: Int = H): Place {
+        fun along(v: Float, room: Float, by: Float) = if (kotlin.math.abs(room) < 2f) v else (v + by / room).coerceIn(0f, 1f)
+        return at.copy(x = along(at.x, w - photo.w * at.k, dx), y = along(at.y, h - photo.h * at.k, dy))
     }
 
     // ---- On Home ----
@@ -145,20 +122,28 @@ internal object AlbumWallpaper {
     fun making(work: () -> Unit) { maker.execute { runCatching(work).onFailure { android.util.Log.w("Album", "Home's picture failed", it) } } }
 
     /** [photo] made into Home's picture and put on for the profile there now. Not for the main thread. */
-    fun wear(context: Context, photo: Photo): Boolean {
+    fun wear(context: Context, photo: Photo, place: Place? = null): Boolean {
         val app = context.applicationContext
         val at = android.os.SystemClock.uptimeMillis()
-        val whole = runCatching { compose(photo) { p, w, h -> AlbumRead.picture(p, w, h, shown = false) } }.getOrNull() ?: return false
+        val stood = place ?: placeOf(app, photo)
+        val whole = runCatching { compose(photo, place = stood) { p, w, h -> AlbumRead.picture(p, w, h, shown = false) } }.getOrNull() ?: return false
         val profiles = HomeProfiles.get(app)
         val file = profiles.newFile("background")
         val ok = runCatching { file.outputStream().use { whole.compress(Bitmap.CompressFormat.JPEG, 96, it) } }.getOrDefault(false)
         whole.recycle()
         if (!ok) { file.delete(); return false }
         val id = profiles.active().id
+        if (place != null) prefs(app).edit().putString("place:${photo.id}", "${place.x}|${place.y}|${place.k}").apply()
         prefs(app).edit().putString("wall:$id", "${photo.id}|${file.absolutePath}").putLong("wall_day:$id", today()).apply()
         android.os.Handler(android.os.Looper.getMainLooper()).post { profiles.edit(id) { it.copy(background = file.absolutePath) } }
         android.util.Log.i("Album", "on Home: ${photo.w}x${photo.h}, ${if (fills(photo)) "the whole screen" else "at its real size"}, ${android.os.SystemClock.uptimeMillis() - at} ms")
         return true
+    }
+
+    /** Where [photo] was last put behind Home by hand, or its own place. */
+    fun placeOf(context: Context, photo: Photo): Place {
+        val said = prefs(context).getString("place:${photo.id}", null)?.split('|')?.mapNotNull { it.toFloatOrNull() }
+        return if (said?.size == 3 && said[2] in 0.01f..1f) Place(said[0].coerceIn(0f, 1f), said[1].coerceIn(0f, 1f), said[2]) else placed(photo)
     }
 
     /** Home's own wallpaper again. */

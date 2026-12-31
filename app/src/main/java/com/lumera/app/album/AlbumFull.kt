@@ -47,11 +47,16 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
     private var wayBack: Photo? = null
     private var turned = 0
     private var held: Photo? = null
+    /** The one likely to be held after it, read meanwhile. */
+    private var likely: Photo? = null
 
     /** [photo] at once, by itself, and nothing after it until another is asked for: what the album page looks at. */
-    fun hold(photo: Photo) {
+    fun hold(photo: Photo, then: Photo? = null) {
+        likely = then?.takeIf { it != photo }
         if (held == photo) return
         held = photo
+        // (the one that was thought to come next, and it is read)
+        ahead?.takeIf { it !== before && it.pieces.size == 1 && it.lead == photo }?.let { wayBack = null; onward.clear(); owed = 1; return }
         if (before != null && before === ahead) before = null
         let(ahead)
         ahead = null
@@ -82,6 +87,7 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
         this.now = now
         if (ahead == null) {
             while (ahead == null && held == null && onward.isNotEmpty()) ahead = again(onward.removeFirst())
+            if (ahead == null && held != null && wayBack == null && (page?.k ?: 0f) >= 1f && page?.lead == held) likely?.let { wayBack = it; likely = null }
             if (ahead == null && (held == null || wayBack != null)) ahead = compose()
         }
         // (the one before is read once the one on the screen has come, never in its way)
@@ -93,7 +99,7 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
         if (owed < 0 && behind == null && history.isEmpty()) owed = 0
         val back = owed < 0
         val next = if (back) behind else ahead
-        val due = p == null || owed != 0 || now - p.since > p.life - FADE
+        val due = p == null || owed != 0 || (held == null && now - p.since > p.life - FADE)
         if (next == null || !next.settled || !due || (p != null && p.k < 1f)) return
         // (a picture that can't be read is passed over)
         if (next.pieces.all { it.pic.failed }) { let(next); if (back) behind = null else ahead = null; return }

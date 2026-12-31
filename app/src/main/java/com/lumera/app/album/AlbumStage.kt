@@ -51,6 +51,9 @@ internal class AlbumLoader(private val lane: Executor, private val read: (Photo,
         return pic
     }
 
+    /** A reading for whoever is on one of the readers' threads already. */
+    fun now(photo: Photo, w: Int, h: Int): Bitmap? = runCatching { read(photo, w, h) }.getOrNull()
+
     fun drop(pic: Pic?, frame: Long) {
         if (pic == null || pic.gone) return
         pic.gone = true

@@ -54,6 +54,9 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
     /** 1 = dark: only as the show begins. */
     private var curtain = 1f
     private var pinned: Photo? = null
+    private var likely: Photo? = null
+    /** The picture being put behind Home, and where. */
+    private var placing: Pair<Photo, AlbumWallpaper.Place>? = null
     /** Opened by hand: it comes up at the pace of a page, not of a screensaver. */
     var quick = false
     private val bag = ArrayDeque<AlbumView>()
@@ -77,13 +80,13 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         return bag.removeFirstOrNull() ?: AlbumView.Full
     }
 
-    private fun made(asked: AlbumView): AlbumScene = when (asked.of(stage.deck.size)) {
+    private fun made(asked: AlbumView): AlbumScene = placing?.let { (p, at) -> PlacingScene(stage, p, at) } ?: when (asked.of(stage.deck.size)) {
         AlbumView.Mosaic -> MosaicScene(stage)
         AlbumView.Gallery -> GalleryScene(stage)
         AlbumView.Prints -> PrintsScene(stage)
         AlbumView.Rivers -> RiversScene(stage)
         AlbumView.Lanterns -> LanternsScene(stage)
-        else -> FullScene(stage).also { f -> pinned?.let { f.hold(it) } }
+        else -> FullScene(stage).also { f -> pinned?.let { f.hold(it, likely) } }
     }
 
     private fun ask(asked: AlbumView, turn: Boolean = false) {
@@ -111,17 +114,33 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
 
     /** Another view: it comes as soon as it is ready, over the one there is. */
     fun choose(next: AlbumView) {
-        val alone = pinned != null
+        val alone = pinned != null || placing != null
         if (next == view && !alone) return
         pinned = null
+        placing = null
         view = next
         // (back to the one still on the screen before the other had come)
         if (!alone && next != AlbumView.Mix && next.of(stage.deck.size) == sceneView && melt < 0f) { this.next?.leave(); this.next = null; return }
         ask(if (next == AlbumView.Mix) deal() else next)
     }
 
-    /** [photo] alone on the screen until another is, or null: back to the view chosen. */
-    fun pin(photo: Photo?) {
+    /** [photo] as Home would wear it at [place], moved about there until it is null: back to the picture alone. */
+    fun place(photo: Photo?, place: AlbumWallpaper.Place?) {
+        if (photo == null || place == null) {
+            if (placing == null) return
+            placing = null
+            ask(if (pinned != null) AlbumView.Full else if (view == AlbumView.Mix) deal() else view)
+            return
+        }
+        placing = photo to place
+        val there = listOf(next, scene).firstNotNullOfOrNull { (it as? PlacingScene)?.takeIf { s -> s.photo == photo } }
+        if (there != null) there.move(place) else ask(AlbumView.Full)
+    }
+
+    /** [photo] alone on the screen until another is, or null: back to the view chosen. [then]: the one likely to be next. */
+    fun pin(photo: Photo?, then: Photo? = null) {
+        placing = null
+        likely = then
         if (photo == null) {
             if (pinned == null) return
             pinned = null
@@ -130,14 +149,14 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         }
         pinned = photo
         val coming = next as? FullScene
-        if (coming != null) { coming.hold(photo); inTurn = false; return }
+        if (coming != null) { coming.hold(photo, then); inTurn = false; return }
         // (straight on from one to the next while browsing)
         val s = scene as? FullScene
-        if (s != null && melt < 0f) { next?.leave(); next = null; s.hold(photo) } else ask(AlbumView.Full)
+        if (s != null && melt < 0f) { next?.leave(); next = null; s.hold(photo, then) } else ask(AlbumView.Full)
     }
 
     /** The album has changed: the view opens again on what is in it now. */
-    fun again() = ask(if (pinned != null) AlbumView.Full else if (view == AlbumView.Mix) (if (sceneView.least <= stage.deck.size) sceneView else deal()) else view)
+    fun again() = ask(if (pinned != null || placing != null) AlbumView.Full else if (view == AlbumView.Mix) (if (sceneView.least <= stage.deck.size) sceneView else deal()) else view)
 
     fun turn(by: Int) { if (melt >= 0f) next?.turn(by, nextTime) else scene?.turn(by, sceneTime) }
 
@@ -151,13 +170,13 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
             val first = scene != null || time == dt.toDouble()
             scene?.leave(); scene = null
             next?.leave(); next = null
-            melt = -1f; pinned = null; curtain = 1f
+            melt = -1f; pinned = null; placing = null; curtain = 1f
             return first
         }
         val before = curtain
         val told = stage.breathe(dt)
         if (scene == null) {
-            val v = if (pinned != null) AlbumView.Full else if (view == AlbumView.Mix) deal() else view
+            val v = if (pinned != null || placing != null) AlbumView.Full else if (view == AlbumView.Mix) deal() else view
             sceneView = v.of(stage.deck.size)
             scene = made(v)
             sceneTime = 0.0
@@ -174,7 +193,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
             if (began < 0) began = time
             curtain = (curtain - dt / (if (pinned != null || quick) 0.24f else 1.4f)).coerceAtLeast(0f)
         }
-        val on = began >= 0 && view == AlbumView.Mix && pinned == null
+        val on = began >= 0 && view == AlbumView.Mix && pinned == null && placing == null
         if (on && next == null && time - began > stage.hold(MIX) - AHEAD && AlbumView.round.count { stage.deck.size >= it.least } > 1) ask(deal(), turn = true)
         val n = next
         if (n != null) {
@@ -182,7 +201,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
             n.step(nextTime, dt)
             if (melt < 0f && (!inTurn || time - began > stage.hold(MIX)) && (n.ready || time - nextAsked > PATIENCE)) {
                 melt = 0f
-                meltFor = if (pinned != null) 0.3f else if (inTurn) 1.8f else 0.45f
+                meltFor = if (pinned != null || placing != null) 0.3f else if (inTurn) 1.8f else 0.45f
             } else if (melt >= 0f) {
                 melt += dt / meltFor
                 if (melt >= 1f) { land(); return true }
