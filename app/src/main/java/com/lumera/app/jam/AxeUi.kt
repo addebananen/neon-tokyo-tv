@@ -41,25 +41,7 @@ internal fun ownerOf(guitar: Boolean): String {
     val c = LocalContext.current
     val name = remember { runCatching { com.lumera.app.launcher.HomeProfiles.get(c).active().name.trim() }.getOrDefault("") }
     val what = if (guitar) "guitar" else "bass"
-    return if (name.isEmpty() || name.length > 14) "Your $what" else "$name’s $what"
-}
-
-/**
- * On the panel's front page, right under the instrument's name, while the instrument is in focus: it, small,
- * what it is, and that OK opens it. (Grey words alone said so before.) As high as the line it stands
- * in, the drawing a little past it.
- */
-@Composable
-internal fun AxeLine(guitar: Boolean) {
-    val a = MyAxe.of(guitar)
-    Row(Modifier.fillMaxWidth().height(17.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        LiveAxe(guitar, Modifier.wrapContentHeight(unbounded = true).width(88.dp).aspectRatio(AxePlan.WIDE / AxePlan.HIGH), glow = 0.7f)
-        Spacer(Modifier.width(9.dp))
-        PanelWords(a.finish.label, 12.5.sp, Color.White)
-        PanelWords(" · ${a.strings} strings", 12.5.sp, Color.White.copy(alpha = 0.72f))
-        Spacer(Modifier.weight(1f))
-        PanelWords(if (MyAxe.own(guitar)) "OK changes it" else "OK makes it yours", 12.sp, Color.White.copy(alpha = 0.85f))
-    }
+    return if (name.isEmpty() || name.length > 12) "Your $what" else "$name’s $what"
 }
 
 /** The panel's page for the instrument itself: it large, and under it what can be changed. */

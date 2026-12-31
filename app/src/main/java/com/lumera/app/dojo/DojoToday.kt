@@ -52,7 +52,7 @@ internal fun DojoTodayCard(modifier: Modifier) {
     LaunchedEffect(Unit) {
         while (true) {
             // (the file read off the main thread the first time; again now and then, for a new day)
-            withContext(Dispatchers.IO) { DojoProgress.warm(context) }
+            withContext(Dispatchers.IO) { DojoProgress.warm(context); OtherPlayer.load(context) }
             DojoProgress.init(context)
             delay(10 * 60_000L)
         }
@@ -102,6 +102,8 @@ internal fun DojoTodayCard(modifier: Modifier) {
                 Line(
                     when {
                         go == null -> "OK to open"
+                        // (the reason to come back that is nobody else's: themself, from yesterday)
+                        OtherPlayer.waits() -> OtherPlayer.take?.let { "${OtherPlayer.who(it)} is waiting too" } ?: ""
                         today >= goal -> "Today’s goal done · one more?"
                         else -> "${go.first.name} · level ${go.second + 1}"
                     }, 11.sp, alpha = 0.72f

@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -62,6 +63,14 @@ internal fun TunerHead(t: Tuner, ask: Int, now: () -> Long, modifier: Modifier) 
     val laid = remember { HashMap<String, TextLayoutResult>() }
     val line = remember { Path() }
     Box(modifier) {
+        // (the dark the neck runs out into: the floor's lines showed through the wood as it faded)
+        Spacer(Modifier.fillMaxSize().drawBehind {
+            val g = HeadPlace(plan, size.width, size.height, density)
+            val from = g.nut + 30.dp.toPx()
+            val y0 = g.y + (AxePlan.MID - plan.boardHalf(plan.nut)) * g.k
+            val y1 = g.y + (AxePlan.MID + plan.boardHalf(plan.nut + (g.end - g.nut) / g.k)) * g.k
+            drawRect(Brush.horizontalGradient(0f to Night, 0.7f to Night.copy(alpha = 0.9f), 1f to Night.copy(alpha = 0f), startX = from, endX = g.end), Offset(from, y0), Size(g.end - from, y1 - y0))
+        })
         // (the head itself, still, its neck running out into the dark)
         Spacer(Modifier.fillMaxSize().graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithCache {
             val g = HeadPlace(plan, size.width, size.height, density)
@@ -80,7 +89,7 @@ internal fun TunerHead(t: Tuner, ask: Int, now: () -> Long, modifier: Modifier) 
             val time = now()
             val gap = (0 until plan.n - 1).minOf { i -> val a = plan.posts[i]; val b = plan.posts[i + 1]; kotlin.math.hypot(a.first - b.first, a.second - b.second) } * g.k
             val r = minOf(21.dp.toPx(), gap / 2f - 1.5.dp.toPx())
-            fun say(text: String, sp: Float, c: Color, heavy: Boolean = true) = laid.getOrPut("$text$sp${c.value}") { words.measure(text, TextStyle(color = c, fontSize = sp.sp, fontFamily = if (heavy) Heavy else Digits)) }
+            fun say(text: String, sp: Float, c: Color) = laid.getOrPut("$text$sp${c.value}") { words.measure(text, TextStyle(color = c, fontSize = sp.sp, fontFamily = Heavy)) }
             // the strings that have something to say, from post to nut and along the neck
             for (i in 0 until plan.n) {
                 val p = plan.posts[i]
@@ -96,7 +105,7 @@ internal fun TunerHead(t: Tuner, ask: Int, now: () -> Long, modifier: Modifier) 
                 line.moveTo(post.x, post.y); line.lineTo(nut.x, nut.y)
                 line.quadraticBezierTo((nut.x + far.x) / 2f, (nut.y + far.y) / 2f + swing * 2f, far.x, far.y)
                 val al = a.coerceIn(0f, 1f)
-                for ((w, k) in STRANDS) drawPath(line, Brush.horizontalGradient(0f to c.copy(alpha = al * k), 0.45f to c.copy(alpha = al * k), 1f to c.copy(alpha = 0.12f * al * k), startX = post.x, endX = far.x), style = Stroke(wide * w, cap = StrokeCap.Round))
+                for ((w, k) in STRANDS) drawPath(line, Brush.horizontalGradient(0f to c.copy(alpha = al * k), 0.45f to c.copy(alpha = al * k), 0.96f to c.copy(alpha = 0f), 1f to c.copy(alpha = 0f), startX = post.x, endX = far.x), style = Stroke(wide * w, cap = StrokeCap.Round))
             }
             // the pegs, each with its string's name
             for (i in 0 until plan.n) {

@@ -14,6 +14,7 @@ pub mod presets;
 pub mod rig;
 pub mod safety;
 pub mod sim;
+pub mod tape;
 pub mod testsrc;
 
 #[cfg(target_os = "android")]

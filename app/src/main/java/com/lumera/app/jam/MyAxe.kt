@@ -31,12 +31,14 @@ internal enum class AxeFinish(
 /** The neck's board, wherever a neck is drawn: its wood lit and in shade, its inlays. */
 internal enum class AxeBoard(
     val id: String, val label: String, val top: Color, val foot: Color, val real: Color, val inlay: Color,
-    /** Where years of fingers have been: ebony polished, rosewood dry and pale, maple through its lacquer. */
+    /** Where years of fingers have been: the stain gone and the raw wood showing; on maple the lacquer gone, the wood dark. */
     val worn: Color,
+    /** How soft the rub under its scratches is: on a dark, open wood it is mostly grain. */
+    val rub: Float = 0.5f,
 ) {
-    Ebony("ebony", "Ebony", Color(0xFF141B2E), Color(0xFF0D1324), Color(0xFF20222B), Color(0xFFDCE6F7), Color(0xFF7D879E)),
-    Rosewood("rosewood", "Rosewood", Color(0xFF38221B), Color(0xFF22130F), Color(0xFF4F2F22), Color(0xFFF0E3CC), Color(0xFFB98A64)),
-    Maple("maple", "Maple", Color(0xFF5B4329), Color(0xFF3B2A18), Color(0xFFDDAF6E), Color(0xFF1B130B), Color(0xFF8B7455)),
+    Ebony("ebony", "Ebony", Color(0xFF141B2E), Color(0xFF0D1324), Color(0xFF20222B), Color(0xFFDCE6F7), Color(0xFFA9845E)),
+    Rosewood("rosewood", "Rosewood", Color(0xFF38221B), Color(0xFF22130F), Color(0xFF4F2F22), Color(0xFFF0E3CC), Color(0xFFB4835A)),
+    Maple("maple", "Maple", Color(0xFF5B4329), Color(0xFF3B2A18), Color(0xFFDDAF6E), Color(0xFF1B130B), Color(0xFF6F4E2C), rub = 1f),
 }
 
 /** The player's own bass or guitar, as they have made it: every place it is drawn follows. */
@@ -78,7 +80,17 @@ internal object MyAxe {
     }
 
     private fun read(sp: SharedPreferences, k: String, own: Axe, counts: List<Int>): Axe {
-        val v = sp.getString("axe_$k", null)?.split(',') ?: return own
+        return parse(sp.getString("axe_$k", null) ?: return own, own, counts)
+    }
+
+    /** An instrument in one line, as it is kept: "sunburst,0,rosewood,4". */
+    fun line(axe: Axe) = "${axe.finish.id},${axe.shape},${axe.board.id},${axe.strings}"
+
+    /** The bass such a line says (what it doesn't, as the player's own is now). */
+    fun bassOf(line: String?): Axe = if (line.isNullOrEmpty()) bass else parse(line, bass, counts(false))
+
+    private fun parse(line: String, own: Axe, counts: List<Int>): Axe {
+        val v = line.split(',')
         return Axe(
             AxeFinish.values().firstOrNull { it.id == v.getOrNull(0) } ?: own.finish,
             v.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 2) ?: own.shape,
@@ -140,8 +152,20 @@ internal object MyAxe {
      */
     fun wornAt(guitar: Boolean, s: Int, f: Int): Float {
         if (f !in 0 until WEAR_FRETS) return 0f
-        val w = wear[if (guitar) 1 else 0]
-        val n = w.getOrElse(rowOf(guitar, s) * WEAR_FRETS + f) { 0 }
+        return wornOf(wear[if (guitar) 1 else 0], rowOf(guitar, s) * WEAR_FRETS + f)
+    }
+
+    /** The bass's wear in one line, to be kept with what was played on it that day. */
+    fun wearLine(): String = wear[0].joinToString(",")
+
+    /** How worn a bass kept that way was, at a string and a fret; as new where nothing was kept. */
+    fun wornThen(line: String?, axe: Axe): (Int, Int) -> Float {
+        val w = line?.split(',')?.map { it.toIntOrNull() ?: 0 }?.toIntArray()?.takeIf { it.isNotEmpty() } ?: return { _, _ -> 0f }
+        return { s, f -> if (f in 0 until WEAR_FRETS) wornOf(w, (if (axe.strings == 5) s else s + 1) * WEAR_FRETS + f) else 0f }
+    }
+
+    private fun wornOf(w: IntArray, at: Int): Float {
+        val n = w.getOrElse(at) { 0 }
         if (n < 12) return 0f
         val most = w.max()
         val age = (kotlin.math.ln(most / 12f) / kotlin.math.ln(3_000f / 12f)).coerceIn(0.1f, 1f)
@@ -184,7 +208,7 @@ internal object MyAxe {
 
     fun set(guitar: Boolean, axe: Axe) {
         if (guitar) this.guitar = axe else bass = axe
-        kept?.edit()?.putString(if (guitar) "axe_g" else "axe_b", "${axe.finish.id},${axe.shape},${axe.board.id},${axe.strings}")?.apply()
+        kept?.edit()?.putString(if (guitar) "axe_g" else "axe_b", line(axe))?.apply()
         JamWidgets.newLook()
     }
 

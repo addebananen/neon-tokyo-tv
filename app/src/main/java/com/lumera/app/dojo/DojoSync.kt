@@ -256,7 +256,7 @@ internal fun SyncScreen(t: DojoSync) {
                             } else drawCircle(Color.White.copy(alpha = 0.22f), r, style = Stroke(1.5.dp.toPx()))
                         })
                         Spacer(Modifier.height(4.dp))
-                        Say(e?.let { DojoSync.msText(it.roundToInt()) } ?: "", 13.sp, color = if (e != null) accent else Faint, font = Digits)
+                        Say(e?.let { DojoSync.msText(it.roundToInt()) } ?: "", 13.sp, color = if (e != null) accent else Faint, font = Heavy)
                     }
                 }
             }
@@ -345,7 +345,7 @@ private fun Spread(t: DojoSync, accent: Color, modifier: Modifier) {
         listOf(-200, -100, 0, 100, 200).map { m ->
             m to words.measure(
                 if (m == 0) "click" else "${if (m > 0) "+" else "−"}${kotlin.math.abs(m)} ms",
-                androidx.compose.ui.text.TextStyle(color = if (m == 0) Color.White.copy(alpha = 0.7f) else Faint, fontSize = 11.sp, fontFamily = Digits)
+                androidx.compose.ui.text.TextStyle(color = if (m == 0) Color.White.copy(alpha = 0.7f) else Faint, fontSize = 11.sp, fontFamily = Heavy)
             )
         }
     }

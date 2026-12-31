@@ -384,3 +384,53 @@ pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeCurve(env: JNIEnv
     let _ = env.set_float_array_region(&out, 0, &o);
 }
 
+
+/// Keeps `len` frames of the bass as it sounds, from engine frame `from` on.
+#[no_mangle]
+pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeTapeRecord(_env: JNIEnv, _c: JClass, h: jlong, from: jlong, len: jint) -> jboolean {
+    match jam(h) {
+        Some(j) if j.host.shared.tape.record(from.max(0) as u64, len.max(0) as usize) => JNI_TRUE,
+        _ => JNI_FALSE,
+    }
+}
+
+/// What was kept so far, into `out`: how many samples.
+#[no_mangle]
+pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeTapeRead(env: JNIEnv, _c: JClass, h: jlong, out: JShortArray) -> jint {
+    let Some(j) = jam(h) else { return 0 };
+    let n = env.get_array_length(&out).unwrap_or(0).max(0) as usize;
+    let mut v = vec![0i16; n.min(crate::tape::TAPE_LEN)];
+    let got = j.host.shared.tape.recorded(&mut v);
+    if env.set_short_array_region(&out, 0, &v[..got]).is_err() {
+        return 0;
+    }
+    got as jint
+}
+
+/// Puts `n` samples in place to be played back.
+#[no_mangle]
+pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeTapeLoad(env: JNIEnv, _c: JClass, h: jlong, data: JShortArray, n: jint) -> jint {
+    let Some(j) = jam(h) else { return 0 };
+    let len = env.get_array_length(&data).unwrap_or(0).max(0);
+    let mut v = vec![0i16; n.clamp(0, len) as usize];
+    if env.get_short_array_region(&data, 0, &mut v).is_err() {
+        return 0;
+    }
+    j.host.shared.tape.load(&v) as jint
+}
+
+/// Plays it, its first sample on engine frame `from`.
+#[no_mangle]
+pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeTapePlay(_env: JNIEnv, _c: JClass, h: jlong, from: jlong, gain: jfloat) {
+    if let Some(j) = jam(h) {
+        j.host.shared.tape.play(from.max(0) as u64, gain);
+    }
+}
+
+/// Neither records nor plays any more.
+#[no_mangle]
+pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeTapeStop(_env: JNIEnv, _c: JClass, h: jlong) {
+    if let Some(j) = jam(h) {
+        j.host.shared.tape.stop();
+    }
+}

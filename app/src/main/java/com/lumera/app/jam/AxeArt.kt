@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -280,19 +281,11 @@ internal fun DrawScope.axe(p: AxePlan, glow: Float = 1f, belt: Color? = null, wo
     val wood = plank(0f)
     drawPath(wood, Brush.verticalGradient(listOf(lerp(board.real, Color.White, 0.14f), board.real, lerp(board.real, Color.Black, 0.30f)), 132f * k, 188f * k))
     if (neon) clipPath(body, ClipOp.Difference) { drawPath(plank(2.6f), f.glow.copy(alpha = 0.9f), style = Stroke(1.6f * k, join = round)) }
-    // where it has been played, the wood shows it: under the strings, just behind each fret
+    // where it has been played, the wood shows it: rubbed along the strings, most just behind the fret
     clipPath(wood) {
         for (s in 0 until p.n) for (i in 1..p.frets) {
             val a = wornAt(s, i)
-            if (a <= 0f) continue
-            val x0 = p.fretX(i - 1f)
-            val x1 = p.fretX(i.toFloat())
-            val c = at(x0 + (x1 - x0) * 0.62f, p.stringY(s, (x0 + x1) / 2f))
-            val rx = (x1 - x0) * 0.46f * k
-            val ry = (5f + 3.6f * a) * k
-            withTransform({ translate(c.x, c.y); scale(rx / ry, 1f, Offset.Zero) }) {
-                drawCircle(Brush.radialGradient(0f to board.worn.copy(alpha = 0.95f * a), 0.74f to board.worn.copy(alpha = 0.86f * a), 1f to board.worn.copy(alpha = 0f), center = Offset.Zero, radius = ry), ry, Offset.Zero)
-            }
+            if (a > 0f) rubbed(s * 7919L + i * 104729L + 17L, p.fretX(i - 1f), p.fretX(i.toFloat()), a, board.worn, board.rub, k) { x -> p.stringY(s, x) }
         }
     }
     for (i in 1..p.frets) {
@@ -332,6 +325,38 @@ internal fun DrawScope.axe(p: AxePlan, glow: Float = 1f, belt: Color? = null, wo
         drawCircle(chrome, 4.4f * k, at(x, y))
     }
     for (s in 0 until p.n) drawRoundRect(Color(0xFFF7FAFF), at(bx - 3f, p.stringY(s, bx) - 3.6f), Size(11f * k, 7.2f * k), CornerRadius(2f * k))
+}
+
+/**
+ * The wood where a string is pressed, between the frets at [x0] and [x1] (the string at [yOf]), on a
+ * grid [k] pixels to the unit: scratches along the string, on both sides of it,
+ * each its own length and strength, over a soft rub. (As one lit oval it read as a reflection in the
+ * lacquer, not as wear: the whole-OS critic, round 65.) [soft] is how much of the rub shows.
+ */
+internal fun DrawScope.rubbed(seed: Long, x0: Float, x1: Float, a: Float, c: Color, soft: Float, k: Float, most: Float = 1f, yOf: (Float) -> Float) {
+    val w = x1 - x0
+    // (always the same scratches in the same place: the wood keeps what it has)
+    var r = seed
+    fun next(): Float { r = (r * 1103515245L + 12345L) and 0x7fffffffL; return (r shr 8) % 1000 / 1000f }
+    fun line(from: Float, to: Float, dy: Float, wide: Float, strong: Float, peak: Float) {
+        val a0 = Offset(from * k, (yOf(from) + dy) * k)
+        val a1 = Offset(to * k, (yOf(to) + dy) * k)
+        drawLine(
+            Brush.linearGradient(0f to c.copy(alpha = 0f), peak * 0.55f to c.copy(alpha = strong * 0.55f * most), peak to c.copy(alpha = strong * most), 1f to c.copy(alpha = 0f), start = a0, end = a1),
+            a0, a1, wide * k
+        )
+    }
+    val reach = 4.4f + 4.6f * a
+    // the rub under them: soft, long, no edge of its own
+    for (n in 0 until 6) { val u = 0.35f + 0.65f * n / 5f; line(x0 + w * 0.06f, x1 + w * 0.06f, 0f, reach * 2.1f * u, (0.05f + 0.19f * a) * soft, 0.66f) }
+    // the scratches
+    val many = ((6 + 16 * a) * (1.6f - 0.6f * soft)).toInt()
+    for (n in 0 until many) {
+        val side = (next() + next() - 1f) * reach
+        val from = x0 + w * (0.04f + 0.5f * next())
+        val to = (from + w * (0.28f + 0.5f * next())).coerceAtMost(x1 + w * 0.09f)
+        line(from, to, side, 0.6f + 1.0f * next(), (0.4f + 0.6f * next()) * (0.5f + 0.5f * a), 0.45f + 0.35f * next())
+    }
 }
 
 /** The light the instrument stands in, over the whole of the scope as [axe] is (and past it). */
@@ -379,15 +404,8 @@ internal fun LiveAxe(guitar: Boolean, modifier: Modifier = Modifier, moved: Int 
         // (the instrument in a picture of its own: a hundred paths were drawn again for every frame
         // a string swung over them)
         // (the picture a little larger than the instrument, or its light ended in a straight cut)
-        Spacer(Modifier.fillMaxSize().layout { m, c ->
-            val pad = (c.maxWidth * 0.03f).roundToInt()
-            val p = m.measure(Constraints.fixed(c.maxWidth + 2 * pad, c.maxHeight + 2 * pad))
-            layout(c.maxWidth, c.maxHeight) { p.place(-pad, -pad) }
-        }.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithCache {
-            val at = { s: Int, f: Int -> if (worn >= 0) MyAxe.wornAt(guitar, s, f) else 0f }
-            val pad = (size.width / 1.06f * 0.03f).roundToInt().toFloat()
-            onDrawBehind { inset(pad) { axe(plan, 0f, belt, at) } }
-        })
+        val wear = remember(guitar, worn) { { s: Int, f: Int -> MyAxe.wornAt(guitar, s, f) } }
+        StillAxe(plan, wear, belt, Modifier.fillMaxSize()) { 1f }
         PlayedStrings(plan, Modifier.fillMaxSize())
         // ([tell]: the place it is worn most lights once as its page comes, the place the words name)
         val place = if (tell) MyAxe.wornPlace(guitar) else null
@@ -403,7 +421,6 @@ internal fun LiveAxe(guitar: Boolean, modifier: Modifier = Modifier, moved: Int 
                 val a = sin(PI.toFloat() * u)
                 val c = plan.axe.finish.glow
                 drawCircle(Brush.radialGradient(listOf(c.copy(alpha = 0.8f * a), Color.Transparent), o, 26f * k), 26f * k, o)
-                drawCircle(Color.White.copy(alpha = 0.9f * a), (8f + 16f * u) * k, o, style = Stroke(1.8f * k))
             })
         }
         // (a band of light across body and neck, once, as the new coat goes on)
@@ -452,20 +469,90 @@ private fun PlayedStrings(p: AxePlan, modifier: Modifier) {
     val core = remember { Path() }
     Spacer(modifier.graphicsLayer().drawBehind {
         if (s < 0 || s >= p.n || a < 0.02f) return@drawBehind
-        val k = size.width / AxePlan.WIDE
-        val fret = (midi - open[s]).coerceIn(0, p.frets)
-        val x0 = p.fretX(fret.toFloat())
-        val c = p.axe.finish.glow
-        val from = Offset(x0 * k, p.stringY(s, x0) * k)
-        val to = Offset(p.bridge * k, p.stringY(s, p.bridge) * k)
-        drawLine(c.copy(alpha = 0.35f * a), from, to, 12f * k * a + 2f * k, StrokeCap.Round)
-        if (still) drawLine(lerp(c, Color.White, 0.6f), from, to, stringWide(p, s) * k * 1.4f)
-        else swing(from, to, 8.5f * k * a, ph, c, stringWide(p, s) * k, 1f, body, core)
-        if (fret > 0) {
-            val fx = (p.fretX(fret.toFloat()) * 0.7f + p.fretX(fret - 1f) * 0.3f)
-            val o = Offset(fx * k, p.stringY(s, fx) * k)
-            drawCircle(c.copy(alpha = 0.45f), 9f * k, o)
-            drawCircle(Color.White, 4.4f * k, o)
-        }
+        sounding(p, s, (midi - open[s]).coerceIn(0, p.frets), a, ph, p.axe.finish.glow, still, body, core)
     })
+}
+
+/** Where the finger is on string [s] at [fret], in pixels of a scope the instrument fills. */
+internal fun DrawScope.finger(p: AxePlan, s: Int, fret: Int): Offset {
+    val k = size.width / AxePlan.WIDE
+    val x = if (fret == 0) p.nut else p.fretX(fret.toFloat()) * 0.7f + p.fretX(fret - 1f) * 0.3f
+    return Offset(x * k, p.stringY(s, x) * k)
+}
+
+/** One string sounding over the still drawing: it swings from the fret held to the bridge, [a] strong, a light at the finger. */
+internal fun DrawScope.sounding(p: AxePlan, s: Int, fret: Int, a: Float, phase: Float, c: Color, still: Boolean, body: Path, core: Path) {
+    val k = size.width / AxePlan.WIDE
+    val x0 = p.fretX(fret.toFloat())
+    val from = Offset(x0 * k, p.stringY(s, x0) * k)
+    val to = Offset(p.bridge * k, p.stringY(s, p.bridge) * k)
+    drawLine(c.copy(alpha = 0.35f * a), from, to, 12f * k * a + 2f * k, StrokeCap.Round)
+    if (still) drawLine(lerp(c, Color.White, 0.6f), from, to, stringWide(p, s) * k * 1.4f)
+    else swing(from, to, 8.5f * k * a, phase, c, stringWide(p, s) * k, 1f, body, core)
+    if (fret > 0) {
+        val o = finger(p, s, fret)
+        // (it goes out with the note)
+        val lit = (a * 5f).coerceAtMost(1f)
+        drawCircle(c.copy(alpha = 0.45f * lit), 9f * k, o)
+        drawCircle(Color.White.copy(alpha = lit), 4.4f * k, o)
+    }
+}
+
+/** An instrument that only stands there, in a picture of its own (moved, dimmed and lit without being drawn again). */
+@Composable
+internal fun StillAxe(plan: AxePlan, wornAt: (Int, Int) -> Float, belt: Color?, modifier: Modifier, alpha: () -> Float) {
+    Spacer(modifier.layout { m, c ->
+        val pad = (c.maxWidth * 0.03f).roundToInt()
+        val p = m.measure(Constraints.fixed(c.maxWidth + 2 * pad, c.maxHeight + 2 * pad))
+        layout(c.maxWidth, c.maxHeight) { p.place(-pad, -pad) }
+    }.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; this.alpha = alpha() }.drawWithCache {
+        val pad = (size.width / 1.06f * 0.03f).roundToInt().toFloat()
+        onDrawBehind { inset(pad) { axe(plan, 0f, belt, wornAt) } }
+    })
+}
+
+/** Only the instrument's outline, dashed: where one will stand. */
+internal fun DrawScope.axeOutline(p: AxePlan, c: Color) {
+    val k = size.width / AxePlan.WIDE
+    val m = Matrix().apply { scale(k, k) }
+    val dash = Stroke(1.5f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f * density, 6f * density)), join = StrokeJoin.Round)
+    val body = Path().apply { addPath(p.body); transform(m) }
+    val head = Path().apply { addPath(p.head); transform(m) }
+    drawPath(body, c.copy(alpha = c.alpha * 0.12f))
+    drawPath(head, c.copy(alpha = c.alpha * 0.12f))
+    clipPath(head, ClipOp.Difference) { drawPath(body, c, style = dash) }
+    drawPath(head, c, style = dash)
+    clipPath(body, ClipOp.Difference) {
+        for (way in floatArrayOf(-1f, 1f)) drawLine(c, Offset(p.nut * k, (AxePlan.MID + way * p.boardHalf(p.nut)) * k), Offset(p.boardEnd * k, (AxePlan.MID + way * p.boardHalf(p.boardEnd)) * k), 1.5f * density, pathEffect = dash.pathEffect)
+    }
+}
+
+/**
+ * Two of the player's own headstock, standing: the one behind an outline, dashed ([pale]), the one in
+ * front in its finish. The sign of the other player.
+ */
+internal fun DrawScope.twoHeads(p: AxePlan, pale: Color, ink: Color) {
+    val box = p.head.getBounds()
+    val apart = size.width * 0.19f
+    // (its ears hang past the outline: room for them in the measure)
+    val k = minOf(size.height * 0.94f / box.width, (size.width - apart) * 0.94f / (box.height + 24f))
+    fun turned(dx: Float) = Matrix().apply {
+        // (the nut down, the head's top up)
+        translate(size.width / 2f + dx, size.height / 2f)
+        rotateZ(90f)
+        scale(k, k)
+        translate(-box.center.x, -box.center.y - 6f)
+    }
+    val back = Path().apply { addPath(p.head); transform(turned(apart / 2f)) }
+    drawPath(back, pale.copy(alpha = 0.10f))
+    drawPath(back, pale.copy(alpha = 0.8f), style = Stroke(1.4f * density, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.4f * density, 2.6f * density))))
+    val m = turned(-apart / 2f)
+    val front = Path().apply { addPath(p.head); transform(m) }
+    val f = p.axe.finish
+    for ((x, y, way) in p.posts) drawLine(Color(0xFFB4BECF), m.map(Offset(x, y)), m.map(Offset(x, AxePlan.MID + way * (box.height / 2f + 7f))), 7f * k, StrokeCap.Round)
+    drawPath(front, ink, style = Stroke(4f * density, join = StrokeJoin.Round))
+    val natural = f.kind != AxeFinish.Kind.Neon && p.axe.shape == 0
+    drawPath(front, if (natural) Color(0xFFE0B878) else lerp(f.body, f.top, 0.6f))
+    drawPath(front, if (natural) Color(0xFFF6DFB2) else lerp(f.glow, Color.White, 0.15f), style = Stroke(1.6f * density, join = StrokeJoin.Round))
+    for ((x, y, _) in p.posts) drawCircle(if (natural) Color(0xFF5E6878) else Color(0xFFF1F5FB), 4.6f * k, m.map(Offset(x, y)))
 }

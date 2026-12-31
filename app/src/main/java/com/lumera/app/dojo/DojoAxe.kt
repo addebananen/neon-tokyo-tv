@@ -58,7 +58,10 @@ internal fun AxeScreen() {
                 LiveAxe(false, Modifier.padding(top = 40.dp).offset(x = (-6).dp).width(800.dp).aspectRatio(AxePlan.WIDE / AxePlan.HIGH), DojoNav.axe.moved, tell = true)
             }
             Spacer(Modifier.weight(1f))
-            AxeRows(DojoNav.axe, false, big = true)
+            Row(verticalAlignment = Alignment.Bottom) {
+                AxeRows(DojoNav.axe, false, big = true, modifier = Modifier.weight(1f))
+                DojoKeys("OK" to "Done")
+            }
         }
     }
 }
@@ -71,9 +74,8 @@ internal fun OwnBass(focused: Boolean, modifier: Modifier = Modifier) {
     Box(
         modifier.gives(DojoNav.give, focused).graphicsLayer { val s = 1f + 0.05f * lit; scaleX = s; scaleY = s }.drawBehind {
             if (lit < 0.01f) return@drawBehind
-            val r = CornerRadius(18.dp.toPx())
-            drawRoundRect(glow.copy(alpha = 0.16f * lit), cornerRadius = r)
-            drawRoundRect(glow.copy(alpha = lit), cornerRadius = r, style = Stroke(3.dp.toPx()))
+            drawRoundRect(glow.copy(alpha = 0.12f * lit), cornerRadius = CornerRadius(18.dp.toPx()))
+            focusRim(lit, 18.dp.toPx())
         }.padding(horizontal = 8.dp, vertical = 3.dp)
     ) { LiveAxe(false, Modifier.width(150.dp).aspectRatio(AxePlan.WIDE / AxePlan.HIGH), glow = 0.5f) }
 }
@@ -87,7 +89,8 @@ internal fun OwnBassLine() {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Say(ownerOf(false), 16.sp, font = Heavy)
-            Say((MyAxe.story(false) ?: "${a.finish.label} · ${MyAxe.shapes(false)[a.shape].lowercase()} body · ${a.board.label.lowercase()} neck · ${a.strings} strings") + " · OK to change it", 13.sp, color = Soft)
+            Say(MyAxe.story(false) ?: "${a.finish.label} · ${MyAxe.shapes(false)[a.shape].lowercase()} body · ${a.board.label.lowercase()} neck · ${a.strings} strings", 13.sp, color = Soft)
         }
+        DojoKeys("OK" to "Change it", soundKeys())
     }
 }

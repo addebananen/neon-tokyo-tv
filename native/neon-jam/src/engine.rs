@@ -14,6 +14,7 @@ use crate::dsp::{db_to_gain, gain_to_db, Biquad, Kind, Smooth};
 use crate::params::{self as p, Params};
 use crate::rig::Rig;
 use crate::safety::{HowlGuard, HowlMemory, Safety, Speakers};
+use crate::tape::{Tape, TapeHead};
 use crate::testsrc::TestSource;
 
 // ---- meters: f32 in atomics. "Taken" ones hold the most since the last read.
@@ -295,6 +296,8 @@ pub struct Shared {
     scope_base: std::sync::atomic::AtomicI64,
     pub onsets: Events,
     pub notes: NoteQueue,
+    /// What the player kept, and what plays back beside them.
+    pub tape: Tape,
     grid: GridCell,
     metro_restart: AtomicU32,
     /// The howl guard's hold and strikes as the last stream left them, and when (kept over a
@@ -317,6 +320,7 @@ impl Shared {
             scope_base: std::sync::atomic::AtomicI64::new(0),
             onsets: Events::new(),
             notes: NoteQueue::new(),
+            tape: Tape::new(),
             grid: GridCell::new(),
             metro_restart: AtomicU32::new(0),
             howl_memory: std::sync::Mutex::new(None),
@@ -673,6 +677,7 @@ pub struct Engine {
     out_ms: f32,
     ms_k: f32,
     metro: Metro,
+    tape: TapeHead,
     test: TestSource,
     test_mode: u32,
     frame: u64,
@@ -718,6 +723,7 @@ impl Engine {
             out_ms: 0.0,
             ms_k: 1.0 - (-1.0 / (0.3 * sr)).exp(),
             metro: Metro::new(),
+            tape: TapeHead::new(sr),
             test: TestSource::new(sr),
             test_mode: 0,
             frame,
@@ -839,6 +845,7 @@ impl Engine {
         let sh = self.shared.clone();
         let sr = self.sr;
         let start = self.frame;
+        self.tape.begin(&sh.tape);
         let mut in_pk = 0f32;
         let mut out_pk = 0f32;
         let mut lim = 0f32;
@@ -908,8 +915,10 @@ impl Engine {
                 // pedal cleared at once, the next sample plays again instead of silence for good
                 self.rig.reset();
             }
-            let g = self.level.tick() * self.monitor.tick();
-            let c = self.metro.tick(frame, sr);
+            let level = self.level.tick();
+            let g = level * self.monitor.tick();
+            // (what was kept is heard at the instrument's own level, also with its sound off here)
+            let c = self.metro.tick(frame, sr) + self.tape.tick(&sh.tape, frame, 0.5 * (l + r)) * level;
             let (yl, yr) = self.safety.run(l * g + c, r * g + c);
             let red = -self.safety.reduction_db;
             lim = lim.max(red);

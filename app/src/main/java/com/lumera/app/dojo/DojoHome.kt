@@ -48,17 +48,18 @@ internal fun DojoHomeScreen() {
     val go = DojoProgress.continueAt()
     val onGo = focus == DojoNav.CONTINUE && go != null
     val onBass = focus == DojoNav.BASS
-    val focused = if ((onGo || onBass) && go != null) go.first else skills.getOrNull(focus) ?: skills[0]
+    val onOther = focus == DojoNav.OTHER
+    val focused = if ((onGo || onBass || onOther) && go != null) go.first else skills.getOrNull(focus) ?: skills[0]
     DojoProgress.version
     Box(Modifier.fillMaxSize()) {
         // (where the Dojo opens it wears the player's own colour: every page does, the bass page says;
         // along the skills it takes each one's)
-        DojoBackdrop(if (onBass || onGo) com.lumera.app.jam.accentOf(false) else focused.color)
+        DojoBackdrop(if (onBass || onGo || onOther) com.lumera.app.jam.accentOf(false) else focused.color)
         // (all of it on a 540 dp screen: two rows of five cards and the line under them)
         Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 24.dp)) {
             TopLine(onBass)
             Spacer(Modifier.height(11.dp))
-            BeltLine(go, onGo)
+            DoorLine(go, onGo, onOther)
             Spacer(Modifier.height(18.dp))
             // the skills: five over four
             // (one string through the skills, in their order, lit as far as the player has come, round 17)
@@ -87,12 +88,12 @@ internal fun DojoHomeScreen() {
                 }
             }
             Spacer(Modifier.height(18.dp))
-            if (onBass) OwnBassLine() else if (onGo) ContinueLine(go!!.first, go.second) else FocusLine(focused)
+            if (onBass) OwnBassLine() else if (onOther) OtherLine() else if (onGo) ContinueLine(go!!.first, go.second) else FocusLine(focused)
         }
     }
 }
 
-/** The name, and what the bass comes in through. */
+/** The player's bass, the name, the belt they have earned, and what the bass comes in through. */
 @Composable
 private fun TopLine(onBass: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -100,24 +101,15 @@ private fun TopLine(onBass: Boolean) {
         OwnBass(onBass, Modifier.offset(x = (-8).dp))
         Spacer(Modifier.width(8.dp))
         Say("Bass Dojo", 28.sp, font = Display)
+        Spacer(Modifier.width(28.dp))
+        BeltNow()
         Spacer(Modifier.weight(1f))
-        // the bass sound in use, with its number key
-        if (Jam.live) {
-            val m = Jam.current
-            if (m != null) {
-                Box(Modifier.drawBehind { drawRoundRect(Color.White.copy(alpha = 0.08f), cornerRadius = CornerRadius(size.height / 2)) }.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    // (the sound alone: the line at the bottom says which keys change it)
-                    Say("Sound · ${m.name}", 12.sp, color = Soft, font = Heavy)
-                }
-                Spacer(Modifier.width(10.dp))
-            }
-        }
         val (dot, words) = when {
             Jam.live && !Jam.simulated -> Mint to "${Jam.route?.inName ?: "Sound card"} · live"
             // (the demo bass playing or not yet: the same words, its dot says which)
-            Jam.live -> Amber to "No sound card · lessons play as demos"
+            Jam.live -> Amber to "No sound card · demos"
             Jam.cardIn -> Amber to "Sound card in · starting"
-            else -> Amber to "No sound card · lessons play as demos"
+            else -> Amber to "No sound card · demos"
         }
         Box(Modifier.drawBehind { drawRoundRect(dot.copy(alpha = 0.14f), cornerRadius = CornerRadius(size.height / 2)) }.padding(horizontal = 12.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -129,32 +121,40 @@ private fun TopLine(onBass: Boolean) {
     }
 }
 
-/**
- * Continue (the next lesson, one press away: where the Dojo opens), the belt with its bar to the
- * next one, the days in a row, today's lessons.
- */
+/** The belt with its bar to the next one. */
 @Composable
-private fun BeltLine(go: Pair<Skill, Int>?, onGo: Boolean) {
+private fun BeltNow() {
     val belt = DojoProgress.belt()
     val next = DojoProgress.nextBelt()
     Row(verticalAlignment = Alignment.CenterVertically) {
-        if (go != null) {
-            ContinueCard(go.first, go.second, onGo)
-            Spacer(Modifier.width(22.dp))
-        }
-        BeltKnot(belt.color, Modifier.size(width = 56.dp, height = 26.dp))
+        BeltKnot(belt.color, Modifier.size(width = 52.dp, height = 24.dp))
         Spacer(Modifier.width(10.dp))
         Column {
-            Say(belt.name, 16.sp, font = Heavy)
+            Say(belt.name, 14.sp, font = Heavy)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val v = if (next == null) 1f else (DojoProgress.xp - belt.from).toFloat() / (next.from - belt.from)
                 val p by animateFloatAsState(v, tween(900), label = "DojoHomeBelt")
-                Box(Modifier.width(132.dp).height(7.dp).drawBehind { bar(p, if ((belt.color.red + belt.color.green + belt.color.blue) / 3f > 0.25f) belt.color else Cyan) })
+                Box(Modifier.width(96.dp).height(6.dp).drawBehind { bar(p, if ((belt.color.red + belt.color.green + belt.color.blue) / 3f > 0.25f) belt.color else Cyan) })
                 Spacer(Modifier.width(8.dp))
                 // (the way on, in words: what the next belt takes)
                 Say(if (next != null) "${(next.from - DojoProgress.xp).coerceAtLeast(0)} XP to ${next.name}" else "${DojoProgress.xp} XP", 12.sp, color = Soft, font = Heavy)
             }
         }
+    }
+}
+
+/**
+ * What to play now, the two of one size: Continue (the next lesson, one press away: where the Dojo
+ * opens) and the other player. Beside them the days in a row and today's lessons.
+ */
+@Composable
+private fun DoorLine(go: Pair<Skill, Int>?, onGo: Boolean, onOther: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (go != null) {
+            ContinueCard(go.first, go.second, onGo)
+            Spacer(Modifier.width(18.dp))
+        }
+        OtherCard(onOther, Modifier.width(278.dp))
         Spacer(Modifier.weight(1f))
         // (no streak yet: one invitation, today's ring with the flame in it, not two zeros side by side)
         if (DojoProgress.streak == 0 && DojoProgress.today == 0) {
@@ -180,7 +180,7 @@ private fun BeltLine(go: Pair<Skill, Int>?, onGo: Boolean) {
                 Say("Keep it going", 13.sp, font = Heavy, color = Amber)
                 Say("a streak starts today", 12.sp, color = Soft)
             } else Column {
-                Say("${DojoProgress.streak}", 18.sp, font = Digits, color = Amber)
+                Say("${DojoProgress.streak}", 18.sp, font = Heavy, color = Amber)
                 Say(if (DojoProgress.streak == 1) "day in a row" else "days in a row", 12.sp, color = Soft)
             }
         }
@@ -190,7 +190,7 @@ private fun BeltLine(go: Pair<Skill, Int>?, onGo: Boolean) {
             val done = DojoProgress.today >= DojoProgress.DAILY_GOAL
             val v = (DojoProgress.today.toFloat() / DojoProgress.DAILY_GOAL).coerceAtMost(1f)
             Box(Modifier.size(36.dp).drawBehind { ring(center, size.minDimension / 2f - 3.dp.toPx(), 4.dp.toPx(), v, Mint) }, contentAlignment = Alignment.Center) {
-                Say("${DojoProgress.today.coerceAtMost(9)}", 13.sp, font = Digits)
+                Say("${DojoProgress.today.coerceAtMost(9)}", 13.sp, font = Heavy)
             }
             Spacer(Modifier.width(8.dp))
             Column {
@@ -211,17 +211,17 @@ private fun ContinueCard(s: Skill, level: Int, focused: Boolean) {
     val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 500f), label = "DojoGo")
     Row(
         Modifier
-            .width(280.dp)
+            .width(278.dp)
             .height(58.dp)
             .gives(DojoNav.give, focused)
-            .graphicsLayer { val k = 1f + 0.05f * lit; scaleX = k; scaleY = k }
+            .graphicsLayer { val k = 1f + 0.03f * lit; scaleX = k; scaleY = k }
             .drawBehind {
                 val r = CornerRadius(20.dp.toPx())
-                if (lit > 0f) drawRoundRect(own.copy(alpha = 0.35f * lit), Offset(-5.dp.toPx(), -5.dp.toPx()), Size(size.width + 10.dp.toPx(), size.height + 10.dp.toPx()), CornerRadius(25.dp.toPx()))
                 // (quiet out of focus, a hairline and a faint tint, its colour kept in the play disc:
                 // a saturated rim competed with the tile in focus, round 15)
                 drawRoundRect(Brush.horizontalGradient(listOf(lerp(Color(0xFF16223D), own, 0.08f + 0.34f * lit), Color(0xFF0A1226))), cornerRadius = r)
-                drawRoundRect(lerp(Color.White.copy(alpha = 0.16f), own, lit), cornerRadius = r, style = Stroke((1f + 2f * lit).dp.toPx()))
+                drawRoundRect(Color.White.copy(alpha = 0.16f * (1f - lit)), cornerRadius = r, style = Stroke(1.dp.toPx()))
+                focusRim(lit, r.x)
             }
             .padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -255,9 +255,9 @@ private fun ContinueLine(s: Skill, level: Int) {
             // (what the next star takes: the card itself says the level, round 17)
             val got = DojoProgress.stars(s.id, level)
             val at = if (l.game is Game.Groove || l.game is Game.Roots) listOf(55, 75, 90) else listOf(60, 80, 95)
-            Say("${listOf("First", "Second", "Third")[got.coerceIn(0, 2)]} star at ${at[got.coerceIn(0, 2)]}% accuracy · OK to play", 13.sp, color = Soft)
+            Say("${listOf("First", "Second", "Third")[got.coerceIn(0, 2)]} star at ${at[got.coerceIn(0, 2)]}% accuracy", 13.sp, color = Soft)
         }
-        Say("1–${Jam.modes.size.coerceAtLeast(8)} change the bass sound", 12.sp, color = Soft)
+        DojoKeys("OK" to "Play", soundKeys())
     }
 }
 
@@ -308,9 +308,9 @@ private fun SkillCard(s: Skill, focused: Boolean, col: Int = 2) {
             }
             .drawBehind {
                 val r = CornerRadius(22.dp.toPx())
-                if (lit > 0f) drawRoundRect(s.color.copy(alpha = 0.35f * lit), Offset(-6.dp.toPx(), -6.dp.toPx()), Size(size.width + 12.dp.toPx(), size.height + 12.dp.toPx()), CornerRadius(28.dp.toPx()))
                 drawRoundRect(Brush.verticalGradient(listOf(lerp(Color(0xFF16223D), s.color.copy(alpha = 1f), 0.18f * lit + 0.05f), Color(0xFF0A1226))), cornerRadius = r)
-                drawRoundRect(lerp(Color.White.copy(alpha = 0.12f), s.color, lit), cornerRadius = r, style = Stroke((1.5f + 1.5f * lit).dp.toPx()))
+                drawRoundRect(Color.White.copy(alpha = 0.12f * (1f - lit)), cornerRadius = r, style = Stroke(1.5.dp.toPx()))
+                focusRim(lit, r.x)
             }
             .padding(14.dp)
     ) {
@@ -327,7 +327,7 @@ private fun SkillCard(s: Skill, focused: Boolean, col: Int = 2) {
             if (s.id == "tune") Say("Before you play", 12.sp, color = Soft)
             else if (s.id == "sync") {
                 val ms = DojoProgress.syncMs(DojoSync.kindNow())
-                Say(if (ms != null) "${DojoSync.outLabel()} · ${DojoSync.msText(ms)}" else "Once for each output", 12.sp, color = if (ms != null) s.color else Soft, font = if (ms != null) Digits else Text)
+                Say(if (ms != null) "${DojoSync.outLabel()} · ${DojoSync.msText(ms)}" else "Once for each output", 12.sp, color = if (ms != null) s.color else Soft, font = if (ms != null) Heavy else Text)
             }
             // (what opens it, short: the skill it waits on)
             else if (!open) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -339,7 +339,7 @@ private fun SkillCard(s: Skill, focused: Boolean, col: Int = 2) {
             else Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(12.dp).drawBehind { star(center, size.minDimension / 2f, if (stars > 0) Gold else null, if (stars > 0) Gold else Faint, 1.dp.toPx()) })
                 Spacer(Modifier.width(5.dp))
-                Say("$stars / $max", 11.sp, color = if (stars > 0) Gold else Soft, font = Digits)
+                Say("$stars / $max", 11.sp, color = if (stars > 0) Gold else Soft, font = Heavy)
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f).height(4.dp).drawBehind { bar(stars / max.toFloat(), s.color) })
             }
@@ -347,6 +347,9 @@ private fun SkillCard(s: Skill, focused: Boolean, col: Int = 2) {
         }
     }
 }
+
+/** The number keys pick the bass sound anywhere in the Dojo. */
+internal fun soundKeys() = "1–${Jam.modes.size.coerceAtLeast(8)}" to "Sound" + (Jam.current?.let { " · ${it.name}" } ?: "")
 
 /** Under the skills: what OK does on the one in focus. */
 @Composable
@@ -360,7 +363,7 @@ private fun FocusLine(s: Skill) {
             val next = if (s.levels.isEmpty()) null else s.levels[DojoProgress.next(s)]
             Say(
                 when {
-                    s.id == "tune" -> "Every string within 4 cents · OK to start"
+                    s.id == "tune" -> "Every string within 4 cents"
                     s.id == "sync" -> "Pluck on eight clicks: what you play through is timed from your ears"
                     !open -> "Opens once you have a star in " + s.needs.joinToString(" and ") { (id, l) -> "${DojoData.skill(id).name} · ${DojoData.skill(id).levels[l].name}" }
                     next != null -> "Next: ${next.name} · ${next.goal}"
@@ -369,7 +372,7 @@ private fun FocusLine(s: Skill) {
                 13.sp, color = if (open) Soft else Amber
             )
         }
-        Say("1–${Jam.modes.size.coerceAtLeast(8)} change the bass sound", 12.sp, color = Soft)
+        DojoKeys(*(if (open) arrayOf("OK" to if (s.id == "tune" || s.id == "sync") "Start" else "Open", soundKeys()) else arrayOf(soundKeys())))
     }
 }
 
@@ -419,7 +422,7 @@ internal fun LevelsScreen(s: Skill) {
                 }
                 lv?.tip?.let { Say(it, 13.sp, color = Soft, lines = 3) }
                 Spacer(Modifier.weight(1f))
-                Say("OK to play · Back to the skills", 12.sp, color = Faint)
+                DojoKeys("OK" to "Play", "Back" to "Skills")
             }
             Spacer(Modifier.width(30.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -517,7 +520,7 @@ private fun LevelPreview(s: Skill, i: Int, lv: Level) {
             // the fret numbers under it, the level's own range brighter
             Row(Modifier.fillMaxWidth().padding(start = 22.dp, top = 4.dp)) {
                 for (f in 0..Theory.FRETS) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    if (f in setOf(0, 3, 5, 7, 9, 12) || f == frets.first || f == frets.last) Say("$f", 11.sp, font = Digits, color = if (f in frets) Color.White else Faint)
+                    if (f in setOf(0, 3, 5, 7, 9, 12) || f == frets.first || f == frets.last) Say("$f", 11.sp, font = Heavy, color = if (f in frets) Color.White else Faint)
                 }
             }
             // (what the dots say, learnt from here on without asking)
@@ -545,7 +548,7 @@ private fun LevelPreview(s: Skill, i: Int, lv: Level) {
                 })
                 Spacer(Modifier.width(16.dp))
                 val bpm = when (g) { is Game.Groove -> g.bpm; is Game.Roots -> g.bpm; else -> 0f }
-                Say("${bpm.toInt()} BPM", 16.sp, font = Digits)
+                Say("${bpm.toInt()} BPM", 16.sp, font = Heavy)
             }
             else -> Say(
                 when (g) {
@@ -604,7 +607,7 @@ private fun LevelRow(s: Skill, i: Int, lv: Level, focused: Boolean) {
             drawCircle(if (stars > 0) s.color.copy(alpha = if (lit > 0.5f) 1f else 0.3f) else lerp(Color.White.copy(alpha = 0.1f), Ink.copy(alpha = 0.12f), lit))
         }, contentAlignment = Alignment.Center) {
             // (a locked level keeps its number, dimmed: "–" read as no level at all)
-            Say("${i + 1}", 14.sp, font = Digits, color = (if (stars > 0 && lit > 0.5f) Ink else ink).copy(alpha = if (open) 1f else 0.5f), align = TextAlign.Center)
+            Say("${i + 1}", 14.sp, font = Heavy, color = (if (stars > 0 && lit > 0.5f) Ink else ink).copy(alpha = if (open) 1f else 0.5f), align = TextAlign.Center)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {

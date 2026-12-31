@@ -403,6 +403,32 @@ sleep 8
 j_shot dojo-sync-play
 sleep 10
 j_shot dojo-sync-done
+# The other player: somebody waited overnight (on a sunburst bass, where today's is neon blue),
+# the demo bass answers their eight bars, and the answer is kept for tomorrow
+jam --es dojo "'saves;other:1'"; sleep 2
+jam --es axe "'bass:neon,0,ebony,4'"; sleep 1
+dojo --es open home --ei focus -3
+sleep 6
+j_shot dojo-home-other
+dojo --es open other
+sleep 6
+j_shot dojo-other-ready
+u2=$(d_count "duet bar 2"); u4=$(d_count "duet bar 4"); u9=$(d_count "duet done")
+adb shell input keyevent KEYCODE_DPAD_CENTER
+d_wait "duet bar 2" 40 "$u2" && sleep 0.5
+j_now dojo-other-play
+d_wait "duet bar 4" 20 "$u4" && sleep 0.8
+j_now dojo-other-play2
+d_wait "duet done" 60 "$u9" || fail "Bass Dojo: the eight bars with the other player never ended"
+sleep 4
+j_shot dojo-other-done
+u0=$(d_count "duet kept")
+adb shell input keyevent KEYCODE_DPAD_CENTER
+d_wait "duet kept" 15 "$u0" || fail "Bass Dojo: the answer was not kept for tomorrow"
+sleep 5
+j_shot dojo-other-kept
+adb logcat -d -s BassDojo:I | grep "duet" | tail -4 >> "$j_log"
+jam --es dojo other:-1
 adb logcat -d -s BassDojo:* | tail -n 30 >> "$j_log"
 adb logcat -d -s BassDojo:I | grep -q "play notes 3" || fail "Bass Dojo: the note lesson never started"
 grep -q "BassDojo.*result" "$j_log" || fail "Bass Dojo: no lesson reached its result"
