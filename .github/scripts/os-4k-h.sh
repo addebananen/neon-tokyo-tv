@@ -359,20 +359,44 @@ key BACK; sleep 3
 # A note written to whoever is on Home waits there, first in line, until it is read
 b_home mail; sleep 14
 h_shot board-mail
+# (read and answered on its own page; "On my way" goes back to whoever wrote it)
+b_up; n=$(b_said "mail from"); key DPAD_CENTER; b_until "mail from" "$n"; sleep 14
+h_shot mail-page
+key DPAD_RIGHT; sleep 3; n=$(b_said "answered"); key DPAD_CENTER; b_until "answered" "$n"; sleep 14
+h_shot mail-answered
 b_home morning; b_up; sleep 8
 h_shot board-morning
 b_home days; b_up; sleep 12
 h_shot board-days
 # A new profile's own: out of sight, one press down; its gallery and a countdown of one's own
-b_home default
+b_home default; sleep 14
 h_shot board-new-rest
 b_up
 h_shot board-new
-# (OK on a city: its light on Home's own sea for a few seconds, held here by pressing it as the shot is due)
-key DPAD_RIGHT; sleep 4; key DPAD_CENTER; sleep 3
+# (OK on a city: the day here and there, and an hour the box says when it comes)
+n=$(b_said "hours,"); key DPAD_RIGHT; sleep 4; key DPAD_CENTER; b_until "hours," "$n"; sleep 14
+h_shot city-hours
+key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 2; key DPAD_CENTER; sleep 7
+h_shot city-hours-set
+key BACK; sleep 3
 h_shot board-city-look
-sleep 8
-n=$(b_said "gallery,"); key DPAD_RIGHT; sleep 2; key DPAD_CENTER; b_until "gallery," "$n"; sleep 14
+sleep 10
+h_shot board-city-call
+# (the plus of a board nobody has touched: Home made one's own from three questions)
+n=$(b_said "start,"); key DPAD_DOWN; sleep 3; key DPAD_CENTER; b_until "start," "$n"; sleep 14
+h_shot start-page
+key DPAD_UP; sleep 2; key DPAD_CENTER; sleep 2; key DPAD_UP; sleep 2; key DPAD_CENTER; sleep 2; key DPAD_UP; sleep 9
+h_shot start-answered
+n=$(b_said "started anew"); key DPAD_CENTER; sleep 2; key DPAD_CENTER; b_until "started anew" "$n"; sleep 16
+h_shot board-made
+adb logcat -d -s HomeBoard:I | tail -n 20 >> "$h_log"
+grep -q "call Tokyo" "$h_log" || fail "widgets: no reminder could be set on a city"
+grep -q "started anew" "$h_log" || fail "widgets: the three questions made no board"
+# (then one at a time, from the gallery: the first row's tools, Add a widget)
+b_home default; b_up
+n=$(b_said "tools for"); adb shell input keyevent --longpress DPAD_CENTER; b_until "tools for" "$n"; sleep 4
+key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 2
+n=$(b_said "gallery,"); key DPAD_CENTER; b_until "gallery," "$n"; sleep 14
 h_shot board-gallery
 key DPAD_RIGHT; sleep 9
 h_shot board-gallery-photo

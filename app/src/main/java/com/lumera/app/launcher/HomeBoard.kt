@@ -145,8 +145,8 @@ internal object BoardRules {
 
 /**
  * Each profile's board on Home (Neon Tokyo OS on the box): which widgets, in what order, how large,
- * and what each was told. Nobody has to choose any: a new profile starts with its evening and the
- * hour in Tokyo (and in the morning the day's light), kept out of sight under the apps until Down
+ * and what each was told. Nobody has to choose any: a new profile starts with its evening, the
+ * hour in Tokyo and the days to the next feast (and in the morning the day's light), kept out of sight under the apps until Down
  * is pressed.
  */
 internal object HomeBoard {
@@ -216,7 +216,8 @@ internal object HomeBoard {
         // the rest of it. Only until the board is one's own: then nothing on it moves by itself)
         val own = listOfNotNull(
             BoardItem("sky1", BoardKind.Sky).takeIf { morning && had.none { it.kind == BoardKind.Sky } },
-            BoardItem("tonight1", BoardKind.Tonight), BoardItem("city1", BoardKind.City, opts = mapOf("city" to "tokyo"))
+            // (and the next day everyone waits for: the first row is full, h16)
+            BoardItem("tonight1", BoardKind.Tonight), BoardItem("city1", BoardKind.City, opts = mapOf("city" to "tokyo")), BoardItem("countdown1", BoardKind.Countdown)
         )
         val items = (had + own).let { all -> all.filterIndexed { i, _ -> BoardRules.fits(all.take(i + 1)) } }
         // (its first row stands under the apps from the start: what makes Home one's own waited unseen

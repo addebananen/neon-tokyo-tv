@@ -70,6 +70,12 @@ internal sealed class BoardPanel {
     data object Note : BoardPanel()
     /** What there is time for tonight ([EveningPage]). */
     data object Evening : BoardPanel()
+    /** A Home of one's own from three questions ([StartPage]). */
+    data object Start : BoardPanel()
+    /** The note for the one on Home, to read and answer ([MailPage]). */
+    data object Mail : BoardPanel()
+    /** When to call the city of the widget [id] ([HoursPage]). */
+    data class Hours(val id: String) : BoardPanel()
     /** Who lives in the city of the widget [id]. */
     data class Who(val id: String) : BoardPanel()
     data class Hue(val ip: String) : BoardPanel()
@@ -206,9 +212,27 @@ internal fun photosOf(ids: List<String>, widget: String, turn: Long, most: Int):
 }
 
 /** One picture for a widget: how it is shaped, what it is about, its light until it is read, and how it is read. */
-private class Print(val key: String, val shape: Float, val fx: Float, val fy: Float, val tone: Color, val read: (wide: Int, tall: Int) -> Bitmap?)
+private class Print(val key: String, val shape: Float, val fx: Float, val fy: Float, val tone: Color, val small: (Context) -> Bitmap? = { null }, val read: (wide: Int, tall: Int) -> Bitmap?)
 
-private fun Photo.print() = Print(id, w.toFloat() / h, fx, fy, Color(tone)) { wide, tall ->
+/**
+ * The pictures the widgets have read, the last few of them: a widget that changes size, or one that
+ * comes back as Home does, draws what is known at once and never a dark pane while a file is read.
+ */
+private object PrintsKept {
+    private val kept = object : android.util.LruCache<String, Bitmap>(28 * 1024) { override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024 + 1 }
+    // (the largest there is of each, whatever it was read for)
+    private val any = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun at(print: String, wide: Int, tall: Int): Bitmap? = kept.get("$print@$wide$tall")
+    fun some(print: String): Bitmap? = any[print]?.let { kept.get(it) }
+    fun keep(print: String, wide: Int, tall: Int, b: Bitmap) {
+        val key = "$print@$wide$tall"
+        kept.put(key, b)
+        if ((some(print)?.width ?: 0) <= b.width) any[print] = key
+    }
+}
+
+private fun Photo.print() = Print(id, w.toFloat() / h, fx, fy, Color(tone), small = { c -> AlbumStore.thumb(c, this).takeIf { it.exists() }?.let { android.graphics.BitmapFactory.decodeFile(it.path) } }) { wide, tall ->
     // (never larger than the file: a small picture is drawn from all it has)
     val k = maxOf(wide.toFloat() / w, tall.toFloat() / h).coerceAtMost(1f)
     AlbumRead.picture(this, (w * k).roundToInt().coerceAtLeast(1), (h * k).roundToInt().coerceAtLeast(1))
@@ -260,8 +284,13 @@ private fun PrintView(print: Print, dims: Pair<androidx.compose.ui.unit.Dp, andr
     val density = androidx.compose.ui.platform.LocalDensity.current
     val wide = with(density) { dims.first.roundToPx() }
     val tall = with(density) { dims.second.roundToPx() }
-    val picture by produceState<Bitmap?>(null, print.key, wide, tall) {
-        value = withContext(Dispatchers.IO) { runCatching { print.read(wide, tall) }.getOrNull() }
+    val context = LocalContext.current.applicationContext
+    var picture by remember(print.key) { mutableStateOf(PrintsKept.at(print.key, wide, tall) ?: PrintsKept.some(print.key)) }
+    LaunchedEffect(print.key, wide, tall) {
+        PrintsKept.at(print.key, wide, tall)?.let { picture = it; return@LaunchedEffect }
+        // (the album's own small copy first: it is read in a blink)
+        if (picture == null) picture = withContext(Dispatchers.IO) { runCatching { print.small(context) }.getOrNull() }
+        withContext(Dispatchers.IO) { runCatching { print.read(wide, tall) }.getOrNull() }?.let { PrintsKept.keep(print.key, wide, tall, it); picture = it }
     }
     Box(modifier.background(print.tone.copy(alpha = 0.5f))) {
         picture?.let {
@@ -311,7 +340,7 @@ private fun householdFact(room: BoardRoom): BoardFact {
 
 /** [who]'s face at [d], its letter in step with it. */
 @Composable
-private fun BoardPerson(who: HomeProfile, d: androidx.compose.ui.unit.Dp) {
+internal fun BoardPerson(who: HomeProfile, d: androidx.compose.ui.unit.Dp) {
     val letter = androidx.compose.ui.unit.TextUnit(d.value * 0.44f, androidx.compose.ui.unit.TextUnitType.Sp)
     if (!who.id.startsWith("sample")) { ProfileFace(who, Modifier.size(d), letterSize = letter); return }
     // (the gallery's made-up people have no place on the box, and so no colour of their own)
@@ -340,7 +369,17 @@ internal object HomeNote {
         val p = context.prefsOf(PREFS)
         val words = p.getString("words", null)?.takeIf { it.isNotBlank() } ?: return null
         fun who(key: String) = people.firstOrNull { it.id == p.getString(key, null) }
-        return BoardNote(words, who("who"), p.getLong("at", 0L), who("to"), p.getLong("read", 0L))
+        return BoardNote(words, who("who"), p.getLong("at", 0L), who("to"), p.getLong("read", 0L), p.getString("re", null))
+    }
+
+    /** The one that waits for [me], as the emulator's shots or the home's own have it. */
+    fun mail(context: Context, people: List<HomeProfile>, me: HomeProfile, now: Long): BoardNote? = if (demoMail) BoardSamples.mail(me, now) else get(context, people)
+
+    /** [words] back to whoever wrote [note], with what they answer: it waits on their Home as any note to them does. */
+    fun answer(context: Context, note: BoardNote, words: String, me: HomeProfile) {
+        val to = note.who
+        if (demoMail || to == null) { read(context); return }
+        change(context) { putString("words", words.trim()).putString("who", me.id).putString("to", to.id).putString("re", note.words).putLong("at", System.currentTimeMillis()).remove("read") }
     }
 
     /** Whom it is, or the next one will be, for: a profile's id, null for everyone. */
@@ -353,7 +392,7 @@ internal object HomeNote {
 
     fun write(context: Context, words: String?, who: HomeProfile) = change(context) {
         if (words.isNullOrBlank()) clear()
-        else putString("words", words.trim()).putString("who", who.id).putLong("at", System.currentTimeMillis()).remove("read")
+        else putString("words", words.trim()).putString("who", who.id).putLong("at", System.currentTimeMillis()).remove("read").remove("re")
     }
 
     /** The next one it can be for: everyone, then each of [others]. A note already read by one waits again for the next. */
@@ -397,7 +436,7 @@ private fun noteFact(item: BoardItem, room: BoardRoom): BoardFact {
     val ink = note?.who?.let { faceLight(it) } ?: Color(0xFF8FD0FF)
     val hidden = !mail && note?.to != null && note.to.id != room.profile.id && note.who?.id != room.profile.id
     return BoardFact(ink, if (mail) "A note for you" else "Note", act = {
-        if (mail) HomeNote.read(context) else room.open(BoardPanel.Note)
+        room.open(if (mail) BoardPanel.Mail else BoardPanel.Note)
     }) { size, _ ->
         NoteFace(note, ink, maxOf(minute, note?.at ?: 0L), size, mail = mail, mine = mail || note?.to?.id == room.profile.id, hidden = hidden) { who, d -> BoardPerson(who, d) }
     }
@@ -412,22 +451,19 @@ private fun cityFact(item: BoardItem, room: BoardRoom): BoardFact {
     val now = remember(city, minute) { CityNow.of(city, minute) }
     // (a city means somebody: the name of whoever lives there, and whether it is an hour to ring them)
     val who = item.opts["who"]?.takeIf { it.isNotBlank() }
-    // OK looks in on it: for a few seconds Home's own sea has that city's light (its tools change
-    // the city; h14: an idle press turned Tokyo into Paris for good)
-    var looks by remember { mutableStateOf(0) }
-    LaunchedEffect(looks) { if (looks > 0) { delay(DeepBlueTide.VISIT_MS); looks = 0 } }
+    val context = LocalContext.current
+    val told by HomeCalls.version.collectAsState()
+    val call = remember(told, item.id, room.profile.id, minute) { HomeCalls.of(context, HomeCalls.keyOf(room.profile.id, item.id))?.at?.takeIf { it > minute && !room.sample } }
     val evening = rememberSky(room.sea)?.up == false
     return BoardFact(
         skyColours(now.sun, now.rising).last(), listOfNotNull(who, city.title, now.clock).joinToString(", "),
-        act = {
-            // (once more: back home at once)
-            if (looks > 0) { looks = 0; DeepBlueTide.home() }
-            else { looks = 1; if (room.sea) DeepBlueTide.visit(now.look) }
-        },
+        // OK: the day here and there on one page, and the hour that is good for both (HoursPage; the
+        // sea takes that hour's light as it closes)
+        act = { room.open(BoardPanel.Hours(item.id)) },
         // (a noon sky at midnight outshone the whole of Home)
         under = { size -> CityView(now, size, dim = if (evening && now.sun > 0) 0.24f else 0f, home = who != null) },
         whole = true
-    ) { size, _ -> CityFace(now, size, looking = looks > 0, sea = room.sea, who = who) }
+    ) { size, _ -> CityFace(now, size, who = who, call = call?.let { boardClock(it) }) }
 }
 
 // ---- Now playing ----
@@ -526,7 +562,9 @@ private fun lightsFact(item: BoardItem, room: BoardRoom): BoardFact {
 internal fun rememberSky(sea: Boolean): SkyDay? {
     val minute = rememberMinute()
     val changes = DeepBlueTide.changes.intValue
-    return if (changes >= 0 && (DeepBlueTide.placeKnown || HomeToday.demo || HomeBoard.demo)) remember(minute, sea, changes) { OsSky.today(minute, sea) } else null
+    // (until the box knows its own town, Stockholm's: a card that only said it was looking stood
+    // there for as long as the box was offline)
+    return if (changes >= 0) remember(minute, sea, changes) { OsSky.today(minute, sea) } else null
 }
 
 @Composable
@@ -535,7 +573,7 @@ private fun skyFact(room: BoardRoom): BoardFact {
     if (!HomeToday.demo) rememberForecast(true)
     val sky = rememberSky(room.sea)
     return BoardFact(sky?.let { OsSky.colour(it.look) } ?: Color(0xFFFFC98A), "Sky", act = { if (sky != null) room.open(BoardPanel.Sky) }) { size, _ ->
-        if (sky != null) BoardSkyFace(sky, size) else BoardHush(Glyph.Sun, "The sky", if (size == BoardSize.Small) null else "Finding where home is", size)
+        if (sky != null) BoardSkyFace(sky, size) else BoardHush(Glyph.Sun, "The sky", if (size == BoardSize.Small) null else "In a moment", size)
     }
 }
 
@@ -567,6 +605,8 @@ private fun hockeyFact(room: BoardRoom): BoardFact {
     val coming = remember(state, minute) { state?.games.orEmpty().filter { it.coming && it.start > minute && (it.home.code == state?.team || it.away.code == state?.team) }.sortedBy { it.start } }
     return BoardFact(now?.let { teamColour(it.team) } ?: Color(0xFFFF6B78), "Hockey", act = { if (real != null) room.open(BoardPanel.Hockey) }) { size, _ ->
         if (now != null) BoardHockeyFace(now, coming, minute, size) { team, m -> TeamBadge(team, m) }
+        // (never heard from is not the same as a season that is over)
+        else if (state == null) BoardHush(Glyph.Match, "The next match", if (size == BoardSize.Small) "When online" else "It comes as soon as the box is online", size)
         else BoardHush(Glyph.Match, "No match ahead", if (size == BoardSize.Small) null else "The season\u2019s next one shows here", size)
     }
 }

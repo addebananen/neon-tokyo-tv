@@ -125,7 +125,7 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                         // them and of the tabs' line, its foot on the line the song's time stands on)
                         .then(
                             // (standing on that line, so a title of two lines grows upwards)
-                            if (com.lumera.app.os.NeonOs.active) Modifier.padding(end = Side).height(tabsTop - 9.dp)
+                            if (com.lumera.app.os.NeonOs.active) Modifier.padding(end = Side).height(tabsTop - ShelfFoot.RISE - 9.dp)
                             else Modifier.padding(end = Side, top = (tabsTop - 106.dp).coerceAtLeast(104.dp))
                         ),
                     verticalAlignment = Alignment.Bottom
@@ -219,13 +219,18 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                             .clip(RoundedCornerShape(14.dp))
                     )
                 }
+                // (what the remote's play key does here, on the line and at the edge it is said on under
+                // the film and YouTube shelves: round 65 found this the only shelf that kept quiet)
+                if (com.lumera.app.os.NeonOs.active) PlayKeyHint(
+                    Modifier.align(Alignment.TopEnd).padding(end = Side, top = tabsTop - ShelfFoot.RISE), label = if (song.playing) "Pause" else "Play"
+                )
             }
         }
     }
 }
 
 /** Neon Tokyo OS: the cover's side on the shelf. */
-private val OsCover = 105.dp
+private val OsCover = ShelfFoot.POSTER
 
 @Composable
 private fun Cover(song: Track, modifier: Modifier) {

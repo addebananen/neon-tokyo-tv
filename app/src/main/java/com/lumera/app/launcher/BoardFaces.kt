@@ -459,7 +459,7 @@ internal fun BoxScope.NoteFace(note: BoardNote?, ink: Color, now: Long, size: Bo
             Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (size == BoardSize.Large) note.who?.let { face(it, 24.dp); Spacer(Modifier.width(9.dp)) }
                 BoardWords(note.under(now, mine), if (size == BoardSize.Large) 14f else 13f, Modifier.weight(1f), alpha = 0.74f)
-                if (mail) BoardWords("OK when read", 13f, Modifier.padding(start = 10.dp), alpha = 0.74f)
+                if (mail) BoardWords("OK to answer", 13f, Modifier.padding(start = 10.dp), alpha = 0.74f)
             }
         }
     }
@@ -468,18 +468,25 @@ internal fun BoxScope.NoteFace(note: BoardNote?, ink: Color, now: Long, size: Bo
 // ---- City: another city's hour ----
 
 @Composable
-internal fun BoxScope.CityFace(c: CityNow, size: BoardSize, looking: Boolean = false, sea: Boolean = false, who: String? = null) {
-    // (OK looks in on it: what the small one has no room for, and whose light the sea has taken)
+internal fun BoxScope.CityFace(c: CityNow, size: BoardSize, who: String? = null, call: String? = null) {
     val gap = listOfNotNull(c.gapWords, c.dayWords).joinToString(", ")
-    val under = if (looking && sea) "Its light is on your sea" else if (who != null && size == BoardSize.Wide) c.callWords else gap
+    val under = if (call != null) "Reminds you at $call" else if (who != null && size == BoardSize.Wide) c.callWords else gap
     @Composable
     fun said(text: String, size: Float, alpha: Float, bold: Boolean = false) = AnimatedContent(
         text, transitionSpec = { fadeIn(tween(160, delayMillis = 40)) togetherWith fadeOut(tween(90)) using null }, label = "CitySaid"
     ) { BoardWords(it, size, alpha = alpha, bold = bold, shade = true) }
     when (size) {
         BoardSize.Small -> Column(Modifier.align(Alignment.TopStart).padding(start = Pad, top = 8.dp)) {
-            said(if (looking) (if (who != null) c.callWords else c.gapWords) else if (who != null) "$who \u00B7 ${c.city.title}" else c.city.title, 14.5f, 0.95f, bold = true)
-            BoardWords(c.clock, 30f, bold = true, shade = true)
+            said(if (who != null) "$who \u00B7 ${c.city.title}" else c.city.title, 14.5f, 0.95f, bold = true)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BoardWords(c.clock, 30f, bold = true, shade = true)
+                // (when the box will say that it is time to call)
+                if (call != null) {
+                    Spacer(Modifier.width(11.dp))
+                    NeonGlyph(Glyph.Bell, Color.White, Modifier.size(15.dp), plain = true)
+                    BoardWords(call, 14f, Modifier.padding(start = 4.dp), bold = true, shade = true)
+                }
+            }
         }
         BoardSize.Wide -> Column(Modifier.align(Alignment.CenterStart).padding(start = 16.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
