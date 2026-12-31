@@ -1102,7 +1102,9 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             .also { dealt.addLast(it.theme); while (dealt.size > 5) dealt.removeFirst() }
     }
     var mix by remember { mutableStateOf(deal()) }
-    val picks = remember(tab, profile, mix, OsMyLooks.list) {
+    // (back from the album, opened from its card: what it wears there may be another)
+    var fromAlbum by remember { mutableStateOf(0) }
+    val picks = remember(tab, profile, mix, OsMyLooks.list, fromAlbum) {
         val all = picksOf(context, tab, profile, inUse)
         if (tab != ThemeTab.Looks) all else {
             val (own, rest) = all.partition { it.group == YOURS }
@@ -1144,11 +1146,19 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         delay(350)
         tryOn(focused)
     }
+    var toAlbum by remember { mutableStateOf(false) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        if (toAlbum) { toAlbum = false; fromAlbum++ }
+        onPauseOrDispose { }
+    }
     // Whatever closes the picker (Home pressed, the app left), nothing tried stays on Home
     DisposableEffect(Unit) { onDispose { clear() } }
     fun choose(pick: ThemePick) {
         if (pick.key == OsMyLooks.MIX) { mix = deal(); android.util.Log.i("OsThemes", "dealt ${mix.name}: ${mix.theme}"); return }
         if (pick.key == OsMyLooks.WORN) { naming = pick; return }
+        // (the album opens over the picker, so one Back from it is the picker again: both went away,
+        // and Back landed on Home two steps on, critic round 27)
+        if (pick.key == OWN_PHOTO || pick.key == OWN_ALBUM) { putOn(context, profiles, profile, pick); toAlbum = true; return }
         putOn(context, profiles, profile, pick)
         leave()
     }
@@ -1262,7 +1272,8 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             // found Ember in focus beside a green Aurora, the frame having waited for the focus to rest
             val large = focused.takeIf { tab != ThemeTab.Wallpaper }
             androidx.compose.animation.Crossfade(
-                large, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 80 else 130), label = "PickerLarge",
+                // (an arrow held: each swaps at once; every step began a fade of its own over the last)
+                large, animationSpec = if (com.lumera.app.ui.motion.KeyPace.held()) androidx.compose.animation.core.snap() else tween(if (com.lumera.app.os.OsAccess.still) 80 else 130), label = "PickerLarge",
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 206.dp).size(width = 278.dp, height = 156.4.dp)
             ) { pick ->
                 if (pick != null) Box(

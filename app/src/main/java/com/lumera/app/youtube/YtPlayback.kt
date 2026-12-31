@@ -1125,6 +1125,11 @@ object YtPlayback {
     /** The next [play] of [videoId] starts at [ms] (YtCast: the phone was already that far in). */
     fun startAt(videoId: String, ms: Long) { sentStart = videoId to ms }
 
+    /** Neon Tokyo OS: the name of a video sent from a phone, found out while it opens; what is known already stays. */
+    fun sentName(videoId: String, title: String, channel: String) {
+        _state.update { if (it.video?.id == videoId && it.title.isBlank()) it.copy(title = title, channel = it.channel.ifBlank { channel }) else it }
+    }
+
     /** The last start came from [startAt] (a phone, a retry), not from where the video was left. */
     private var resumeWasSent = false
 

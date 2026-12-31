@@ -256,7 +256,13 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
     )
     held?.let { h ->
         val close = { held = null }
-        val playIt = { play(context, h); held = null; onDone() }
+        // (its channel opens and starts at once: the press is answered there, not by Home standing
+        // bare until the game has come; the speed critic, round 27)
+        val playIt = {
+            held = null
+            if (hasChannel(h)) channel = ChannelAsk(h, listOf(h), null, cover = true).also { it.again = true }
+            else { play(context, h); onDone() }
+        }
         when {
             h.classic != null -> ClassicOptions(h.classic, onPlay = playIt, onDone = close)
             h.pc != null -> PcGameOptions(h.pc, onPlay = playIt, onDone = close)
@@ -301,7 +307,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
             onDispose { }
         }
         val rise = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 260 else 520, easing = FastOutSlowInEasing)) }
+        LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 160 else 240, easing = FastOutSlowInEasing)) }
         val told = remember { booleanArrayOf(false) }
         // The picture behind follows the focus a moment after it settles, so a run along a row
         // doesn't swap pictures at every cover

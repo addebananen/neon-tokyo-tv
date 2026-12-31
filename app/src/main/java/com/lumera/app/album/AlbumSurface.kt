@@ -42,6 +42,9 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
     private var lane: ExecutorService? = null
+    /** The threads reading, and until when they read as for someone waiting. */
+    private val readers = java.util.concurrent.CopyOnWriteArrayList<Int>()
+    private var hurried = 0L
     private var stage: AlbumStage? = null
     private var show: AlbumShow? = null
     private var beat: Choreographer? = null
@@ -60,6 +63,8 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     private var chosen = false
     /** The view the remote's arrows went to while it was watched, if they did. */
     var wentTo: AlbumView? = null
+    /** Opened by hand: up at once, where the screensaver comes up slowly. */
+    var quick = false
     /** Where OK leads from it, for the sign at its foot. */
     @Volatile var home = "Home"
     private var pin: Photo? = null
@@ -133,10 +138,14 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         val photos = AlbumStore.load(app)
         val setup = AlbumStore.setup.value
         if (given == null && !chosen) view = AlbumStore.setup.value.view
-        val reader = Executors.newSingleThreadExecutor { r ->
-            Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND + 4); r.run() }, "album-read")
+        // (three at a time: a street of twenty pictures read one after another was 2 to 5 s, critic round 27)
+        readers.clear()
+        hurried = 0L
+        val reader = Executors.newFixedThreadPool(3) { r ->
+            Thread({ readers += android.os.Process.myTid(); pace(android.os.Process.myTid(), hurried != 0L); r.run() }, "album-read")
         }
         lane = reader
+        hurry()
         val month = SimpleDateFormat("MMMM yyyy", Locale.ENGLISH)
         val st = AlbumStage(
             w, h, AlbumDeck(photos, setup.order, System.currentTimeMillis()),
@@ -147,7 +156,7 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         )
         st.hushed = hushed
         stage = st
-        show = AlbumShow(st, view).also { s -> pin?.let { s.pin(it) } }
+        show = AlbumShow(st, view).also { s -> s.quick = quick; pin?.let { s.pin(it) } }
         beat = Choreographer.getInstance()
         last = 0L
         android.util.Log.i(TAG, "playing ${view.key} at ${w}x$h, ${photos.size} pictures")
@@ -173,6 +182,7 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
             val now = System.currentTimeMillis()
             if (now / 60_000L != minute) { minute = now / 60_000L; draw = true }
             if (sign != null || signs) draw = true
+            if (hurried != 0L && now - hurried > HURRY_MS && !s.coming) { hurried = 0L; readers.forEach { pace(it, false) } }
             if (draw) {
                 val c = runCatching { h.lockHardwareCanvas() }.getOrNull()
                 if (c != null) {
@@ -198,7 +208,22 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         lane = null
     }
 
-    private fun on(work: (AlbumShow) -> Unit) { handler?.post { show?.let(work) } }
+    /** Someone waits for a picture: they are read as fast as the box can, until a while after the last press. */
+    private fun hurry() {
+        val was = hurried
+        hurried = System.currentTimeMillis()
+        if (was == 0L) readers.forEach { pace(it, true) }
+    }
+
+    /** At rest on the small cores behind everything else; with someone waiting on any that is free. */
+    private fun pace(tid: Int, fast: Boolean) {
+        runCatching { android.os.Process.setThreadPriority(tid, if (fast) android.os.Process.THREAD_PRIORITY_DEFAULT else android.os.Process.THREAD_PRIORITY_BACKGROUND + 4) }
+    }
+
+    /** Asked of the show, and drawn in the next frame: at rest it looks ten times a second alone. */
+    private fun on(work: (AlbumShow) -> Unit) { handler?.post { show?.let { hurry(); work(it); wake() } } }
+
+    private fun wake() { beat?.removeFrameCallback(frame); if (running && show != null) beat?.postFrameCallback(frame) }
 
     // ---- What it is asked ----
 
@@ -209,13 +234,13 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     fun pin(photo: Photo?) { if (photo == pin) return; pin = photo; on { it.pin(photo) } }
 
     /** The page's words lie over it, or no longer do. */
-    fun hush(on: Boolean) { if (on == hushed) return; hushed = on; handler?.post { stage?.hushed = on } }
+    fun hush(on: Boolean) { if (on == hushed) return; hushed = on; handler?.post { stage?.hushed = on; wake() } }
 
     fun turn(by: Int) = on { it.turn(by) }
 
     /** How it is shown, taken up as it plays. */
     fun look(setup: AlbumSetup) {
-        handler?.post { stage?.let { st -> st.look = setup.look(OsAccess.still); minute = -1L } }
+        handler?.post { stage?.let { st -> st.look = setup.look(OsAccess.still); minute = -1L; wake() } }
     }
 
     /** More pictures have come: they are dealt from now on, and what is on the screen stays. */
@@ -226,7 +251,9 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         handler?.post {
             val st = stage ?: return@post
             st.deck = AlbumDeck(AlbumStore.photos.value, AlbumStore.setup.value.order, System.currentTimeMillis())
+            hurry()
             show?.again()
+            wake()
         }
     }
 
@@ -256,14 +283,16 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         return true
     }
 
-    private fun say(words: String) { handler?.post { sign = words to System.currentTimeMillis() } }
+    private fun say(words: String) { handler?.post { sign = words to System.currentTimeMillis(); wake() } }
 
     // The view's name in a capsule at the foot, with what the arrows do; gone two seconds after the last press
     private val box = RectF()
     private var glow = 0f
     private fun sign(c: Canvas, now: Long) {
-        val (words, at) = sign ?: run { signs = false; return }
+        val (words, asked) = sign ?: run { signs = false; return }
         val st = stage ?: return
+        // (it says the view's name until the view is there, then a moment more)
+        val at = if (show?.coming == true) maxOf(asked, now - 1_000L).also { sign = words to it } else asked
         val age = now - at
         if (age > SIGN_MS) { sign = null; signs = true; glow = 0f; return }
         glow = if (age > SIGN_MS - 350) ((SIGN_MS - age) / 350f).coerceIn(0f, 1f) else (glow + 0.12f).coerceAtMost(1f)
@@ -327,5 +356,6 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     private companion object {
         const val TAG = "Album"
         const val SIGN_MS = 2_600L
+        const val HURRY_MS = 4_000L
     }
 }

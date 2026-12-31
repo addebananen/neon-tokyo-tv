@@ -1565,7 +1565,7 @@ private fun TopHit(video: YtVideo, modifier: Modifier, onFocused: () -> Unit, on
     val sink = LocalFocusSink.current
     val context = LocalContext.current
     val memory = remember(video.id) { arrayOfNulls<coil.memory.MemoryCache.Key>(1) }
-    LaunchedEffect(focused, video.id) { if (focused) { delay(YT_REST); com.lumera.app.youtube.YtPlayback.warm(video) } }
+    LaunchedEffect(focused, video.id) { if (focused) restThenWarm(video) }
     Row(
         modifier
             .fillMaxWidth()

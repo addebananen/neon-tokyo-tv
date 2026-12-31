@@ -25,6 +25,10 @@ internal object AlbumCards {
 
     fun ready(view: AlbumView, photos: List<Photo>): Bitmap? = cache.get(key(view, photos))
 
+    /** Another picture kept in small beside the cards, by its file. */
+    fun small(path: String): Bitmap? = cache.get(path)
+    fun keep(path: String, small: Bitmap) { cache.put(path, small) }
+
     /** Not for the main thread. */
     fun card(context: Context, view: AlbumView, photos: List<Photo>): Bitmap? {
         if (photos.isEmpty()) return null

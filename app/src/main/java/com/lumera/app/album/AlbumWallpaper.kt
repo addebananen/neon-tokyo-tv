@@ -139,6 +139,11 @@ internal object AlbumWallpaper {
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    // (a worker of its own: a picture made for Home takes a second or so, and one put back in the album
+    // stood in line behind it with nothing said, critic round 27)
+    private val maker = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "album-home").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
+    fun making(work: () -> Unit) { maker.execute { runCatching(work).onFailure { android.util.Log.w("Album", "Home's picture failed", it) } } }
+
     /** [photo] made into Home's picture and put on for the profile there now. Not for the main thread. */
     fun wear(context: Context, photo: Photo): Boolean {
         val app = context.applicationContext
@@ -172,7 +177,7 @@ internal object AlbumWallpaper {
     fun daily(context: Context) {
         val p = prefs(context)
         if (!p.getBoolean("daily", false) || p.getLong("wall_day:${HomeProfiles.get(context).active().id}", 0L) == today()) return
-        AlbumStore.later {
+        making {
             if (worn(context) != null) another(context)
         }
     }

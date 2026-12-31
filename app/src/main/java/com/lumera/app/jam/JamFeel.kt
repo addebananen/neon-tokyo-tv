@@ -56,7 +56,7 @@ internal class JamPress {
         main.removeCallbacks(up)
         at = SystemClock.uptimeMillis()
         down = true
-        OsAnswer.gave++
+        OsAnswer.gives()
     }
 
     /** (a quick tap still shows as one) */

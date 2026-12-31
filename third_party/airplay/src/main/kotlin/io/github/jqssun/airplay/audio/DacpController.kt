@@ -118,5 +118,7 @@ class DacpController(ctx: Context) {
 
     companion object {
         private const val TAG = "DacpController"
+        /** (Neon Tokyo) a key of the remote never reached the phone. Main thread. */
+        @Volatile var unanswered: (() -> Unit)? = null
     }
 }

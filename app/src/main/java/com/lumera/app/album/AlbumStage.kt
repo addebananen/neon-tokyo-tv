@@ -34,7 +34,7 @@ internal class Pic(val photo: Photo, val w: Int, val h: Int) {
     val settled: Boolean get() = bitmap != null || failed
 }
 
-/** Reads pictures one at a time on [lane], in the order they were asked for. */
+/** Reads pictures on [lane] (a few at a time on the box, at once in the tests), begun in the order they were asked for. */
 internal class AlbumLoader(private val lane: Executor, private val read: (Photo, Int, Int) -> Bitmap?) {
     // (let go of a few frames after the last time it was drawn: the frame before may still be on its way out)
     private val leaving = ArrayDeque<Pair<Long, Bitmap>>()

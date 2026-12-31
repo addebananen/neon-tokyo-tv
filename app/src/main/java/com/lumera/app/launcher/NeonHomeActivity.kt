@@ -65,6 +65,9 @@ class NeonHomeActivity : ComponentActivity() {
     private var intro: NeonIntroView? = null
     // Neon Tokyo OS: the film start's own neon as the TV comes on, and a key to bring its tear forward
     private var osIntro: View? = null
+    /** Ends the intro now; and the key that asked for it, which goes no further. */
+    private var osIntroEnd: (() -> Unit)? = null
+    private var osIntroKey = 0
     private var osIntroSkip by mutableStateOf(false)
 
     private val screen = object : BroadcastReceiver() {
@@ -247,7 +250,7 @@ class NeonHomeActivity : ComponentActivity() {
                 shown()
             }
             val done = {
-                if (osIntro === view) osIntro = null
+                if (osIntro === view) { osIntro = null; osIntroEnd = null
                 HomeAmbient.woken()
                 android.util.Log.i("NeonHome", "os intro done")
                 // off the screen once this frame is through, not from inside its own composition
@@ -262,8 +265,10 @@ class NeonHomeActivity : ComponentActivity() {
                     // ...or, where the box asks as it wakes, who's watching (Settings › Profiles)
                     else if (com.lumera.app.os.OsProfilesWake.askNow(this)) HomePanelAsk.want = "profiles"
                 }
+                }
                 Unit
             }
+            osIntroEnd = done
             if (crt) CrtWake(
                 tag = greeting,
                 skip = osIntroSkip,
@@ -297,16 +302,28 @@ class NeonHomeActivity : ComponentActivity() {
 
     // A held arrow moves at a steady pace instead of 20 cards a second (see KeyPace)
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
-        // A key while the TV's intro plays brings its tear forward, and goes no further
-        (osIntro != null && event.keyCode != android.view.KeyEvent.KEYCODE_HOME && run {
-            if (event.action == android.view.KeyEvent.ACTION_DOWN) osIntroSkip = true
-            true
-        }) ||
+        // The first key while the TV's intro plays ends it, and goes no further; the ones after it
+        // are Home's, which stands ready under it (the sign played its tear out for a second and
+        // every press meanwhile was lost; the speed critic, round 27)
+        (osIntro != null && event.keyCode != android.view.KeyEvent.KEYCODE_HOME && introKey(event)) ||
         (com.lumera.app.os.NeonOs.active && HomeAmbient.key(event)) ||
             com.lumera.app.os.OneBack.begins(this, event) || com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsFocus.key { super.dispatchKeyEvent(event) }.also { handled ->
                 // Neon Tokyo OS: an arrow that found nowhere to go bumps the tile in focus that way
                 if (!handled && com.lumera.app.os.NeonOs.active) HomeEdge.missed(event)
             }
+
+    private fun introKey(event: android.view.KeyEvent): Boolean {
+        val down = event.action == android.view.KeyEvent.ACTION_DOWN
+        if (!osIntroSkip) {
+            if (!down) return true
+            osIntroSkip = true
+            osIntroKey = event.keyCode
+            osIntro?.let { v -> v.animate().alpha(0f).setDuration(240L).withEndAction { if (osIntro === v) osIntroEnd?.invoke() } }
+            return true
+        }
+        // (that key's own repeats and its way up; with the welcome to come nothing is Home's yet)
+        return event.keyCode == osIntroKey && (!down || event.repeatCount > 0) || OsWelcome.afterIntro
+    }
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(screen) }

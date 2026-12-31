@@ -236,7 +236,10 @@ private fun DetailsScreenBody(
     trailerReturnToken: Int = 0,
     viewModel: DetailsViewModel
 ) {
-    LaunchedEffect(type, id) { viewModel.loadDetails(type, id, addonBaseUrl) }
+    // (the OS asks as the page is first composed, not once it has been drawn dark: what was read
+    // ahead is on its way a frame or two sooner; the speed critic, round 27)
+    if (com.lumera.app.os.NeonOs.active) remember(type, id) { viewModel.loadDetails(type, id, addonBaseUrl) }
+    else LaunchedEffect(type, id) { viewModel.loadDetails(type, id, addonBaseUrl) }
 
     val state by viewModel.state.collectAsState()
     val movie = state.meta
@@ -356,8 +359,9 @@ private fun DetailsScreenBody(
     // (how long the page took to stand, from its first frame: next to nothing when it was read ahead)
     val openedAt = remember(type, id) { android.os.SystemClock.uptimeMillis() }
     if (com.lumera.app.os.NeonOs.active) {
+        val readyAt = remember(type, id, contentReady) { if (contentReady) android.os.SystemClock.uptimeMillis() else 0L }
         LaunchedEffect(type, id, contentReady) {
-            if (contentReady) android.util.Log.i("NeonAhead", "page $type:$id stood after ${android.os.SystemClock.uptimeMillis() - openedAt} ms")
+            if (contentReady) android.util.Log.i("NeonAhead", "page $type:$id stood after ${android.os.SystemClock.uptimeMillis() - openedAt} ms (its words there after ${readyAt - openedAt})")
         }
     }
     // (nothing came: said so, with a way on; the light swept for ever, the speed critic, round 19)

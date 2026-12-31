@@ -61,6 +61,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -80,6 +81,7 @@ import com.lumera.app.os.share.ScreenShare
 import com.lumera.app.os.share.ScreenShare.State
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 private val Night = Color(0xFF040A16)
 private val Soft = Color.White.copy(alpha = 0.72f)
@@ -167,6 +169,16 @@ private fun ShareScreen(onClose: () -> Unit) {
     }
     // A press shows a video's time for a while
     var pressedAt by remember { mutableLongStateOf(0L) }
+    // The cover leans the way the key went at the press; the song itself comes when the phone says so
+    val lean = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun lean(way: Float) {
+        scope.launch {
+            lean.snapTo(way * 0.5f)
+            lean.animateTo(way, tween(70))
+            lean.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 380f))
+        }
+    }
     val androidReady = remember { com.lumera.app.os.share.RockchipWfd.available(context) }
     val keys = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { keys.requestFocus() } }
@@ -189,16 +201,16 @@ private fun ShareScreen(onClose: () -> Unit) {
                     }
                     Key.DirectionLeft -> when (state) {
                         is State.Video -> { engine?.seekBy(-10_000); true }
-                        is State.Music -> { engine?.previous(); true }
+                        is State.Music -> { lean(-1f); engine?.previous(); true }
                         else -> false
                     }
                     Key.DirectionRight -> when (state) {
                         is State.Video -> { engine?.seekBy(10_000); true }
-                        is State.Music -> { engine?.next(); true }
+                        is State.Music -> { lean(1f); engine?.next(); true }
                         else -> false
                     }
-                    Key.MediaNext -> { engine?.next(); true }
-                    Key.MediaPrevious -> { engine?.previous(); true }
+                    Key.MediaNext -> { lean(1f); engine?.next(); true }
+                    Key.MediaPrevious -> { lean(-1f); engine?.previous(); true }
                     else -> false
                 }
             }
@@ -212,7 +224,7 @@ private fun ShareScreen(onClose: () -> Unit) {
             when (s) {
                 is State.Mirroring -> MirrorView(s, demo = isDemo, onSurface = { engine?.showMirror(it) })
                 is State.Video -> VideoView(s, demo = isDemo, pressedAt = pressedAt, onSurface = { engine?.showVideo(it) })
-                is State.Music -> MusicView(s)
+                is State.Music -> MusicView(s) { lean.value }
                 else -> WaitingView(s, name, androidReady)
             }
         }
@@ -487,7 +499,14 @@ private fun VideoView(state: State.Video, demo: Boolean, pressedAt: Long, onSurf
 // ── Music from the phone ──
 
 @Composable
-private fun MusicView(state: State.Music) {
+private fun MusicView(state: State.Music, lean: () -> Float) {
+    // (a key that never reached the phone: said once, where the keys are told)
+    val missed by ScreenShare.missed.collectAsState()
+    var silent by remember { mutableStateOf(false) }
+    LaunchedEffect(missed) {
+        if (missed == 0L || SystemClock.elapsedRealtime() - missed > 1_000L) return@LaunchedEffect
+        silent = true; delay(3_200); silent = false
+    }
     Box(Modifier.fillMaxSize()) {
         val cover = remember(state.cover) { state.cover?.asImageBitmap() }
         // The cover's own light behind it all
@@ -503,6 +522,7 @@ private fun MusicView(state: State.Music) {
             Box(
                 Modifier
                     .size(300.dp)
+                    .graphicsLayer { translationX = lean() * 18.dp.toPx() }
                     .drawBehind {
                         drawRoundRect(
                             Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent), center = Offset(size.width / 2, size.height * 0.56f), radius = size.width * 0.7f),
@@ -536,7 +556,8 @@ private fun MusicView(state: State.Music) {
                 Spacer(Modifier.height(28.dp))
                 TimeLine(state.positionMs, state.durationMs, state.playing)
                 Spacer(Modifier.height(22.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                if (silent) BasicText("Your phone didn\u2019t answer. Try again on the phone.", style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White), maxLines = 1)
+                else Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                     SheetHint(HintMark.Ok, if (state.playing) "Pause" else "Play")
                     SheetHint("◀ ▶", "Previous, next")
                     SheetHint("Back", "Stop")

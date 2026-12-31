@@ -163,7 +163,7 @@ private fun HandCard(v: YtVideo, why: String, place: Int, alone: Boolean, /** th
     // (how far it was seen, as its card in a row has it: signed out nothing of it came with the card)
     val kept by LocalResume.version.collectAsState()
     val into = remember(v, kept) { if (v.watchedPercent > 0 || v.durationMs <= 0L) v.watchedPercent else LocalResume.get(v.id)?.let { (it * 100 / v.durationMs).toInt() } ?: 0 }
-    LaunchedEffect(focused) { if (focused) { delay(YT_REST); YtPlayback.warm(v) } }
+    LaunchedEffect(focused) { if (focused) restThenWarm(v) }
     val context = LocalContext.current
     // (its menu put away gives the focus back here)
     val self = remember { FocusRequester() }

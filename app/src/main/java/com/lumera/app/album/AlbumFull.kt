@@ -34,10 +34,16 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
 
     private var now = 0.0
     private var page: Page? = null
-    private var coming: Page? = null
-    /** Presses of the remote not yet answered. */
-    private var hurry = 0
-    private val past = ArrayDeque<Photo>()
+    /** What Right gives and what Left gives, both read and waiting: a press is answered in the next frame. */
+    private var ahead: Page? = null
+    private var behind: Page? = null
+    /** The one on its way out: it stands on in [ahead] or [behind]. */
+    private var before: Page? = null
+    /** Presses of the remote not yet answered: on (more than 0) or back (less). */
+    private var owed = 0
+    // Farther away than the one next to it only how a page was laid is kept, not its pictures
+    private val history = ArrayDeque<Page>()
+    private val onward = ArrayDeque<Page>()
     private var wayBack: Photo? = null
     private var turned = 0
     private var held: Photo? = null
@@ -46,47 +52,63 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
     fun hold(photo: Photo) {
         if (held == photo) return
         held = photo
-        wayBack = photo
-        coming?.pieces?.forEach { drop(it.pic) }
-        coming = null
-        hurry = 1
+        if (before != null && before === ahead) before = null
+        let(ahead)
+        ahead = null
+        onward.clear()
+        // (back to the one it came from, which is still read)
+        val b = behind?.takeIf { it.pieces.size == 1 && it.lead == photo && it.settled }
+        if (b != null) { behind = null; ahead = b; wayBack = null } else wayBack = photo
+        owed = 1
     }
 
     override val ready get() = page != null
-    override val leading get() = (page ?: coming)?.lead
+    override val leading get() = (page ?: ahead)?.lead
     override val moving: Boolean
         get() {
             val p = page ?: return true
             return p.k < 1f || before != null || (p.kind == Kind.Hung && !stage.look.still) || ((p.from != p.to || p.zoomFrom != p.zoomTo) && now - p.since < p.life)
         }
 
-    override fun step(now: Double, dt: Float) {
-        this.now = now
-        if (coming == null && (held == null || wayBack != null)) coming = compose()
-        val next = coming
-        val p = page
-        // (someone going through them quickly: the one on its way in gets there sooner, and never jumps)
-        if (p != null && p.k < 1f) p.k = (p.k + dt / (if (hurry > 0) 0.22f else p.fade)).coerceAtMost(1f)
-        val due = p == null || hurry > 0 || now - p.since > p.life - FADE
-        if (next != null && next.settled && due && (p == null || p.k >= 1f)) {
-            // (a picture that can't be read is passed over)
-            if (next.pieces.all { it.pic.failed }) { next.pieces.forEach { drop(it.pic) }; coming = null; return }
-            before?.let { b -> b.pieces.forEach { drop(it.pic) } }
-            before = p
-            page = next
-            next.since = now
-            next.fade = if (held != null || hurry > 0) 0.45f else FADE
-            // (the first there is stands there as the show opens on it)
-            if (p == null) next.k = 1f
-            hurry = max(0, hurry - 1)
-            coming = null
-            next.pieces.reversed().forEach { past.addLast(it.pic.photo) }
-            while (past.size > 60) past.removeFirst()
-        }
-        before?.let { b -> if ((page?.k ?: 0f) >= 1f) { b.pieces.forEach { drop(it.pic) }; before = null } }
+    private fun let(p: Page?) { p?.pieces?.forEach { drop(it.pic) } }
+
+    /** [p] laid as it was, its pictures read anew; null when one of them is no longer in the album. */
+    private fun again(p: Page): Page? {
+        if (p.pieces.any { !stage.deck.has(it.pic.photo) }) return null
+        return Page(p.pieces.map { stage.deck.take(it.pic.photo); Piece(want(it.pic.photo, it.pic.w.toFloat(), it.pic.h.toFloat()), it.r) }, p.kind, p.from, p.to, p.zoomFrom, p.zoomTo)
     }
 
-    private var before: Page? = null
+    override fun step(now: Double, dt: Float) {
+        this.now = now
+        if (ahead == null) {
+            while (ahead == null && held == null && onward.isNotEmpty()) ahead = again(onward.removeFirst())
+            if (ahead == null && (held == null || wayBack != null)) ahead = compose()
+        }
+        // (the one before is read once the one on the screen has come, never in its way)
+        if (behind == null && held == null && (page?.k ?: 0f) >= 1f && ahead?.settled != false) while (behind == null && history.isNotEmpty()) behind = again(history.removeLast())
+        val p = page
+        // (someone going through them quickly: the one on its way in gets there sooner, and never jumps)
+        if (p != null && p.k < 1f) p.k = (p.k + dt / (if (owed != 0) 0.18f else p.fade)).coerceAtMost(1f)
+        if (p == null || p.k >= 1f) before = null
+        if (owed < 0 && behind == null && history.isEmpty()) owed = 0
+        val back = owed < 0
+        val next = if (back) behind else ahead
+        val due = p == null || owed != 0 || now - p.since > p.life - FADE
+        if (next == null || !next.settled || !due || (p != null && p.k < 1f)) return
+        // (a picture that can't be read is passed over)
+        if (next.pieces.all { it.pic.failed }) { let(next); if (back) behind = null else ahead = null; return }
+        if (back) { ahead?.let { onward.addFirst(it); let(it) }; ahead = p; behind = null }
+        else { behind?.let { history.addLast(it); let(it) }; behind = p; ahead = null }
+        while (history.size > 40) history.removeFirst()
+        while (onward.size > 40) onward.removeLast()
+        before = p
+        page = next
+        next.since = now
+        next.fade = if (held != null || owed != 0) 0.3f else FADE
+        // (the first there is stands there as the show opens on it)
+        next.k = if (p == null) 1f else 0f
+        owed -= Integer.signum(owed)
+    }
 
     private fun compose(): Page? {
         if (stage.deck.size == 0) return null
@@ -209,23 +231,17 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
     }
 
     override fun turn(by: Int, now: Double) {
+        // (what the page before was, once this one was held by itself: no way back from it to the others)
         held = null
-        if (by < 0) {
-            // (nothing before the first: it stays)
-            val here = page?.pieces?.map { it.pic.photo }.orEmpty()
-            if (past.none { it !in here }) return
-            // the one before this one: those on the screen now are left out of the way back
-            page?.pieces?.forEach { q -> past.remove(q.pic.photo) }
-            wayBack = past.removeLastOrNull()
-            coming?.pieces?.forEach { drop(it.pic) }
-            coming = null
-        }
-        hurry = min(2, hurry + 1)
+        // (nothing before the first: it stays)
+        if (by < 0 && behind == null && history.isEmpty()) return
+        owed = if (by * owed < 0) by else (owed + by).coerceIn(-2, 2)
     }
 
     override fun leave() {
-        listOfNotNull(page, coming, before).forEach { p -> p.pieces.forEach { drop(it.pic) } }
-        page = null; coming = null; before = null
+        listOfNotNull(page, ahead, behind).forEach { let(it) }
+        page = null; ahead = null; behind = null; before = null
+        history.clear(); onward.clear()
     }
 
     private companion object {

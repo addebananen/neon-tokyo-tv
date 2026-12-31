@@ -104,6 +104,8 @@ internal class AlbumDeck(photos: List<Photo>, order: AlbumOrder, now: Long, priv
         return photo
     }
 
+    fun has(photo: Photo): Boolean = photo in cards
+
     /** [photo] has left the screen. */
     fun leave(photo: Photo) {
         val n = (standing[photo.id] ?: return) - 1
@@ -139,21 +141,32 @@ internal class AlbumDeck(photos: List<Photo>, order: AlbumOrder, now: Long, priv
             untimed.forEach { moments.add(mutableListOf(it)) }
             moments.shuffle(rnd)
             // The same days in earlier years first: what one would like to be reminded of today
-            return moments.sortedBy { if (yearsAgo(it.first().taken, now) != null) 0 else 1 }.flatten()
+            // (the days worked out once, each moment looked at once: asked anew at every comparison, a large
+            // album's opening waited a third of a second for it, critic round 27)
+            val days = daysOf(now)
+            val (these, rest) = moments.partition { yearsAgo(it.first().taken, days) != null }
+            return (these + rest).flatten()
         }
 
         /** How many years ago to the day (three days either way) [taken] was, or null. */
-        fun yearsAgo(taken: Long, now: Long): Int? {
+        fun yearsAgo(taken: Long, now: Long): Int? = if (taken <= 0L) null else yearsAgo(taken, daysOf(now))
+
+        /** The day of [now] and three either way, the nearest first: month, day of the month, year. */
+        private fun daysOf(now: Long): List<IntArray> = intArrayOf(0, -1, 1, -2, 2, -3, 3).map { off ->
+            java.util.Calendar.getInstance().run {
+                timeInMillis = now
+                add(java.util.Calendar.DAY_OF_YEAR, off)
+                intArrayOf(get(java.util.Calendar.MONTH), get(java.util.Calendar.DAY_OF_MONTH), get(java.util.Calendar.YEAR))
+            }
+        }
+
+        private fun yearsAgo(taken: Long, days: List<IntArray>): Int? {
             if (taken <= 0L) return null
             val then = java.util.Calendar.getInstance().apply { timeInMillis = taken }
-            val today = java.util.Calendar.getInstance().apply { timeInMillis = now }
-            for (off in intArrayOf(0, -1, 1, -2, 2, -3, 3)) {
-                val d = (today.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR, off) }
-                if (d.get(java.util.Calendar.MONTH) == then.get(java.util.Calendar.MONTH) && d.get(java.util.Calendar.DAY_OF_MONTH) == then.get(java.util.Calendar.DAY_OF_MONTH)) {
-                    val y = d.get(java.util.Calendar.YEAR) - then.get(java.util.Calendar.YEAR)
-                    if (y >= 1) return y
-                }
-            }
+            val month = then.get(java.util.Calendar.MONTH)
+            val day = then.get(java.util.Calendar.DAY_OF_MONTH)
+            val year = then.get(java.util.Calendar.YEAR)
+            for (d in days) if (d[0] == month && d[1] == day && d[2] - year >= 1) return d[2] - year
             return null
         }
     }

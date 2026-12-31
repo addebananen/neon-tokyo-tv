@@ -208,6 +208,9 @@ internal fun GamesTab(
     val spotted: (Spot) -> Unit = { s -> spot[0] = s.bounds; channel?.let { c -> c.turnedTo?.let { c.land(it, s.bounds) } }; onSpot(s) }
     // (pressed again before the channel has the keys: that press is its Start)
     val show: (ChannelAsk) -> Unit = { a -> channel?.let { it.again = true } ?: run { channel = a } }
+    // (started from its options: its channel opens and starts at once, so the press is answered
+    // there and a start that fails says so; it left Home standing as it was before, round 27)
+    val startShown: (AnyGame) -> Unit = { g -> show(ChannelAsk(g, listOf(g), spot[0]).also { it.again = true }) }
     channel?.let { c -> GameChannel(c, onStarted = { channel = null }, onDone = { channel = null }) }
     LaunchedEffect(HomeGamesHook.channel, pcLibrary, classics) {
         val asked = HomeGamesHook.channel ?: return@LaunchedEffect
@@ -266,11 +269,11 @@ internal fun GamesTab(
     // (function critic 14: held here it did nothing)
     var classicHeld by remember { mutableStateOf<com.lumera.app.os.RetroLibrary.Game?>(null) }
     classicHeld?.let { g ->
-        ClassicOptions(g, onPlay = { classicHeld = null; com.lumera.app.os.RetroLibrary.play(context, g) }, onDone = { classicHeld = null })
+        ClassicOptions(g, onPlay = { classicHeld = null; startShown(anyGameOf(g)) }, onDone = { classicHeld = null })
     }
     var pcHeld by remember { mutableStateOf<com.lumera.app.os.PcLibrary.Game?>(null) }
     pcHeld?.let { g ->
-        PcGameOptions(g, onPlay = { pcHeld = null; com.lumera.app.os.PcLibrary.play(context, g) }, onDone = { pcHeld = null })
+        PcGameOptions(g, onPlay = { pcHeld = null; if (hasChannel(anyGameOf(g))) startShown(anyGameOf(g)) else com.lumera.app.os.PcLibrary.play(context, g) }, onDone = { pcHeld = null })
     }
     // A game's own options: OK held on its card
     var options by remember { mutableStateOf<InstalledApp?>(null) }

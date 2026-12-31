@@ -3970,6 +3970,21 @@ for f in "$OUT"/answers-*.txt; do
     [ "$n" -ge 4 ] && [ "$h" -gt 400 ] && echo "::warning::slow to answer, $(basename "$f" .txt | sed 's/answers-//'): $line"
   done
 done
+# (two things this machine's slow drawing has no part in, and so they fail the walk: a page whose
+# presses were never counted, and the app's own work for a press, which is a millisecond or two:
+# half of a screen's presses over 40 ms is a button that does its work before it answers. One late
+# press in a short walk is this machine's now and then, so that is only said)
+for f in "$OUT"/answers-*.txt; do
+  p=$(basename "$f" .txt | sed 's/answers-//')
+  case "$p" in each|pages|home-why) continue ;; esac
+  grep -qE "^[A-Za-z ]+: [1-9][0-9]* presses" "$f" || { fail "not one press was counted on $p"; continue; }
+  while read -r line; do
+    n=$(echo "$line" | grep -oE "[0-9]+ presses" | head -n 1 | cut -d' ' -f1); o=$(echo "$line" | sed -n 's/.*its own work: half \([0-9]*\), 95 of 100 within \([0-9]*\)).*/\1 \2/p')
+    [ -n "$o" ] && [ "$n" -ge 4 ] || continue
+    [ "${o% *}" -gt 40 ] && fail "slow by its own work on $p: $line" && continue
+    [ "${o#* }" -gt 40 ] && echo "::warning::a press with much work of its own on $p: $line"
+  done < "$f"
+done
 cat "$OUT/answers-title.txt" "$OUT/answers-youtube.txt" | grep -q "^[1-9][0-9]* buttons gave" || fail "no button gave under a press: Compose's clickable has another name now (FocusGuard in app/build.gradle.kts)"
 cat "$OUT/ANSWERS-l.md" >> "${GITHUB_STEP_SUMMARY:-/dev/null}" 2>/dev/null || true
 cat "$OUT/ANSWERS-l.md"

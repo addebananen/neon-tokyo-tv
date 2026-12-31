@@ -104,7 +104,7 @@ private class PressNode(var on: Boolean) : Modifier.Node(), KeyInputModifierNode
     private fun press() {
         down = true
         at = SystemClock.uptimeMillis()
-        OsAnswer.gave++
+        OsAnswer.gives()
         run?.cancel()
         run = coroutineScope.launch {
             // (some way in the first frame already: a press is seen, not faded in)

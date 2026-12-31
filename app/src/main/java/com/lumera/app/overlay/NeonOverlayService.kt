@@ -1432,11 +1432,20 @@ class NeonOverlayService : AccessibilityService() {
         private const val REMINDER_BANNER_MS = 8_000L
         private const val REMINDER_TICK_MS = 15_000L
 
-        fun sentFromPhone(what: String) {
+        private var opening: BannerNote? = null
+
+        /** ([notice] false: it is only on its way, [what] came of it is said after) */
+        fun sentFromPhone(what: String, notice: Boolean = true) {
             if (!com.lumera.app.os.NeonOs.active) return
             val service = instance ?: return
             // (a little longer than a device's banner: the TV changed by itself, and this says why)
-            service.handler.post { service.showBanner(BannerNote(com.lumera.app.launcher.Glyph.Phone, "From your phone", what), PHONE_BANNER_MS) }
+            service.handler.post {
+                // (what came of it takes the place of "Opening…", it doesn't wait behind it)
+                if (notice && service.bannerNote.value === opening) service.bannerRead = true
+                val note = BannerNote(com.lumera.app.launcher.Glyph.Phone, "From your phone", what)
+                opening = note.takeIf { !notice }
+                service.showBanner(note, PHONE_BANNER_MS, notice)
+            }
         }
 
         /**

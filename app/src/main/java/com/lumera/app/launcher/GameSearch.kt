@@ -87,7 +87,7 @@ internal fun GameSearch(games: List<AnyGame>, typed: String, onPlay: (AnyGame, a
             onDispose { }
         }
         val rise = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 260 else 480, easing = FastOutSlowInEasing)) }
+        LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 160 else 240, easing = FastOutSlowInEasing)) }
         val told = remember { booleanArrayOf(false) }
         val keys = remember { FocusRequester() }
         val results = remember { FocusRequester() }

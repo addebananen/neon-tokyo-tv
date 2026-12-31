@@ -25,7 +25,8 @@ object DreamVideo {
     /** Where an upload lands while it arrives, next to [file] so moving it there is a rename. */
     fun uploadFile(context: Context) = File(folder(context), "upload.tmp")
 
-    fun exists(context: Context): Boolean = file(context).length() > 0
+    // (asked by every list of screensavers, on the main thread: looks alone, makes no folder)
+    fun exists(context: Context): Boolean = File(context.filesDir, "dream/video").length() > 0
 
     /** Bytes free for an upload, keeping some room for the TV itself. */
     fun roomFor(context: Context): Long = (folder(context).usableSpace - RESERVE).coerceAtLeast(0)

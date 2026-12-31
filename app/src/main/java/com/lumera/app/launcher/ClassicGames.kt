@@ -271,11 +271,12 @@ internal fun ClassicLibrary(startAt: String? = null, onDone: () -> Unit) {
     VeilsHome()
     // OK held on a box: that game's own options, over the library (function critic 14: held here it did nothing)
     var held by remember { mutableStateOf<RetroLibrary.Game?>(null) }
-    held?.let { g ->
-        ClassicOptions(g, onPlay = { held = null; RetroLibrary.play(context, g); onDone() }, onDone = { held = null })
-    }
     // A box pressed: the game's channel, grown out of it
     var channel by remember { mutableStateOf<ChannelAsk?>(null) }
+    held?.let { g ->
+        // (started from here its channel opens and starts at once, round 27)
+        ClassicOptions(g, onPlay = { held = null; channel = ChannelAsk(anyGameOf(g), listOf(anyGameOf(g)), null, cover = true).also { it.again = true } }, onDone = { held = null })
+    }
     channel?.let { c -> GameChannel(c, onStarted = { channel = null; onDone() }, onDone = { channel = null }) }
 
     Dialog(
@@ -291,7 +292,7 @@ internal fun ClassicLibrary(startAt: String? = null, onDone: () -> Unit) {
             onDispose { }
         }
         val rise = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 260 else 480, easing = FastOutSlowInEasing)) }
+        LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 160 else 240, easing = FastOutSlowInEasing)) }
         val told = remember { booleanArrayOf(false) }
         // (the library steps back while a game's options stand over it, as the view of every game does)
         val away by animateFloatAsState(if (held != null) 0f else 1f, tween(if (held != null) 120 else 260), label = "ClassicAway")

@@ -86,6 +86,16 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         if (arrived > 0) { photoAt = 1; if (tab == Tab.Photos) row = Row.Cards }
     }
 
+    /** The page left while the code stood there and nothing was on its way: it is not what the album opens on next. */
+    fun leftAdding() {
+        if (!adding || left > 0) return
+        adding = false
+        surface.again()
+        if (arrived > 0) photoAt = 1
+        Log.i(TAG, "adding let go, the page was left")
+        if (photos.isEmpty()) close()
+    }
+
     /** One press; the sound that answers it, or null where it isn't the page's. */
     fun key(code: Int, repeat: Int, held: Boolean): OsSounds.Kind? {
         val ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
@@ -184,7 +194,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
                     surface.look(AlbumStore.setup.value)
                     if (Detail.entries[detailAt] != Detail.Pace && Detail.entries[detailAt] != Detail.Daily) surface.again()
                     // (asked for with nothing of the album on Home yet: the first one now, not tomorrow)
-                    if (Detail.entries[detailAt] == Detail.Daily && AlbumStore.setup.value.daily && worn == null) AlbumStore.later {
+                    if (Detail.entries[detailAt] == Detail.Daily && AlbumStore.setup.value.daily && worn == null) AlbumWallpaper.making {
                         val done = AlbumWallpaper.another(context)
                         main.post { if (done) worn = AlbumWallpaper.lastWorn(context) }
                     }
@@ -201,7 +211,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
                 val before = worn
                 worn = p.id
                 row = Row.Cards
-                AlbumStore.later {
+                AlbumWallpaper.making {
                     val done = AlbumWallpaper.wear(context, p)
                     main.post { if (!done && worn == p.id) worn = before; OsNote.say(context, if (done) "On Home now" else "That picture couldn\u2019t be put on Home") }
                 }
@@ -215,7 +225,10 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
                 surface.again()
             }
             Act.PutBack -> {
-                AlbumStore.putBack(context) { main.post { toCards(); photoAt = photos.indexOfFirst { it.id == p.id } + 1; surface.again() } }
+                // (back on the shelf at the press; its file a moment after, and then the show)
+                AlbumStore.putBack(context) { main.post { surface.again() } }
+                toCards()
+                photoAt = (photos.indexOfFirst { it.id == p.id } + 1).coerceAtLeast(1)
             }
         }
     }
@@ -269,6 +282,7 @@ class AlbumActivity : ComponentActivity() {
         AlbumStore.load(this)
         surface = AlbumSurface(this)
         surface.home = "Album"
+        surface.quick = true
         ui = AlbumUi(applicationContext, surface)
         ui.close = { finish() }
         read(intent)
@@ -296,6 +310,8 @@ class AlbumActivity : ComponentActivity() {
 
     override fun onResume() { super.onResume(); if (::ui.isInitialized && !ui.adding) surface.onResume() }
     override fun onPause() { super.onPause(); if (::ui.isInitialized) surface.onPause() }
+
+    override fun onStop() { super.onStop(); if (::ui.isInitialized) ui.leftAdding() }
 
     override fun finish() {
         super.finish()
@@ -327,7 +343,7 @@ class AlbumActivity : ComponentActivity() {
         return true
     }
 
-    override fun onUserLeaveHint() { super.onUserLeaveHint(); if (::ui.isInitialized) ui.watching = false }
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); if (::ui.isInitialized) { ui.watching = false; ui.leftAdding() } }
 
     companion object {
         const val EXTRA_TAB = "tab"

@@ -1,6 +1,7 @@
 package com.lumera.app.album
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -10,16 +11,18 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -32,28 +35,40 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun AlbumDreamCard() {
     val app = LocalContext.current.applicationContext
-    FromFile { withContext(Dispatchers.Default) { AlbumStore.load(app).let { AlbumCards.card(app, AlbumStore.setup.value.view, it) } }?.asImageBitmap() }
+    val photos by AlbumStore.photos.collectAsState()
+    val view = AlbumStore.setup.collectAsState().value.view
+    FromFile(photos to view, AlbumCards.ready(view, photos)) { withContext(Dispatchers.Default) { AlbumCards.card(app, AlbumStore.setup.value.view, AlbumStore.load(app)) } }
 }
 
 /** One's own picture on the theme picker's wallpaper card: the one on Home, or the newest there is. */
 @Composable
 internal fun OwnPhotoCard() {
     val app = LocalContext.current.applicationContext
-    FromFile { withContext(Dispatchers.IO) { ownPicture(app) } }
+    val on = onHome(app)
+    val photos by AlbumStore.photos.collectAsState()
+    FromFile(on ?: photos.firstOrNull()?.id, on?.let(AlbumCards::small)) { withContext(Dispatchers.IO) { ownPicture(app, on) } }
 }
 
-private fun ownPicture(context: Context): ImageBitmap? {
-    val on = HomeProfiles.get(context).active().background?.takeIf { it.endsWith(".jpg") }
-    val b = if (on != null) BitmapFactory.decodeFile(on, BitmapFactory.Options().apply { inSampleSize = 4 })
+private fun onHome(context: Context): String? = HomeProfiles.get(context).active().background?.takeIf { it.endsWith(".jpg") }
+
+/** (the one on Home read once in small and kept: it is 4K, and the card read it anew each time it came by, critic round 27) */
+private fun ownPicture(context: Context, on: String?): Bitmap? =
+    if (on != null) AlbumCards.small(on) ?: BitmapFactory.decodeFile(on, BitmapFactory.Options().apply { inSampleSize = 4 })?.also { AlbumCards.keep(on, it) }
     else AlbumStore.load(context).let { all -> all.firstOrNull { AlbumWallpaper.fills(it) } ?: all.firstOrNull() }?.let { BitmapFactory.decodeFile(AlbumStore.thumb(context, it).path) }
-    return b?.asImageBitmap()
-}
 
 @Composable
-private fun FromFile(read: suspend () -> ImageBitmap?) {
-    val picture by produceState<ImageBitmap?>(null) { value = runCatching { read() }.getOrNull() }
+private fun FromFile(of: Any?, ready: Bitmap?, read: suspend () -> Bitmap?) {
+    var picture by remember { mutableStateOf(ready?.asImageBitmap()) }
+    // (the plain prints say that there are no pictures: never while they are only being read)
+    var none by remember { mutableStateOf(false) }
+    LaunchedEffect(of) {
+        val b = ready ?: runCatching { read() }.getOrNull()
+        picture = b?.asImageBitmap()
+        none = b == null
+    }
     val p = picture
-    if (p != null) Image(p, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) else Blank()
+    if (p != null) Image(p, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    else if (none) Blank() else Box(Modifier.fillMaxSize().background(Color(0xFF0B0E16)))
 }
 
 /** Three plain prints on a dark table, where there are no pictures yet. */

@@ -600,7 +600,7 @@ fun YtCard(
             }
             // (and an album's, a playlist's or an artist's card for its page)
             if (com.lumera.app.os.NeonOs.active && !video.playable) LaunchedEffect(focused, video.id) {
-                if (focused) { delay(YT_REST); com.lumera.app.youtube.YtPagesKept.warm(video) }
+                if (focused) restThenWarm(video, page = true)
             }
             // Neon Tokyo OS: a video's card rested on plays YouTube's own few seconds of it
             if (com.lumera.app.os.NeonOs.active && !square && !vertical && !channel && !squareArt && video.kind == YtVideo.Kind.Video) MovingStill(video, focused)

@@ -2197,7 +2197,10 @@ class MainActivity : ComponentActivity() {
                                         when (currentProfile?.playerPreference) {
                                             "external" -> launchExternalPlayer(this@MainActivity, url)
                                             "ask" -> playerState.showPlayerChoiceDialog = true
-                                            else -> com.lumera.app.ui.motion.NeonMotion.lightsOut { activeView = "player" }
+                                            else -> {
+                                                com.lumera.app.data.player.PlaybackWarmup.knock(url)
+                                                com.lumera.app.ui.motion.NeonMotion.lightsOut { activeView = "player" }
+                                            }
                                         }
                                     }
                                 }

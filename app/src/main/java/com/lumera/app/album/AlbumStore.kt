@@ -127,19 +127,23 @@ internal object AlbumStore {
             last = at to photo
         }
         later {
-            synchronized(lock) { if (last?.second?.id == photo.id || _photos.value.none { it.id == photo.id }) photo.file.renameTo(File(gone(context), photo.file.name)); write(context) }
+            synchronized(lock) { if (_photos.value.none { it.id == photo.id }) photo.file.renameTo(File(gone(context), photo.file.name)); write(context) }
         }
         android.util.Log.i(TAG, "out: ${photo.id}, ${_photos.value.size} left")
     }
 
     fun putBack(context: Context, then: () -> Unit) {
         val (at, photo) = last ?: return
-        last = null
+        // (in the list at once: the press is answered, its file comes back behind it)
+        synchronized(lock) {
+            last = null
+            if (_photos.value.none { it.id == photo.id }) _photos.value = _photos.value.toMutableList().apply { add(at.coerceIn(0, size), photo) }
+        }
         later {
             synchronized(lock) {
                 val away = File(gone(context), photo.file.name)
                 if (away.exists()) away.renameTo(photo.file)
-                if (photo.file.exists() && _photos.value.none { it.id == photo.id }) _photos.value = _photos.value.toMutableList().apply { add(at.coerceIn(0, size), photo) }
+                if (!photo.file.exists()) _photos.value = _photos.value.filter { it.id != photo.id }
                 write(context)
             }
             then()

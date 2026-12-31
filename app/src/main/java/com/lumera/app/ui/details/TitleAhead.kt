@@ -82,7 +82,9 @@ class TitleAhead @Inject constructor(
                         launch { metadata.fetchBestTrailerKey(known, mediaType, language) }
                         launch { metadata.fetchVideos(known, mediaType, language) }
                     }
-                    metadata.fetchEnrichment(known, mediaType, language)?.backdrop?.let { picture = it }
+                    val read = metadata.fetchEnrichment(known, mediaType, language)
+                    read?.backdrop?.let { picture = it }
+                    if (!NeonOs.lite) read?.collectionId?.let { launch { metadata.fetchCollection(it, language) } }
                 }
             }
             // The page's own first picture, in the size it draws it

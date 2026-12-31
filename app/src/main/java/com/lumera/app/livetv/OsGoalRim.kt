@@ -15,6 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
@@ -72,6 +75,10 @@ internal fun OsGoalRim(by: String?, modifier: Modifier = Modifier) {
             val long = measure.length
             val been = Path()
             val part = Path()
+            // (how much of the light has gathered so far behind its head: brightest there)
+            fun near(at: Offset, reach: Float, c: Color, most: Float) = Brush.radialGradient(
+                *FALL.map { (s, k) -> s to c.copy(alpha = most * k) }.toTypedArray(), center = at, radius = reach
+            )
             // (one soft fall-off ring by ring, round at its head, as the focus's own light: two wide
             // steps read as a red bar with a cut end, critic film round 67)
             val rings = List(RINGS) { Stroke((5 + 27 * (RINGS - it) / RINGS.toFloat()).dp.toPx(), cap = StrokeCap.Round) }
@@ -89,16 +96,16 @@ internal fun OsGoalRim(by: String?, modifier: Modifier = Modifier) {
                 drawPath(been, hot, alpha = 0.9f * whole * lit, style = core)
                 if (p >= 1f) return@onDrawBehind
                 // the light itself, brightest at its head
-                // (each length of it runs all the way to the head, one over the other: laid end to
-                // end their joints showed)
+                // (one length with the fall-off in its colour: seven laid over each other, six rings
+                // each, were forty-nine wide strokes in every 4K frame; the speed critic, round 27)
                 val reach = long * 0.2f
-                for (i in 1..TAIL) {
-                    val near = i / TAIL.toFloat()
-                    part.rewind()
-                    measure.getSegment((head - reach * (1f - near * near) - 2.dp.toPx()).coerceAtLeast(0f), head, part, true)
-                    for (ring in rings) drawPath(part, c, alpha = 0.022f, style = ring)
-                    drawPath(part, lerp(hot, Color.White, near * 0.7f), alpha = 0.3f, style = core)
-                }
+                val at = measure.getPosition(head)
+                if (!at.isSpecified) return@onDrawBehind
+                part.rewind()
+                measure.getSegment((head - reach).coerceAtLeast(0f), head, part, true)
+                val soft = near(at, reach, c, 0.145f)
+                for (ring in rings) drawPath(part, soft, style = ring)
+                drawPath(part, near(at, reach, lerp(hot, Color.White, 0.6f), 0.92f), style = core)
             }
         }
     )
@@ -106,7 +113,8 @@ internal fun OsGoalRim(by: String?, modifier: Modifier = Modifier) {
 
 private const val RUN_MS = 900
 private const val FADE_MS = 620
-private const val TAIL = 7
+/** From the head back: what is left of the light there. */
+private val FALL = listOf(0f to 1f, 0.25f to 0.88f, 0.5f to 0.72f, 0.75f to 0.5f, 0.92f to 0.28f, 1f to 0f)
 private const val RINGS = 6
 
 /**

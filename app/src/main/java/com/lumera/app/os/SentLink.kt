@@ -8,6 +8,18 @@ package com.lumera.app.os
  * Pure Kotlin, so it is tested without Android.
  */
 sealed class SentLink {
+    /** Neon Tokyo OS: the box looks something up about it before it can open. */
+    val asksTheWeb: Boolean get() = this is YouTubePlaylist || this is YouTubeChannel || this is Film || this is Web
+
+    /** What is said on the TV as it comes. */
+    val coming: String get() = when (this) {
+        is YouTubePlaylist -> "Opening the playlist\u2026"
+        is YouTubeChannel -> "Opening the channel\u2026"
+        is Film -> if (type == "series") "Opening the series\u2026" else "Opening the title\u2026"
+        is Web -> "Opening the page from $host\u2026"
+        else -> "Opening it\u2026"
+    }
+
     /**
      * A YouTube video, short or live stream, by its 11-character id; [startS] where the link
      * starts it (`t=1m35s`, `start=95`), [list] and [index] the playlist it was in (`list=PL…`).

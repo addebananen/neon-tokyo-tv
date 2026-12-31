@@ -102,6 +102,7 @@ private object AirPlayEngine : ScreenShare.Engine {
 
     override fun start(context: Context, name: String) {
         this.name = name
+        io.github.jqssun.airplay.audio.DacpController.unanswered = { ScreenShare.missed.value = android.os.SystemClock.elapsedRealtime() }
         AirPlayService.start(context, name)
     }
 
@@ -137,7 +138,7 @@ private object AirPlayEngine : ScreenShare.Engine {
         if (s.videoPlaybackActive.value) s.seekVideoBy(ms)
     }
 
-    override fun next() { AirPlayService.current?.dacpController?.nextItem() }
+    override fun next() { AirPlayService.current?.skip(true) }
 
-    override fun previous() { AirPlayService.current?.dacpController?.prevItem() }
+    override fun previous() { AirPlayService.current?.skip(false) }
 }

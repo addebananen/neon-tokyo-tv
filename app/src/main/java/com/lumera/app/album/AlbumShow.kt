@@ -54,6 +54,8 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
     /** 1 = dark: only as the show begins. */
     private var curtain = 1f
     private var pinned: Photo? = null
+    /** Opened by hand: it comes up at the pace of a page, not of a screensaver. */
+    var quick = false
     private val bag = ArrayDeque<AlbumView>()
     private val black = Paint()
 
@@ -61,6 +63,8 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
     /** The view on the screen now (one of the mix's, while it is on). */
     val showing: AlbumView get() = if (melt >= 0f) nextView else sceneView
     val lit: Boolean get() = curtain < 0.02f
+    /** A view asked for by hand is still on its way. */
+    val coming: Boolean get() = (next != null || melt >= 0f) && !inTurn
 
     /** The mix's next view: every one of them once before any comes again, in an order of the night's own. */
     private fun deal(): AlbumView {
@@ -165,9 +169,10 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         val s = scene ?: return true
         sceneTime += dt
         s.step(sceneTime, dt)
-        if (s.ready) {
+        // (a view that drifts on faster than its pictures are read was never ready, and the screen stayed dark)
+        if (s.ready || sceneTime > SLOW) {
             if (began < 0) began = time
-            curtain = (curtain - dt / (if (pinned != null) 0.3f else 1.4f)).coerceAtLeast(0f)
+            curtain = (curtain - dt / (if (pinned != null || quick) 0.24f else 1.4f)).coerceAtLeast(0f)
         }
         val on = began >= 0 && view == AlbumView.Mix && pinned == null
         if (on && next == null && time - began > stage.hold(MIX) - AHEAD && AlbumView.round.count { stage.deck.size >= it.least } > 1) ask(deal(), turn = true)
@@ -177,7 +182,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
             n.step(nextTime, dt)
             if (melt < 0f && (!inTurn || time - began > stage.hold(MIX)) && (n.ready || time - nextAsked > PATIENCE)) {
                 melt = 0f
-                meltFor = if (pinned != null) 0.4f else if (inTurn) 1.8f else 0.7f
+                meltFor = if (pinned != null) 0.3f else if (inTurn) 1.8f else 0.45f
             } else if (melt >= 0f) {
                 melt += dt / meltFor
                 if (melt >= 1f) { land(); return true }
@@ -211,5 +216,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         const val AHEAD = 16f
         /** One that never gets ready comes on all the same after this. */
         const val PATIENCE = 14.0
+        /** And the first one of all comes up after this, with what it has. */
+        const val SLOW = 5.0
     }
 }

@@ -325,7 +325,7 @@ private fun OptionsSheet(
         }
         val rise = remember { Animatable(0f) }
         LaunchedEffect(Unit) {
-            rise.animateTo(1f, tween(if (OsAccess.still) 260 else 480, easing = FastOutSlowInEasing))
+            rise.animateTo(1f, tween(if (OsAccess.still) 160 else 240, easing = FastOutSlowInEasing))
             Log.i("GameOptions", "risen")
         }
         // (said once its rows are first drawn in full, for the CI to wait on: run 50422304731's

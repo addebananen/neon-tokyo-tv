@@ -71,6 +71,9 @@ object ScreenShare {
     /** CI and screenshots: a state shown in place of the receiver's ("music", "mirror", "connecting"). */
     val demo = MutableStateFlow<State?>(null)
 
+    /** When a key last never reached the phone; 0 never. */
+    val missed = MutableStateFlow(0L)
+
     fun isOn(context: Context): Boolean =
         context.prefsOf(PREFS).getBoolean(KEY_ON, true)
 

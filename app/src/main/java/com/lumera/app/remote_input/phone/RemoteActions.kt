@@ -266,6 +266,8 @@ object RemoteActions {
         // search was chosen: a YouTube video in the OS's own player, a YouTube Music song in its
         // Now Playing, a Spotify link in Spotify
         if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.SentLink.of(q)?.let { link ->
+            // (said at once: the web is asked for a name first, a second or three)
+            if (com.lumera.app.os.NeonOs.box && link.asksTheWeb) NeonOverlayService.sentFromPhone(link.coming, notice = false)
             val did = openLink(context, link) ?: return out.apply { addProperty("result", "none") }
             Log.i("PhoneRemote", "link opened: $did")
             // (the TV says where it came from, as the box says of every other thing that arrives)
@@ -311,7 +313,9 @@ object RemoteActions {
         is com.lumera.app.os.SentLink.YouTube -> {
             // The video's name and channel from YouTube's oEmbed (a second at most), so the player
             // names it from the first frame, even where the streams are refused
-            val named = videoName(link.id)
+            // (the box's player doesn't wait for it: it opens on the id, and the video's own page
+            // brings its name; the speed critic, round 27)
+            val named = if (com.lumera.app.os.NeonOs.box) null else videoName(link.id)
             // (where the link starts it, "?t=1m35s", and the playlist it plays on in, "&list=")
             if (link.startS > 0) com.lumera.app.youtube.YtPlayback.startAt(link.id, link.startS * 1000L)
             onMain {
@@ -324,6 +328,8 @@ object RemoteActions {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 )
             }
+            // (the player is up on its way; a video whose streams are refused is named all the same)
+            if (com.lumera.app.os.NeonOs.box) videoName(link.id)?.let { (title, channel) -> onMain { com.lumera.app.youtube.YtPlayback.sentName(link.id, title, channel) } }
             if (link.startS > 0) "Playing it on the TV from ${link.startS / 60}:${"%02d".format(link.startS % 60)}" else "Playing it on the TV"
         }
         is com.lumera.app.os.SentLink.YouTubePlaylist -> {

@@ -1081,7 +1081,24 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     fun togglePlayPause() {
         val nowPlaying = !_playing.value
         _setPlaying(nowPlaying)
-        dacpController?.let { if (nowPlaying) it.play() else it.pause() }
+        val sent = dacpController?.let { if (nowPlaying) it.play() else it.pause() } ?: return
+        // (Neon Tokyo: the phone never heard it, so it is as it was)
+        _whenMissed(sent) { if (_playing.value == nowPlaying) _setPlaying(!nowPlaying) }
+    }
+
+    /** (Neon Tokyo) the next song, or the one before; said when the phone can't be reached. */
+    fun skip(forward: Boolean) {
+        val sent = dacpController?.let { if (forward) it.nextItem() else it.prevItem() } ?: return
+        _whenMissed(sent) {}
+    }
+
+    private fun _whenMissed(sent: com.google.common.util.concurrent.ListenableFuture<Unit>, back: () -> Unit) {
+        sent.addListener({
+            if (runCatching { sent.get() }.isFailure) android.os.Handler(android.os.Looper.getMainLooper()).post {
+                back()
+                io.github.jqssun.airplay.audio.DacpController.unanswered?.invoke()
+            }
+        }, { it.run() })
     }
 
     private fun _setPlaying(playing: Boolean) {

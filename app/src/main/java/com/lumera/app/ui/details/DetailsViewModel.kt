@@ -585,13 +585,17 @@ class DetailsViewModel @Inject constructor(
                 }
 
                 val enrichment = enrichmentDeferred.await()
+                // (the other films of its series, asked for beside the rest; Google TV asks last)
+                val collectionDeferred = if (com.lumera.app.os.NeonOs.active) async {
+                    enrichment?.collectionId?.let { tmdbMetadataService.fetchCollection(it, language) }.orEmpty()
+                } else null
                 // Neon Tokyo OS: the page stands as soon as what it opens with is in (its name, its
                 // picture, its story). The rows under the fold get a moment to come with it, which
                 // is all they need when the card was rested on, and otherwise come into their places
                 // after: the page waited for the slowest of six answers before (perceived latency)
                 if (com.lumera.app.os.NeonOs.active && enrichment != null) {
                     kotlinx.coroutines.withTimeoutOrNull(OS_ROWS_WAIT_MS) {
-                        kotlinx.coroutines.joinAll(recommendationsDeferred, trailerDeferred, extrasDeferred)
+                        kotlinx.coroutines.joinAll(recommendationsDeferred, trailerDeferred, extrasDeferred, collectionDeferred!!)
                     }
                     if (!recommendationsDeferred.isCompleted || !trailerDeferred.isCompleted || !extrasDeferred.isCompleted) {
                         _state.update { now -> if (now.contentKey != contentKey) now else now.copy(
@@ -607,7 +611,12 @@ class DetailsViewModel @Inject constructor(
                 val extras = extrasDeferred.await()
 
                 // Fetch collection if available (movies only)
-                val collection = if (enrichment?.collectionId != null) {
+                // (the OS shows the page first, and that row comes into its place: a film read ahead
+                // stood dark until its series and the services that stream it had answered, and
+                // only then drew what it had had all along; the speed critic, round 27)
+                val collection = if (collectionDeferred != null) {
+                    if (collectionDeferred.isCompleted) collectionDeferred.await() else emptyList()
+                } else if (enrichment?.collectionId != null) {
                     tmdbMetadataService.fetchCollection(enrichment.collectionId, language)
                 } else emptyList()
 
@@ -620,7 +629,7 @@ class DetailsViewModel @Inject constructor(
 
                 // (the OS shows the page now: a series with thirty seasons kept it dark until the
                 // last of them had been asked for, one after another; the speed critic, round 19)
-                val pageFirst = com.lumera.app.os.NeonOs.active && mediaType == "tv"
+                val pageFirst = com.lumera.app.os.NeonOs.active
                 if (pageFirst) _state.update { now -> if (now.contentKey != contentKey) now else now.copy(
                     meta = enrichedMeta,
                     tmdbLoading = false,
@@ -628,6 +637,8 @@ class DetailsViewModel @Inject constructor(
                     tmdbRecommendations = recommendations,
                     tmdbTrailer = trailer,
                     tmdbExtras = extras,
+                    tmdbCollection = collection,
+                    tmdbCollectionName = enrichment?.collectionName,
                     tmdbSelfId = tmdbId.toIntOrNull()
                 ) }
 
@@ -655,7 +666,7 @@ class DetailsViewModel @Inject constructor(
                     tmdbRecommendations = recommendations,
                     tmdbTrailer = trailer,
                     tmdbExtras = extras,
-                    tmdbCollection = collection,
+                    tmdbCollection = collectionDeferred?.await() ?: collection,
                     tmdbCollectionName = enrichment?.collectionName,
                     tmdbSelfId = tmdbId.toIntOrNull(),
                     episodeEnrichmentMap = episodeEnrichmentMap

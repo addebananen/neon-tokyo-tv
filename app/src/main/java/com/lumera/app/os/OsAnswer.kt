@@ -43,6 +43,8 @@ object OsAnswer {
         var worst = 0
         var worstAt = ""
         var silent = 0
+        /** Answered by a frame, with no button giving under it: what moved may not have been the answer. */
+        var bare = 0
         var silentAt = ""
     }
 
@@ -52,6 +54,8 @@ object OsAnswer {
         /** What was pressed on is still there; a panel that closed for the press has answered it. */
         val stands: Boolean get() = pressed.get()?.isAttachedToWindow == true
         var held = 0L
+        /** A button gave under it, so the frame that came was its answer. */
+        var gave = false
         var seen = false
         var draw: ViewTreeObserver.OnPreDrawListener? = null
     }
@@ -62,6 +66,10 @@ object OsAnswer {
 
     /** Buttons that gave under a press (OsPress). None at all on a page of buttons: the build's transform missed them. */
     @Volatile var gave = 0
+        private set
+
+    /** A button gives under the press now on its way. Main thread. */
+    fun gives() { gave++; pending?.gave = true }
 
     /** The screen in front, for the log, and its window. */
     @Volatile var front = ""
@@ -91,7 +99,7 @@ object OsAnswer {
         pending?.let { if (it.seen || SystemClock.uptimeMillis() - it.at <= SILENT_MS) return else quit(it) }
         val began = SystemClock.uptimeMillis()
         val view = on ?: window?.get() ?: return
-        val w = Waiting(press, e.eventTime, where, view.viewTreeObserver?.takeIf { it.isAlive } ?: return, view)
+        val w = Waiting(press, minOf(e.eventTime, began), where, view.viewTreeObserver?.takeIf { it.isAlive } ?: return, view)
         pending = w
         // (runs as the press has been handled, before anything else)
         main.postAtFrontOfQueue { w.held = SystemClock.uptimeMillis() - began }
@@ -141,6 +149,7 @@ object OsAnswer {
             t.shown[t.n % KEEP] = shown.toInt()
             t.held[t.n % KEEP] = w.held.toInt()
             t.n++
+            if (w.press == Press.Down && !w.gave) t.bare++
             if (shown > t.worst) { t.worst = shown.toInt(); t.worstAt = w.where }
         }
         if (shown >= SLOW_MS || OsHealth.testing || OsHealth.timing) Log.i(TAG, "${w.press.says} answered in $shown ms, ${w.held} of them its own work, ${w.where}")
@@ -150,7 +159,7 @@ object OsAnswer {
     /** Counts from here (a test's own stretch of presses). */
     fun again() {
         gave = 0
-        times.values.forEach { synchronized(it) { it.n = 0; it.m = 0; it.worst = 0; it.worstAt = ""; it.silent = 0; it.silentAt = "" } }
+        times.values.forEach { synchronized(it) { it.n = 0; it.m = 0; it.worst = 0; it.worstAt = ""; it.silent = 0; it.bare = 0; it.silentAt = "" } }
     }
 
     /** "OK up: 120 presses, half within 18 ms, 95 of 100 within 40, slowest 210 on MainActivity (its own work: half 3, 95 of 100 within 12), its frame begun: half 9, 95 of 100 within 17" */
@@ -164,7 +173,8 @@ object OsAnswer {
             // (a frame that was begun and is on nobody's display four seconds later: this machine's drawing, not the app's)
             val quiet = (if (m > 0) ", its frame begun: half ${b[m / 2]}, 95 of 100 within ${b[(m * 95 / 100).coerceAtMost(m - 1)]}" else "") +
                 (if (t.m > t.n) " (${t.m - t.n} more than were seen drawn)" else "") +
-                (if (t.silent > 0) ", nothing changed after ${t.silent} more (last on ${t.silentAt})" else "")
+                (if (t.silent > 0) ", nothing changed after ${t.silent} more (last on ${t.silentAt})" else "") +
+                (if (t.bare > 0) ", no button gave under ${t.bare}" else "")
             if (n == 0) return@mapNotNull "${p.says}: 0 presses$quiet"
             val s = t.shown.copyOf(n).apply { sort() }
             val h = t.held.copyOf(n).apply { sort() }
