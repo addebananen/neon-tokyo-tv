@@ -1483,6 +1483,19 @@ else
   echo "$r" | grep -q '"did":"Opening the channel on YouTube"' || echo "::warning::send to the TV: a channel's link did not open its page ($r)"
   sleep 6
   shot phone-sent-channel
+  # A film picked in the phone's search is handed over: its banner stands at the press with the
+  # phone's colour and its owner's name, and the poster comes up into it
+  hd0=$(adb logcat -d -s OsBanner:I | grep -c "drawn From Adrian"); hp0=$(adb logcat -d -s OsBanner:I | grep -c "picture up")
+  r=$(curl -s -m 15 -X POST -H "X-Neon-Key: $k" -H 'Content-Type: application/json' -d '{"q":"stremio:///detail/movie/tt0816692","where":"smart","title":"Interstellar","art":"https://wsrv.nl/?url=images.metahub.space%2Fposter%2Fsmall%2Ftt0816692%2Fimg&w=200&output=jpg","who":"phoneadrian","name":"Adrian"}' "$R/api/search")
+  echo "hand over a film: $r" >> "$ps"
+  echo "$r" | grep -q '"result":"ok"' || fail "hand over a film: the box did not open it ($r)"
+  for _ in $(seq 1 60); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn From Adrian")" -gt "$hd0" ] && break; sleep 0.25; done
+  for _ in $(seq 1 16); do [ "$(adb logcat -d -s OsBanner:I | grep -c "picture up")" -gt "$hp0" ] && break; sleep 0.25; done
+  SHOT_NOW=1 shot phone-handed
+  [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn From Adrian")" -gt "$hd0" ] || echo "::warning::hand over a film: its banner never stood"
+  [ "$(adb logcat -d -s OsBanner:I | grep -c "picture up")" -gt "$hp0" ] || echo "::warning::hand over a film: its poster never came up"
+  adb logcat -d -s OsBanner:I | tail -n 4 >> "$ps"
+  sleep 12; shot phone-handed-page
   # (a link it can't open is searched for instead, never an error)
   r=$(curl -s -m 15 -X POST -H "X-Neon-Key: $k" -H 'Content-Type: application/json' -d '{"url":"not a link at all"}' "$R/api/send")
   echo "send text: $r" >> "$ps"

@@ -115,7 +115,7 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 val where = b.get("where")?.asStringOrNull() ?: "smart"
                 // (a film link may ask Cinemeta whether it is a film or a series first)
                 json(Response.Status.OK, onWorker(JsonObject().apply { addProperty("result", "none") }, waitS = 8, slow = true) {
-                    RemoteActions.search(context, q, where)
+                    RemoteActions.search(context, q, where, if (com.lumera.app.os.NeonOs.active) handed(b, q) else null)
                 })
             }
             // Neon Tokyo OS: a link shared from the phone's share menu (an iPhone Shortcut gets
@@ -222,6 +222,16 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
             }
             else -> notFound()
         }
+    }
+
+    /** A film or a video picked in the phone's search: what the page knows of it and of who sends it. */
+    private fun handed(b: JsonObject, link: String): com.lumera.app.overlay.Handed? {
+        val title = b.get("title")?.asStringOrNull()?.trim()?.take(160)?.takeIf { it.isNotEmpty() } ?: return null
+        return com.lumera.app.overlay.Handed(
+            com.lumera.app.launcher.PhoneSeats.of(context, b.get("who")?.asStringOrNull()),
+            com.lumera.app.overlay.Handed.name(b.get("name")?.asStringOrNull()), title,
+            com.lumera.app.overlay.Handed.art(b.get("art")?.asStringOrNull(), link)
+        )
     }
 
     private fun photo(session: IHTTPSession): Response = when (val r = com.lumera.app.remote_input.PhotoIntake.take(context, session)) {

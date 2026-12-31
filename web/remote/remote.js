@@ -1307,6 +1307,28 @@
         };
         q.addEventListener('input', () => { clearTimeout(findTimer); findTimer = setTimeout(ask, 380); });
         $('#where').addEventListener('click', () => { asked = ''; setTimeout(ask, 0); });
+        // A film or a video is handed over (Neon Tokyo OS): its picture leaves by the phone's top
+        // at the press, and comes up on the TV with this phone's colour and its owner's name
+        const hand = (b, label) => {
+          const pic = b.querySelector('.poster, .thumb'), img = pic?.querySelector('img');
+          if (pic && img?.naturalWidth && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            const at = pic.getBoundingClientRect(), off = pic.cloneNode(true);
+            off.className = 'handed';
+            off.innerHTML = '';
+            off.append(img.cloneNode());
+            off.style.cssText = `left:${at.left}px;top:${at.top}px;width:${at.width}px;height:${at.height}px`;
+            document.body.append(off);
+            // (its place stands empty until it has gone)
+            pic.animate([{ opacity: .12 }, { opacity: .12, offset: .6 }, { opacity: 1 }], { duration: 1100, easing: 'ease-out' });
+            const over = (innerWidth / 2 - at.left - at.width / 2) * .7, gone = -at.bottom - at.height * .6;
+            off.animate([
+              { transform: 'none', easing: 'cubic-bezier(.3,0,.3,1)' },
+              { transform: `translate(${over * .12}px, 6px) scale(1.12) rotate(-1.5deg)`, offset: .3, easing: 'cubic-bezier(.5,0,.9,.6)' },
+              { transform: `translate(${over}px, ${gone}px) scale(1.12) rotate(3deg)` },
+            ], { duration: 560, fill: 'forwards' }).finished.catch(() => {}).then(() => off.remove());
+          }
+          return { title: label, art: img?.getAttribute('src') || '', who, name: store.get('nt.name', '') };
+        };
         const pick = (b, how) => {
           haptic(true);
           const typed = q.value.trim();
@@ -1317,7 +1339,7 @@
           b.classList.add('going');
           toast(says, false, 4000);
           (how === 'open' ? send('open', { pkg: b.dataset.pkg }) : how === 'play' ? send('play', { key: b.dataset.game })
-            : how === 'live' ? send('live', { id: b.dataset.live }) : send('search', { q: b.dataset.link, where: 'smart' })).then((r) => {
+            : how === 'live' ? send('live', { id: b.dataset.live }) : send('search', { q: b.dataset.link, where: 'smart', ...(isOs() ? hand(b, label) : {}) })).then((r) => {
             r = outcome(r);
             b.classList.remove('going');
             if (r?.result === 'ok' || r === 'ok') return;

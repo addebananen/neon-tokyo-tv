@@ -136,6 +136,21 @@ async function visit(browser, port, kind, phone) {
       if (!ghosts) fail(`${name}: no places kept for the films to come`);
       else if (Math.abs(await gameAt() - wasAt) > 40) fail(`${name}: the games moved ${await gameAt() - wasAt} px as the films landed`);
       else ok(`${name}: the films land in ${ghosts} places kept for them, the games stay within ${Math.abs(await gameAt() - wasAt)} px`);
+      // A film picked is handed over: its poster leaves by the phone's top at the press, and the box
+      // is told what it is, its picture and whose phone sends it
+      if (films) {
+        await page.waitForFunction(() => document.querySelector('#f-titles .f-title img')?.naturalWidth > 0, null, { timeout: 4000 }).catch(() => {});
+        await page.evaluate(() => localStorage.setItem('nt.name', JSON.stringify('Adrian')));
+        const told = page.waitForRequest((r) => r.url().endsWith('/api/search') && r.method() === 'POST', { timeout: 4000 }).then((r) => r.postDataJSON(), () => null);
+        await page.click('#f-titles .f-title[data-link]');
+        const off = await page.waitForSelector('.handed img', { timeout: 1000, state: 'attached' }).then(() => true, () => false);
+        const b = await told;
+        await page.waitForTimeout(900);
+        const left = await page.$$eval('.handed', (h) => h.length);
+        if (!b || b.title !== 'Dune' || !b.art || !/^[a-z0-9]{16}$/.test(b.who || '') || b.name !== 'Adrian') fail(`${name}: the film handed over says ${JSON.stringify(b)}`);
+        else if (!off || left) fail(`${name}: the poster ${off ? 'stayed on the page' : 'did not leave at the press'}`);
+        else ok(`${name}: a film is handed over: the poster leaves at the press, with its name, its picture and whose it is`);
+      }
       const live = await page.$$eval('#f-live .f-live', (r) => r.length).catch(() => 0);
       if (live < 1 || await page.$eval('#f-live-h', (h) => h.hidden)) fail(`${name}: no Live TV channels in the search`); else ok(`${name}: the search shows ${live} live channels`);
       // On TV: a programme on now tunes in, one to come sets a reminder on the TV

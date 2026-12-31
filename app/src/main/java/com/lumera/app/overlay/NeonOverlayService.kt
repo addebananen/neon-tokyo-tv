@@ -1448,6 +1448,16 @@ class NeonOverlayService : AccessibilityService() {
             }
         }
 
+        /** A film or a video handed over from a phone: said at the press, its picture after ([Handed]). */
+        fun handed(what: Handed) {
+            if (!com.lumera.app.os.NeonOs.active) return
+            val service = instance ?: return
+            service.handler.post { service.showBanner(BannerNote(com.lumera.app.launcher.Glyph.Phone, what.from, what.title, handed = what), PHONE_BANNER_MS) }
+            if (what.art != null) Thread {
+                what.read()?.let { pic -> service.handler.post { what.pic = pic } }
+            }.apply { isDaemon = true }.start()
+        }
+
         /**
          * Neon Tokyo OS: another app's notification, as the box's own banner with that app's icon
          * ([com.lumera.app.os.OsAppNotices] has kept it for the Control Center already).

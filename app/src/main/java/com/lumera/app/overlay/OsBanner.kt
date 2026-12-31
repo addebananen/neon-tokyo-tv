@@ -58,7 +58,9 @@ internal data class BannerNote(
     /** Another app's notification: that app's icon, in the disc in place of the sign. */
     val icon: androidx.compose.ui.graphics.ImageBitmap? = null,
     /** ...and that app's name, small over the title (critic h1: the icon alone did not say whose). */
-    val app: String? = null
+    val app: String? = null,
+    /** A film or a video a phone handed over: its picture and its own layout ([title] whose it is, [detail] what). */
+    val handed: Handed? = null
 )
 
 internal object OsBanners {
@@ -133,7 +135,8 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
     val appCard = note.app?.takeIf { it.isNotBlank() && it != note.title } != null
     // (h5: the card's corner and icon as its row's in the notices: 24 dp corners, a smaller disc;
     // its fill stays the dark glass, as it floats over any picture, bright or not)
-    val shape = RoundedCornerShape(if (appCard) 24.dp else 30.dp)
+    val card = appCard || note.handed != null
+    val shape = RoundedCornerShape(if (card) 24.dp else 30.dp)
     // Says once per showing when it has really been drawn all the way in (the CI waits for it:
     // run 50379615568 shot three banners before the slow emulator had drawn them)
     val told = androidx.compose.runtime.remember(shown, note) { booleanArrayOf(false) }
@@ -160,9 +163,10 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                 .clip(shape)
                 .background(Brush.verticalGradient(listOf(Color(0xE0233452), Color(0xE0121D33))))
                 .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.05f))), shape)
-                .padding(start = if (appCard) 10.dp else 7.dp, end = 24.dp, top = if (appCard) 10.dp else 7.dp, bottom = if (appCard) 10.dp else 7.dp),
+                .padding(start = if (card) 10.dp else 7.dp, end = 24.dp, top = if (card) 10.dp else 7.dp, bottom = if (card) 10.dp else 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (note.handed != null) { HandedUi(note.handed); return@Row }
             // The device's sign in a disc; its battery is drawn by the words, as a cell, the one way
             // the box draws a battery (round 22: a ring here, a cell on the Games cards)
             // (a capture or a clip: the picture itself, small, in a rounded frame that follows the

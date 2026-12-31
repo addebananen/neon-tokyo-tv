@@ -259,7 +259,7 @@ object RemoteActions {
      * "spotify", "youtube music", "tv" (Google TV's own search), or "smart": the words decide, as
      * with the Siri Remote's voice ("open YouTube", "play city pop on Spotify", or a title).
      */
-    fun search(context: Context, query: String, where: String): JsonObject {
+    fun search(context: Context, query: String, where: String, handed: com.lumera.app.overlay.Handed? = null): JsonObject {
         val q = query.trim()
         val out = JsonObject()
         if (q.isEmpty()) return out.apply { addProperty("result", "none") }
@@ -276,11 +276,18 @@ object RemoteActions {
         // Now Playing, a Spotify link in Spotify
         if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.SentLink.of(q)?.let { link ->
             // (said at once: the web is asked for a name first, a second or three)
-            if (com.lumera.app.os.NeonOs.box && link.asksTheWeb) NeonOverlayService.sentFromPhone(link.coming, notice = false)
-            val did = openLink(context, link) ?: return out.apply { addProperty("result", "none") }
+            // (one picked on the phone is known already: its name and picture stand at the press)
+            if (handed != null) NeonOverlayService.handed(handed)
+            else if (com.lumera.app.os.NeonOs.box && link.asksTheWeb) NeonOverlayService.sentFromPhone(link.coming, notice = false)
+            val did = openLink(context, link)
+            if (did == null) {
+                // (the TV has said it is coming: it says that it isn't, too)
+                if (handed != null) NeonOverlayService.sentFromPhone("“${handed.title}” couldn’t be opened")
+                return out.apply { addProperty("result", "none") }
+            }
             Log.i("PhoneRemote", "link opened: $did")
             // (the TV says where it came from, as the box says of every other thing that arrives)
-            NeonOverlayService.sentFromPhone(did)
+            if (handed == null) NeonOverlayService.sentFromPhone(did)
             return out.apply { addProperty("result", "ok"); addProperty("did", did) }
         }
         when (where) {

@@ -484,6 +484,8 @@ html.os .app-tile .art .letter, html.os .heard { font-family: 'Outfit', system-u
 .print.blind { width: 150px; height: 190px; }
 .print.held { transition: none; cursor: grabbing; }
 .print.up { visibility: hidden; }
+.handed { position: fixed; z-index: 60; border-radius: 10px; overflow: hidden; pointer-events: none; box-shadow: 0 0 0 2px var(--me, rgba(255,255,255,.5)), 0 18px 44px rgba(0,0,0,.55); }
+.handed img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 1; }
 .pic-air { position: fixed; z-index: 60; display: grid; place-items: center; pointer-events: none; }
 .pic-air .print { animation: none; }
 .print.leaving { cursor: default; transition: transform .5s cubic-bezier(.45, 0, .7, .5); }
