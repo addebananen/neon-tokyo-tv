@@ -262,7 +262,9 @@ object DeepBlueTide {
     fun clock(): Long = System.currentTimeMillis() + shift
 
     /** The look in force: a day passing's own hour, the kept day's, else the check's, else the one tried in the picker, else the one chosen. */
-    private fun held(): String = if (passing) "" else if (dayKept && trying == null && hold.isEmpty()) noon() else test.ifEmpty { trying ?: hold }
+    private fun held(): String = if (passing) "" else if (dayKept && trying == null && hold.isEmpty()) noon() else
+        // ("now@330", the CI's: the clock's own hour on another day of the year, under whatever is tried or held)
+        if (test.startsWith("now@")) (trying ?: hold).ifEmpty { test } else test.ifEmpty { trying ?: hold }
 
     /** The day's own look by its season, as in the middle of the day. */
     private fun noon(day: Int = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)): String = when (day) {

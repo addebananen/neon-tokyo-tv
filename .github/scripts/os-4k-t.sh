@@ -37,6 +37,10 @@ grep -q "NeonDreamService" "$OUT/rest-start.txt" || fail "Home's start didn't ma
 # minutes): t = the picker, the quiet clock, the wakes, the welcome and accessibility; u (os-4k-u.sh)
 # = Settings and Day & night
 T_HALF=${T_HALF:-themes}
+# (New Year's Eve has fireworks over the sea from dusk, which the emulator draws so slowly that its keys
+# are lost (runs 1021, 1028, 1035): those two days are walked by their own hours in a plain November)
+TIDE_CLOCK=clock
+case "$(date -u +%m%d)" in 1231|0101) TIDE_CLOCK=now@330; t_home --es tide "$TIDE_CLOCK"; sleep 4 ;; esac
 if [ "$T_HALF" = settings ]; then
   # (what the first half set up for Settings: the profile named, a second one)
   t_home --es os_profile_name Adrian; sleep 3
@@ -382,7 +386,7 @@ if t_photos; then
     t_home --es tide "$at"; sleep 12
     shot "home-photo-at-${at%%@*}"
   done
-  t_home --es tide clock; sleep 2
+  t_home --es tide "$TIDE_CLOCK"; sleep 2
   # The quiet Home over it, in the look's own clock
   n0=$(t_count HomeAmbient "quiet"); t_home --es ambient now
   t_wait HomeAmbient "quiet" "$n0" 30 || true
@@ -834,7 +838,7 @@ t_settings settings:daynight
 t_to_row look:tonight 6
 key DPAD_CENTER; sleep 4
 t_close
-t_home --es tide clock; sleep 2
+t_home --es tide "$TIDE_CLOCK"; sleep 2
 t_home --es os_daynight follow; sleep 6
 t_home --es os_daynight off; sleep 2
 adb logcat -d -s OsDayNight:I > "$OUT/daynight.txt" 2>&1
