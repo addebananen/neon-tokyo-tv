@@ -115,7 +115,7 @@ internal fun BoxScope.YtEndPage(
         repeat(12) { delay(40); if (!has) runCatching { first.requestFocus() } }
     }
     val pageIn = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { pageIn.animateTo(1f, tween(460, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(Unit) { pageIn.animateTo(1f, tween(300, easing = FastOutSlowInEasing)) }
 
     // the seconds left, read where they are drawn
     var left by remember { mutableFloatStateOf(1f) }

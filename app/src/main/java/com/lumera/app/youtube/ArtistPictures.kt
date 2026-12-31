@@ -23,7 +23,7 @@ internal object ArtistPictures {
     suspend fun of(artist: String): String? {
         known(artist)?.let { return it }
         if (!artist.startsWith("UC") || artist in none) return null
-        val page = kotlinx.coroutines.withTimeoutOrNull(12_000) { YtMusicApi.page(artist) } ?: return null
+        val page = kotlinx.coroutines.withTimeoutOrNull(12_000) { YtPagesKept.read(artist) } ?: return null
         val url = page.banner
         if (url == null) none += artist else keep(artist, url)
         Log.i("NeonYouTube", "artist picture: ${if (url == null) "none" else "found"} for $artist")

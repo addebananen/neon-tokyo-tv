@@ -152,7 +152,7 @@ internal fun ShortsBandLayer(band: ShortsBand) {
     if (band.pictures.isEmpty()) return
     Box(Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = band.cover }, contentAlignment = Alignment.Center) {
         // (the dark between two of them; the video's own frame, never the light at its sides)
-        Box((if (band.wide) Modifier.fillMaxSize() else Modifier.fillMaxHeight().aspectRatio(ShortsBand.UPRIGHT, matchHeightConstraintsFirst = true)).background(Color.Black))
+        Box((if (band.wide) Modifier.fillMaxSize() else Modifier.fillMaxHeight().aspectRatio(ShortsBand.UPRIGHT, matchHeightConstraintsFirst = true)).background(Yt.Night))
         for ((place, picture) in band.pictures.toList()) key(place) {
             Box(
                 // (one wider than the screen's own shape fills it from side to side)

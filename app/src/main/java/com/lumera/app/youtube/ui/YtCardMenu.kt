@@ -131,6 +131,8 @@ object YtCardMenu {
         this.listPage = listPage
         shown.value = video
         if (com.lumera.app.youtube.ui.artistOf(video) == null) com.lumera.app.youtube.YtWhose.want(video, channelName(video))
+        // (and the song's record is read ahead while its menu is up)
+        if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Music) com.lumera.app.youtube.YtMusicApi.albumOf(video.id)?.let { id -> com.lumera.app.youtube.YtPagesKept.warm(com.lumera.app.youtube.YtMusicApi.albumCard(video, id, "")) }
         android.util.Log.i("NeonYouTube", "card menu: ${video.kind} ${video.id} ($from)")
     }
 
@@ -773,7 +775,7 @@ fun CardMenuSheet(
             // (only while it is meant to show: closing, it slid away still taking the focus back
             // from More, and the screen then put it on Play, so Right went to Next; run 375)
             val open by androidx.compose.runtime.rememberUpdatedState(video != null && !playlists)
-            LaunchedEffect(v.key) { while (true) { com.lumera.app.youtube.delayInFront(if (inside) 400 else 60); if (!inside && open) runCatching { first.requestFocus() } } }
+            LaunchedEffect(v.key) { if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsFocus.whenThere(first, 8); while (true) { com.lumera.app.youtube.delayInFront(if (inside) 400 else 60); if (!inside && open) runCatching { first.requestFocus() } } }
             // (back from Share's own page, the focus on Share again, not on the first row: function
             // critic round 28)
             val shareRow = remember { FocusRequester() }
@@ -953,7 +955,7 @@ fun CardMenuSheet(
                             else PickItem(i, shown, null),
                             on = false, more = action == CardAction.SaveToPlaylist || action == CardAction.Share || sleepRow || action == CardAction.RestLook,
                             // (in the pane no room kept for a chosen mark, which a menu never shows)
-                            dot = paneWidth == null,
+                            dot = paneWidth == null, lead = i == 0,
                             modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).let { if (action == CardAction.Share) it.focusRequester(shareRow) else it }.padding(horizontal = if (paneWidth != null) 12.dp else 10.dp)
                                 .let { m -> if (drops) m.onFocusChanged { if (!it.isFocused && dropArmed) dropArmed = false } else m }
                         ) {

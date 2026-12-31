@@ -587,6 +587,27 @@ private fun CommentsList(key: String, active: Boolean, back: Boolean) {
     }
 }
 
+/** Neon Tokyo OS: Comments opened before the video's page has said where they are: the same panel and shapes, or why there are none. */
+@Composable
+internal fun CommentsSoon(id: String?, back: Boolean) {
+    val said by com.lumera.app.youtube.YtPlayback.detailsOf.collectAsState()
+    val failed by com.lumera.app.youtube.YtPlayback.detailsFailed.collectAsState()
+    val off = id != null && said == id
+    val lost = !off && id != null && failed == id
+    val shown = com.lumera.app.os.rememberOsWait(!off && !lost)
+    ReadPanel("COMMENTS", back) {
+        if (!off && !lost) CommentsComing(shown)
+        else Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+            Text(if (off) "Comments are turned off for this video." else "The comments didn\u2019t load.", style = Yt.body(16.sp, Yt.Muted))
+            if (lost) {
+                val again = remember { FocusRequester() }
+                LaunchedEffect(Unit) { com.lumera.app.os.OsFocus.whenThere(again) }
+                TextChip("Try again", lit = true, modifier = Modifier.padding(top = 16.dp).focusRequester(again)) { com.lumera.app.youtube.YtPlayback.refreshDetails() }
+            }
+        }
+    }
+}
+
 /** Neon Tokyo OS: comments on their way: their shapes where they will stand, the panel as tall as it will be, so nothing moves as they come. */
 @Composable
 private fun CommentsComing(shown: Boolean, tall: androidx.compose.ui.unit.Dp = COMMENTS_TALL, lines: Int = 5) {
