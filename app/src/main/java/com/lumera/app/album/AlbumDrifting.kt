@@ -96,7 +96,10 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
         }
         c.drawRect(0f, 0f, w, h, ends)
         // (within the first column: its words crossed over to the next, critic round 64)
-        stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0.72f, margin = 58f * s)
+        c.save()
+        c.scale(0.84f, 0.84f, 0f, h)
+        stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0.72f, margin = 56f * s)
+        c.restore()
     }
 
     override fun turn(by: Int, now: Double) = rivers.forEach { it.strand.shove(-by * h * 0.6f * (if (it.speed < 0) -1f else 1f)) }
