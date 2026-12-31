@@ -99,6 +99,12 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         time += dt
         stage.frame++
         stage.loader.sweep(stage.frame)
+        // (nothing in the album, or its last picture just taken out: a dark screen, drawn once)
+        if (stage.deck.size == 0) {
+            val first = scene != null || time == dt.toDouble()
+            scene?.leave(); scene = null; pinned = null; wanted = null; closing = false; curtain = 1f
+            return first
+        }
         val before = curtain
         if (closing) {
             curtain = (curtain + dt / (if (pinned != null) 0.16f else if (wanted != null) 0.35f else 0.9f)).coerceAtMost(1f)

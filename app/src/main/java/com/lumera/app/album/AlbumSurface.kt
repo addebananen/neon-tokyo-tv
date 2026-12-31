@@ -47,6 +47,7 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     private var beat: Choreographer? = null
     private var last = 0L
     private var slow = 0f
+    private var tripped = false
     private var minute = -1L
     private var sign: Pair<String, Long>? = null
     private var signs = false
@@ -159,7 +160,8 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
             val dt = real.coerceIn(0f, maxOf(0.1f, minOf(slow, 0.5f)))
             slow = real
             last = time
-            var draw = s.step(dt)
+            // (whatever a view trips on, the box stays up: that beat is skipped)
+            var draw = runCatching { s.step(dt) }.getOrElse { e -> if (!tripped) android.util.Log.e(TAG, "${s.showing.key} tripped", e); tripped = true; false }
             val now = System.currentTimeMillis()
             if (now / 60_000L != minute) { minute = now / 60_000L; draw = true }
             if (sign != null || signs) draw = true

@@ -30,7 +30,12 @@ for _ in $(seq 1 15); do
   [ -n "$address" ] && break; sleep 2
 done
 echo "address: ${address:-none}"
-[ -n "$address" ] || fail "the album's page never showed its address"
+if [ -z "$address" ]; then
+  # (nothing after this could work: the log is kept and the machine is given back)
+  fail "the album's page never showed its address"
+  adb logcat -d -s Album:I AlbumPage:I AlbumUpload:W AndroidRuntime:E > "$OUT/album-log.txt" 2>&1
+  return 0
+fi
 port=$(echo "$address" | sed -E 's/.*:([0-9]+)\/.*/\1/'); token=${address##*/}
 adb forward tcp:18090 tcp:"${port:-8080}" > /dev/null
 curl -s -m 20 "http://127.0.0.1:18090/$token" | grep -q "Your album" || fail "the phone's page wasn't served"
