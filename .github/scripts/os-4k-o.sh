@@ -147,7 +147,7 @@ key DPAD_CENTER
 o_wait Album "on Home:" "$w0" 60 || fail "the picture was never put on Home"
 sleep 3
 shot album-picture-worn
-key DPAD_CENTER DPAD_RIGHT DPAD_RIGHT DPAD_CENTER
+key DPAD_CENTER DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER
 sleep 4
 shot album-picture-out
 key DPAD_CENTER
@@ -183,6 +183,21 @@ o_wait Album "on Home:" "$w0" 60 || true
 key BACK
 sleep 20
 shot home-own-photo-small
+
+# The whole box dressed in one of them
+o_page --es tab photos --es photo whole
+sleep 12
+key DPAD_CENTER
+sleep 2
+key DPAD_RIGHT
+sleep 4
+shot album-look-asked
+l0=$(o_count AlbumPage "look made")
+key DPAD_CENTER
+o_wait AlbumPage "look made" "$l0" 60 || fail "no look was made of a picture"
+key BACK
+sleep 20
+shot home-photo-look
 
 # ---- The picker's own cards ----
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel themes:wallpaper > /dev/null 2>&1

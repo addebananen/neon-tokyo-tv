@@ -240,12 +240,13 @@ private fun said(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup): Said = wh
                         AlbumUi.Act.Home -> "See it behind Home first. It stands where Home hides the least of it, and the arrows move it."
                         AlbumUi.Act.Move -> "Where it stands behind Home, and how near."
                         AlbumUi.Act.Down -> "Home gets its own wallpaper back. The picture stays in the album."
+                        AlbumUi.Act.Look -> "The whole box in the colours of this picture: Home, its icons, its clock and its light. Your other looks stay in Themes."
                         AlbumUi.Act.Remove -> "Gone from the album and the screensaver. The copy on your phone isn\u2019t touched."
                         else -> if (whole) "It has the pixels for the whole screen, and fills it as sharp as the screen can be."
                         else if (p.w < 3840 && p.h < 2160) "Shown pixel for pixel, never enlarged. What is around it takes its light."
                         else "Shown whole, never enlarged. What is around it takes its light."
                     },
-                    if (ui.row == AlbumUi.Row.Actions) listOf("OK" to (ui.acts().getOrNull(ui.actAt)?.title ?: "Choose"), "Back" to "Back to the pictures") else listOf("OK" to "Put on Home, or take out", "Hold OK" to "See it alone", "Play" to "Watch the album", "Back" to "Close")
+                    if (ui.row == AlbumUi.Row.Actions) listOf("OK" to (ui.acts().getOrNull(ui.actAt)?.title ?: "Choose"), "Back" to "Back to the pictures") else listOf("OK" to "What to do with it", "Hold OK" to "See it alone", "Play" to "Watch the album", "Back" to "Close")
                 )
             }
         }
@@ -534,7 +535,7 @@ private fun ActButton(act: AlbumUi.Act, lit: Boolean) {
             .background(lerp(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.94f), k)).padding(start = 16.dp, end = 20.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        NeonGlyph(when (act) { AlbumUi.Act.Home -> Glyph.Picture; AlbumUi.Act.Move -> Glyph.Expand; AlbumUi.Act.Down, AlbumUi.Act.PutBack -> Glyph.Undo; AlbumUi.Act.Remove -> Glyph.Bin }, ink, Modifier.size(19.dp), plain = true, lines = true)
+        NeonGlyph(when (act) { AlbumUi.Act.Home -> Glyph.Picture; AlbumUi.Act.Move -> Glyph.Expand; AlbumUi.Act.Down, AlbumUi.Act.PutBack -> Glyph.Undo; AlbumUi.Act.Look -> Glyph.Palette; AlbumUi.Act.Remove -> Glyph.Bin }, ink, Modifier.size(19.dp), plain = true, lines = true)
         Spacer(Modifier.width(10.dp))
         BasicText(act.title, style = words(14f).copy(color = ink))
     }

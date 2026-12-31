@@ -20,6 +20,7 @@ import com.lumera.app.dream.NeonDreamStyle
 import com.lumera.app.os.NeonOs
 import com.lumera.app.os.OneBack
 import com.lumera.app.os.OsAnswer
+import com.lumera.app.launcher.OsPhotoLooks
 import com.lumera.app.os.OsNote
 import com.lumera.app.os.OsSounds
 
@@ -31,8 +32,9 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     enum class Tab(val title: String) { View("View"), Photos("Pictures"), Details("Details") }
     enum class Row { Tabs, Cards, Actions }
     /** What can be done with the picture in focus. */
-    enum class Act(val title: String) { Home("Put on Home"), Move("Move it"), Down("Take down from Home"), Remove("Take out of the album"), PutBack("Put it back") }
+    enum class Act(val title: String) { Home("Put on Home"), Move("Move it"), Down("Take down from Home"), Look("Make a look of it"), Remove("Take out of the album"), PutBack("Put it back") }
 
+    private var dressing = false
     var tab by mutableStateOf(Tab.View)
     var row by mutableStateOf(Row.Cards)
     var viewAt by mutableIntStateOf(AlbumStore.setup.value.view.ordinal)
@@ -83,7 +85,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     var shelf by mutableStateOf(AlbumShelf(emptyList()))
         private set
     val photo: Photo? get() = shelf.order.getOrNull(photoAt - 1)
-    fun acts(): List<Act> = if (removed != null) listOf(Act.PutBack) else if (photo?.id == worn) listOf(Act.Move, Act.Down, Act.Remove) else listOf(Act.Home, Act.Remove)
+    fun acts(): List<Act> = if (removed != null) listOf(Act.PutBack) else if (photo?.id == worn) listOf(Act.Move, Act.Down, Act.Look, Act.Remove) else listOf(Act.Home, Act.Look, Act.Remove)
 
     /** The shelf laid out for the album as it is now, the focus still on the same picture though others have come before it. */
     fun settle() {
@@ -393,6 +395,19 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         when (what) {
             Act.Home, Act.Move -> place(p)
             Act.Down -> { worn = null; row = Row.Cards; AlbumWallpaper.takeDown(context); OsNote.say(context, "Home has its own wallpaper again") }
+            Act.Look -> {
+                // (said at the press: reading its light and dressing the box in it takes a second or two)
+                if (dressing) return
+                dressing = true
+                row = Row.Cards
+                OsNote.say(context, "Dressing the box in its colours")
+                OsPhotoLooks.wear(context, p) { name ->
+                    dressing = false
+                    if (name != null) worn = p.id
+                    Log.i(TAG, "look made: $name")
+                    OsNote.say(context, if (name != null) "Your box wears $name now" else "That picture couldn\u2019t be read")
+                }
+            }
             Act.Remove -> {
                 removed = p
                 actAt = 0
@@ -481,12 +496,14 @@ class AlbumActivity : ComponentActivity() {
 
     private fun read(intent: Intent) {
         if (intent.hasExtra("rest")) ui.restAfter = intent.getIntExtra("rest", 40).coerceIn(5, 3_600)
-        // (the emulator's walk: the first picture there is without the pixels for the whole screen)
-        if (intent.getStringExtra("photo") == "small") {
+        // (the emulator's walk: the first picture there is without the pixels for the whole screen, or the last that has them)
+        val asked = intent.getStringExtra("photo")
+        if (asked == "small" || asked == "whole") {
             ui.plain()
             ui.settle()
             ui.tab = AlbumUi.Tab.Photos
-            ui.photoAt = ui.shelf.order.indexOfFirst { !AlbumWallpaper.fills(it) && !it.upright }.coerceAtLeast(0) + 1
+            val order = ui.shelf.order
+            ui.photoAt = (if (asked == "small") order.indexOfFirst { !AlbumWallpaper.fills(it) && !it.upright } else order.indexOfLast { AlbumWallpaper.fills(it) && !it.upright && it.id != ui.worn }).coerceAtLeast(0) + 1
             ui.row = AlbumUi.Row.Cards
             return
         }
