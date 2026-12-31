@@ -281,6 +281,11 @@ jam --es dojocard off
 # (it opens on Continue: the next lesson, one press away)
 dojo --es open home --ei focus -1
 sleep 12
+# (the emulator is up to a minute behind after Home: runs 1008 and 1044 shot a black screen here. A
+# black one is under 100 kB; how long it stayed so is said)
+b0=$(date +%s)
+for _ in $(seq 1 40); do [ "$(adb exec-out screencap -p | wc -c)" -gt 200000 ] && break; sleep 1.5; done
+echo "dojo home drawn after 12 + $(( $(date +%s) - b0 )) s" | tee -a "$j_log"
 j_shot dojo-home
 dojo --es open home --ei focus 2
 sleep 6
@@ -431,8 +436,8 @@ adb logcat -d -s BassDojo:I | grep "duet" | tail -4 >> "$j_log"
 jam --es dojo other:-1
 adb logcat -d -s BassDojo:* | tail -n 30 >> "$j_log"
 adb logcat -d -s BassDojo:I | grep -q "play notes 3" || fail "Bass Dojo: the note lesson never started"
-grep -q "BassDojo.*result" "$j_log" || fail "Bass Dojo: no lesson reached its result"
-grep -q "BassDojo.*sync" "$j_log" || fail "Bass Dojo: Play in sync never opened"
+adb logcat -d -s BassDojo:I | grep -q "result" || fail "Bass Dojo: no lesson reached its result"
+adb logcat -d -s BassDojo:I | grep -q "sync" || fail "Bass Dojo: Play in sync never opened"
 
 # A groove left in the middle is silent: its page's last frames started the click again, and it
 # ticked on through every app until the bass was stopped (speed critic, round 23)

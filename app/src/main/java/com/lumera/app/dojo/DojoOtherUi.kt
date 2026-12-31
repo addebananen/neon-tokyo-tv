@@ -96,7 +96,7 @@ internal fun DuetScreen(d: Duet) {
             Spacer(Modifier.height(14.dp))
             Box(Modifier.fillMaxWidth().height(164.dp)) {
                 // the other's place
-                val leaves = Modifier.width(WIDE).graphicsLayer { alpha = (1f - 1.6f * over).coerceIn(0f, 1f) }
+                val leaves = Modifier.width(WIDE).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha; alpha = (1f - 1.6f * over).coerceIn(0f, 1f) }
                 if (other != null) DuetBass(
                     OtherPlayer.dayOf(other), theirPlan, theirWear, null, light, theirs, theirHand, d, first = true, modifier = leaves,
                     bright = { turn()?.let { 0.98f - 0.5f * it } ?: if (d.phase == Duet.Phase.Play) 0.95f else 0.72f }
@@ -230,7 +230,9 @@ private fun DuetBass(
     Column(modifier) {
         Say(who, 14.sp, color = if (first) Pale else Color.White, font = Heavy, modifier = Modifier.height(28.dp))
         Box(Modifier.fillMaxWidth().aspectRatio(AxePlan.WIDE / AxePlan.HIGH)) {
-            Spacer(Modifier.fillMaxSize().graphicsLayer { alpha = bright() }.drawBehind { axeLight(plan, 0.8f) })
+            // (dimmed in its own colour, not as a layer: a layer that is see-through is cut at its edges,
+            // and the light stood in a box)
+            Spacer(Modifier.fillMaxSize().drawBehind { axeLight(plan, 0.8f * bright()) })
             StillAxe(plan, worn, belt, Modifier.fillMaxSize()) { bright() * if (count) 0.32f else 1f }
             Spacer(Modifier.fillMaxSize().graphicsLayer().drawBehind {
                 val b = if (d.phase == Duet.Phase.Play && !d.beat.isNaN()) d.beat else return@drawBehind
