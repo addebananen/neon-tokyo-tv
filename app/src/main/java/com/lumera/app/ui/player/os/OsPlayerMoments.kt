@@ -109,7 +109,7 @@ fun StillWatchingOverlay(
                 // (spaced as "UP NEXT" and "CREDITS": the theme's own spacing drew it tighter, round 11)
                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold).themed().copy(letterSpacing = 1.4.sp),
                 // (the OS's one cyan, as Up next's and the guide's eyebrows: round 2 found it paler)
-                color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.92f)
+                color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.92f)
             )
             // (why it asks, and that nothing plays until it is answered: the question alone left
             // open what would happen next, critic film round 19; as the fourth and dimmest line it

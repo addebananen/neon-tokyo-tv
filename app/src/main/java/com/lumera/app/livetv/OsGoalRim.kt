@@ -139,7 +139,7 @@ internal fun goalLights(title: String, by: String, mine: (String) -> Boolean = O
 internal fun goalColour(side: String): Color {
     val code = HomeHockey.teams.firstOrNull { (code, long) ->
         OsLiveScore.named(HockeyTeam(code, long.substringBefore(' '), long, null), side)
-    }?.first ?: return com.lumera.app.ui.components.NeonPalette.Cyan
+    }?.first ?: return com.lumera.app.os.OsOn.lit
     val c = teamColour(code)
     val most = maxOf(c.red, c.green, c.blue).coerceAtLeast(0.01f)
     return lerp(Color(c.red / most, c.green / most, c.blue / most), Color.White, 0.08f)

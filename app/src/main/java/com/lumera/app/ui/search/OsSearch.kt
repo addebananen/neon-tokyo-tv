@@ -351,7 +351,7 @@ internal fun OsSearch(
                     Text(
                         text = androidx.compose.ui.text.buildAnnotatedString {
                             append(shownWords)
-                            withStyle(androidx.compose.ui.text.SpanStyle(color = NeonPalette.Cyan.copy(alpha = 0.9f), fontWeight = FontWeight.Normal)) { append("\u200A|") }
+                            withStyle(androidx.compose.ui.text.SpanStyle(color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.9f), fontWeight = FontWeight.Normal)) { append("\u200A|") }
                         },
                         fontFamily = GlassFamily, fontSize = fieldSize.sp, lineHeight = (fieldSize + 5).sp, fontWeight = FontWeight.SemiBold,
                         color = Color.White,
@@ -379,7 +379,7 @@ internal fun OsSearch(
                         maxLines = 1,
                         softWrap = false
                     )
-                    if (state.query.isNotEmpty()) Box(Modifier.padding(start = 3.dp).width(2.dp).height(fieldSize.dp).background(NeonPalette.Cyan.copy(alpha = 0.9f)))
+                    if (state.query.isNotEmpty()) Box(Modifier.padding(start = 3.dp).width(2.dp).height(fieldSize.dp).background(com.lumera.app.os.OsOn.lit.copy(alpha = 0.9f)))
                 }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -731,7 +731,7 @@ private fun OsKey(key: String, onClick: () -> Unit, modifier: Modifier, label: S
     ) {
         val ink = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.82f)
         when (key) {
-            KEY_VOICE -> Icon(Icons.Rounded.Mic, contentDescription = "Voice search", tint = if (focused) ink else NeonPalette.Cyan, modifier = Modifier.size(20.dp))
+            KEY_VOICE -> Icon(Icons.Rounded.Mic, contentDescription = "Voice search", tint = if (focused) ink else com.lumera.app.os.OsOn.lit, modifier = Modifier.size(20.dp))
             KEY_DELETE -> Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "Delete", tint = ink, modifier = Modifier.size(18.dp))
             KEY_SPACE -> Text("space", color = ink, fontSize = 13.sp)
             KEY_PAGE -> Text(label ?: "&123", color = ink, fontSize = 13.sp)
@@ -1000,7 +1000,7 @@ private fun OsChannelHits(
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Text(c.name, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
+            Text(c.said, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
             val on = onAir(c)
             if (on != null) {
                 Spacer(Modifier.width(8.dp))
@@ -1041,13 +1041,13 @@ private fun OsProgrammeHits(
             val onNow = p.start <= now
             Text(
                 if (onNow) "On now" else com.lumera.app.livetv.hhmm(p.start),
-                color = if (focused) Color(0xFF0B5A78) else com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f),
+                color = if (focused) com.lumera.app.os.OsOn.ink else com.lumera.app.os.OsOn.lit.copy(alpha = 0.9f),
                 fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1
             )
             Spacer(Modifier.width(8.dp))
             Text(p.title, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
             Spacer(Modifier.width(8.dp))
-            Text(c.name, color = if (focused) Color(0xFF55607A) else Color.White.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
+            Text(c.said, color = if (focused) Color(0xFF55607A) else Color.White.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
             if (c.id + "@" + p.start in reminded) {
                 Spacer(Modifier.width(6.dp))
                 androidx.compose.material3.Icon(
@@ -1211,7 +1211,7 @@ private fun OsWishHead(words: List<String>, leftOut: List<String>, onDrop: (Stri
         // (the hint at the line's right end, apart from the label: run on from it, it read as
         // part of it, critic film round 30)
         Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("UNDERSTOOD AS", fontFamily = GlassFamily, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, color = NeonPalette.Cyan.copy(alpha = 0.9f))
+            Text("UNDERSTOOD AS", fontFamily = GlassFamily, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.9f))
             val shown = parts.getOrNull(focusedAt)
             if (shown != null && (shown.second || words.size > 1)) {
                 // (near the chips it acts on, a hairline keeping it apart from the label, as the
@@ -1631,7 +1631,7 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
             Box(
                 Modifier.fillMaxSize()
                     .background(Brush.horizontalGradient(0f to Color(0xFF0A1530), 1f to Color(0xFF0E2140)))
-                    .background(Brush.radialGradient(listOf(NeonPalette.Cyan.copy(alpha = 0.16f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, 0f), radius = 900f))
+                    .background(Brush.radialGradient(listOf(com.lumera.app.os.OsOn.lit.copy(alpha = 0.16f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, 0f), radius = 900f))
             )
         } else AsyncImage(
             model = topArt,
@@ -1666,7 +1666,7 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
         Column(Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 18.dp, end = 28.dp).width(460.dp).height(TOP_HIT_TALL - 30.dp)) {
             // (every line at a height of its own: at the theme's the story had room for one line of
             // its two, critic film rounds 65 and 66)
-            Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
+            Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = com.lumera.app.os.OsOn.lit)
             // (8, 6 and 6 dp between the lines: at 10, 10 and 8 the story's second line ran into
             // the card's foot, whole-OS round 56, 4k-145)
             Spacer(Modifier.height(8.dp))
@@ -1816,7 +1816,7 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
         }
         // (the label where a film's top result has it, over the photo, not beside it)
         Column(Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 18.dp, end = 28.dp)) {
-        Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
+        Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = com.lumera.app.os.OsOn.lit)
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             AsyncImage(

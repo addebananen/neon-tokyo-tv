@@ -111,7 +111,7 @@ object NeonType {
         letterSpacing = 0.3.sp
     )
 
-    fun eyebrow(size: TextUnit = 14.sp, color: Color = NeonPalette.Cyan) = TextStyle(
+    fun eyebrow(size: TextUnit = 14.sp, color: Color = com.lumera.app.os.OsOn.lit) = TextStyle(
         fontFamily = KanitFamily,
         fontWeight = FontWeight.Medium,
         fontSize = size,

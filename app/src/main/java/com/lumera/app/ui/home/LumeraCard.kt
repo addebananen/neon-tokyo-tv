@@ -221,7 +221,7 @@ fun LumeraCard(
                             .size(22.dp)
                     ) {
                         drawCircle(Color.Black.copy(alpha = 0.35f), radius = size.minDimension / 2f + 1.5.dp.toPx())
-                        drawCircle(com.lumera.app.ui.components.NeonPalette.Cyan)
+                        drawCircle(com.lumera.app.os.OsOn.lit)
                         val st = 2.2.dp.toPx()
                         val w = size.width
                         drawPath(

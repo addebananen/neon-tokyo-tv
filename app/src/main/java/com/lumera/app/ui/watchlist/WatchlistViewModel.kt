@@ -47,6 +47,10 @@ class WatchlistViewModel @Inject constructor(
         list.map { it.toMetaItem(days[it.id]) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** Whether the saved titles have been read: an empty list is only said to be empty then. */
+    val known: StateFlow<Boolean> = kotlinx.coroutines.flow.combine(dao.getWatchlistByType("movie"), dao.getWatchlistByType("series")) { _, _ -> true }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     /** Looks up when the saved titles came out, those not known yet, one after another. */
     fun learnReleased(items: List<MetaItem>) {
         val missing = items.filter { it.released.isNullOrBlank() && releaseAsked.add(it.id) }

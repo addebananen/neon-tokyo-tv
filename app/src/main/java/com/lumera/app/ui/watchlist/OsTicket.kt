@@ -242,7 +242,7 @@ internal fun OsTicket(
             val (head, names) = OsTickets.admit(admit, with)
             Line(
                 head, litNow,
-                rest = NeonPalette.Cyan.copy(alpha = 0.92f), on = Color(0xFF0A6F88), size = 10.5f, line = 14f, weight = FontWeight.Bold, spacing = 1.4f
+                rest = com.lumera.app.os.OsOn.lit.copy(alpha = 0.92f), on = com.lumera.app.os.OsOn.ink, size = 10.5f, line = 14f, weight = FontWeight.Bold, spacing = 1.4f
             )
             if (names != null) Line(
                 names, litNow,

@@ -332,6 +332,10 @@ interface AddonDao {
     @Query("SELECT * FROM watch_history WHERE profileId = :profileId ORDER BY lastWatched DESC LIMIT 1")
     fun getLastWatchedFlowOf(profileId: Int): Flow<List<WatchHistoryEntity>>
 
+    /** What one profile saw to its end since [since], the latest first, for the ticket on Home the morning after. */
+    @Query("SELECT * FROM watch_history WHERE profileId = :profileId AND watched = 1 AND lastWatched >= :since ORDER BY lastWatched DESC LIMIT 40")
+    suspend fun getSeenSince(profileId: Int, since: Long): List<WatchHistoryEntity>
+
     @Query("SELECT * FROM series_next_up WHERE profileId = :profileId AND isComplete = 0 ORDER BY updatedAt DESC")
     fun getActiveSeriesNextUpFlowOf(profileId: Int): Flow<List<SeriesNextUpEntity>>
 

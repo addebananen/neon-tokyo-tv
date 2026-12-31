@@ -1220,7 +1220,7 @@ private fun OsSourceChip(text: String, focused: Boolean, best: Boolean = false) 
         maxLines = 1,
         modifier = Modifier
             .clip(RoundedCornerShape(5.dp))
-            .background(if (best) com.lumera.app.ui.components.NeonPalette.Cyan else if (focused) Color(0x140A1530) else Color.White.copy(alpha = 0.1f))
+            .background(if (best) com.lumera.app.os.OsOn.lit else if (focused) Color(0x140A1530) else Color.White.copy(alpha = 0.1f))
             .padding(horizontal = 7.dp, vertical = 2.dp)
     )
 }

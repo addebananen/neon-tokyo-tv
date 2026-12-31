@@ -893,7 +893,7 @@ private fun DetailsScreenBody(
                             Text(
                                 text = com.lumera.app.os.OsComingSoon.outLine(it.first, cinema = it.second),
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium, shadow = Shadow(Color.Black.copy(alpha = 0.7f), blurRadius = 14f)),
-                                color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f),
+                                color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.95f),
                                 maxLines = 1
                             )
                         }
@@ -933,7 +933,7 @@ private fun DetailsScreenBody(
                             Text(
                                 text = it.line,
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium, shadow = Shadow(Color.Black.copy(alpha = 0.7f), blurRadius = 14f)),
-                                color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f),
+                                color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.95f),
                                 maxLines = 1
                             )
                         }
@@ -1004,7 +1004,7 @@ private fun DetailsScreenBody(
                             text = words,
                             style = MaterialTheme.typography.bodyLarge.copy(shadow = Shadow(Color.Black.copy(alpha = 0.7f), blurRadius = 14f), fontWeight = FontWeight.Medium),
                             // (a wait in the guide's cyan, as its "Starts in 39 min", critic film round 64)
-                            color = if (words.startsWith("Starts in")) com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.84f),
+                            color = if (words.startsWith("Starts in")) com.lumera.app.os.OsOn.lit.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.84f),
                             maxLines = 1,
                             modifier = Modifier.padding(start = 2.dp)
                         )
@@ -1147,7 +1147,7 @@ private fun DetailsScreenBody(
                             alwaysLabel = com.lumera.app.os.NeonOs.active,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
                             pinLeft = com.lumera.app.os.NeonOs.active,
-                            onClick = { playEpisode(choose = false) },
+                            onClick = { com.lumera.app.ui.player.os.OsFilmPrints.forget(); playEpisode(choose = false) },
                             onHold = { playEpisode(choose = true) }
                         )
 
@@ -1273,6 +1273,12 @@ private fun DetailsScreenBody(
                                 onClick = { showClearProgressDialog = true }
                             )
                         }
+
+                        // (a print kept from the episode Resume starts)
+                        if (resumeEpisode != null && resumePlaybackId != null) com.lumera.app.ui.player.os.OsFilmPrintButton(viewModel.osProfile, resumePlaybackId, { com.lumera.app.ui.player.base.formatTime(it) }) { at ->
+                            com.lumera.app.ui.player.os.OsFilmPrints.playFrom(resumePlaybackId, at)
+                            playEpisode(choose = false)
+                        }
                     }
                 } else {
                     // Neon Tokyo OS: a film not out yet asks to be told when it is, in Play's place
@@ -1359,6 +1365,7 @@ private fun DetailsScreenBody(
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
                             pinLeft = com.lumera.app.os.NeonOs.active,
                             onClick = {
+                                com.lumera.app.ui.player.os.OsFilmPrints.forget()
                                 pendingPlaybackId = streamId
                                 pendingPlaybackType = type
                                 pendingPlaybackTitle = currentMovie.name
@@ -1422,6 +1429,15 @@ private fun DetailsScreenBody(
                                 icon = if (com.lumera.app.os.NeonOs.active) Icons.Rounded.HistoryToggleOff else Icons.Default.Close,
                                 onClick = { showClearProgressDialog = true }
                             )
+                        }
+
+                        // (a print kept from it in the pause: OK plays from that very picture)
+                        if (osComingDay == null) com.lumera.app.ui.player.os.OsFilmPrintButton(viewModel.osProfile, streamId, { com.lumera.app.ui.player.base.formatTime(it) }) { at ->
+                            com.lumera.app.ui.player.os.OsFilmPrints.playFrom(streamId, at)
+                            pendingPlaybackId = streamId
+                            pendingPlaybackType = type
+                            pendingPlaybackTitle = currentMovie.name
+                            viewModel.loadStreams(type, streamId, currentMovie.name, autoSelectSource = autoSelectSource, rememberSourceSelection = rememberSourceSelection)
                         }
 
                         // Works around a Compose focus-tree bug where requestFocus()
@@ -1892,7 +1908,7 @@ private fun OsHoldOkMark() {
                 drawCircle(Color.White.copy(alpha = 0.3f), radius = (size.minDimension - ring) / 2f, style = androidx.compose.ui.graphics.drawscope.Stroke(ring))
                 val held = osHoldShown.floatValue
                 if (held > 0f) drawArc(
-                    com.lumera.app.ui.components.NeonPalette.Cyan, startAngle = -90f, sweepAngle = 360f * held, useCenter = false,
+                    com.lumera.app.os.OsOn.lit, startAngle = -90f, sweepAngle = 360f * held, useCenter = false,
                     topLeft = inset, size = box,
                     style = androidx.compose.ui.graphics.drawscope.Stroke(ring * 1.4f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                 )
@@ -2953,7 +2969,7 @@ private fun RecommendationRow(
                             val capYear = item.releaseInfo?.let { r -> Regex("\\d{4}").find(r)?.value }
                             Text(
                                 if (self && !cardFocused) "This film" else item.name,
-                                color = if (self && !cardFocused) com.lumera.app.ui.components.NeonPalette.Cyan else Color.White,
+                                color = if (self && !cardFocused) com.lumera.app.os.OsOn.lit else Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -3287,7 +3303,7 @@ private fun BestSourceLine(
  * Neon Tokyo OS: where Resume picks up, at the head of the line under it: how far in as a small band
  * in the film's own colours, what was seen of it in its stripes and the rest blank, as its ticket
  * carries it (white where too little of it was watched here to know them); an episode's says how long
- * is left too, a film's facts already do.
+ * is left too, and so does a film's: a bar alone said neither where nor how much, critic film round 69.
  */
 @Composable
 private fun OsLeftAt(at: DetailsViewModel.LeftAt, series: Boolean, ink: Color) {
@@ -3313,7 +3329,7 @@ private fun OsLeftAt(at: DetailsViewModel.LeftAt, series: Boolean, ink: Color) {
             }
         }
     )
-    if (series && at.leftMs > 60_000L) {
+    if (at.leftMs > 60_000L) {
         Spacer(Modifier.width(10.dp))
         Text(com.lumera.app.ui.player.base.durationWords(at.leftMs) + " left", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 8f)), color = ink.copy(alpha = 0.92f), maxLines = 1, softWrap = false)
     }

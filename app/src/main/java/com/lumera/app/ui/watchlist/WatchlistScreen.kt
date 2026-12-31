@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.lumera.app.data.model.ProfileEntity
 import com.lumera.app.data.model.stremio.MetaItem
@@ -70,6 +71,10 @@ fun WatchlistScreen(
     watchedIds: Set<String> = emptySet(),
     /** OS: the empty list's one button, to the films to pick from. */
     onBrowse: (() -> Unit)? = null,
+    /** OS: titles out of the person's own rows for an empty list to begin with ([osListIdeas]). */
+    ideas: List<MetaItem> = emptyList(),
+    /** OS: saves one of them, or takes it off again. */
+    onKeep: ((MetaItem, Boolean) -> Unit)? = null,
     viewModel: WatchlistViewModel = hiltViewModel()
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -80,8 +85,11 @@ fun WatchlistScreen(
     val watchedLately by viewModel.watchedLately.collectAsState()
     val showWatched = com.lumera.app.os.NeonOs.active && watchedLately.isNotEmpty()
     var order by remember { mutableStateOf(WatchlistOrder.fromSaved(context)) }
-    val movies = remember(savedMovies, order, watchedIds) { order.apply(savedMovies, watchedIds) }
-    val series = remember(savedSeries, order, watchedIds) { order.apply(savedSeries, watchedIds) }
+    // Neon Tokyo OS: a short list stands on one row, films and series together: two titles filled two
+    // rows, one poster each, with the page empty beside them (critic film round 69)
+    val together = com.lumera.app.os.NeonOs.active && savedMovies.isNotEmpty() && savedSeries.isNotEmpty() && savedMovies.size + savedSeries.size <= ONE_ROW
+    val movies = remember(savedMovies, savedSeries, together, order, watchedIds) { order.apply(if (together) savedMovies + savedSeries else savedMovies, watchedIds) }
+    val series = remember(savedSeries, together, order, watchedIds) { if (together) emptyList() else order.apply(savedSeries, watchedIds) }
 
     androidx.activity.compose.BackHandler { drawerRequester.requestFocus() }
 
@@ -149,6 +157,33 @@ fun WatchlistScreen(
     val osAfter = com.lumera.app.os.NeonOs.active && (hadTitles || hadWatched)
     // Neon Tokyo OS: what is coming up (recordings, reminders, days out waited for)
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) { com.lumera.app.os.OsComingSoon.load(context) }
+    // Neon Tokyo OS: an empty list begins itself (OsListStart). While titles are being saved out of
+    // that row the page stays as it is, and is the list once it is left or "See your list" is pressed
+    var begun by remember { mutableStateOf<Set<String>?>(null) }
+    val ideasNow = if (com.lumera.app.os.NeonOs.active && onKeep != null) ideas else emptyList()
+    var offered by remember { mutableStateOf<List<MetaItem>>(emptyList()) }
+    val known by viewModel.known.collectAsState()
+    val bare = com.lumera.app.os.NeonOs.active && known && savedMovies.isEmpty() && savedSeries.isEmpty()
+    // (once shown they stay as they are: the rows behind may renew)
+    if (bare && offered.isEmpty() && ideasNow.isNotEmpty()) offered = ideasNow
+    val starting = begun != null || (bare && offered.isNotEmpty())
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun seeTheList() {
+        android.util.Log.i("NeonFilm", "watchlist start: see the list, ${begun?.size}")
+        begun = null
+        offered = emptyList()
+        // (its first poster takes the focus the pill had)
+        scope.launch {
+            repeat(12) {
+                androidx.compose.runtime.withFrameNanos { }
+                if (runCatching { entryRequester.requestFocus() }.isSuccess) return@launch
+            }
+        }
+    }
+    fun keepIdea(m: MetaItem, on: Boolean) {
+        begun = begun.orEmpty().let { if (on) it + m.id else it - m.id }
+        onKeep?.invoke(m, on)
+    }
     val recordingsNow = if (com.lumera.app.BuildConfig.NEON_OS) com.lumera.app.livetv.LiveRecordings.list else emptyList()
     val remindersNow = com.lumera.app.livetv.LiveReminders.all.toList()
     val waitsNow = com.lumera.app.os.OsComingSoon.list
@@ -180,13 +215,15 @@ fun WatchlistScreen(
             else -> false
         }
     }) {
-        if (com.lumera.app.os.NeonOs.active && movies.isEmpty() && series.isEmpty() && !showWatched && upcoming.isEmpty()) {
+        // (not read yet, a frame or two: nothing is said, so a full list never flashes as an empty one)
+        if (com.lumera.app.os.NeonOs.active && !known && movies.isEmpty() && series.isEmpty()) Unit
+        else if (com.lumera.app.os.NeonOs.active && (starting || (movies.isEmpty() && series.isEmpty())) && !showWatched && upcoming.isEmpty()) {
             // (OS: the empty list as the list with only Watched lately has it, at the top left
             // under WATCHLIST, one headline and one pill: centred here and top left there, the two
             // read as two pages, critic film round 36)
             Column(Modifier.fillMaxSize().padding(top = topPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NeonText(
-                    text = watchlistCount(0, 0),
+                    text = if (starting) watchlistCount(offered.count { it.type != "series" && it.id in begun.orEmpty() }, offered.count { it.type == "series" && it.id in begun.orEmpty() }) else watchlistCount(0, 0),
                     style = NeonType.eyebrow(13.sp).themed().osLabelSpaced(3f).osPageHead(),
                     maxLines = 1,
                     modifier = Modifier.padding(start = startPadding, end = 50.dp)
@@ -194,11 +231,14 @@ fun WatchlistScreen(
                 Column(Modifier.padding(start = startPadding, end = 50.dp, top = 2.dp)) {
                     // (one size with rows under it or without, so it never grows as the last row goes,
                     // critic film round 66)
-                    NeonText("Nothing on your list yet", style = NeonType.headline(20.sp).themed())
+                    NeonText(startHead(begun?.size ?: 0), style = NeonType.headline(20.sp).themed())
                     Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             when {
+                                begun?.isNotEmpty() == true -> "Saved as you press. The next one is a step away."
+                                starting && hadTitles -> "That was the last one. A few from your own rows to go on with."
+                                starting -> "A few from your own rows to begin with. OK saves one here."
                                 osAfter && hadTitles -> "That was the last one. Press the bookmark on a film or series to add one again."
                                 osAfter -> "Watched lately is clear now. Press the bookmark on a film or series to save one here."
                                 else -> "Press the bookmark on a film or series to save one here"
@@ -209,41 +249,29 @@ fun WatchlistScreen(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (onBrowse != null) {
+                        val seeList = begun?.isNotEmpty() == true
+                        if (onBrowse != null || seeList) {
                             Spacer(Modifier.width(18.dp))
-                            val browseSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                            val browseFocused by browseSource.collectIsFocusedAsState()
-                            val pill = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-                            Box(
-                                Modifier
-                                    .focusRequester(entryRequester)
-                                    .height(36.dp)
-                                    .clip(pill)
-                                    .background(if (browseFocused) Color(0xFFEEF3FA) else Color.White.copy(alpha = 0.08f))
-                                    .border(1.dp, Color.White.copy(alpha = if (browseFocused) 0f else 0.14f), pill)
-                                    .clickable(interactionSource = browseSource, indication = null) {
-                                        android.util.Log.i("NeonFilm", "watchlist: browse popular films")
-                                        onBrowse()
-                                    }
-                                    .focusable(interactionSource = browseSource)
-                                    .padding(horizontal = 18.dp),
-                                contentAlignment = Alignment.Center
+                            OsListPill(
+                                if (seeList) "See your list" else "Browse popular films",
+                                if (starting) Modifier else Modifier.focusRequester(entryRequester)
                             ) {
-                                Text(
-                                    "Browse popular films",
-                                    fontFamily = com.lumera.app.ui.theme.GlassFamily,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (browseFocused) Color(0xFF0A1426) else Color.White.copy(alpha = 0.86f)
-                                )
+                                if (seeList) seeTheList() else {
+                                    android.util.Log.i("NeonFilm", "watchlist: browse popular films")
+                                    onBrowse?.invoke()
+                                }
                             }
                             // (the last title or watched one just taken off here: the focus to the
                             // pill at once, before the rail can take it)
                             LaunchedEffect(Unit) {
-                                if (osAfter) { kotlinx.coroutines.delay(16); runCatching { entryRequester.requestFocus() } }
+                                if (osAfter) for (i in 0 until 12) { kotlinx.coroutines.delay(16); if (runCatching { entryRequester.requestFocus() }.isSuccess) break }
                             }
                         }
                     }
+                }
+                if (starting) {
+                    Spacer(Modifier.height(4.dp))
+                    OsListStart(offered, begun.orEmpty(), startPadding, entryRequester, drawerRequester, ::keepIdea, onMovieClick)
                 }
             }
         } else if (!com.lumera.app.os.NeonOs.active && movies.isEmpty() && series.isEmpty() && !showWatched) {
@@ -327,7 +355,7 @@ fun WatchlistScreen(
                     modifier = Modifier.padding(start = startPadding, end = 50.dp)
                 ) {
                     NeonText(
-                        text = watchlistCount(movies.size, series.size),
+                        text = if (starting) watchlistCount(offered.count { it.type != "series" && it.id in begun.orEmpty() }, offered.count { it.type == "series" && it.id in begun.orEmpty() }) else watchlistCount(savedMovies.size, savedSeries.size),
                         style = NeonType.eyebrow(13.sp).themed().osLabelSpaced(3f).osPageHead(),
                         maxLines = 1
                     )
@@ -342,7 +370,7 @@ fun WatchlistScreen(
                     }
                     // (OS: an order only for two titles or more: over "Nothing saved yet" it
                     // offered to sort nothing, critic film round 33)
-                    if (!com.lumera.app.os.NeonOs.active || movies.size + series.size >= 2) com.lumera.app.ui.components.BrowsePill(
+                    if (!com.lumera.app.os.NeonOs.active || (movies.size + series.size >= 2 && !starting)) com.lumera.app.ui.components.BrowsePill(
                         label = order.label,
                         leading = "⇅",
                         active = order != WatchlistOrder.RECENT,
@@ -365,13 +393,13 @@ fun WatchlistScreen(
                 // empty, critic film round 32)
                 // (a headline and somewhere to go, as the empty page has them: one grey line alone
                 // read as a second, lesser empty state, critic film round 35)
-                if (com.lumera.app.os.NeonOs.active && movies.isEmpty() && series.isEmpty()) {
+                if (com.lumera.app.os.NeonOs.active && (starting || (movies.isEmpty() && series.isEmpty()))) {
                     Column(Modifier.padding(start = startPadding, end = 50.dp, top = 2.dp, bottom = 14.dp)) {
                         // (a row's head, as Coming up's and Watched lately's, not a headline: at
                         // title size over rows that have things in them the page read as empty,
                         // critic film round 38)
                         Text(
-                            "Nothing on your list yet",
+                            startHead(begun?.size ?: 0),
                             fontFamily = com.lumera.app.ui.theme.GlassFamily,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -380,51 +408,38 @@ fun WatchlistScreen(
                         Spacer(Modifier.height(6.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "Press the bookmark on a film or series to save one here",
+                                when {
+                                    begun?.isNotEmpty() == true -> "Saved as you press. The next one is a step away."
+                                    starting -> "A few from your own rows to begin with. OK saves one here."
+                                    else -> "Press the bookmark on a film or series to save one here"
+                                },
                                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp),
                                 color = Color.White.copy(alpha = 0.62f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
-                            if (onBrowse != null) {
+                            val seeList = begun?.isNotEmpty() == true
+                            if (onBrowse != null || seeList) {
                                 Spacer(Modifier.width(18.dp))
-                                val browseSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                                val browseFocused by browseSource.collectIsFocusedAsState()
-                                val pill = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-                                Box(
-                                    Modifier
-                                        .height(36.dp)
-                                        .clip(pill)
-                                        .background(if (browseFocused) Color(0xFFEEF3FA) else Color.White.copy(alpha = 0.08f))
-                                        .border(1.dp, Color.White.copy(alpha = if (browseFocused) 0f else 0.14f), pill)
-                                        .clickable(interactionSource = browseSource, indication = null) {
-                                            android.util.Log.i("NeonFilm", "watchlist: browse popular films")
-                                            onBrowse()
-                                        }
-                                        .focusable(interactionSource = browseSource)
-                                        .padding(horizontal = 18.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        "Browse popular films",
-                                        fontFamily = com.lumera.app.ui.theme.GlassFamily,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (browseFocused) Color(0xFF0A1426) else Color.White.copy(alpha = 0.86f)
-                                    )
+                                OsListPill(if (seeList) "See your list" else "Browse popular films") {
+                                    if (seeList) seeTheList() else {
+                                        android.util.Log.i("NeonFilm", "watchlist: browse popular films")
+                                        onBrowse?.invoke()
+                                    }
                                 }
                             }
                         }
                     }
+                    if (starting) OsListStart(offered, begun.orEmpty(), startPadding, entryRequester, drawerRequester, ::keepIdea, onMovieClick, wide = 112.dp)
                 }
 
-                if (movies.isNotEmpty()) {
+                if (movies.isNotEmpty() && !starting) {
                     InfiniteLoopRow(
                         startPadding = startPadding,
                         isTopNav = isTopNav,
                         rowIndex = 0,
-                        title = if (com.lumera.app.os.NeonOs.active) "Films" else "Movies",
+                        title = if (together) "On your list" else if (com.lumera.app.os.NeonOs.active) "Films" else "Movies",
                         items = movies,
                         onMovieClick = onMovieClick,
                         onViewMore = {},
@@ -445,7 +460,7 @@ fun WatchlistScreen(
                     )
                 }
 
-                if (series.isNotEmpty()) {
+                if (series.isNotEmpty() && !starting) {
                     InfiniteLoopRow(
                         startPadding = startPadding,
                         isTopNav = isTopNav,
@@ -476,7 +491,7 @@ fun WatchlistScreen(
                     // WATCHLIST keeps its place, as when the focus came back to it from Watched
                     // lately: one focus stood at two heights 46 px apart, critic film round 52)
                     var comingUpFocused by remember { androidx.compose.runtime.mutableStateOf(false) }
-                    val firstRow = movies.isEmpty() && series.isEmpty()
+                    val firstRow = movies.isEmpty() && series.isEmpty() && !starting
                     LaunchedEffect(comingUpFocused, firstRow) {
                         if (!comingUpFocused || !firstRow || !com.lumera.app.os.NeonOs.active) return@LaunchedEffect
                         kotlinx.coroutines.delay(260)
@@ -487,9 +502,9 @@ fun WatchlistScreen(
                         list = upcoming,
                         startPadding = startPadding,
                         drawerRequester = drawerRequester,
-                        entryRequester = if (movies.isEmpty() && series.isEmpty()) entryRequester else null,
+                        entryRequester = if (movies.isEmpty() && series.isEmpty() && !starting) entryRequester else null,
                         firstRequester = comingUpFirst,
-                        elsewhere = if (movies.isEmpty() && series.isEmpty()) null else entryRequester,
+                        elsewhere = if (movies.isEmpty() && series.isEmpty() && !starting) null else entryRequester,
                         onTune = { c -> com.lumera.app.livetv.LiveTv.want(c) },
                         onOpen = { u -> if (u.id != null) onMovieClick(MetaItem(id = u.id, type = u.type ?: "movie", name = u.title)) },
                         onCancel = { u ->
@@ -534,10 +549,10 @@ fun WatchlistScreen(
                         others = viewModel.others.collectAsState().value.filter { it.id != currentProfile?.id }.map { it.name.trim() }.filter { it.isNotEmpty() }.distinct(),
                         startPadding = startPadding,
                         drawerRequester = drawerRequester,
-                        entryRequester = if (movies.isEmpty() && series.isEmpty() && upcoming.isEmpty()) entryRequester else null,
+                        entryRequester = if (movies.isEmpty() && series.isEmpty() && upcoming.isEmpty() && !starting) entryRequester else null,
                         // (the last one forgotten: the focus up to the row above, Coming up or the
                         // first, and the rail stays shut, critic film round 37)
-                        upRequester = if (upcoming.isNotEmpty()) comingUpFirst else if (movies.isNotEmpty() || series.isNotEmpty()) entryRequester else null,
+                        upRequester = if (upcoming.isNotEmpty()) comingUpFirst else if (movies.isNotEmpty() || series.isNotEmpty() || starting) entryRequester else null,
                         onOpen = onMovieClick,
                         onForget = { viewModel.forget(it) },
                         // (after Undo the focus to the title put back, critic film round 47)
@@ -573,6 +588,16 @@ fun WatchlistScreen(
     }
     } // CompositionLocalProvider
 }
+
+/** The empty list's headline, and as titles are saved out of its row. */
+internal fun startHead(kept: Int): String = when (kept) {
+    0 -> "Nothing on your list yet"
+    1 -> "Your list has begun"
+    else -> "$kept on your list"
+}
+
+/** As many titles as stand on one row without moving it. */
+private const val ONE_ROW = 6
 
 /** "WATCHLIST · 2 MOVIES · 1 SERIES", leaving out a kind with nothing saved. */
 internal fun watchlistCount(movies: Int, series: Int): String = buildList {

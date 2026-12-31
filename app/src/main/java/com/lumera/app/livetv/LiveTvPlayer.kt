@@ -956,7 +956,8 @@ fun LiveTvPlayer(
             LaunchedEffect(goalBy) { goalLit = goalBy != null; if (goalLit) { delay(2_600); goalLit = false } }
             AnimatedVisibility(
                 visible = os && goalLit && !banner && !listOpen && score != null && goalBy != null,
-                enter = fadeIn(androidx.compose.animation.core.tween(160)),
+                // (once the banner's own has gone with it: two GOALs at once, critic film round 69)
+                enter = fadeIn(androidx.compose.animation.core.tween(160, delayMillis = 300)),
                 exit = fadeOut(androidx.compose.animation.core.tween(260)),
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 44.dp)
             ) { score?.let { OsScoreChip(it, goalBy = goalBy) } }

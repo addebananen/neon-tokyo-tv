@@ -275,7 +275,9 @@ internal fun CinematicPauseOverlay(
     info: PauseInfo,
     positionMs: Long,
     durationMs: Long,
-    accent: Color
+    accent: Color,
+    /** OS: the film's frame as a print, over the veil and under the words ([com.lumera.app.ui.player.os.OsPausePrintLayer]). */
+    print: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
     val remaining = (durationMs - positionMs).coerceAtLeast(0L)
@@ -309,9 +311,10 @@ internal fun CinematicPauseOverlay(
             .graphicsLayer { alpha = steps[0].value.coerceIn(0f, 1f) }
             .background(
                 Brush.horizontalGradient(
-                    0f to Color.Black.copy(alpha = 0.88f),
-                    0.45f to Color.Black.copy(alpha = 0.62f),
-                    1f to Color.Black.copy(alpha = 0.18f)
+                    // (with the print over it a lighter one, so the film stays there behind)
+                    0f to Color.Black.copy(alpha = if (print == null) 0.88f else 0.7f),
+                    0.45f to Color.Black.copy(alpha = if (print == null) 0.62f else 0.48f),
+                    1f to Color.Black.copy(alpha = if (print == null) 0.18f else 0.26f)
                 )
             )
             .background(
@@ -321,6 +324,7 @@ internal fun CinematicPauseOverlay(
                 )
             )
     ) {
+        print?.invoke()
         Text(
             text = nowClock,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -330,7 +334,13 @@ internal fun CinematicPauseOverlay(
                 // (OS: its end on the player's keyline, where the bar and the time below end,
                 // critic film round 21: 9 px further out)
                 .padding(top = 36.dp, end = if (com.lumera.app.os.NeonOs.osPlayer) PlayerEdge else 48.dp)
-                .step(1)
+                // (last, over the print come to rest: its white edge flew through the clock, critic
+                // film round 69)
+                .then(if (print == null) Modifier.step(1) else {
+                    val come = remember { Animatable(0f) }
+                    LaunchedEffect(Unit) { come.animateTo(1f, androidx.compose.animation.core.tween(220, delayMillis = 760)) }
+                    Modifier.graphicsLayer { alpha = come.value }
+                })
         )
         Column(
             modifier = Modifier
@@ -501,8 +511,11 @@ internal fun CinematicPauseOverlay(
                         .then(if (com.lumera.app.os.NeonOs.osPlayer) Modifier.fillMaxWidth() else Modifier)
                         .padding(top = if (com.lumera.app.os.NeonOs.osPlayer) 4.dp else 0.dp).step(5)
                 ) {
+                // (OS: the controls' own size and figures: "3:11" was a quarter narrower here and
+                // jumped as they came up, critic film round 69)
+                val timeStyle = if (com.lumera.app.os.NeonOs.osPlayer) MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium, fontSize = 14.sp) else MaterialTheme.typography.labelLarge
                 if (com.lumera.app.os.NeonOs.osPlayer) {
-                    Text(formatTime(positionMs), style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.86f))
+                    Text(formatTime(positionMs), style = timeStyle, color = Color.White.copy(alpha = 0.86f))
                     Spacer(Modifier.weight(1f))
                 }
                 Text(
@@ -517,7 +530,7 @@ internal fun CinematicPauseOverlay(
                         append("\u2003\u2002")
                         append("\u2212${formatTime(remaining)}")
                     } else androidx.compose.ui.text.AnnotatedString("${durationWords(remaining)} left  ·  Ends at $endsAt"),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = timeStyle,
                     color = Color.White.copy(alpha = if (com.lumera.app.os.NeonOs.osPlayer) 0.86f else 0.85f),
                     // (OS: at the line's right end, where the controls say how long is left,
                     // critic film round 14: the two screens put the time on opposite sides)
@@ -892,7 +905,7 @@ internal fun NextUpCard(
                 text = "UP NEXT  ·  S${info.seasonNumber} E${info.episodeNumber}",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp),
                 // (the OS's one cyan, as every eyebrow of the player and the guide)
-                color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.92f)
+                color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.92f)
             ) else {
                 Text(
                     text = "Up next",
@@ -947,7 +960,7 @@ internal fun NextUpCard(
                     // (the white pill with dark words that Skip intro, Start over and Keep watching
                     // are in focus: a grey one round a dark keycap read as switched off, critic
                     // film round 65)
-                    val fill = Color(0xFF0AB4CF)
+                    val fill = (if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsOn.ink else Color(0xFF0AB4CF))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -1012,7 +1025,7 @@ internal fun NextUpCard(
                         )
                         drawArc(Color.White.copy(alpha = if (osCard) 0.22f else 0.18f), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
                         drawArc(
-                            if (osCard) com.lumera.app.ui.components.NeonPalette.Cyan else Color.White,
+                            if (osCard) com.lumera.app.os.OsOn.lit else Color.White,
                             -90f, 360f * ring, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round)
                         )
                     }
@@ -1187,7 +1200,7 @@ internal fun StartCurtain(
     // 25 s; the TV opens films on the quiet curtain below, which lifts on the first picture)
     if (com.lumera.app.os.NeonOs.box && !com.lumera.app.os.OsAccess.still) {
         // Neon Tokyo OS: the neon film start (a Tokyo street lit by a tube that tears open on the film)
-        com.lumera.app.ui.player.os.NeonFilmStart(title = title, lifted = lifted, onDone = onDone, modifier = modifier, skip = skip, mood = mood)
+        com.lumera.app.ui.player.os.NeonFilmStart(title = title, lifted = lifted, onDone = onDone, modifier = modifier, skip = skip, mood = mood, film = true)
         return
     }
     val lift by animateFloatAsState(
@@ -1364,14 +1377,14 @@ internal fun PlayerPillButton(
                             val y = size.height - 6.dp.toPx()
                             val run = (size.width - 2 * inset).coerceAtLeast(0f)
                             drawLine(
-                                Color(0xFF0AB4CF).copy(alpha = 0.22f),
+                                (if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsOn.ink else Color(0xFF0AB4CF)).copy(alpha = 0.22f),
                                 androidx.compose.ui.geometry.Offset(inset, y),
                                 androidx.compose.ui.geometry.Offset(inset + run, y),
                                 strokeWidth = 3.dp.toPx(),
                                 cap = androidx.compose.ui.graphics.StrokeCap.Round
                             )
                             drawLine(
-                                Color(0xFF0AB4CF),
+                                (if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsOn.ink else Color(0xFF0AB4CF)),
                                 androidx.compose.ui.geometry.Offset(inset, y),
                                 androidx.compose.ui.geometry.Offset(inset + run * p, y),
                                 strokeWidth = 3.dp.toPx(),

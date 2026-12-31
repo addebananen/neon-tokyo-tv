@@ -18,6 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
@@ -204,7 +206,9 @@ fun Modifier.neonFocus(
         this.shape = shape
         clip = false
         // The spin on Apple's lift: the shadow under the card in focus carries the theme's neon
-        if (glow.isSpecified) {
+        // (the OS draws its own light, even on all sides: the system's shadow falls down and to one
+        // side, so the neon was a smear under the left edge, critic film round 69)
+        if (glow.isSpecified && !NeonOs.active) {
             ambientShadowColor = glow
             spotShadowColor = glow
         } else {
@@ -213,8 +217,10 @@ fun Modifier.neonFocus(
         }
         transformOrigin = TransformOrigin.Center
     }.drawWithCache {
+        val outline = shape.createOutline(size, layoutDirection, this@drawWithCache)
+        val round = (outline as? androidx.compose.ui.graphics.Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f
         val path = Path().apply {
-            when (val o = shape.createOutline(size, layoutDirection, this@drawWithCache)) {
+            when (val o = outline) {
                 is androidx.compose.ui.graphics.Outline.Rectangle -> addRect(o.rect)
                 is androidx.compose.ui.graphics.Outline.Rounded -> addRoundRect(o.roundRect)
                 is androidx.compose.ui.graphics.Outline.Generic -> addPath(o.path)
@@ -224,6 +230,7 @@ fun Modifier.neonFocus(
         val h = size.height
         val band = w * 0.55f
         onDrawWithContent {
+            if (NeonOs.active && glow.isSpecified) osNeonGlowAt(Offset.Zero, size, round, 0.8f * t.value.coerceIn(0f, 1f))
             drawContent()
             val k = t.value.coerceIn(0f, 1f)
             if (k < 0.01f) return@onDrawWithContent
@@ -331,8 +338,22 @@ fun LightsOutLayer() {
                     else -> com.lumera.app.ui.details.OsSignsOut.LEAVE_MS
                 }
                 NeonMotion.signsLeft = signs && ms == com.lumera.app.ui.details.OsSignsOut.LEAVE_MS
-                NeonMotion.dark.animateTo(1f, tween(ms, easing = LinearEasing))
+                // (the film start's tube catches with the press and runs out over the page as it
+                // goes: one motion from the press to the film, not a dark in between; whole-OS
+                // critic round 64)
+                val lit = com.lumera.app.ui.player.os.NeonStartAhead.lit
+                NeonMotion.dark.animateTo(1f, tween(ms, easing = LinearEasing)) { lit?.way(value) }
                 start()
+                if (lit != null) {
+                    // (the street lives on until the player's own start has it; a player that never
+                    // comes, or one without this start, lifts the dark as before)
+                    var last = withFrameNanos { it }
+                    val from = last
+                    while (!lit.taken && last - from < 4_000_000_000L) {
+                        withFrameNanos { now -> lit.on(now - last); last = now }
+                    }
+                    if (lit.taken) NeonMotion.dark.snapTo(0f) else com.lumera.app.ui.player.os.NeonStartAhead.letGo()
+                }
                 NeonMotion.signsLeft = false
                 // The player starts on black; the veil lifts behind its own fade-in
                 NeonMotion.dark.animateTo(0f, tween(if (NeonOs.active) 260 else 420, delayMillis = if (NeonOs.active) 60 else 120))
@@ -353,6 +374,12 @@ fun LightsOutLayer() {
     Box(Modifier.fillMaxSize().drawBehind {
         val d = NeonMotion.veilNow
         if (d <= 0f) return@drawBehind
+        val ahead = com.lumera.app.ui.player.os.NeonStartAhead.lit
+        val street = ahead?.scene
+        if (street != null) {
+            drawIntoCanvas { street.drawOver(it.nativeCanvas, size.width, size.height, ahead.clock.floatValue, ((d - 0.2f) / 0.55f).coerceIn(0f, 1f)) }
+            return@drawBehind
+        }
         if (NeonMotion.signs) {
             val v = if (NeonMotion.signsLeft) ((d - 0.68f) / 0.32f).coerceIn(0f, 1f) else d
             if (v > 0f) drawRect(Color.Black, alpha = v)
@@ -571,6 +598,16 @@ fun Modifier.osNeonRim(
 /** [osNeonRim]'s light round the box at [at] of [box], its tube just inside the edge. */
 internal fun androidx.compose.ui.graphics.drawscope.DrawScope.osNeonRimAt(at: Offset, box: Size, corner: Float, thick: Float, lit: Float, reach: Float = OS_RIM_REACH.toPx()) {
     if (lit <= 0f) return
+    osNeonGlowAt(at, box, corner, lit, reach)
+    drawRoundRect(
+        OsLookLight.ring, topLeft = at + Offset(thick / 2f, thick / 2f), size = Size(box.width - thick, box.height - thick),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius((corner - thick / 2f).coerceAtLeast(0f)), style = Stroke(thick), alpha = lit
+    )
+}
+
+/** [osNeonRimAt]'s light alone, without its tube. */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.osNeonGlowAt(at: Offset, box: Size, corner: Float, lit: Float, reach: Float = OS_RIM_REACH.toPx()) {
+    if (lit <= 0f) return
     val glow = OsLookLight.primary
     // (one soft fall-off, ring by ring: three wide steps read as three boxes round it, critic film
     // round 67)
@@ -583,10 +620,6 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.osNeonRimAt(at: Of
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner + out), style = Stroke(step + 0.5f), alpha = 0.5f * far * far * lit
         )
     }
-    drawRoundRect(
-        OsLookLight.ring, topLeft = at + Offset(thick / 2f, thick / 2f), size = Size(box.width - thick, box.height - thick),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius((corner - thick / 2f).coerceAtLeast(0f)), style = Stroke(thick), alpha = lit
-    )
 }
 
 private const val OS_RIM_STEPS = 9

@@ -3,8 +3,9 @@ package com.lumera.app.livetv
 /**
  * Neon Tokyo OS: a channel's name as one says it. Providers write the country first ("SE: TV4 HD",
  * "[SE] TV4", "SWE | TV4"), and in a narrow column that was what one read, a guide of "SE: Channel …"
- * (whole-OS critic round 63). The box's own country says nothing here and goes; another country's
- * stays, as it tells two channels of one name apart, except in a list that holds only that country.
+ * (whole-OS critic rounds 63 and 64). The country goes from every name; the box's own is not said at
+ * all, another's stands beside the name as a small tag, as it tells two channels of one name apart,
+ * except in a list that holds only that country.
  */
 internal object OsChannelNames {
     private val codes: Map<String, String> = mapOf(
@@ -46,9 +47,9 @@ internal object OsChannelNames {
         else -> locale.uppercase()
     }
 
-    /** [channels] with the names of the country [home] said plainly; every other as it was. */
+    /** [channels] with their names said plainly, those of another country than [home] with it beside the name. */
     fun atHome(channels: List<IptvChannel>, home: String = home()): List<IptvChannel> =
-        channels.map { c -> lead(c.name)?.takeIf { it.first == home }?.let { c.copy(name = c.name.substring(it.second)) } ?: c }
+        channels.map { c -> lead(c.name)?.let { (country, at) -> c.copy(name = c.name.substring(at), country = country.takeIf { it != home }) } ?: c }
 
     /** Every channel here that names a country names the same one, and most do: the list itself says it. */
     fun oneCountry(channels: List<IptvChannel>): Boolean {
@@ -56,7 +57,7 @@ internal object OsChannelNames {
         var only: String? = null
         var named = 0
         for (c in channels) {
-            val at = lead(c.name)?.first ?: continue
+            val at = c.country ?: lead(c.name)?.first ?: continue
             if (only != null && at != only) return false
             only = at
             named++

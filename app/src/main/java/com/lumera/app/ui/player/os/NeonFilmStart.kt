@@ -79,17 +79,23 @@ fun NeonFilmStart(
      * emulator draws this scene at a frame every second or more, so a moment of it played through
      * is never caught: round 30's wake shots were black, then Home).
      */
-    held: Float? = null
+    held: Float? = null,
+    /** A film: the start lit by the press on Play goes on from where it is ([NeonStartAhead]). */
+    film: Boolean = false
 ) {
     val context = LocalContext.current
     val root = LocalView.current
-    val scene = remember(title, mood, tag) { NeonStartScene(context, title.ifBlank { " " }, mood, tag) }
-    val sound = remember { NeonStartSound(context.applicationContext) }
+    val ahead = remember { if (film && held == null) NeonStartAhead.take() else null }
+    val scene = remember(title, mood, tag) {
+        ahead?.scene?.takeIf { ahead.title == title && ahead.look == NeonStartScene.lookOf(mood) }
+            ?: NeonStartScene(context, title.ifBlank { " " }, mood, tag)
+    }
+    val sound = remember { ahead?.sound ?: NeonStartSound(context.applicationContext) }
     DisposableEffect(sound) {
         // the tear's tail rings on after the start has gone, so the pool goes a little later
         onDispose { sound.quiet(); Handler(Looper.getMainLooper()).postDelayed({ sound.release() }, 2_600L) }
     }
-    var t by remember { mutableFloatStateOf(0f) }
+    var t by remember { ahead?.clock ?: mutableFloatStateOf(0f) }
     var liftedAt by remember { mutableStateOf(Float.POSITIVE_INFINITY) }
     var done by remember { mutableStateOf(false) }
     val doneNow by rememberUpdatedState(onDone)
@@ -107,6 +113,7 @@ fun NeonFilmStart(
         }
         // scene time moves at most a 30 fps frame per drawn frame: a GPU too slow for the effects plays
         // the tear in slow motion instead of skipping it (the CI emulator drew ~4 fps and jumped straight to the film)
+        ahead?.let { NeonStartAhead.here(it) }
         var last = withFrameNanos { it }
         val first = last
         var frames = 0
@@ -184,15 +191,14 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
         val tagGlow: Int, val tag: Int, val ambient: Float, val signs: Map<Int, Int>
     )
     private val look: Look = run {
-        val m = mood.orEmpty().lowercase()
-        when {
-            "horror" in m || "skräck" in m -> Look("horror", 0xFF2A3A, 0xFF96A0, 0xFF2A3A, 0x96102A, 0xFF7882, 0xFF3C46,
+        when (lookOf(mood)) {
+            "horror" -> Look("horror", 0xFF2A3A, 0xFF96A0, 0xFF2A3A, 0x96102A, 0xFF7882, 0xFF3C46,
                 0xFF2A3A, 0xFFBEBE, .7f, mapOf(0x3FE0FF to 0x8FA8FF, 0xFF3FA4 to 0xFF2D3A, 0xFFB347 to 0xFF5A2D))
-            "anime" in m || "animation" in m -> Look("anime", 0xFF5FC8, 0xFFAAE6, 0xFF5FC8, 0x783CFF, 0xFFAAE6, 0xFF96DC,
+            "anime" -> Look("anime", 0xFF5FC8, 0xFFAAE6, 0xFF5FC8, 0x783CFF, 0xFFAAE6, 0xFF96DC,
                 0xFFC94A, 0xFFE8AA, 1f, mapOf(0xFF3FA4 to 0xFF5FC8, 0xFFB347 to 0xFFD24A))
-            "sci-fi" in m || "science fiction" in m -> Look("scifi", 0x39C6FF, 0x5FF4FF, 0x39C6FF, 0x2A6BFF, 0x7FD4FF, 0x7FD4FF,
+            "scifi" -> Look("scifi", 0x39C6FF, 0x5FF4FF, 0x39C6FF, 0x2A6BFF, 0x7FD4FF, 0x7FD4FF,
                 0xFF3FA4, 0xFFBEE1, 1f, mapOf(0xFF3FA4 to 0x9F7BFF, 0xFFB347 to 0xCFF6FF))
-            "romance" in m -> Look("romance", 0x39C6FF, 0x5FF4FF, 0x39C6FF, 0x2A6BFF, 0x7FD4FF, 0x7FD4FF,
+            "romance" -> Look("romance", 0x39C6FF, 0x5FF4FF, 0x39C6FF, 0x2A6BFF, 0x7FD4FF, 0x7FD4FF,
                 0xFF3FA4, 0xFFBEE1, 1f, mapOf(0x3FE0FF to 0xFF9FD0))
             else -> Look("", 0x39C6FF, 0x5FF4FF, 0x39C6FF, 0x2A6BFF, 0x7FD4FF, 0x7FD4FF, 0xFF3FA4, 0xFFBEE1, 1f, emptyMap())
         }
@@ -535,6 +541,43 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
             signs.add(s)
         }
         signs.sortedBy { abs(it.x - CX) }.forEachIndexed { k, s -> s.k = k }
+    }
+
+    companion object {
+        /** Which of the start's looks a film's [mood] (its genres, or its whole line of facts) has. */
+        fun lookOf(mood: String?): String {
+            val m = mood.orEmpty().lowercase()
+            return when {
+                "horror" in m || "skräck" in m -> "horror"
+                "anime" in m || "animation" in m -> "anime"
+                "sci-fi" in m || "science fiction" in m -> "scifi"
+                "romance" in m -> "romance"
+                else -> ""
+            }
+        }
+    }
+
+    /**
+     * The start over the page it was pressed on: the street [night] of the way there (0 the page
+     * alone, 1 the street alone), the spark and the tube lit from the first frame.
+     */
+    fun drawOver(c: Canvas, w: Float, h: Float, t: Float, night: Float) {
+        if (night >= .996f) { draw(c, w, h, t, Float.POSITIVE_INFINITY); return }
+        if (night > 0f) {
+            val layer = c.saveLayerAlpha(0f, 0f, w, h, (night * 255f).toInt())
+            draw(c, w, h, t, Float.POSITIVE_INFINITY)
+            c.restoreToCount(layer)
+        }
+        val left = 1f - night
+        val reach = tubeReach(t)
+        val bright = tubeBright(t)
+        val sp = if (t >= IGN) clamp(1f - (t - IGN) / .35f) else clamp((t - IGN + .012f) / .012f) * .6f
+        c.save()
+        c.scale(w / W, h / H)
+        spark(c, CX, HY, sp * max(bright, .6f) * left, 40f + 90f * reach)
+        if (t >= IGN) tube(c, CX - TUBE_HALF * reach, CX + TUBE_HALF * reach, HY, (.6f + .4f * reach * bright) * bright * left, true, 0f)
+        streak(c, HY, .7f * sp * left)
+        c.restore()
     }
 
     // ---------- per-frame state ----------

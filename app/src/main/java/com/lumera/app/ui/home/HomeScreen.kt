@@ -1809,7 +1809,7 @@ private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = n
         if (coming != null) {
             HomeMetaDot()
             // ("In cinemas tomorrow" for a cinema day, critic film round 27)
-            Text(text = com.lumera.app.os.OsComingSoon.outLine(coming.first, cinema = coming.second), style = textStyle, color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f), maxLines = 1)
+            Text(text = com.lumera.app.os.OsComingSoon.outLine(coming.first, cinema = coming.second), style = textStyle, color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.95f), maxLines = 1)
         } else yearLabel?.let {
             HomeMetaDot()
             Text(text = it, style = textStyle, color = valueColor)
@@ -1845,7 +1845,7 @@ private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = n
             val airing = remember(item.videos) { com.lumera.app.ui.details.osNextAiring(item.videos) }
             airing?.let {
                 HomeMetaDot()
-                Text(text = it.line, style = textStyle, color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f), maxLines = 1)
+                Text(text = it.line, style = textStyle, color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.95f), maxLines = 1)
             }
         }
         // (Neon Tokyo OS: a series' runtime is one episode's, which read as the length of the show)

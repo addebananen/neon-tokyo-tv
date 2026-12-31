@@ -337,7 +337,7 @@ private fun HeroSection(entity: TmdbEntityDetail, accentColor: Color, textColor:
                             listOfNotNull(
                                 film?.let { if (it.type == "series") "Series" else "Film" },
                                 film?.releaseInfo?.take(4)?.takeIf { it.isNotBlank() },
-                                film?.rating?.takeIf { it > 0.0 }?.let { "TMDB " + String.format(java.util.Locale.ROOT, "%.1f", it) }
+                                film?.rating?.takeIf { it > 0.0 }?.let { "\u2605 " + String.format(java.util.Locale.ROOT, "%.1f", it) }
                             ).joinToString("  \u00B7  "),
                             style = MaterialTheme.typography.bodyMedium, color = textColor.copy(alpha = 0.78f), maxLines = 1
                         )
