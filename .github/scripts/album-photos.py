@@ -10,6 +10,8 @@ IDS = ("1123199 11665168 13436079:1600x1200 14131034:1920x1080 14140163 1510610 
        "32012810 34411249 3532924 36835756 4621374 4763005 5018989 5019002:1080x1920 5276057 6288743 6305645 "
        "6530615 6555016 6955659 7328324 7328327:1920x1280 8043181:3024x3024").split()
 
+DAYS = {0: (3, 1), 3: (3, 1), 19: (3, 2), 1: (2, -1), 6: (2, -1), 8: (6, 0), 11: (1, 0), 27: (1, 0), 30: (1, 1)}
+
 
 def one(at):
     k, (name, _, size) = at, IDS[at].partition(":")
@@ -25,6 +27,11 @@ def one(at):
     else:
         im.thumbnail((4032, 4032), Image.LANCZOS)
     day = datetime.datetime(2023 + k % 3, 1 + (k * 5) % 12, 1 + (k * 7) % 27, 9 + k % 11, (k * 13) % 60)
+    # (some of these very days in earlier years, for On This Day)
+    if k in DAYS:
+        ago, off = DAYS[k]
+        day = (datetime.datetime.now() + datetime.timedelta(days=off)).replace(hour=9 + k % 11)
+        day -= datetime.timedelta(days=round(365.25 * ago))
     ex = Image.Exif()
     ex[306] = day.strftime("%Y:%m:%d %H:%M:%S")
     ex[0x8769] = {0x9003: ex[306]}

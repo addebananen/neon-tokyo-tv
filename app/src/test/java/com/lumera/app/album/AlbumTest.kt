@@ -94,6 +94,30 @@ class AlbumTest {
     }
 
     @Test
+    fun `on this day goes year by year, and the turn of the year is one week`() {
+        val now = day(2026, 11, 30)
+        val photos = listOf(photo(1, 4000, 3000, day(2024, 0, 1)), photo(2, 4000, 3000, day(2023, 11, 29)), photo(3, 4000, 3000, day(2020, 11, 30)), photo(4, 4000, 3000, day(2022, 5, 1)), photo(5, 4000, 3000, 0))
+        val years = AlbumDeck.thisDay(photos, now)
+        assertEquals(listOf(6, 3), years.map { it.ago })
+        assertEquals(listOf("p2", "p1"), years.last().photos.map { it.id })
+        assertTrue(years.all { it.week })
+        // With nothing from these days, every year by what it has nearest them
+        val else_ = AlbumDeck.thisDay(listOf(photo(1, 4000, 3000, day(2022, 5, 1)), photo(2, 4000, 3000, day(2022, 9, 1)), photo(3, 4000, 3000, day(2024, 2, 1))), now)
+        assertEquals(listOf("p2", "p3"), else_.map { it.photos.single().id })
+        assertFalse(else_.any { it.week })
+    }
+
+    @Test
+    fun `what is to be seen in a picture is kept from behind Home's tiles`() {
+        val busy = FloatArray(100).also { it[6 * 10 + 5] = 1f }
+        val low = Photo("low", File("low.jpg"), 3840, 4800, 0L, 0L, busy = busy)
+        val at = AlbumWallpaper.placed(low)
+        val y = ((2160 - 4800 * at.k) * at.y + 4800 * at.k * 0.65f) / 2160
+        assertTrue("stands at $y", y in 0.05f..0.55f)
+        assertTrue(at.k <= 1f)
+    }
+
+    @Test
     fun `behind Home only one with the pixels fills the screen`() {
         assertTrue(AlbumWallpaper.fills(photo(1, 4032, 3024)))
         assertFalse(AlbumWallpaper.fills(photo(2, 1920, 1080)))

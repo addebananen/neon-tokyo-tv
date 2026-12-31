@@ -938,8 +938,8 @@ private fun dreamPicks(context: android.content.Context, wallpaper: String, own:
         ),
         if (com.lumera.app.os.NeonOs.box) ThemePick(
             OWN_ALBUM, "Your album", "Your album",
-            "Your own pictures whole, as a mosaic, a gallery wall, prints on a table, rivers, lanterns, or a little of each. Each in its real resolution.",
-            listOf("Your own", "Seven views"), group, dream = com.lumera.app.dream.NeonDreamStyle.ALBUM
+            "Your own pictures whole, on this day in other years, as a mosaic, a gallery wall, prints on a table, rivers, lanterns, or a little of each. Each in its real resolution.",
+            listOf("Your own", "Eight views"), group, dream = com.lumera.app.dream.NeonDreamStyle.ALBUM
         ) else null,
         if (com.lumera.app.dream.DreamVideo.exists(context)) ThemePick(
             "dream:video", "Your video", "Your video",

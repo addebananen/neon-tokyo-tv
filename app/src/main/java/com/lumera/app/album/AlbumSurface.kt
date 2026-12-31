@@ -74,7 +74,7 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     private var pin: Photo? = null
     private var likely: Photo? = null
     private var placed: Pair<Photo, AlbumWallpaper.Place>? = null
-    @Volatile private var hushed = false
+    @Volatile private var paged = false
     private var paused = false
 
     /** Told on the main thread as the view on the screen, or the picture leading it, becomes another. */
@@ -160,7 +160,7 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
             clockWords = { osClock(app) to osDate(System.currentTimeMillis()) },
             dateWords = { month.format(Date(it)) }
         )
-        st.hushed = hushed
+        st.paged = paged
         stage = st
         show = AlbumShow(st, view).also { s -> s.quick = quick; pin?.let { s.pin(it, likely) }; placed?.let { (p, at) -> s.place(p, at) } }
         beat = Choreographer.getInstance()
@@ -242,8 +242,8 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     /** [photo] as Home would wear it, at [place]; null: the picture alone again. */
     fun place(photo: Photo?, place: AlbumWallpaper.Place?) { placed = if (photo != null && place != null) photo to place else null; on { it.place(photo, place) } }
 
-    /** The page's words lie over it, or no longer do. */
-    fun hush(on: Boolean) { if (on == hushed) return; hushed = on; handler?.post { stage?.hushed = on; wake() } }
+    /** It plays on the screen in the album's page, or has the panel to itself. */
+    fun page(on: Boolean) { if (on == paged) return; paged = on; handler?.post { stage?.paged = on; wake() } }
 
     fun turn(by: Int) = on { it.turn(by) }
 
@@ -320,7 +320,7 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         val a = st.ink.measureText(words)
         val arrows = 92f * s
         // (what a press does there: the ones that drift are walked along, a collage is laid anew)
-        val first = when (show?.heading) { AlbumView.Gallery, AlbumView.Rivers, AlbumView.Lanterns -> "Move along"; AlbumView.Mosaic -> "Collage"; else -> "Picture" }.let { if (single) "Picture" else it }
+        val first = when (show?.heading) { AlbumView.Gallery, AlbumView.Rivers, AlbumView.Lanterns -> "Move along"; AlbumView.Mosaic -> "Collage"; AlbumView.Day -> "Year"; else -> "Picture" }.let { if (single) "Picture" else it }
         val picture = st.small.measureText(first)
         val views = if (single) 0f else st.small.measureText("View")
         val key = st.small.measureText("OK") + 36f * s

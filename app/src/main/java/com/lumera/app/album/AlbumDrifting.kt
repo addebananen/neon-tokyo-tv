@@ -95,7 +95,11 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
             }
         }
         c.drawRect(0f, 0f, w, h, ends)
-        stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0.72f)
+        // (within the first column: its words crossed over to the next, critic round 64)
+        c.save()
+        c.scale(0.84f, 0.84f, 0f, h)
+        stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0.72f, margin = 56f * s)
+        c.restore()
     }
 
     override fun turn(by: Int, now: Double) = rivers.forEach { it.strand.shove(-by * h * 0.6f * (if (it.speed < 0) -1f else 1f)) }
@@ -120,8 +124,8 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
     // (their feet further down the nearer they are)
     private val waters = listOf(
         Water(h * 0.605f, 520f * s, 8f * s, 600f..1100f, 0.2f),
-        Water(h * 0.69f, 860f * s, 17f * s, 900f..1500f, 0.07f),
-        Water(h * 0.805f, 1360f * s, 30f * s, 1500f..2200f, 0f)
+        Water(h * 0.69f, 800f * s, 17f * s, 1200f..1900f, 0.07f),
+        Water(h * 0.805f, 1190f * s, 30f * s, 1700f..2500f, 0f)
     )
 
     private fun lantern(v: Water): Lantern? {
@@ -242,6 +246,9 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
 
     private fun bob(v: Water, t: Lantern, now: Double) = if (stage.look.still) 0f else (sin(now * 0.75 + t.phase) * 7 * v.tall / 1180f).toFloat()
 
+    /** It rides the water: a hair to the one side and to the other. */
+    private fun lean(v: Water, t: Lantern, now: Double) = if (stage.look.still) 0f else (sin(now * 0.43 + t.phase * 1.7) * 0.9 * (0.5 + 0.5 * v.tall / (1190f * s))).toFloat()
+
     private fun place(v: Water, t: Lantern, x: Float, now: Double, out: RectF) {
         val foot = v.line - 10f * v.tall / 1180f + bob(v, t, now)
         out.set(x + t.before, foot - t.tall, x + t.before + t.wide, foot)
@@ -250,7 +257,7 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
     override fun stands(p: Photo, now: Double, out: AlbumStage.Stand): Boolean {
         for (v in waters.asReversed()) for (t in v.strand.things) if (t.pic.photo == p) {
             place(v, t, v.strand.at(t), now, r)
-            if (r.left < w * 0.85f && r.right > w * 0.15f) return out.set(t.pic, r)
+            if (r.left < w * 0.85f && r.right > w * 0.15f) return out.set(t.pic, r, lean = lean(v, t, now))
         }
         return false
     }
@@ -268,13 +275,22 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
         // its light: in the air round it, and lying on the water
         stage.glow(c, r.centerX(), r.centerY(), r.width() * 0.5f + 330f * depth * s, r.height() * 0.5f + 330f * depth * s, warm, 0.46f * lit)
         stage.glow(c, r.centerX(), v.line + 60f * depth * s, r.width() * 0.85f, 210f * depth * s, warm, 0.5f * lit)
-        if (stage.flying != t.pic.photo) mirror(c, t.pic, b, v, bob, now, lit, depth)
+        val lean = lean(v, t, now)
+        if (stage.flying != t.pic.photo) {
+            c.save()
+            c.rotate(-lean, r.centerX(), v.line)
+            mirror(c, t.pic, b, v, bob, now, lit, depth)
+            c.restore()
+        }
+        c.save()
+        c.rotate(lean, r.centerX(), v.line)
         // (the paper it is lit through: warm, brightest at the foot where the flame is)
         val rim = max(2f, 13f * depth * s)
         paper.alpha = ((0.92f - v.mist * 2f) * lit * 255).roundToInt()
         c.drawRect(r.left - rim, r.top - rim, r.right + rim, r.bottom + rim, paper)
-        stage.picture(c, t.pic, r, lit)
+        stage.picture(c, t.pic, r, lit, askew = true)
         if (v.mist > 0f) { mist.color = Color.argb((v.mist * lit * 255).roundToInt(), 9, 15, 38); c.drawRect(r, mist) }
+        c.restore()
         // where it meets the water its light gathers
         stage.glow(c, r.centerX(), r.bottom + 2f * s, r.width() * 0.62f, 34f * depth * s, 0xFFFFD9A8.toInt(), 0.55f * lit * (1f - v.mist))
     }
@@ -428,14 +444,29 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
         c.drawRect(q, fill)
         stage.picture(c, f.pic, q, AlbumStage.ease(lit))
         f.caption?.let {
-            // a small plate beside the foot of the frame, as in a museum
-            val small = stage.small
-            small.textAlign = Paint.Align.LEFT
-            small.textSize = 44f * s
-            small.color = Color.WHITE
+            // Its own small brass plate under the middle of the frame, as in a museum: nobody takes it for today's date
+            val ink = stage.ink
+            ink.textAlign = Paint.Align.CENTER
+            ink.textSize = 46f * s
+            val half = ink.measureText(it) / 2 + 34f * s
+            val x0 = r.centerX()
             // (gone before it comes over the clock in the corner)
-            small.alpha = (205 * stage.voiced * if (stage.look.clock) ((r.left - 560f * s) / (260f * s)).coerceIn(0f, 1f) else 1f).roundToInt()
-            c.drawText(it, r.left, r.bottom + 88f * s, small)
+            val a = if (stage.look.clock) ((x0 - half - 640f * s) / (260f * s)).coerceIn(0f, 1f) else 1f
+            if (a > 0f) {
+                val top = r.bottom + 34f * s
+                q.set(x0 - half, top, x0 + half, top + 72f * s)
+                stage.shadow(c, q, 26f * s, 0f, 8f * s, 0.5f * a)
+                fill.color = BRASS
+                fill.alpha = (255 * a).roundToInt()
+                c.drawRoundRect(q, 6f * s, 6f * s, fill)
+                line.strokeWidth = 2f * s
+                line.color = Color.argb((90 * a).roundToInt(), 255, 244, 214)
+                c.drawLine(q.left + 6f * s, q.top + 1f * s, q.right - 6f * s, q.top + 1f * s, line)
+                ink.color = 0xFF2A2013.toInt()
+                ink.alpha = (235 * a).roundToInt()
+                c.drawText(it.removePrefix("Taken in "), x0, top + 52f * s, ink)
+                fill.alpha = 255
+            }
         }
     }
 
@@ -456,6 +487,7 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
     override fun leave() = wall.clear()
 
     private companion object {
+        const val BRASS = 0xFFB49A66.toInt()
         /** Black, black, pale oak, black, walnut. */
         val WOODS = intArrayOf(0xFF14151A.toInt(), 0xFF14151A.toInt(), 0xFFB99B74.toInt(), 0xFF14151A.toInt(), 0xFF5B4030.toInt())
     }
