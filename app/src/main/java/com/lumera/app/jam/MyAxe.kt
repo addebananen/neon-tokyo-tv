@@ -134,19 +134,30 @@ internal object MyAxe {
         wear[i][rowOf(guitar, s) * WEAR_FRETS + f]++
     }
 
-    /** How worn string [s] is at fret [f], 0..1: the first marks come in an evening, the last take years. */
+    /**
+     * How worn string [s] is at fret [f], 0..1: the first marks come in an evening, the last take
+     * years, and each place by its share of the most played one's (all alike, they said nothing).
+     */
     fun wornAt(guitar: Boolean, s: Int, f: Int): Float {
         if (f !in 0 until WEAR_FRETS) return 0f
-        val n = wear[if (guitar) 1 else 0].getOrElse(rowOf(guitar, s) * WEAR_FRETS + f) { 0 }
-        return if (n < 12) 0f else (kotlin.math.ln(n / 12f) / kotlin.math.ln(4_000f / 12f)).coerceIn(0.08f, 1f)
+        val w = wear[if (guitar) 1 else 0]
+        val n = w.getOrElse(rowOf(guitar, s) * WEAR_FRETS + f) { 0 }
+        if (n < 12) return 0f
+        val most = w.max()
+        val age = (kotlin.math.ln(most / 12f) / kotlin.math.ln(3_000f / 12f)).coerceIn(0.1f, 1f)
+        return age * (n / most.toFloat())
     }
 
-    /** "Worn most at A, fret 5 on the E string", or null while the neck is as new. */
-    fun wornMost(guitar: Boolean): String? {
+    /** The place played most (its string and fret), once the neck shows it. */
+    fun wornPlace(guitar: Boolean): Pair<Int, Int>? {
         worn
-        val open = open(guitar)
-        val (s, f) = open.indices.flatMap { s -> (1 until WEAR_FRETS).map { s to it } }.maxByOrNull { (s, f) -> wornAt(guitar, s, f) }?.takeIf { (s, f) -> wornAt(guitar, s, f) > 0.2f } ?: return null
-        val note = arrayOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")[Math.floorMod(open[s] + f, 12)]
+        return open(guitar).indices.flatMap { s -> (1 until WEAR_FRETS).map { s to it } }.maxByOrNull { (s, f) -> wornAt(guitar, s, f) }?.takeIf { (s, f) -> wornAt(guitar, s, f) > 0.2f }
+    }
+
+    /** "The neck is worn most at A, fret 5 on the E string", or null while it is as new. */
+    fun wornMost(guitar: Boolean): String? {
+        val (s, f) = wornPlace(guitar) ?: return null
+        val note = arrayOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")[Math.floorMod(open(guitar)[s] + f, 12)]
         return "The neck is worn most at $note, fret $f on the ${names(guitar)[s]} string"
     }
 

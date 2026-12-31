@@ -658,11 +658,10 @@ private fun MainPage() {
         val words = when {
             main && JamPanel.row == JamRow.Song -> if (JamSong.enabled) "Song chords on · the music's chord and key · OK turns them off" else "Song chords off · OK turns them on"
             main && JamPanel.row == JamRow.Board -> pedalsOf(guitar).filter { Jam.on(it.on) }.map { it.name }.let { on -> if (on.isEmpty()) "No pedals on · OK opens the board" else "${on.joinToString(", ")} · OK opens the board" }
-            main && JamPanel.row == JamRow.Instrument -> { val g = JamPanel.col == 1; val a = MyAxe.of(g); if (g == guitar) "${a.finish.label} · ${a.strings} strings · OK ${if (MyAxe.own(g)) "changes it" else "makes it yours"}" else "OK plays the ${if (g) "guitar" else "bass"}" }
+            main && JamPanel.row == JamRow.Instrument && (JamPanel.col == 1) != guitar -> { val g = JamPanel.col == 1; val a = MyAxe.of(g); if (g == guitar) "${a.finish.label} · ${a.strings} strings · OK ${if (MyAxe.own(g)) "changes it" else "makes it yours"}" else "OK plays the ${if (g) "guitar" else "bass"}" }
             else -> focusMode?.what ?: ""
         }
-        if (main && JamPanel.row == JamRow.Instrument && (JamPanel.col == 1) == guitar) AxeLine(guitar)
-        else Words(words, 12.sp, Soft, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+        Words(words, 12.sp, Soft, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
         Spacer(Modifier.height(8.dp))
         ChainLine(accent, main && JamPanel.row == JamRow.Board, JamPanel.give)
         Spacer(Modifier.height(6.dp))
@@ -790,8 +789,13 @@ private fun Meter(accent: Color) {
     val limiting = m.limitDb < -0.5f
     // (the guard at work: by how much it holds the sound down, or, while its warning shows, on)
     val guarding = m.duckDb > 0.5f || Jam.problem == JamProblem.Feedback
+    // (while the instrument is in focus its own line stands here, right under its name and the button
+    // that opens it: at the panel's middle it read as a row to go down to, critic round 20)
+    val own = JamPanel.page == JamPage.Main && JamPanel.row == JamRow.Instrument && (JamPanel.col == 1) == Jam.guitar && Jam.problem == null
     Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Box {
+        if (own) Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { AxeLine(Jam.guitar) }
+        Row(Modifier.graphicsLayer { alpha = if (own) 0f else 1f }, verticalAlignment = Alignment.CenterVertically) {
             // (larger and brighter: a tiny grey "Out" was lost, round 14)
             Words("Out", 12.5.sp, Color.White.copy(alpha = 0.85f))
             Spacer(Modifier.width(8.dp))
@@ -862,6 +866,7 @@ private fun Meter(accent: Color) {
             ) {
                 Words(say, 10.sp, if (lamp > 0.5f) Ink else Soft, shade = false)
             }
+        }
         }
         Spacer(Modifier.height(6.dp))
         val p = Jam.problem

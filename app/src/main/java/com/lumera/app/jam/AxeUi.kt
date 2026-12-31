@@ -26,7 +26,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -46,27 +45,20 @@ internal fun ownerOf(guitar: Boolean): String {
 }
 
 /**
- * On the panel's front page, in the line under the modes, while the instrument is in focus: it, small,
+ * On the panel's front page, right under the instrument's name, while the instrument is in focus: it, small,
  * what it is, and that OK opens it. (Grey words alone said so before.) As high as the line it stands
  * in, the drawing a little past it.
  */
 @Composable
 internal fun AxeLine(guitar: Boolean) {
     val a = MyAxe.of(guitar)
-    val lead = accentOf(guitar)
     Row(Modifier.fillMaxWidth().height(17.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        LiveAxe(guitar, Modifier.wrapContentHeight(unbounded = true).width(98.dp).aspectRatio(AxePlan.WIDE / AxePlan.HIGH), glow = 0.7f)
+        LiveAxe(guitar, Modifier.wrapContentHeight(unbounded = true).width(88.dp).aspectRatio(AxePlan.WIDE / AxePlan.HIGH), glow = 0.7f)
         Spacer(Modifier.width(9.dp))
         PanelWords(a.finish.label, 12.5.sp, Color.White)
         PanelWords(" · ${a.strings} strings", 12.5.sp, Color.White.copy(alpha = 0.72f))
         Spacer(Modifier.weight(1f))
         PanelWords(if (MyAxe.own(guitar)) "OK changes it" else "OK makes it yours", 12.sp, Color.White.copy(alpha = 0.85f))
-        Spacer(Modifier.width(7.dp))
-        Box(Modifier.width(6.dp).height(10.dp).drawBehind {
-            val w = 1.8.dp.toPx()
-            drawLine(lead, Offset(0f, 0f), Offset(size.width, size.height / 2f), w, StrokeCap.Round)
-            drawLine(lead, Offset(size.width, size.height / 2f), Offset(0f, size.height), w, StrokeCap.Round)
-        })
     }
 }
 

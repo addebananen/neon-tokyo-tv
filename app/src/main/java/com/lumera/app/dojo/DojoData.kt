@@ -271,6 +271,8 @@ internal object DojoProgress {
 
     fun beltIndex(x: Int = xp) = DojoData.BELTS.indexOfLast { x >= it.from }.coerceAtLeast(0)
     fun belt() = DojoData.BELTS[beltIndex()]
+    /** The belt's colour as the bass's neck carries it, from yellow on (the black belt's in gold); null before. */
+    fun beltMark(): Color? = if (!ready) null else beltIndex().let { i -> if (i == 0) null else if (i == DojoData.BELTS.lastIndex) Gold else DojoData.BELTS[i].color }
     fun nextBelt() = DojoData.BELTS.getOrNull(beltIndex() + 1)
 
     /** A lesson finished: its stars (kept if better), the XP, today's count and the streak. */

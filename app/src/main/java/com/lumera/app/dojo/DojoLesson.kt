@@ -23,7 +23,7 @@ internal abstract class Lesson(val skill: Skill, val index: Int, val demo: Boole
      * What a run showed needs work, as something to play: the notes missed (or the scale, the phrase)
      * a few times over, or the groove slower. It has no stars and no best run: those are the level's.
      */
-    class Drill(val name: String, val questions: List<Theory.Question> = emptyList(), val shown: Int = 0, val bpm: Float = 0f)
+    class Drill(val name: String, val subject: String? = null, val questions: List<Theory.Question> = emptyList(), val shown: Int = 0, val bpm: Float = 0f)
 
     val level: Level get() = skill.levels[index]
     val name: String get() = drill?.name ?: level.name
@@ -78,6 +78,9 @@ internal abstract class Lesson(val skill: Skill, val index: Int, val demo: Boole
     /** What the run says against the best one before it: whether it beat it, in words. */
     protected abstract fun against(b: DojoProgress.Best): Pair<Boolean, String>
 
+    /** A wrong note right on the beat is half a groove's note; where the note itself is asked it is nothing. */
+    protected open val wrongPays: Boolean get() = true
+
     protected fun judged(j: Judge) {
         judge = j
         judgeAt = SystemClock.uptimeMillis()
@@ -89,7 +92,7 @@ internal abstract class Lesson(val skill: Skill, val index: Int, val demo: Boole
             bestCombo = maxOf(bestCombo, combo)
             DojoSound.hit(combo, j == Judge.Perfect)
         }
-        points += j.points + (if (j.points > 0) minOf(combo, 20) * 5 else 0)
+        points += if (j == Judge.Wrong && !wrongPays) 0 else j.points + (if (j.points > 0) minOf(combo, 20) * 5 else 0)
     }
 
     open fun starsFor(a: Float): Int = when {
@@ -179,27 +182,36 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean, drill: Drill?
         }
     }
     override val marks: List<Mark> get() = log
+    override val wrongPays: Boolean get() = false
 
     // ---- against the player's own best run
     /** Time spent playing (the phrases heard and the pauses between left out), ms. */
     private var playMs = 0f
     private var lastTick = 0L
     private val total: Int by lazy { questions.sumOf { it.targets.size }.coerceAtLeast(1) }
-    /** How far the best run had come after as long, 0..1 of the lesson; -1 with none. */
+    /**
+     * Where the best run's light stands on the way, 0..1 (-1 with none): from the player's own place by
+     * just as much as the words say. Moved from note to note of its own, it stood on the end of the
+     * player's bar beside "0.4 s ahead", critic round 20.
+     */
     var ghost by mutableFloatStateOf(-1f)
         private set
+    /** How far the best run had come after as long, note by note. */
+    private var bestAt = -1f
+    private var leadMs = 0f
     /** Which note of this question the best run had come to by now (-1: not in it). */
     val ghostNote: Int get() {
-        if (ghost < 0f) return -1
+        if (bestAt < 0f) return -1
         val before = questions.take(q).sumOf { it.targets.size }
-        val at = (ghost * total).toInt() - before
+        val at = (bestAt * total).toInt() - before
         return if (at in 0 until (question?.targets?.size ?: 0)) at else -1
     }
 
     private fun stepDone() {
         steps += playMs.roundToInt()
         val b = best ?: return
-        say(b.at(steps.size / total.toFloat()) - playMs)
+        leadMs = b.at(steps.size / total.toFloat()) - playMs
+        say(leadMs)
     }
     private var said = Int.MIN_VALUE
     /** [ms] ahead of the best run (below nought: behind it), in words that change a tenth of a second at a time. */
@@ -211,14 +223,11 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean, drill: Drill?
     }
 
     override fun against(b: DojoProgress.Best): Pair<Boolean, String> {
-        val now = (accuracy * 100).roundToInt()
-        val was = (b.acc * 100).roundToInt()
-        val quicker = (b.steps.last() - (steps.lastOrNull() ?: 0)) / 1000f
-        return when {
-            now > was -> true to "Your best run yet · $now%, was $was%"
-            now == was && quicker >= 0.1f -> true to "Your best run yet · %.1f s faster".format(java.util.Locale.US, quicker)
-            else -> false to "Your best still stands · $was%% in %.0f s".format(java.util.Locale.US, b.steps.last() / 1000f)
-        }
+        // (by the race itself, a slip and its second in it: judged by accuracy, the card said "your
+        // best run yet" over a race just lost)
+        val quicker = b.steps.last() - (steps.lastOrNull() ?: 0)
+        fun sec(ms: Int) = "%.1f s".format(java.util.Locale.US, abs(ms) / 1000f)
+        return if (quicker > 0) true to "Your best run yet · ${sec(quicker)} faster" else false to "Your best still stands · ${sec(quicker)} ahead of this one"
     }
     private var demoQueued = -1
     val game = level.game
@@ -275,7 +284,8 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean, drill: Drill?
     val showMap: Boolean get() = q < learnCount || (game is Game.Fret && phase == Phase.Between)
     val listens: Boolean get() = phase == Phase.Play
 
-    override val accuracy: Float get() = if (hits + misses == 0) 0f else hits.toFloat() / (hits + misses)
+    /** The notes right the first time, of all asked: "7 of 8 right" is 88 %, one figure and one sum. */
+    override val accuracy: Float get() = if (log.isEmpty()) 0f else log.count { it.judge != Judge.Miss && it.judge != Judge.Wrong } / log.size.toFloat()
 
     /** The questions with a slip in them. */
     private val slips = LinkedHashSet<Int>()
@@ -288,7 +298,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean, drill: Drill?
             // a scale or an arpeggio: once with its map, twice from memory; a phrase or a row of
             // chords: the same one again
             val q = at.first()
-            return if (game is Game.Pattern) Drill("Practise ${q.title}", listOf(q, q, q), shown = 1) else Drill("Practise that one", listOf(q, q))
+            return if (game is Game.Pattern) Drill("Practise ${q.title}", q.title, listOf(q, q, q), shown = 1) else Drill("Practise that one", null, listOf(q, q))
         }
         // one note, or two: each shown once, then found again between others, never the same twice in
         // a row (a string still ringing would answer for it)
@@ -300,7 +310,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean, drill: Drill?
         for (q in miss) out += q.with(q.map ?: q.targets[0].spot?.let { listOf(it) })
         repeat(3) { i -> out += others[i % others.size].with(null); for (q in miss) if (miss.size == 1 || i < 2) out += q.with(null) }
         if (miss.size == 2) out.removeAt(out.lastIndex)
-        return Drill("Practise " + miss.joinToString(" and ") { it.targets[0].name }, out, shown = miss.size)
+        return Drill("Practise " + miss.joinToString(" and ") { it.targets[0].name }, miss.joinToString(" and ") { it.targets[0].name }, out, shown = miss.size)
     }
 
     /** Each note missed, said with its place where the lesson knows it, and how often. */
@@ -364,10 +374,12 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean, drill: Drill?
         if (phase == Phase.Play && lastTick > 0L) {
             playMs += (now - lastTick).coerceAtMost(500L)
             best?.let {
-                ghost = it.where(playMs)
+                bestAt = it.where(playMs)
                 // (the best run is past the note still asked: the words turn as its light goes by.
                 // They stood at "0.5 s ahead" under a light far in front, critic round 19)
-                if (steps.isNotEmpty() && steps.size < total) { val left = it.at((steps.size + 1f) / total) - playMs; if (left < 0f) say(left) }
+                if (steps.isNotEmpty() && steps.size < total) { val left = it.at((steps.size + 1f) / total) - playMs; if (left < 0f) { leadMs = left; say(left) } }
+                val want = (steps.size / total.toFloat() - leadMs / it.steps.last().coerceAtLeast(1)).coerceIn(0f, 1f)
+                ghost = if (ghost < 0f) want else ghost + (want - ghost) * (1f - kotlin.math.exp(-(now - lastTick).coerceAtMost(100L) / 90f))
             }
         }
         lastTick = now
@@ -426,6 +438,8 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean, drill: Drill?
             swung(n, false)
             tg.spot?.takeIf { question?.strings?.size == 1 && (!demo || DojoProgress.demoSaves) }?.let { DojoProgress.missedOnNeck(it.s, it.f) }
             misses++
+            // (in the race a slip costs a second: guessing is never the quick way)
+            playMs += SLIP_MS
             missedNow()
             missedThis = true
             slipped = true
@@ -468,6 +482,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean, drill: Drill?
 
     private companion object {
         const val READY_MS = 1_600L
+        const val SLIP_MS = 1_000f
     }
 }
 
@@ -569,14 +584,9 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean, drill: Dril
     fun bestErr(i: Int): Float? = best?.errs?.takeIf { it.size == hits.size }?.getOrNull(i)?.takeIf { it != DojoProgress.Best.MISSED }?.toFloat()
     override val errs: List<Int> get() = hits.map { if (it.onset >= 0 && it.judge != Judge.Miss && it.judge != Judge.Wrong) it.errMs.roundToInt() else DojoProgress.Best.MISSED }
     override fun against(b: DojoProgress.Best): Pair<Boolean, String> {
-        val now = (accuracy * 100).roundToInt()
-        val was = (b.acc * 100).roundToInt()
+        // (by the points, as each bar is)
         val more = points - (b.steps.lastOrNull() ?: 0)
-        return when {
-            now > was -> true to "Your best run yet · $now%, was $was%"
-            now == was && more > 0 -> true to "Your best run yet · $more points more"
-            else -> false to "Your best still stands · $was%"
-        }
+        return if (more > 0) true to "Your best run yet · $more points more" else if (more == 0) false to "As good as your best, to the point" else false to "Your best still stands · ${-more} points more"
     }
 
     override val marks: List<Mark> get() = hits.map { h -> Mark(h.judge ?: Judge.Miss, if (h.onset >= 0) h.errMs else null, null) }
