@@ -103,22 +103,13 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
             blurBehind(window, blur)
             onDispose { }
         }
+        val rise = rememberSheetRise()
         Box(
             Modifier.fillMaxSize().drawBehind {
-                val more = if (com.lumera.app.os.OsAccess.contrast) 0.2f else 0f
-                val night = Color(0xFF050A1A)
-                drawRect(
-                    Brush.horizontalGradient(
-                        0f to night.copy(alpha = 0.52f + more),
-                        0.06f to night.copy(alpha = 0.64f + more),
-                        0.5f to night.copy(alpha = 0.66f + more),
-                        0.94f to night.copy(alpha = 0.6f + more),
-                        1f to night.copy(alpha = 0.46f + more)
-                    )
-                )
+                sheetNight(rise.value)
             }
         ) {
-            Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 24.dp)) {
+            Column(Modifier.fillMaxSize().sheetWords(rise).padding(start = Side, end = Side, top = 40.dp, bottom = 24.dp)) {
                 BasicText("Play from your PC", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 BasicText(

@@ -35,6 +35,9 @@ object SteamArt {
     var came by mutableIntStateOf(0)
         private set
 
+    /** What is shown of a game changed here on the box ([GameFaces]): looked at again. */
+    internal fun again() { came++ }
+
     private val tried = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
     private fun dir(context: Context, title: String) = File(context.cacheDir, "steam-art/${slug(title)}")
