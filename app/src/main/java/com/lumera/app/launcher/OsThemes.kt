@@ -1162,11 +1162,14 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         // (said once it stands, for the CI: round 38's first shot of it came with Home hushed and
         // the picker not yet risen on the slow emulator)
         LaunchedEffect(Unit) { rise.animateTo(1f, tween(240)); withFrameNanos { }; android.util.Log.i("OsThemes", "shown") }
+        // (and it steps away while a look gets its name, Home behind as light: the keys stood over the
+        // cards and the tabs, run 947)
+        val under by animateFloatAsState(if (SubSheet.on) 0f else 1f, tween(240), label = "PickerUnder")
         Box(
             Modifier
                 .fillMaxSize()
                 // (while a wake plays full screen, the picker is gone and any key ends the wake)
-                .graphicsLayer { alpha = if (previewWake != null) 0f else 1f }
+                .graphicsLayer { alpha = if (previewWake != null) 0f else under }
                 .onPreviewKeyEvent { e ->
                     if (previewWake == null) return@onPreviewKeyEvent false
                     // (a fresh press only: the OK still held from starting it repeats until let go)
@@ -1451,7 +1454,9 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         )
     }
     naming?.let { pick ->
+        VeilsHome()
         OsNameSheet(
+            night = true,
             title = if (pick.key.startsWith("mine:")) "Rename this look" else "Name this look",
             initial = if (pick.key == OsMyLooks.WORN) "My look" else pick.name,
             face = null, maxLength = 18, extra = "0123456789", mark = Glyph.Palette,
@@ -2644,7 +2649,9 @@ internal fun ThemePicture(theme: OsTheme, /** Under a little Home: the neon city
     // red Home, critic t11)
     val key = if (home && theme.style == HomeStyle.Neon) theme.key + ThemeThumbs.LIT else theme.key
     val picture by produceState(ThemeThumbs.cached(key), key) {
-        if (value == null) value = withContext(Dispatchers.IO) { ThemeThumbs.load(context, key, theme.style, look) }
+        // (read again for the new key: the state outlives a change of it, and a mix just dealt kept the
+        // picture of the one before, run 947)
+        value = ThemeThumbs.cached(key) ?: withContext(Dispatchers.IO) { ThemeThumbs.load(context, key, theme.style, look) }
     }
     picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
     // Sakura's own petals on its card, sinking through the light as on Home (round t3: its still

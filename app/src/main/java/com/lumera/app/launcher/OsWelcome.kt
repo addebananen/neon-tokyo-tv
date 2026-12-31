@@ -320,11 +320,12 @@ private fun WelcomeRoom(step: WelcomeStep, profile: HomeProfile, modifier: Modif
         Box(
             Modifier.graphicsLayer {
                 alpha = there * up
-                val k = 1f - 0.6f * small
+                val k = 1f - 0.62f * small
                 scaleX = k; scaleY = k
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)
-                translationX = -84.dp.toPx() * aside * small
-                translationY = -2.dp.toPx() * small
+                // (clear of the code and of the keys: run 947 found it over both)
+                translationX = -(123f - 35f * aside).dp.toPx() * small
+                translationY = 72.dp.toPx() * small
             }
         ) { OsRoom(shown, profile, scale = 1.24f) }
     }

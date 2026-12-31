@@ -203,7 +203,7 @@ key DPAD_LEFT; sleep 7
 shot themes-look-mix
 key DPAD_CENTER; sleep 7
 shot themes-look-mix-next
-adb shell input keyevent --longpress DPAD_CENTER; sleep 5
+adb shell input keyevent --longpress DPAD_CENTER; sleep 8
 shot themes-look-name
 n0=$(t_count OsThemes "chose mine:")
 adb shell input keyevent ENTER; sleep 3
@@ -212,7 +212,7 @@ sleep 8
 shot home-look-own
 t_open_tab looks
 shot themes-look-own
-adb shell input keyevent --longpress DPAD_CENTER; sleep 5
+adb shell input keyevent --longpress DPAD_CENTER; sleep 9
 shot themes-look-own-menu
 key BACK; sleep 2
 t_open_tab looks
@@ -427,10 +427,11 @@ t_settings() {
   sleep 7
 }
 t_close() {
-  local c0; c0=$(t_count OsSettings "closed")
+  local c0 u0; c0=$(t_count OsSettings "closed"); u0=$(t_count NeonHome "unveiled")
   for _ in 1 2 3 4; do
     key BACK; sleep 3
-    [ "$(t_count OsSettings "closed")" -gt "$c0" ] && return 0
+    # (and Home back in full: the slow emulator shot it as light alone, run 947's 434 and 450)
+    [ "$(t_count OsSettings "closed")" -gt "$c0" ] && { t_wait NeonHome "unveiled" "$u0" 20; return 0; }
   done
   echo "::warning::Settings never closed"
 }
@@ -696,8 +697,13 @@ t_room update
 t_close
 # ---- A word in passing, in the OS's one place for it ----
 sleep 3
-t_home --es say "'Do Not Disturb on'"; sleep 4; SHOT_NOW=1 shot note
+# (in the overlay service's own window, as on the box)
+adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
+sleep 6
+t_note() { local n0; n0=$(t_count OsNote "stands"); t_home --es say "$1"; t_wait OsNote "stands" "$n0" 15 || echo "::warning::no note stood: $1"; sleep 2; SHOT_NOW=1 shot "$2"; }
+t_note "'Do Not Disturb on'" note
 sleep 8
 sleep 6
-t_home --es say "'The kitchen lamp didn’t answer'"; sleep 4; SHOT_NOW=1 shot note-refused
+t_note "'The kitchen lamp didn’t answer'" note-refused
+adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
 fi
