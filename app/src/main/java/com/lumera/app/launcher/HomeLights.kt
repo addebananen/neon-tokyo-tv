@@ -94,6 +94,14 @@ internal object HomeLights {
         }
     }
 
+    /** The keys are read: what stands here can be asked on the main thread. Until then, nothing is linked. */
+    val ready: Boolean get() = store != null
+
+    /** Opened off the main thread as the app starts (the keystore, Tink and a file: tens of ms). */
+    fun warm(context: Context) {
+        if (linked(context.applicationContext)) _version.update { it + 1 }
+    }
+
     fun hueLinked(context: Context): Boolean = prefs(context).getString(HUE_USER, null) != null
     fun homeAssistantLinked(context: Context): Boolean = prefs(context).getString(HA_TOKEN, null) != null
     fun linked(context: Context): Boolean = hueLinked(context) || homeAssistantLinked(context)

@@ -16,7 +16,7 @@ internal object OsWarm {
     private const val MAX_FILES = 80
 
     /** What YouTube reads as it opens, however long it has grown (a year of songs passes [MAX_BYTES], and was read on the main thread from then on; the speed critic, round 21). */
-    private val GROWS = setOf("yt_local_resume", "yt_local_lists", "yt_music_listens")
+    private val GROWS = setOf("yt_local_resume", "yt_local_lists", "yt_music_listens", "os_film_colours")
 
     /**
      * What Home and the Control Center read as they first come up (the glass's choice, Home's
@@ -49,6 +49,10 @@ internal object OsWarm {
                     .take(MAX_FILES)
                     .forEach { f -> runCatching { app.getSharedPreferences(f.name.removeSuffix(".xml"), Context.MODE_PRIVATE).all } }
             }
+            // Then what Home's widgets have kept, read once for every widget that shows it: the week's
+            // forecast and a season of games were parsed in Home's first frame (speed critic, round 28)
+            runCatching { com.lumera.app.launcher.HomeWeather.keptForecast(app) }
+            runCatching { com.lumera.app.launcher.HomeHockey.kept(app) }
             // Then the OS's interface sounds (some twenty asset files opened), which Home otherwise
             // opened on its main thread just after its first frame
             runCatching { OsSounds.init(app) }
@@ -57,6 +61,8 @@ internal object OsWarm {
             // whether the box takes a spoken search (the package manager)
             runCatching { com.lumera.app.livetv.LiveTv.source(app) }
             runCatching { com.lumera.app.ui.search.VoiceSearch.available(app) }
+            // (and the lights' keys, in a store of the same kind)
+            runCatching { com.lumera.app.launcher.HomeLights.warm(app) }
             // Then the letters a film's start is lit in
             runCatching { com.lumera.app.ui.player.os.NeonStartFaces.warm(app) }
         }

@@ -365,13 +365,13 @@ internal data class LightsState(val lights: List<HomeLight>, val linked: Boolean
 @Composable
 internal fun rememberLights(on: Boolean, bump: Int): LightsState {
     val context = LocalContext.current
-    var state by remember { mutableStateOf(LightsState(emptyList(), HomeLights.linked(context), null)) }
+    var state by remember { mutableStateOf(LightsState(emptyList(), (HomeLights.ready || !com.lumera.app.os.NeonOs.active) && HomeLights.linked(context), null)) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val version by HomeLights.version.collectAsState()
     LaunchedEffect(on, lifecycle, version, bump) {
         if (!on) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            if (!HomeLights.linked(context)) {
+            if (!withContext(Dispatchers.IO) { HomeLights.linked(context) }) {
                 // No hub yet: a Hue bridge on the network is offered once a session
                 // (Neon Tokyo OS: a look that found none is not made again for an hour: six
                 // seconds of network search and a call out at every return to Home before)

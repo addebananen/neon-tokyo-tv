@@ -18,7 +18,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -104,20 +103,6 @@ object PlaybackWarmup {
     fun forget(url: String) {
         resolved.remove(url)
         resolved.entries.removeAll { it.value.url == url }
-    }
-
-    /**
-     * Neon Tokyo OS, at the press on Play: the way to [url]'s server is opened under the dark, so
-     * the player that comes after it finds the line up. Only the server's own front door is asked,
-     * never the file: a source is asked for once, by the player (speed critic, round 27).
-     */
-    fun knock(url: String) {
-        if (!com.lumera.app.os.NeonOs.box || !eligible(url)) return
-        val door = playableUrl(url).toHttpUrlOrNull()?.newBuilder()?.encodedPath("/")?.query(null)?.fragment(null)?.build() ?: return
-        client.newCall(Request.Builder().url(door).head().header("User-Agent", USER_AGENT).build()).enqueue(object : okhttp3.Callback {
-            override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {}
-            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) { response.close() }
-        })
     }
 
     /**

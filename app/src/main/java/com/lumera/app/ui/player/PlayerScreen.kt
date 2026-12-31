@@ -130,7 +130,8 @@ fun PlayerScreen(
     var filmRating by remember(movieId) { androidx.compose.runtime.mutableIntStateOf(if (com.lumera.app.os.NeonOs.osPlayer) viewModel.ratingOf(movieId) else 0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val runtime = remember(movieId, backendType, playbackSettings) {
-        PlayerBackendFactory.create(context, backendType, playbackSettings)
+        com.lumera.app.ui.player.os.FilmAhead.take(movieId, playbackSettings)
+            ?: PlayerBackendFactory.create(context, backendType, playbackSettings)
     }
     val playbackController = runtime.playbackController
     val renderSurface = runtime.renderSurface
@@ -439,15 +440,19 @@ fun PlayerScreen(
     }
 
     // Cinema lights: the Today row's lights follow the film
-    val lightsAvailable = remember { !isTrailer && CinemaLights.available(context) }
-    var lightsOn by remember { mutableStateOf(lightsAvailable && CinemaLights.enabled(context, profileId)) }
+    // (Neon Tokyo OS: asked off the main thread where the keys aren't read yet: the first film after
+    // a start waited for them, lights or not; speed critic round 28)
+    val lightsAvailable by androidx.compose.runtime.produceState(!isTrailer && (com.lumera.app.launcher.HomeLights.ready || !com.lumera.app.os.NeonOs.active) && CinemaLights.available(context)) {
+        if (!value && !isTrailer) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { CinemaLights.available(context) }
+    }
+    var lightsOn by remember(lightsAvailable) { mutableStateOf(lightsAvailable && CinemaLights.enabled(context, profileId)) }
     val inCredits by remember(liveUiState) {
         androidx.compose.runtime.derivedStateOf {
             val state = liveUiState.value
             state.isEnded || (state.durationMs > 0L && state.positionMs >= state.durationMs * 96 / 100)
         }
     }
-    LaunchedEffect(lightsOn, uiState.isPlaying, inCredits, uiState.hasRenderedFirstFrame) {
+    LaunchedEffect(lightsAvailable, lightsOn, uiState.isPlaying, inCredits, uiState.hasRenderedFirstFrame) {
         if (!lightsAvailable) return@LaunchedEffect
         when {
             !lightsOn || inCredits -> CinemaLights.restore(context)

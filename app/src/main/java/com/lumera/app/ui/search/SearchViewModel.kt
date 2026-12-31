@@ -135,6 +135,8 @@ class SearchViewModel @Inject constructor(
         val movies: List<MetaItem> = emptyList(),
         val series: List<MetaItem> = emptyList(),
         val isLoading: Boolean = false,
+        /** The words [results] answer: another than [query] while the new one's are on their way. */
+        val answered: String = "",
 
         // Discover
         val discoverCatalogs: List<DiscoverCatalog> = emptyList(),
@@ -220,7 +222,12 @@ class SearchViewModel @Inject constructor(
         searchJob = viewModelScope.launch { performSearch(query) }
     }
 
-    fun onQueryChange(newQuery: String) {
+    /** Said, or picked from a list: whole already, so it is asked at once and not as if more letters came. */
+    fun searchNow(words: String) = onQueryChange(words, waitMs = 0L)
+
+    fun onQueryChange(newQuery: String) = onQueryChange(newQuery, waitMs = if (com.lumera.app.os.NeonOs.active) 350L else 500L)
+
+    private fun onQueryChange(newQuery: String, waitMs: Long) {
         if (newQuery != _state.value.query) wishDropped = emptySet()
         _state.value = _state.value.copy(query = newQuery)
         searchJob?.cancel()
@@ -228,7 +235,7 @@ class SearchViewModel @Inject constructor(
         if (newQuery.length < 3) {
             _state.value = _state.value.copy(
                 results = emptyList(), movies = emptyList(),
-                series = emptyList(), isLoading = false, wish = emptyList()
+                series = emptyList(), isLoading = false, answered = "", wish = emptyList()
             )
             return
         }
@@ -237,7 +244,7 @@ class SearchViewModel @Inject constructor(
         // "No films or series" at the third letter of every search: the speed critic, round 16)
         if (com.lumera.app.os.NeonOs.active) _state.value = _state.value.copy(isLoading = true)
         searchJob = viewModelScope.launch {
-            delay(500)
+            delay(waitMs)
             performSearch(newQuery)
         }
     }
@@ -250,8 +257,13 @@ class SearchViewModel @Inject constructor(
             val wish = if (com.lumera.app.os.NeonOs.active) osMoodOf(query)?.without(wishDropped) else null
             var wished = emptyList<MetaItem>()
             val results = coroutineScope {
-                val titles = async { repository.searchMovies(query) }
                 val fits = async { if (wish == null) emptyList() else runCatching { wishResults(wish) }.getOrDefault(emptyList()) }
+                // (Neon Tokyo OS: each source's titles as they come. What stands never moves: the
+                // later ones go in after it)
+                val titles = async {
+                    if (!com.lumera.app.os.NeonOs.active) repository.searchMovies(query)
+                    else repository.searchMovies(query) { part -> if (wish == null) show(query, osMixKinds(part, query), more = true) }
+                }
                 val found = titles.await().let { if (com.lumera.app.os.NeonOs.active) osMixKinds(it, query) else it }
                 wished = fits.await()
                 if (wished.isEmpty()) found else {
@@ -263,12 +275,16 @@ class SearchViewModel @Inject constructor(
             }
             // (a letter typed meanwhile: these are the last word's)
             currentCoroutineContext().ensureActive()
+            if (com.lumera.app.os.NeonOs.active && wished.isEmpty()) {
+                show(query, results, more = false)
+                return
+            }
             val movies = results.filter { it.type == "movie" }
             // Anime catalogs use their own "anime" type; they are shows, so list them with series
             val series = results.filter { it.type == "series" || it.type == "anime" }
             _state.value = _state.value.copy(
                 results = results, movies = movies,
-                series = series, isLoading = false,
+                series = series, isLoading = false, answered = query,
                 wish = if (wished.isNotEmpty()) wish?.words.orEmpty() else emptyList(),
                 wishLeftOut = if (wished.isNotEmpty()) osMoodOf(query)?.words.orEmpty().filter { it in wishDropped } else emptyList()
             )
@@ -276,7 +292,21 @@ class SearchViewModel @Inject constructor(
             throw e
         } catch (e: Exception) {
             _state.value = _state.value.copy(isLoading = false)
+            if (com.lumera.app.os.NeonOs.active) show(query, emptyList(), more = false)
         }
+    }
+
+    /** [found] for [query] on the page, after what already stands there for it. */
+    private suspend fun show(query: String, found: List<MetaItem>, more: Boolean) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+        ensureActive()
+        val now = _state.value
+        val all = if (now.answered == query && now.wish.isEmpty()) osGrown(now.results, found) else found
+        if (more && all.isEmpty()) return@withContext
+        _state.value = now.copy(
+            results = all, movies = all.filter { it.type == "movie" },
+            series = all.filter { it.type == "series" || it.type == "anime" },
+            isLoading = more, answered = query, wish = emptyList(), wishLeftOut = emptyList()
+        )
     }
 
     /** The best known titles that fit [wish], films and series in turn when it names neither. */

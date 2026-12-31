@@ -662,8 +662,11 @@ private fun OsWatchedRow(
     // (whom each was seen with, and its film's colours: read with the list, and as one is changed)
     var said by remember { mutableStateOf(0) }
     val with = remember(list, profileId, said) { list.associate { it.item.id to OsTickets.with(context, profileId, it.item.id) } }
-    val colours = remember(list, profileId) {
-        list.associate { w -> w.item.id to com.lumera.app.ui.player.os.OsFilmColours.of(context, profileId, w.lastId)?.takeIf { com.lumera.app.ui.player.os.OsFilmColours.enough(it) } }
+    // (off the main thread: a year of films is a file of a hundred kilobytes)
+    val colours by androidx.compose.runtime.produceState(emptyMap<String, IntArray?>(), list, profileId) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            list.associate { w -> w.item.id to com.lumera.app.ui.player.os.OsFilmColours.of(context, profileId, w.lastId)?.takeIf { com.lumera.app.ui.player.os.OsFilmColours.enough(it) } }
+        }
     }
     var menu by remember { mutableStateOf<Pair<Int, OsWatched>?>(null) }
     menu?.let { (at, w) ->

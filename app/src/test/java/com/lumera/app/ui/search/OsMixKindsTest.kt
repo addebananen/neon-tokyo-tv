@@ -49,4 +49,14 @@ class OsMixKindsTest {
         assertEquals(false, osRated(show("Zendaya", rating = "0.0")))
         assertEquals(true, osRated(show("Euphoria", rating = "8.3")))
     }
+
+    @Test
+    fun laterTitlesGoInAfterThoseThatStand() {
+        val shown = listOf(film("Dune: Part Two"), show("Dune: Prophecy"))
+        // another source names one of them again under its own id, and brings one more
+        val more = listOf(film("Dune Drifter"), film("Dune: Part Two").copy(id = "tmdb:1", releaseInfo = "2024"), show("Dune: Prophecy"))
+        val grown = osGrown(shown.map { it.copy(releaseInfo = "2024") }, more)
+        assertEquals(listOf("Dune: Part Two", "Dune: Prophecy", "Dune Drifter"), grown.map { it.name })
+        assertEquals(more, osGrown(emptyList(), more))
+    }
 }

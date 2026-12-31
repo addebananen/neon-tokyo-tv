@@ -136,7 +136,7 @@ internal fun OsSearch(
 ) {
     val context = LocalContext.current
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { viewModel.onQueryChange(it) }
+        r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { viewModel.searchNow(it) }
     }
     val voiceIntent = remember {
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -465,7 +465,7 @@ internal fun OsSearch(
                             }) else null
                         ) {
                             android.util.Log.i("OsSearch", "search for $w")
-                            viewModel.onQueryChange(w)
+                            viewModel.searchNow(w)
                         }
                     }
                 }
@@ -615,7 +615,11 @@ internal fun OsSearch(
                     Spacer(Modifier.height(6.dp))
                 }
 
-                when {
+                // (the last word's titles stand back while the new one's are looked for: undimmed they
+                // read as its answer, speed critic round 28)
+                val behind = searching && state.results.isNotEmpty() && state.answered != state.query
+                val stand = animateFloatAsState(if (behind) 0.4f else 1f, tween(160, delayMillis = if (behind) 260 else 0), label = "standBack")
+                Box(Modifier.graphicsLayer { alpha = stand.value }) { when {
                     searching && state.isLoading && state.results.isEmpty() -> OsSearchNote("Searching…", null)
                     // Nothing matched: say so in one line and offer what is popular, never an empty page
                     searching && state.results.isEmpty() && popular.isNotEmpty() -> OsResults(
@@ -699,7 +703,7 @@ internal fun OsSearch(
                         onNearEnd = { if (!searching && state.hasMoreDiscover) viewModel.loadMoreDiscover() },
                         watchedIds = watchedIds
                     )
-                }
+                } }
             }
         }
     }

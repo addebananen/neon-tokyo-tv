@@ -31,6 +31,18 @@ internal fun osMixKinds(found: List<MetaItem>, query: String): List<MetaItem> {
     return mixed
 }
 
+/**
+ * [shown] as it stands, and after it what [found] has that is not there yet: a search's titles come
+ * source by source, and none that is on the page moves for a later one.
+ */
+internal fun osGrown(shown: List<MetaItem>, found: List<MetaItem>): List<MetaItem> {
+    if (shown.isEmpty()) return found
+    fun known(m: MetaItem) = "${m.type}|${m.name.trim().lowercase()}|${m.releaseInfo?.take(4).orEmpty()}"
+    val ids = shown.mapTo(HashSet()) { it.id }
+    val names = shown.mapTo(HashSet()) { known(it) }
+    return shown + found.filter { it.id !in ids && (it.releaseInfo.isNullOrBlank() || known(it) !in names) }
+}
+
 /** A title the world has rated: an IMDb rating that says something ("0" or "0.0" does not). */
 internal fun osRated(item: MetaItem): Boolean =
     item.imdbRating?.trim()?.toDoubleOrNull()?.let { it > 0.0 } == true

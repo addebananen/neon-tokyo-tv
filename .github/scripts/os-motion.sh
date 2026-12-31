@@ -727,6 +727,9 @@ for n in 1 2; do
   at=$(focus_at); key DPAD_RIGHT; sleep 1; to=$(focus_at); key DPAD_LEFT; sleep 1
   down=$(adb logcat -d -s NeonMotion:I | grep -c "lights out"); up=$(adb logcat -d -s NeonMotion:I | grep -c "lights up")
   echo "round $n: page after the film mean light $light of 255, lights out $down, up again $up, focus $at -> $to" | tee -a "$OUT/after-film-log.txt"
+  # (the player begins at the press, under the signs going out, and its screen takes it over)
+  adb logcat -d -s NeonMotion:I | grep "film" | cut -d: -f4- | sed "s/^/round $n:/" | tee -a "$OUT/after-film-log.txt"
+  adb logcat -d -s NeonMotion:I | grep -q "film ahead: its screen came" || fail "the film was not begun at the press on Play (round $n)"
   [ "${light:-0}" -ge 6 ] || fail "the film's page came back black after the film (round $n, mean light $light of 255): the lights-out veil stayed down"
   [ "$down" -eq "$up" ] || fail "the lights went down $down time(s) before the film and came up $up (round $n)"
   { [ -n "$to" ] && [ "$at" != "$to" ]; } || fail "the film's page did not answer the remote after the film (round $n, focus ${at:-nowhere} -> ${to:-nowhere})"
