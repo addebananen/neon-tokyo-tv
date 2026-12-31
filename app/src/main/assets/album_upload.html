@@ -7,30 +7,30 @@
 <link rel="icon" href="data:,">
 <title>Neon Tokyo · Your album</title>
 <style>
-@font-face { font-family: "Kanit"; font-style: italic; font-weight: 600; src: url("{{BASE}}/kanit-semibold-italic.ttf") format("truetype"); font-display: swap; }
-@font-face { font-family: "Kanit"; font-style: normal; font-weight: 500; src: url("{{BASE}}/kanit-medium.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Outfit"; font-weight: 500; src: url("{{BASE}}/outfit-medium.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Outfit"; font-weight: 600; src: url("{{BASE}}/outfit-semibold.ttf") format("truetype"); font-display: swap; }
 :root { --night: #070b18; --text: #f3f1ff; --dim: #9aa3c4; --magenta: #ff3d9a; --cyan: #3ef0ff; --sun: #ffc46b; }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html { background: var(--night); }
 body {
   min-height: 100vh; min-height: 100dvh; color: var(--text);
-  font-family: "Kanit", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-weight: 500;
+  font-family: "Outfit", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-weight: 500;
   padding: max(28px, env(safe-area-inset-top)) 20px calc(130px + env(safe-area-inset-bottom));
   background: radial-gradient(120% 60% at 80% -10%, rgba(255, 61, 154, 0.20), transparent 60%), radial-gradient(100% 50% at 0% 10%, rgba(62, 240, 255, 0.12), transparent 60%), var(--night);
   background-attachment: fixed;
 }
 main { max-width: 620px; margin: 0 auto; }
 [hidden] { display: none !important; }
-.eyebrow { font-size: 12px; letter-spacing: 5px; color: var(--cyan); }
-h1 { font-style: italic; font-weight: 600; font-size: 34px; line-height: 1.1; margin-top: 6px; }
-p { color: var(--dim); font-size: 16px; line-height: 1.45; margin-top: 10px; }
+.eyebrow { font-size: 12px; letter-spacing: 3px; color: var(--cyan); }
+h1 { font-weight: 600; letter-spacing: -0.3px; font-size: 34px; line-height: 1.1; margin-top: 6px; }
+p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; margin-top: 10px; }
 
 /* Three prints on the table, until there are pictures of one's own */
 .prints { position: relative; height: 230px; margin: 34px auto 6px; max-width: 320px; }
-.prints i { position: absolute; left: 50%; top: 20px; width: 132px; height: 160px; margin-left: -66px; background: #f4f1ea; border-radius: 3px; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5); }
-.prints i::before { content: ""; position: absolute; inset: 9px 9px 34px; border-radius: 1px; }
-.prints i:nth-child(1) { transform: translateX(-84px) rotate(-11deg); } .prints i:nth-child(1)::before { background: linear-gradient(180deg, #14264f, #6d3b7d 60%, #ff8a6b); }
-.prints i:nth-child(2) { transform: translateX(84px) translateY(8px) rotate(9deg); } .prints i:nth-child(2)::before { background: linear-gradient(180deg, #0b2a3d, #1c8a96 70%, #bff3e6); }
+.prints i { position: absolute; left: 50%; top: 40px; width: 168px; height: 128px; margin-left: -84px; background: #f4f1ea; border-radius: 3px; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5); }
+.prints i::before { content: ""; position: absolute; inset: 7px; border-radius: 1px; }
+.prints i:nth-child(1) { transform: translateX(-84px) rotate(-9deg); } .prints i:nth-child(1)::before { background: linear-gradient(180deg, #14264f, #6d3b7d 60%, #ff8a6b); }
+.prints i:nth-child(2) { transform: translateX(84px) translateY(8px) rotate(8deg); } .prints i:nth-child(2)::before { background: linear-gradient(180deg, #0b2a3d, #1c8a96 70%, #bff3e6); }
 .prints i:nth-child(3) { transform: translateY(-6px) rotate(-1.5deg); } .prints i:nth-child(3)::before { background: radial-gradient(circle at 50% 62%, #ffc46b 0 20%, transparent 21%), linear-gradient(180deg, #2a0f4f, #ff3d9a); }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 22px; }
