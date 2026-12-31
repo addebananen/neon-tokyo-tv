@@ -154,13 +154,17 @@ internal fun guideRight(programmes: List<Programme>, now: Long, shift: Long, loo
     val next = programmes.filter { it.start > at }.minByOrNull { it.start }
     if (next != null && next.start < guideFrom(now, shift) + span - GUIDE_LOOK_LEAST) return shift to next.start + GUIDE_LOOK_PAST
     if (shift >= GUIDE_SHIFT_MAX) return shift to look
-    val on = shift + GUIDE_SHIFT_STEP
-    val end = guideFrom(now, on) + span - GUIDE_LOOK_LEAST
-    return on to when {
-        next != null && next.start < end -> next.start + GUIDE_LOOK_PAST
-        // (a long one still on: it stays lit while the line goes on under it)
-        else -> 0L
+    if (next == null) {
+        // (no guide that far: the line goes on by itself, and never lights something earlier)
+        val on = (shift + GUIDE_SHIFT_STEP).coerceAtMost(GUIDE_SHIFT_MAX)
+        return on to if (guideAt(now, on) > at) 0L else at
     }
+    // (as far as the next one needs: an hour on, half of a long film's row lit what was before it)
+    var on = shift
+    while (on < GUIDE_SHIFT_MAX && next.start >= guideFrom(now, on) + span - GUIDE_LOOK_LEAST) on += GUIDE_SHIFT_STEP
+    on = on.coerceAtMost(GUIDE_SHIFT_MAX)
+    val inSight = next.start < guideFrom(now, on) + span - GUIDE_LOOK_LEAST
+    return on to if (inSight) next.start + GUIDE_LOOK_PAST else maxOf(at, guideAt(now, on))
 }
 
 /** One press of Left: the programme before, then an hour back; null when now itself is lit and Left leaves the rows. */
@@ -169,10 +173,11 @@ internal fun guideLeft(programmes: List<Programme>, now: Long, shift: Long, look
     if (shift <= 0L && at == now) return null
     val lit = programmes.firstOrNull { it.isOn(at) }
     val before = programmes.filter { it.stop <= (lit?.start ?: at) + 60_000L && it !== lit }.maxByOrNull { it.start }
-    val from = guideFrom(now, shift)
     if (before == null || before.stop <= now) return (shift - GUIDE_SHIFT_STEP).coerceAtLeast(0L) to 0L
-    val less = if (before.stop > from + GUIDE_LOOK_LEAST) shift else (shift - GUIDE_SHIFT_STEP).coerceAtLeast(0L)
-    if (less <= 0L && before.isOn(now)) return 0L to 0L
+    // (back on what is on now: the line is home again)
+    if (before.isOn(now)) return 0L to 0L
+    var less = shift.coerceAtLeast(0L)
+    while (less > 0L && before.stop <= guideFrom(now, less) + GUIDE_LOOK_LEAST) less = (less - GUIDE_SHIFT_STEP).coerceAtLeast(0L)
     return less to maxOf(before.start, guideFrom(now, less)) + GUIDE_LOOK_PAST
 }
 

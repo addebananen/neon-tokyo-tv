@@ -95,7 +95,7 @@ fun OsMoreText(
         // (then one mark only: the plate is the focus and "More" stays the cyan word, bold, underlined
         // in focus; a white pill inside the plate was a second focus mark, critic film round 21)
         withStyle(SpanStyle(
-            color = com.lumera.app.ui.components.NeonPalette.Cyan,
+            color = OsOn.lit,
             fontWeight = if (focused) FontWeight.Bold else FontWeight.SemiBold,
             textDecoration = if (focused) androidx.compose.ui.text.style.TextDecoration.Underline else null
         )) { append("More") }

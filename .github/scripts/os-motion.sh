@@ -962,6 +962,9 @@ sleep 3
 key DPAD_RIGHT
 for i in $(seq 1 30); do adb logcat -d -s NeonFilm:* | grep -q "watchlist start: " && break; sleep 1; done
 sleep 5
+# (and out to the menu and in again: with nothing in focus yet that first press only woke the focus,
+# and the OK after it met the profile, run 1023)
+key DPAD_LEFT; sleep 1; key DPAD_RIGHT; sleep 1.5
 adb exec-out screencap -p > "$OUT/watchlist-start.png"
 adb shell settings put global animator_duration_scale 8; sleep 0.5
 adb shell input keyevent DPAD_CENTER; slow_caps slow-keep 3
@@ -1819,13 +1822,14 @@ fi
 # second, one left midway with its stub on
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab watchlist --ez nt_tickets true > /dev/null 2>&1
 sleep 8
-# (Down from "Browse popular films" lands on the ticket under it, then Left to the year)
+# (Down from the start row lands on the card under it, the year)
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
 shot watchlist-tickets
-# (what OK held on one asks: with whom it was seen)
+# (what OK held on one asks: with whom it was seen; the year stands first in the row, a step to its right)
+key DPAD_RIGHT; sleep 1
 hold_keys 23 1.4; sleep 1.5
 adb exec-out screencap -p > "$OUT/watchlist-ticket-ask.png"
-key BACK; sleep 1
+key BACK; sleep 1.5
 key DPAD_LEFT; sleep 1
 # (the row's first card in December and January: the year, its city's lights coming on, a month, a
 # title in it, then Back)

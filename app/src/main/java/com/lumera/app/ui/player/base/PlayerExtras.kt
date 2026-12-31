@@ -311,9 +311,10 @@ internal fun CinematicPauseOverlay(
             .graphicsLayer { alpha = steps[0].value.coerceIn(0f, 1f) }
             .background(
                 Brush.horizontalGradient(
-                    0f to Color.Black.copy(alpha = 0.88f),
-                    0.45f to Color.Black.copy(alpha = 0.62f),
-                    1f to Color.Black.copy(alpha = 0.18f)
+                    // (with the print over it a lighter one, so the film stays there behind)
+                    0f to Color.Black.copy(alpha = if (print == null) 0.88f else 0.7f),
+                    0.45f to Color.Black.copy(alpha = if (print == null) 0.62f else 0.48f),
+                    1f to Color.Black.copy(alpha = if (print == null) 0.18f else 0.26f)
                 )
             )
             .background(

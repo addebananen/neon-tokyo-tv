@@ -14,7 +14,7 @@ class OsGuideStepsTest {
     private val t0 = 1_767_200_400_000L / h * h
     private val now = t0 + 20 * min
     private fun p(from: Long, to: Long) = Programme(t0 + from * min, t0 + to * min, "$from")
-    private val row = listOf(p(0, 60), p(60, 90), p(90, 150), p(150, 270), p(270, 300))
+    private val row = listOf(p(0, 60), p(60, 90), p(90, 150), p(150, 330), p(330, 360))
     private val span = 2 * h
 
     @Test fun rightLightsTheNextWhereItStands() {

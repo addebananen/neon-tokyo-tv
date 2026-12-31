@@ -212,8 +212,9 @@ internal fun OsPausePrintLayer(print: OsPausePrint, title: String, at: String, s
         val t = fly.value.coerceIn(0f, 1f)
         val p = press.value
         // The film itself goes out behind its print, its light left in the room
-        // (a third of it still there: whoever paused to look lost the picture, critic film round 69)
-        drawRect(Color(0xFF04070F), alpha = 0.5f * t)
+        // (only a touch, over the pause screen's own: whoever paused to look lost the picture, critic
+        // film round 69)
+        drawRect(Color(0xFF04070F), alpha = 0.3f * t)
         val light = tint() ?: Color(0xFF3A62B8)
         val aspect = picture.width.toFloat() / picture.height
         val high = highOf(aspect).toPx()
