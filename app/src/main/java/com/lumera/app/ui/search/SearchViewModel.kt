@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -264,7 +265,15 @@ class SearchViewModel @Inject constructor(
                     if (!com.lumera.app.os.NeonOs.active) repository.searchMovies(query)
                     else repository.searchMovies(query) { part -> if (wish == null) show(query, osMixKinds(part, query), more = true) }
                 }
-                val found = titles.await().let { if (com.lumera.app.os.NeonOs.active) osMixKinds(it, query) else it }
+                // (a wish's own titles as they are known, unless the sources answer in a moment: they
+                // waited for the slowest of them; speed critic, round 29)
+                val early = if (wish == null) null else launch {
+                    val fit = fits.await()
+                    if (fit.isEmpty()) return@launch
+                    delay(500)
+                    wishShown(query, fit, wish, more = true)
+                }
+                val found = titles.await().also { early?.cancelAndJoin() }.let { if (com.lumera.app.os.NeonOs.active) osMixKinds(it, query) else it }
                 wished = fits.await()
                 if (wished.isEmpty()) found else {
                     val q = query.trim()
@@ -279,14 +288,13 @@ class SearchViewModel @Inject constructor(
                 show(query, results, more = false)
                 return
             }
+            if (com.lumera.app.os.NeonOs.active) { wishShown(query, results, wish, more = false); return }
             val movies = results.filter { it.type == "movie" }
             // Anime catalogs use their own "anime" type; they are shows, so list them with series
             val series = results.filter { it.type == "series" || it.type == "anime" }
             _state.value = _state.value.copy(
                 results = results, movies = movies,
-                series = series, isLoading = false, answered = query,
-                wish = if (wished.isNotEmpty()) wish?.words.orEmpty() else emptyList(),
-                wishLeftOut = if (wished.isNotEmpty()) osMoodOf(query)?.words.orEmpty().filter { it in wishDropped } else emptyList()
+                series = series, isLoading = false, answered = query, wish = emptyList(), wishLeftOut = emptyList()
             )
         } catch (e: CancellationException) {
             throw e
@@ -294,6 +302,17 @@ class SearchViewModel @Inject constructor(
             _state.value = _state.value.copy(isLoading = false)
             if (com.lumera.app.os.NeonOs.active) show(query, emptyList(), more = false)
         }
+    }
+
+    /** The titles that fit [wish], with the words of it that are searched by; [more] still to come after them. */
+    private suspend fun wishShown(query: String, all: List<MetaItem>, wish: OsMood?, more: Boolean) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+        ensureActive()
+        _state.value = _state.value.copy(
+            results = all, movies = all.filter { it.type == "movie" },
+            series = all.filter { it.type == "series" || it.type == "anime" },
+            isLoading = more, answered = query, wish = wish?.words.orEmpty(),
+            wishLeftOut = osMoodOf(query)?.words.orEmpty().filter { it in wishDropped }
+        )
     }
 
     /** [found] for [query] on the page, after what already stands there for it. */

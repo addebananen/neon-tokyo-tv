@@ -321,10 +321,13 @@ internal class AlbumStage(
     }
     private val grainPaint = Paint().apply { shader = grain }
     private val grainMatrix = Matrix()
-    fun grain(c: Canvas, r: RectF = RectF(0f, 0f, wf, hf), dx: Float = 0f) {
+    fun grain(c: Canvas, r: RectF = RectF(0f, 0f, wf, hf), dx: Float = 0f, alpha: Float = 1f) {
         grainMatrix.setTranslate(dx, 0f)
         grain.setLocalMatrix(grainMatrix)
+        val full = grainPaint.alpha
+        if (alpha < 1f) grainPaint.alpha = (full * alpha).toInt()
         c.drawRect(r, grainPaint)
+        grainPaint.alpha = full
     }
 
     // ---- Words ----
@@ -403,14 +406,16 @@ internal class AlbumStage(
     private val veil = Paint(Paint.DITHER_FLAG)
     private var veilKey = 0
     /** The whole screen in [tone], darker towards the foot. */
-    fun night(c: Canvas, tone: Int, top: Float = 0.34f, foot: Float = 0.10f) {
+    fun night(c: Canvas, tone: Int, top: Float = 0.34f, foot: Float = 0.10f, alpha: Float = 1f) {
         val key = tone * 31 + (top * 1000).toInt() * 7 + (foot * 1000).toInt()
         if (key != veilKey) {
             veilKey = key
             veil.shader = LinearGradient(0f, 0f, 0f, hf, shade(tone, top), shade(tone, foot), Shader.TileMode.CLAMP)
         }
+        veil.alpha = (alpha * 255).toInt().coerceIn(0, 255)
         c.drawRect(0f, 0f, wf, hf, veil)
-        grain(c)
+        veil.alpha = 255
+        grain(c, alpha = alpha)
     }
 
     companion object {

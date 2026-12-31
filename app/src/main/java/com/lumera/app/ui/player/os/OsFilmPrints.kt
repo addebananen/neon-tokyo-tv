@@ -90,13 +90,27 @@ internal object OsFilmPrints {
 
     /** The last print of [id] that still hangs in the album. Not for the main thread. */
     fun of(context: Context, profile: Int?, id: String): Print? {
+        if (words(context, profile, id).isEmpty()) return null
+        AlbumStore.load(context)
+        return there(context, profile, id)
+    }
+
+    /**
+     * The same from memory alone, for the page's very first frame: its button has its place from
+     * then on. It came in once its picture was read and pushed the others aside (speed critic, 29).
+     */
+    fun there(context: Context, profile: Int?, id: String): Print? {
+        if (!AlbumStore.ready) return null
+        val all = words(context, profile, id)
+        if (all.isEmpty()) return null
+        val album = AlbumStore.photos.value
+        return all.firstNotNullOfOrNull { (photo, at) -> album.firstOrNull { it.id == photo }?.let { Print(it, at) } }
+    }
+
+    private fun words(context: Context, profile: Int?, id: String): List<Pair<String, Long>> {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         // (its own, else one from when nobody had been picked yet)
-        val all = read(prefs.getString(key(profile, id), null)) + if (profile == null) emptyList() else read(prefs.getString(key(null, id), null))
-        if (all.isEmpty()) return null
-        AlbumStore.load(context)
-        val album = AlbumStore.photos.value.associateBy { it.id }
-        return all.firstNotNullOfOrNull { (photo, at) -> album[photo]?.let { Print(it, at) } }
+        return read(prefs.getString(key(profile, id), null)) + if (profile == null) emptyList() else read(prefs.getString(key(null, id), null))
     }
 
     // One start from a print: asked at the press, taken once by the player that comes for it
@@ -124,22 +138,28 @@ internal fun OsFilmPrintButton(profile: Int?, id: String, words: (Long) -> Strin
     if (!NeonOs.box) return
     val context = androidx.compose.ui.platform.LocalContext.current
     val album by AlbumStore.photos.collectAsState()
-    val found by produceState<Pair<OsFilmPrints.Print, ImageBitmap>?>(null, profile, id, album) {
+    // (which one is known as the page is first drawn; the album not read yet, right after a start, it
+    // comes when it has been. The same print in a list that has changed is the same button)
+    val known = remember(profile, id, album) { OsFilmPrints.there(context, profile, id) }
+    val late by produceState<OsFilmPrints.Print?>(null, profile, id, album) {
+        value = if (AlbumStore.ready) null else withContext(Dispatchers.IO) { runCatching { OsFilmPrints.of(context, profile, id) }.getOrNull() }
+    }
+    val print = known ?: late ?: return
+    val picture by produceState<ImageBitmap?>(null, print.photo.id) {
         value = withContext(Dispatchers.IO) {
             runCatching {
-                val p = OsFilmPrints.of(context, profile, id) ?: return@runCatching null
                 val wide = 320
-                val small: Bitmap = AlbumRead.picture(p.photo, wide, (wide.toFloat() * p.photo.h / p.photo.w).roundToInt().coerceAtLeast(1), shown = true) ?: return@runCatching null
-                p to small.asImageBitmap()
+                val small: Bitmap? = AlbumRead.picture(print.photo, wide, (wide.toFloat() * print.photo.h / print.photo.w).roundToInt().coerceAtLeast(1), shown = true)
+                small?.asImageBitmap()
             }.getOrNull()
         }
     }
-    val (print, picture) = found ?: return
+    val developed = animateFloatAsState(if (picture != null) 1f else 0f, tween(180), label = "printPicture")
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val lift = animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 0.72f, stiffness = 420f), label = "printLift")
     val said = animateFloatAsState(if (focused) 1f else 0f, tween(180), label = "printSaid")
-    val aspect = (picture.width.toFloat() / picture.height).coerceIn(1.2f, 2.5f)
+    val aspect = (print.photo.w.toFloat() / print.photo.h.coerceAtLeast(1)).coerceIn(1.2f, 2.5f)
     val at = remember(print) { words(print.atMs) }
     Row(
         Modifier
@@ -166,10 +186,14 @@ internal fun OsFilmPrintButton(profile: Int?, id: String, words: (Long) -> Strin
                     drawRoundRect(Color.Black, topLeft = Offset(-1.dp.toPx(), 2.dp.toPx()), size = Size(size.width + 2.dp.toPx(), size.height), cornerRadius = CornerRadius(4.dp.toPx()), alpha = 0.3f)
                     drawRoundRect(Color(0xFFF4F1EA), cornerRadius = CornerRadius(4.dp.toPx()))
                     val box = Size(size.width - 2 * edge, size.height - edge - foot)
-                    drawImage(
-                        picture, dstOffset = IntOffset(edge.roundToInt(), edge.roundToInt()),
-                        dstSize = IntSize(box.width.roundToInt(), box.height.roundToInt()), filterQuality = FilterQuality.Medium
-                    )
+                    // (undeveloped for the moment its picture is read)
+                    if (developed.value < 1f) drawRect(Color(0xFF39404F), Offset(edge, edge), box)
+                    picture?.let {
+                        drawImage(
+                            it, dstOffset = IntOffset(edge.roundToInt(), edge.roundToInt()),
+                            dstSize = IntSize(box.width.roundToInt(), box.height.roundToInt()), alpha = developed.value, filterQuality = FilterQuality.Medium
+                        )
+                    }
                     // (its edge covered by the paper's: a tilted picture's own is a stair)
                     drawRect(Color(0xFFF4F1EA), Offset(edge, edge), box, style = Stroke(1.5.dp.toPx()))
                 }

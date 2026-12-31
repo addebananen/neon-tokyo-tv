@@ -47,13 +47,22 @@ object RemoteActions {
     @Volatile private var bridgeAskedAt = 0L
     @Volatile private var bridgeAnswers = false
 
-    /** Whether the bridge answers, asked at most every 30 s (off the main thread). */
+    private val asker = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "bridge-asker").apply { isDaemon = true } }
+
+    /**
+     * Whether the bridge answered last, asked again at most every 30 s on a thread of its own: the
+     * remote's thread waited up to 0.4 s for it, with the phone's presses behind it (speed critic,
+     * round 29). The phone hears when the answer is another.
+     */
     private fun bridgeUp(): Boolean {
         if (!com.lumera.app.os.NeonOs.active) return false
         val now = SystemClock.elapsedRealtime()
         if (bridgeAskedAt == 0L || now - bridgeAskedAt > 30_000) {
             bridgeAskedAt = now
-            bridgeAnswers = com.lumera.app.siri.StatusLink.ask("status", 400)?.startsWith("{") == true
+            asker.execute {
+                val up = runCatching { com.lumera.app.siri.StatusLink.ask("status", 400)?.startsWith("{") == true }.getOrDefault(false)
+                if (up != bridgeAnswers) { bridgeAnswers = up; PhoneRemote.fieldChanged() }
+            }
         }
         return bridgeAnswers
     }

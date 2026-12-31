@@ -1,5 +1,6 @@
 package com.lumera.app.livetv
 
+import com.lumera.app.ui.player.base.letGo
 import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.animateFloatAsState
@@ -144,7 +145,7 @@ internal fun OsGuidePreview(
         player.addListener(listener)
         onDispose {
             player.removeListener(listener)
-            player.release()
+            player.letGo()
         }
     }
     PlayerRests(player, live = true)

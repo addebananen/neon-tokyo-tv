@@ -734,6 +734,16 @@ for n in 1 2; do
   [ "$down" -eq "$up" ] || fail "the lights went down $down time(s) before the film and came up $up (round $n)"
   { [ -n "$to" ] && [ "$at" != "$to" ]; } || fail "the film's page did not answer the remote after the film (round $n, focus ${at:-nowhere} -> ${to:-nowhere})"
 done
+# (Play and then Back while the lights go down: the page stands, and no film opens over it)
+adb shell settings put global animator_duration_scale 30; sleep 0.5; adb logcat -c
+adb shell input keyevent DPAD_CENTER; sleep 0.8; adb shell input keyevent BACK; sleep 1
+adb shell settings put global animator_duration_scale 0; sleep 5
+if adb logcat -d -s NeonMotion:I | grep -q "called off"; then
+  adb logcat -d -s NeonMotion:I | grep -q "film ahead: its screen came" && fail "Back while the lights went down, and the film opened all the same"
+  screen_has "Play\\|Resume" || fail "Back while the lights went down left the film's page"
+else echo "::warning::Back came too late for the lights going down: not tried (motion b1)"; for b in 1 2 3; do key BACK; sleep 2.5; screen_has "Play\\|Resume" && break; done; fi
+# (how long the main thread was held as each film was let go)
+adb logcat -d -s NeonMotion:I | grep "film: let go" | cut -d: -f4- | tee -a "$OUT/after-film-log.txt"
 # (the way in once more, thirty times slower: the page's lights going out one by one)
 adb shell settings put global animator_duration_scale 30; sleep 0.5; adb logcat -c
 adb shell input keyevent DPAD_CENTER; slow_caps slow-play 8

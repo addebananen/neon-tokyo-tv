@@ -1057,14 +1057,14 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 CcItem.Diagnostics -> if (NeonOs.box) show(CcPage.Picture) else { closeNow(); actions.diagnostics() }
                 CcItem.Gaming -> { closeNow(); actions.hud() }
                 // Neon Tokyo OS: its own Settings over Home (Android's own are its last row)
-                CcItem.Settings -> { closeNow(); if (com.lumera.app.os.NeonOs.active) openHomePanel("settings") else start(Intent(Settings.ACTION_SETTINGS)) }
+                CcItem.Settings -> if (com.lumera.app.os.NeonOs.active) leaveTo("settings") else { closeNow(); start(Intent(Settings.ACTION_SETTINGS)) }
                 // Neon Tokyo OS: what left Home's top bar for Apple's layout
                 // (its own phone mode, built in: the code, screen sharing, YouTube from phones, the
                 // room; never another company's receiver app)
-                CcItem.AirPlay -> { closeNow(); if (NeonOs.active) openHomePanel("phone") else com.lumera.app.launcher.HomeApps.open(service, com.lumera.app.launcher.HomeCatalog.AirPlay) }
-                CcItem.Inputs -> { closeNow(); openHomePanel("inputs") }
-                CcItem.Bluetooth -> { closeNow(); openHomePanel("bluetooth") }
-                CcItem.Motion -> { closeNow(); openHomePanel("motion") }
+                CcItem.AirPlay -> if (NeonOs.active) leaveTo("phone") else { closeNow(); com.lumera.app.launcher.HomeApps.open(service, com.lumera.app.launcher.HomeCatalog.AirPlay) }
+                CcItem.Inputs -> leaveTo("inputs")
+                CcItem.Bluetooth -> leaveTo("bluetooth")
+                CcItem.Motion -> leaveTo("motion")
                 CcItem.Notices -> show(CcPage.Notices)
                 CcItem.NowPlaying -> show(CcPage.Playing)
                 // (a mode another part of the OS added while it is in use, see CcExtra)
@@ -1109,7 +1109,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             }
             row.key == "wifi-settings" || row.key == "eth" -> { closeNow(); start(Intent(Settings.ACTION_WIFI_SETTINGS)) }
             row.key == "allow-names" -> { closeNow(); ControlSetupActivity.open(service, names = true) }
-            row.key == "themes" -> { closeNow(); openHomePanel("themes") }
+            row.key == "themes" -> leaveTo("themes")
             row.key.startsWith("profile:") -> {
                 HomeProfiles.get(service).select(row.key.removePrefix("profile:"))
                 com.lumera.app.launcher.OsDayNight.follow(service)
@@ -1700,6 +1700,17 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     /** Brings Neon Home forward with one of its panels open (inputs, Bluetooth, motion). */
+    /**
+     * To one of Home's panels: asked for first, and this one springs out as it comes. It was gone at
+     * once, and over a film or a game what lay under it stood bare until Home was up (speed critic,
+     * round 29).
+     */
+    private fun leaveTo(panel: String) {
+        if (!NeonOs.box) closeNow()
+        openHomePanel(panel)
+        if (NeonOs.box) close()
+    }
+
     private fun openHomePanel(panel: String) {
         start(
             Intent(service, com.lumera.app.launcher.NeonHomeActivity::class.java)
@@ -1795,6 +1806,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     private var netKnown = false
+    private var namedFor: String? = null
 
     private fun refresh() {
         model.clock = clockNow()
@@ -1812,10 +1824,22 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         val profiles = HomeProfiles.get(service)
         model.profiles = profiles.profiles.value
         model.profile = profiles.active()
-        model.lookName = if (NeonOs.active) model.profile?.let { com.lumera.app.launcher.wornLookName(service, it) } else null
+        // (the look's name and the TV's modes, a dozen readings of what is worn and a list from the
+        // system: off the main thread, the last ones shown meanwhile; speed critic, round 29)
+        if (NeonOs.active) {
+            val of = model.profile
+            if (of?.id != namedFor) { namedFor = of?.id; model.lookName = null }
+            scope.launch {
+                val name = of?.let { withContext(Dispatchers.Default) { com.lumera.app.launcher.wornLookName(service, it) } }
+                if (model.profile?.id == of?.id) model.lookName = name
+            }
+        } else model.lookName = null
         model.quiet = Quiet.on(service)
         readEq()
-        if (NeonOs.box) readDisplay()
+        if (NeonOs.box) scope.launch {
+            val read = withContext(Dispatchers.Default) { HdmiModeOwner.read(service) to !HdmiModeOwner.neonSwitches(service) }
+            readDisplay(read.first, read.second)
+        }
         previewDevices?.let { list ->
             model.devices = list
             model.btReady = true
@@ -1828,14 +1852,14 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         if (NeonOs.active) com.lumera.app.os.osClock(service)
         else DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
 
-    private fun readDisplay() {
-        val (modes, now) = HdmiModeOwner.read(service)
+    private fun readDisplay(read: Pair<List<HdmiModeOwner.Mode>, HdmiModeOwner.Mode?> = HdmiModeOwner.read(service), ugoos: Boolean = !HdmiModeOwner.neonSwitches(service)) {
+        val (modes, now) = read
         model.modes = modes
         model.modeNow = now
         model.uiPick = DisplayPrefs.uiPick(service)
         model.matchRate = DisplayPrefs.matchRate(service)
         model.upscale = DisplayPrefs.upscale(service)
-        model.ugoosAfr = !HdmiModeOwner.neonSwitches(service)
+        model.ugoosAfr = ugoos
         model.bestPicture = com.lumera.app.os.BestPicture.applied(service) && model.uiPick.isEmpty() && model.matchRate && !model.ugoosAfr
     }
 

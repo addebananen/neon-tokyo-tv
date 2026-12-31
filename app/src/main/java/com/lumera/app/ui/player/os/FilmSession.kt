@@ -36,6 +36,25 @@ object FilmSession {
         )
     }
 
+    /**
+     * What plays next as its screen names it: [id] of a film or an episode, [show] the series' name.
+     * At the press on Play already, as the player begins there: it was named by the screen that came
+     * after it, so the Control Center and the phone showed the film before (speed critic, round 29).
+     */
+    fun describe(id: String, type: String, title: String, show: String?, poster: String?, episodes: List<com.lumera.app.data.model.stremio.MetaVideo>) {
+        // (a trailer is only what it is called)
+        if (id.startsWith("trailer_")) return describe(title, null, null)
+        val series = type.equals("series", true)
+        val key = if (series) id.split(":").let { parts -> if (parts.size >= 3) parts.dropLast(2).joinToString(":") else id } else id
+        val meta = com.lumera.app.ui.player.base.NowPlayingMeta.forId(key)
+        val episode = episodes.firstOrNull { it.id == id }
+        describe(
+            title = episode?.title?.takeIf { it.isNotBlank() && it != "Episode" } ?: title,
+            show = show ?: meta?.name?.takeIf { series },
+            art = episode?.thumbnail ?: meta?.background ?: meta?.poster ?: poster
+        )
+    }
+
     /** The media item's metadata for [fallbackTitle] (the title the backend was handed). */
     fun metadata(fallbackTitle: String): MediaMetadata {
         val d = described

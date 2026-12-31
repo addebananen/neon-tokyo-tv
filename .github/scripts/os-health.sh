@@ -986,7 +986,12 @@ if [ -n "$first" ] && [ -n "$last" ]; then
   # (and after every screen was rebuilt: the new glass's depth bytes are let go once in)
   reb=$(grep "^sample rebuilt " "$OUT/health-samples.txt" | head -n 1)
   if [ -n "$reb" ]; then
-    drj=$(( ($(field java "$reb") - jwarm) / 1024 ))
+    jreb=$(field java "$reb")
+    # (or in the round after it, whichever is lower: a sample just before a collection stood 7 MB
+    # over in run 1017 and 1 MB under in run 1025 with the same code. What is held is in both)
+    r3=$(grep "^sample round3 " "$OUT/health-samples.txt" | head -n 1)
+    [ -n "$r3" ] && [ "$(field java "$r3")" -lt "$jreb" ] && jreb=$(field java "$r3")
+    drj=$(( (jreb - jwarm) / 1024 ))
     md "After every screen was rebuilt: Java ${drj} MB over the warmed-up level."
     if [ "$drj" -gt 10 ]; then fail "the Java heap stood $drj MB over round 2 after every screen was rebuilt (fails past 10 MB)"
     elif [ "$drj" -gt 4 ]; then warn "the Java heap stood $drj MB over round 2 after every screen was rebuilt"; fi

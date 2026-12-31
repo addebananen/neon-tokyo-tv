@@ -275,15 +275,7 @@ fun PlayerScreen(
             resumedAtMs = resumePosition
         }
         // Neon Tokyo OS: what the box's Now Playing names and shows for this title
-        if (com.lumera.app.os.NeonOs.active && !isTrailer) {
-            val meta = NowPlayingMeta.forId(titleKey)
-            val episode = episodes.firstOrNull { it.id == movieId }
-            com.lumera.app.ui.player.os.FilmSession.describe(
-                title = episode?.title?.takeIf { it.isNotBlank() && it != "Episode" } ?: title,
-                show = seriesTitle ?: meta?.name?.takeIf { mediaType.equals("series", true) },
-                art = episode?.thumbnail ?: meta?.background ?: meta?.poster ?: poster
-            )
-        }
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.player.os.FilmSession.describe(movieId, mediaType, title, seriesTitle, poster, episodes)
         // Only the share watched is known (Trakt, another device): go there once the length is
         // (a print's minute goes before it)
         val resumeFraction = if (printAt != null) 0f else viewModel.getResumeFraction(movieId)
