@@ -957,8 +957,11 @@ grep -q "back to Home" "$OUT/search-home.txt" || echo "::warning::Back in a sear
 # which they stay on: the last step of its part (bare caps, logged)
 adb logcat -c
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab watchlist > /dev/null 2>&1
+sleep 3
+# (the press may come before the page stands: it is kept and the page takes the focus when it does)
+key DPAD_RIGHT
+for i in $(seq 1 30); do adb logcat -d -s NeonFilm:* | grep -q "watchlist start: " && break; sleep 1; done
 sleep 5
-key DPAD_RIGHT; sleep 2
 adb exec-out screencap -p > "$OUT/watchlist-start.png"
 adb shell settings put global animator_duration_scale 8; sleep 0.5
 adb shell input keyevent DPAD_CENTER; slow_caps slow-keep 3
@@ -1832,7 +1835,10 @@ key BACK; sleep 2
 # the hour), then with the focus on it (two bare caps, logged)
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --ez nt_stub true > /dev/null 2>&1
 sleep 2
-key HOME; sleep 6
+# (the box's Home itself: in this part the Home key is still the emulator's own launcher)
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+for i in $(seq 1 30); do adb logcat -d -s NeonFilm:* | grep -q "morning stub: " && break; sleep 1; done
+sleep 6
 adb exec-out screencap -p > "$OUT/home-morning-stub.png"
 key DPAD_DOWN; sleep 2.5
 adb exec-out screencap -p > "$OUT/home-morning-stub-focus.png"

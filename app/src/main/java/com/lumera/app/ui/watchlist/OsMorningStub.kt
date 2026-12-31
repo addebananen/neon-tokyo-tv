@@ -125,7 +125,8 @@ internal object OsMorningStub {
     private suspend fun find(context: Context, profile: HomeProfile): Stub? {
         if (!demo && !HomeBoard.get(context, profile.id).inSight) return null
         val dao = EntryPointAccessors.fromApplication(context.applicationContext, HomeWatchingEntryPoint::class.java).dao()
-        val mine = HomeWatchingSource.match(profile.name, dao.getProfiles().first()) ?: return null
+        val all = dao.getProfiles().first()
+        val mine = HomeWatchingSource.match(profile.name, all) ?: all.firstOrNull().takeIf { demo } ?: return null
         val now = System.currentTimeMillis()
         val rows = dao.getSeenSince(mine.id, if (demo) 0L else now - 48 * HOUR)
         val row = (if (demo) rows.firstOrNull { it.position > 0L } else pick(rows, now)) ?: return null

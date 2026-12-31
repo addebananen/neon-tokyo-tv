@@ -1609,7 +1609,17 @@ class MainActivity : ComponentActivity() {
 
                                 // Shared enter content handler
                                 val handleEnterContent: () -> Unit = {
-                                    when(currentNav) {
+                                    // (OS: Right pressed while the page is still on its way was lost, and the OK
+                                    // after it met the profile: the page takes the focus as soon as it stands)
+                                    if (com.lumera.app.os.NeonOs.active) uiScope.launch {
+                                        com.lumera.app.os.OsFocus.whenThere(when (currentNav) {
+                                            NavDestination.Search -> searchEntryRequester
+                                            NavDestination.Settings -> settingsEntryRequester
+                                            NavDestination.Watchlist -> watchlistEntryRequester
+                                            NavDestination.LiveTv -> liveTvEntryRequester
+                                            else -> homeEntryRequester
+                                        }, now = true, most = 180)
+                                    } else when(currentNav) {
                                         NavDestination.Home, NavDestination.Movies, NavDestination.Series -> homeEntryRequester.requestFocus()
                                         NavDestination.Search -> searchEntryRequester.requestFocus()
                                         NavDestination.Settings -> settingsEntryRequester.requestFocus()

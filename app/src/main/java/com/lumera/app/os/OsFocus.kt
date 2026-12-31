@@ -22,11 +22,11 @@ object OsFocus {
     /**
      * Gives [to] the focus in the first frame it stands on the screen, [most] frames at the longest:
      * a page asked for the focus a fixed 200 ms after it opened, and an arrow pressed before that
-     * went somewhere else (critic round 25).
+     * went somewhere else (critic round 25). [now]: a press asks, so the first try is at once.
      */
-    suspend fun whenThere(to: FocusRequester, most: Int = 60): Boolean {
-        repeat(most) {
-            withFrameNanos { }
+    suspend fun whenThere(to: FocusRequester, most: Int = 60, now: Boolean = false): Boolean {
+        repeat(most) { i ->
+            if (i > 0 || !now) withFrameNanos { }
             try {
                 to.requestFocus()
                 return true
