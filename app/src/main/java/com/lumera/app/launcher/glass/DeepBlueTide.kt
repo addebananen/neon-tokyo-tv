@@ -151,9 +151,10 @@ object DeepBlueTide {
     private const val FILM_KEPT_MS = 10 * 60_000L
     @Volatile private var filmLook: Look? = null
     @Volatile private var keptAt = 0L
+    @Volatile private var homeOn = false
     private val filmStarts = Runnable {
         val now = android.os.SystemClock.uptimeMillis()
-        if (filmLook == null || now - keptAt > FILM_KEPT_MS || !com.lumera.app.control.CcShown.home) return@Runnable
+        if (filmLook == null || now - keptAt > FILM_KEPT_MS || !homeOn) return@Runnable
         keptAt = 0L
         visiting = FILM
         visitFrom = now
@@ -184,14 +185,15 @@ object DeepBlueTide {
             base.nums
         )
         keptAt = android.os.SystemClock.uptimeMillis()
-        homeShows()
+        homeShows(homeOn)
     }
 
-    /** Home is there: a film just watched has its moment, once Home itself has come. */
-    fun homeShows() {
+    /** Home is there ([on]) or left: a film just watched has its moment, once Home itself has come. */
+    fun homeShows(on: Boolean) {
+        homeOn = on
         if (keptAt == 0L) return
         main.removeCallbacks(filmStarts)
-        main.postDelayed(filmStarts, 450L)
+        if (on) main.postDelayed(filmStarts, 450L)
     }
 
     private val FILM_WATER = mapOf("S" to "#050B1E", "M" to "#1B3A72", "far" to "#2E6BFF")

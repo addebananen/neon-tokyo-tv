@@ -399,9 +399,12 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 Lifecycle.Event.ON_RESUME -> {
                     resumes++
                     com.lumera.app.control.CcShown.home = true
-                    if (com.lumera.app.os.NeonOs.active) com.lumera.app.launcher.glass.DeepBlueTide.homeShows()
+                    if (com.lumera.app.os.NeonOs.active) com.lumera.app.launcher.glass.DeepBlueTide.homeShows(true)
                 }
-                Lifecycle.Event.ON_PAUSE -> com.lumera.app.control.CcShown.home = false
+                Lifecycle.Event.ON_PAUSE -> {
+                    com.lumera.app.control.CcShown.home = false
+                    if (com.lumera.app.os.NeonOs.active) com.lumera.app.launcher.glass.DeepBlueTide.homeShows(false)
+                }
                 Lifecycle.Event.ON_STOP -> {
                     if (com.lumera.app.os.NeonOs.active) away = true
                     HomeBackTo.covered()
