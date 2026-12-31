@@ -27,6 +27,10 @@ object RetroSaveFiles {
      * It stands aside while somebody else plays, and is where the game opens for them again.
      */
     fun by(person: Int): Int = BY - person
+    /** [slot] of person [person]'s, while the game is somebody else's: everything of theirs stands aside, not only where they left it. */
+    fun aside(person: Int, slot: Int): Int = if (slot == AUTO) by(person) else -(person * 1000 + slot + 100)
+    /** What [slot] is to the one whose it is: [AUTO] for a place that stands aside, and so on. */
+    private fun kind(slot: Int): Int = if (slot <= -1000) -slot % 1000 - 100 else if (personOf(slot) != null) AUTO else slot
     /** Whose place [slot] is, or null for one that is no person's. */
     fun personOf(slot: Int): Int? = (BY - slot).takeIf { it in 1..99 }
     private const val BY = -100
@@ -43,6 +47,7 @@ object RetroSaveFiles {
         WAS -> "$base.state.was"
         in PLACES -> "$base.state.was${WAS - slot + 1}"
         in BY - 99 until BY -> "$base.state.by${BY - slot}"
+        in Int.MIN_VALUE..-1000 -> "$base.state.by${-slot / 1000}.q" + stateName(base, kind(slot)).removePrefix("$base.state")
         0 -> "$base.state"
         else -> "$base.state$slot"
     }
@@ -67,7 +72,7 @@ object RetroSaveFiles {
             val f = "\"\$d\"/${quote(stateName(base, slot))}"
             append("if [ -f $f ]; then t=\$(stat -c %Y $f); p=''; ")
             // (a picture much older than where it was left is of another time)
-            if (pictures) append("[ -f $f.png ] ${if (slot == AUTO) "&& [ \$((t - \$(stat -c %Y $f.png))) -lt 60 ] " else ""}&& p=\$(base64 -w 0 $f.png 2>/dev/null || base64 $f.png | tr -d '\\n'); ")
+            if (pictures) append("[ -f $f.png ] ${if (kind(slot) == AUTO) "&& [ \$((t - \$(stat -c %Y $f.png))) -lt 60 ] " else ""}&& p=\$(base64 -w 0 $f.png 2>/dev/null || base64 $f.png | tr -d '\\n'); ")
             append("echo \"slot|$slot|\$t|\$p\"; fi; ")
         }
         append("echo done")
@@ -86,7 +91,7 @@ object RetroSaveFiles {
         if (stop != null) append("am force-stop ${quote(stop)}; sleep 0.3; ")
         for (dir in dirs.distinct()) for (slot in slots) {
             val f = "${quote(dir)}/${quote(stateName(base, slot))}"
-            append("rm -f $f $f.png${if (slot in PLACES) " $f.srm" else ""}; [ ! -e $f ] || left=1; ")
+            append("rm -f $f $f.png${if (kind(slot) in PLACES) " $f.srm" else ""}; [ ! -e $f ] || left=1; ")
         }
         append("[ -z \"\$left\" ] && echo forgotten || echo left")
     }
@@ -95,7 +100,7 @@ object RetroSaveFiles {
 
     /** Its RetroArch [pkg] ended, once the moment it writes as it is left ([auto]) has stopped growing. */
     private fun ended(pkg: String?, auto: String): String = if (pkg == null) "" else
-        "if pidof ${quote(pkg)} >/dev/null 2>&1; then s=; for i in 1 2 3 4 5 6 7 8; do n=\$(stat -c %s-%Y $auto 2>/dev/null); [ \"\$n\" = \"\$s\" ] && break; s=\$n; sleep 0.3; done; fi; " +
+        "if pidof ${quote(pkg)} >/dev/null 2>&1; then sleep 0.4; s=; for i in 1 2 3 4 5 6 7 8; do n=\$(stat -c %s-%Y $auto 2>/dev/null); [ \"\$n\" = \"\$s\" ] && break; s=\$n; sleep 0.3; done; fi; " +
             "am force-stop ${quote(pkg)}; sleep 0.3; "
 
     /**
@@ -168,33 +173,53 @@ object RetroSaveFiles {
     }
 
     /**
-     * The shell script that gives the game to person [to], who left it to somebody else last ([from]):
-     * where that one left it stands aside as theirs ([by]) with the game's own save as it was then, and
-     * [to]'s own place, if they have one, is where the game opens, with the game's own save of theirs.
-     * One who never played it begins at its title, with the game's own save as it stands. Each file is
-     * moved whole on the one disk, so a power cut costs nobody their place. The [copies] beside the games
-     * lose theirs of what moved, or it would come back from there. Says "yours", else "not" with all as it was.
+     * The shell script that gives the game to person [to], who left it to somebody else last ([from], or
+     * whoever the folder itself says: "<game>.state.who"). Everything of the game that is that one's (where
+     * it was left, the quick save and the slots, the places before, the game's own save as it is) stands
+     * aside in their number ([by], [aside]), and all [to] has comes in its place. One who never played it
+     * begins at its title, with the game's own save as it stands. Each file is moved whole on the one disk
+     * and the folder keeps how far it came, so a power cut or a second try costs nobody anything. The
+     * [copies] beside the games turn the same way. Says "yours", else "not".
      */
     fun handOverScript(dir: String, base: String, from: Int, to: Int, stop: String? = null, copies: List<String> = emptyList()): String = buildString {
-        val auto = quote("./" + stateName(base, AUTO))
-        val srm = quote("./$base.srm")
-        val theirs = quote("./" + stateName(base, by(from)))
-        val mine = quote("./" + stateName(base, by(to)))
+        append("B=${quote("./$base.state")}; S=${quote("./$base.srm")}; ")
         // (no folder yet: nobody has played it)
         append("cd ${quote(dir)} 2>/dev/null || { echo yours; exit; }; ")
-        append(ended(stop, auto))
+        append(ended(stop, "\"\$B.auto\""))
         append(LIKE)
-        append("rm -f .pass.srm; if [ -f $srm ]; then cp $srm .pass.srm && cmp -s $srm .pass.srm && like $srm .pass.srm || { rm -f .pass.srm; echo not; exit; }; touch -r $srm .pass.srm; fi; ")
-        append("if [ -s $auto ]; then mv -f $auto $theirs || { rm -f .pass.srm; echo not; exit; }; rm -f $theirs.png; [ -f $auto.png ] && mv -f $auto.png $theirs.png; fi; ")
-        append("rm -f $auto $auto.png $theirs.srm; [ -f .pass.srm ] && mv -f .pass.srm $theirs.srm; ")
-        append("if [ -s $mine ]; then mv -f $mine $auto; [ -f $mine.png ] && mv -f $mine.png $auto.png; fi; ")
-        // (newer than the copy beside the games, so it is that one that follows)
-        append("if [ -f $mine.srm ]; then mv -f $mine.srm $srm; touch $srm; fi; rm -f $mine.png ${quote("./$base.state.from")}; ")
-        for (c in copies.distinct()) if (c != dir) for (slot in listOf(AUTO, by(to))) {
-            val f = quote(c + "/" + stateName(base, slot))
-            append("rm -f $f $f.png $f.srm; ")
-        }
-        append("echo yours")
+        // Everything in place, to stand aside as person $1's; "q": a slot or a place, by its own ending
+        append("off() { rm -f .pass.srm; if [ -f \"\$S\" ]; then cp \"\$S\" .pass.srm && cmp -s \"\$S\" .pass.srm && like \"\$S\" .pass.srm && touch -r \"\$S\" .pass.srm && mv -f .pass.srm \"\$B.by\$1.srm\" || { rm -f .pass.srm; return 1; }; fi; ")
+        append("for f in \"\$B\"*; do [ -f \"\$f\" ] || continue; r=\"\${f#\"\$B\"}\"; case \"\$r\" in .by*|.who*|.turn*) continue;; .auto*) n=\".by\$1\${r#.auto}\";; *) n=\".by\$1.q\$r\";; esac; mv -f \"\$f\" \"\$B\$n\" || return 1; done; return 0; }; ")
+        // Person $1's own, back in place; [$2] the game's own save counts as newer than any copy
+        append("on() { m=\"\$B.by\$1\"; for f in \"\$m\".q*; do [ -f \"\$f\" ] || continue; mv -f \"\$f\" \"\$B\${f#\"\$m\".q}\" || return 1; done; ")
+        append("if [ -f \"\$m.png\" ]; then mv -f \"\$m.png\" \"\$B.auto.png\" || return 1; fi; if [ -f \"\$m\" ]; then mv -f \"\$m\" \"\$B.auto\" || return 1; fi; ")
+        append("if [ -f \"\$m.srm\" ]; then [ -n \"\$2\" ] && touch \"\$m.srm\"; mv -f \"\$m.srm\" \"\$S\" || return 1; fi; ")
+        // (a full box can't write a new word: the turn's own then says it)
+        append("echo \"\$1\" > \"\$B.who.new\" && [ \"\$(cat \"\$B.who.new\")\" = \"\$1\" ] && mv -f \"\$B.who.new\" \"\$B.who\" && rm -f \"\$B.turned\"; return 0; }; ")
+        append("who() { w=\$(cat \"\$B.turned\" 2>/dev/null); w=\"\${w#*>}\"; [ -n \"\$w\" ] || w=\$(cat \"\$B.who\" 2>/dev/null); echo \"\${w:-\$1}\"; }; ")
+        append("turn() { w=\$(who \"\$1\"); if [ -f \"\$B.turned\" ]; then on \"\$w\" \"\$2\" || return 1; fi; ")
+        append("[ \"\$w\" = $to ] && return 0; echo \"\$w>$to\" > \"\$B.turn\"; [ \"\$(cat \"\$B.turn\" 2>/dev/null)\" = \"\$w>$to\" ] || { rm -f \"\$B.turn\"; return 1; }; ")
+        append("off \"\$w\" && mv -f \"\$B.turn\" \"\$B.turned\" && on $to \"\$2\" && { fsync . 2>/dev/null; return 0; }; }; ")
+        append("W=\$(who $from); ")
+        for (c in copies.distinct()) if (c != dir) append("( cd ${quote(c)} 2>/dev/null || exit 0; turn \"\$W\" ) || { echo not; exit; }; ")
+        append("turn \"\$W\" new && echo yours || echo not")
+    }
+
+    /**
+     * The same on a made-up game in a folder of its own under [dir], with [startAtScript] after it: says
+     * "proven" where this box's shell does each step as meant, "no" where not, "later" where there is no
+     * folder yet. Asked once before anybody's saves are moved at all.
+     */
+    fun proofScript(dir: String): String = buildString {
+        val t = "$dir/.neonproof"
+        fun q(end: String) = quote("$t/x$end")
+        fun has(end: String, what: String) = "[ \"\$(cat ${q(end)} 2>/dev/null)\" = $what ]"
+        append("[ -d ${quote(dir)} ] || { echo later; exit; }; rm -rf ${quote(t)}; mkdir ${quote(t)} || { echo no; exit; }; ")
+        for ((end, what) in listOf(".state.auto" to "a", ".srm" to "s", ".state" to "k", ".state.by2" to "b", ".state.by2.srm" to "t")) append("printf $what > ${q(end)}; ")
+        append("( ${handOverScript(t, "x", 1, 2)} ) >/dev/null; ok=; ")
+        append("${has(".state.auto", "b")} && ${has(".srm", "t")} && ${has(".state.by1", "a")} && ${has(".state.by1.srm", "s")} && ${has(".state.by1.q", "k")} && [ ! -e ${q(".state")} ] && ok=1; ")
+        append("( ${startAtScript(t, "x", by(1))} ) >/dev/null; ${has(".state.auto", "a")} && ${has(".state.was", "b")} && ${has(".srm", "s")} || ok=; ")
+        append("rm -rf ${quote(t)}; [ -n \"\$ok\" ] && echo proven || echo no")
     }
 
     /** Whether the script behind [output] came to its end (cut off, it says nothing of the slots left). */

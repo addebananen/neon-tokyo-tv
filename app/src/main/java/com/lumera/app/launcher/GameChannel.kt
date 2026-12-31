@@ -1221,6 +1221,8 @@ private fun ChannelControls(
     // OK closed the channel; function critic 15)
     val shownFirst = remember { g.key }
     LaunchedEffect(g.key) { if (g.key != shownFirst || on > 0) runCatching { first.requestFocus() } }
+    // (why it didn't open is said under Start: there again, wherever it was started from; function critic 18)
+    LaunchedEffect(said) { if (said != null) { delay(60); picked = false; runCatching { first.requestFocus() } } }
     val pads = rememberPads()
     /** Each thing a moment after the one before it, as the screen settles. */
     fun Modifier.comes(i: Int) = graphicsLayer {
@@ -1638,7 +1640,8 @@ private fun Modifier.softEnds(top: () -> Boolean, foot: () -> Boolean) = graphic
 /** Why a PC's game didn't come, as far as the box can tell. */
 private fun pcWhy(context: android.content.Context, g: PcLibrary.Game, awake: Boolean): String = when {
     PcFinder.moonlight(context) == null && !OsGames.demo -> "Moonlight shows PC games here, and it isn\u2019t on the box yet"
-    !awake -> "${g.pcName} isn\u2019t answering. See that it is on, then try again"
+    !awake && !PcLibrary.refused -> "${g.pcName} isn\u2019t answering. See that it is on, then try again"
+    PcLibrary.refused -> "Moonlight couldn\u2019t be opened. See that it is up to date"
     else -> "Moonlight didn\u2019t come up. Try again"
 }
 

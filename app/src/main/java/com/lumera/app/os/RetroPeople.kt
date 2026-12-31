@@ -10,7 +10,7 @@ import com.lumera.app.launcher.HomeProfiles
  * Here each person of the household (Home's profiles) has their own: the box notes who a game was
  * started by, and as another one starts it, the place it was left at stands aside as that one's and
  * their own is put where the game opens ([RetroSaveFiles.handOverScript]). Everybody's stands under
- * Saves in the game's channel by name, to go on from as well. The menu's slots are the household's.
+ * Saves in the game's channel by name, to go on from as well. So do the quick save, the slots and the places before: the whole game is one's own.
  *
  * To everything that shows a game, [RetroSaveFiles.AUTO] is the place of the one at the TV now;
  * [fileOf] says which file that is.
@@ -37,24 +37,48 @@ internal object RetroPeople {
         val id = HomeProfiles.get(context).active().id
         if (id == nowId) return now
         synchronized(this) {
-            val p = prefs(context)
-            var n = p.getInt("person:$id", 0)
-            if (n == 0) {
-                n = (p.getInt("persons", 0) + 1).coerceAtMost(98)
-                p.edit().putInt("person:$id", n).putInt("persons", n).apply()
-            }
+            val n = numberOf(context, id)
             now = n
             nowId = id
             return n
         }
     }
 
-    private fun key(game: RetroLibrary.Game) = "left:${game.path}"
+    private fun numberOf(context: Context, id: String): Int = synchronized(this) {
+        val p = prefs(context)
+        p.getInt("person:$id", 0).takeIf { it > 0 } ?: (p.getInt("persons", 0) + 1).coerceAtMost(98).also { n -> p.edit().putInt("person:$id", n).putInt("persons", n).apply() }
+    }
 
-    /** Who left [game] last, or null where the box never saw. */
-    fun owner(context: Context, game: RetroLibrary.Game): Int? = prefs(context).getInt(key(game), 0).takeIf { it > 0 && can }
+    /** The household's first: what nobody has been noted for (a game played before this) is theirs. */
+    private fun first(context: Context): Int = HomeProfiles.get(context).profiles.value.let { all -> if (all.size < 2) me(context) else numberOf(context, all.first().id) }
+    /** Whether the one at the TV is the household's first (or alone in it). */
+    fun isFirst(context: Context): Boolean = OsGames.demo || first(context) == me(context)
 
-    /** Whether where [game] was left is the place of the one at the TV (or nobody's yet: then it is theirs). */
+    // (by the name its saves go by: two files of one game, a .sfc and a .smc, share them)
+    private fun key(game: RetroLibrary.Game) = "left:${game.pkg}|${RetroStage.folderOf(game.console.short)}/${RetroSaveFiles.base(game.path)}"
+
+    /** Whether the box's shell moves saves as it should ([RetroSaveFiles.proofScript]); where it doesn't, the household shares them, as RetroArch has it. */
+    private fun able(context: Context): Boolean = can && prefs(context).getString("proof", null) != "no|${android.os.Build.VERSION.INCREMENTAL}"
+    private fun proven(context: Context, dir: String): Boolean {
+        val here = android.os.Build.VERSION.INCREMENTAL
+        when (prefs(context).getString("proof", null)) { "yes|$here" -> return true; "no|$here" -> return false }
+        val out = RootShell.run(RetroSaveFiles.proofScript(dir), 12_000)?.lineSequence()?.lastOrNull { it.isNotBlank() }?.trim()
+        Log.i(TAG, "saves can be moved here: $out")
+        if (out == "proven") prefs(context).edit().putString("proof", "yes|$here").apply()
+        if (out == "no") prefs(context).edit().putString("proof", "no|$here").apply()
+        return out != "no"
+    }
+
+    /** One hand on the saves at a time: they are not copied beside the games while they change names. */
+    val files = Any()
+
+    /** Who left [game] last: the one noted, else the household's first. Null where they can't be kept apart. */
+    fun owner(context: Context, game: RetroLibrary.Game): Int? {
+        if (!able(context)) return null
+        return prefs(context).getInt(key(game), 0).takeIf { it > 0 } ?: if (OsGames.demo) null else first(context)
+    }
+
+    /** Whether where [game] was left is the place of the one at the TV. */
     fun mine(context: Context, game: RetroLibrary.Game): Boolean = owner(context, game).let { it == null || it == me(context) }
 
     /** [game] is started by the one at the TV. */
@@ -64,20 +88,21 @@ internal object RetroPeople {
     }
     internal fun leftBy(context: Context, game: RetroLibrary.Game, person: Int) = prefs(context).edit().putInt(key(game), person).apply()
 
-    /** The file [slot] of [game] is in now, as a slot: the owner's place and mine change names while the game is somebody else's. */
+    /** The file [slot] of [game] is in now, as a slot: all that is mine stands aside while the game is somebody else's. */
     fun fileOf(context: Context, game: RetroLibrary.Game, slot: Int): Int {
         val o = owner(context, game) ?: return slot
         val me = me(context)
-        return if (o == me) slot else when (slot) {
-            RetroSaveFiles.AUTO -> RetroSaveFiles.by(me)
-            RetroSaveFiles.by(o) -> RetroSaveFiles.AUTO
+        return when {
+            o == me -> slot
+            slot == RetroSaveFiles.by(o) -> RetroSaveFiles.AUTO
+            slot in RetroSaveFiles.ALL_SLOTS -> RetroSaveFiles.aside(me, slot)
             else -> slot
         }
     }
 
     /** The places of the others there may be, as slots. */
     fun others(context: Context): List<Int> {
-        if (!can) return emptyList()
+        if (!able(context)) return emptyList()
         val me = me(context)
         val known = (1..prefs(context).getInt("persons", 0)) + (if (OsGames.demo) listOf(DEMO_OTHER) else emptyList())
         return known.filter { it != me }.map { RetroSaveFiles.by(it) }
@@ -100,12 +125,16 @@ internal object RetroPeople {
         val me = me(context)
         if (from == me || !RetroLeft.keeps(game)) return true
         if (!OsGames.demo) {
-            val out = RootShell.run(
-                RetroSaveFiles.handOverScript(
-                    RetroStage.lower(RetroLibrary.savesFolder(context, game)), RetroSaveFiles.base(game.path), from, me,
-                    game.pkg.takeIf { it.isNotEmpty() }, listOf(RetroStage.lower(RetroLibrary.savesCopy(game)))
-                ), 12_000
-            )
+            val dir = RetroStage.lower(RetroLibrary.savesFolder(context, game))
+            if (!proven(context, dir)) { took(context, game); return true }
+            val out = synchronized(files) {
+                RootShell.run(
+                    RetroSaveFiles.handOverScript(
+                        dir, RetroSaveFiles.base(game.path), from, me,
+                        game.pkg.takeIf { it.isNotEmpty() }, listOf(RetroStage.lower(RetroLibrary.savesCopy(game)))
+                    ), 15_000
+                )
+            }
             if (out?.lineSequence()?.lastOrNull { it.isNotBlank() }?.trim() != "yours") { Log.w(TAG, "${game.name}: person $from's place could not be put aside"); return false }
         }
         took(context, game)

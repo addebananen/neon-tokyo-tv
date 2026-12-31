@@ -918,7 +918,8 @@ object RetroLibrary {
             return false
         }
         if (justBefore.get()?.invoke() == false) return false
-        launched = true
+        // (Back pressed while the saves were set: it never opens over what is there now)
+        synchronized(gate) { if (calledOff()) { Log.i(TAG, "play ${game.name}: called off at the last"); return false }; launched = true }
         val started = runCatching { context.startActivity(intent) }.isSuccess
         Log.i(TAG, "play ${game.name} (${game.console.short}) core=${core.substringAfterLast('/')} staged=${staged != null} started=$started")
         if (started) remember(context, game)
@@ -970,7 +971,7 @@ object RetroLibrary {
             // (after RetroArch has written them: as it closes, or within its 10 s autosave where
             // the game was only left paused; function critic 3 found the copy one session behind)
             Thread.sleep(12_000L)
-            val ok = RootShell.run(RetroStage.savesSync(pkg, SAVES_COPY, restore = false) + "echo synced", 20_000)?.contains("synced") == true
+            val ok = synchronized(RetroPeople.files) { RootShell.run(RetroStage.savesSync(pkg, SAVES_COPY, restore = false) + "echo synced", 20_000) }?.contains("synced") == true
             Log.i(TAG, "saves of $pkg copied beside the games: $ok")
         }
     }
@@ -1088,7 +1089,7 @@ object RetroLibrary {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString("retro_last_pkg", null) != pkg) return@run null
         if (System.currentTimeMillis() - prefs.getLong("retro_last_at", 0L) > 8 * 3_600_000L) return@run null
-        lastGame(context)
+        lastGame(context, "")
     }
 
     /** The CI's stand-in for a classic game in play (no RetroArch there): Super Mario World. */
@@ -1099,31 +1100,41 @@ object RetroLibrary {
         startedGame = game
         inside = null
         started = (if (game.pkg == DEMO_PKG) OsGames.DEMO_GAME else inPkg) to game.name
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString("retro_last", game.path)
-            .putString("retro_last_name", game.name)
+        // (the box's last, which is what plays now, and that of the one at the TV, which is theirs to go on with)
+        val edit = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        for (p in listOf("", "@${RetroPeople.me(context)}")) edit
+            .putString("retro_last$p", game.path)
+            .putString("retro_last_name$p", game.name)
             // (enough to know the game again before the library has been read: the Continue card
             // in the first seconds after the OS app started; function critic 3)
-            .putString("retro_last_label", game.label)
-            .putString("retro_last_db", game.db)
-            .putString("retro_last_in", game.pkg)
-            .putString("retro_last_core", game.core)
-            .putString("retro_last_pkg", started?.first)
-            .putLong("retro_last_at", System.currentTimeMillis())
-            .apply()
+            .putString("retro_last_label$p", game.label)
+            .putString("retro_last_db$p", game.db)
+            .putString("retro_last_in$p", game.pkg)
+            .putString("retro_last_core$p", game.core)
+            .putLong("retro_last_at$p", System.currentTimeMillis())
+        edit.putString("retro_last_pkg", started?.first).apply()
         OsGames.played(context, if (game.pkg == DEMO_PKG) OsGames.DEMO_GAME else inPkg)
         // (first in the row from now on, as RetroArch's own history will say once it has run)
         val l = now
         now = l.copy(recent = (listOf(game) + l.recent).distinctBy { it.path })
     }
 
-    /** When the classic game started last from Home was started, or 0. */
+    /** Whose last game counts: that of the one at the TV; the box's own until the household's first has one. */
+    private fun whose(context: Context): String = "@${RetroPeople.me(context)}".let { p ->
+        if (!context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains("retro_last$p") && RetroPeople.isFirst(context)) "" else p
+    }
+
+    /** When the classic game the one at the TV started last was started, or 0. */
     fun lastAt(context: Context): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("retro_last_at${whose(context)}", 0L)
+
+    /** When the classic game that plays now was started, whoever did, or 0. */
+    fun startedAt(context: Context): Long =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("retro_last_at", 0L)
 
     /** The classic game started last from Home, by name, for the "Continue playing" card. */
     fun lastName(context: Context): String? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("retro_last_name", null)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("retro_last_name${whose(context)}", null)
 
     /** The classic game started last from Home, where the library as read has it. */
     /**
@@ -1133,27 +1144,29 @@ object RetroLibrary {
     fun lastIn(context: Context, pkg: String): Game? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString("retro_last_pkg", null) != pkg) return null
-        return lastGame(context)
+        return lastGame(context, "")
     }
 
-    fun lastGame(context: Context): Game? {
+    fun lastGame(context: Context): Game? = lastGame(context, whose(context))
+
+    private fun lastGame(context: Context, p: String): Game? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val path = prefs.getString("retro_last", null) ?: return null
+        val path = prefs.getString("retro_last$p", null) ?: return null
         return now.games.firstOrNull { it.path == path } ?: now.recent.firstOrNull { it.path == path }
             // (the library not read yet: the game as it was kept when it was started, if the file is still there)
             ?: run {
                 if (now.games.isNotEmpty()) return@run null
-                val label = prefs.getString("retro_last_label", null) ?: return@run null
-                val db = prefs.getString("retro_last_db", null) ?: return@run null
-                val pkg = prefs.getString("retro_last_in", null) ?: return@run null
+                val label = prefs.getString("retro_last_label$p", null) ?: return@run null
+                val db = prefs.getString("retro_last_db$p", null) ?: return@run null
+                val pkg = prefs.getString("retro_last_in$p", null) ?: return@run null
                 if (!path.startsWith("${GameDrop.ROOT_PATH}/") && !File(path).exists()) return@run null
-                Game(label, path, prefs.getString("retro_last_core", null), db, pkg)
+                Game(label, path, prefs.getString("retro_last_core$p", null), db, pkg)
             }
     }
 
     /** When the last classic game was started ("Started today"), else where it plays. */
     fun lastLine(context: Context, at: Long = System.currentTimeMillis()): String {
-        val started = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("retro_last_at", 0L)
+        val started = lastAt(context)
         val days = if (started > 0L) ((at - started) / 86_400_000L).toInt() else -1
         // (in the words the game view and a game's channel use, not the engine's name)
         return when {
@@ -1213,7 +1226,11 @@ object RetroLibrary {
      * play, somewhere in the middle; whole-OS round 65): from libretro's pictures, kept on the box.
      * Null where there is none. Never on the main thread.
      */
-    fun titleScreen(context: Context, game: Game): ImageBitmap? {
+    // (one at a time for a game: the second to ask waits for the first and has it too)
+    fun titleScreen(context: Context, game: Game): ImageBitmap? = synchronized(titleHeld.computeIfAbsent(game.path) { Any() }) { titleNow(context, game) }
+    private val titleHeld = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+    private fun titleNow(context: Context, game: Game): ImageBitmap? {
         val key = "title|${game.path}"
         scenes.get(key)?.let { return it }
         val f = File(context.cacheDir, "retro-art/${game.path.hashCode().toUInt()}-title.png")

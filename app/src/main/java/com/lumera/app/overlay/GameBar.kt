@@ -152,7 +152,7 @@ internal class GameBar(private val context: Context, private val actions: Action
      * which RetroArch starts at its own speed, isn't said to be fast); 0 at its own speed.
      */
     private val fastAt = mutableLongStateOf(0L)
-    private fun fastNow(): Boolean = fastAt.value != 0L && fastAt.value == com.lumera.app.os.RetroLibrary.lastAt(context)
+    private fun fastNow(): Boolean = fastAt.value != 0L && fastAt.value == com.lumera.app.os.RetroLibrary.startedAt(context)
 
     /** The classic game menu paused the game as it opened, so it carries on as the menu goes. */
     @Volatile private var pausedByBar = false
@@ -497,13 +497,13 @@ internal class GameBar(private val context: Context, private val actions: Action
                 // (back to the game first: a paused RetroArch doesn't take the toggle)
                 val on = !fastNow()
                 android.util.Log.i("GameBar", "classic: FAST_FORWARD")
-                if (OsGames.demo) fastAt.value = if (on) com.lumera.app.os.RetroLibrary.lastAt(context) else 0L
+                if (OsGames.demo) fastAt.value = if (on) com.lumera.app.os.RetroLibrary.startedAt(context) else 0L
                 // (once RetroArch plays again, and the card's word changed only once the toggle
                 // went: function critic 6)
                 close {
                     playing()
                     com.lumera.app.os.RetroCommand.send("FAST_FORWARD")
-                    val at = if (on) com.lumera.app.os.RetroLibrary.lastAt(context) else 0L
+                    val at = if (on) com.lumera.app.os.RetroLibrary.startedAt(context) else 0L
                     main.post { fastAt.value = at }
                 }
             }

@@ -16,6 +16,15 @@ object DolphinLook {
             fun at(pos: Long, n: Int) = ByteArray(n).also { f.seek(pos); f.readFully(it) }
             val head = at(0, 32)
             fun begins(vararg b: Int) = b.withIndex().all { (i, v) -> head[i].toInt() and 255 == v }
+            // (a .gcz: its first block, packed with zlib, begins as the disc does)
+            if (begins(0x01, 0xC0, 0x0B, 0xB1)) {
+                fun le(b: ByteArray, from: Int, n: Int) = (n - 1 downTo 0).fold(0L) { v, i -> (v shl 8) or (b[from + i].toLong() and 255) }
+                val at = le(at(32, 8), 0, 8)
+                val from = 32 + le(head, 28, 4) * 12 + (at and Long.MAX_VALUE)
+                val raw = at(from, minOf(4096L, f.length() - from).toInt())
+                val id = if (at < 0) raw.copyOf(6) else ByteArray(6).also { java.util.zip.Inflater().run { setInput(raw); inflate(it); end() } }
+                return String(id, Charsets.US_ASCII).takeIf { s -> s.all { it in 'A'..'Z' || it in '0'..'9' } }
+            }
             val pos = when {
                 begins('W'.code, 'B'.code, 'F'.code, 'S'.code) -> 1L shl (head[8].toInt() and 31)
                 begins('C'.code, 'I'.code, 'S'.code, 'O'.code) -> 0x8000L
@@ -27,6 +36,9 @@ object DolphinLook {
             String(at(pos, 6), Charsets.US_ASCII).takeIf { id -> id.all { it in 'A'..'Z' || it in '0'..'9' } }
         }
     }.getOrNull()
+
+    /** Whether [path] is a disc whose letters can be read at all: a program on its own has none. */
+    fun knows(path: String): Boolean = path.substringAfterLast('.').lowercase() in setOf("iso", "gcm", "wbfs", "ciso", "gcz", "rvz", "wia")
 
     private val WII = byteArrayOf(0x5D, 0x1C, 0x9E.toByte(), 0xA3.toByte())
     private val CUBE = byteArrayOf(0xC2.toByte(), 0x33, 0x9F.toByte(), 0x3D)

@@ -196,7 +196,7 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
         if (!dolphin) null else OsSetRow("classic:resume", "Saves", "The game's own", kind = RowKind.Info, glyph = Glyph.Replay,
             note = "Save in the game as you would on the console; Dolphin keeps them"),
         // (a light game has room for more than its console drew; asked about first for Mario Kart Wii)
-        if (!dolphin) null else com.lumera.app.os.DolphinTune.sharper(context, game.path).let { on ->
+        if (!dolphin || !com.lumera.app.os.DolphinLook.knows(game.path)) null else com.lumera.app.os.DolphinTune.sharper(context, game.path).let { on ->
             OsSetRow("classic:sharper", "Sharper picture", if (on) "On" else "Off", kind = RowKind.Toggle, on = on, glyph = Glyph.Sparkle,
                 note = if (on) "Drawn at twice the ${game.console.short}\u2019s own resolution from its next start. Turn it off should the game stutter"
                 else "Drawn at the ${game.console.short}\u2019s own resolution. A light game has room for twice as much") {
@@ -262,7 +262,7 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
         },
         if (dolphin) null else askedRow(
             "classic:forget", game.path, "Delete its save slots", "Delete them? Press again", Glyph.Bin,
-            "Every slot and every place you left it. The game's own save stays, and this can't be undone", changed,
+            "Your slots and the places you left it, nobody else's. The game's own save stays, and this can't be undone", changed,
             value = forgetSaid?.takeIf { it.first == game.path }?.second
         ) {
             val app = context.applicationContext

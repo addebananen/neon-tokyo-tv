@@ -16,6 +16,11 @@ class DolphinLookTest {
         assertEquals("RMCP01", DolphinLook.idOf(disc { it.put(0, "WBFS"); it[8] = 9; it.put(512, "RMCP01") }))
         assertEquals("RMCP01", DolphinLook.idOf(disc { it.put(0, "RVZ\u0001"); it.put(0x58, "RMCP01") }))
         assertEquals("RMCP01", DolphinLook.idOf(disc { it.put(0, "CISO"); it.put(0x8000, "RMCP01") }))
+        assertEquals("GZLE01", DolphinLook.idOf(disc { b ->
+            // (two blocks; the first packed)
+            byteArrayOf(0x01, 0xC0.toByte(), 0x0B, 0xB1.toByte()).copyInto(b); b[28] = 2
+            java.util.zip.Deflater().run { setInput(ByteArray(2048).also { it.put(0, "GZLE01") }); finish(); deflate(b, 32 + 24, 2000) }
+        }))
         // (no disc of theirs, or one packed so its name can't be read)
         assertNull(DolphinLook.idOf(disc { it.put(0, "PK\u0003\u0004") }))
         assertNull(DolphinLook.idOf(File("/nowhere")))
