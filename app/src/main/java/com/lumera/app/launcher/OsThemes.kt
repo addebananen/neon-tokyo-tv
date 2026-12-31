@@ -1177,6 +1177,9 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         // The card in use is drawn lit from the first frame, before the window has the focus to give
         // it (round 32: on a slow box the picker stood with its name over a row where nothing was lit)
         var reached by remember { mutableStateOf(false) }
+        // (the card a window put the focus on by itself before that: it neither lights nor gives its name
+        // meanwhile, or two cards stood ringed at once, run 958)
+        val stray = remember { arrayOfNulls<ThemePick>(1) }
         LaunchedEffect(Unit) {
             // (one that stands within the first four cards needs no scroll: what is yours stays in view before it)
             groups.indexOfFirst { (_, list) -> inUsePick in list }.takeIf { it > 0 && picks.indexOf(inUsePick) > 3 }?.let { row.scrollToItem(it) }
@@ -1192,6 +1195,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                 }
             } finally {
                 settled = true
+                if (!reached) stray[0]?.let { reached = true; lastOn[0] = it.key; focused = it }
             }
         }
         val rise = remember { Animatable(0f) }
@@ -1434,7 +1438,11 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                                 },
                                                 waiting = here && !reached,
                                                 // (a window with the focus to give puts it on the first card: that is not yet the one in use)
-                                                onFocus = { if (settled || pick.key == inUsePick.key) reached = true; lastOn[0] = pick.key; focused = pick },
+                                                hushed = !reached && !here,
+                                                onFocus = {
+                                                    if (settled || reached || pick.key == inUsePick.key) { reached = true; lastOn[0] = pick.key; focused = pick }
+                                                    else stray[0] = pick
+                                                },
                                                 onPick = { choose(pick) },
                                                 // (a wake played full screen, as the box will wake)
                                                 onHold = pick.wake?.takeIf { tab == ThemeTab.Wake && it != "off" }?.let { w -> { previewWake = w } }
@@ -1866,9 +1874,9 @@ private val HintCap = 20.dp
 /** A card: its picture at 16:9, lifted, ringed in white and lit in focus, its name under it. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun ThemeCard(label: String, inUse: Boolean, modifier: Modifier, waiting: Boolean = false, onFocus: () -> Unit, onPick: () -> Unit, onHold: (() -> Unit)? = null, picture: @Composable (k: Float) -> Unit) {
+private fun ThemeCard(label: String, inUse: Boolean, modifier: Modifier, waiting: Boolean = false, hushed: Boolean = false, onFocus: () -> Unit, onPick: () -> Unit, onHold: (() -> Unit)? = null, picture: @Composable (k: Float) -> Unit) {
     var lit by remember { mutableStateOf(false) }
-    val k by animateFloatAsState(if (lit || waiting) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "themeCard")
+    val k by animateFloatAsState(if ((lit && !hushed) || waiting) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "themeCard")
     val shape = RoundedCornerShape(13.dp)
     // Where the card starts on the screen: a card the row has carried past the screen's left edge
     // keeps no name under it, which would read as a stray half word (round 24: "kyo Red", "mber")
