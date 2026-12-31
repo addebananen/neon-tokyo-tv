@@ -1,0 +1,556 @@
+package com.lumera.app.album
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.lumera.app.launcher.Glyph
+import com.lumera.app.launcher.NeonGlyph
+import com.lumera.app.launcher.SheetHint
+import com.lumera.app.os.OsAccess
+import com.lumera.app.os.noWidow
+import com.lumera.app.remote_input.AlbumUploadServer
+import com.lumera.app.remote_input.ServerInfo
+import com.lumera.app.ui.profiles.qrCode
+import com.lumera.app.launcher.OutfitFamily
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+private val Night = Color(0xFF040914)
+
+private fun words(size: Float, alpha: Float = 1f, line: Float = 0f) = TextStyle(
+    fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = size.sp, color = Color.White.copy(alpha = alpha),
+    lineHeight = if (line > 0f) line.sp else androidx.compose.ui.unit.TextUnit.Unspecified
+)
+
+/** The album's page: the show whole behind, the shelf at its foot, or the table where a phone's pictures land. */
+@Composable
+internal fun AlbumPage(ui: AlbumUi) {
+    val photos by AlbumStore.photos.collectAsState()
+    val setup by AlbumStore.setup.collectAsState()
+    Follow(ui, photos)
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        AndroidView({ ui.surface }, Modifier.fillMaxSize())
+        val rise = remember { Animatable(0f) }
+        val up = !ui.watching && !ui.adding && (photos.isNotEmpty() || ui.removed != null)
+        LaunchedEffect(up) { rise.animateTo(if (up) 1f else 0f, tween(if (up) 240 else 200, easing = LinearOutSlowInEasing)) }
+        LaunchedEffect(up) { ui.surface.hush(up) }
+        if (rise.value > 0.001f || up) Shelf(ui, photos, setup) { rise.value }
+        if (ui.adding) Adding(ui, photos.size)
+    }
+}
+
+/** What the show behind plays, once the focus rests: the view on its card, or the picture in focus by itself. */
+@Composable
+private fun Follow(ui: AlbumUi, photos: List<Photo>) {
+    val photo = if (ui.tab == AlbumUi.Tab.Photos) photos.getOrNull(ui.photoAt - 1) else null
+    val view = if (ui.tab == AlbumUi.Tab.View) AlbumView.entries[ui.viewAt] else AlbumStore.setup.value.view
+    LaunchedEffect(ui.tab, view, photo?.id, ui.watching, ui.adding) {
+        if (ui.watching || ui.adding) return@LaunchedEffect
+        if (photo != null) { delay(260); ui.surface.pin(photo) }
+        else { delay(350); ui.surface.pin(null); ui.surface.choose(view) }
+    }
+}
+
+@Composable
+private fun BoxScope.Shelf(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup, rise: () -> Float) {
+    // Night under the foot of the screen, so the words and the cards read on any picture
+    Box(
+        Modifier.fillMaxSize().graphicsLayer { alpha = rise() }.drawBehind {
+            drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.28f to Color.Transparent, 0.46f to Night.copy(alpha = 0.50f), 0.62f to Night.copy(alpha = 0.82f), 1f to Night.copy(alpha = 0.96f)))
+            // (and a pool of it behind the words at the left, without an edge anywhere)
+            val o = Offset(size.width * 0.12f, size.height * 0.62f)
+            drawRect(Brush.radialGradient(0f to Night.copy(alpha = 0.55f), 0.5f to Night.copy(alpha = 0.32f), 1f to Color.Transparent, center = o, radius = size.width * 0.42f))
+        }
+    )
+    Column(
+        Modifier.align(Alignment.BottomStart).fillMaxWidth()
+            .graphicsLayer { alpha = rise(); translationY = (1f - rise()) * 40.dp.toPx() }
+            .padding(bottom = 26.dp)
+    ) {
+        Row(Modifier.padding(start = 52.dp, end = 56.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.clip(RoundedCornerShape(50)).background(Color(0xB8060C1C)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50)).padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AlbumUi.Tab.entries.forEach { t -> TabWord(t.title, open = t == ui.tab, lit = t == ui.tab && ui.row == AlbumUi.Row.Tabs) }
+            }
+            Spacer(Modifier.weight(1f))
+            BasicText(
+                (if (photos.size == 1) "1 picture" else "${photos.size} pictures") + (if (ui.left > 0) ", ${ui.left} on the way" else ""), style = words(12.5f, 0.8f),
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xB8060C1C)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp)
+            )
+        }
+        Spacer(Modifier.height(22.dp))
+        val said = said(ui, photos, setup)
+        Column(Modifier.padding(start = 56.dp, end = 56.dp)) {
+            BasicText(said.name, style = words(30f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(6.dp))
+            Column(Modifier.height(66.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    said.tags.forEach { tag ->
+                        BasicText(tag, style = words(10.5f, 0.86f), modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.11f)).padding(horizontal = 9.dp, vertical = 3.dp))
+                    }
+                }
+                Spacer(Modifier.height(7.dp))
+                BasicText(said.blurb.noWidow(), style = words(13f, 0.74f, 18f), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 460.dp))
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        // (room for the cards' names whole, whatever the letters' own height: they stood cut at the foot, run 958)
+        Box(Modifier.height(144.dp).fillMaxWidth()) {
+            // What can be done with a picture takes the row's place while it is asked
+            val asked = ui.row == AlbumUi.Row.Actions
+            val a by animateFloatAsState(if (asked) 1f else 0f, tween(200), label = "albumActions")
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - a; translationY = a * 14.dp.toPx() }) {
+                key(ui.tab) {
+                    when (ui.tab) {
+                        AlbumUi.Tab.View -> Views(ui, photos)
+                        AlbumUi.Tab.Photos -> Pictures(ui, photos)
+                        AlbumUi.Tab.Details -> Details(ui, setup)
+                    }
+                }
+            }
+            if (a > 0.01f) Row(
+                Modifier.padding(start = 56.dp, top = 14.dp).graphicsLayer { alpha = a; translationY = (1f - a) * -14.dp.toPx() },
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) { ui.acts().forEachIndexed { i, act -> ActButton(act, asked && i == ui.actAt) } }
+        }
+        Row(Modifier.padding(start = 56.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            said.hints.forEach { (k, what) -> SheetHint(k, what) }
+        }
+    }
+}
+
+private class Said(val name: String, val tags: List<String>, val blurb: String, val hints: List<Pair<String, String>>)
+
+private var manyOf: List<Photo>? = null
+private var manyAre = 0
+/** How many the show has of [photos], each burst being one; worked out once for an album. */
+private fun many(photos: List<Photo>): Int { if (photos !== manyOf) { manyAre = AlbumDeck.many(photos); manyOf = photos }; return manyAre }
+
+private val day = SimpleDateFormat("d MMMM yyyy", Locale.ENGLISH)
+
+/** The words over the shelf for what has the focus. */
+private fun said(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup): Said = when (ui.tab) {
+    AlbumUi.Tab.View -> {
+        val v = AlbumView.entries[ui.viewAt]
+        val short = many(photos) < v.least
+        val used = ui.inUse(v)
+        Said(
+            v.title,
+            (if (short) listOf("From ${v.least} pictures") else v.tags) + (if (used) listOf("Screensaver now") else emptyList()),
+            if (short) "It takes ${v.least} pictures to fill this one. Until the album has them, each is shown whole, one at a time." else v.blurb,
+            listOf("OK" to (if (used) "Watch it" else "Use as the screensaver"), "Play" to "Watch it full screen", "Back" to "Close").let { if (used) it - it[1] else it }
+        )
+    }
+    AlbumUi.Tab.Photos -> {
+        val p = ui.photo
+        val gone = ui.removed
+        when {
+            gone != null && ui.row == AlbumUi.Row.Actions -> Said("Taken out", listOf("Still on your phone"), "The picture is gone from the album and the screensaver.", listOf("OK" to "Put it back", "Back" to "Leave it out"))
+            p == null -> Said("Add from your phone", listOf("Full resolution", "Stays on the box"), "Scan a code and pick as many as you like. They arrive exactly as you took them.", listOf("OK" to "Show the code", "Back" to "Close"))
+            else -> {
+                val whole = AlbumWallpaper.fills(p)
+                val share = (p.w.coerceAtMost(3840).toFloat() * p.h.coerceAtMost(2160) / (3840f * 2160f) * 100).roundToInt()
+                Said(
+                    if (p.taken > 0L) day.format(Date(p.taken)) else "Picture ${ui.photoAt}",
+                    listOf("${p.w} \u00D7 ${p.h}", if (whole) "Fills the screen" else if (p.upright) "Upright" else "Its real size") + (if (p.id == ui.worn) listOf("On Home") else emptyList()),
+                    if (ui.row == AlbumUi.Row.Actions && ui.acts().getOrNull(ui.actAt) == AlbumUi.Act.Home) (if (whole) "Behind Home over the whole screen, at the screen\u2019s own sharpness." else "Behind Home at its real size, in the upper corner, melting into its own light.")
+                    else if (whole) "More pixels than the screen has: it fills all of it, as sharp as the screen can be."
+                    else "Its own pixels cover $share % of the screen. It is never enlarged: a frame or a collage that suits it fills the rest.",
+                    if (ui.row == AlbumUi.Row.Actions) listOf("OK" to "Do it", "Back" to "Back to the pictures") else listOf("OK" to "Put on Home, or take out", "Play" to "Watch the album", "Back" to "Close")
+                )
+            }
+        }
+    }
+    AlbumUi.Tab.Details -> {
+        val d = AlbumUi.Detail.entries[ui.detailAt]
+        Said(d.title, listOf(d.value(setup)), d.blurb, listOf("OK" to "Change it", "Play" to "Watch the album", "Back" to "Close"))
+    }
+}
+
+@Composable
+private fun TabWord(title: String, open: Boolean, lit: Boolean) {
+    val k by animateFloatAsState(if (lit) 1f else 0f, tween(140), label = "albumTab")
+    val o by animateFloatAsState(if (open) 1f else 0f, tween(200), label = "albumTabOpen")
+    Box(Modifier.clip(RoundedCornerShape(50)).background(lerp(Color.White.copy(alpha = 0.16f * o), Color.White.copy(alpha = 0.92f), k)).padding(horizontal = 15.dp, vertical = 5.dp)) {
+        BasicText(title, style = words(13f).copy(color = lerp(Color.White.copy(alpha = 0.72f + 0.28f * o), Color(0xFF0A1530), k)))
+    }
+}
+
+/** Keeps the card at [at] whole on the screen, a card's step at a time. */
+@Composable
+private fun Keep(state: LazyListState, at: Int) {
+    val density = LocalDensity.current
+    LaunchedEffect(at) {
+        val margin = with(density) { 56.dp.toPx() }
+        val here = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == at }
+        if (here == null) { state.scrollToItem(at); return@LaunchedEffect }
+        val wide = state.layoutInfo.viewportSize.width
+        // (offsets count from the first card's own place, a margin in from the edge)
+        val x = here.offset.toFloat()
+        val by = if (x < 0f) x else if (x + here.size > wide - 2 * margin) x + here.size - (wide - 2 * margin) else 0f
+        if (by != 0f) state.animateScrollBy(by, spring(dampingRatio = 1f, stiffness = 380f))
+    }
+}
+
+@Composable
+private fun CardRow(at: Int, count: Int, name: (Int) -> Any, card: @Composable (Int) -> Unit) {
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = (at - 2).coerceAtLeast(0))
+    Keep(state, at)
+    LazyRow(
+        state = state, userScrollEnabled = false,
+        // (cards past either edge melt away there)
+        modifier = Modifier.fillMaxWidth().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+            drawContent()
+            val m = 56.dp.toPx()
+            if (state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0) drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.62f to Color.Transparent, 0.9f to Color.Black, startX = 0f, endX = m), blendMode = BlendMode.DstIn, size = Size(m, size.height))
+            if (state.canScrollForward) drawRect(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = size.width - m * 1.2f, endX = size.width), blendMode = BlendMode.DstIn, topLeft = Offset(size.width - m * 1.2f, 0f), size = Size(m * 1.2f, size.height))
+        },
+        contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 10.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) { items(count, key = { name(it) }) { card(it) } }
+}
+
+/** A card as the theme picker's: lifted and ringed in white in focus, the others a step back. */
+@Composable
+private fun Card(label: String?, lit: Boolean, wide: Dp = 164.dp, inUse: Boolean = false, ground: Color = Color(0xFF0A1424), picture: @Composable BoxScope.() -> Unit) {
+    val k by animateFloatAsState(if (lit) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "albumCard")
+    val shape = RoundedCornerShape(13.dp)
+    Column {
+        Box(
+            Modifier.size(wide, 92.dp)
+                .graphicsLayer { val s = 1f + 0.1f * k; scaleX = s; scaleY = s; shadowElevation = 18.dp.toPx() * k; this.shape = shape; clip = true }
+                .background(ground)
+        ) {
+            picture()
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.32f * (1f - k) }.background(Night))
+            Box(Modifier.fillMaxSize().drawBehind {
+                if (k > 0.01f) {
+                    drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.12f * k), 0.45f to Color.Transparent))
+                    val w = 2.dp.toPx()
+                    drawRoundRect(Color.White.copy(alpha = 0.95f * k.coerceIn(0f, 1f)), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(13.dp.toPx() - w / 2), style = Stroke(w))
+                }
+            })
+            if (inUse) Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(18.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+                NeonGlyph(Glyph.Check, Color(0xFF0A1530), Modifier.size(13.dp), plain = true)
+            }
+        }
+        if (label != null) {
+            Spacer(Modifier.height(9.dp))
+            BasicText(label, style = words(11.5f, 0.7f + 0.3f * k), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(wide))
+        }
+    }
+}
+
+@Composable
+private fun Views(ui: AlbumUi, photos: List<Photo>) {
+    val app = LocalContext.current.applicationContext
+    CardRow(ui.viewAt, AlbumView.entries.size, { AlbumView.entries[it].key }) { i ->
+        val v = AlbumView.entries[i]
+        val picture by produceState(AlbumCards.ready(v, photos)?.asImageBitmap(), photos) {
+            // (not while pictures are still landing: one drawing for the album as it ends up)
+            if (value != null) delay(400)
+            value = withContext(Dispatchers.Default) { AlbumCards.card(app, v, photos) }?.asImageBitmap() ?: value
+        }
+        Card(v.title, ui.row == AlbumUi.Row.Cards && ui.viewAt == i, inUse = ui.inUse(v)) { Arriving(picture) }
+    }
+}
+
+/** A picture that comes up softly when it wasn't there from the start. */
+@Composable
+private fun Arriving(picture: ImageBitmap?) {
+    val late = remember { picture == null }
+    val a by animateFloatAsState(if (picture != null) 1f else 0f, tween(if (late) 220 else 0), label = "albumArrive")
+    if (picture != null) Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (late) a else 1f })
+}
+
+/** The shelf's small pictures; as many are kept as a few screens of the row show. */
+private object SmallPictures {
+    private val kept = object : LruCache<String, ImageBitmap>(40 * 1024) { override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 / 1024 }
+    fun ready(p: Photo): ImageBitmap? = kept.get(p.id)
+    fun read(context: android.content.Context, p: Photo): ImageBitmap? = kept.get(p.id)
+        ?: (BitmapFactory.decodeFile(AlbumStore.thumb(context, p).path) ?: AlbumRead.picture(p, (p.w * 368f / p.h).roundToInt().coerceAtLeast(1), 368, shown = false))
+            ?.let { b: Bitmap -> b.prepareToDraw(); b.asImageBitmap().also { kept.put(p.id, it) } }
+}
+
+@Composable
+private fun smallPicture(p: Photo): ImageBitmap? {
+    val app = LocalContext.current.applicationContext
+    val picture by produceState(SmallPictures.ready(p), p.id) { value = SmallPictures.ready(p); if (value == null) value = withContext(Dispatchers.IO) { runCatching { SmallPictures.read(app, p) }.getOrNull() } }
+    return picture
+}
+
+@Composable
+private fun Pictures(ui: AlbumUi, photos: List<Photo>) {
+    CardRow(ui.photoAt, photos.size + 1, { if (it == 0) "add" else photos[it - 1].id }) { i ->
+        val lit = ui.row != AlbumUi.Row.Tabs && ui.photoAt == i
+        if (i == 0) Card("Add from phone", lit, 118.dp) {
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF24417A), Color(0xFF6A2B7E)))), contentAlignment = Alignment.Center) { NeonGlyph(Glyph.Phone, Color.White, Modifier.size(38.dp), plain = true) }
+        } else {
+            val p = photos[i - 1]
+            // (in its own shape: nothing of it is cut on the shelf either)
+            Card(null, lit, (92f * p.aspect).coerceIn(46f, 230f).dp, inUse = p.id == ui.worn, ground = Color(p.tone or 0xFF000000.toInt())) { Arriving(smallPicture(p)) }
+        }
+    }
+}
+
+@Composable
+private fun Details(ui: AlbumUi, setup: AlbumSetup) {
+    CardRow(ui.detailAt, AlbumUi.Detail.entries.size, { it }) { i ->
+        val d = AlbumUi.Detail.entries[i]
+        Card(d.title, ui.row == AlbumUi.Row.Cards && ui.detailAt == i) {
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF14233F), Color(0xFF0C162A)))))
+            val glyph = when (d) {
+                AlbumUi.Detail.Pace -> Glyph.Pulse
+                AlbumUi.Detail.Clock -> Glyph.Clock
+                AlbumUi.Detail.Dates -> Glyph.Calendar
+                AlbumUi.Detail.Order -> Glyph.Layers
+                AlbumUi.Detail.Daily -> Glyph.Sunrise
+            }
+            NeonGlyph(glyph, Color.White.copy(alpha = 0.75f), Modifier.align(Alignment.TopStart).padding(12.dp).size(22.dp), plain = true, lines = true)
+            BasicText(d.value(setup), style = words(19f), modifier = Modifier.align(Alignment.BottomStart).padding(start = 13.dp, bottom = 10.dp))
+        }
+    }
+}
+
+@Composable
+private fun ActButton(act: AlbumUi.Act, lit: Boolean) {
+    val k by animateFloatAsState(if (lit) 1f else 0f, tween(140), label = "albumAct")
+    val ink = lerp(Color.White, Color(0xFF0A1530), k)
+    Row(
+        Modifier.height(44.dp).graphicsLayer { val s = 1f + 0.04f * k; scaleX = s; scaleY = s }.clip(RoundedCornerShape(50))
+            .background(lerp(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.94f), k)).padding(start = 16.dp, end = 20.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        NeonGlyph(when (act) { AlbumUi.Act.Home -> Glyph.Picture; AlbumUi.Act.Down, AlbumUi.Act.PutBack -> Glyph.Undo; AlbumUi.Act.Remove -> Glyph.Bin }, ink, Modifier.size(19.dp), plain = true, lines = true)
+        Spacer(Modifier.width(10.dp))
+        BasicText(act.title, style = words(14f).copy(color = ink))
+    }
+}
+
+// ---- Pictures arriving ----
+
+/** A code at the left, and beside it the dark table each picture lands on as its phone sends it. */
+@Composable
+private fun BoxScope.Adding(ui: AlbumUi, count: Int) {
+    val app = LocalContext.current.applicationContext
+    var info by remember { mutableStateOf<ServerInfo?>(null) }
+    var code by remember { mutableStateOf<ImageBitmap?>(null) }
+    var offline by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        var server: AlbumUploadServer? = null
+        var closed = false
+        var toCome = 0
+        var heard = 0L
+        val listener = object : AlbumUploadServer.Listener {
+            override fun onPhone() { main.post { ui.phone = true } }
+            override fun onLeft(left: Int) { main.post { toCome = left; heard = android.os.SystemClock.uptimeMillis(); ui.left = left; if (left == 0 && closed) ui.surface.more() } }
+            override fun onPicture(photo: Photo, twice: Boolean) { main.post {
+                if (ui.came.add(photo.id)) ui.arrived++
+                ui.landed.removeAll { it.id == photo.id }
+                ui.landed.add(photo)
+                while (ui.landed.size > 15) ui.landed.removeAt(0)
+            } }
+        }
+        val job = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob()).also { scope ->
+            scope.launch {
+                val up = AlbumUploadServer.open(app, listener)
+                if (closed) { up?.first?.stop(); return@launch }
+                if (up == null) { offline = true; return@launch }
+                server = up.first
+                info = up.second
+                code = withContext(Dispatchers.Default) { qrCode(up.second.url, 640) }?.asImageBitmap()
+            }
+        }
+        onDispose {
+            closed = true
+            // (a moment more for the phone to hear that its last picture is here)
+            // (and while there are more on the way it stays up behind the page, until they are here or the phone has gone quiet)
+            server?.let { s ->
+                val end = object : Runnable {
+                    override fun run() {
+                        val quiet = android.os.SystemClock.uptimeMillis() - heard
+                        if ((toCome > 0 || s.taking) && quiet < 90_000L) { main.postDelayed(this, 1_000L); return }
+                        if (toCome > 0 && !ui.adding) ui.left = 0
+                        Thread { s.stop() }.start()
+                    }
+                }
+                main.postDelayed(end, 1_500L)
+            }
+            job.cancel()
+        }
+    }
+    val rise = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { rise.animateTo(1f, tween(240, easing = LinearOutSlowInEasing)) }
+    Row(
+        Modifier.fillMaxSize().graphicsLayer { alpha = rise.value }.drawBehind {
+            drawRect(Color(0xFF0B0E16))
+            drawRect(Brush.radialGradient(listOf(Color(0xFF2B2F3D), Color.Transparent), center = Offset(size.width * 0.68f, size.height * 0.34f), radius = size.width * 0.55f))
+            drawRect(Brush.radialGradient(listOf(Color(0x33FF3D9A), Color.Transparent), center = Offset(0f, 0f), radius = size.width * 0.4f))
+        }
+    ) {
+        Column(Modifier.width(384.dp).fillMaxHeight().padding(start = 56.dp), verticalArrangement = Arrangement.Center) {
+            BasicText(if (ui.arrived > 0) (if (ui.left > 0) "On their way" else "In your album") else if (count == 0) "Your own album" else "Add from your phone", style = words(30f))
+            Spacer(Modifier.height(8.dp))
+            BasicText(
+                when {
+                    offline -> "The box isn\u2019t on a network. Connect it, then open this again."
+                    ui.arrived > 0 && ui.left > 0 -> "${ui.arrived} here, ${ui.left} to go."
+                    ui.arrived > 0 -> "${if (ui.arrived == 1) "1 picture has" else "${ui.arrived} pictures have"} landed. Send more, or press OK."
+                    ui.phone -> "Your phone is here. Pick your pictures on it, as many as you like."
+                    else -> "Point your phone\u2019s camera at the code and pick your pictures. They come exactly as you took them, in full resolution, and stay on this box."
+                },
+                style = words(13.5f, 0.74f, 19f), modifier = Modifier.width(300.dp).height(60.dp)
+            )
+            Spacer(Modifier.height(18.dp))
+            if (!offline) Box(Modifier.size(208.dp).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = if (code == null) 0.08f else 1f)), contentAlignment = Alignment.Center) {
+                code?.let { Image(it, contentDescription = "Code", modifier = Modifier.size(192.dp)) }
+            }
+            Spacer(Modifier.height(12.dp))
+            BasicText(info?.url?.removePrefix("http://").orEmpty(), style = words(11f, 0.5f))
+            Spacer(Modifier.height(26.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) { SheetHint("OK", if (ui.left > 0) "Go on, the rest keep coming" else if (count == 0) "Close" else "Done") }
+        }
+        Table(ui.landed, Modifier.weight(1f).fillMaxHeight())
+    }
+}
+
+/** The table: each picture a print that comes down onto it, turned a little, the last on top. */
+@Composable
+private fun Table(prints: List<Photo>, modifier: Modifier) {
+    Box(modifier) {
+        val rest by animateFloatAsState(if (prints.isEmpty()) 1f else 0f, tween(400), label = "albumEmpty")
+        // Three plain prints until there are pictures: what this page is for, at a glance
+        if (rest > 0.01f) listOf(
+            Triple(Offset(-0.20f, 0.03f), -9f, listOf(Color(0xFF14264F), Color(0xFF6D3B7D), Color(0xFFFF8A6B))),
+            Triple(Offset(0.20f, 0.05f), 8f, listOf(Color(0xFF0B2A3D), Color(0xFF1C8A96), Color(0xFFBFF3E6))),
+            Triple(Offset(0f, -0.03f), -1.5f, listOf(Color(0xFF2A0F4F), Color(0xFFB0307E), Color(0xFFFFB066)))
+        ).forEach { (at, turn, colours) ->
+            Print(at, turn, 1.35f, Modifier.align(Alignment.Center).graphicsLayer { alpha = rest; compositingStrategy = CompositingStrategy.ModulateAlpha }) { Box(Modifier.fillMaxSize().background(Brush.verticalGradient(colours))) }
+        }
+        prints.forEachIndexed { i, p ->
+            key(p.id) {
+                // Where it lands is its own (by its id), so nothing already lying moves as another comes
+                val r = remember(p.id) { java.util.Random(p.id.hashCode().toLong()) }
+                val spot = remember(p.id) { SPOTS[Spots.next()] .let { Offset(it.x + (r.nextFloat() - 0.5f) * 0.05f, it.y + (r.nextFloat() - 0.5f) * 0.05f) } }
+                val turn = remember(p.id) { (r.nextFloat() - 0.5f) * 15f }
+                val fall = remember { Animatable(if (OsAccess.still) 1f else 0f) }
+                LaunchedEffect(Unit) { fall.animateTo(1f, tween(620, easing = CubicBezierEasing(0.16f, 0.9f, 0.25f, 1f))) }
+                val picture = smallPicture(p)
+                Print(
+                    spot, turn, p.aspect,
+                    Modifier.align(Alignment.Center).graphicsLayer {
+                        val f = fall.value
+                        val s = 1.5f - 0.5f * f
+                        scaleX = s; scaleY = s
+                        translationY = (1f - f) * -180.dp.toPx()
+                        rotationZ = (1f - f) * 14f
+                        // (not by way of a picture of its own: that would be cut off where the print stood before it was moved)
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                        alpha = (f * 3f).coerceAtMost(1f)
+                    },
+                    lift = { 1f - fall.value },
+                    // (its own colour until its small picture is read)
+                    ground = Color(p.tone or 0xFF000000.toInt())
+                ) { Arriving(picture) }
+            }
+        }
+    }
+}
+
+private object Spots { private var at = 0; fun next(): Int = (at++) % SPOTS.size }
+private val SPOTS = listOf(
+    Offset(0f, 0f), Offset(-0.27f, -0.22f), Offset(0.27f, 0.20f), Offset(0.26f, -0.24f), Offset(-0.26f, 0.22f), Offset(0.02f, -0.27f), Offset(0.0f, 0.29f), Offset(-0.33f, 0.0f), Offset(0.34f, -0.02f)
+)
+
+@Composable
+private fun Print(at: Offset, turn: Float, aspect: Float, modifier: Modifier, lift: () -> Float = { 0f }, ground: Color = Color(0xFFD9D5CB), picture: @Composable () -> Unit) {
+    // (of about the same area whatever its shape)
+    val h = (140f / kotlin.math.sqrt(aspect.coerceIn(0.4f, 2.6f))).dp
+    val w = h * aspect.coerceIn(0.4f, 2.6f)
+    Box(
+        modifier.offset(x = 560.dp * at.x, y = 500.dp * at.y)
+            .graphicsLayer { rotationZ = turn; shadowElevation = (10f + 26f * lift()).dp.toPx(); shape = RoundedCornerShape(2.dp); clip = true }
+            .background(Color(0xFFF4F1EA)).padding(5.dp)
+    ) { Box(Modifier.size(w, h).background(ground)) { picture() } }
+}

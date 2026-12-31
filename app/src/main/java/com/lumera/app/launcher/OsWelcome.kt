@@ -363,7 +363,11 @@ internal object WelcomeLookShown {
  * welcome's night. [alpha] fades it with the look step.
  */
 @Composable
-internal fun LookLight(theme: OsTheme, alpha: () -> Float) {
+internal fun LookLight(theme: OsTheme, alpha: () -> Float) = LookLight(alpha) { ThemePicture(theme) }
+
+/** The same light of any [picture]: a photo of one's own behind Home, too. */
+@Composable
+internal fun LookLight(alpha: () -> Float, picture: @Composable () -> Unit) {
     val small = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val soft = androidx.compose.ui.graphics.rememberGraphicsLayer()
     Box(
@@ -387,7 +391,7 @@ internal fun LookLight(theme: OsTheme, alpha: () -> Float) {
                 soft.alpha = a * 0.92f
                 scale(w / sw, h / sh, pivot = androidx.compose.ui.geometry.Offset.Zero) { drawLayer(soft) }
             }
-    ) { ThemePicture(theme) }
+    ) { picture() }
 }
 
 /** Where the welcome is: a pill for each step, the one shown drawn out in cyan, and its name. */

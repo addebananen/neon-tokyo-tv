@@ -1,0 +1,160 @@
+package com.lumera.app.album
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * One picture of your own in the album, kept as the file the phone sent, untouched: [w] x [h] are its
+ * real pixels, the right way up. No view ever draws it larger than that (see [AlbumStage]).
+ */
+internal class Photo(
+    val id: String,
+    val file: File,
+    val w: Int,
+    val h: Int,
+    /** When it was taken by the camera's own clock (ms), or 0 where the file doesn't say. */
+    val taken: Long = 0L,
+    /** When it landed here. */
+    val added: Long = 0L,
+    /** What it is about, as fractions of it: the faces, or the busiest part of a picture without any. */
+    val fx: Float = 0.5f,
+    val fy: Float = 0.42f,
+    /** Its own light, for what stands round it. */
+    val tone: Int = 0xFF2A3550.toInt(),
+    /** How sharp it is, to choose the best of a burst. */
+    val sharp: Float = 0f,
+    /** For each corner (top left, top right, bottom left, bottom right) how busy it is, then how bright: where a clock can stand. */
+    val corners: FloatArray = FloatArray(8) { 0.5f },
+    /** [taken] is the camera's own, not when some program last saved it: only then do two so close make a burst. */
+    val shot: Boolean = true
+) {
+    val aspect: Float get() = w.toFloat() / h
+    val upright: Boolean get() = h > w
+
+    /** The same picture in the file it is kept in, or drawn smaller ([k]) from another file of it. */
+    fun kept(file: File, k: Float = 1f) = Photo(id, file, (w * k).toInt().coerceAtLeast(1), (h * k).toInt().coerceAtLeast(1), taken, added, fx, fy, tone, sharp, corners, shot)
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id); put("file", file.name); put("w", w); put("h", h)
+        put("taken", taken); put("added", added)
+        put("fx", fx.toDouble()); put("fy", fy.toDouble())
+        if (!shot) put("shot", false)
+        put("tone", tone); put("sharp", sharp.toDouble())
+        put("corners", JSONArray().also { a -> corners.forEach { a.put((it * 1000).toInt()) } })
+    }
+
+    override fun equals(other: Any?): Boolean = other is Photo && other.id == id
+    override fun hashCode(): Int = id.hashCode()
+
+    companion object {
+        fun of(o: JSONObject, dir: File): Photo? {
+            val w = o.optInt("w")
+            val h = o.optInt("h")
+            if (w <= 0 || h <= 0) return null
+            val c = o.optJSONArray("corners")
+            return Photo(
+                o.getString("id"), File(dir, o.getString("file")), w, h, o.optLong("taken"), o.optLong("added"),
+                o.optDouble("fx", 0.5).toFloat(), o.optDouble("fy", 0.42).toFloat(),
+                o.optInt("tone", 0xFF2A3550.toInt()), o.optDouble("sharp", 0.0).toFloat(),
+                FloatArray(8) { i -> (c?.optInt(i, 500) ?: 500) / 1000f },
+                o.optBoolean("shot", true)
+            )
+        }
+    }
+}
+
+/** The order the album is gone through. */
+internal enum class AlbumOrder(val key: String) {
+    /** By moment: pictures taken together stand together, the moments shuffled. */
+    Moments("moments"),
+    /** As they were taken, the oldest first. */
+    Time("time");
+
+    companion object {
+        fun of(key: String?): AlbumOrder = entries.firstOrNull { it.key == key } ?: Moments
+    }
+}
+
+/**
+ * The album laid out in the order it is shown, as a pack of cards: [take] deals one and puts it last.
+ * One that already stands on the screen is passed over while there are others.
+ */
+internal class AlbumDeck(photos: List<Photo>, order: AlbumOrder, now: Long, private val rnd: java.util.Random = java.util.Random()) {
+    private val cards = ArrayDeque(arrange(photos, order, now, rnd))
+    private val loose = order == AlbumOrder.Moments
+    private val standing = HashMap<String, Int>()
+
+    val size: Int get() = cards.size
+
+    /** The next [n], nothing dealt; those already on the screen last. */
+    fun ahead(n: Int): List<Photo> {
+        val free = cards.filter { it.id !in standing }
+        return if (free.size >= n) free.take(n) else free + cards.filter { it.id in standing }.take(n - free.size)
+    }
+
+    fun take(): Photo = take(ahead(1).first())
+
+    fun take(photo: Photo): Photo {
+        cards.remove(photo)
+        // (a little loose going back in, so an album gone through a second time isn't the same film)
+        val back = if (loose) rnd.nextInt(cards.size / 5 + 1) else 0
+        cards.add(cards.size - back, photo)
+        standing[photo.id] = (standing[photo.id] ?: 0) + 1
+        return photo
+    }
+
+    /** [photo] has left the screen. */
+    fun leave(photo: Photo) {
+        val n = (standing[photo.id] ?: return) - 1
+        if (n <= 0) standing.remove(photo.id) else standing[photo.id] = n
+    }
+
+    companion object {
+        /** How many of [photos] the show has once each burst is one. */
+        fun many(photos: List<Photo>): Int = arrange(photos, AlbumOrder.Time, 0L, java.util.Random(1)).size
+
+        private const val HOUR = 3_600_000L
+        /** Longer than this between two pictures and they are of different moments. */
+        private const val APART = 3 * HOUR
+        /** So close they are one press of the button: the sharpest of them stands for all. */
+        private const val BURST = 2_500L
+        private const val MOMENT_MOST = 6
+
+        fun arrange(photos: List<Photo>, order: AlbumOrder, now: Long, rnd: java.util.Random): List<Photo> {
+            val timed = photos.filter { it.taken > 0L }.sortedBy { it.taken }
+            val untimed = photos.filter { it.taken <= 0L }
+            val single = ArrayList<Photo>()
+            for (p in timed) {
+                val last = single.lastOrNull()
+                val burst = last != null && p.shot && last.shot && p.taken - last.taken < BURST && p.upright == last.upright
+                if (!burst) single.add(p) else if (p.sharp > last!!.sharp) single[single.size - 1] = p
+            }
+            if (order == AlbumOrder.Time) return single + untimed.sortedBy { it.added }
+            val moments = ArrayList<MutableList<Photo>>()
+            for (p in single) {
+                val last = moments.lastOrNull()
+                if (last == null || p.taken - last.last().taken > APART || last.size >= MOMENT_MOST) moments.add(mutableListOf(p)) else last.add(p)
+            }
+            untimed.forEach { moments.add(mutableListOf(it)) }
+            moments.shuffle(rnd)
+            // The same days in earlier years first: what one would like to be reminded of today
+            return moments.sortedBy { if (yearsAgo(it.first().taken, now) != null) 0 else 1 }.flatten()
+        }
+
+        /** How many years ago to the day (three days either way) [taken] was, or null. */
+        fun yearsAgo(taken: Long, now: Long): Int? {
+            if (taken <= 0L) return null
+            val then = java.util.Calendar.getInstance().apply { timeInMillis = taken }
+            val today = java.util.Calendar.getInstance().apply { timeInMillis = now }
+            for (off in intArrayOf(0, -1, 1, -2, 2, -3, 3)) {
+                val d = (today.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR, off) }
+                if (d.get(java.util.Calendar.MONTH) == then.get(java.util.Calendar.MONTH) && d.get(java.util.Calendar.DAY_OF_MONTH) == then.get(java.util.Calendar.DAY_OF_MONTH)) {
+                    val y = d.get(java.util.Calendar.YEAR) - then.get(java.util.Calendar.YEAR)
+                    if (y >= 1) return y
+                }
+            }
+            return null
+        }
+    }
+}

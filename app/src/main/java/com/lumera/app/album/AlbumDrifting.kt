@@ -1,0 +1,426 @@
+package com.lumera.app.album
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/**
+ * Rivers: five columns of pictures drifting past each other, up and down, the middle one wide and
+ * slow, those at the sides narrower, quicker and further into the dark, as one looks up a street of
+ * signs. A picture is as wide as its column and as tall as it wants to be, so none is cut.
+ */
+internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
+    private inner class Sign(val pic: Pic, val tall: Float, length: Float) : Strand.Thing(length) {
+        override val settled get() = pic.settled
+    }
+
+    private inner class River(val left: Float, val wide: Float, val speed: Float, val dark: Float) {
+        val strand = Strand(h, h * 0.28f, { forward -> sign(this, forward) }, { t: Sign -> drop(t.pic) })
+        var begun = false
+    }
+
+    private val gap = 18f * s
+    private val rivers: List<River> = run {
+        val wides = floatArrayOf(560f, 772f, 1104f, 772f, 560f)
+        val speeds = floatArrayOf(-30f, 22f, -14f, 25f, -33f)
+        val darks = floatArrayOf(0.24f, 0.1f, 0f, 0.1f, 0.24f)
+        var x = 0f
+        wides.indices.map { i -> River(x, wides[i] * s, speeds[i] * s, darks[i]).also { x += wides[i] * s + gap } }
+    }
+
+    private fun sign(r: River, @Suppress("UNUSED_PARAMETER") forward: Boolean): Sign? {
+        val near = stage.deck.ahead(10)
+        val p = near.firstOrNull { it.w >= r.wide } ?: near.firstOrNull() ?: return null
+        stage.deck.take(p)
+        val pw = min(r.wide, p.w.toFloat())
+        val tall = pw / p.aspect
+        return Sign(want(p, pw, tall), tall, tall + gap)
+    }
+
+    override val ready get() = rivers.all { it.strand.ready }
+    override val leading: Photo?
+        get() {
+            var best: Photo? = null
+            var near = Float.MAX_VALUE
+            rivers[2].strand.visible { t, y -> val d = kotlin.math.abs(y + t.tall / 2 - h / 2); if (d < near) { near = d; best = t.pic.photo } }
+            return best
+        }
+
+    override fun step(now: Double, dt: Float) {
+        rivers.forEachIndexed { i, r -> r.strand.step(r.speed * -1f * stage.drift, dt, start = -h * (0.12f + 0.17f * i)) }
+        if (now < 0.05) rivers.forEach { it.strand.lightAll() }
+    }
+
+    private val r = RectF()
+    private val veil = Paint()
+    private val ends = Paint(Paint.DITHER_FLAG).apply {
+        shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(0x99020409.toInt(), 0x00020409, 0x00020409, 0x99020409.toInt()), floatArrayOf(0f, 0.11f, 0.89f, 1f), Shader.TileMode.CLAMP)
+    }
+
+    override fun draw(c: Canvas, now: Double) {
+        c.drawColor(0xFF03050A.toInt())
+        for (v in rivers) {
+            v.strand.visible { t, y ->
+                r.set(v.left, y, v.left + v.wide, y + t.tall)
+                if (t.pic.w < v.wide - 1f) r.inset((v.wide - t.pic.w) / 2f, 0f)
+                stage.picture(c, t.pic, r, AlbumStage.ease(t.lit))
+            }
+            if (v.dark > 0f) {
+                veil.color = Color.argb((v.dark * 255).roundToInt(), 3, 5, 10)
+                c.drawRect(v.left, 0f, v.left + v.wide, h, veil)
+            }
+        }
+        c.drawRect(0f, 0f, w, h, ends)
+        stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0.72f)
+    }
+
+    override fun turn(by: Int, now: Double) = rivers.forEach { it.strand.shove(-by * h * 0.6f * (if (it.speed < 0) -1f else 1f)) }
+
+    override fun leave() = rivers.forEach { it.strand.clear() }
+}
+
+/**
+ * Lanterns: pictures floating down a dark river at night, three depths of them, each lit by its own
+ * light and mirrored in the water under it, a city's lights far off along the shore. After the paper
+ * lanterns set on the water at the end of summer.
+ */
+internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
+    private inner class Lantern(val pic: Pic, val wide: Float, val tall: Float, length: Float, val before: Float, val phase: Float) : Strand.Thing(length) {
+        override val settled get() = pic.settled
+    }
+
+    private inner class Water(val line: Float, val tall: Float, val speed: Float, val apart: ClosedFloatingPointRange<Float>, val mist: Float) {
+        val strand = Strand(w, w * 0.45f, { _ -> lantern(this) }, { t: Lantern -> drop(t.pic) })
+    }
+
+    // (their feet further down the nearer they are)
+    private val waters = listOf(
+        Water(h * 0.60f, 380f * s, 8f * s, 600f..1100f, 0.2f),
+        Water(h * 0.675f, 700f * s, 17f * s, 1000f..1700f, 0.07f),
+        Water(h * 0.805f, 1360f * s, 30f * s, 2500f..3400f, 0f)
+    )
+
+    private fun lantern(v: Water): Lantern? {
+        val near = stage.deck.ahead(8)
+        // (one that can stand as tall as its place wants, if there is one)
+        val p = near.firstOrNull { it.h >= v.tall && it.aspect < 1.9f } ?: near.firstOrNull() ?: return null
+        stage.deck.take(p)
+        val tall = min(v.tall * (0.9f + 0.1f * stage.rnd.nextFloat()), p.h.toFloat()).let { min(it, v.tall * 1.75f / p.aspect) }
+        val wide = tall * p.aspect
+        val space = AlbumStage.lerp(v.apart.start, v.apart.endInclusive, stage.rnd.nextFloat()) * s
+        return Lantern(want(p, wide, tall), wide, tall, wide + space, space * 0.5f, stage.rnd.nextFloat() * 6f)
+    }
+
+    override val ready get() = night.done && waters.all { it.strand.ready }
+    override val leading: Photo?
+        get() {
+            var best: Photo? = null
+            var near = Float.MAX_VALUE
+            for (v in waters.asReversed()) v.strand.visible { t, x -> val d = kotlin.math.abs(x + t.before + t.wide / 2 - w / 2) + (h - v.line) ; if (d < near) { near = d; best = t.pic.photo } }
+            return best
+        }
+
+    private var begun = false
+    override fun step(now: Double, dt: Float) {
+        waters.forEachIndexed { i, v -> v.strand.step(v.speed * stage.drift, dt, start = -w * (0.05f + 0.11f * i)) }
+        if (!begun && ready) { begun = true; waters.forEach { it.strand.lightAll() } }
+    }
+
+    // ---- The night: sky, the far shore's lights, water ----
+    private val horizon = h * 0.545f
+    private val sky = Paint(Paint.DITHER_FLAG).apply { shader = LinearGradient(0f, 0f, 0f, horizon, intArrayOf(0xFF04070F.toInt(), 0xFF0A1430.toInt(), 0xFF1B2750.toInt()), floatArrayOf(0f, 0.62f, 1f), Shader.TileMode.CLAMP) }
+    private val sea = Paint(Paint.DITHER_FLAG).apply { shader = LinearGradient(0f, horizon, 0f, h, intArrayOf(0xFF141F44.toInt(), 0xFF080E22.toInt(), 0xFF03050C.toInt()), floatArrayOf(0f, 0.3f, 1f), Shader.TileMode.CLAMP) }
+    /** All of the night that never moves, painted once beside the show and laid down whole: soft, so half the panel's size does. */
+    private val night = stage.loader.later { backdrop() }
+
+    /** The far shore as a camera sees it that looks at the pictures: a city out of focus, each light a disc, drawn out in the water. */
+    private fun backdrop(): Bitmap {
+        val b = Bitmap.createBitmap((stage.w / 2).coerceAtLeast(2), (stage.h / 2).coerceAtLeast(2), Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        c.scale(b.width / w, b.height / h)
+        c.drawRect(0f, 0f, w, horizon, sky)
+        c.drawRect(0f, horizon, w, h, sea)
+        val r = java.util.Random(4)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+        p.color = Color.WHITE
+        repeat(130) {
+            p.alpha = (255 * (0.10f + r.nextFloat() * 0.38f)).roundToInt()
+            c.drawCircle(r.nextFloat() * w, r.nextFloat().pow(1.5f) * horizon * 0.82f, (1.6f + r.nextFloat() * 1.4f) * s, p)
+        }
+        fun pool(cx: Float, cy: Float, rx: Float, ry: Float, colour: Int, alpha: Float) {
+            p.shader = android.graphics.RadialGradient(0f, 0f, 1f, intArrayOf(Color.argb((alpha * 255).roundToInt(), Color.red(colour), Color.green(colour), Color.blue(colour)), Color.argb((alpha * 90).roundToInt(), Color.red(colour), Color.green(colour), Color.blue(colour)), 0x00FFFFFF and colour), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+            p.alpha = 255
+            c.save(); c.translate(cx, cy); c.scale(rx, ry); c.drawCircle(0f, 0f, 1f, p); c.restore()
+            p.shader = null
+        }
+        pool(w * 0.66f, horizon, w * 0.46f, h * 0.24f, 0xFFB45AC0.toInt(), 0.42f)
+        pool(w * 0.2f, horizon, w * 0.38f, h * 0.16f, 0xFF3F78D8.toInt(), 0.36f)
+        // (the centre of the city to the right, a lower one to the left)
+        fun swell(u: Float) = 0.14f + 0.86f * kotlin.math.exp(-((u - 0.7f) * (u - 0.7f)) / 0.02f) + 0.42f * kotlin.math.exp(-((u - 0.2f) * (u - 0.2f)) / 0.012f)
+        // Its towers: drawn tiny and brought up again, so nothing of them has an edge
+        val tiny = Bitmap.createBitmap(160, 20, Bitmap.Config.ARGB_8888)
+        Canvas(tiny).let { t ->
+            val q = Paint()
+            var x = 0f
+            while (x < 160f) {
+                val bw = 1.6f + r.nextFloat() * 3.4f
+                val bh = 17f * swell(x / 160f) * (0.4f + 0.6f * r.nextFloat())
+                q.color = AlbumStage.mix(0xFF141D42.toInt(), 0xFF2C2F66.toInt(), r.nextFloat())
+                q.alpha = 215
+                t.drawRect(x, 20f - bh, x + bw, 20f, q)
+                x += bw
+            }
+        }
+        val shoreTall = 330f * s
+        p.alpha = 255
+        c.drawBitmap(tiny, null, RectF(0f, horizon - shoreTall, w, horizon), p)
+        c.save(); c.scale(1f, -1f, 0f, horizon); p.alpha = 120; c.drawBitmap(tiny, null, RectF(0f, horizon - shoreTall * 0.8f, w, horizon), p); c.restore()
+        tiny.recycle()
+        val hues = intArrayOf(0xFFFFC27A.toInt(), 0xFFFFC27A.toInt(), 0xFFFFDDAE.toInt(), 0xFFFF9A5A.toInt(), 0xFFFF5FB0.toInt(), 0xFF5AD8FF.toInt(), 0xFFFFFFFF.toInt())
+        repeat(210) {
+            val u = r.nextFloat()
+            val high = swell(u)
+            if (r.nextFloat() > 0.25f + high) return@repeat
+            val x = u * w
+            val up = r.nextFloat().pow(1.4f) * shoreTall * 0.86f * high.coerceAtMost(1f)
+            val big = (7f + r.nextFloat() * r.nextFloat() * 30f) * s
+            val a = (0.16f + 0.4f * r.nextFloat()) * (1f - big / (60f * s))
+            p.color = hues[r.nextInt(hues.size)]
+            p.alpha = (a * 255).roundToInt()
+            c.drawCircle(x, horizon - 8f * s - up, big, p)
+            // a lens leaves the rim a little brighter
+            p.style = Paint.Style.STROKE; p.strokeWidth = 2f * s
+            p.alpha = (a * 120).roundToInt()
+            c.drawCircle(x, horizon - 8f * s - up, big - s, p)
+            p.style = Paint.Style.FILL
+            pool(x, horizon + 30f * s + up * 0.5f + big * 2, big * 0.8f, (70f * s + up * 0.7f) + big * 2, p.color, a * 0.5f)
+        }
+        return b
+    }
+
+    private val stars = FloatArray(12 * 3).also { a -> val r = java.util.Random(9); for (i in 0 until 12) { a[i * 3] = r.nextFloat() * w; a[i * 3 + 1] = r.nextFloat() * horizon * 0.5f; a[i * 3 + 2] = 0.4f + r.nextFloat() * 0.4f } }
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+
+    private val r = RectF()
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val mist = Paint()
+    private val water = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val back = RectF()
+    private val src = Rect()
+    private val dst = RectF()
+
+    override fun draw(c: Canvas, now: Double) {
+        night.value?.let { back.set(0f, 0f, w, h); c.drawBitmap(it, null, back, water.apply { alpha = 255 }) } ?: c.drawColor(0xFF070C1E.toInt())
+        for (i in 0 until 12) { dot.alpha = (stars[i * 3 + 2] * 255 * (0.6f + 0.4f * sin(now * 0.7 + i * 2).toFloat())).roundToInt(); c.drawCircle(stars[i * 3], stars[i * 3 + 1], 2.2f * s, dot) }
+        stage.grain(c)
+        for (v in waters) v.strand.visible { t, x -> lantern(c, v, t, x, now) }
+        stage.clock(c, AlbumStage.Corner.TopLeft, 1f, shade = 0f)
+    }
+
+    private fun lantern(c: Canvas, v: Water, t: Lantern, x: Float, now: Double) {
+        val b = t.pic.bitmap ?: return
+        val lit = AlbumStage.ease(t.lit)
+        if (lit <= 0f) return
+        val depth = v.tall / (1180f * s)
+        val bob = if (stage.look.still) 0f else (sin(now * 0.75 + t.phase) * 7 * depth * s).toFloat()
+        val left = x + t.before
+        val lift = 10f * depth * s
+        r.set(left, v.line - t.tall - lift + bob, left + t.wide, v.line - lift + bob)
+        if (r.right < 0 || r.left > w) return
+        val tone = t.pic.photo.tone
+        val warm = AlbumStage.mix(tone, 0xFFFFB468.toInt(), 0.62f)
+        // its light: in the air round it, and lying on the water
+        stage.glow(c, r.centerX(), r.centerY(), r.width() * 0.5f + 330f * depth * s, r.height() * 0.5f + 330f * depth * s, warm, 0.46f * lit)
+        stage.glow(c, r.centerX(), v.line + 60f * depth * s, r.width() * 0.85f, 210f * depth * s, warm, 0.5f * lit)
+        mirror(c, t.pic, b, v, bob, now, lit, depth)
+        stage.picture(c, t.pic, r, lit)
+        if (v.mist > 0f) { mist.color = Color.argb((v.mist * lit * 255).roundToInt(), 9, 15, 38); c.drawRect(r, mist) }
+        // where it meets the water its light gathers
+        stage.glow(c, r.centerX(), r.bottom + 2f * s, r.width() * 0.62f, 34f * depth * s, 0xFFFFD9A8.toInt(), 0.55f * lit * (1f - v.mist))
+        edge.strokeWidth = max(1f, 3f * depth * s)
+        edge.color = Color.argb(((0.5f - v.mist * 0.5f) * lit * 255).roundToInt(), 255, 236, 210)
+        c.drawRect(r, edge)
+    }
+
+    /** The picture upside down in the water, in bands that sway more the further from it, and sink into the dark. */
+    private fun mirror(c: Canvas, pic: Pic, b: Bitmap, v: Water, bob: Float, now: Double, lit: Float, depth: Float) {
+        val top = v.line + 4f * depth * s - bob
+        val deep = min(r.height() * 0.62f, h - top)
+        if (deep <= 0f) return
+        val bands = (deep / (12f * depth * s)).roundToInt().coerceIn(8, 20)
+        val band = deep / bands
+        val t0 = pic.photo.id.hashCode() % 7
+        val take = b.height * (deep / (r.height() * 0.86f)) / bands
+        for (i in 0 until bands) {
+            val u = (i + 0.5f) / bands
+            water.alpha = ((1f - u).pow(1.6f) * 0.5f * lit * (1f - v.mist * 0.6f) * 255).roundToInt()
+            if (water.alpha < 3) break
+            val sway = (sin(i * 0.62 - now * 1.25 + t0) * (2f + 20f * u) * depth * s).toFloat()
+            val y1 = (b.height - i * take).roundToInt()
+            val y0 = (b.height - (i + 1) * take).roundToInt().coerceAtLeast(0)
+            if (y1 <= y0) break
+            src.set(0, y0, b.width, y1)
+            // (on whole lines, or each seam would be drawn twice and show as a rule across the water;
+            // and turned over about its own middle, so that a band is upside down within itself too)
+            val from = (top + i * band).roundToInt().toFloat()
+            val to = (top + (i + 1) * band).roundToInt().toFloat()
+            c.save()
+            c.scale(1f, -1f, 0f, (from + to) / 2)
+            dst.set(r.left + sway, from, r.right + sway, to)
+            c.drawBitmap(b, src, dst, water)
+            c.restore()
+        }
+    }
+
+    override fun turn(by: Int, now: Double) = waters.forEach { it.strand.shove(by * w * 0.5f * (it.speed / (30f * s))) }
+
+    override fun leave() = waters.forEach { it.strand.clear() }
+}
+
+/**
+ * Gallery wall: framed pictures on an endless wall, each at its real size or smaller, under its own
+ * lamp. One walks slowly along it; the step is never quite the same and never quite stops.
+ */
+internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
+    private inner class Framed(val pic: Pic, val x: Float, val y: Float, val wide: Float, val tall: Float, val wood: Int, val mat: Float, val caption: String?)
+    private inner class Hanging(val frames: List<Framed>, length: Float) : Strand.Thing(length) {
+        override val settled get() = frames.all { it.pic.settled }
+    }
+
+    private val wall = Strand(w, w * 0.5f, { _ -> hang() }, { t: Hanging -> t.frames.forEach { drop(it.pic) } })
+    private val middle = h * 0.455f
+    private var hung = 0
+    private val bar = 24f * s
+
+    private fun framed(p: Photo, mostW: Float, mostH: Float, x: Float, y: (Float) -> Float): Framed {
+        stage.deck.take(p)
+        val fit = minOf(mostW * s / p.w, mostH * s / p.h, 1f)
+        val pw = p.w * fit
+        val ph = p.h * fit
+        val mat = (0.085f * min(pw, ph)).coerceIn(44f * s, 120f * s)
+        val caption = stage.wordsFor(p)
+        val wood = WOODS[hung++ % WOODS.size]
+        return Framed(want(p, pw, ph), x, y(ph + 2 * (mat + bar)), pw, ph, wood, mat, caption)
+    }
+
+    private fun Framed.outer() = wide + 2 * (mat + bar)
+    private fun Framed.outerTall() = tall + 2 * (mat + bar)
+
+    /** The next group on the wall: a large one alone, or two smaller, one over the other. */
+    private fun hang(): Hanging? {
+        val near = stage.deck.ahead(10)
+        val p = near.firstOrNull() ?: return null
+        val space = 250f * s
+        val second = near.drop(1).firstOrNull { it.aspect > 1.15f }
+        if (hung % 5 in 2..3 && p.aspect > 1.15f && second != null) {
+            val between = 150f * s
+            val a = framed(p, 930f, 560f, 0f) { t -> middle - t - between / 2 }
+            val b = framed(second, 930f, 560f, 0f) { between / 2 + middle }
+            val wide = max(a.outer(), b.outer())
+            // (their middles on one line down)
+            val fa = Framed(a.pic, (wide - a.outer()) / 2, a.y, a.wide, a.tall, a.wood, a.mat, a.caption)
+            val fb = Framed(b.pic, (wide - b.outer()) / 2, b.y, b.wide, b.tall, a.wood, b.mat, b.caption)
+            return Hanging(listOf(fa, fb), wide + space)
+        }
+        val f = if (p.aspect >= 1f) framed(p, 1720f, 1160f, 0f) { t -> middle - t / 2 } else framed(p, 1100f, 1330f, 0f) { t -> middle - t / 2 }
+        return Hanging(listOf(f), f.outer() + space)
+    }
+
+    override val ready get() = wall.ready
+    override val leading: Photo?
+        get() {
+            var best: Photo? = null
+            var near = Float.MAX_VALUE
+            wall.visible { t, x -> t.frames.forEach { f -> val d = kotlin.math.abs(x + f.x + f.outer() / 2 - w / 2); if (d < near) { near = d; best = f.pic.photo } } }
+            return best
+        }
+
+    private var begun = false
+    override fun step(now: Double, dt: Float) {
+        // Walking as one does along a wall: slower before the pictures, a little quicker between
+        var off = 1f
+        wall.visible { t, x -> off = min(off, kotlin.math.abs(x + (t.length - 250f * s) / 2 - w / 2) / (w * 0.42f)) }
+        val step = AlbumStage.lerp(24f, 78f, AlbumStage.ease(off)) * s
+        wall.step(step * stage.drift, dt, start = 260f * s)
+        if (!begun && ready) { begun = true; wall.lightAll() }
+    }
+
+    private val plaster = Paint(Paint.DITHER_FLAG).apply { shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(0xFF3A3D47.toInt(), 0xFF2B2E38.toInt(), 0xFF15171E.toInt()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP) }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val r = RectF()
+    private val q = RectF()
+
+    override fun draw(c: Canvas, now: Double) {
+        c.drawRect(0f, 0f, w, h, plaster)
+        stage.grain(c, dx = -wall.offset)
+        // The lamps first, all of them, so no light falls over a neighbour's frame
+        wall.visible { t, x ->
+            val f = t.frames.first()
+            val ow = t.frames.maxOf { it.outer() }
+            val top = f.y
+            val foot = t.frames.last().let { it.y + it.outerTall() }
+            stage.glow(c, x + ow / 2, AlbumStage.lerp(top, foot, 0.36f), ow * 0.5f + 460f * s, (foot - top) * 0.5f + 560f * s, 0xFFFFE3BC.toInt(), 0.42f * (0.35f + 0.65f * AlbumStage.ease(t.lit)))
+        }
+        wall.visible { t, x -> t.frames.forEach { frame(c, it, x + it.x, t.lit) } }
+        stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0f)
+    }
+
+    private fun frame(c: Canvas, f: Framed, x: Float, lit: Float) {
+        r.set(x, f.y, x + f.outer(), f.y + f.outerTall())
+        // the lamp is above: the shadow falls below, a close dark one and a wide soft one
+        stage.shadow(c, r, 190f * s, 0f, 78f * s, 0.55f)
+        stage.shadow(c, r, 44f * s, 0f, 14f * s, 0.6f)
+        fill.color = f.wood
+        c.drawRect(r, fill)
+        // the wood's edges, lit from above
+        line.strokeWidth = 3f * s
+        line.color = Color.argb(70, 255, 255, 255)
+        c.drawLine(r.left, r.top + 1.5f * s, r.right, r.top + 1.5f * s, line)
+        line.color = Color.argb(90, 0, 0, 0)
+        c.drawLine(r.left, r.bottom - 1.5f * s, r.right, r.bottom - 1.5f * s, line)
+        q.set(r); q.inset(bar, bar)
+        fill.color = 0xFFF1EEE6.toInt()
+        c.drawRect(q, fill)
+        // the frame's shadow on the mat, then the cut in the card round the picture
+        fill.color = Color.argb(46, 20, 18, 14)
+        c.drawRect(q.left, q.top, q.right, q.top + 12f * s, fill)
+        fill.color = Color.argb(22, 20, 18, 14)
+        c.drawRect(q.left, q.top + 12f * s, q.right, q.top + 24f * s, fill)
+        q.inset(f.mat, f.mat)
+        fill.color = 0xFFCFCBC0.toInt()
+        c.drawRect(q.left - 7f * s, q.top - 7f * s, q.right + 7f * s, q.bottom + 7f * s, fill)
+        fill.color = 0xFF1A1C22.toInt()
+        c.drawRect(q, fill)
+        stage.picture(c, f.pic, q, AlbumStage.ease(lit))
+        f.caption?.let {
+            // a small plate beside the foot of the frame, as in a museum
+            val small = stage.small
+            small.textAlign = Paint.Align.LEFT
+            small.textSize = 44f * s
+            small.color = Color.WHITE
+            // (gone before it comes over the clock in the corner)
+            small.alpha = (205 * if (stage.look.clock) ((r.left - 560f * s) / (260f * s)).coerceIn(0f, 1f) else 1f).roundToInt()
+            c.drawText(it, r.left, r.bottom + 88f * s, small)
+        }
+    }
+
+    override fun turn(by: Int, now: Double) = wall.shove(by * w * 0.5f)
+
+    override fun leave() = wall.clear()
+
+    private companion object {
+        /** Black, black, pale oak, black, walnut. */
+        val WOODS = intArrayOf(0xFF14151A.toInt(), 0xFF14151A.toInt(), 0xFFB99B74.toInt(), 0xFF14151A.toInt(), 0xFF5B4030.toInt())
+    }
+}

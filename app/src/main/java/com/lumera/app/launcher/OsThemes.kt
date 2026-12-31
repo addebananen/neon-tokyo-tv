@@ -431,7 +431,7 @@ internal fun wornLookName(context: android.content.Context, profile: HomeProfile
 private fun wears(context: android.content.Context, profile: HomeProfile, inUse: OsTheme, p: ThemePick): Boolean =
     // (Day & night is in use while it turns the looks; the look it has put on then isn't chosen on its own)
     if (p.dayNight || (p.look && OsDayNight.on(context))) p.dayNight && OsDayNight.on(context) else
-    p.theme === inUse && p.glass == profile.glassLook && p.icons == profile.icons &&
+    (profile.background == null || p.theme == null) && p.theme === inUse && p.glass == profile.glassLook && p.icons == profile.icons &&
         (p.icons == IconPack.Neon || p.tint == profile.tint) && (p.motion == null || p.motion == profile.focusMotion) &&
         p.clock == QuietClock.face && p.dream == com.lumera.app.dream.NeonDreamStyle.get(context) &&
         p.wake == HomeMotion.let { it.load(context); it.wake } && p.sound == com.lumera.app.os.OsSounds.voice &&
@@ -441,7 +441,7 @@ private fun wears(context: android.content.Context, profile: HomeProfile, inUse:
 /** The card in use on a tab: what [profile] wears there now (the first card when nothing matches). */
 private fun inUseOn(context: Context, profile: HomeProfile, inUse: OsTheme, tab: ThemeTab, picks: List<ThemePick>): ThemePick = when (tab) {
     ThemeTab.Looks -> picks.firstOrNull { wears(context, profile, inUse, it) } ?: picks.first()
-    ThemeTab.Wallpaper -> picks.first { it.theme === inUse }
+    ThemeTab.Wallpaper -> picks.firstOrNull { it.key == OWN_PHOTO && profile.background != null } ?: picks.first { it.theme === inUse }
     ThemeTab.Glass -> picks.firstOrNull { it.glass == profile.glassLook } ?: picks.first()
     ThemeTab.Icons -> picks.firstOrNull { it.icons == profile.icons && (it.icons == IconPack.Neon || it.tint == profile.tint) } ?: picks.first()
     ThemeTab.Motion -> picks.firstOrNull { it.motion == profile.focusMotion } ?: picks.first()
@@ -500,7 +500,7 @@ internal fun tabValues(context: Context, profiles: HomeProfiles, profile: HomePr
 /** The cards of a tab. */
 private fun picksOf(context: Context, tab: ThemeTab, profile: HomeProfile, inUse: OsTheme): List<ThemePick> = when (tab) {
     ThemeTab.Looks -> lookPicks()
-    ThemeTab.Wallpaper -> wallpaperPicks()
+    ThemeTab.Wallpaper -> ownPhotoPicks(profile) + wallpaperPicks()
     ThemeTab.Glass -> glassPicks(inUse.name)
     ThemeTab.Icons -> iconPicks()
     ThemeTab.Motion -> motionPicks(profile.glassLook == HomeGlass.Liquid)
@@ -577,6 +577,19 @@ private class ThemePick(
         "mine:mix", name, name, blurb, tags, group, theme, glass, motion, clock, dream, icons, tint, sound, wake, yt, film, look = true
     )
 }
+
+/** A picture of one's own behind Home, from the album (the box alone): OK opens the album to choose it. */
+private const val OWN_PHOTO = "own:photo"
+/** Before the file of a picture of one's own, where a wallpaper is told by its key. */
+private const val OWN_FILE = "own:file:"
+private const val OWN_ALBUM = "dream:album"
+private fun ownPhotoPicks(profile: HomeProfile): List<ThemePick> = if (!com.lumera.app.os.NeonOs.box) emptyList() else listOf(
+    ThemePick(
+        OWN_PHOTO, "Your photo", if (profile.background?.let { isVideo(it) } == true) "Your video" else "Your photo",
+        "A picture of your own behind Home. One with the pixels fills the screen, a smaller one stands at its real size in its own light.",
+        listOf("Your own", "Full resolution"), "Yours"
+    )
+)
 
 private fun wallpaperPicks(): List<ThemePick> = OsThemes.map {
     ThemePick(it.key, it.name, it.name.removePrefix("Deep Blue ").ifBlank { it.name }, it.blurb, it.tags, it.group, theme = it)
@@ -869,6 +882,11 @@ private fun dreamPicks(context: android.content.Context, wallpaper: String): Lis
             "A slow drive into the city at night along a neon expressway, the towers coming closer and the lights going by.",
             listOf("Motion", "Neon"), group, dream = com.lumera.app.dream.NeonDreamStyle.DRIVE
         ),
+        if (com.lumera.app.os.NeonOs.box) ThemePick(
+            OWN_ALBUM, "Your album", "Your album",
+            "Your own pictures in six views: whole, a mosaic, a gallery wall, prints on a table, rivers and lanterns. Each in its real resolution.",
+            listOf("Your own", "Six views"), group, dream = com.lumera.app.dream.NeonDreamStyle.ALBUM
+        ) else null,
         if (com.lumera.app.dream.DreamVideo.exists(context)) ThemePick(
             "dream:video", "Your video", "Your video",
             "The video you sent from your phone, on a loop and without sound.",
@@ -902,13 +920,25 @@ private fun inUseOf(profile: HomeProfile): OsTheme =
         ?: OsThemes.first { it.style == profile.style || it.style == HomeStyle.DeepBlue }
 
 /** The wallpaper [profile] wears, by its card's key, and that card's small picture ([context] null: only if it is read already). */
-internal fun roomWallpaper(profile: HomeProfile): String = inUseOf(profile).key
+internal fun roomWallpaper(profile: HomeProfile): String =
+    profile.background?.takeIf { !isVideo(it) }?.let { OWN_FILE + it } ?: inUseOf(profile).key
 internal fun roomPicture(context: Context?, key: String): ImageBitmap? {
     ThemeThumbs.cached(key)?.let { return it }
+    if (key.startsWith(OWN_FILE)) return if (context == null) null else ThemeThumbs.file(key, key.removePrefix(OWN_FILE))
     val theme = OsThemes.firstOrNull { it.key == key } ?: return null
     if (context == null) return null
     val look = if (theme.style != HomeStyle.DeepBlue) null else if (theme.light.isNullOrEmpty()) DeepBlueTide.turn().from else theme.light
     return ThemeThumbs.load(context, key, theme.style, look)
+}
+
+/** A picture of one's own behind Home, small, by its key from [roomWallpaper]. */
+@Composable
+internal fun OwnPictureOf(key: String) {
+    val context = LocalContext.current
+    val picture by androidx.compose.runtime.produceState(roomPicture(null, key), key) {
+        value = roomPicture(null, key) ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { roomPicture(context.applicationContext, key) }
+    }
+    picture?.let { androidx.compose.foundation.Image(it, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
 }
 
 /** Nothing tried stays on Home: its own look again, in its own voice. */
@@ -924,6 +954,7 @@ private fun clearTried() {
 
 /** [pick] tried on Home behind, without keeping it. */
 private fun tryOn(pick: ThemePick) {
+    if (pick.key == OWN_PHOTO) { OsThemePreview.style = null; DeepBlueTide.trying = null }
     pick.theme?.let { theme ->
         OsThemePreview.style = theme.style
         DeepBlueTide.trying = theme.light?.takeIf { theme.style == HomeStyle.DeepBlue }
@@ -943,9 +974,14 @@ private fun tryOn(pick: ThemePick) {
  * Day & night off, as a choice of one's own; Day & night itself turns it on ([scheduled]: put on by it).
  */
 private fun putOn(context: Context, profiles: HomeProfiles, profile: HomeProfile, pick: ThemePick, scheduled: Boolean = false) {
+    // One's own pictures are chosen in the album, where they can be seen
+    if (pick.key == OWN_PHOTO || pick.key == OWN_ALBUM) { com.lumera.app.album.AlbumActivity.open(context, if (pick.key == OWN_PHOTO) "photos" else "view"); return }
     if (!scheduled) OsDayNight.set(context, pick.dayNight)
     pick.theme?.let { theme ->
-        profiles.edit(profile.id) { it.wearing(theme.style) }
+        // (a wallpaper chosen takes the place of a picture of one's own; Day & night's turns leave it)
+        // (chosen by hand it stays: no picture of the album comes in over it in the morning)
+        if (!scheduled && com.lumera.app.album.AlbumWallpaper.changesDaily(context)) com.lumera.app.album.AlbumStore.set(context) { it.copy(daily = false) }
+        profiles.edit(profile.id) { p -> p.wearing(theme.style).let { if (scheduled) it else it.copy(background = null) } }
         if (theme.style == HomeStyle.DeepBlue) DeepBlueTide.choose(context.applicationContext, theme.light.orEmpty())
     }
     pick.glass?.let { glass -> profiles.edit(profile.id) { it.copy(glass = glass) } }
@@ -1141,6 +1177,9 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         // The card in use is drawn lit from the first frame, before the window has the focus to give
         // it (round 32: on a slow box the picker stood with its name over a row where nothing was lit)
         var reached by remember { mutableStateOf(false) }
+        // (the card a window put the focus on by itself before that: it neither lights nor gives its name
+        // meanwhile, or two cards stood ringed at once, run 958)
+        val stray = remember { arrayOfNulls<ThemePick>(1) }
         LaunchedEffect(Unit) {
             // (one that stands within the first four cards needs no scroll: what is yours stays in view before it)
             groups.indexOfFirst { (_, list) -> inUsePick in list }.takeIf { it > 0 && picks.indexOf(inUsePick) > 3 }?.let { row.scrollToItem(it) }
@@ -1156,6 +1195,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                 }
             } finally {
                 settled = true
+                if (!reached) stray[0]?.let { reached = true; lastOn[0] = it.key; focused = it }
             }
         }
         val rise = remember { Animatable(0f) }
@@ -1397,7 +1437,12 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                                     if (pick === groups.last().second.last()) right = FocusRequester.Cancel
                                                 },
                                                 waiting = here && !reached,
-                                                onFocus = { reached = true; lastOn[0] = pick.key; focused = pick },
+                                                // (a window with the focus to give puts it on the first card: that is not yet the one in use)
+                                                hushed = !reached && !here,
+                                                onFocus = {
+                                                    if (settled || reached || pick.key == inUsePick.key) { reached = true; lastOn[0] = pick.key; focused = pick }
+                                                    else stray[0] = pick
+                                                },
                                                 onPick = { choose(pick) },
                                                 // (a wake played full screen, as the box will wake)
                                                 onHold = pick.wake?.takeIf { tab == ThemeTab.Wake && it != "off" }?.let { w -> { previewWake = w } }
@@ -1421,6 +1466,8 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     val mine = focused.key.startsWith("mine:")
                     if (focused.key == OsMyLooks.WORN) SheetHint("OK", "Keep it as a look of yours")
                     else if (focused.key == OsMyLooks.MIX) SheetHint("OK", "Mix another")
+                    else if (focused.key == OWN_PHOTO) SheetHint("OK", if (onWorn) "Choose another picture" else "Choose a picture")
+                    else if (focused.key == OWN_ALBUM) SheetHint("OK", "Open the album")
                     else if (onWorn) Row(verticalAlignment = Alignment.CenterVertically) {
                         NeonGlyph(Glyph.Check, Color.White.copy(alpha = 0.85f), Modifier.size(14.dp), plain = true)
                         HintWords("In use")
@@ -1605,6 +1652,7 @@ private fun LookHome(glass: HomeGlass, pack: IconPack, tint: IconTint, corner: B
 @Composable
 private fun CardPicture(pick: ThemePick, inUse: OsTheme, k: Float, /** The star or palette of a look of your own: a card's alone. */ mark: Boolean = true) {
     when {
+        pick.key == OWN_PHOTO -> com.lumera.app.album.OwnPhotoCard()
         pick.dayNight -> DayNightSample(playing = k > 0.5f)
         pick.look && pick.theme != null -> {
             ThemePicture(pick.theme, home = true)
@@ -1826,9 +1874,9 @@ private val HintCap = 20.dp
 /** A card: its picture at 16:9, lifted, ringed in white and lit in focus, its name under it. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun ThemeCard(label: String, inUse: Boolean, modifier: Modifier, waiting: Boolean = false, onFocus: () -> Unit, onPick: () -> Unit, onHold: (() -> Unit)? = null, picture: @Composable (k: Float) -> Unit) {
+private fun ThemeCard(label: String, inUse: Boolean, modifier: Modifier, waiting: Boolean = false, hushed: Boolean = false, onFocus: () -> Unit, onPick: () -> Unit, onHold: (() -> Unit)? = null, picture: @Composable (k: Float) -> Unit) {
     var lit by remember { mutableStateOf(false) }
-    val k by animateFloatAsState(if (lit || waiting) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "themeCard")
+    val k by animateFloatAsState(if ((lit && !hushed) || waiting) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "themeCard")
     val shape = RoundedCornerShape(13.dp)
     // Where the card starts on the screen: a card the row has carried past the screen's left edge
     // keeps no name under it, which would read as a stray half word (round 24: "kyo Red", "mber")
@@ -2626,6 +2674,7 @@ private fun DreamPicture(dream: String, wallpaper: OsTheme) {
             drawCircle(Color(0xFFFF3050), radius = 1.6f.dp.toPx(), center = Offset(vx - size.width * 0.05f, vy + size.height * 0.06f))
             drawCircle(Color(0xFFFF3050), radius = 1.6f.dp.toPx(), center = Offset(vx - size.width * 0.035f, vy + size.height * 0.06f))
         }
+        com.lumera.app.dream.NeonDreamStyle.ALBUM -> com.lumera.app.album.AlbumDreamCard()
         com.lumera.app.dream.NeonDreamStyle.VIDEO -> NeonThumb()
         else -> {
             ThemePicture(wallpaper)
@@ -2732,6 +2781,17 @@ private object ThemeThumbs {
 
     @Synchronized
     fun cached(key: String): ImageBitmap? = pictures[key]
+
+    /** A picture of one's own, from its [path]. */
+    fun file(key: String, path: String): ImageBitmap? {
+        val image = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, bounds)
+            BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth) })
+        }.getOrNull()?.asImageBitmap()?.also { it.prepareToDraw() } ?: return null
+        synchronized(this) { pictures[key] = image }
+        return image
+    }
 
     fun load(context: Context, key: String, style: HomeStyle, look: String?): ImageBitmap? {
         cached(key)?.let { return it }

@@ -1,0 +1,361 @@
+package com.lumera.app.album
+
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.BlurMaskFilter
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import java.util.concurrent.Executor
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/*
+ * What every view of the album is drawn with. The show runs on a thread and a surface of its own at
+ * the panel's real pixels, so a picture can be shown pixel for pixel; a picture is read to exactly
+ * the size it will stand in, and that size is never more than its own.
+ */
+
+/** A picture on its way to, or in, the size it will stand in. */
+internal class Pic(val photo: Photo, val w: Int, val h: Int) {
+    @Volatile var bitmap: Bitmap? = null
+    @Volatile var failed = false
+    @Volatile var gone = false
+    /** Ready to be shown, or never going to be: nothing waits for a picture that can't be read. */
+    val settled: Boolean get() = bitmap != null || failed
+}
+
+/** Reads pictures one at a time on [lane], in the order they were asked for. */
+internal class AlbumLoader(private val lane: Executor, private val read: (Photo, Int, Int) -> Bitmap?) {
+    // (let go of a few frames after the last time it was drawn: the frame before may still be on its way out)
+    private val leaving = ArrayDeque<Pair<Long, Bitmap>>()
+
+    fun want(photo: Photo, w: Float, h: Float): Pic {
+        val pic = Pic(photo, min(w.roundToInt(), photo.w).coerceAtLeast(1), min(h.roundToInt(), photo.h).coerceAtLeast(1))
+        lane.execute {
+            if (pic.gone) return@execute
+            val b = runCatching { read(photo, pic.w, pic.h) }.getOrNull()
+            if (pic.gone) { b?.recycle(); return@execute }
+            pic.bitmap = b
+            if (b == null) pic.failed = true
+        }
+        return pic
+    }
+
+    fun drop(pic: Pic?, frame: Long) {
+        if (pic == null || pic.gone) return
+        pic.gone = true
+        pic.bitmap?.let { leaving.add(frame to it) }
+        pic.bitmap = null
+    }
+
+    fun sweep(frame: Long) {
+        while (leaving.isNotEmpty() && frame - leaving.first().first > 4) leaving.removeFirst().second.recycle()
+    }
+
+    /** Something worked out beside the show (a collage), not on its frames. */
+    fun <T> later(work: () -> T): Later<T> = Later<T>().also { l -> lane.execute { l.value = runCatching(work).getOrNull(); l.done = true } }
+
+    class Later<T> {
+        @Volatile var value: T? = null
+        @Volatile var done = false
+    }
+}
+
+/** What the show is asked to be. */
+internal data class AlbumLook(
+    val clock: Boolean = true,
+    val dates: Boolean = true,
+    /** How long a picture stays, 1 = as made; larger is slower. */
+    val pace: Float = 1f,
+    /** Reduce motion: everything drifts far slower, and nothing is thrown or turned. */
+    val still: Boolean = false
+)
+
+internal class AlbumStage(
+    val w: Int,
+    val h: Int,
+    /** Changed only between two scenes (see [AlbumShow.again]). */
+    @Volatile var deck: AlbumDeck,
+    val loader: AlbumLoader,
+    var look: AlbumLook,
+    private val medium: Typeface,
+    private val regular: Typeface,
+    val rnd: java.util.Random = java.util.Random(),
+    /** The time and the date in the OS's own words. */
+    private val clockWords: () -> Pair<String, String>,
+    private val dateWords: (Long) -> String,
+    private val now: () -> Long = System::currentTimeMillis
+) {
+    /** Pixels for one pixel of a 3840 wide screen: every measure in the views is in those. */
+    val s = w / 3840f
+    val wf = w.toFloat()
+    val hf = h.toFloat()
+    var frame = 0L
+
+    /** The album's page lies over the show: the clock steps aside for its words, and a picture alone hangs clear of them. */
+    var hushed = false
+    private var voice = -1f
+    val voiced: Float get() = ease(abs(voice))
+    /** The clock on its way out or in; true while it is. */
+    fun breathe(dt: Float): Boolean {
+        val to = if (hushed) 0f else 1f
+        if (voice < 0f) voice = to
+        if (voice == to) return false
+        voice = if (to > voice) (voice + dt / 0.5f).coerceAtMost(1f) else (voice - dt / 0.2f).coerceAtLeast(0f)
+        return true
+    }
+
+    fun hold(seconds: Float) = seconds * look.pace
+    val drift: Float get() = (if (look.still) 0.3f else 1f) / look.pace.coerceAtLeast(0.5f)
+
+    // ---- Pictures ----
+    val photoPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+    private val src = Rect()
+    private val dst = RectF()
+
+    /**
+     * [pic] filling [r], what doesn't fit its shape cut evenly about what it is of. Nothing is ever
+     * stretched; [pan] slides the part shown, 0..1 along the side that is cut, null for its own place.
+     */
+    fun picture(c: Canvas, pic: Pic, r: RectF, alpha: Float = 1f, pan: Float? = null) {
+        val b = pic.bitmap ?: return
+        if (alpha <= 0.004f || b.isRecycled) return
+        // (read for this very place it is drawn pixel for pixel: a rounding's thousandth would soften all of it)
+        val near = max(r.width() / b.width, r.height() / b.height)
+        val exact = pan == null && abs(near - 1f) < 0.004f && b.width + 0.01f >= r.width() && b.height + 0.01f >= r.height()
+        val scale = if (exact) 1f else near
+        val vw = r.width() / scale
+        val vh = r.height() / scale
+        var x = (b.width - vw) * (pan ?: ((pic.photo.fx * b.width - vw / 2) / max(1f, b.width - vw)).coerceIn(0f, 1f))
+        var y = (b.height - vh) * (pan ?: ((pic.photo.fy * b.height - vh * 0.42f) / max(1f, b.height - vh)).coerceIn(0f, 1f))
+        if (exact) { x = Math.round(x).toFloat(); y = Math.round(y).toFloat() }
+        photoPaint.alpha = (alpha.coerceIn(0f, 1f) * 255).roundToInt()
+        // (moved by a matrix, not whole source pixels: a slow drift would step a pixel at a time)
+        c.save()
+        c.clipRect(r)
+        c.translate(r.left - x * scale, r.top - y * scale)
+        c.scale(scale, scale)
+        c.drawBitmap(b, 0f, 0f, photoPaint)
+        c.restore()
+        photoPaint.alpha = 255
+    }
+
+    // ---- Shadow ----
+    private val shadowSide = 192
+    private val shadowEdge = 64
+    private val shadowBitmap: Bitmap = Bitmap.createBitmap(shadowSide, shadowSide, Bitmap.Config.ARGB_8888).also { b ->
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; maskFilter = BlurMaskFilter(shadowEdge * 0.46f, BlurMaskFilter.Blur.NORMAL) }
+        val e = shadowEdge / 2f
+        Canvas(b).drawRect(e, e, shadowSide - e, shadowSide - e, p)
+    }
+    private val shadowPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    /** The soft shadow of something the size of [r], [spread] wide; only its rim is drawn, the middle is covered anyway. */
+    fun shadow(c: Canvas, r: RectF, spread: Float, dx: Float, dy: Float, alpha: Float) {
+        if (alpha <= 0.01f) return
+        shadowPaint.alpha = (alpha * 255).roundToInt().coerceIn(0, 255)
+        val e = shadowEdge
+        val n = shadowSide
+        val xs = floatArrayOf(r.left - spread / 2 + dx, r.left + spread / 2 + dx, r.right - spread / 2 + dx, r.right + spread / 2 + dx)
+        val ys = floatArrayOf(r.top - spread / 2 + dy, r.top + spread / 2 + dy, r.bottom - spread / 2 + dy, r.bottom + spread / 2 + dy)
+        val us = intArrayOf(0, e, n - e, n)
+        for (i in 0..2) for (j in 0..2) {
+            if (i == 1 && j == 1) continue
+            src.set(us[i], us[j], us[i + 1], us[j + 1])
+            dst.set(xs[i], ys[j], xs[i + 1], ys[j + 1])
+            if (dst.width() > 0 && dst.height() > 0) c.drawBitmap(shadowBitmap, src, dst, shadowPaint)
+        }
+    }
+
+    // ---- Light ----
+    private val glowBitmap: Bitmap = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888).also { b ->
+        val stops = FloatArray(9) { it / 8f }
+        val colours = IntArray(9) { val u = 1f - stops[it]; Color.argb((255 * u * u * (3 - 2 * u)).roundToInt(), 255, 255, 255) }
+        Canvas(b).drawRect(0f, 0f, 256f, 256f, Paint(Paint.DITHER_FLAG).apply { shader = RadialGradient(128f, 128f, 127f, colours, stops, Shader.TileMode.CLAMP) })
+    }
+    private val glowPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+    private var glowTint = 0
+    private val tints = object : LinkedHashMap<Int, android.graphics.ColorFilter>(48, 0.75f, true) { override fun removeEldestEntry(eldest: Map.Entry<Int, android.graphics.ColorFilter>) = size > 40 }
+
+    /** A pool of light of [colour], an ellipse about [cx], [cy]. */
+    fun glow(c: Canvas, cx: Float, cy: Float, rx: Float, ry: Float, colour: Int, alpha: Float) {
+        if (alpha <= 0.004f) return
+        val opaque = colour or 0xFF000000.toInt()
+        if (opaque != glowTint) {
+            glowTint = opaque
+            glowPaint.colorFilter = tints.getOrPut(opaque) { android.graphics.PorterDuffColorFilter(opaque, android.graphics.PorterDuff.Mode.SRC_IN) }
+        }
+        glowPaint.alpha = (alpha * 255).roundToInt().coerceIn(0, 255)
+        dst.set(cx - rx, cy - ry, cx + rx, cy + ry)
+        c.drawBitmap(glowBitmap, null, dst, glowPaint)
+    }
+
+    // A fine grain over large dark fields, so their gradients never show as bands on the panel
+    private val grain: BitmapShader = run {
+        val g = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        val r = java.util.Random(11)
+        val px = IntArray(256 * 256) { val v = r.nextInt(256); Color.argb(if (v > 127) 7 else 9, if (v > 127) 255 else 0, if (v > 127) 255 else 0, if (v > 127) 255 else 0) }
+        g.setPixels(px, 0, 256, 0, 0, 256, 256)
+        BitmapShader(g, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+    }
+    private val grainPaint = Paint().apply { shader = grain }
+    private val grainMatrix = Matrix()
+    fun grain(c: Canvas, r: RectF = RectF(0f, 0f, wf, hf), dx: Float = 0f) {
+        grainMatrix.setTranslate(dx, 0f)
+        grain.setLocalMatrix(grainMatrix)
+        c.drawRect(r, grainPaint)
+    }
+
+    // ---- Words ----
+    val ink = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { typeface = medium }
+    val small = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { typeface = regular }
+    private var words = "" to ""
+    private var wordsAt = -1L
+
+    fun clockWords(): Pair<String, String> {
+        val minute = now() / 10_000L
+        if (minute != wordsAt) { wordsAt = minute; words = clockWords.invoke() }
+        return words
+    }
+
+    fun wordsFor(p: Photo): String? {
+        if (!look.dates || p.taken <= 0L) return null
+        return when (val y = AlbumDeck.yearsAgo(p.taken, now())) {
+            null -> dateWords(p.taken)
+            1 -> "A year $AGO"
+            else -> "$y years $AGO"
+        }
+    }
+
+    /** Where in a screen the clock stands. */
+    enum class Corner { TopLeft, TopRight, BottomLeft, BottomRight }
+
+    /**
+     * The time and the date in a corner, white over a breath of night or, on a calm bright sky, night
+     * on the sky itself; [caption]: when the picture was taken, under the date.
+     */
+    fun clock(c: Canvas, corner: Corner, shown: Float, dark: Boolean = false, shade: Float = 0.5f, caption: String? = null) {
+        val alpha = shown * abs(voice)
+        if (alpha <= 0.01f || (!look.clock && caption == null)) return
+        val (time, date) = clockWords()
+        val margin = 116f * s
+        val right = corner == Corner.TopRight || corner == Corner.BottomRight
+        val top = corner == Corner.TopLeft || corner == Corner.TopRight
+        // (a few pixels further each minute, so nothing stands on the panel all night)
+        val minute = (now() / 60_000L).toInt()
+        val nudgeX = (minute % 7 - 3) * 6f * s
+        val nudgeY = (minute / 7 % 5 - 2) * 6f * s
+        if (!dark && shade > 0f) glow(c, if (right) wf * 0.96f else wf * 0.04f, if (top) hf * 0.02f else hf * 0.98f, wf * 0.4f, hf * 0.42f, 0xFF02060F.toInt(), shade * alpha)
+        val colour = if (dark) 0xFF0C1626.toInt() else Color.WHITE
+        ink.textAlign = if (right) Paint.Align.RIGHT else Paint.Align.LEFT
+        small.textAlign = ink.textAlign
+        ink.color = colour
+        small.color = colour
+        val x = (if (right) wf - margin else margin) + nudgeX
+        val lines = (if (look.clock) 1 else 0) + (if (caption != null) 1 else 0)
+        var y = if (top) margin + (if (look.clock) 118f * s else 30f * s) else hf - margin + 8f * s - (lines - 1) * 68f * s
+        y += nudgeY
+        if (look.clock) {
+            ink.textSize = 164f * s
+            ink.alpha = (alpha * 255).roundToInt()
+            val timeY = if (top) y else y - 62f * s
+            c.drawText(time, x + (if (right) 0f else -8f * s), timeY, ink)
+            y = timeY + 74f * s
+            small.textSize = 46f * s
+            small.alpha = (alpha * 225).roundToInt()
+            c.drawText(date, x, y, small)
+            y += 68f * s
+        }
+        if (caption != null) {
+            // (the years since, on the very days: the line worth reading aloud)
+            val told = if (caption.endsWith(AGO)) ink else small
+            told.textSize = (if (told === ink) 54f else 46f) * s
+            told.alpha = (alpha * (if (told === ink) 245 else 215)).roundToInt()
+            c.drawText(caption, x, y + (if (told === ink) 6f * s else 0f), told)
+        }
+    }
+
+    /** The corner of [p] a clock troubles least, and whether it is a bright calm place for dark figures. */
+    fun quietCorner(p: Photo): Pair<Corner, Boolean> {
+        val order = intArrayOf(2, 0, 1, 3)
+        val best = order.minByOrNull { i -> p.corners[i] + 0.12f * order.indexOf(i) * 0.5f } ?: 2
+        val corner = Corner.entries[best]
+        return corner to (p.corners[best + 4] > 0.74f && p.corners[best] < 0.2f)
+    }
+
+    // ---- A backdrop of a picture's own light ----
+    private val veil = Paint(Paint.DITHER_FLAG)
+    private var veilKey = 0
+    /** The whole screen in [tone], darker towards the foot. */
+    fun night(c: Canvas, tone: Int, top: Float = 0.34f, foot: Float = 0.10f) {
+        val key = tone * 31 + (top * 1000).toInt() * 7 + (foot * 1000).toInt()
+        if (key != veilKey) {
+            veilKey = key
+            veil.shader = LinearGradient(0f, 0f, 0f, hf, shade(tone, top), shade(tone, foot), Shader.TileMode.CLAMP)
+        }
+        c.drawRect(0f, 0f, wf, hf, veil)
+        grain(c)
+    }
+
+    companion object {
+        private const val AGO = "ago this week"
+
+        fun shade(colour: Int, k: Float): Int = Color.rgb((Color.red(colour) * k).roundToInt().coerceIn(0, 255), (Color.green(colour) * k).roundToInt().coerceIn(0, 255), (Color.blue(colour) * k).roundToInt().coerceIn(0, 255))
+
+        fun mix(a: Int, b: Int, k: Float): Int = Color.rgb(
+            (Color.red(a) + (Color.red(b) - Color.red(a)) * k).roundToInt(),
+            (Color.green(a) + (Color.green(b) - Color.green(a)) * k).roundToInt(),
+            (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * k).roundToInt()
+        )
+
+        /** Out of rest and into rest, with no corner anywhere. */
+        fun ease(u: Float): Float { val t = u.coerceIn(0f, 1f); return t * t * t * (t * (t * 6 - 15) + 10) }
+
+        /** Quick away, long to settle. */
+        fun land(u: Float): Float { val t = 1f - u.coerceIn(0f, 1f); return 1f - t * t * t * t }
+
+        fun lerp(a: Float, b: Float, k: Float) = a + (b - a) * k
+        fun lerp(a: RectF, b: RectF, k: Float, out: RectF = RectF()) = out.apply { set(lerp(a.left, b.left, k), lerp(a.top, b.top, k), lerp(a.right, b.right, k), lerp(a.bottom, b.bottom, k)) }
+        /** On whole pixels, where a picture is itself. */
+        fun rect(r: FloatArray) = RectF(Math.round(r[0]).toFloat(), Math.round(r[1]).toFloat(), Math.round(r[2]).toFloat(), Math.round(r[3]).toFloat())
+    }
+}
+
+/** One way to show the album. Times are seconds on the show's own clock. */
+internal abstract class AlbumScene(protected val stage: AlbumStage) {
+    protected val s get() = stage.s
+    protected val w get() = stage.wf
+    protected val h get() = stage.hf
+
+    /** The world moved on to [now], [dt] after the last time. */
+    abstract fun step(now: Double, dt: Float)
+    abstract fun draw(c: Canvas, now: Double)
+
+    /** Whether there is enough here to raise the curtain on. */
+    abstract val ready: Boolean
+
+    /** The remote's arrows: on (1) or back (-1). */
+    abstract fun turn(by: Int, now: Double)
+
+    /** The picture that leads now, for what is done with "this one". */
+    open val leading: Photo? get() = null
+
+    /** Whether anything on the screen is in motion now; a still picture isn't drawn over and over. */
+    open val moving: Boolean get() = true
+
+    /** Every picture let go. */
+    abstract fun leave()
+
+    protected fun want(p: Photo, w: Float, h: Float) = stage.loader.want(p, w, h)
+    protected fun drop(p: Pic?) { if (p != null && !p.gone) { stage.loader.drop(p, stage.frame); stage.deck.leave(p.photo) } }
+}
