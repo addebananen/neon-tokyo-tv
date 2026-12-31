@@ -69,7 +69,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.lumera.app.os.OsAccess
 import com.lumera.app.os.OsSounds
-import com.lumera.app.os.OsStates
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -436,7 +435,7 @@ private fun BoxScope.BoardTile(
 
 /** What a widget shows, drawn whole at each size it takes: the last one melts into the next as the tile grows. */
 @Composable
-private fun BoardFold(size: BoardSize, shape: RoundedCornerShape, content: @Composable BoxScope.(BoardSize) -> Unit) {
+internal fun BoardFold(size: BoardSize, shape: RoundedCornerShape, content: @Composable BoxScope.(BoardSize) -> Unit) {
     Box(Modifier.fillMaxSize().clip(shape)) {
         AnimatedContent(
             size, transitionSpec = { fadeIn(tween(200, delayMillis = 40)) togetherWith fadeOut(tween(120)) using null },

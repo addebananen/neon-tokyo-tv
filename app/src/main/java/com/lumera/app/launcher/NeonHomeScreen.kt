@@ -77,6 +77,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -476,6 +477,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var homeRowsHeight by remember { mutableIntStateOf(0) }
     val drop = remember { Animatable(0f) }
     val dropSettled = remember { booleanArrayOf(false) }
+    // The box: the widgets under the apps, and how far Home has risen to show them all
+    val board = if (com.lumera.app.os.NeonOs.box) remember { BoardUi() } else null
+    val rise = remember { Animatable(0f) }
     var wallpaper by remember { mutableStateOf(NeonWallpaper.TOKYO) }
     // The light on the floor under the tile in focus, off while the focus is anywhere else
     var spot by remember { mutableStateOf<Spot?>(null) }
@@ -635,7 +639,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
 
     // Neon Tokyo OS: Home goes quiet after a while with no key (HomeAmbient): the rows, shelves
     // and glass fade slowly out over the film and a large clock comes in; any key wakes it
-    val bare = tab == HomeTab.Home && !switcher && lifted == null && linking == null && woke == null && pinning == null && changing == null &&
+    val bare = tab == HomeTab.Home && !switcher && lifted == null && board?.edit == null && board?.gallery != true && board?.setUp == null && board?.panel == null && linking == null && woke == null && pinning == null && changing == null &&
         !showProfiles && !showThemes && !showInputs && !showUpdates && !showBluetooth && !showMotion && !com.lumera.app.control.CcShown.on
     val quietAllowed = com.lumera.app.os.NeonOs.active && (com.lumera.app.launcher.glass.NeonGlass.real || HomeAmbient.force) && bare
     // (its picture is kept with this version, for the list of earlier ones: only as it stands by itself)
@@ -1128,8 +1132,13 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             // (Deep Blue: a little higher, so the light of the tile in focus has water to lie on; and
             // with Today under it, or rows of one's own, it stands where it always stood)
             val sea = com.lumera.app.os.NeonOs.active && style == HomeStyle.DeepBlue
-            val lowest = with(density) { (maxHeight - (if (sea) 62.dp else 30.dp) - (rowsTop - tabsTop)).toPx() }
-            val lowTabs = (lowest - homeRowsHeight).coerceAtLeast(with(density) { (maxHeight * 0.3f).toPx() })
+            // (widgets that wait under the apps leave room at the foot for their small map)
+            val waits = board != null && !board.inSight && board.places.isNotEmpty()
+            val foot = if (board?.inSight == true) BoardFoot else if (sea) 62.dp else if (waits) 46.dp else 30.dp
+            val lowest = with(density) { (maxHeight - foot - (rowsTop - tabsTop)).toPx() }
+            // (the widgets' first row stands under the apps where it is kept in sight)
+            val inSight = if (board?.inSight == true) with(density) { (11.dp + BoardRowHeight).toPx() } else 0f
+            val lowTabs = (lowest - homeRowsHeight - inSight).coerceAtLeast(with(density) { (maxHeight * 0.3f).toPx() })
             val dropTo = if (watchDown && tab == HomeTab.Home && homeRowsHeight > 0) (lowTabs - with(density) { tabsTop.toPx() }).let { if (sea) it.coerceAtLeast(0f) else it } else 0f
             LaunchedEffect(dropTo) {
                 // Where the rows open at shows at once; only a move after that is seen
@@ -1137,6 +1146,20 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 else drop.snapTo(dropTo)
                 if (homeRowsHeight > 0 || !watchDown) dropSettled[0] = true
             }
+            // Down among the widgets, Home rises until the last of them stands clear of the foot
+            // (and of their tools, when one is being changed)
+            val riseTo = if (board == null || !board.up || tab != HomeTab.Home) 0f else with(density) {
+                val end = maxHeight - BoardFoot - (if (board.edit != null) BoardToolsRoom else 0.dp)
+                (rowsTop.toPx() + dropTo + homeRowsHeight + 11.dp.toPx() + boardHeight(board.rows).toPx() - end.toPx()).coerceAtLeast(0f)
+            }
+            LaunchedEffect(riseTo) {
+                if (com.lumera.app.os.OsAccess.still) rise.snapTo(riseTo) else rise.animateTo(riseTo, spring(dampingRatio = 0.92f, stiffness = 300f))
+            }
+            val boardDim by animateFloatAsState(if (board?.edit != null) 1f else 0f, tween(200), label = "BoardDim")
+            /** How much of the clock and the round buttons is left as the tabs come up to them. */
+            fun underTabs(): Float = with(density) { ((tabsTop.toPx() + drop.value - rise.value - 96.dp.toPx()) / 52.dp.toPx()).coerceIn(0f, 1f) } * (1f - 0.7f * boardDim)
+            /** And of the tabs, as they come to the screen's own top. */
+            fun tabsLeft(): Float = with(density) { ((tabsTop.toPx() + drop.value - rise.value - 14.dp.toPx()) / 26.dp.toPx()).coerceIn(0f, 1f) } * (1f - 0.7f * boardDim)
             val screen = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
             // Everything under the floating glass, which the glass blurs while it shows (and,
             // under a full sheet, all of it blurred into light)
@@ -1193,7 +1216,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     // The focused app's own light on the water under it (the skyline has its floor)
                     if (tab == HomeTab.Home && !(style == HomeStyle.Neon && ownPicture == null)) NeonWaterLight({ spot }, { spotOn }, lower = { drop.value - spotDrop[0] }) {
                         // (quieter where Today's cards lie right under the row)
-                        shown() * (1f - maxOf(ccHush, switchBack)) * (if (drop.value > 1f) 1f else 0.5f)
+                        shown() * (1f - maxOf(ccHush, switchBack)) * (if (drop.value > 1f) 1f else 0.5f) * (1f - (rise.value / with(density) { 60.dp.toPx() }).coerceIn(0f, 1f))
                     }
                 }
 
@@ -1202,7 +1225,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     verticalAlignment = Alignment.Top
                 ) {
                     // (quiet, the small clock gives way to the large one at the foot)
-                    Column(Modifier.graphicsLayer { alpha = 1f - maxOf(hush, clockHush) }) {
+                    Column(Modifier.graphicsLayer { alpha = (1f - maxOf(hush, clockHush)) * underTabs() }) {
                         HomeClock({ resumes }, light = { clockLight.value }, ignite = { topShown() }, pool = { sheetHush })
                         // The profile's own widgets, if it picked any: none of the styles has them
                         val widgetsVersion by HomeWidgets.version.collectAsState()
@@ -1229,7 +1252,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = topShown() * (1f - maxOf(ccOver, clockHush)) }
+                        modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = topShown() * (1f - maxOf(ccOver, clockHush)) * underTabs() }
                     ) {
                         fun up(paper: NeonWallpaper) {
                             focusMoved()
@@ -1306,9 +1329,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 Box(
                     modifier = Modifier
                         .padding(start = Side, top = tabsTop)
-                        .offset { IntOffset(0, drop.value.roundToInt()) }
+                        .offset { IntOffset(0, (drop.value - rise.value).roundToInt()) }
                         .graphicsLayer {
-                            alpha = shown() * (1f - maxOf(0.72f * ccHush, SwitchHush * switchBack))
+                            alpha = shown() * (1f - maxOf(0.72f * ccHush, SwitchHush * switchBack)) * tabsLeft()
                             translationY = (1f - shown()) * 14.dp.toPx()
                             // (faded piece by piece: a layer of its own ends at the tabs' box, and the night
                             // behind them stood as a hard-edged slab while Home came in, critic t10)
@@ -1386,7 +1409,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         .padding(top = rowsTop)
                         .fillMaxSize()
                         // Rising by layout rather than by layer, so the light under the focused tile rises with it
-                        .offset { IntOffset(0, ((1f - shown()) * 26.dp.toPx() + drop.value).roundToInt()) }
+                        .offset { IntOffset(0, ((1f - shown()) * 26.dp.toPx() + drop.value - rise.value).roundToInt()) }
                         .graphicsLayer { alpha = shown() * (1f - maxOf(0.72f * ccHush, SwitchHush * switchBack)) }
                 ) { shown ->
                     // The glass of a tab on its way out is gone at once: only the tab asked for has
@@ -1451,7 +1474,22 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                                     onLink = { linking = it }
                                 )
                             }),
-                            todayRow = {
+                            rowsLeft = { 1f - 0.68f * boardDim },
+                            board = board?.let { ui -> {
+                                HomeBoardRow(
+                                    ui, profile, if (TopShelfDemo.on) null else watching, sea = style == HomeStyle.DeepBlue, shape = RoundedCornerShape(look.corner),
+                                    onFocus = { title, color ->
+                                        focusMoved()
+                                        wallpaper = NeonWallpaper.forCard(null, title, color.toArgb())
+                                        spotOn = false
+                                        // (Home's own picture again: a shelf's words lay under the widgets as they rose)
+                                        shelfOn = false
+                                        musicShelf = null
+                                        ytShelf = false
+                                    }
+                                )
+                            } },
+                            todayRow = if (board != null) null else ({
                                 TodayRow(
                                     profileId = profile.id,
                                     sea = style == HomeStyle.DeepBlue,
@@ -1462,7 +1500,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                                         spotOn = true
                                     }
                                 )
-                            }
+                            })
                         )
                         HomeTab.Games -> GamesTab(
                             apps = orderedApps,
@@ -1508,6 +1546,13 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         )
                     }
                     }
+                }
+
+                if (board != null) {
+                    // Widgets that wait out of sight show as their own small map at the foot
+                    val hint by animateFloatAsState(if (waits && tab == HomeTab.Home && !board.up) 1f else 0f, tween(220), label = "BoardMap")
+                    if (hint > 0.01f) BoardMap(board.places, Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp).graphicsLayer { alpha = 0.5f * hint * shown() * (1f - maxOf(ccHush, switchBack)) })
+                    BoardTools(board, profile, Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp))
                 }
 
                 AnimatedVisibility(
@@ -1829,6 +1874,9 @@ private fun HomeRows(
     onHeight: (Int) -> Unit = {},
     consoleRow: (@Composable () -> Unit)? = null,
     todayRow: (@Composable () -> Unit)? = null,
+    /** The box's widgets, under every row; Home itself rises for them, so nothing scrolls. */
+    board: (@Composable () -> Unit)? = null,
+    rowsLeft: () -> Float = { 1f },
     backTile: FocusRequester? = null,
     tabsAbove: FocusRequester? = null
 ) {
@@ -1838,7 +1886,7 @@ private fun HomeRows(
     val continues = watching != null && watching.entries.isNotEmpty()
     // With the consoles and Continue watching the rows outgrow the screen: they scroll as the
     // focus goes down, with room at the top for a focused tile's glow
-    val scrolls = listOf(consoleRow != null, continues, todayRow != null).count { it } >= 2
+    val scrolls = board == null && listOf(consoleRow != null, continues, todayRow != null).count { it } >= 2
     val room = 16.dp
     val watch: @Composable () -> Unit = {
         // (Neon Tokyo OS: Up from any tile lands on the open tab: from the two at the right, whose way
@@ -1859,16 +1907,21 @@ private fun HomeRows(
     Column(
         modifier = Modifier
             .then(if (scrolls) Modifier.offset(y = -room).verticalScroll(rememberScrollState()).padding(top = room, bottom = room) else Modifier)
+            .then(if (board != null) Modifier.wrapContentHeight(Alignment.Top, unbounded = true) else Modifier)
             .padding(start = Side)
     ) {
         // Down at the foot, Watch & listen is the lowest row and the others stack up over it
         // (Neon Tokyo OS: one order on every wallpaper, Watch & listen first and Today under it, the
         // rows as a block down at the foot: round 60 found the two swapped from one film to the next)
         Column(
-            modifier = Modifier.onSizeChanged { onHeight(it.height) },
+            modifier = Modifier.onSizeChanged { onHeight(it.height) }.then(if (board != null) Modifier.graphicsLayer { alpha = rowsLeft(); compositingStrategy = CompositingStrategy.ModulateAlpha } else Modifier),
             verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 11.dp else 17.dp)
         ) {
             (if (down && !com.lumera.app.os.NeonOs.active) rows.asReversed() else rows).forEach { row -> row() }
+        }
+        if (board != null) {
+            Spacer(Modifier.height(11.dp))
+            board()
         }
     }
 }
@@ -2456,6 +2509,8 @@ internal fun NeonTile(
     wideGrow: Dp = 10.dp,
     content: @Composable BoxScope.(focused: Boolean) -> Unit
 ) {
+    // (a card of another part's own on Home's board: held, it opens the board's tools)
+    val onLongClick = onLongClick ?: LocalTileHold.current
     val look = LocalHomeLook.current
     val glass = look.glassy
     var focused by remember { mutableStateOf(false) }
@@ -2472,7 +2527,7 @@ internal fun NeonTile(
     val motion = if (liquid) look.focusMotion else null
     val scale by animateFloatAsState(
         targetValue = when {
-            isLifted -> if (glass) 1.12f else 1.13f
+            isLifted -> if (width > 200.dp) 1f + 14f / width.value else if (glass) 1.12f else 1.13f
             pressed -> if (liquid) 1.06f else if (glass) 0.985f else 1.03f
             focused -> when {
                 motion == GlassFocus.Layers -> HomeMotion.popNow.scale

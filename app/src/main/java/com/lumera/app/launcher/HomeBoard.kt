@@ -189,8 +189,8 @@ internal object HomeBoard {
     internal fun starting(cards: Set<TodayCard>?, added: Set<String>): BoardSetup {
         val had = buildList {
             if (cards != null) {
-                if (TodayCard.Weather in cards) { add(BoardItem("weather1", BoardKind.Weather)); add(BoardItem("sky1", BoardKind.Sky, BoardSize.Small)) }
                 if (TodayCard.Hockey in cards) add(BoardItem("hockey1", BoardKind.Hockey))
+                if (TodayCard.Weather in cards) { add(BoardItem("sky1", BoardKind.Sky, BoardSize.Small)); add(BoardItem("weather1", BoardKind.Weather)) }
             }
             added.forEach { add(BoardItem("extra-$it", BoardKind.Extra, opts = mapOf("key" to it))) }
         }
@@ -220,6 +220,25 @@ internal object HomeBoard {
         }.distinctBy { it.id }
         // (a board another version could hold more on: what doesn't fit is left out from the end)
         return BoardSetup(items.fold(emptyList()) { kept, i -> if (BoardRules.fits(kept + i)) kept + i else kept }, o.optBoolean("sight"))
+    }
+
+    /** Boards for the emulator's shots, by name. */
+    internal fun staged(name: String): BoardSetup? {
+        fun i(kind: BoardKind, size: BoardSize, vararg opts: Pair<String, String>) = BoardItem("${kind.name.lowercase()}1", kind, size, mapOf(*opts))
+        val day = "${dayOf(System.currentTimeMillis()) + 45}"
+        return when (name) {
+            "family" -> BoardSetup(listOf(
+                i(BoardKind.Photo, BoardSize.Large), i(BoardKind.Tonight, BoardSize.Wide), i(BoardKind.City, BoardSize.Small, "city" to "tokyo"),
+                i(BoardKind.Countdown, BoardSize.Small, "day" to day, "name" to "S\u00e4len"), i(BoardKind.Note, BoardSize.Wide), i(BoardKind.Household, BoardSize.Wide)
+            ), inSight = true)
+            "evening" -> BoardSetup(listOf(
+                i(BoardKind.Tonight, BoardSize.Large), i(BoardKind.City, BoardSize.Large, "city" to "newyork"), i(BoardKind.Lights, BoardSize.Wide), i(BoardKind.Music, BoardSize.Wide)
+            ))
+            "days" -> BoardSetup(listOf(
+                i(BoardKind.Weather, BoardSize.Large), i(BoardKind.Hockey, BoardSize.Large), i(BoardKind.Sky, BoardSize.Wide), i(BoardKind.Countdown, BoardSize.Wide, "day" to day, "name" to "S\u00e4len")
+            ))
+            else -> null
+        }
     }
 
     /** Made-up evenings, people and lamps, for the emulator's shots. */
