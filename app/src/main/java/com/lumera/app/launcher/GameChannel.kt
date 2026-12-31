@@ -1591,13 +1591,17 @@ private fun MomentPicker(g: RetroLibrary.Game, known: List<com.lumera.app.os.Ret
     val context = LocalContext.current
     // (the list at once from what is known of it; the pictures one by one as they are read, the one looked at first)
     val pictures = remember(g.path) { androidx.compose.runtime.mutableStateMapOf<Int, RetroLeft.Moment>() }
+    val read = remember(g.path) { androidx.compose.runtime.mutableStateMapOf<Int, Long>() }
     val rows = remember(known) { known.sortedWith(compareBy({ it.slot != RetroSaveFiles.AUTO }, { -it.at })) }
     val first = remember { FocusRequester() }
     var has by remember { mutableStateOf(false) }
     var on by remember { mutableIntStateOf(RetroSaveFiles.AUTO) }
     FocusOnceShown(first) { has }
     LaunchedEffect(on, rows) {
-        for (s in rows.sortedBy { it.slot != on }) if (pictures[s.slot]?.at != s.at) withContext(Dispatchers.IO) { runCatching { RetroLeft.shot(context, g, s) }.getOrNull() }?.let { pictures[s.slot] = it }
+        for (s in rows.sortedBy { it.slot != on }) if (pictures[s.slot]?.at != s.at) {
+            withContext(Dispatchers.IO) { runCatching { RetroLeft.shot(context, g, s) }.getOrNull() }?.let { pictures[s.slot] = it }
+            read[s.slot] = s.at
+        }
         Log.i(TAG, "moments of ${g.name}: ${pictures.size}")
     }
     // (from the beginning: the game's own title screen, or a frame of it where nobody has kept that)
@@ -1606,9 +1610,12 @@ private fun MomentPicker(g: RetroLibrary.Game, known: List<com.lumera.app.os.Ret
     var asked by remember(g.path) { mutableStateOf(false) }
     LaunchedEffect(g.path) { title = withContext(Dispatchers.IO) { runCatching { RetroLibrary.titleScreen(context, g) }.getOrNull() }; asked = true }
     val opening = title ?: scene.takeIf { asked }
-    // (a dark screen for one whose picture isn't there: never another save's under this one's name)
-    LaunchedEffect(on, pictures[on], opening) {
+    // (a dark screen for one whose picture isn't there: never another save's under this one's name.
+    // One still being read has a moment first, so the list never opens by way of a black screen)
+    LaunchedEffect(on, pictures[on], read[on], opening, asked) {
         val s = rows.firstOrNull { it.slot == on }
+        val waits = if (on == Int.MIN_VALUE) opening == null && !asked else s != null && pictures[on] == null && read[on] != s.at
+        if (waits) delay(220)
         onLook(
             if (on == Int.MIN_VALUE) RetroLeft.Moment(on, 0L, opening ?: DarkScreen)
             else if (s == null) null else RetroLeft.Moment(s.slot, s.at, pictures[on]?.picture ?: DarkScreen)
