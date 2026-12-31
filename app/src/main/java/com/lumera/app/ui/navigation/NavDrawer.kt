@@ -181,17 +181,15 @@ fun NavDrawer(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        // (OS: the page is gone under the open menu's own width, as wide on every
-                        // screen: its words ran on through "Home" and "Watchlist", critic film
-                        // round 66)
+                        // (OS: behind the menu's own width alone, gone where the page that stepped
+                        // aside begins, so its words stand as clear as before)
                         if (com.lumera.app.os.NeonOs.active) Brush.horizontalGradient(
-                            0.0f to backgroundColor.copy(alpha = 0.98f),
-                            0.44f to backgroundColor.copy(alpha = 0.96f),
-                            0.6f to backgroundColor.copy(alpha = 0.8f),
-                            0.8f to backgroundColor.copy(alpha = 0.4f),
+                            0.0f to backgroundColor.copy(alpha = 0.97f),
+                            0.56f to backgroundColor.copy(alpha = 0.93f),
+                            0.8f to backgroundColor.copy(alpha = 0.55f),
                             1.0f to backgroundColor.copy(alpha = 0f),
                             startX = 0f,
-                            endX = with(androidx.compose.ui.platform.LocalDensity.current) { 500.dp.toPx() }
+                            endX = with(androidx.compose.ui.platform.LocalDensity.current) { 248.dp.toPx() }
                         ) else Brush.horizontalGradient(
                             colorStops = arrayOf(
                                 0.0f to backgroundColor.copy(alpha = 0.95f),
