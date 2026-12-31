@@ -121,7 +121,7 @@ internal fun OsPageFailed(
                 color = Color.White
             )
             Text(
-                text = if (offline) com.lumera.app.os.osTv((title?.takeIf { it.isNotBlank() } ?: "It") + " opens by itself when the box is online again.")
+                text = if (offline) com.lumera.app.os.osTv((title?.takeIf { it.isNotBlank() } ?: "It") + " opens by itself once the box is online.")
                 else why,
                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp).themed(),
                 color = Color.White.copy(alpha = 0.72f)

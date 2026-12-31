@@ -1368,6 +1368,12 @@ sleep 6
 adb logcat -d -s OsSearch:I | grep -E "channels:|programmes:" | tail -n 3 > "$OUT/search-live.txt"
 grep -q "News 24" "$OUT/search-live.txt" || echo "::warning::the search never found the live channel News 24"
 grep -q "programmes: .*News at Eight" "$OUT/search-live.txt" || echo "::warning::the search never found the programme News at Eight on TV"
+# (a film found that is on one of the channels today says so on its poster: "On TV 21:00")
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search dune > /dev/null 2>&1
+for i in $(seq 1 12); do sleep 2; adb logcat -d -s OsSearch:I | grep -q "on tv today" && break; done; sleep 1
+adb exec-out screencap -p > "$OUT/search-on-tv.png"
+adb logcat -d -s OsSearch:I | grep "on tv today" | tail -n 1 >> "$OUT/search-live.txt"
+grep -q "on tv today" "$OUT/search-live.txt" || echo "::warning::no result said it is on TV today (Dune: Part Two on Cinema Blue)"
 key BACK; sleep 1
 # A film of the catalog on a channel later (the guide's last airing on Cinema Blue): its page
 # says so beside Play, "On TV ... · Cinema Blue" (a bare cap with the button in focus)
