@@ -97,6 +97,30 @@ internal object CaptureUse {
         return prefs(context).getString("home:${p.id}", null) == "${c.uri}|$path"
     }
 
+    /** Whether what is behind Home at [path] is a screen hung lit in the dark ([onWall]): the evening doesn't dim it, its room is dark already. */
+    fun litOnHome(context: Context, path: String): Boolean = prefs(context).getString("lit:${HomeProfiles.get(context).active().id}", null) == path
+
+    /**
+     * A game's cover made of [pic], one of its screens: whole across it, over its own colours melted. (Cut to a
+     * cover's shape it was a slice of the middle; visual critic 16.) One already tall is only cut.
+     */
+    fun asCover(pic: Bitmap, tall: Int): Bitmap {
+        if (pic.width / pic.height.toFloat() < 0.85f) return cut(pic, 2f / 3f, 0.5f, 0.5f, tall)
+        val w = tall * 2 / 3
+        val out = Bitmap.createBitmap(w, tall, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(out)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.DITHER_FLAG)
+        val far = tall * 16f / 9f
+        c.drawBitmap(melted(pic), null, android.graphics.RectF((w - far) / 2f, 0f, (w + far) / 2f, tall.toFloat()), paint)
+        c.drawColor(0x59050A1A)
+        val h = w * pic.height / pic.width.toFloat()
+        val y = (tall - h) * 0.42f
+        for (i in 8 downTo 1) { paint.color = (0x0E shl 24); c.drawRect(-1f, y - i * tall / 90f, w + 1f, y + h + i * tall / 90f, paint) }
+        paint.color = -0x1000000
+        c.drawBitmap(pic, null, android.graphics.RectF(0f, y, w.toFloat(), y + h), paint)
+        return out
+    }
+
     /** [c] behind Home; what was there is kept for [offHome]. Not for the main thread. */
     fun toHome(context: Context, c: GameCapture.Capture): Boolean {
         val profiles = HomeProfiles.get(context)
@@ -119,7 +143,7 @@ internal object CaptureUse {
         // (the profile takes it up on the main thread: noted there, once it has)
         main.post {
             AlbumWallpaper.noted(context, before.id, null, "")
-            profiles.active().background?.let { prefs(context).edit().putString("home:${before.id}", "${c.uri}|$it").apply() }
+            profiles.active().background?.let { prefs(context).edit().putString("home:${before.id}", "${c.uri}|$it").putString("lit:${before.id}", if (small != null) it else null).apply() }
             changed++
         }
         Log.i(TAG, "on Home: ${c.game}")
@@ -315,7 +339,7 @@ internal object CaptureUse {
         val glow = lightIn(pic.asImageBitmap())?.let { com.lumera.app.os.glowOf(it, it) }?.toArgb() ?: 0xFF6FA8FF.toInt()
         // The room it lights: widest and faintest far off, so that no edge of it is seen
         fun lit(a: Float) = glow and 0xFFFFFF or ((a * 255).toInt() shl 24)
-        paint.shader = android.graphics.RadialGradient(r.centerX(), r.centerY(), 2600f, intArrayOf(lit(0.34f), lit(0.12f), lit(0f)), floatArrayOf(0f, 0.5f, 1f), android.graphics.Shader.TileMode.CLAMP)
+        paint.shader = android.graphics.RadialGradient(r.centerX(), r.centerY(), 2600f, intArrayOf(lit(0.5f), lit(0.2f), lit(0f)), floatArrayOf(0f, 0.5f, 1f), android.graphics.Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, 3840f, 2160f, paint)
         paint.shader = null
         paint.style = android.graphics.Paint.Style.STROKE

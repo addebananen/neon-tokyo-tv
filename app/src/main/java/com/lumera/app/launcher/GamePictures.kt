@@ -214,7 +214,7 @@ internal fun GamePictures(g: AnyGame, onDone: () -> Unit) {
 private fun put(context: android.content.Context, g: AnyGame, s: GameFaces.Slot, w: Wear): Boolean = when (w) {
     Wear.Found -> { GameFaces.clear(context, g.title, s); true }
     is Wear.Kept -> if (s == GameFaces.Slot.Picture) CaptureUse.toFace(context, w.c, g.title, lent = false) else {
-        CaptureUse.picture(context, w.c)?.let { whole -> GameFaces.put(context, g.title, s, cut(whole, 2f / 3f, 0.5f, 0.5f, 780), w.key) } ?: false
+        CaptureUse.picture(context, w.c)?.let { whole -> GameFaces.put(context, g.title, s, CaptureUse.asCover(whole, 780), w.key) } ?: false
     }
     is Wear.Mine -> {
         val shape = if (s == GameFaces.Slot.Picture) 16f / 9f else 2f / 3f
@@ -243,11 +243,12 @@ private fun rememberWear(g: AnyGame, slot: GameFaces.Slot, w: Wear, wide: Int): 
     if (w is Wear.Kept) {
         // (as it will be worn: without the black an old console's picture has at its sides)
         val hung = rememberHung(w.c, wide) ?: return null
-        return produceState<ImageBitmap?>(null, hung) {
+        return produceState<ImageBitmap?>(null, hung, slot) {
             value = withContext(Dispatchers.Default) {
                 runCatching {
                     val b = hung.asAndroidBitmap()
-                    CaptureUse.trimmed(if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b).asImageBitmap()
+                    CaptureUse.trimmed(if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b)
+                        .let { if (slot == GameFaces.Slot.Cover) CaptureUse.asCover(it, 540) else it }.asImageBitmap()
                 }.getOrDefault(hung)
             }
         }.value
@@ -395,6 +396,7 @@ private fun WearCard(g: AnyGame, slot: GameFaces.Slot, w: Wear, on: Boolean, mod
             if (on) Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(22.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
                 NeonGlyph(Glyph.Check, Color(0xFF0B66C2), Modifier.size(14.dp), plain = true)
             }
+            if (w == Wear.Phone) Box(Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 0.2f), shape))
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = k }.border(2.5.dp, Color.White, shape))
         }
     }

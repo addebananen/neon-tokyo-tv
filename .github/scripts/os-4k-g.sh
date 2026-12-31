@@ -152,6 +152,14 @@ g_wait "showing " "$s0" 80; sleep 4
 s0=$(g_said "lifted"); key DPAD_CENTER; g_wait "lifted" "$s0" 30; sleep 5
 SHOT_NOW=1 shot channel-start
 sleep 16
+# (somebody else's turn: their face crosses to the middle as the box becomes theirs)
+s0=$(g_said "showing ")
+adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Super Mario World'" --es leftby "'Super Mario World'" --ef channellift 0.36 > /dev/null 2>&1
+g_wait "showing " "$s0" 80; sleep 4
+for _ in 1 2 3 4 5; do key DPAD_RIGHT; sleep 1; done
+s0=$(g_said "lifted"); key DPAD_CENTER; g_wait "lifted" "$s0" 30; sleep 5
+SHOT_NOW=1 shot channel-turn-face
+sleep 16
 # (a PC game's: the night behind the words gone, its art whole)
 s0=$(g_said "showing ")
 adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Cyberpunk 2077'" --ef channellift 0.5 > /dev/null 2>&1
@@ -248,6 +256,8 @@ key DPAD_UP; sleep 2; key DPAD_RIGHT; sleep 8
 shot game-picture-cover
 key BACK; sleep 4
 g_open "Super Mario World" channel-own-picture; key BACK; sleep 3
+# A game with an evening of captures: its last three on the wall
+g_open "Nova the Squirrel" channel-last-evening; key BACK; sleep 3
 adb logcat -d -s HomeCaptures:I CaptureUse:V GamePictures:V GameFaces:V HomeGames:I > "$OUT/game-captures.txt" 2>&1
 tail -n 60 "$OUT/game-captures.txt"
 adb logcat -d -s GameChannel:V GameThemes:V AllGames:I RetroLibrary:I HomeVeil:I > "$OUT/game-channel.txt" 2>&1

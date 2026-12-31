@@ -111,8 +111,7 @@ internal fun NeonSign(s: GameSign, last: com.lumera.app.overlay.GameCapture.Capt
             }
         }
     }
-    // Where its words end, so that what was last seen there begins after them; a name that would leave
-    // no room for it is the console's short one (visual critic 15: they ran into the picture)
+    // Where its words end: what was last seen there is dark until there, and comes up after them
     val pic = last?.let { rememberHung(it, 480) }
     val measure = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -122,8 +121,7 @@ internal fun NeonSign(s: GameSign, last: com.lumera.app.overlay.GameCapture.Capt
         // (one line on a low sign: a long name by its short one)
         val long = if (s.name.length <= 18) s.name else s.key
         fun end(n: String) = 54.dp + maxOf(wide(n, 14f, FontWeight.Medium), line)
-        val n = if (pic != null && end(long) > BigTile.first - 56.dp) s.key else long
-        n to end(n)
+        long to end(long)
     }
     NeonTile(
         width = BigTile.first, height = SignTall, shape = shape, color = look.tint(color),
@@ -138,16 +136,16 @@ internal fun NeonSign(s: GameSign, last: com.lumera.app.overlay.GameCapture.Capt
                 // What was last seen there, behind the dark glass: the street remembers where one has been
                 CaptureShapes.changed
                 Box(Modifier.fillMaxSize().drawBehind { drawRect(Color(0xFF050A1A).copy(alpha = if (pic != null) 0.72f else 0.5f)) })
-                // (in the right half, gone before the words: under all of it at a tenth it was not seen at all; whole-OS round 64)
-                val room = BigTile.first - wordsEnd - 4.dp
-                if (pic != null && room > 24.dp) HungPicture(
+                // (across all of the sign, as wide as it is: a strip beside the words was a scrap nobody could
+                // read; visual critic 16. The night over it is deep behind the words and lifts after them)
+                if (pic != null) HungPicture(
                     pic, CaptureShapes.of(last),
-                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(minOf(room, 84.dp))
-                        .graphicsLayer { alpha = 0.46f + 0.4f * power.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.5f to Color.Black.copy(alpha = 0.4f), 1f to Color.Black, endX = 22.dp.toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
-                        }
+                    Modifier.fillMaxSize().graphicsLayer { alpha = 0.5f + 0.4f * power.value }.drawWithContent {
+                        drawContent()
+                        val words = (wordsEnd.toPx() / size.width).coerceIn(0.3f, 0.86f)
+                        val night = Color(0xFF050A1A)
+                        drawRect(Brush.horizontalGradient(0f to night.copy(alpha = 0.86f), words * 0.7f to night.copy(alpha = 0.76f), (words + 0.14f).coerceAtMost(0.96f) to night.copy(alpha = 0.24f), 1f to night.copy(alpha = 0.1f)))
+                    }
                 )
                 Box(Modifier.fillMaxSize().drawBehind {
                     val p = power.value

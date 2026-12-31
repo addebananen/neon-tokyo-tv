@@ -392,11 +392,12 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     val seatScreens = remember(game.own) { androidx.compose.runtime.mutableStateMapOf<Int, RetroLeft.Moment>() }
     LaunchedEffect(seats) {
         val c = game.classic ?: return@LaunchedEffect
-        for (s in moments.filter { m -> seats.any { it.slot == m.slot } }) if (seatScreens[s.slot]?.at != s.at)
+        if (seats.isNotEmpty()) for (s in moments.filter { m -> m.slot == RetroSaveFiles.AUTO || seats.any { it.slot == m.slot } }) if (seatScreens[s.slot]?.at != s.at)
             withContext(Dispatchers.IO) { runCatching { RetroLeft.shot(context, c, s) }.getOrNull() }?.let { seatScreens[s.slot] = it }
     }
     val continues = (left || kept != null) && game.classic != null && RetroLibrary.ownEngine(game.classic.console.short) == null
 
+    var theirs by remember { mutableStateOf<Seat?>(null) }
     // Who was at the TV before somebody else was given their turn
     val before = remember { arrayOfNulls<String>(1) }
     /** Their turn never came (called off, or the game didn't open): the box is the one's it was. */
@@ -428,8 +429,13 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         if (waking == null) return
         Log.i(TAG, "waking $why")
         wakes[0]?.cancel()
-        waking = null
-        scope.launch { dusk.animateTo(0f, tween(260)) }
+        val lit = waking?.along() ?: 0f
+        scope.launch {
+            // (from as light as it had become: it fell to the whole dark for a frame; visual critic 16)
+            dusk.snapTo(dusk.value * (1f - lit))
+            waking = null
+            dusk.animateTo(0f, tween(260))
+        }
     }
 
     fun close() {
@@ -477,6 +483,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                     val woke = wake(context, pc, w, seen = { awake[0] }) { scope.launch { dusk.animateTo(1f, tween(420)) } }
                     // (the picture whole again before Moonlight comes)
                     if (woke != false && w.sure) dusk.animateTo(0f, tween(if (still) 80 else 420))
+                    else if (woke == false) dusk.snapTo(dusk.value * (1f - w.along()))
                     waking = null
                     if (woke != false) start(awakeNow = true)
                     else {
@@ -494,6 +501,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         starting = true
         failed = null
         late[0] = 0L
+        theirs = turnOf
         Log.i(TAG, "start ${game.title}")
         // (asked for at the press; everything drawn here covers the wait)
         val c = game.classic
@@ -741,7 +749,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                         label = "Channel",
                         modifier = Modifier.fillMaxSize()
                     ) { i ->
-                        ChannelFace(games[i], onAwake = { if (i == at) awake[0] = it }, night = { if (i == at) { clock.floatValue; dusk.value * (1f - (waking?.along() ?: 0f)) } else 0f }, over = looking?.picture.takeIf { i == at }, first = !turned, lift = { lift.value }, leave = { leave.value }, aside = { aside }, lit = { if (turned || still) 1f else ((settle.value - 0.8f) / 0.2f).coerceIn(0f, 1f) }, clock = { clock.floatValue }, beat = { beat.floatValue })
+                        ChannelFace(games[i], onAwake = { if (i == at) awake[0] = it }, waking = i == at && waking?.sure == true, night = { if (i == at) { clock.floatValue; dusk.value * (1f - (waking?.along() ?: 0f)) } else 0f }, over = looking?.picture.takeIf { i == at }, first = !turned, lift = { lift.value }, leave = { leave.value }, aside = { aside }, lit = { if (turned || still) 1f else ((settle.value - 0.8f) / 0.2f).coerceIn(0f, 1f) }, clock = { clock.floatValue }, beat = { beat.floatValue })
                     }
                     ChannelControls(
                         game, games.getOrNull(at - 1), games.getOrNull(at + 1), color, player,
@@ -826,6 +834,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                 }
                 drawRect(Night.copy(alpha = ((l - 0.8f) / 0.2f).coerceIn(0f, 1f) * 0.96f))
             }
+            // Whose turn it became: their face goes from its corner to the middle, and out into the night as the game comes
+            theirs?.takeIf { starting }?.let { s -> TurnFace(s) { lift.value } }
             val word by animateFloatAsState(if (slow) 1f else 0f, tween(if (slow) 220 else 120), label = "ChannelStarting")
             // (never over the channel come back: the reason stands there then; visual critic 15)
             if (starting && word > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = word }, contentAlignment = Alignment.Center) { StartingWord("Starting ${game.title}", color, cancel = slow) { clock.floatValue } }
@@ -894,7 +904,7 @@ private fun DrawScope.onFloor(at: Offset, across: Float, tall: Float, of: Color)
 
 /** Everything a channel shows of its game but the buttons: its light, its picture or its screen and box, its name. */
 @Composable
-private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not. */ onAwake: (Boolean) -> Unit, /** How dark it stands while its PC sleeps. */ night: () -> Float, over: ImageBitmap?, first: Boolean, lift: () -> Float, leave: () -> Float, aside: () -> Float, lit: () -> Float, clock: () -> Float, beat: () -> Float) {
+private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not. */ onAwake: (Boolean) -> Unit, /** Its PC is being woken. */ waking: Boolean, /** How dark it stands while its PC sleeps. */ night: () -> Float, over: ImageBitmap?, first: Boolean, lift: () -> Float, leave: () -> Float, aside: () -> Float, lit: () -> Float, clock: () -> Float, beat: () -> Float) {
     val color = lightOf(g)
     val steam = if (g.pc != null) rememberSteamArt(g.title) else Triple(null, null, null)
     val hero = steam.second
@@ -919,6 +929,8 @@ private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not
                     val s = 1.05f + 0.03f * sin(clock() / 9f) + 0.1f * lift()
                     scaleX = s; scaleY = s
                     translationX = sin(clock() / 13f) * 10.dp.toPx()
+                    // (from its top edge: grown from its middle, its foot came up as scraps under the start)
+                    transformOrigin = TransformOrigin(0.5f, 0f)
                 }
             )
             // (its PC asleep: the picture stands in the dark and comes up as the PC does)
@@ -941,8 +953,10 @@ private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not
                 val from = Offset(size.width * 0.74f - 330.dp.toPx() * aside(), size.height * 0.4f)
                 drawRect(
                     Brush.radialGradient(
-                        0f to lerp(NightBlue, color, 0.62f + 0.2f * b), 0.34f to lerp(NightBlue, color, 0.34f + 0.12f * b).copy(alpha = 0.86f),
-                        0.7f to NightBlue.copy(alpha = 0.5f), 1f to Color.Transparent,
+                        // (over the night itself, not its blue: that put out a gold or an orange to grey, with a
+                        // band of navy beside it; visual critic 16)
+                        0f to lerp(Night, color, 0.54f + 0.18f * b), 0.34f to lerp(Night, color, 0.3f + 0.1f * b),
+                        0.7f to lerp(Night, color, 0.09f), 1f to Night.copy(alpha = 0f),
                         center = from, radius = size.width * 0.62f
                     )
                 )
@@ -1001,7 +1015,7 @@ private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not
         Column(
             Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = ButtonsFoot + 74.dp).width(if (hero != null || scene == null) 420.dp else 338.dp).graphicsLayer { alpha = 1f - max(aside(), leave()); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
         ) {
-            WhereLine(g, onAwake)
+            WhereLine(g, waking, onAwake)
             Spacer(Modifier.height(8.dp))
             if (logo != null) {
                 val aspect = (logo.width / logo.height.toFloat()).coerceIn(0.5f, 12f)
@@ -1053,7 +1067,7 @@ internal fun DrawScope.intoNight(k: Float, from: Float, to: Float, /** How far i
     val start = Offset(0f, size.height / 2f)
     val end = Offset(size.width, size.height / 2f + size.width * lean)
     drawRect(
-        Brush.linearGradient(0f to NightBlue.copy(alpha = k), at(0.3f) to NightBlue.copy(alpha = k), at(if (lean > 0f) 0.72f else 0.5f) to NightBlue.copy(alpha = 0f), start = start, end = end),
+        Brush.linearGradient(0f to NightBlue.copy(alpha = k), at(0.3f) to NightBlue.copy(alpha = k), at(if (lean > 0f) 0.86f else 0.5f) to NightBlue.copy(alpha = 0f), start = start, end = end),
         blendMode = androidx.compose.ui.graphics.BlendMode.Color
     )
     fun left(a: Float) = (a + (1f - a) * (1f - k)).let { over?.copy(alpha = 1f - it) ?: Color.Black.copy(alpha = it) }
@@ -1129,15 +1143,16 @@ private fun handheld(g: AnyGame) = g.classic?.let { consoleGlyph(it.console) == 
 
 /** Where the game plays, over its name: its console, or its PC and whether that is awake. */
 @Composable
-private fun WhereLine(g: AnyGame, onAwake: (Boolean) -> Unit) {
+private fun WhereLine(g: AnyGame, waking: Boolean, onAwake: (Boolean) -> Unit) {
     val context = LocalContext.current
     // (its console by name also when it was opened from Continue playing)
     val words = if (g.pc == null) (g.classic?.console?.name ?: "On the box").uppercase() else {
         val finder = remember { PcFinder(context.applicationContext) }
         DisposableEffect(finder) { finder.start(); onDispose { finder.stop() } }
         val pc = finder.found.firstOrNull { it.name.equals(g.pc.pcName, ignoreCase = true) }
-        androidx.compose.runtime.SideEffect { onAwake(pc != null) }
+        androidx.compose.runtime.SideEffect { onAwake(pc != null && !(OsGames.demo && HomeGamesHook.pcSleeps > 0f)) }
         val state = when {
+            waking -> "WAKING"
             pc == null -> "WAKES AS IT STARTS"
             pc.state == PcFinder.Pc.State.Playing -> "IN A GAME"
             else -> "READY"
@@ -1407,6 +1422,8 @@ private fun ChannelControls(
     fun Modifier.comes(i: Int) = graphicsLayer {
         val p = ((open() - 0.55f - 0.05f * i) / 0.22f).coerceIn(0f, 1f)
         alpha = p
+        // (each thing drawn thinner: a layer of its own cut the button's light square on its way in; visual critic 16)
+        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
         if (!OsAccess.still) translationY = (1f - p) * 16.dp.toPx()
     }
     Box(
@@ -1437,12 +1454,16 @@ private fun ChannelControls(
                 Modifier.focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
             ) {
-                ChannelButton(if (waking?.sure == true) Glyph.Power else Glyph.Play, if (waking?.sure == true) "Waking" else if (continues) "Continue" else "Start", color, Modifier.focusRequester(first).comes(0), { if (it) on = 0 }, onStart, always = true)
+                ChannelButton(if (waking?.sure == true) Glyph.Power else Glyph.Play, if (waking?.sure == true) "Waking" else if (continues) "Continue" else "Start", color, Modifier.focusRequester(first).comes(0), { if (it) on = 0 }, onStart, always = true, along = waking?.takeIf { it.sure }?.let { w -> { clock(); w.along() } })
                 if (saves) ChannelButton(Glyph.Replay, "Saves", color, Modifier.focusRequester(momentButton).comes(1), { if (it) on = 4 }, { opened[0] = 4; onMoments() })
                 ChannelButton(Glyph.Sliders, "Options", color, Modifier.focusRequester(optionButton).comes(1), { if (it) on = 1 }, { opened[0] = 1; onOptions() })
                 ChannelButton(Glyph.Note, "Music", color, Modifier.focusRequester(musicButton).comes(2), { if (it) on = 2 }, { opened[0] = 2; onMusic() })
                 ChannelButton(Glyph.Grid, "Games", color, Modifier.comes(3), { if (it) on = 3 }, onBack)
-                if (seats.isNotEmpty()) Spacer(Modifier.width(6.dp))
+                if (seats.isNotEmpty()) {
+                    // (whose turn it is: one's own screen, lit while Start is what OK does, and the others' after it)
+                    Spacer(Modifier.width(6.dp))
+                    MyScreen(screens[RetroSaveFiles.AUTO]?.picture, color, lit = on < SEAT, Modifier.comes(4))
+                }
                 seats.forEachIndexed { i, s ->
                     SeatScreen(s, screens[s.slot]?.picture, color, Modifier.comes(4), { if (it) { on = SEAT + i; onSeat(s) } else if (on == SEAT + i) onSeat(null) }) { onTheirTurn(s) }
                 }
@@ -1467,15 +1488,9 @@ private fun ChannelControls(
                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White.copy(alpha = 0.8f), shadow = Shadow(Color(0xB0000000), blurRadius = 12f)),
                 maxLines = 1,
                 modifier = Modifier.padding(top = 12.dp).height(22.dp).comes(1).graphicsLayer { alpha = if (busy) 0f else 1f }.drawBehind {
-                    // (how far along it is: a thread of the game's light under the line)
-                    val w = waking?.takeIf { it.sure } ?: return@drawBehind
-                    clock()
-                    val c = CornerRadius(1.5.dp.toPx())
-                    val whole = Size(232.dp.toPx(), 3.dp.toPx())
-                    val at = Offset(0f, size.height + 3.dp.toPx())
-                    drawRoundRect(Color.White.copy(alpha = 0.16f), at, whole, c)
-                    drawRoundRect(lerp(color, Color.White, 0.45f), at, whole.copy(width = (whole.width * w.along()).coerceAtLeast(whole.height)), c)
-                }
+                    // (what went wrong has a mark of its own, before its words)
+                    if (said != null && on <= 0) drawCircle(Color(0xFFFF7A6B), 3.dp.toPx(), Offset(3.dp.toPx(), 9.5.dp.toPx()))
+                }.padding(start = if (said != null && on <= 0) 15.dp else 0.dp)
             )
         }
         // The room remembers: the last evening's pictures on its wall
@@ -1498,7 +1513,7 @@ private fun ChannelControls(
 /** A button of the channel's: a white plate in focus, night glass at rest; the first wears its word ([always]), the others only their mark. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun ChannelButton(glyph: Glyph, label: String, color: Color, modifier: Modifier, onFocus: (Boolean) -> Unit, onClick: () -> Unit, always: Boolean = false) {
+private fun ChannelButton(glyph: Glyph, label: String, color: Color, modifier: Modifier, onFocus: (Boolean) -> Unit, onClick: () -> Unit, always: Boolean = false, /** How far what it waits for has come: the light goes across it. */ along: (() -> Float)? = null) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 120 else 180), label = "ChannelButtonLit")
     val shape = RoundedCornerShape(50)
@@ -1534,6 +1549,7 @@ private fun ChannelButton(glyph: Glyph, label: String, color: Color, modifier: M
                 .drawBehind {
                     val c = CornerRadius(size.height / 2f)
                     drawRoundRect(lerp(Color(0xFF16233F), Color.White, lit).copy(alpha = 0.72f + 0.28f * lit), cornerRadius = c)
+                    along?.let { a -> drawRoundRect(lerp(color, Color.White, 0.5f).copy(alpha = 0.4f + 0.45f * lit), size = size.copy(width = (size.width * a()).coerceAtLeast(size.height)), cornerRadius = c) }
                     if (lit < 1f) drawRoundRect(Color.White.copy(alpha = 0.2f * (1f - lit)), cornerRadius = c, style = Stroke(1.dp.toPx()))
                 }
                 .padding(horizontal = if (always) 22.dp else 13.dp),
@@ -1562,9 +1578,9 @@ private fun Peek(g: AnyGame, left: Boolean) {
     val art = cover ?: rememberOwnBox(context, g) ?: return
     GameBox(
         art, glowOf(g.color, PcBlue), angle = { if (left) -62f else 62f }, beat = { 0f },
-        modifier = Modifier.offset(x = if (left) (-64).dp else 64.dp, y = 200.dp).size(width = 150.dp, height = 190.dp)
+        modifier = Modifier.offset(x = if (left) (-84).dp else 74.dp, y = 200.dp).size(width = 150.dp, height = 190.dp)
             // (each thing drawn thinner, not a cut-out of them all: that ended the box's light on the floor in a square)
-            .graphicsLayer { alpha = 0.72f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
+            .graphicsLayer { alpha = 0.56f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
     )
 }
 
@@ -1788,7 +1804,8 @@ private fun MomentPicker(g: RetroLibrary.Game, known: List<com.lumera.app.os.Ret
         if (waits) delay(220)
         onLook(
             if (on == Int.MIN_VALUE) RetroLeft.Moment(on, 0L, opening ?: DarkScreen)
-            else if (s == null) null else RetroLeft.Moment(s.slot, s.at, pictures[on]?.picture ?: opening.takeIf { s.earlier } ?: DarkScreen)
+            else if (s == null) null else RetroLeft.Moment(s.slot, s.at, // (an earlier day opens at the title: that is what stands there, the day’s own screen in its row)
+                opening.takeIf { s.earlier } ?: pictures[on]?.picture ?: DarkScreen)
         )
     }
     val rise by animateFloatAsState(if (has) 1f else 0f, tween(260, easing = FastOutSlowInEasing), label = "MomentsRise")
@@ -1822,23 +1839,24 @@ private fun MomentPicker(g: RetroLibrary.Game, known: List<com.lumera.app.os.Ret
                     MusicRow(
                         s.name, momentSaid(s.at).replaceFirstChar { it.uppercase() }, false, color,
                         (if (i == 0) Modifier.focusRequester(first) else Modifier).onFocusChanged { if (it.isFocused) on = s.slot },
-                        shows = { pictures[s.slot]?.picture }, tall = 64.dp
+                        shows = { pictures[s.slot]?.picture }, tall = 64.dp,
+                        face = s.whose?.let { w -> remember(s.slot) { Seat(s.slot, w, s.at, com.lumera.app.os.RetroPeople.profileOf(context, s.slot)) } }
                     ) { Log.i(TAG, "moment ${s.slot}"); onStart(s.slot) }
                 }
                 MusicRow(
-                    "From the beginning", "Your saves stay", false, color,
+                    "From the beginning", if (rows.any { it.whose == null }) "Your saves stay" else "Begins your own", false, color,
                     (if (rows.isEmpty()) Modifier.focusRequester(first) else Modifier).onFocusChanged { if (it.isFocused) on = Int.MIN_VALUE },
                     shows = { opening }, tall = 64.dp
                 ) { Log.i(TAG, "from the beginning"); onFresh() }
                 if (days.isNotEmpty()) {
                     BasicText(
-                        "The game\u2019s own save, day by day",
+                        "The game\u2019s own save, day by day  \u00B7  Opens at its title",
                         style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.66f)),
                         maxLines = 1, modifier = Modifier.padding(start = 14.dp, top = 16.dp, bottom = 6.dp)
                     )
                     days.forEach { s ->
                         MusicRow(
-                            momentSaid(s.at).replaceFirstChar { it.uppercase() }, "Opens at its title", false, color,
+                            momentSaid(s.at).replaceFirstChar { it.uppercase() }, null, false, color,
                             Modifier.onFocusChanged { if (it.isFocused) on = s.slot },
                             shows = { pictures[s.slot]?.picture ?: opening }, tall = 64.dp
                         ) { Log.i(TAG, "earlier day ${s.slot}"); onStart(s.slot) }
@@ -1943,7 +1961,7 @@ private fun OptionPicker(g: AnyGame, color: Color, onDone: () -> Unit, onFresh: 
 @Composable
 private fun MusicRow(
     title: String, line: String?, chosen: Boolean, color: Color, modifier: Modifier, /** A small picture at its left, once there is one; null: a row of words. */ shows: (() -> ImageBitmap?)? = null, tall: androidx.compose.ui.unit.Dp? = null,
-    /** Said at its right. */ value: String? = null, /** On or off, as a switch at its right. */ switch: Boolean? = null, /** It only says something: OK does nothing there. */ quiet: Boolean = false, onClick: () -> Unit
+    /** Said at its right. */ value: String? = null, /** On or off, as a switch at its right. */ switch: Boolean? = null, /** It only says something: OK does nothing there. */ quiet: Boolean = false, /** Whose it is, on its picture’s corner. */ face: Seat? = null, onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 100 else 160), label = "MusicRowLit")
@@ -1971,8 +1989,11 @@ private fun MusicRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (shows != null) {
-                Box(Modifier.size(width = 68.dp, height = 50.dp).clip(RoundedCornerShape(9.dp)).background(Night.copy(alpha = 0.55f))) {
-                    shows()?.let { Image(it, null, contentScale = if (it.width / it.height.toFloat() in 1.05f..1.45f) ContentScale.FillBounds else ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                Box(Modifier.size(width = 68.dp, height = 50.dp)) {
+                    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(9.dp)).background(Night.copy(alpha = 0.55f))) {
+                        shows()?.let { Image(it, null, contentScale = if (it.width / it.height.toFloat() in 1.05f..1.45f) ContentScale.FillBounds else ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                    }
+                    if (face != null) SeatFace(face, Modifier.align(Alignment.BottomEnd).offset(x = 5.dp, y = 4.dp))
                 }
                 Spacer(Modifier.width(13.dp))
             }

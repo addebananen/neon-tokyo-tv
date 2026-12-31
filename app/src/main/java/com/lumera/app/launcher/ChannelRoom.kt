@@ -73,9 +73,12 @@ internal fun SeatScreen(seat: Seat, picture: ImageBitmap?, color: Color, modifie
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 120 else 180), label = "SeatLit")
     val shape = RoundedCornerShape(10.dp)
+    val grown by animateFloatAsState(if (focused && !OsAccess.still) 1.08f else 1f, tween(if (focused) 120 else 180), label = "SeatGrown")
+    // (their face on its corner, outside what the screen is cut by: it was sliced flat; visual critic 16)
+    Box(modifier.size(SeatSize)) {
     Surface(
         onClick = onClick,
-        modifier = modifier.size(width = 64.dp, height = 48.dp).onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }.drawBehind {
+        modifier = Modifier.fillMaxSize().onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }.drawBehind {
             // (lit as the large screen is: the game's own light round it)
             if (lit > 0f) for (i in 6 downTo 1) {
                 val g = (1.6f * i).dp.toPx()
@@ -97,20 +100,69 @@ internal fun SeatScreen(seat: Seat, picture: ImageBitmap?, color: Color, modifie
                 )
             }
             Box(Modifier.fillMaxSize().border((1f + 1.5f * lit).dp, lerp(Color.White.copy(alpha = 0.26f), Color.White, lit), shape))
-            SeatFace(seat, Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp))
+        }
+    }
+    SeatFace(seat, Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp).graphicsLayer { translationX = (grown - 1f) * SeatSize.width.toPx() / 2f; translationY = (grown - 1f) * SeatSize.height.toPx() / 2f })
+    }
+}
+
+/** How large the small screens beside the buttons are, the shape of the TV they were left on. */
+private val SeatSize = androidx.compose.ui.unit.DpSize(68.dp, 51.dp)
+
+/** One's own small screen before the others': where one is in the game, or dark where there is no place yet. It only shows; Start is its button. */
+@Composable
+internal fun MyScreen(picture: ImageBitmap?, color: Color, lit: Boolean, modifier: Modifier) {
+    val context = LocalContext.current
+    val me = remember { HomeProfiles.get(context).active() }
+    val p by animateFloatAsState(if (lit) 1f else 0f, tween(if (lit) 120 else 180), label = "MineLit")
+    val shape = RoundedCornerShape(10.dp)
+    Box(modifier.size(SeatSize)) {
+        Box(Modifier.fillMaxSize().clip(shape).background(Color(0xFF101B34))) {
+            if (picture != null) Image(
+                picture, null, contentScale = if (picture.width / picture.height.toFloat() in 1.05f..1.45f) ContentScale.FillBounds else ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.6f + 0.36f * p }
+            ) else Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(listOf(color.copy(alpha = 0.16f + 0.3f * p), Color.Transparent), radius = size.width * 0.7f)) })
+        }
+        Box(Modifier.fillMaxSize().drawBehind { drawRoundRect(lerp(Color.White.copy(alpha = 0.2f), lerp(color, Color.White, 0.5f), p), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()), cornerRadius = CornerRadius(10.dp.toPx())) })
+        SeatFace(Seat(0, me.name, 0L, me), Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp))
+    }
+}
+
+/** Whose turn it became ([start]: how far the start has come): their face from beside the buttons to the middle of the TV, then out with the light. */
+@Composable
+internal fun TurnFace(seat: Seat, start: () -> Float) {
+    Box(Modifier.fillMaxSize().graphicsLayer {
+        val l = start()
+        val go = (l / 0.42f).coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) * (1f - it) }
+        alpha = (l / 0.08f).coerceIn(0f, 1f) * (1f - (l - 0.78f) / 0.2f).coerceIn(0f, 1f)
+        if (OsAccess.still) return@graphicsLayer
+        val s = 0.26f + 0.74f * go
+        scaleX = s; scaleY = s
+        translationX = 150.dp.toPx() * (1f - go); translationY = 176.dp.toPx() * (1f - go)
+    }, contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(100.dp).background(Color(0xFF050A1A), CircleShape), contentAlignment = Alignment.Center) { FaceOf(seat, 92.dp, 40.sp) }
+            Spacer(Modifier.height(16.dp))
+            BasicText("${seat.name}\u2019s turn", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 24.sp, color = Color.White, shadow = Shadow(Color(0xE0000000), blurRadius = 24f)), maxLines = 1)
         }
     }
 }
 
+/** Whose a small screen is, on its corner. */
 @Composable
-private fun SeatFace(seat: Seat, modifier: Modifier) {
-    Box(modifier.size(22.dp).background(Color(0xFF050A1A), CircleShape), contentAlignment = Alignment.Center) {
-        if (seat.profile != null) ProfileFace(seat.profile, Modifier.size(19.dp), letterSize = 10.sp)
-        else {
-            val (a, b) = faceColours(1)
-            Box(Modifier.size(19.dp).background(Brush.linearGradient(listOf(a, b)), CircleShape), contentAlignment = Alignment.Center) {
-                BasicText(seat.name.take(1).uppercase(), style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, color = Color.White))
-            }
+internal fun SeatFace(seat: Seat, modifier: Modifier) {
+    Box(modifier.size(24.dp).background(Color(0xFF050A1A), CircleShape), contentAlignment = Alignment.Center) {
+        FaceOf(seat, 21.dp, 11.sp)
+    }
+}
+
+@Composable
+private fun FaceOf(seat: Seat, size: androidx.compose.ui.unit.Dp, letter: androidx.compose.ui.unit.TextUnit) {
+    if (seat.profile != null) ProfileFace(seat.profile, Modifier.size(size), letterSize = letter)
+    else {
+        val (a, b) = faceColours(1)
+        Box(Modifier.size(size).background(Brush.linearGradient(listOf(a, b)), CircleShape), contentAlignment = Alignment.Center) {
+            BasicText(seat.name.take(1).uppercase(), style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.SemiBold, fontSize = letter, color = Color.White))
         }
     }
 }
@@ -136,14 +188,16 @@ internal fun rememberKept(title: String, again: Int = 0): List<GameCapture.Captu
  */
 @Composable
 internal fun LastEvening(kept: List<GameCapture.Capture>, color: Color, beat: () -> Float, modifier: Modifier) {
-    val stills = remember(kept) { kept.filterNot { it.clip } }
+    val context = LocalContext.current
+    // (not the one the large screen wears: the same picture hung twice; visual critic 16)
+    val stills = remember(kept) { kept.filterNot { it.clip || CaptureUse.isFace(context, it) } }
     val some = remember(stills) { GameEvenings.last(stills.map { it.at }).map { stills[it] } }
     if (some.isEmpty()) return
     CaptureShapes.changed
     val shapes = some.map { CaptureShapes.of(it) }
     // (as many as the wall has room for, the latest of them)
     var from = 0
-    fun wide() = shapes.drop(from).sumOf { (it.aspect * TALL).toDouble() } + GAP * (some.size - from - 1)
+    fun wide() = shapes.drop(from).sumOf { (it.aspect * tall(some.size - from)).toDouble() } + GAP * (some.size - from - 1)
     while (from < some.size - 1 && wide() > WALL) from++
     var shown by remember(some) { mutableStateOf(false) }
     LaunchedEffect(some) { shown = true; android.util.Log.i("GameChannel", "the room remembers ${some.size - from} of ${kept.size}") }
@@ -153,7 +207,7 @@ internal fun LastEvening(kept: List<GameCapture.Capture>, color: Color, beat: ()
             for (i in from until some.size) {
                 val pic = rememberHung(some[i], 680)
                 Box(
-                    Modifier.height(TALL.dp).aspectRatio(shapes[i].aspect.coerceIn(0.4f, 2.4f)).drawBehind {
+                    Modifier.height(tall(some.size - from).dp).aspectRatio(shapes[i].aspect.coerceIn(0.4f, 2.4f)).drawBehind {
                         // (the screen's light on its frame, breathing with the music)
                         for (n in 4 downTo 1) {
                             val g = (2.2f * n).dp.toPx()
@@ -169,14 +223,16 @@ internal fun LastEvening(kept: List<GameCapture.Capture>, color: Color, beat: ()
         Spacer(Modifier.height(9.dp))
         val now = System.currentTimeMillis()
         BasicText(
-            GameEvenings.said(some.last().at, now, java.util.TimeZone.getDefault().getOffset(now).toLong()),
+            "Last time here  \u00B7  " + GameEvenings.said(some.last().at, now, java.util.TimeZone.getDefault().getOffset(now).toLong()),
             style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.7f), shadow = Shadow(Color(0xB0000000), blurRadius = 12f)), maxLines = 1
         )
     }
 }
 
-/** How tall the pictures hang, the gap between them and how wide a wall they have (dp). */
-private const val TALL = 78f
+/** How tall [n] pictures hang: one alone larger, not a stamp in a corner. */
+private fun tall(n: Int) = when (n) { 1 -> 108f; 2 -> 94f; else -> 78f }
+
+/** The gap between them and how wide a wall they have (dp). */
 private const val GAP = 10f
 private const val WALL = 344f
 

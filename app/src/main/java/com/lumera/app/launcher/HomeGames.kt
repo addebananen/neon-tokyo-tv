@@ -593,7 +593,7 @@ internal fun GamesTab(
                         scrolledTo = { rows.canScrollBackward },
                         onDeveloped = { developedOnes += c.uri; if (near.none { it.at > newSince && it.uri !in developedOnes }) seenAll() }) { android.util.Log.i("HomeCaptures", "open ${i + 1}"); viewing = i }
                 }
-                if (captures.size > 2) item(key = "wall") { WallCard(captures, (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - Side * 2 - (CaptureTile.first + Gap) * near.size).coerceAtLeast(CaptureTile.first), shape, onFocusColor, onSpot) { android.util.Log.i("HomeCaptures", "to the wall"); seenAll(); wall = true } }
+                if (captures.size > 2) item(key = "wall") { WallCard(captures, (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - Side * 2 - near.fold(0.dp) { sum, c -> sum + (CaptureTile.second * CaptureShapes.of(c).aspect).coerceIn(138.dp, CaptureTile.first) + Gap }).coerceAtLeast(CaptureTile.first), shape, onFocusColor, onSpot) { android.util.Log.i("HomeCaptures", "to the wall"); seenAll(); wall = true } }
             }
         }
 

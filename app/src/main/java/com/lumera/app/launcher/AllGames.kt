@@ -933,7 +933,7 @@ private fun HeroPicture(g: AnyGame) {
                 wide, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
                 modifier = Modifier.fillMaxSize()
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                    .drawWithContent { drawContent(); intoNight(1f, 0.24f, 0.6f) }
+                    .drawWithContent { drawContent(); intoNight(1f, 0.24f, 0.6f, lean = 0.16f) }
             )
         } else if (scene != null) {
             // Over the right two thirds, its pixels drawn up sharp as the console drew them, its
