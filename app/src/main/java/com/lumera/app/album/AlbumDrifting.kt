@@ -41,9 +41,11 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
     private fun sign(r: River): Sign? {
         // (the one handed over from the view before stands in the middle of the wide one)
         val led = lead?.takeIf { r === centre && r.strand.things.isEmpty() }
-        val near = ahead(stage.deck.size, 6).filter { it != lead }
+        // (a thread is of those that come to rest: the streets beside them take from all the rest while it is a short one)
+        val t = thread?.takeIf { it.photos.size < 60 }
+        val near = (if (r === centre || t == null) ahead(stage.deck.size, 6) else stage.deck.ahead(stage.deck.size).let { l -> l.filter { it !in t } + l.filter { it in t } }).filter { it != lead }
         // (none that is on the screen in another column already, as long as there is any that isn't)
-        fun seen(p: Photo): Boolean { var on = false; rivers.forEach { v -> v.strand.visible { t, _ -> if (t.pic.photo == p) on = true } }; return on }
+        fun seen(p: Photo): Boolean { var on = false; rivers.forEach { v -> v.strand.things.forEach { if (it.pic.photo == p) on = true } }; return on }
         // (lying ones in the middle, where there is width for them, standing ones at the sides)
         fun fits(p: Photo) = p.w >= r.wide && !seen(p) && (if (r === centre) p.aspect > 0.74f else p.aspect < 1.1f)
         val p = led ?: near.take(12).firstOrNull { fits(it) } ?: near.take(10).firstOrNull { it.w >= r.wide && !seen(it) } ?: near.firstOrNull { !seen(it) } ?: near.firstOrNull() ?: return null
@@ -54,7 +56,8 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
     }
 
     override val ready get() = rivers.all { it.strand.ready }
-    override fun shown(each: (Photo) -> Unit) = rivers.forEach { it.strand.visible { t, _ -> each(t.pic.photo) } }
+    override fun shown(each: (Photo) -> Unit) { middle()?.let { each(it.pic.photo) } }
+    override val calm get() = way >= 1f
     override val leading: Photo? get() = middle()?.pic?.photo
 
     /** The one nearest the middle of the wide column. */
@@ -93,7 +96,7 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
             col.step(to / dt.coerceAtLeast(0.001f), dt)
         }
         if (way >= 1f && ready) {
-            val by = if (owed != 0) Integer.signum(owed) else if (keep == null && now - rested > stage.hold(REST)) 1 else 0
+            val by = if (owed != 0) Integer.signum(owed) else if (goes && now - rested > stage.hold(REST)) 1 else 0
             val i = col.things.indexOf(middle())
             val next = if (by == 0 || i < 0) null else col.things.getOrNull(i + by)
             if (next != null) {
@@ -113,7 +116,7 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
             val y = v.strand.at(t)
             if (y > h * 0.8f || y + t.tall < h * 0.2f) continue
             lay(v, t, y)
-            return out.set(t.pic, r)
+            return out.set(t.pic, r, dim = if (v === centre) 0f else v.dark + 0.20f * (1f - AlbumStage.ease(rush)))
         }
         return false
     }
@@ -153,8 +156,8 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
         c.drawRect(0f, 0f, w, h, ends)
         // (within the first column: its words crossed over to the next, critic round 64)
         c.save()
-        c.scale(0.84f, 0.84f, 0f, h)
-        stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0.72f, margin = 56f * s)
+        c.scale(0.74f, 0.74f, 0f, h)
+        stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0.72f, margin = 112f * s)
         c.restore()
     }
 
@@ -206,8 +209,10 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
     )
 
     private fun lantern(v: Water): Lantern? {
-        val led = lead?.takeIf { v === waters[2] && v.strand.things.size == 1 }
-        val near = ahead(9, 3).filter { it != lead }
+        val led = lead?.takeIf { v === waters[2] && v.strand.things.isEmpty() }
+        // (those far off are too small to be told of: a short thread is kept for the nearer ones)
+        val t = thread?.takeIf { v === waters[0] && it.photos.size < 40 }
+        val near = (if (t == null) ahead(9, 3) else stage.deck.ahead(stage.deck.size).filter { it !in t }.take(9).ifEmpty { ahead(9, 3) }).filter { it != lead }
         // (one that can stand as tall as its place wants, if there is one)
         val p = led ?: near.firstOrNull { it.h >= v.tall && it.aspect < 1.1f && stage.rnd.nextInt(3) > 0 } ?: near.firstOrNull { it.h >= v.tall && it.aspect < 1.6f } ?: near.firstOrNull() ?: return null
         take(p)
@@ -226,11 +231,11 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
             return best
         }
 
-    override fun shown(each: (Photo) -> Unit) = waters.forEach { it.strand.visible { t, _ -> each(t.pic.photo) } }
+    override fun shown(each: (Photo) -> Unit) = waters.drop(1).forEach { it.strand.visible { t, _ -> each(t.pic.photo) } }
 
     private var begun = false
     override fun step(now: Double, dt: Float) {
-        waters.forEachIndexed { i, v -> v.strand.step(v.speed * stage.drift, dt, start = -w * (0.05f + 0.11f * i)) }
+        waters.forEachIndexed { i, v -> v.strand.step(v.speed * stage.drift, dt, start = if (i == 2) -w * 0.10f else -w * (0.05f + 0.11f * i)) }
         if (!begun && ready) { begun = true; waters.forEach { it.strand.lightAll() } }
     }
 
@@ -358,7 +363,7 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
     override fun stands(p: Photo, now: Double, out: AlbumStage.Stand): Boolean {
         for (v in waters.asReversed()) for (t in v.strand.things) if (t.pic.photo == p) {
             place(v, t, v.strand.at(t), now, r)
-            if (r.left < w * 0.85f && r.right > w * 0.15f) return out.set(t.pic, r, lean = lean(v, t, now))
+            if (r.left < w * 0.85f && r.right > w * 0.15f) return out.set(t.pic, r, lean = lean(v, t, now), dim = v.mist)
         }
         return false
     }
@@ -404,11 +409,15 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
             t.paper.alpha = a
             c.drawPath(side, t.paper)
             // (turned from us, it is a little the darker one, and the ribs under the paper show)
-            wood.color = 0xFF5A2A12.toInt(); wood.alpha = (a * 0.20f).roundToInt()
+            wood.color = 0xFF5A2A12.toInt(); wood.alpha = (a * 0.36f).roundToInt()
             c.drawPath(side, wood)
             wood.strokeWidth = max(1f, t.post * 0.34f)
             wood.alpha = (a * 0.30f).roundToInt()
             for (i in 1 until RIBS) { val y = -t.high * i / RIBS; c.drawLine(edge, y, bx, AlbumStage.lerp(y, vy, BACK), wood) }
+            // (the flame shines through it at the foot here too)
+            c.save(); c.clipPath(side)
+            stage.glow(c, (edge + bx) / 2, by0 - t.tall * 0.04f, kotlin.math.abs(bx - edge) * 1.5f, t.tall * 0.34f, 0xFFFFE7B8.toInt(), 0.75f * lit * burn)
+            c.restore()
             wood.color = hue; wood.alpha = a
             wood.strokeWidth = t.post * 0.9f
             c.drawLine(bx, by0, bx, by1, wood)
@@ -493,7 +502,7 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
         const val RIBS = 9
         const val FLAME = 0xFFFFB05E.toInt()
         /** How far back a lantern goes, of the way to where all lines meet. */
-        const val BACK = 0.13f
+        const val BACK = 0.085f
     }
 }
 
@@ -534,15 +543,15 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
         val second = near.drop(1).firstOrNull { it.aspect > 1.15f }
         if (hung % 5 in 2..3 && p.aspect > 1.15f && second != null) {
             val between = 150f * s
-            val a = framed(p, 930f, 560f, 0f) { t -> middle - t - between / 2 }
-            val b = framed(second, 930f, 560f, 0f) { between / 2 + middle }
+            val a = framed(p, 900f, 520f, 0f) { t -> middle - t - between / 2 }
+            val b = framed(second, 900f, 520f, 0f) { between / 2 + middle }
             val wide = max(a.outer(), b.outer())
             // (their middles on one line down)
             val fa = Framed(a.pic, (wide - a.outer()) / 2, a.y, a.wide, a.tall, a.wood, a.mat, a.caption)
             val fb = Framed(b.pic, (wide - b.outer()) / 2, b.y, b.wide, b.tall, a.wood, b.mat, b.caption)
             return Hanging(listOf(fa, fb), wide + space)
         }
-        val f = if (p.aspect >= 1f) framed(p, 1720f, 1160f, 0f) { t -> middle - t / 2 } else framed(p, 1100f, 1330f, 0f) { t -> middle - t / 2 }
+        val f = if (p.aspect >= 1f) framed(p, 1720f, 1160f, 0f) { t -> middle - t / 2 } else framed(p, 1080f, 1230f, 0f) { t -> middle - t / 2 }
         return Hanging(listOf(f), f.outer() + space)
     }
 

@@ -39,7 +39,7 @@ internal object AlbumCards {
         val k = key(view, photos)
         cache.get(k)?.let { return it }
         val folder = File(context.cacheDir, "album_cards").apply { mkdirs() }
-        val file = File(folder, "$k-5.jpg")
+        val file = File(folder, "$k-6.jpg")
         val kept = android.graphics.BitmapFactory.decodeFile(file.path)
         if (kept != null) { cache.put(k, kept); return kept }
         val medium = runCatching { ResourcesCompat.getFont(context, R.font.outfit_medium) }.getOrNull() ?: Typeface.DEFAULT
@@ -58,8 +58,9 @@ internal object AlbumCards {
 
     fun draw(view: AlbumView, small: List<Photo>, medium: Typeface, regular: Typeface, clock: Pair<String, String>, month: (Long) -> String): Bitmap {
         if (view == AlbumView.Mix) {
-            // One picture on its way through them: over the whole screen, framed on the wall, a print on the table
-            val p = small.firstOrNull { it.aspect in 1.25f..1.9f } ?: small.first()
+            // Three of them, a view each: over the whole screen, framed on the wall, a print on the table
+            val all = small.filter { it.aspect in 1.25f..1.9f }.ifEmpty { small }
+            var p = all.first()
             val b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
             val c = Canvas(b)
             val stage = AlbumStage(W, H, AlbumDeck(small, AlbumOrder.Moments, 0L), AlbumLoader({ it.run() }) { _, _, _ -> null }, AlbumLook(clock = false, dates = false), medium, regular, java.util.Random(1), { clock }, month)
@@ -81,7 +82,9 @@ internal object AlbumCards {
                 read(wide)?.let { c.drawBitmap(it, null, android.graphics.RectF(-wide / 2, -tall / 2, wide / 2, tall / 2), paint); it.recycle() }
                 c.restore()
             }
+            p = all.getOrElse(1) { p }
             stands(0.63f, 0.34f, W * 0.26f, 0f, 4f, 13f)
+            p = all.getOrElse(2) { p }
             stands(0.80f, 0.68f, W * 0.25f, 7f, 0f, 7f)
             return b
         }

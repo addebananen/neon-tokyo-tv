@@ -100,6 +100,12 @@ internal object AlbumRead {
         val lift = if (top <= 1.0) 1.0 else (178.0 / top).coerceIn(0.6, 3.2)
         val tone = Color.rgb((r / sum * lift).roundToInt().coerceIn(0, 255), (g / sum * lift).roundToInt().coerceIn(0, 255), (b / sum * lift).roundToInt().coerceIn(0, 255))
 
+        // And how much of it is of each colour there is a name for
+        val hues = FloatArray(Photo.LIGHTS)
+        var looked = 0
+        for (i in px.indices step 7) { looked++; Photo.lightOf(px[i]).let { if (it >= 0) hues[it] += 1f } }
+        for (i in hues.indices) hues[i] /= looked.coerceAtLeast(1).toFloat()
+
         // How sharp: the mean of what each pixel differs from those round it. And where: detail pulls the eye
         var sharp = 0.0
         var ex = 0.0; var ey = 0.0; var es = 0.0
@@ -167,7 +173,7 @@ internal object AlbumRead {
             corners[k] = (kotlin.math.sqrt(max(0.0, m2 / n - m * m)) * 1.6 + edge / n * 6).toFloat().coerceIn(0f, 1f)
             corners[k + 4] = m.toFloat()
         }
-        return Photo(p.id, p.file, p.w, p.h, p.taken, p.added, fx, fy, tone, sharp.toFloat(), corners, p.shot, busy, faces)
+        return Photo(p.id, p.file, p.w, p.h, p.taken, p.added, fx, fy, tone, sharp.toFloat(), corners, p.shot, busy, faces, hues)
     }
 
     /** The faces in [small] as [Photo.faces] keeps them, or null: Android's own finder, on the box itself. */

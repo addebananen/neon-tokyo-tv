@@ -32,7 +32,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     enum class Tab(val title: String) { View("View"), Photos("Pictures"), Details("Details") }
     enum class Row { Tabs, Cards, Actions }
     /** What can be done with the picture in focus. */
-    enum class Act(val title: String) { Home("Put on Home"), Move("Move it"), Down("Take down from Home"), Look("Make a look of it"), Remove("Take out of the album"), PutBack("Put it back") }
+    enum class Act(val title: String) { Home("Put on Home"), Pair("Side by side"), Move("Move it"), Down("Take down"), Look("Make a look of it"), Remove("Remove from album"), PutBack("Put it back") }
 
     private var dressing = false
     var tab by mutableStateOf(Tab.View)
@@ -87,7 +87,8 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     var shelf by mutableStateOf(AlbumShelf(emptyList()))
         private set
     val photo: Photo? get() = shelf.order.getOrNull(photoAt - 1)
-    fun acts(): List<Act> = if (removed != null) listOf(Act.PutBack) else if (photo?.id == worn) listOf(Act.Move, Act.Down, Act.Look, Act.Remove) else listOf(Act.Home, Act.Look, Act.Remove)
+    private fun two() = if (photo?.let { AlbumWallpaper.mates(it, photos).isNotEmpty() } == true) listOf(Act.Pair) else emptyList()
+    fun acts(): List<Act> = if (removed != null) listOf(Act.PutBack) else if (photo?.id == worn) listOf(Act.Move) + two() + listOf(Act.Down, Act.Look, Act.Remove) else listOf(Act.Home) + two() + listOf(Act.Look, Act.Remove)
 
     /** The shelf laid out for the album as it is now, the focus still on the same picture though others have come before it. */
     fun settle() {
@@ -139,13 +140,22 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         Log.i(TAG, "added $arrived")
         if (photos.isEmpty()) { close(); return }
         if (arrived > 0) { toLanded(); if (tab == Tab.Photos) row = Row.Cards }
-        // (an album somebody has filled is what the box rests on, unless they have picked something else for that)
-        if (arrived > 0 && photos.size >= FEW && !NeonDreamStyle.chosen(context)) {
-            NeonDreamStyle.set(context, NeonDreamStyle.ALBUM)
-            saver = true
-            OsNote.say(context, "Your album is the screensaver now")
-            Log.i(TAG, "screensaver by itself")
-        }
+        if (byItself) say()
+    }
+
+    /** The album became the screensaver by itself, and nobody has been told yet. */
+    private var byItself = false
+    private fun say() { byItself = false; OsNote.say(context, "Your album is the screensaver now") }
+
+    /** One more has landed. An album somebody has filled is what the box rests on, unless they have picked something else for that. */
+    fun filled() {
+        if (photos.size < FEW || NeonDreamStyle.chosen(context)) return
+        NeonDreamStyle.set(context, NeonDreamStyle.ALBUM)
+        saver = true
+        byItself = true
+        Log.i(TAG, "screensaver by itself")
+        // (said once the code is out of the way)
+        if (!adding) say()
     }
 
     /** The one that landed last, wherever its day put it on the shelf. */
@@ -323,7 +333,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         if (under != null) { stand(under); OsSounds.Kind.Move } else OsSounds.Kind.Edge
     }
 
-    private fun stand(at: Int) { photoAt = at; shelf.spots.getOrNull(at - 1)?.let { shelfRow = it.row } }
+    private fun stand(at: Int) { photoAt = at; shelf.spots.getOrNull(at - 1)?.let { if (!it.tall) shelfRow = it.row } }
 
     private fun side(by: Int, repeat: Int): OsSounds.Kind {
         fun step(at: Int, count: Int, set: (Int) -> Unit): OsSounds.Kind = if (at + by in 0 until count) { set(at + by); OsSounds.Kind.Move } else OsSounds.Kind.Edge
@@ -412,6 +422,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         val p = (if (what == Act.PutBack) removed else photo) ?: return
         when (what) {
             Act.Home, Act.Move -> place(p)
+            Act.Pair -> { place(p); mates.firstOrNull()?.takeIf { place?.beside == null }?.let { stand(p, AlbumWallpaper.paired(p, it)); Log.i(TAG, "side by side") } }
             Act.Down -> { worn = null; row = Row.Cards; AlbumWallpaper.takeDown(context); OsNote.say(context, "Home has its own wallpaper again") }
             Act.Look -> {
                 // (said at the press: reading its light and dressing the box in it takes a second or two)

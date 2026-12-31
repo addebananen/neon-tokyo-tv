@@ -40,6 +40,7 @@ internal object AlbumWallpaper {
             wall.mate(Canvas(out), mb, rect(mate, m, w, h), 1f)
             mb.recycle()
         }
+        wall.calm(Canvas(out))
         b.recycle()
         return out
     }

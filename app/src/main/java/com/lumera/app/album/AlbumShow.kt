@@ -54,6 +54,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
     private var meltFor = 1f
     /** How fast time goes in the view on the screen: it runs out softly before the next melts in, and what goes stands still. */
     private var pace = 1f
+    private var waited = 0f
     /** What goes, kept as one picture of itself while the next plays under it: one view is drawn a frame, never two. */
     private val still: AlbumStill? = if (android.os.Build.VERSION.SDK_INT >= 29) AlbumStill() else null
 
@@ -79,6 +80,8 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
     val leading: Photo? get() = (if (melt >= 0f) next else scene)?.leading
     /** The view on the screen now (one of the mix's, while it is on). */
     val showing: AlbumView get() = if (melt >= 0f) nextView else sceneView
+    /** What the view on the screen is of, for the log. */
+    val of: String? get() = (if (melt >= 0f) next else scene)?.thread?.title
     val lit: Boolean get() = curtain < 0.02f
     /** A view asked for by hand is still on its way. */
     /** The view on its way in if there is one, or the one on the screen. */
@@ -128,6 +131,8 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         next?.leave()
         next = null
         pace = 1f
+        waited = 0f
+        scene?.closing = false
         if (scene == null || stage.deck.size == 0) return
         nextView = asked.of(stage.deck.size)
         next = made(asked)
@@ -240,8 +245,9 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
             began = -1.0
         }
         // (a collage can't be made of a handful of pictures: they are shown whole instead)
-        if ((scene as? MosaicScene)?.hopeless == true) { scene?.leave(); scene = FullScene(stage); sceneTime = 0.0 }
-        if ((next as? MosaicScene)?.hopeless == true) { next?.leave(); next = FullScene(stage); nextTime = 0.0 }
+        fun instead(m: AlbumScene) = FullScene(stage).also { it.thread = m.thread; it.lead = m.lead; m.leave() }
+        (scene as? MosaicScene)?.takeIf { it.hopeless }?.let { scene = instead(it); sceneTime = 0.0; sceneView = AlbumView.Full }
+        (next as? MosaicScene)?.takeIf { it.hopeless }?.let { next = instead(it); nextTime = 0.0; nextView = AlbumView.Full }
         val s = scene ?: return true
         if (melt < 0f) { sceneTime += dt * pace; s.step(sceneTime, dt * pace) }
         val words = s.tell(dt)
@@ -259,7 +265,9 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
             // (once it is there it waits as it is for its turn)
             if (melt >= 0f || !n.ready) { nextTime += dt; n.step(nextTime, dt); n.tell(dt) }
             val due = melt < 0f && (!inTurn || time - began > stage.hold(MIX)) && (n.ready || time - nextAsked > PATIENCE)
-            if (due && inTurn) pace = (pace - dt / BRAKE).coerceAtLeast(0f)
+            // (what is half way somewhere gets there first: two pictures seen through each other stood still, critic 4)
+            if (melt < 0f && inTurn && time - began > stage.hold(MIX) - LAST) s.closing = true
+            if (due && inTurn) { waited += dt; if (s.calm || waited > 4f) pace = (pace - dt / BRAKE).coerceAtLeast(0f) }
             if (due && (!inTurn || pace <= 0f)) {
                 melt = 0f
                 flies = hero?.let { p -> s.stands(p, sceneTime, here) && n.stands(p, nextTime, there) } == true
@@ -284,7 +292,10 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         else {
             // (the next beneath, whole; what goes fades from over it)
             val left = 1f - AlbumStage.ease(if (flies) melt * 1.25f else melt)
+            // (two clocks half seen in two places are none: the new one comes once the old is all but gone)
+            stage.clockBy = if (n.clockAt == null || n.clockAt == s.clockAt) 1f else AlbumStage.ease((melt - 0.62f) / 0.38f)
             n.show(c, nextTime)
+            stage.clockBy = 1f
             if (left > 0.003f) {
                 if (still != null && c.isHardwareAccelerated) still.over(c, stage.w, stage.h, left) { s.show(it, sceneTime) }
                 else {
@@ -316,6 +327,8 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         const val SLOW = 5.0
         /** And how long the view on the screen takes to come to rest before it goes. */
         const val BRAKE = 1.1f
+        /** And for so long before that it begins nothing new. */
+        const val LAST = 3f
     }
 }
 

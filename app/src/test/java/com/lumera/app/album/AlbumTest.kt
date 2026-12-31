@@ -263,4 +263,26 @@ class AlbumTest {
         repeat(AlbumWallpaper.sizes(a).size + 1) { at = AlbumWallpaper.sized(a, at, mates = mates); seen.add(at) }
         assertEquals(1, seen.count { it.beside != null })
     }
+
+    @Test
+    fun `a picture alone under its year stands as high as both rows, and is reached from either`() {
+        val shelf = AlbumShelf(listOf(photo(99, 4000, 3000, day(2026, 5, 1))) + List(20) { photo(it, 4000, 3000, day(2024, 1 + it % 9, 1 + it)) })
+        assertEquals(2, shelf.rows)
+        val alone = shelf.placeOf("p99")
+        assertTrue(shelf.spots[alone - 1].tall && shelf.spots.count { it.tall } == 1)
+        for (row in 0..1) assertEquals(alone, shelf.side(0, 1, row))
+        // (and on from it along the row one came by)
+        for (row in 0..1) assertEquals(row, shelf.spots[shelf.side(alone, 1, row) - 1].row)
+        assertNull(shelf.other(alone, 1))
+    }
+
+    @Test
+    fun `a colour has a name only where there is some of it`() {
+        assertEquals(3, Photo.lightOf(0xFF2060D0.toInt()))
+        assertEquals(1, Photo.lightOf(0xFFE0A030.toInt()))
+        assertEquals(2, Photo.lightOf(0xFF30A040.toInt()))
+        assertEquals(0, Photo.lightOf(0xFFD02020.toInt()))
+        assertEquals(-1, Photo.lightOf(0xFF808488.toInt()))
+        assertEquals(-1, Photo.lightOf(0xFF050A14.toInt()))
+    }
 }

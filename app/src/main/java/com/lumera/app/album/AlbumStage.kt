@@ -233,7 +233,7 @@ internal class AlbumStage(
     // ---- One picture from view to view ----
 
     /** How a picture stands in a view: the place it is seen through, the whole of it, and how it leans. */
-    class Stand { var pic: Pic? = null; val place = RectF(); val whole = RectF(); var lean = 0f }
+    class Stand { var pic: Pic? = null; val place = RectF(); val whole = RectF(); var lean = 0f; /** The dusk it stands in there. */ var dim = 0f }
 
     /** The picture on its way from one view to the next now; neither of them draws it. */
     var flying: Photo? = null
@@ -251,12 +251,23 @@ internal class AlbumStage(
         // (lifted off the one, set down in the other)
         val up = 4f * k * (1f - k)
         shadow(c, flight.place, 260f * s, 0f, 90f * s, 0.6f * up)
-        c.clipRect(flight.place)
-        photoPaint.alpha = 255
-        c.drawBitmap(best.bitmap!!, null, flight.whole, photoPaint)
+        // (painted, not cut: it may lean, and its edges are smooth then too)
+        flown(c, best, 1f)
         // (and it lands as the reading made for that very place)
-        if (to != null && to !== best && k > 0.8f) { photoPaint.alpha = ((k - 0.8f) / 0.2f * 255).roundToInt().coerceIn(0, 255); c.drawBitmap(to.bitmap!!, null, flight.whole, photoPaint); photoPaint.alpha = 255 }
+        if (to != null && to !== best && k > 0.8f) flown(c, to, (k - 0.8f) / 0.2f)
+        val dim = lerp(a.dim, b.dim, k)
+        if (dim > 0.004f) { dusk.color = Color.argb((dim * 255).roundToInt().coerceIn(0, 255), 3, 5, 10); c.drawRect(flight.place, dusk) }
         c.restore()
+    }
+
+    private val dusk = Paint(Paint.ANTI_ALIAS_FLAG)
+    private fun flown(c: Canvas, pic: Pic, alpha: Float) {
+        val b = pic.bitmap ?: return
+        lay.setScale(flight.whole.width() / b.width, flight.whole.height() / b.height)
+        lay.postTranslate(flight.whole.left, flight.whole.top)
+        askewPaint.shader = pic.ink(b).also { it.setLocalMatrix(lay) }
+        askewPaint.alpha = (alpha.coerceIn(0f, 1f) * 255).roundToInt()
+        c.drawRect(flight.place, askewPaint)
     }
 
     // ---- Shadow ----
@@ -353,6 +364,9 @@ internal class AlbumStage(
     /** The thread of the view being drawn, and how much of its words is there (0..1). */
     var told: AlbumThread? = null
     var toldBy = 1f
+    /** Where the view just drawn had its clock; and how much of it is shown, as one view gives way to another whose clock stands elsewhere. */
+    var clockAt: String? = null
+    var clockBy = 1f
 
     /** Where in a screen the clock stands. */
     enum class Corner { TopLeft, TopRight, BottomLeft, BottomRight }
@@ -362,12 +376,13 @@ internal class AlbumStage(
      * on the sky itself; [caption]: when the picture was taken, under the date.
      */
     fun clock(c: Canvas, corner: Corner, shown: Float, dark: Boolean = false, shade: Float = 0.5f, caption: String? = null, margin: Float = 172f * s) {
-        val alpha = shown
         // (the thread the view is on, and the month beside it where the thread doesn't say when; the years since say more than either)
         val thread = told?.takeIf { look.dates && caption?.endsWith(AGO) != true }
-        val month = if (thread?.dated == true) null else caption
-        val said = thread != null || caption != null
-        if (alpha <= 0.01f || (!look.clock && !said)) return
+        // (how much of a line there is under the date: the clock over it moves as that comes and goes, never in one step)
+        val said = if (caption != null) 1f else if (thread != null) toldBy else 0f
+        val alpha = shown * clockBy
+        clockAt = corner.name
+        if (alpha <= 0.01f || (!look.clock && said <= 0f)) return
         val (time, date) = clockWords()
         val right = corner == Corner.TopRight || corner == Corner.BottomRight
         val top = corner == Corner.TopLeft || corner == Corner.TopRight
@@ -379,8 +394,8 @@ internal class AlbumStage(
         ink.color = colour
         small.color = colour
         val x = (if (right) wf - margin else margin) + nudgeX
-        val lines = (if (look.clock) 1 else 0) + (if (said) 1 else 0)
-        var y = if (top) margin + (if (look.clock) 118f * s else 30f * s) else hf - margin + 8f * s - (lines - 1) * 68f * s
+        val lines = (if (look.clock) 1f else 0f) + said
+        var y = if (top) margin + (if (look.clock) 118f * s else 30f * s) else hf - margin + 8f * s - (lines - 1f) * 68f * s
         y += nudgeY
         if (look.clock) {
             ink.textSize = 164f * s
@@ -398,13 +413,14 @@ internal class AlbumStage(
             ink.textSize = 52f * s
             ink.alpha = (a * toldBy * 245).roundToInt()
             val name = ink.measureText(thread.title)
-            val beside = month?.removePrefix("Taken in ")
+            // (the month beside it; where the thread says when it was, only of one that isn't of it)
+            val beside = caption?.removePrefix("Taken in ")
             small.textSize = 46f * s
-            small.alpha = (a * 200).roundToInt()
-            // (the month alone where the thread has run out: it moves in to where the thread stood)
-            val gap = (name + 30f * s) * toldBy
+            small.alpha = (a * 200 * (if (thread.dated) 1f - toldBy else 1f)).roundToInt()
+            // (alone where the thread has run out: it moves in to where that stood)
+            val gap = if (thread.dated) 0f else (name + 30f * s) * toldBy
             if (right) {
-                val wide = if (beside != null) small.measureText(beside) + 30f * s else 0f
+                val wide = if (beside != null && !thread.dated) small.measureText(beside) + 30f * s else 0f
                 c.drawText(thread.title, x - wide, y + 4f * s, ink)
                 if (beside != null) c.drawText(beside, x, y + 4f * s, small)
             } else {
@@ -420,12 +436,13 @@ internal class AlbumStage(
         }
     }
 
-    /** The corner of [p] a clock troubles least, and whether it is a bright calm place for dark figures. */
-    fun quietCorner(p: Photo): Pair<Corner, Boolean> {
+    /** The corner of [p] a clock troubles least, and whether it is a bright calm place for dark figures; [last]: the one at the right, where several stand in a row. */
+    fun quietCorner(p: Photo, last: Photo = p): Pair<Corner, Boolean> {
+        fun of(i: Int) = if (i % 2 == 0) p else last
         val order = intArrayOf(2, 0, 1, 3)
-        val best = order.minByOrNull { i -> p.corners[i] + 0.12f * order.indexOf(i) * 0.5f } ?: 2
+        val best = order.minByOrNull { i -> of(i).corners[i] + 0.12f * order.indexOf(i) * 0.5f } ?: 2
         val corner = Corner.entries[best]
-        return corner to (p.corners[best + 4] > 0.74f && p.corners[best] < 0.2f)
+        return corner to (of(best).corners[best + 4] > 0.74f && of(best).corners[best] < 0.2f)
     }
 
     // ---- A backdrop of a picture's own light ----
@@ -524,22 +541,35 @@ internal abstract class AlbumScene(protected val stage: AlbumStage) {
 
     /** Drawn with its thread told under the clock. */
     fun show(c: Canvas, now: Double) {
-        stage.told = thread?.takeIf { told > 0f }
+        stage.told = thread
         stage.toldBy = AlbumStage.ease(told)
         draw(c, now)
+        clockAt = stage.clockAt
         stage.told = null
     }
+
+    /** Where its clock stood as it was drawn last. */
+    var clockAt: String? = null
+        private set
+
+    /** The next view comes in a moment: what is on its way here gets there, and nothing new begins. */
+    var closing = false
+    /** Nothing here is half way to anywhere. */
+    open val calm: Boolean get() = true
+    /** Whether it may go on to its next picture by itself. */
+    protected val goes get() = keep == null && !closing
 
     /** The next [n] of the album for this view, those of its thread first; with fewer than [least] of them left, others too. */
     protected fun ahead(n: Int, least: Int = 1): List<Photo> = stage.deck.ahead(n, thread, dealt, least)
     protected fun nextUp(n: Int, least: Int = 1): List<Photo> = lead?.let { l -> listOf(l) + ahead(n, least).filter { it != l } } ?: ahead(n, least)
     protected fun take(p: Photo) { if (p == lead) lead = null; dealt.add(p.id); stage.deck.take(p) }
-    protected fun AlbumStage.Stand.set(pic: Pic, r: RectF, pan: Float? = null, lean: Float = 0f): Boolean {
+    protected fun AlbumStage.Stand.set(pic: Pic, r: RectF, pan: Float? = null, lean: Float = 0f, dim: Float = 0f): Boolean {
         if (pic.bitmap == null) return false
         this.pic = pic
         place.set(r)
         stage.whole(pic, r, pan, whole)
         this.lean = lean
+        this.dim = dim
         return true
     }
 

@@ -21,6 +21,8 @@ internal class AlbumThread(
 internal object AlbumThreads {
     /** Fewer than this have nothing in common worth telling. */
     const val LEAST = 6
+    /** So much of a picture is of one colour before it is one of the blue ones. */
+    private const val MUCH = 0.3f
     private val MONTHS = arrayOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 
     fun of(photos: List<Photo>): List<AlbumThread> {
@@ -62,21 +64,17 @@ internal object AlbumThreads {
         // (the hour only where it is the camera's own)
         every("late", "Late evenings", 1.1f) { it.p.shot && (it.hour >= 22 || it.hour < 3) }
         every("early", "Early mornings", 1.1f) { it.p.shot && it.hour in 4..7 }
-        every("fri", "Fridays", 0.9f) { it.p.shot && it.weekday == Calendar.FRIDAY }
-        every("sat", "Saturdays", 1f) { it.p.shot && it.weekday == Calendar.SATURDAY }
-        every("sun", "Sundays", 1f) { it.p.shot && it.weekday == Calendar.SUNDAY }
+        every("fri", "Fridays", 0.5f) { it.p.shot && it.weekday == Calendar.FRIDAY }
+        every("sat", "Saturdays", 0.55f) { it.p.shot && it.weekday == Calendar.SATURDAY }
+        every("sun", "Sundays", 0.55f) { it.p.shot && it.weekday == Calendar.SUNDAY }
 
         // What is in them
         add("together", "Together", false, 1.3f, photos.filter { (it.faces?.size ?: 0) >= 6 })
         add("faces", "Faces", false, 0.9f, photos.filter { (it.faces?.size ?: 0) >= 3 })
-        // Their own light
-        val hues = photos.map { it to hue(it.tone) }
-        fun light(key: String, title: String, from: Float, to: Float) = add(key, title, false, 1f, hues.filter { (_, h) -> h != null && (if (from < to) h in from..to else h >= from || h <= to) }.map { it.first })
-        light("blue", "The blue ones", 190f, 252f)
-        light("green", "The green ones", 72f, 165f)
-        light("golden", "The golden ones", 24f, 52f)
-        light("red", "The red ones", 342f, 14f)
-        light("pink", "The pink ones", 285f, 341f)
+        // Their own light: the colour most of what one sees in them is of, not the mean of it all
+        listOf("red" to "The red ones", "golden" to "The golden ones", "green" to "The green ones", "blue" to "The blue ones", "pink" to "The pink ones").forEachIndexed { i, (key, title) ->
+            add(key, title, false, 1f, photos.filter { p -> p.hues?.let { h -> h[i] >= MUCH && h[i] >= 1.6f * (h.indices.filter { it != i }.maxOf { h[it] }) } == true })
+        }
 
         // The ends of it
         if (dated.size >= 40 && dated.last().year - dated.first().year >= 2) add("first", "The oldest ones", false, 1f, dated.take(24).map { it.p })
@@ -84,22 +82,10 @@ internal object AlbumThreads {
         return found
     }
 
-    /** The hue of [tone] (0..360), or null where it is no colour to speak of. */
-    fun hue(tone: Int): Float? {
-        val r = (tone shr 16 and 255) / 255f
-        val g = (tone shr 8 and 255) / 255f
-        val b = (tone and 255) / 255f
-        val top = maxOf(r, g, b)
-        val span = top - minOf(r, g, b)
-        if (top < 0.12f || span / top < 0.3f) return null
-        val h = when (top) { r -> (g - b) / span; g -> 2f + (b - r) / span; else -> 4f + (r - g) / span } * 60f
-        return (h + 360f) % 360f
-    }
-
     /** How many a view needs of a thread for it to be told of more than its first moments. */
     fun need(view: AlbumView) = when (view) {
-        AlbumView.Rivers -> 26
-        AlbumView.Lanterns -> 11
+        AlbumView.Rivers -> 10
+        AlbumView.Lanterns -> 10
         AlbumView.Prints, AlbumView.Mosaic -> 9
         else -> LEAST
     }

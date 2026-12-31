@@ -89,6 +89,7 @@ internal class PlacingScene(stage: AlbumStage, val photo: Photo, private var to:
         val near = AlbumStage.ease(joined)
         wall.draw(c, b, stands, near)
         for (m in mates) m.pic.bitmap?.let { wall.mate(c, it, m.stands, near, if (m === mates.first()) 1f else AlbumStage.ease(m.k)) }
+        wall.calm(c)
     }
 
     override fun turn(by: Int, now: Double) {}

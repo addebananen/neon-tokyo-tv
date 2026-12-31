@@ -55,15 +55,13 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         c.drawBitmap(m, r.left.roundToInt().toFloat(), r.top.roundToInt().toFloat(), paint)
         paint.alpha = 255
         c.restore()
-        // (Home's own words lie over this half)
-        if (k >= 1f && alpha >= 1f) calm(c)
     }
 
-    /** [b], the picture read to about the size of [r], standing there. [joined]: how far (0..1) another has come in beside it: then no edge of it melts. */
+    /** [b], the picture read to about the size of [r], standing there. [joined]: how far (0..1) another has come in beside it: then no edge of it melts. [calm] comes after. */
     fun draw(c: Canvas, b: Bitmap, r: RectF, joined: Float = 0f) {
         // (read for this very size it stands pixel for pixel)
         val exact = kotlin.math.abs(b.width - r.width()) < 1.5f
-        if (covers(r)) { if (exact) c.drawBitmap(b, r.left.roundToInt().toFloat(), r.top.roundToInt().toFloat(), paint) else c.drawBitmap(b, null, r, paint); calm(c); return }
+        if (covers(r)) { if (exact) c.drawBitmap(b, r.left.roundToInt().toFloat(), r.top.roundToInt().toFloat(), paint) else c.drawBitmap(b, null, r, paint); return }
         c.drawColor(AlbumStage.shade(photo.tone, 0.2f))
         val before = fieldBefore
         if (before != null && turn < 1f) { soft.alpha = 255; c.drawBitmap(before, null, all, soft) }
@@ -85,8 +83,6 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         if (t > 0f) edge(c, 0f, r.top, 0f, r.top + high * t, r.left, r.top, r.right, r.top + high * t)
         if (f > 0f) edge(c, 0f, r.bottom, 0f, r.bottom - high * f, r.left, r.bottom - high * f, r.right, r.bottom)
         c.restoreToCount(layer)
-        // (under two side by side it is laid once, by the other)
-        if (joined < 1f) calm(c)
     }
 
     private val steps = IntArray(9) { val u = it / 8f; Color.argb((255 * u * u * (3 - 2 * u)).roundToInt(), 0, 0, 0) }
@@ -97,21 +93,14 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
     }
 
     // ---- The calm behind Home's own words ----
-    // (a sign or a face behind the tabs made both unreadable, run 958: a breath of night there, with no edge anywhere)
-    private val calmPaint = Paint(Paint.DITHER_FLAG)
-    private fun calm(c: Canvas) {
-        fun pool(cx: Float, cy: Float, rx: Float, ry: Float, a: Float) {
-            val n = 7
-            calmPaint.shader = RadialGradient(0f, 0f, 1f, IntArray(n) { val u = 1f - it / (n - 1f); Color.argb((255 * a * u * u * (3 - 2 * u)).roundToInt(), 3, 7, 18) }, null, Shader.TileMode.CLAMP)
-            c.save()
-            c.translate(cx * w, cy * h)
-            c.scale(rx * w, ry * h)
-            c.drawRect(-1f, -1f, 1f, 1f, calmPaint)
-            c.restore()
-        }
-        pool(0.17f, 0.575f, 0.34f, 0.17f, CALM)
-        pool(0.08f, 0.13f, 0.26f, 0.24f, CALM * 0.72f)
+    // (one even side of night from the left edge, with no shape of its own anywhere: two pools of it were smudges on a pale sky, critic 4)
+    private val calmPaint = Paint(Paint.DITHER_FLAG).apply {
+        val n = 9
+        shader = LinearGradient(0f, 0f, w * 0.46f, 0f, IntArray(n) { val u = 1f - it / (n - 1f); Color.argb((255 * CALM * u * u * (3 - 2 * u)).roundToInt(), 3, 7, 18) }, null, Shader.TileMode.CLAMP)
     }
+
+    /** Laid once, over all there is. */
+    fun calm(c: Canvas) = c.drawRect(0f, 0f, w * 0.46f, h.toFloat(), calmPaint)
 
     // ---- Its light ----
     private var tiny: Pair<Int, IntArray>? = null
@@ -166,5 +155,5 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         return pass(pass(px, 1, 0), 0, 1)
     }
 
-    private companion object { const val CALM = 0.42f }
+    private companion object { const val CALM = 0.40f }
 }

@@ -155,7 +155,7 @@ key DPAD_CENTER
 o_wait Album "on Home:" "$w0" 60 || fail "the picture was never put on Home"
 sleep 3
 shot album-picture-worn
-key DPAD_CENTER DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER
+key DPAD_CENTER DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER
 sleep 4
 shot album-picture-out
 key DPAD_CENTER
