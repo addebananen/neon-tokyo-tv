@@ -1,0 +1,43 @@
+# The pictures of an earlier run, published once more: when a run was green and only their push failed.
+# Change RUN and NUMBER below and push it (this file alone starts it).
+name: OS screens again
+on:
+  push:
+    branches: ["claude/project-thread-**"]
+    paths: [.github/workflows/os-screens-again.yml]
+permissions:
+  contents: write
+  actions: read
+env:
+  RUN: "52963960205"
+  NUMBER: "1017"
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: os-4k-*
+          path: four-k
+          run-id: ${{ env.RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: os-motion-*
+          path: motion
+          run-id: ${{ env.RUN }}
+          github-token: ${{ github.token }}
+      - name: Publish to the os-4k-screens and os-motion-screens branches
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          B="${{ github.ref_name }}"
+          S=""
+          [ "$B" = claude/project-thread-a33w5v ] || S="-${B##*/}"
+          S="${S#-project-thread}"
+          GITHUB_RUN_NUMBER=$NUMBER python3 .github/scripts/ci-screens.py four-k os-4k- "os-4k-screens$S" "Neon Tokyo OS 4K screenshots ($B)"
+          GITHUB_RUN_NUMBER=$NUMBER python3 .github/scripts/ci-screens.py motion os-motion- "os-motion-screens$S" "Neon Tokyo OS motion clips ($B)"
