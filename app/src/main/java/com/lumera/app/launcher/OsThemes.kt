@@ -580,6 +580,8 @@ private class ThemePick(
 
 /** A picture of one's own behind Home, from the album (the box alone): OK opens the album to choose it. */
 private const val OWN_PHOTO = "own:photo"
+/** Before the file of a picture of one's own, where a wallpaper is told by its key. */
+private const val OWN_FILE = "own:file:"
 private const val OWN_ALBUM = "dream:album"
 private fun ownPhotoPicks(profile: HomeProfile): List<ThemePick> = if (!com.lumera.app.os.NeonOs.box) emptyList() else listOf(
     ThemePick(
@@ -918,13 +920,25 @@ private fun inUseOf(profile: HomeProfile): OsTheme =
         ?: OsThemes.first { it.style == profile.style || it.style == HomeStyle.DeepBlue }
 
 /** The wallpaper [profile] wears, by its card's key, and that card's small picture ([context] null: only if it is read already). */
-internal fun roomWallpaper(profile: HomeProfile): String = inUseOf(profile).key
+internal fun roomWallpaper(profile: HomeProfile): String =
+    profile.background?.takeIf { !isVideo(it) }?.let { OWN_FILE + it } ?: inUseOf(profile).key
 internal fun roomPicture(context: Context?, key: String): ImageBitmap? {
     ThemeThumbs.cached(key)?.let { return it }
+    if (key.startsWith(OWN_FILE)) return if (context == null) null else ThemeThumbs.file(key, key.removePrefix(OWN_FILE))
     val theme = OsThemes.firstOrNull { it.key == key } ?: return null
     if (context == null) return null
     val look = if (theme.style != HomeStyle.DeepBlue) null else if (theme.light.isNullOrEmpty()) DeepBlueTide.turn().from else theme.light
     return ThemeThumbs.load(context, key, theme.style, look)
+}
+
+/** A picture of one's own behind Home, small, by its key from [roomWallpaper]. */
+@Composable
+internal fun OwnPictureOf(key: String) {
+    val context = LocalContext.current
+    val picture by androidx.compose.runtime.produceState(roomPicture(null, key), key) {
+        value = roomPicture(null, key) ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { roomPicture(context.applicationContext, key) }
+    }
+    picture?.let { androidx.compose.foundation.Image(it, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
 }
 
 /** Nothing tried stays on Home: its own look again, in its own voice. */
@@ -2759,6 +2773,17 @@ private object ThemeThumbs {
 
     @Synchronized
     fun cached(key: String): ImageBitmap? = pictures[key]
+
+    /** A picture of one's own, from its [path]. */
+    fun file(key: String, path: String): ImageBitmap? {
+        val image = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, bounds)
+            BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth) })
+        }.getOrNull()?.asImageBitmap()?.also { it.prepareToDraw() } ?: return null
+        synchronized(this) { pictures[key] = image }
+        return image
+    }
 
     fun load(context: Context, key: String, style: HomeStyle, look: String?): ImageBitmap? {
         cached(key)?.let { return it }

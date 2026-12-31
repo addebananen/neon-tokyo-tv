@@ -354,7 +354,7 @@ private object SmallPictures {
 @Composable
 private fun smallPicture(p: Photo): ImageBitmap? {
     val app = LocalContext.current.applicationContext
-    val picture by produceState(SmallPictures.ready(p), p.id) { if (value == null) value = withContext(Dispatchers.IO) { runCatching { SmallPictures.read(app, p) }.getOrNull() } }
+    val picture by produceState(SmallPictures.ready(p), p.id) { value = SmallPictures.ready(p); if (value == null) value = withContext(Dispatchers.IO) { runCatching { SmallPictures.read(app, p) }.getOrNull() } }
     return picture
 }
 

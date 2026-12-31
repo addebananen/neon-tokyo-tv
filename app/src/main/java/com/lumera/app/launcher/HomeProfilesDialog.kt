@@ -128,8 +128,11 @@ fun HomeProfilesDialog(
         // wallpaper gone soft behind the faces (critic t11: nothing here told whose Home was whose)
         if (OsPicker && editing == null) facing?.let { who ->
             androidx.compose.animation.Crossfade(
-                OsThemes.firstOrNull { it.key == roomWallpaper(who) }, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 200 else 480), label = "WhoLight"
-            ) { theme -> if (theme != null) LookLight(theme) { 1f } }
+                roomWallpaper(who), animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 200 else 480), label = "WhoLight"
+            ) { key ->
+                val theme = OsThemes.firstOrNull { it.key == key }
+                if (theme != null) LookLight(theme) { 1f } else LookLight({ 1f }) { OwnPictureOf(key) }
+            }
         }
         // Neon Tokyo OS: the picker takes the whole screen over that light, a night deepest under
         // the faces in the middle and open at the edges
