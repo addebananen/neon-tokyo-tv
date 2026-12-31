@@ -50,6 +50,9 @@ h_open() { local d0; d0=$(h_drawn); hcc "$@"; H_ARGS=("$@"); H_AT=$(date +%s); h
 h_idle=45; case "${tm:-}" in [2-9]) h_idle=$((45 * tm)) ;; esac
 h_fresh() { local d0; [ $(( $(date +%s) - ${H_AT:-0} )) -lt $((h_idle - 10)) ] && return 0; echo "the Control Center opened again: $(( $(date +%s) - H_AT )) s since it opened, its idle close is $h_idle s"; d0=$(h_drawn); hcc "${H_ARGS[@]}"; H_AT=$(date +%s); for _ in $(seq 1 40); do [ "$(h_drawn)" -gt "$d0" ] && break; sleep 0.5; done; sleep 3; }
 
+# (in two pieces: h1 the Control Center, notifications and the switcher, h2 the shelves and the
+# widgets on Home. Together they took 41 minutes, and on a slow machine more than the hour a part has)
+if piece h1; then
 # One opening that is not shot (the first one in part c said it was drawn yet showed Home alone)
 d0=$(h_drawn); hcc control:main; h_wait "$d0" 4; hoff
 
@@ -251,6 +254,10 @@ h_switcher "$sw0"
 shot switcher-extra
 key BACK; sleep 3
 
+fi
+
+if piece h2; then
+if [ "$PART" = h2 ]; then step=185; adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1; fi
 # The YouTube tile's Top Shelf: with the remote brought onto the YouTube tile, Home's picture
 # becomes YouTube's (four of Blender's open films stand in for a feed here)
 adb shell am force-stop "$PKG"
@@ -382,4 +389,7 @@ h_shot board-new-with-countdown
 adb logcat -d -s HomeBoard:I | tail -n 12 >> "$h_log"
 grep -q "added countdown" "$h_log" || fail "widgets: a countdown could not be added from the gallery"
 
+fi
+
+# --- shared
 echo "--- Home and Control Center ---"; cat "$h_log"
