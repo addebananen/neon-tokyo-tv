@@ -802,7 +802,7 @@ private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> 
             )
             Spacer(Modifier.weight(1f))
             // (written on the room's TV as it is typed, one's own colour out over the room)
-            AtTheTv(0.8f, faceLight(profile), name.length / 3) { PersonOnTv(profile.copy(name = name.ifBlank { " " }), typing = true) }
+            AtTheTv(0.7f, faceLight(profile), name.length / 3) { PersonOnTv(profile.copy(name = name.ifBlank { " " }), typing = true) }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 WelcomeButton("Continue", Modifier.focusRequester(onward), primary = true, onClick = { save() })
