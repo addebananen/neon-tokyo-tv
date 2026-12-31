@@ -64,17 +64,30 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
 
     val photos get() = AlbumStore.photos.value
     private var shelved: List<Photo>? = null
-    private var stood = AlbumShelf(emptyList())
-    /** The pictures as they stand on the shelf; laid out once for an album. */
-    val shelf: AlbumShelf get() { val now = photos; if (now !== shelved) { stood = AlbumShelf(now); shelved = now }; return stood }
+    /** The pictures as they stand on the shelf; laid out once for an album ([settle]). */
+    var shelf by mutableStateOf(AlbumShelf(emptyList()))
+        private set
     val photo: Photo? get() = shelf.order.getOrNull(photoAt - 1)
     fun acts(): List<Act> = if (removed != null) listOf(Act.PutBack) else if (photo?.id == worn) listOf(Act.Move, Act.Down, Act.Remove) else listOf(Act.Home, Act.Remove)
+
+    /** The shelf laid out for the album as it is now, the focus still on the same picture though others have come before it. */
+    fun settle() {
+        val now = photos
+        if (now === shelved) return
+        val id = photo?.id
+        shelf = AlbumShelf(now)
+        shelved = now
+        val at = shelf.placeOf(id)
+        photoAt = if (at > 0) at else photoAt.coerceAtMost(now.size)
+    }
+
     /** Nothing of the page over the show. */
     val away get() = watching || looking || placing != null
 
     var close: () -> Unit = {}
 
     fun open(tab: Tab?, add: Boolean) {
+        settle()
         val empty = photos.isEmpty()
         row = Row.Cards
         plain()
@@ -109,7 +122,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     }
 
     /** The one that landed last, wherever its day put it on the shelf. */
-    private fun toLanded() { photoAt = shelf.placeOf(landed.lastOrNull()?.id).coerceAtLeast(1) }
+    private fun toLanded() { settle(); photoAt = shelf.placeOf(landed.lastOrNull()?.id).coerceAtLeast(1) }
 
     /** The page left while the code stood there and nothing was on its way: it is not what the album opens on next. */
     fun leftAdding() {
@@ -349,13 +362,14 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
                 removed = p
                 actAt = 0
                 AlbumStore.remove(context, p)
-                photoAt = photoAt.coerceAtMost(photos.size)
+                settle()
                 surface.again()
             }
             Act.PutBack -> {
                 // (back on the shelf at the press; its file a moment after, and then the show)
                 AlbumStore.putBack(context) { main.post { surface.again() } }
                 toCards()
+                settle()
                 photoAt = shelf.placeOf(p.id).coerceAtLeast(1)
             }
         }
@@ -431,6 +445,7 @@ class AlbumActivity : ComponentActivity() {
         // (the emulator's walk: the first picture there is without the pixels for the whole screen)
         if (intent.getStringExtra("photo") == "small") {
             ui.plain()
+            ui.settle()
             ui.tab = AlbumUi.Tab.Photos
             ui.photoAt = ui.shelf.order.indexOfFirst { !AlbumWallpaper.fills(it) && !it.upright }.coerceAtLeast(0) + 1
             ui.row = AlbumUi.Row.Cards
@@ -472,7 +487,7 @@ class AlbumActivity : ComponentActivity() {
             return true
         }
         val said = ui.key(event.keyCode, event.repeatCount, event.isLongPress)
-        if (said == null && event.keyCode !in ENDS) return super.dispatchKeyEvent(event)
+        if (said == null && event.keyCode !in ENDS && !(ui.away && event.keyCode in ARROWS)) return super.dispatchKeyEvent(event)
         mine += event.keyCode
         said?.let { OsSounds.play(it, claim = true) }
         return true
@@ -483,6 +498,7 @@ class AlbumActivity : ComponentActivity() {
     companion object {
         const val EXTRA_TAB = "tab"
         const val EXTRA_ADD = "add"
+        private val ARROWS = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)
         private val ENDS = setOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 
         /** Opens the album: at how it is shown, or at its pictures ([tab] "photos"). */

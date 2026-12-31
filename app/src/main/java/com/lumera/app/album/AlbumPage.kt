@@ -111,6 +111,7 @@ private fun words(size: Float, alpha: Float = 1f, line: Float = 0f) = TextStyle(
 internal fun AlbumPage(ui: AlbumUi) {
     val photos by AlbumStore.photos.collectAsState()
     val setup by AlbumStore.setup.collectAsState()
+    LaunchedEffect(photos) { ui.settle() }
     Follow(ui)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView({ ui.surface }, Modifier.fillMaxSize())
