@@ -28,7 +28,7 @@ class ShelfLineRulesTest {
         assertEquals("2 min left", MusicShelfRules.left(112_000L))
         assertEquals("2 min left", MusicShelfRules.left(91_000L))
         assertEquals("1 min left", MusicShelfRules.left(60_000L))
-        assertEquals("Under a minute left", MusicShelfRules.left(15_000L))
+        assertEquals("Last minute", MusicShelfRules.left(15_000L))
     }
 
     @Test

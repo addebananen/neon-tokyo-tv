@@ -355,7 +355,7 @@ private fun Left(song: Track, modifier: Modifier) {
 /** Neon Tokyo OS: the music shelf's words. */
 internal object MusicShelfRules {
     /** "2 min left", to the nearest minute; the last one says so (h14: "1 min left" with 15 seconds to go). */
-    fun left(ms: Long): String = if (ms < 60_000L) "Under a minute left" else "${(ms + 30_000L) / 60_000L} min left"
+    fun left(ms: Long): String = if (ms < 60_000L) "Last minute" else "${(ms + 30_000L) / 60_000L} min left"
 }
 
 /** The CI's preview: a painted cover and a made-up song, since the emulator plays no music. */

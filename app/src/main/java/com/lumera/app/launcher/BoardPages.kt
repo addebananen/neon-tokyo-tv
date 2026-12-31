@@ -350,7 +350,12 @@ private fun CountdownSetUp(was: BoardItem, room: BoardRoom, fresh: Boolean, onDo
     val (y, m, d) = Countdown.parts(told)
     // (which year means nothing to a day that comes back every year)
     val dials = DayDial.entries.filter { (it != DayDial.Picture || photos.isNotEmpty()) && (it != DayDial.Year || !c.yearly) }
-    fun done() = onDone(item.copy(opts = item.opts + ("name" to (item.opts["name"] ?: c.name)) + ("day" to "$told") + ("since" to (item.opts["since"] ?: "$today")) + ("yearly" to (item.opts["yearly"] ?: if (c.yearly) "1" else "0"))))
+    // (as it will stand on the board, the page's own picture of it too; the train of a day that
+    // comes every year is always on its way, a new day's starts out today)
+    val ready = item.copy(opts = (item.opts + ("name" to (item.opts["name"] ?: c.name)) + ("day" to "$told") + ("yearly" to (if (c.yearly) "1" else "0"))).let {
+        if (c.yearly) it - "since" else it + ("since" to (item.opts["since"] ?: "$today"))
+    })
+    fun done() = onDone(ready)
     fun turn(step: Int) {
         val dial = dials[at]
         if (dial == DayDial.Name || dial == DayDial.Done) { OsSounds.play(OsSounds.Kind.Edge); return }
@@ -382,7 +387,7 @@ private fun CountdownSetUp(was: BoardItem, room: BoardRoom, fresh: Boolean, onDo
     }) {
         BoardWords("What are you waiting for?", 15f, Modifier.align(Alignment.TopCenter).padding(top = 34.dp), alpha = 0.7f)
         Box(Modifier.align(Alignment.TopCenter).padding(top = 72.dp).fillMaxWidth().height(238.dp), contentAlignment = Alignment.Center) {
-            BoardStand(item, room, Modifier.graphicsLayer { scaleX = 1.24f; scaleY = 1.24f })
+            BoardStand(ready, room, Modifier.graphicsLayer { scaleX = 1.24f; scaleY = 1.24f })
         }
         Row(Modifier.align(Alignment.TopCenter).padding(top = 348.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             dials.forEachIndexed { i, dial ->
