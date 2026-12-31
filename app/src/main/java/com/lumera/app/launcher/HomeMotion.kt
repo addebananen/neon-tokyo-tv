@@ -209,7 +209,16 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                 // the accessibility rows as the wrong name)
                 // (why Home's rows are paused is said beside their own heading below, round 60; the
                 // title row stands alone, so turning Reduce motion on never grows the panel)
-                PanelTitle(if (os) "Motion & accessibility" else "Motion", look)
+                if (!os) PanelTitle("Motion", look)
+                // (what the row in focus does, on the title's own line at the right: at the foot, beside
+                // Done, it read as Done's; critic t11)
+                else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    PanelTitle("Motion & accessibility", look)
+                    BasicText(
+                        said, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, color = androidx.compose.ui.graphics.Color.White.copy(alpha = if (com.lumera.app.os.OsAccess.contrast) 0.92f else 0.78f)),
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 24.dp).weight(1f)
+                    )
+                }
                 if (!os) MotionRows(context, first, still = false, waiting = false)
                 else Row(Modifier.height(IntrinsicSize.Min)) {
                     Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -291,14 +300,7 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                         }
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PanelButton("Done", look, primary = true, modifier = waitOut.onFocusChanged { if (it.isFocused) said = "" }, onClick = onDismiss)
-                    // (one sentence for the row in focus, in one place, as Settings has its own)
-                    if (os) BasicText(
-                        said, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 13.sp, color = androidx.compose.ui.graphics.Color.White.copy(alpha = if (com.lumera.app.os.OsAccess.contrast) 0.92f else 0.78f)),
-                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 20.dp).weight(1f)
-                    )
-                }
+                PanelButton("Done", look, primary = true, modifier = waitOut.onFocusChanged { if (it.isFocused) said = "" }, onClick = onDismiss)
             }
         }
         }
@@ -422,7 +424,12 @@ private fun MotionRow(title: String, note: String, paused: Boolean = false, butt
                 style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 11.sp, color = look.dim)
             )
         }
-        Row(Modifier.graphicsLayer { alpha = if (paused) 0.4f else 1f }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { buttons() }
+        // (held: an outline and the tick, no light of their own, their words still read; critic t11
+        // measured 4:1 here with Increase contrast on)
+        val back = if (!paused) 1f else if (com.lumera.app.os.OsAccess.contrast) 0.86f else 0.56f
+        androidx.compose.runtime.CompositionLocalProvider(LocalPanelHeld provides paused) {
+            Row(Modifier.graphicsLayer { alpha = back }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { buttons() }
+        }
     }
 }
 

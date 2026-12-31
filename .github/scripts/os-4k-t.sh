@@ -332,6 +332,9 @@ t_wait HomeProfiles "face in focus" "$f0" 40 || echo "::warning::Who's watching?
 sleep 12
 shot wake-whos-watching
 { adb logcat -d -s HomeProfiles:I | tail -n 30; adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp|mFocusedWindow"; } > "$OUT/whos-watching.txt" 2>&1
+# (the next face: the light behind turns to that Home's)
+key DPAD_RIGHT; sleep 8
+shot wake-whos-watching-other
 key BACK
 sleep 3
 t_home --es os_ask_wake off
@@ -627,8 +630,8 @@ t_home --es os_daynight follow
 t_wait OsDayNight "put on the night look" "$n0" 15 || echo "::warning::Day & night never put on the night look"
 sleep 12
 shot home-daynight-night
-# Its two looks chosen in Look & feel while it is on: By day, After sunset
-t_settings settings:look
+# Its own page behind Look & feel: By day, After sunset
+t_settings settings:daynight
 t_to_row look:night 6
 shot settings-look-daynight
 t_ok_until "values look:night"
@@ -651,7 +654,7 @@ shot settings-look-tonight
 t_close
 sleep 6
 shot home-daynight-kept
-t_settings settings:look
+t_settings settings:daynight
 t_to_row look:tonight 6
 key DPAD_CENTER; sleep 4
 t_close
@@ -693,7 +696,8 @@ t_room update
 t_close
 # ---- A word in passing, in the OS's one place for it ----
 sleep 3
-t_home --es say "'Do Not Disturb on'"; SHOT_NOW=1 shot note
+t_home --es say "'Do Not Disturb on'"; sleep 4; SHOT_NOW=1 shot note
+sleep 8
 sleep 6
-t_home --es say "'The kitchen lamp didn’t answer'"; SHOT_NOW=1 shot note-refused
+t_home --es say "'The kitchen lamp didn’t answer'"; sleep 4; SHOT_NOW=1 shot note-refused
 fi

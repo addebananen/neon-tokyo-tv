@@ -68,7 +68,7 @@ object OsAccess {
         Triple("off", "Off", "Every colour as it is drawn"),
         // (named alike, by the colour seen weakly: round t5 found "Red-green", "Red-green, red weak"
         // and "Blue-yellow" lopsided)
-        Triple("12", "Green weak", "Reds and greens drawn further apart, for green seen weakly, the most common"),
+        Triple("12", "Green weak", "Reds and greens drawn further apart, for eyes that see green weakly, as is most common"),
         Triple("11", "Red weak", "Reds brought out from the greens, for red seen weakly"),
         Triple("13", "Blue weak", "Blues and yellows drawn further apart, for blue seen weakly"),
         Triple("0", "Greyscale", "The whole picture in shades of grey, films and apps too")

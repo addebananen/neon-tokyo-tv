@@ -186,7 +186,12 @@ internal object OsLookMix {
         val home = com.lumera.app.dream.NeonDreamStyle.HOME
         return OsMyLooks.Saved(
             key = OsMyLooks.MIX,
-            name = (tone.names.filter { it != "Neon" || wallpaper != "neon" }).random(random) + " " + noun,
+            name = (when (wallpaper) {
+                // (named by what one sees: the city's light is its first app's, the night sea is blue)
+                "neon" -> listOf("Electric", "Crimson", "Midnight")
+                "deepblue:night" -> listOf("Night", "Midnight", "Electric")
+                else -> tone.names
+            }).random(random) + " " + noun,
             theme = wallpaper,
             glass = glass,
             motion = if (glass == "Liquid") GlassFocus.choices.random(random).name else null,

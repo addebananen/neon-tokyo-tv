@@ -1896,6 +1896,16 @@ void main() {
     o = 1.0 - (1.0 - clamp(o, 0.0, 1.0)) * (1.0 - clamp(wash, 0.0, 1.0));
     float gy = lum(o);
     o = clamp(gy + (o - gy) * uN[7], 0.0, 1.0);
+    // Until its depth has come in (the first seconds of a glass): she who hangs in the light is inked
+    // by the light round her, looked for a little way off on every side. Her dress stood a flat
+    // bright blue in it otherwise, as the box woke and on a quiet Home (critic t11)
+    if (uDepthAt.w < 1.0) {
+        float around = max(max(lum(texture2D(uL32, s + vec2(0.04, 0.02)).rgb), lum(texture2D(uL32, s + vec2(-0.04, 0.02)).rgb)),
+                           max(lum(texture2D(uL32, s + vec2(0.0, 0.09)).rgb), lum(texture2D(uL32, s + vec2(0.0, -0.05)).rgb)));
+        float own = (1.0 - smoothstep(0.36, 0.5, l)) * smoothstep(0.2, 0.4, around - l) * (1.0 - uDepthAt.w);
+        o = mix(o, vec3(lum(o)), own * 0.85);
+        o = mix(o, uC[0] * 0.55, own * 0.95);
+    }
     // The film in layers by its depth (tide.py layers): the near shapes (the whale, the girl, the
     // fish) inked and rimmed in the look's neon, the far water hazed into the look's deep colour
     float nearAll = 0.0;

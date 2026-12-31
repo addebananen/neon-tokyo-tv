@@ -32,6 +32,9 @@ object OsNote {
     /** Where every note stands, in dp from the top of the screen. */
     const val TOP = 48
 
+    /** The CI's picture: a note held this long, as its emulator can take seconds to draw one. */
+    @Volatile internal var held = 0L
+
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private var shown: View? = null
     private var toast: Toast? = null
@@ -85,7 +88,7 @@ object OsNote {
         main.postDelayed({
             if (shown !== room) return@postDelayed
             plate.animate().alpha(0f).translationY(if (OsAccess.still) 0f else -6f * d).setDuration(170).withEndAction { if (shown === room) clear() }.start()
-        }, standsMs(words, long))
+        }, maxOf(standsMs(words, long), held).also { held = 0L })
     }
 
     private fun clear() {
