@@ -82,4 +82,24 @@ class CaptureWallTest {
         assertEquals(1, CaptureUse.wholeTimes(2880, 2160))
         assertEquals(1, CaptureUse.wholeTimes(3840, 2160))
     }
+
+    @Test
+    fun aSmallCaptureHangsOnHomeInWholePixelsAtTheRightMargin() {
+        fun at(w: Int, h: Int) = CaptureUse.hangs(w, h, 1920f, 342f, 3618f, 1074f)
+        // (a Super Nintendo's: three times, in the middle of its place's height)
+        assertEquals(listOf(2850f, 372f, 3618f, 1044f, 3f), at(256, 224).toList())
+        // (kept from the TV's own 4K: shrunk to fit, its shape kept)
+        at(2880, 2160).let { assertEquals(1074f - 342f, it[3] - it[1], 1f); assertEquals(4f / 3f, (it[2] - it[0]) / (it[3] - it[1]), 0.01f) }
+    }
+
+    @Test
+    fun theLightIsAColourThePictureHas() {
+        val orange = 0xFFFF7A1A.toInt(); val blue = 0xFF2A6CFF.toInt(); val black = 0xFF000000.toInt()
+        // (more blue than orange: blue, never the magenta between them)
+        assertEquals(221f, strongestHue(IntArray(100) { if (it < 35) orange else if (it < 95) blue else black })!![0], 3f)
+        assertEquals(25f, strongestHue(IntArray(100) { if (it < 60) orange else blue })!![0], 3f)
+        // (red on both sides of nought)
+        strongestHue(IntArray(100) { if (it % 2 == 0) 0xFFFF1010.toInt() else 0xFFFF0A20.toInt() })!![0].let { assertEquals(true, it > 350f || it < 10f) }
+        assertEquals(null, strongestHue(IntArray(100) { 0xFF808080.toInt() }))
+    }
 }

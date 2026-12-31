@@ -321,7 +321,10 @@ internal fun AppSwitcher(
             if (preview == null) {
                 HomeApps.growFrom = { ActivityOptions.makeCustomAnimation(context, android.R.anim.fade_in, android.R.anim.fade_out).toBundle() }
                 try {
-                    HomeApps.open(context, app.packageName)
+                    // (Neon Tokyo OS: a classic game somebody else left behind is never gone on with as theirs:
+                    // one's own place in it instead; function critic 18)
+                    val theirs = if (NeonOs.active) com.lumera.app.os.RetroLibrary.lastIn(context, app.packageName)?.takeIf { it.pkg == app.packageName && !com.lumera.app.os.RetroPeople.mine(context, it) } else null
+                    if (theirs != null) com.lumera.app.os.RetroLibrary.play(context, theirs) else HomeApps.open(context, app.packageName)
                 } finally {
                     HomeApps.growFrom = null
                 }

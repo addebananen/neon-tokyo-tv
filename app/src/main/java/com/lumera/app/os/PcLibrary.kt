@@ -271,10 +271,15 @@ object PcLibrary {
         // (Moonlight set up for the box first: 4K 60, HDR, the pads' motion, the first time only)
         MoonlightTune.thenStart(context, game.pkg) {
             val ok = runCatching { context.startActivity(intent) }.isSuccess
+            refused = !ok
             Log.i(TAG, "play ${game.title} on ${game.pcName} started=$ok")
         }
         return true
     }
+
+    /** Android wouldn't open Moonlight at all the last time it was asked. */
+    @Volatile var refused = false
+        private set
 
     @Volatile private var started: Pair<String, String>? = null
 

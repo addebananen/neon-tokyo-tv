@@ -119,6 +119,10 @@ object RetroCovers {
         return like.firstOrNull()?.let { scene(db, it) } ?: picture(db, "Named_Titles", own)
     }
 
+    /** The title screen kept under the first of [names] there is one for; null where there is none. */
+    fun title(db: String, names: List<String>): ByteArray? =
+        if (db.isBlank()) null else names.firstNotNullOfOrNull { picture(db, "Named_Titles", it) }
+
     // ── Which game a name is ──
 
     private val REGIONS = listOf("USA", "World", "Europe", "Japan")

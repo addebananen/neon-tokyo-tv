@@ -43,22 +43,25 @@ internal object RetroLeft {
     private val has = java.util.concurrent.ConcurrentHashMap<String, List<RetroSaves.Slot>>()
 
     private fun dir(context: Context) = File(context.cacheDir, "retro-left")
-    private fun name(game: RetroLibrary.Game) = game.path.hashCode().toUInt().toString()
+    // (each person's own: [RetroPeople.now] is asked anew by whatever looks)
+    private fun name(game: RetroLibrary.Game) = "${game.path.hashCode().toUInt()}p${RetroPeople.now}"
+    private fun key(game: RetroLibrary.Game) = "${RetroPeople.now}|${game.path}"
     private fun kept(context: Context, game: RetroLibrary.Game): File? =
         dir(context).listFiles { f -> f.name.startsWith("${name(game)}-") && f.name.endsWith(".png") }?.maxByOrNull { it.name }
 
     /** Whether [game] is one whose moments the box keeps (RetroArch's; Dolphin keeps only the game's own saves). */
     fun keeps(game: RetroLibrary.Game): Boolean = RetroLibrary.ownEngine(game.console.short) == null
 
-    fun known(game: RetroLibrary.Game): Moment? = lefts.get(game.path)
-    fun knownMoments(game: RetroLibrary.Game): List<RetroSaves.Slot>? = has[game.path]
+    fun known(game: RetroLibrary.Game): Moment? = lefts.get(key(game))
+    fun knownMoments(game: RetroLibrary.Game): List<RetroSaves.Slot>? = has[key(game)]
 
     /** What is kept on the box already: quick, no root. Not for the main thread. */
     fun fromBox(context: Context, game: RetroLibrary.Game): Moment? {
+        RetroPeople.me(context)
         known(game)?.let { return it }
         val f = kept(context, game) ?: return null
         val pic = runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull()?.asImageBitmap() ?: return null.also { f.delete() }
-        return Moment(RetroSaveFiles.AUTO, f.name.substringAfter('-').substringBefore('.').toLongOrNull() ?: 0L, pic).also { lefts.put(game.path, it); tell() }
+        return Moment(RetroSaveFiles.AUTO, f.name.substringAfter('-').substringBefore('.').toLongOrNull() ?: 0L, pic).also { lefts.put(key(game), it); tell() }
     }
 
     /**
@@ -67,13 +70,14 @@ internal object RetroLeft {
      */
     fun look(context: Context, game: RetroLibrary.Game): List<RetroSaves.Slot> {
         if (!keeps(game)) return emptyList()
+        RetroPeople.me(context)
         val before = fromBox(context, game)
         // (it couldn't look: what was known stands)
-        val now = RetroSaves.moments(context, game) ?: return has[game.path].orEmpty()
-        val same = has.put(game.path, now)?.let { a -> a.map { it.slot to it.at } == now.map { it.slot to it.at } } == true
+        val now = RetroSaves.moments(context, game) ?: return has[key(game)].orEmpty()
+        val same = has.put(key(game), now)?.let { a -> a.map { it.slot to it.at } == now.map { it.slot to it.at } } == true
         val left = now.firstOrNull { it.slot == RetroSaveFiles.AUTO }
         if (left == null) {
-            if (before != null) { lefts.remove(game.path); kept(context, game)?.delete(); tell() } else if (!same) tell()
+            if (before != null) { lefts.remove(key(game)); kept(context, game)?.delete(); tell() } else if (!same) tell()
             return now
         }
         if (before == null || (before.at != left.at && !OsGames.demo)) {
@@ -81,7 +85,7 @@ internal object RetroLeft {
             // (it couldn't be read this time: the one before stands, and it is asked for again)
             val read = RetroSaves.found(context, game, listOf(RetroSaveFiles.AUTO), pictures = true, wide = 1280) ?: return now.also { tell() }
             val pic = read.firstOrNull()?.picture?.let(::trimmed)
-            lefts.put(game.path, Moment(RetroSaveFiles.AUTO, left.at, pic))
+            lefts.put(key(game), Moment(RetroSaveFiles.AUTO, left.at, pic))
             if (pic != null) runCatching {
                 val old = kept(context, game)
                 val to = File(dir(context).apply { mkdirs() }, "${name(game)}-${left.at}.png")
@@ -102,7 +106,7 @@ internal object RetroLeft {
 
     /** [s] of [game] with its picture, kept while it is the same one (each by itself: megabytes through root). Not for the main thread. */
     fun shot(context: Context, game: RetroLibrary.Game, s: RetroSaves.Slot): Moment? {
-        val key = "${game.path}|${s.slot}|${if (OsGames.demo) 0L else s.at}"
+        val key = "${key(game)}|${s.slot}|${if (OsGames.demo) 0L else s.at}"
         shots.get(key)?.let { return it }
         val f = RetroSaves.found(context, game, listOf(s.slot), pictures = true, wide = 960)?.firstOrNull() ?: return null
         return Moment(f.slot, f.at, f.picture?.let(::trimmed)).also { shots.put(key, it) }

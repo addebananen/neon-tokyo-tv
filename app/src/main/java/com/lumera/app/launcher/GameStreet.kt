@@ -111,6 +111,20 @@ internal fun NeonSign(s: GameSign, last: com.lumera.app.overlay.GameCapture.Capt
             }
         }
     }
+    // Where its words end, so that what was last seen there begins after them; a name that would leave
+    // no room for it is the console's short one (visual critic 15: they ran into the picture)
+    val pic = last?.let { rememberHung(it, 480) }
+    val measure = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val (name, wordsEnd) = remember(s.name, s.key, s.line, pic != null, look.font, density) {
+        fun wide(words: String, size: Float, weight: FontWeight) = with(density) { measure.measure(words, TextStyle(fontFamily = look.font, fontWeight = weight, fontSize = size.sp), maxLines = 1).size.width.toDp() }
+        val line = wide(s.line, 11.5f, FontWeight.Normal)
+        // (one line on a low sign: a long name by its short one)
+        val long = if (s.name.length <= 18) s.name else s.key
+        fun end(n: String) = 54.dp + maxOf(wide(n, 14f, FontWeight.Medium), line)
+        val n = if (pic != null && end(long) > BigTile.first - 56.dp) s.key else long
+        n to end(n)
+    }
     NeonTile(
         width = BigTile.first, height = SignTall, shape = shape, color = look.tint(color),
         onClick = onClick,
@@ -122,17 +136,17 @@ internal fun NeonSign(s: GameSign, last: com.lumera.app.overlay.GameCapture.Capt
             // cut square at the card's corners; games critic 13)
             Box(Modifier.fillMaxSize().clip(shape)) {
                 // What was last seen there, behind the dark glass: the street remembers where one has been
-                val pic = last?.let { rememberHung(it, 480) }
                 CaptureShapes.changed
                 Box(Modifier.fillMaxSize().drawBehind { drawRect(Color(0xFF050A1A).copy(alpha = if (pic != null) 0.72f else 0.5f)) })
                 // (in the right half, gone before the words: under all of it at a tenth it was not seen at all; whole-OS round 64)
-                if (pic != null) HungPicture(
+                val room = BigTile.first - wordsEnd - 4.dp
+                if (pic != null && room > 24.dp) HungPicture(
                     pic, CaptureShapes.of(last),
-                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.5f)
+                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(minOf(room, 84.dp))
                         .graphicsLayer { alpha = 0.46f + 0.4f * power.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                         .drawWithContent {
                             drawContent()
-                            drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.45f to Color.Black.copy(alpha = 0.5f), 0.85f to Color.Black, 1f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                            drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.5f to Color.Black.copy(alpha = 0.4f), 1f to Color.Black, endX = 22.dp.toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                         }
                 )
                 Box(Modifier.fillMaxSize().drawBehind {
@@ -160,8 +174,6 @@ internal fun NeonSign(s: GameSign, last: com.lumera.app.overlay.GameCapture.Capt
             verticalAlignment = Alignment.CenterVertically
         ) {
             val mark = s.glyph.path
-            // (one line on a low sign: a long name by its short one)
-            val name = if (s.name.length <= 18) s.name else s.key
             Spacer(
                 Modifier.size(29.dp).drawBehind {
                     val p = power.value

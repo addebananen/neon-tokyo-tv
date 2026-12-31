@@ -67,8 +67,12 @@ for h in 0.3 0.72; do
   key BACK; sleep 4
 done
 g_open "Super Mario World" channel-classic
-# Its options' mark, then its music in focus and opened
-key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 3
+# Its options beside the game's own screen, then its music (Start, Saves, Options, Music)
+o0=$(g_said "options of"); key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 2; key DPAD_CENTER
+g_wait "options of" "$o0" 40 || fail "a game's options never opened"
+sleep 12; shot channel-options
+key DPAD_DOWN; sleep 1; key DPAD_DOWN; sleep 3; shot channel-options-down
+key BACK; sleep 3; key DPAD_RIGHT; sleep 3
 shot channel-music-focus
 key DPAD_CENTER; sleep 5
 shot channel-music
@@ -95,6 +99,18 @@ s0=$(g_said "lifted"); key DPAD_CENTER; g_wait "lifted" "$s0" 40; sleep 5
 SHOT_NOW=1 shot channel-saves-start
 adb logcat -d -s RetroLibrary:I GameChannel:I | grep -q "at slot\|moment [0-9-]" || fail "OK on a save never started it there"
 sleep 16; key BACK; sleep 3
+# "From the beginning" shows the game's title screen (the last row; Up from Start goes nowhere)
+m0=$(g_said "moments of")
+g_open "Super Mario World" channel-left-again
+key DPAD_RIGHT; sleep 2; key DPAD_CENTER; g_wait "moments of" "$m0" 60
+for _ in $(seq 1 12); do key DPAD_DOWN; sleep 0.5; done; sleep 8
+shot channel-saves-beginning
+key BACK; sleep 2; key BACK; sleep 3
+# The same game left by another of the household last: mine begins of its own, theirs is under Saves
+g_open "Super Mario World" channel-theirs "--es leftby Super\\ Mario\\ World"
+m0=$(g_said "moments of"); key DPAD_RIGHT; sleep 2; key DPAD_CENTER; g_wait "moments of" "$m0" 60; sleep 8
+shot channel-theirs-saves
+key BACK; sleep 2; key BACK; sleep 3
 g_open "Mario Kart 64" channel-n64; key BACK; sleep 3
 g_open "Tobu Tobu Girl" channel-handheld; key BACK; sleep 3
 g_open "Midnight Expressway" channel-no-art; key BACK; sleep 3
@@ -204,7 +220,7 @@ o0=$(said GamePictures "open ")
 adb shell am start -n "$HOME_AT" --es tab games --es games demo --es gamepictures "'Super Mario World'" > /dev/null 2>&1
 said_after GamePictures "open " "$o0" 80; sleep 10
 shot game-picture
-key DPAD_RIGHT; sleep 6
+key DPAD_RIGHT; sleep 2; key DPAD_RIGHT; sleep 6
 shot game-picture-try
 key DPAD_CENTER; sleep 6
 key DPAD_UP; sleep 2; key DPAD_RIGHT; sleep 8

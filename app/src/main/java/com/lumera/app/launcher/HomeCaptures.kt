@@ -526,16 +526,21 @@ internal fun CaptureViewer(
             val w = minOf(maxWidth - Side * 2 - words - 24.dp, (maxHeight - 88.dp - band) * (16f / 9f))
             val h = w * (9f / 16f)
             val top = ((maxHeight - band - h) / 2).coerceAtLeast(32.dp)
+            val tallest = minOf(405.dp, maxHeight - top - 72.dp).coerceAtLeast(h)
             val shape = RoundedCornerShape(16.dp)
             Row(
                 Modifier.fillMaxSize().padding(top = top, start = Side, end = Side),
                 verticalAlignment = Alignment.Top
             ) {
                 Column {
+                CaptureShapes.changed
+                // (a still nearer square than the screen stands taller, from the same corner: in a wide
+                // one's band it was small and adrift between two gaps; visual critic 15)
+                val square = captures.getOrNull(at)?.takeIf { !it.clip }?.let(CaptureShapes::of)?.let { it.aspect < 1.5f } == true
+                val most = if (square) tallest else h
                 Box(
-                    Modifier.size(w, h)
+                    Modifier.size(w, most)
                 ) {
-                    CaptureShapes.changed
                     // Each picture decoded whole at the screen's width, off the main thread; the one
                     // beside it is read ahead so browsing never waits (run 164: the viewer stood black
                     // while the image loader was still busy with a 4K picture)
@@ -554,9 +559,10 @@ internal fun CaptureViewer(
                         // (each in its own shape, as it hung on the wall: an old console's stood here
                         // in a wide frame with black at its sides; the words beside it never move)
                         val own = c?.let(CaptureShapes::of) ?: CaptureShapes.Whole
-                        val wide = minOf(w, h * own.aspect)
+                        val tall = if (c?.clip == false && own.aspect < 1.5f) tallest else h
+                        val wide = minOf(w, tall * own.aspect)
                         val mine = c != null && c.uri == pressed
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
                         Box(
                             Modifier.size(wide, wide / own.aspect)
                                 .then(if (mine) Modifier.onGloballyPositioned { placed = it.boundsInWindow() } else Modifier)
@@ -656,9 +662,7 @@ internal fun CaptureViewer(
                             // (where this one is among them, with its facts, not alone at the foot:
                             // round 53 and games round 3 found the column empty down to it)
                             // (one form for both: "Clip · 1 of 2" as "Screenshot · 1 of 2", its time under it; games critic 4)
-                            BasicText((if (c.clip) "Clip · " else "Screenshot · ") + "${at + 1} of ${captures.size}", style = quiet, maxLines = 1)
-                            // (a clip's time is under its line now; here only that it is paused)
-                            if (c.clip && paused) BasicText("Paused", style = quiet, maxLines = 1)
+                            BasicText((if (c.clip) "Clip · " else "Screenshot · ") + "${at + 1} of ${captures.size}" + (if (c.clip && paused) " · Paused" else ""), style = quiet, maxLines = 1)
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = if (asking) 14.dp else 0.dp)) {

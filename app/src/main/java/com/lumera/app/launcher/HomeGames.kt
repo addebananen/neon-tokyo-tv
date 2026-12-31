@@ -102,6 +102,8 @@ internal object HomeGamesHook {
     var channelLift by mutableStateOf<Float?>(null)
     /** The game asked for never comes: what the channel does then. */
     @Volatile var channelFails = false
+    /** Another of the household has left this game last (`--es leftby "Super Mario World"`). */
+    @Volatile var leftBy: String? = null
     /** The CI opens "Play from your PC" over the tab (`--es pcsetup 1`). */
     var pcSetup by mutableStateOf(false)
 }
@@ -239,6 +241,10 @@ internal fun GamesTab(
         val every = allGames(pcLibrary, classics, emptyList())
         val g = every.firstOrNull { it.title.equals(asked, ignoreCase = true) } ?: return@LaunchedEffect
         HomeGamesHook.channel = null
+        HomeGamesHook.leftBy?.let { n ->
+            HomeGamesHook.leftBy = null
+            every.firstOrNull { it.title.equals(n, ignoreCase = true) }?.classic?.let { com.lumera.app.os.RetroPeople.leftBy(context, it, com.lumera.app.os.RetroPeople.DEMO_OTHER) }
+        }
         channel = ChannelAsk(g, every.filter { it.shelf == g.shelf }, spot[0])
     }
     val streamedShown = remember(streamed, pcLibrary) {
@@ -585,7 +591,7 @@ internal fun GamesTab(
                         scrolledTo = { rows.canScrollBackward },
                         onDeveloped = { developedOnes += c.uri; if (near.none { it.at > newSince && it.uri !in developedOnes }) seenAll() }) { android.util.Log.i("HomeCaptures", "open ${i + 1}"); viewing = i }
                 }
-                if (captures.size > 2) item(key = "wall") { WallCard(captures, shape, onFocusColor, onSpot) { android.util.Log.i("HomeCaptures", "to the wall"); seenAll(); wall = true } }
+                if (captures.size > 2) item(key = "wall") { WallCard(captures, (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - Side * 2 - (CaptureTile.first + Gap) * near.size).coerceAtLeast(CaptureTile.first), shape, onFocusColor, onSpot) { android.util.Log.i("HomeCaptures", "to the wall"); seenAll(); wall = true } }
             }
         }
 

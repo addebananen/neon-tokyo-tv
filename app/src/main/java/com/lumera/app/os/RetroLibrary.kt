@@ -559,7 +559,7 @@ object RetroLibrary {
                 set = RetroSaves.startAt(app, game, slot)
                 // (as root it can only be a full box: never started somewhere else than was asked for)
                 if (!set && (RootShell.possible || slot < 0)) {
-                    gettingReady(app, game, "Couldn't go back to that save", "The box may be out of room \u00B7 free some and try again", holdMs = 7_000L, glyph = com.lumera.app.launcher.Glyph.Bin)
+                    cannot(app, game, "Couldn't go back to that save", "The box may be out of room \u00B7 free some and try again", glyph = com.lumera.app.launcher.Glyph.Bin)
                     false
                 } else true
             }
@@ -619,6 +619,7 @@ object RetroLibrary {
             // (sent to the box before its emulator was on it: that one's page in the store first)
             val wanted = own ?: "com.retroarch.aarch64"
             Log.i(TAG, "play ${game.name}: nothing to play it in yet, to the store page of $wanted")
+            why = "${if (own != null) "Dolphin" else "RetroArch"} plays it, and it isn\u2019t on the box yet"
             store(app, wanted)
             return
         }
@@ -638,6 +639,18 @@ object RetroLibrary {
     /** How the last start went: false where no game was opened (a banner has said why). */
     @Volatile var opened = true
         private set
+
+    /** Why the last start came to nothing, in a line, for the channel it was started from; null: not known. */
+    @Volatile var why: String? = null
+        private set
+
+    /** A game's channel is on the screen and says itself why its game didn't open: no banner over it as well. */
+    @Volatile var saidThere = false
+
+    private fun cannot(context: Context, game: Game, title: String, line: String, glyph: com.lumera.app.launcher.Glyph) {
+        why = "$title. ${line.replace(" \u00B7 ", ", ")}"
+        if (!saidThere) gettingReady(context, game, title, line, holdMs = 8_000L, glyph = glyph)
+    }
 
     /** Whether the last start got as far as asking Android for the game: nothing takes it back then. */
     @Volatile var launched = false
@@ -663,7 +676,7 @@ object RetroLibrary {
         val my = synchronized(gate) {
             val w = way
             if (w != null) { if (w.off) next = work else Log.i(TAG, "a game is on its way already"); return }
-            Way().also { way = it; launched = false }
+            Way().also { way = it; launched = false; why = null }
         }
         kotlin.concurrent.thread(name = "retro-play") { carry(my) { opened = runCatching(work).onFailure { Log.w(TAG, "start: ${it.message}") }.getOrDefault(false) } }
     }
@@ -671,7 +684,7 @@ object RetroLibrary {
     private fun continuing(work: () -> Unit) {
         val my = synchronized(gate) {
             if (way != null) { Log.i(TAG, "a game is on its way already"); return }
-            Way().also { way = it; launched = false }
+            Way().also { way = it; launched = false; why = null }
         }
         opened = true
         kotlin.concurrent.thread(name = "retro-continue") { carry(my) { runCatching(work).onFailure { Log.w(TAG, "continue: ${it.message}") } } }
@@ -696,6 +709,8 @@ object RetroLibrary {
         val app = context.applicationContext
         if (game.pkg == DEMO_PKG) { play(app, game); return }
         val engine = ownEngine(game.console.short)
+        // (left by somebody else: never on in their game; one's own place, or its beginning)
+        if (engine == null && !RetroPeople.mine(app, game)) { play(app, game); return }
         if (engine != null) {
             // (Dolphin: to the front while it runs, as a fresh start would end the game in it
             // unsaved; else the game started)
@@ -738,6 +753,7 @@ object RetroLibrary {
         // (the controller in hand set up in Dolphin first: it maps nothing by itself on Android)
         val ready = runCatching { DolphinTune.ensure(context, engine, game.console.short) }
             .onFailure { Log.w(TAG, "pads for $engine: ${it.message}") }.getOrDefault(true)
+        runCatching { DolphinTune.look(context, engine, game.path) }
         val uri = GameDrop.uriOf(context, game.path)
         val intent = ownIntent(context, game, engine, fresh = true, uri = uri)
         if (calledOff()) { Log.i(TAG, "play ${game.name}: called off"); return false }
@@ -822,6 +838,7 @@ object RetroLibrary {
         // store, not RetroArch's empty menu)
         if (core == null && own != null) {
             Log.i(TAG, "play ${game.name}: no core for it, to the store page of $own")
+            why = "Dolphin plays it, and it isn\u2019t on the box yet"
             store(context, own)
             return false
         }
@@ -835,10 +852,10 @@ object RetroLibrary {
         // shared storage itself: said, never "Failed to load content" and RetroArch's menu)
         if (core != null && staged == null && game.path.startsWith("${GameDrop.ROOT_PATH}/") && !readsSharedStorage(context, game.pkg)) {
             Log.i(TAG, "play ${game.name}: not staged, and ${game.pkg} can't read shared storage")
-            if (RootShell.possible) gettingReady(context, game, "Couldn't get ${game.name} ready", "The box may be out of room · free some and play again", holdMs = 7_000L, glyph = com.lumera.app.launcher.Glyph.Bin)
+            if (RootShell.possible) cannot(context, game, "Couldn't get ${game.name} ready", "The box may be out of room · free some and play again", glyph = com.lumera.app.launcher.Glyph.Bin)
             // (root was turned down: Magisk keeps that answer and won't ask again by itself, so the
             // banner says where to change it; function critic 3)
-            else gettingReady(context, game, "Allow Neon Tokyo OS in Magisk", "Magisk › Superuser · then play again", holdMs = 9_000L, glyph = com.lumera.app.launcher.Glyph.Lock)
+            else cannot(context, game, "Allow Neon Tokyo OS in Magisk", "Magisk › Superuser · then play again", glyph = com.lumera.app.launcher.Glyph.Lock)
             return false
         }
         // (a game RetroArch reads itself, not one the box staged: the box's settings in its own data
@@ -871,19 +888,19 @@ object RetroLibrary {
             Log.i(TAG, "play ${game.name} (${game.console.short}): no core")
             if (RetroCoreList.forConsole(game.console.short) == null) {
                 // (a console the box has no player of its own for)
-                gettingReady(context, game, "No ${game.console.short} player on the box yet", "Add one in RetroArch: Load Core › Download a Core", holdMs = 7_000L, glyph = com.lumera.app.launcher.Glyph.Arcade)
+                cannot(context, game, "No ${game.console.short} player on the box yet", "Add one in RetroArch: Load Core › Download a Core", glyph = com.lumera.app.launcher.Glyph.Arcade)
                 return false
             }
             if (RootShell.possible) {
                 // (the box fetches the console's player itself; it couldn't now: said, and nothing
                 // else opens, never RetroArch's own menu)
-                gettingReady(context, game, "Couldn't get the ${game.console.short} player", "Check the box's network, then play again", holdMs = 6_000L, glyph = com.lumera.app.launcher.Glyph.Offline)
+                cannot(context, game, "Couldn't get the ${game.console.short} player", "Check the box's network, then play again", glyph = com.lumera.app.launcher.Glyph.Offline)
                 return false
             }
             // (the OS's root refused in Magisk: where to allow it, as for a game it couldn't
             // copy; the box fetches the player itself once it may; function critic 4)
             if (NeonOs.active) {
-                gettingReady(context, game, "Allow Neon Tokyo OS in Magisk", "Magisk › Superuser · then play again", holdMs = 9_000L, glyph = com.lumera.app.launcher.Glyph.Lock)
+                cannot(context, game, "Allow Neon Tokyo OS in Magisk", "Magisk › Superuser · then play again", glyph = com.lumera.app.launcher.Glyph.Lock)
                 return false
             }
             // (a box without root can't put a player in RetroArch: RetroArch's own downloader,
@@ -895,8 +912,14 @@ object RetroLibrary {
             return false
         }
         if (calledOff()) { Log.i(TAG, "play ${game.name}: called off"); return false }
+        // (somebody else left it last: their place put aside and one's own brought, [RetroPeople])
+        if (!RetroPeople.handOver(context, game)) {
+            cannot(context, game, "Couldn\u2019t put ${RetroPeople.nameOf(context, RetroSaveFiles.by(RetroPeople.owner(context, game) ?: 0)) ?: "the last player"}\u2019s place aside", "The box may be out of room \u00B7 free some and play again", glyph = com.lumera.app.launcher.Glyph.Bin)
+            return false
+        }
         if (justBefore.get()?.invoke() == false) return false
-        launched = true
+        // (Back pressed while the saves were set: it never opens over what is there now)
+        synchronized(gate) { if (calledOff()) { Log.i(TAG, "play ${game.name}: called off at the last"); return false }; launched = true }
         val started = runCatching { context.startActivity(intent) }.isSuccess
         Log.i(TAG, "play ${game.name} (${game.console.short}) core=${core.substringAfterLast('/')} staged=${staged != null} started=$started")
         if (started) remember(context, game)
@@ -948,7 +971,7 @@ object RetroLibrary {
             // (after RetroArch has written them: as it closes, or within its 10 s autosave where
             // the game was only left paused; function critic 3 found the copy one session behind)
             Thread.sleep(12_000L)
-            val ok = RootShell.run(RetroStage.savesSync(pkg, SAVES_COPY, restore = false) + "echo synced", 20_000)?.contains("synced") == true
+            val ok = synchronized(RetroPeople.files) { RootShell.run(RetroStage.savesSync(pkg, SAVES_COPY, restore = false) + "echo synced", 20_000) }?.contains("synced") == true
             Log.i(TAG, "saves of $pkg copied beside the games: $ok")
         }
     }
@@ -1066,41 +1089,52 @@ object RetroLibrary {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString("retro_last_pkg", null) != pkg) return@run null
         if (System.currentTimeMillis() - prefs.getLong("retro_last_at", 0L) > 8 * 3_600_000L) return@run null
-        lastGame(context)
+        lastGame(context, "")
     }
 
     /** The CI's stand-in for a classic game in play (no RetroArch there): Super Mario World. */
     internal fun demoPlaying(): Game = demoLibrary().games.first { it.name == "Super Mario World" }
 
     private fun remember(context: Context, game: Game, inPkg: String = game.pkg) {
+        RetroPeople.took(context, game)
         startedGame = game
         inside = null
         started = (if (game.pkg == DEMO_PKG) OsGames.DEMO_GAME else inPkg) to game.name
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString("retro_last", game.path)
-            .putString("retro_last_name", game.name)
+        // (the box's last, which is what plays now, and that of the one at the TV, which is theirs to go on with)
+        val edit = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        for (p in listOf("", "@${RetroPeople.me(context)}")) edit
+            .putString("retro_last$p", game.path)
+            .putString("retro_last_name$p", game.name)
             // (enough to know the game again before the library has been read: the Continue card
             // in the first seconds after the OS app started; function critic 3)
-            .putString("retro_last_label", game.label)
-            .putString("retro_last_db", game.db)
-            .putString("retro_last_in", game.pkg)
-            .putString("retro_last_core", game.core)
-            .putString("retro_last_pkg", started?.first)
-            .putLong("retro_last_at", System.currentTimeMillis())
-            .apply()
+            .putString("retro_last_label$p", game.label)
+            .putString("retro_last_db$p", game.db)
+            .putString("retro_last_in$p", game.pkg)
+            .putString("retro_last_core$p", game.core)
+            .putLong("retro_last_at$p", System.currentTimeMillis())
+        edit.putString("retro_last_pkg", started?.first).apply()
         OsGames.played(context, if (game.pkg == DEMO_PKG) OsGames.DEMO_GAME else inPkg)
         // (first in the row from now on, as RetroArch's own history will say once it has run)
         val l = now
         now = l.copy(recent = (listOf(game) + l.recent).distinctBy { it.path })
     }
 
-    /** When the classic game started last from Home was started, or 0. */
+    /** Whose last game counts: that of the one at the TV; the box's own until the household's first has one. */
+    private fun whose(context: Context): String = "@${RetroPeople.me(context)}".let { p ->
+        if (!context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains("retro_last$p") && RetroPeople.isFirst(context)) "" else p
+    }
+
+    /** When the classic game the one at the TV started last was started, or 0. */
     fun lastAt(context: Context): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("retro_last_at${whose(context)}", 0L)
+
+    /** When the classic game that plays now was started, whoever did, or 0. */
+    fun startedAt(context: Context): Long =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("retro_last_at", 0L)
 
     /** The classic game started last from Home, by name, for the "Continue playing" card. */
     fun lastName(context: Context): String? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("retro_last_name", null)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("retro_last_name${whose(context)}", null)
 
     /** The classic game started last from Home, where the library as read has it. */
     /**
@@ -1110,27 +1144,29 @@ object RetroLibrary {
     fun lastIn(context: Context, pkg: String): Game? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString("retro_last_pkg", null) != pkg) return null
-        return lastGame(context)
+        return lastGame(context, "")
     }
 
-    fun lastGame(context: Context): Game? {
+    fun lastGame(context: Context): Game? = lastGame(context, whose(context))
+
+    private fun lastGame(context: Context, p: String): Game? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val path = prefs.getString("retro_last", null) ?: return null
+        val path = prefs.getString("retro_last$p", null) ?: return null
         return now.games.firstOrNull { it.path == path } ?: now.recent.firstOrNull { it.path == path }
             // (the library not read yet: the game as it was kept when it was started, if the file is still there)
             ?: run {
                 if (now.games.isNotEmpty()) return@run null
-                val label = prefs.getString("retro_last_label", null) ?: return@run null
-                val db = prefs.getString("retro_last_db", null) ?: return@run null
-                val pkg = prefs.getString("retro_last_in", null) ?: return@run null
+                val label = prefs.getString("retro_last_label$p", null) ?: return@run null
+                val db = prefs.getString("retro_last_db$p", null) ?: return@run null
+                val pkg = prefs.getString("retro_last_in$p", null) ?: return@run null
                 if (!path.startsWith("${GameDrop.ROOT_PATH}/") && !File(path).exists()) return@run null
-                Game(label, path, prefs.getString("retro_last_core", null), db, pkg)
+                Game(label, path, prefs.getString("retro_last_core$p", null), db, pkg)
             }
     }
 
     /** When the last classic game was started ("Started today"), else where it plays. */
     fun lastLine(context: Context, at: Long = System.currentTimeMillis()): String {
-        val started = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("retro_last_at", 0L)
+        val started = lastAt(context)
         val days = if (started > 0L) ((at - started) / 86_400_000L).toInt() else -1
         // (in the words the game view and a game's channel use, not the engine's name)
         return when {
@@ -1184,6 +1220,33 @@ object RetroLibrary {
     }
 
     fun cachedScene(game: Game): ImageBitmap? = scenes.get(game.path)
+
+    /**
+     * [game]'s own title screen, which is where it opens from its beginning (its scene is a frame of
+     * play, somewhere in the middle; whole-OS round 65): from libretro's pictures, kept on the box.
+     * Null where there is none. Never on the main thread.
+     */
+    // (one at a time for a game: the second to ask waits for the first and has it too)
+    fun titleScreen(context: Context, game: Game): ImageBitmap? = synchronized(titleHeld.computeIfAbsent(game.path) { Any() }) { titleNow(context, game) }
+    private val titleHeld = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+    private fun titleNow(context: Context, game: Game): ImageBitmap? {
+        val key = "title|${game.path}"
+        scenes.get(key)?.let { return it }
+        val f = File(context.cacheDir, "retro-art/${game.path.hashCode().toUInt()}-title.png")
+        if (!f.exists() && titlesAsked.add(game.path)) {
+            val raw = runCatching { RetroCovers.title(game.db, regions(game.label)) }.getOrNull()
+            // (asked for again another day, should the network have been away)
+            if (raw == null) { if (!RetroCovers.reachable) titlesAsked.remove(game.path) }
+            else scaled(raw, 720)?.let { small -> runCatching { com.lumera.app.data.WholeFile.picture(f, small, android.graphics.Bitmap.CompressFormat.PNG) }; Log.i(TAG, "title screen for ${game.name} (${small.width}x${small.height})") }
+        }
+        if (!f.exists()) return null
+        return runCatching { BitmapFactory.decodeFile(f.path) }.onSuccess { if (it == null) f.delete() }.getOrNull()?.asImageBitmap()?.also { scenes.put(key, it) }
+    }
+    /** [label] as libretro may have it: itself where it says its region, else with each of the usual ones too. */
+    private fun regions(label: String): List<String> =
+        if ('(' in label) listOf(label) else listOf(label) + listOf("USA", "USA, Europe", "World", "Europe", "Japan, USA").map { "$label ($it)" }
+    private val titlesAsked = java.util.Collections.synchronizedSet(HashSet<String>())
 
     /**
      * Forgets [game]'s box and scene and looks them up again (a game's options: "Find its cover
@@ -1342,7 +1405,7 @@ object RetroLibrary {
         val quick = java.util.Collections.synchronizedSet(HashSet<String>())
         fun quickly(g: Game) {
             // (a file named without its region: libretro's names always say it, and most games' are one of these)
-            val names = if ('(' in g.label) listOf(g.label) else listOf(g.label) + listOf("USA", "USA, Europe", "World", "Europe", "Japan, USA").map { "${g.label} ($it)" }
+            val names = regions(g.label)
             val (name, bytes) = names.firstNotNullOfOrNull { n -> runCatching { RetroCovers.byName(g.db, n) }.getOrNull()?.let { n to it } } ?: return
             synchronized(quick) { missing -= g.path; later.remove(g.path); keep(g, bytes); quick += g.path }
             main.post { artCame++ }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -152,7 +153,7 @@ internal class GameBar(private val context: Context, private val actions: Action
      * which RetroArch starts at its own speed, isn't said to be fast); 0 at its own speed.
      */
     private val fastAt = mutableLongStateOf(0L)
-    private fun fastNow(): Boolean = fastAt.value != 0L && fastAt.value == com.lumera.app.os.RetroLibrary.lastAt(context)
+    private fun fastNow(): Boolean = fastAt.value != 0L && fastAt.value == com.lumera.app.os.RetroLibrary.startedAt(context)
 
     /** The classic game menu paused the game as it opened, so it carries on as the menu goes. */
     @Volatile private var pausedByBar = false
@@ -497,13 +498,13 @@ internal class GameBar(private val context: Context, private val actions: Action
                 // (back to the game first: a paused RetroArch doesn't take the toggle)
                 val on = !fastNow()
                 android.util.Log.i("GameBar", "classic: FAST_FORWARD")
-                if (OsGames.demo) fastAt.value = if (on) com.lumera.app.os.RetroLibrary.lastAt(context) else 0L
+                if (OsGames.demo) fastAt.value = if (on) com.lumera.app.os.RetroLibrary.startedAt(context) else 0L
                 // (once RetroArch plays again, and the card's word changed only once the toggle
                 // went: function critic 6)
                 close {
                     playing()
                     com.lumera.app.os.RetroCommand.send("FAST_FORWARD")
-                    val at = if (on) com.lumera.app.os.RetroLibrary.lastAt(context) else 0L
+                    val at = if (on) com.lumera.app.os.RetroLibrary.startedAt(context) else 0L
                     main.post { fastAt.value = at }
                 }
             }
@@ -1459,7 +1460,17 @@ private fun SlotCard(slot: RetroSaves.Slot, kind: GameBar.SlotsFor?, focused: Bo
             contentAlignment = Alignment.Center
         ) {
             val picture = slot.picture
-            if (picture != null) Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.None)
+            if (picture != null) {
+                // The moment whole, in the shape its console showed it (4:3 for one on a TV, a handheld's
+                // own), over its own colours: cut to the card, saves lost what tells them apart; visual critic 15
+                val own = picture.width / picture.height.toFloat()
+                val shown = if (own in 1.05f..1.45f && kotlin.math.abs(own - 10f / 9f) > 0.005f) 4f / 3f else own
+                if (shown < 1.7f) {
+                    val field = remember(picture) { runCatching { com.lumera.app.launcher.coloursOf(picture, 16f / 9f) }.getOrNull() }
+                    if (field != null) Image(field, null, Modifier.fillMaxSize().graphicsLayer { alpha = 0.55f }, contentScale = ContentScale.FillBounds)
+                }
+                Image(picture, null, Modifier.aspectRatio(shown, matchHeightConstraintsFirst = shown < 16f / 9f), contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.None)
+            }
             else if (slot.empty && kind == GameBar.SlotsFor.Save) {
                 // A plus, drawn: an empty slot to save into (none in Load: nothing to go back to)
                 Canvas(Modifier.size(20.dp)) {
