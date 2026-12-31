@@ -11,8 +11,10 @@ import com.lumera.app.ui.player.base.PlayerBackendType
 import com.lumera.app.ui.player.base.PlayerLoadRequest
 import com.lumera.app.ui.player.base.PlayerRuntime
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.AndroidUiDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -31,19 +33,21 @@ internal object FilmAhead {
     /** A press whose player nobody took within this long (another page, the box put away) is let go. */
     private const val WAIT_MS = 15_000L
 
-    private class Begun(val id: String, val settings: PlaybackSettings, val runtime: PlayerRuntime, val at: Long)
+    private class Begun(val id: String, val settings: PlaybackSettings, val runtime: PlayerRuntime, val at: Long, val of: Context)
 
     private var begun: Begun? = null
     private var leave: Job? = null
+    // (its own: in the page's, a page gone before the fifteen seconds were up took the goodbye with it)
+    private val scope by lazy { CoroutineScope(SupervisorJob() + AndroidUiDispatcher.Main) }
 
     /** On the main thread, at the press. [request] as the player's screen will ask, but for where it starts. */
-    fun begin(context: Context, scope: CoroutineScope, id: String, settings: PlaybackSettings, request: PlayerLoadRequest) {
+    fun begin(context: Context, id: String, settings: PlaybackSettings, request: PlayerLoadRequest) {
         if (!NeonOs.box || id.isBlank() || request.mediaUrl.isBlank()) return
         letGo()
         val at = SystemClock.elapsedRealtime()
         val runtime = PlayerBackendFactory.create(context, PlayerBackendType.EXOPLAYER, settings)
         val backend = runtime.playbackController as? ExoPlayerBackend ?: return
-        val mine = Begun(id, settings, runtime, at)
+        val mine = Begun(id, settings, runtime, at, context)
         begun = mine
         leave = scope.launch {
             // (the press and the first sign out are drawn before the player is made: it takes this thread a moment)
@@ -68,6 +72,9 @@ internal object FilmAhead {
         Log.i(TAG, "film ahead: its screen came ${SystemClock.elapsedRealtime() - b.at} ms after the press")
         return b.runtime
     }
+
+    /** The screen it was begun from is put away for good. */
+    fun goodbye(of: Context) { if (begun?.of === of) letGo() }
 
     /** Nobody is coming for it: its player and its line are closed. */
     fun letGo() {

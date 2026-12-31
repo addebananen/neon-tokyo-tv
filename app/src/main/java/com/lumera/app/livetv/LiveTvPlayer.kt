@@ -1,5 +1,6 @@
 package com.lumera.app.livetv
 
+import com.lumera.app.ui.player.base.letGo
 import android.util.Log
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.annotation.OptIn
@@ -458,7 +459,7 @@ fun LiveTvPlayer(
         player.addListener(listener)
         onDispose {
             player.removeListener(listener)
-            player.release()
+            player.letGo()
         }
     }
 

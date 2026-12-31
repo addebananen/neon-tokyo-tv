@@ -1,5 +1,6 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.ui.player.base.letGo
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.boundsInWindow
@@ -212,7 +213,7 @@ private fun ClipPlayer(
             }
         }
         player.addListener(listener)
-        onDispose { player.removeListener(listener); player.release() }
+        onDispose { player.removeListener(listener); player.letGo() }
     }
     com.lumera.app.livetv.PlayerRests(player, live = false)
     // OK pauses and plays it again

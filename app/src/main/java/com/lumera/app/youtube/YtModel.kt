@@ -1838,8 +1838,11 @@ class YtModel(private val scope: CoroutineScope) {
                 }
             }
             val late = ArrayList<Pair<String, kotlinx.coroutines.Deferred<List<YtRow>>>>()
+            // (a second and a half for them all together: each had its own, and four slow ones held the
+            // first row that had come back for six; speed critic, round 29)
+            val until = android.os.SystemClock.elapsedRealtime() + 1_500
             for ((name, job) in pages) {
-                if (kotlinx.coroutines.withTimeoutOrNull(1_500) { job.join(); true } == null) { late += name to job; continue }
+                if (!job.isCompleted && kotlinx.coroutines.withTimeoutOrNull((until - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(1)) { job.join(); true } == null) { late += name to job; continue }
                 lay(name, job.await())
                 if (live.isCompleted) layLive()
             }
