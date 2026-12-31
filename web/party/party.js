@@ -575,8 +575,9 @@ async function join(code) {
       renderNow();
       if (!state) { renderQueue(); if (!libOpen) renderLib(); }
       if (!on) { tvWasOn = false; lastNight(); return; }
-      if (toPass) passOn();
       const sent = await flush();
+      // (after what waited has gone: sent before it, the link went once more with it)
+      if (toPass) passOn();
       if (sent) toast(T.tvBack(sent));
     },
     roomState: (s, retained) => {

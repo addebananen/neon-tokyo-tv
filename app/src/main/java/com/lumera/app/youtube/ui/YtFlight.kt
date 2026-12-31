@@ -131,12 +131,12 @@ internal fun YtFlightLayer() {
     LaunchedEffect(f) {
         val stop = YtFlight.holdAt
         if (stop < 1f) {
-            p.animateTo(stop, tween((GROW_MS * stop).toInt().coerceAtLeast(1), easing = LinearEasing))
+            p.animateTo(stop, tween((GROW_MS * stop).toInt().coerceAtLeast(1), easing = LinearEasing)) { YtFlight.at.floatValue = value }
             Log.i("NeonYouTube", "opening: held at $stop")
             // (a hook left on never holds a video back for good)
             repeat(600) { if (YtFlight.holdAt < 1f) delay(50) }
         }
-        p.animateTo(1f, tween(GROW_MS, easing = FastOutSlowInEasing))
+        p.animateTo(1f, tween(GROW_MS, easing = FastOutSlowInEasing)) { YtFlight.at.floatValue = value }
         YtFlight.land(f)
     }
     // (the screen gone in the middle of it: never flown again over the next one)
@@ -151,7 +151,6 @@ internal fun YtFlightLayer() {
                 .then(if (f.upright) Modifier.fillMaxHeight().aspectRatio(9f / 16f, matchHeightConstraintsFirst = true) else Modifier.fillMaxSize())
                 .graphicsLayer {
                     val at = p.value
-                    if (YtFlight.flight === f) YtFlight.at.floatValue = at
                     val left = (screen - size.width) / 2f
                     val s = (lerp(f.from.width, size.width, at) / size.width).coerceAtLeast(0.02f)
                     transformOrigin = TransformOrigin(0f, 0f)

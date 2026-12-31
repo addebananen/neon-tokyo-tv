@@ -2505,7 +2505,8 @@ if [ ${#YTS[@]} -gt 0 ]; then
   key DPAD_DOWN; sleep 4
   key DPAD_CENTER
   for i in $(seq 1 30); do yt_log | grep -q "opening: held at" && break; sleep 0.4; done
-  sleep 0.4
+  # (its frame stands seconds behind on a machine that draws in software)
+  sleep 2.5
   yshot yt-opening-grows
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei flight_hold 100 > /dev/null 2>&1
   standin_wait "$((ytn + 1))" 2
@@ -3884,6 +3885,7 @@ else
   echo "::warning::The account made for the test never came ($(yt_log | grep "stand-in account" | tail -n 1 | cut -c1-200))"
 fi
 fi
+if piece m2; then
 # (one's own: a row carried to another place, one left out and brought back, a thing kept by the door,
 # a record hung on the wall)
 yta --es tab home; sleep 7
@@ -3908,14 +3910,6 @@ if card_menu "Leave out" 3 && menu_pick "Leave out"; then
 else
   echo "::warning::A card on Home had no Leave out ($(menu_rows | cut -c1-240))"
 fi
-if card_menu "Keep by the door" 4 && menu_pick "Keep by the door"; then
-  key DPAD_CENTER; sleep 1.5
-  for i in 1 2 3 4 5 6; do quick DPAD_UP; done; sleep 1.2
-  yshot yt-mine-door
-  yt_log | grep -q "mine: .* by the door" || echo "::warning::Nothing could be kept by the door"
-else
-  echo "::warning::No card on Home could be kept by the door ($(menu_rows | cut -c1-240))"
-fi
 for i in $(seq 1 16); do quick DPAD_DOWN; done; sleep 1.5
 yshot yt-mine-out-foot
 yta --es tab music; sleep 7
@@ -3926,6 +3920,15 @@ if card_menu "Hang on your wall" 6 && menu_pick "Hang on your wall"; then
   yt_log | grep -q "mine: .* on the wall" || echo "::warning::No record was hung on the wall"
 else
   echo "::warning::No record on the music tab could be hung on the wall ($(menu_rows | cut -c1-240))"
+fi
+if card_menu "Keep by the door" 6 && menu_pick "Keep by the door"; then
+  key DPAD_CENTER; sleep 1.5
+  yta --es tab home; sleep 6; key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.5
+  yshot yt-mine-door
+  yt_log | grep -q "mine: .* by the door" || echo "::warning::Nothing could be kept by the door"
+else
+  echo "::warning::No card on the music tab could be kept by the door ($(menu_rows | cut -c1-240))"
+fi
 fi
 # (what YouTube Music refused this machine, and in what words)
 adb logcat -d -s NeonYtMusic:W | tail -n 40 > "$OUT/ytm-refused.txt" 2>&1 || true

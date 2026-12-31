@@ -1090,7 +1090,8 @@ fun YtRowView(
             // walk left the row for the header's search pill, where OK opened the search; function
             // critic round 23)
             // (in the OS where there is more than the row shows without a step: two lists had a tile for "all" of them; looks critic round 75)
-            val seeAllShown = onSeeAll != null && row.items.size > (if (!com.lumera.app.os.NeonOs.active || row.canGrow) 1 else if (square) 5 else 3)
+            // (a row of videos keeps it: the page behind it plays, searches and clears them)
+            val seeAllShown = onSeeAll != null && row.items.size > (if (com.lumera.app.os.NeonOs.active && !row.canGrow && row.items.all { it.kind == com.lumera.app.youtube.YtVideo.Kind.Playlist }) 4 else 1)
             itemsIndexed(cards, key = { i, v -> cardKeys?.getOrNull(i) ?: "${v.key}#$i" }) { i, v ->
                 val m = (if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
                     .then(if (com.lumera.app.os.NeonOs.active && i == cards.lastIndex && !seeAllShown) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)

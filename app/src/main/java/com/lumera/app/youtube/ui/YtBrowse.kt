@@ -832,11 +832,13 @@ fun FeedScreen(
     // Back takes it home again, as a song in the queue is)
     val carrying = carried != null
     val aside = animateFloatAsState(if (carrying) 1f else 0f, tween(180), label = "carryAside")
+    // (its name clear of the fade under the head, where the focus leaves a row: it stood half melted)
+    val carryTop = restTop + with(androidx.compose.ui.platform.LocalDensity.current) { (if (hero) 24.dp else 4.dp).roundToPx() }
     LaunchedEffect(carried?.order) {
         val c = carried ?: return@LaunchedEffect
         androidx.compose.runtime.withFrameNanos {}
         val at = keysNow.value.indexOf(c.key)
-        if (at >= 0) list.animateScrollToItem(at + beforeNow.value, -restTop)
+        if (at >= 0) list.animateScrollToItem(at + beforeNow.value, -carryTop)
     }
     // (the row the last Undo brought back has the focus again)
     val undone = remember { FocusRequester() }
@@ -1534,7 +1536,7 @@ private fun RowLeftLine(title: String, onGone: (hadFocus: Boolean) -> Unit, onFo
         gone(heldNow)
     }
     Row(Modifier.fillMaxWidth().osArrive().padding(start = LocalYtGutter.current, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("\u201C$title\u201D is left out", style = Yt.body(15.sp, Yt.Muted), maxLines = 1)
+        Text("\u201C$title\u201D is left out", style = Yt.body(15.sp, Yt.Muted), maxLines = 1, modifier = Modifier.padding(bottom = 18.dp))
         TextChip("Undo", modifier = Modifier.padding(start = 16.dp).focusRequester(ask).onFocusChanged { held = it.isFocused; if (it.isFocused) onFocused() }) { onUndo() }
     }
 }
@@ -2161,8 +2163,8 @@ fun YtGridScreen(
                         if (ownList) TextChip("Rename", modifier = Modifier.focusRequester(renameChip)) { renaming = true }
                         var armed by remember(accountList) { mutableStateOf(false) }
                         LaunchedEffect(armed) { if (armed) { delay(4_000); armed = false } }
-                        if (savedList || listEmpty) Spacer(Modifier.width(10.dp))
-                        if (savedList || listEmpty) TextChip(if (armed) (if (ownList) "Press OK again to delete" else "Press OK again to remove") else if (ownList) "Delete playlist" else "Remove from library", danger = ownList,
+                        if ((savedList && !ownList) || listEmpty) Spacer(Modifier.width(10.dp))
+                        if ((savedList && !ownList) || listEmpty) TextChip(if (armed) (if (ownList) "Press OK again to delete" else "Press OK again to remove") else if (ownList) "Delete playlist" else "Remove from library", danger = ownList,
                             modifier = (if (listEmpty) Modifier.focusRequester(first) else Modifier).onFocusChanged { if (!it.isFocused && armed) armed = false }) {
                             if (armed) { armed = false; onDropList(accountList, called ?: screen.title, ownList) } else armed = true
                         }

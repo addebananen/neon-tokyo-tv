@@ -1865,6 +1865,8 @@ private fun RecordSongs(video: YtVideo, channelId: String?, onRecord: (YtVideo, 
             else (video.channelId ?: channelId)?.takeIf { it.startsWith("UC") }
                 ?.let { id -> (com.lumera.app.youtube.YtPagesKept.musicPage(id)?.page as? com.lumera.app.youtube.YtMusicApi.MusicPage) ?: com.lumera.app.youtube.YtPagesKept.read(id) }
                 ?.takeIf { it.songs.size > 1 }?.let { a -> Beside("Top songs", a.songs, a.songs.indexOfFirst { it.id == video.id } + 1, a.title, false, a.id) }
+                // (and with nothing known of either, what comes after it: one line stood alone in an empty pane; looks critic round 75)
+                ?: YtPlayback.state.value.upNext.distinctBy { it.id }.take(20).takeIf { it.isNotEmpty() }?.let { Beside("Up next", it, 0, "", false, "") }
     }
     val rec = beside ?: return
     val list = androidx.compose.foundation.lazy.rememberLazyListState((rec.at - 2).coerceAtLeast(0))
