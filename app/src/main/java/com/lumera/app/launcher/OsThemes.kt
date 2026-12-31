@@ -218,7 +218,7 @@ internal object OsDayNight {
     @Volatile var turnAt = "sunset"
         private set
     val turns = listOf(
-        SetChoice("sunset", "At sunset", osTv("Just after the sun goes down where the box is")),
+        SetChoice("sunset", "At sunset", osTv("As the sun goes down where the box is")),
         SetChoice("sunset+1", "An hour after sunset", "Once the last of the light has gone"),
         SetChoice("20", "At 20:00", "Every evening at eight, whenever the sun sets"),
         SetChoice("21", "At 21:00", "Every evening at nine, whenever the sun sets"),
@@ -238,7 +238,7 @@ internal object OsDayNight {
         "20" -> 20.0
         "21" -> 21.0
         "22" -> 22.0
-        else -> set + 0.35
+        else -> set
     }
 
     fun chooseTurn(context: Context, key: String) {
@@ -303,8 +303,8 @@ internal object OsDayNight {
         val (rise, set) = DeepBlueTide.sunTimes(cal.get(java.util.Calendar.DAY_OF_YEAR), tz)
         val night = nightNow(millis)
         val at = if (night) rise - 0.75 else eveningAt(set)
-        val hour = ((at % 24 + 24) % 24)
-        val text = String.format(java.util.Locale.ROOT, "%02d:%02d", hour.toInt(), ((hour - hour.toInt()) * 60).toInt())
+        val m = Math.round(((at % 24 + 24) % 24) * 60).toInt()
+        val text = String.format(java.util.Locale.ROOT, "%02d:%02d", m / 60 % 24, m % 60)
         if (night) "Day look from $text" else "Evening look from $text"
     }.getOrNull()
 
@@ -381,7 +381,7 @@ private fun allThemes(): List<OsTheme> =
         OsTheme(
             "deepblue", HomeStyle.DeepBlue, "", "Deep Blue",
             "The girl adrift under the sea, relit by the real sun and sky: dawn, golden hour, neon nights, rain, storms and snow as they come, the full moon, northern lights, Christmas and New Year.",
-            listOf("Living film", "Follows the sun", "Seasons"), DEEP
+            listOf("Living film", "Turns with the sun", "Seasons"), DEEP
         ),
         deep("night", "Deep Blue Night", "The sea after dark, lit in neon from far away, all day long.", "Always night"),
         deep("dawn", "Deep Blue Dawn", "The first cold light reaching down through the water.", "Always dawn"),
@@ -777,7 +777,7 @@ private fun lookPicks(): List<ThemePick> {
             osTv("Neon Tokyo by day and Still Water after sunset, by the sun where the box is: the glass, the icons, the wake and the sounds turn calmer for the evening by themselves. Choose the two in Settings \u203a Look & feel.")
         else osTv("${byDay.label} by day and ${byNight.label} after sunset, by the sun where the box is, each put on whole by itself as the sun goes.") +
             (OsDayNight.nextTurn()?.let { " $it." } ?: ""),
-        listOf("By the sun", "Automatic"), group,
+        listOf("Turns with the sun", "Automatic"), group,
         theme = now.theme, glass = now.glass, motion = now.motion, clock = now.clock, dream = now.dream,
         icons = now.icons, tint = now.tint, sound = now.sound, wake = now.wake, yt = now.yt, film = now.film,
         look = true, dayNight = true
@@ -846,7 +846,7 @@ private fun wakePicks(): List<ThemePick> {
         ThemePick(
             "wake:day", "Follows the day", "Follows the day",
             osTv("The neon sign while the sun is up, the rising tide after it has set: the box wakes bright by day and quietly in the evening, by itself."),
-            listOf("By the sun", "Neon sign", "Rising tide"), group, wake = "day"
+            listOf("Turns with the sun", "Neon sign", "Rising tide"), group, wake = "day"
         ),
         ThemePick(
             "wake:off", "Straight to Home", "Straight to Home",
@@ -922,7 +922,7 @@ internal fun roomWallpaper(profile: HomeProfile): String = inUseOf(profile).key
 internal fun roomPicture(context: Context?, key: String): ImageBitmap? {
     ThemeThumbs.cached(key)?.let { return it }
     val theme = OsThemes.firstOrNull { it.key == key } ?: return null
-    if (context == null || theme.style == HomeStyle.Neon) return null
+    if (context == null) return null
     val look = if (theme.style != HomeStyle.DeepBlue) null else if (theme.light.isNullOrEmpty()) DeepBlueTide.turn().from else theme.light
     return ThemeThumbs.load(context, key, theme.style, look)
 }
@@ -995,7 +995,7 @@ internal fun putOnFirstLook(context: Context, profiles: HomeProfiles, profile: H
 }
 
 /** The whole looks the first-run welcome offers: the OS as made, and the three most unlike it. */
-private val WELCOME_LOOKS = listOf("look:neontokyo", "look:still", "look:midnight", "look:sakura")
+private val WELCOME_LOOKS = listOf("look:neontokyo", "look:aurora", "look:midnight", "look:sakura")
 
 /**
  * The first-run welcome's look step: four whole looks as the picker's cards, each tried on Home
@@ -1009,7 +1009,7 @@ internal fun WelcomeLooks(
     first: FocusRequester,
     onFocused: (name: String, blurb: String) -> Unit,
     onChosen: (name: String) -> Unit,
-    onTried: (OsTheme?) -> Unit = {}
+    onTried: (OsTheme?, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     remember { DeepBlueTide.load(context.applicationContext) }
@@ -1024,7 +1024,7 @@ internal fun WelcomeLooks(
         val pick = focused ?: return@LaunchedEffect
         onFocused(pick.name, pick.blurb.typeset())
         // (its own picture behind the welcome at once: Home takes seconds to put a look on)
-        onTried(pick.theme)
+        onTried(pick.theme, pick.key)
         delay(350)
         tryOn(pick)
         // (Home's blurred still behind the welcome is taken again at once, not at its next turn)
@@ -1045,11 +1045,18 @@ internal fun WelcomeLooks(
                     onChosen(pick.name)
                 }
             ) { _ ->
-                pick.theme?.let { ThemePicture(it) }
+                pick.theme?.let { ThemePicture(it, home = true) }
                 LookHome(pick.glass ?: HomeGlass.Liquid, pick.icons ?: IconPack.Original, pick.tint ?: IconTint.Own)
             }
         }
     }
+}
+
+/** The whole look [key] on the room's TV (300 dp across): Home in it, then all else it dresses. */
+@Composable
+internal fun LookOnTv(key: String, profile: HomeProfile) {
+    val pick = remember(key) { lookPicks().firstOrNull { it.key == key } } ?: return
+    LargePicture(pick, remember(profile) { inUseOf(profile) }, profile, wide = 300.dp)
 }
 
 /**
@@ -1444,7 +1451,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     // name, round 22)
                     val whose = when (tab) { ThemeTab.YouTube -> " on YouTube"; ThemeTab.Films -> " in the film app"; else -> "" }
                     SheetHint("Back", if (onWorn) "Close" else if (lookWorn) "Keep \u2018${inUsePick.label}\u2019$whose" else "Keep yours")
-                    if (focused.key == OsMyLooks.MIX) SheetHint("Hold OK", "Keep this one")
+                    if (focused.key == OsMyLooks.MIX) SheetHint("Hold OK", "Name and wear it")
                     if (mine) SheetHint("Hold OK", "Rename or remove")
                     if (tab == ThemeTab.Wake && focused.wake != "off") SheetHint("Hold OK", "Play it full screen")
                     if (tab == ThemeTab.Screensaver && focused.dream != null) SheetHint("Hold OK", "Play it full screen")
@@ -1506,9 +1513,9 @@ private fun OwnLookMenu(name: String, onRename: () -> Unit, onRemove: () -> Unit
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 PanelTitle(name, look)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PanelButton("Rename", look, modifier = Modifier.focusRequester(first).onFocusChanged { if (it.isFocused) landed = true }, waiting = !landed, onClick = onRename)
-                    PanelButton(if (asked) "OK again to remove it" else "Remove", look) { if (asked) onRemove() else asked = true }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PanelButton("Rename", look, sheet = true, modifier = Modifier.focusRequester(first).onFocusChanged { if (it.isFocused) landed = true }, waiting = !landed, onClick = onRename)
+                    PanelButton(if (asked) "OK again to remove it" else "Remove", look, sheet = true) { if (asked) onRemove() else asked = true }
                     PanelButton("Done", look, primary = true, onClick = onClose)
                 }
             }
@@ -1537,8 +1544,7 @@ private enum class LookPart(val said: String) { Home("Home"), Quiet("Home gone q
  * films) and comes to rest on Home again.
  */
 @Composable
-private fun LargePicture(pick: ThemePick, inUse: OsTheme, profile: HomeProfile) {
-    val wide = 278.dp
+private fun LargePicture(pick: ThemePick, inUse: OsTheme, profile: HomeProfile, wide: androidx.compose.ui.unit.Dp = 278.dp) {
     when {
         pick.look && !pick.dayNight && pick.theme != null -> {
             var part by remember(pick) { mutableStateOf(LookPart.Home) }
@@ -1550,7 +1556,7 @@ private fun LargePicture(pick: ThemePick, inUse: OsTheme, profile: HomeProfile) 
                 Box(Modifier.fillMaxSize()) {
                     Magnified(wide) {
                         when (p) {
-                            LookPart.Home -> CardPicture(pick, inUse, 1f)
+                            LookPart.Home -> CardPicture(pick, inUse, 1f, mark = false)
                             LookPart.Quiet -> { ThemePicture(pick.theme); QuietClockSample(pick.clock ?: "classic") }
                             LookPart.YouTube -> YtLookSample(com.lumera.app.youtube.ui.YtLooks.of(pick.yt ?: "deep_blue"), playing = false)
                             LookPart.Films -> FilmLookSample(com.lumera.app.ui.theme.DefaultThemes.getById(pick.film ?: com.lumera.app.os.NeonOs.baseThemeId))
@@ -1617,18 +1623,18 @@ private fun LookHome(glass: HomeGlass, pack: IconPack, tint: IconTint, corner: B
 
 /** A card's picture in the picker, at [k] in focus (above a half: its sample plays). */
 @Composable
-private fun CardPicture(pick: ThemePick, inUse: OsTheme, k: Float) {
+private fun CardPicture(pick: ThemePick, inUse: OsTheme, k: Float, /** The star or palette of a look of your own: a card's alone. */ mark: Boolean = true) {
     when {
         pick.key == OWN_PHOTO -> com.lumera.app.album.OwnPhotoCard()
         pick.dayNight -> DayNightSample(playing = k > 0.5f)
         pick.look && pick.theme != null -> {
-            ThemePicture(pick.theme)
+            ThemePicture(pick.theme, home = true)
             // (Home itself, small: round 62 still read a look as three icons)
             LookHome(pick.glass ?: HomeGlass.Liquid, pick.icons ?: IconPack.Original, pick.tint ?: IconTint.Own)
             // A look of your own carries its name and a star on its picture (round t3: "Evenings"
             // was the Neon Tokyo card to the pixel)
-            if (pick.key.startsWith("mine:")) OwnLookMark(Glyph.Star)
-            else if (pick.key == OsMyLooks.MIX) OwnLookMark(Glyph.Palette)
+            if (mark && pick.key.startsWith("mine:")) OwnLookMark(Glyph.Star)
+            else if (mark && pick.key == OsMyLooks.MIX) OwnLookMark(Glyph.Palette)
         }
         pick.theme != null -> ThemePicture(pick.theme)
         pick.glass != null -> {
@@ -2653,20 +2659,19 @@ private fun DreamPicture(dream: String, wallpaper: OsTheme) {
 
 /** The card's picture: Deep Blue's relit still for its light, a style's own painting, or the neon skyline drawn small. */
 @Composable
-internal fun ThemePicture(theme: OsTheme) {
+internal fun ThemePicture(theme: OsTheme, /** Under a little Home: the neon city then has the light of its first app in focus. */ home: Boolean = false) {
     val context = LocalContext.current
-    if (theme.style == HomeStyle.Neon) {
-        NeonThumb()
-        return
-    }
     // Follow the sun shows the light of the hour now
     val look = when {
         theme.style != HomeStyle.DeepBlue -> null
         theme.light.isNullOrEmpty() -> DeepBlueTide.turn().from
         else -> theme.light
     }
-    val picture by produceState(ThemeThumbs.cached(theme.key), theme.key) {
-        if (value == null) value = withContext(Dispatchers.IO) { ThemeThumbs.load(context, theme.key, theme.style, look) }
+    // (the neon city takes its light from the app in focus: a violet card of it stood beside a wine
+    // red Home, critic t11)
+    val key = if (home && theme.style == HomeStyle.Neon) theme.key + ThemeThumbs.LIT else theme.key
+    val picture by produceState(ThemeThumbs.cached(key), key) {
+        if (value == null) value = withContext(Dispatchers.IO) { ThemeThumbs.load(context, key, theme.style, look) }
     }
     picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
     // Sakura's own petals on its card, sinking through the light as on Home (round t3: its still
@@ -2693,7 +2698,7 @@ private fun SakuraPetals() {
     }
 }
 
-/** The Neon style draws its skyline live; its card draws a small one in the same colours. */
+/** The neon skyline drawn small, for the screensaver that draws it live. */
 @Composable
 private fun NeonThumb() {
     Canvas(Modifier.fillMaxSize()) {
@@ -2731,12 +2736,15 @@ internal fun warmThemeThumbs(context: Context) {
             theme.light.isNullOrEmpty() -> DeepBlueTide.turn().from
             else -> theme.light
         }
-        if (theme.style != HomeStyle.Neon) ThemeThumbs.load(context, theme.key, theme.style, look)
+        ThemeThumbs.load(context, theme.key, theme.style, look)
+        if (theme.style == HomeStyle.Neon) ThemeThumbs.load(context, theme.key + ThemeThumbs.LIT, theme.style, look)
     }
 }
 
 /** Small copies of the themes' pictures, read once and kept while the app runs (about 30 KB each). */
 private object ThemeThumbs {
+    /** The neon city as the first app in focus lights it. */
+    const val LIT = ":lit"
     private val pictures = HashMap<String, ImageBitmap>()
 
     // (small pictures for the theme picker: let go when the box runs low, made again when shown)
@@ -2754,7 +2762,11 @@ private object ThemeThumbs {
                 val options = BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth) }
                 context.assets.open("tide/still_$look.webp").use { BitmapFactory.decodeStream(it, null, options) }
             } else {
-                val id = style.backdrop ?: return@runCatching null
+                val id = when {
+                    style != HomeStyle.Neon -> style.backdrop
+                    key.endsWith(LIT) -> com.lumera.app.projectivy.NeonWallpaper.CRIMSON.drawable
+                    else -> com.lumera.app.projectivy.NeonWallpaper.TOKYO.drawable
+                } ?: return@runCatching null
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeResource(context.resources, id, bounds)
                 BitmapFactory.decodeResource(context.resources, id, BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth) })

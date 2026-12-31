@@ -126,6 +126,8 @@ internal enum class OsSetPage(val title: String, val glyph: Glyph, val blurb: St
 
     // Pages opened from a row of another page, not on the main list
     Rest("Screensaver & sleep", Glyph.Dream, osTv("When Home goes quiet, the screensaver starts and the box sleeps"), parent = General),
+    // Day & night's two looks and when they turn (critic t11: five rows of it stood in the middle of Look & feel)
+    DayNight("Day & night", Glyph.DayKept, "One look while the sun is up, another once it has set", parent = Look),
     // The box alone: every version before this one, each a press from being the box's again
     Versions("Earlier versions", Glyph.Restart, "Every version before this one. Choose one and the whole box goes back to it", parent = System),
     // (one profile's own page, titled by its name: round t1 found the old chip editor unlike the rest of Settings)
@@ -370,7 +372,7 @@ internal fun OsSettingsSheet(
         LaunchedEffect(Unit) {
             if (!ProfileOpen.adding) return@LaunchedEffect
             ProfileOpen.adding = false
-            val made = profiles.add("Profile ${profiles.profiles.value.size + 1}", HomeStyle.BASE)
+            val made = profiles.add("Profile ${profiles.profiles.value.size + 1}", profiles.styleForNew())
             profileId = made.id
             profileSheet = "name"
             page = OsSetPage.Profile
@@ -499,7 +501,7 @@ internal fun OsSettingsSheet(
                             editProfile = { id ->
                                 // A profile's own page; one added is made at once, its name asked first
                                 if (id == NEW_PROFILE) {
-                                    val made = profiles.add("Profile ${profileList.size + 1}", HomeStyle.BASE)
+                                    val made = profiles.add("Profile ${profileList.size + 1}", profiles.styleForNew())
                                     profileId = made.id
                                     profileSheet = "name"
                                 } else profileId = id
@@ -596,7 +598,9 @@ internal fun OsSettingsSheet(
                                 val value = r.key.substringAfter("choice:${chooser?.key}:", "")
                                 val about = if (value.isNotEmpty()) chooser?.key ?: r.key else if (r.key.startsWith("found:")) r.key.substringAfter(':').substringAfter(':') else r.key
                                 Shown(
-                                    r.key, r.glyph ?: chooser?.glyph ?: p?.glyph ?: Glyph.Gear, r.note ?: p?.blurb ?: "", r.face,
+                                    r.key, r.glyph ?: chooser?.glyph ?: p?.glyph ?: Glyph.Gear, r.note ?: p?.blurb ?: "",
+                                    // (their name: them on the room's TV, as their photo's row has them)
+                                    r.face ?: if (r.key == "profile:name") rows.firstOrNull { it.key == "profile:photo" }?.face else null,
                                     card = chooser?.cards?.takeIf { value.isNotEmpty() }?.let { (tab, who) -> Triple(tab, value, who) },
                                     size = if (chooser?.sizes == true && value.isNotEmpty()) OsAccess.textScales.firstOrNull { it.second == value }?.first else null,
                                     tint = value.takeIf { chooser?.tints == true && it.isNotEmpty() },
@@ -828,7 +832,7 @@ private fun rowsOf(
             // the setting is now; the line under the row says what OK puts back)
             // (undone, the row only says so: an info row, OK does nothing on it; quotes are the OS's
             // single curly ones, as Find and the picker's Back say them, round t6)
-            if (u.undone) OsSetRow("undo", "\u2018${u.row}\u2019 is back", null, kind = RowKind.Info, glyph = Glyph.Check,
+            if (u.undone) OsSetRow("undo", "\u2018${u.row}\u2019 is as it was", null, kind = RowKind.Info, glyph = Glyph.Check,
                 note = "Put back to \u2018${u.was}\u2019.") {}
             else OsSetRow("undo", "Undo \u2018${u.row}\u2019", null, kind = RowKind.Act, glyph = Glyph.Undo,
                 note = "Set to \u2018${u.now}\u2019 ${if (System.currentTimeMillis() - u.at < 60_000L) "just now" else "a few minutes ago"}. OK puts back \u2018${u.was}\u2019.") {
@@ -866,7 +870,7 @@ private fun rowsOf(
                 }
                 OsSetPage.Notices -> if (unread > 0) "$unread new" else "Nothing new"
                 OsSetPage.System -> "Neon Tokyo ${BuildConfig.VERSION_NAME}"
-                OsSetPage.Rest, OsSetPage.Profile, OsSetPage.Versions -> null
+                OsSetPage.Rest, OsSetPage.Profile, OsSetPage.Versions, OsSetPage.DayNight -> null
             }
             OsSetRow("page:${p.name}", p.title, value, glyph = p.glyph, note = p.blurb, act = { open(p) })
         }
@@ -1029,7 +1033,9 @@ private fun rowsOf(
             fun worn(tab: String) = pr?.let { wornOn(context, it, tab) }
             // Day & night's two looks, chosen here while it is the look (round t1: always the same pair)
             val dayNight = OsDayNight.on(context)
-            val wholeLooks = if (dayNight) OsDayNight.choices() else emptyList()
+            // (which of the two a change would touch, said by each part's own row while Day & night is on)
+            val halfOn = OsDayNight.nameOf(if (OsDayNight.nightNow() && !OsDayNight.keptDay()) OsDayNight.night else OsDayNight.day)
+            fun part(note: String) = if (dayNight) "\u2018$halfOn\u2019 is on now. Another choice makes a mix of yours and turns Day & night off" else note
             // (read again here: a look just kept or forgotten changes the name before Home hears of it)
             val nowLook = pr?.let { wornLookName(context, it) }
             val mine = OsMyLooks.list.firstOrNull { !dayNight && it.name == nowLook }
@@ -1044,6 +1050,54 @@ private fun rowsOf(
                 // A mix of the person's own kept under a name, first among the Looks
                 if (pr != null && nowLook == null) OsSetRow("look:save", "Save as a look", null, kind = RowKind.Act, glyph = Glyph.Star,
                     note = "Keep this mix under a name of its own, first among the Looks, to come back to after trying others") { saveLook() } else null,
+                OsSetRow("look:daynight", "Day & night", if (dayNight) "${OsDayNight.nameOf(OsDayNight.day)} \u00B7 ${OsDayNight.nameOf(OsDayNight.night)}" else "Off", glyph = Glyph.DayKept,
+                    note = OsSetPage.DayNight.blurb + (if (dayNight) OsDayNight.nextTurn()?.let { ". $it" } ?: "" else "")) { open(OsSetPage.DayNight) },
+                OsSetRow("look:wallpaper", "Wallpaper", worn("Wallpaper"), glyph = Glyph.Picture,
+                    note = part("Deep Blue’s living sea in its lights of the day, the films, the paintings, the neon city")) { themes("Wallpaper") },
+                OsSetRow("look:glass", "Glass", worn("Glass"), glyph = Glyph.Layers, note = part("What Home’s tiles and the menus are made of")) { themes("Glass") },
+                OsSetRow("look:icons", "Icons", worn("Icons"), glyph = Glyph.Grid, note = part("Every app’s own icon, remixed into one set of colours, or Neon Tokyo’s line signs")) { themes("Icons") },
+                OsSetRow("look:focus", "Motion", worn("Motion"), glyph = Glyph.Pulse, note = part("What a tile of liquid glass plays as the focus lands on it")) { themes("Motion") },
+                OsSetRow("look:clock", "Clock", worn("Clock"), glyph = Glyph.Clock, note = part("The clock’s face when Home goes quiet")) { themes("Clock") },
+                OsSetRow("look:saver", "Screensaver", worn("Screensaver"), glyph = Glyph.Dream, note = part(osTv("What plays when the box rests"))) { themes("Screensaver") },
+                if (com.lumera.app.os.NeonOs.box) OsSetRow("look:album", "Your album", com.lumera.app.album.AlbumStore.load(context).size.let { if (it == 0) "Empty" else if (it == 1) "1 picture" else "$it pictures" }, glyph = Glyph.Picture,
+                    note = "Your own pictures from your phone: as the screensaver in six views, and behind Home") { com.lumera.app.album.AlbumActivity.open(context) } else null,
+                OsSetRow("look:wake", "Wake", worn("Wake"), glyph = Glyph.Sunrise, note = part(osTv("How the box comes on: the neon sign, the rising tide, the old TV, or straight to Home"))) { themes("Wake") },
+                // (a quiet late night: the calm tide, or no wake at all, from 10 at night to 6)
+                if (HomeMotion.wakeIntro) OsSetRow("look:wakelate", "Late at night", HomeMotion.lateWakes.firstOrNull { it.key == HomeMotion.wakeLate }?.title, glyph = Glyph.LateClock,
+                    note = osTv("How the box comes on from 10 at night to 6 in the morning"),
+                    choices = HomeMotion.lateWakes, chosen = HomeMotion.wakeLate,
+                    choose = { HomeMotion.setWakeLate(context, it); changed() }) else null,
+                OsSetRow("look:sounds", "Sound", OsSounds.voice.title, glyph = Glyph.Note, note = part("The faint sounds as you move and choose, in another voice")) { themes("Sound") },
+                OsSetRow("look:youtube", "YouTube", worn("YouTube"), glyph = Glyph.YouTube, note = part(osTv("YouTube’s night and its light in focus, for the whole box"))) { themes("YouTube") },
+                OsSetRow("look:films", "Films", worn("Films"), glyph = Glyph.Clapper, note = part("Deep Blue’s glass in the film app, in another light")) { themes("Films") },
+                OsSetRow("look:motion", "How Home moves", null, glyph = Glyph.Motion, note = "How far Home’s picture leans, how tiles grow, the apps\u2019 own icons, the intro") { panel("motion") },
+                // (forgetting a look of your own stands at the foot with the other way back, asked
+                // twice: round t6 found it second on the page, one press under the Look row)
+                if (mine != null) OsSetRow("look:forget", if (forgetting) "OK again to forget it" else "Forget \u2018${mine.name}\u2019", null, kind = RowKind.Act, glyph = Glyph.Bin,
+                    note = osTv("It goes from the Looks; what the box wears now stays on")) {
+                    if (!forgetting) forgetting = true
+                    else { forgetting = false; OsMyLooks.forget(context, mine.key); changed() }
+                } else null,
+                // A way back from any mix: every part as the OS was made, asked twice
+                if (pr != null) OsSetRow("look:reset", if (resetting) "OK again to put it all back" else "Start again from Neon Tokyo", null, kind = RowKind.Act, glyph = Glyph.NeonTokyo,
+                    note = "Every part of the look back as the OS was made. Looks of your own stay among the Looks") {
+                    if (!resetting) resetting = true
+                    else { resetting = false; putOnFirstLook(context, HomeProfiles.get(context), pr); changed() }
+                } else null
+            )
+        }
+        OsSetPage.DayNight -> {
+            val pr = active
+            val dayNight = OsDayNight.on(context)
+            val wholeLooks = if (dayNight) OsDayNight.choices() else emptyList()
+            val inUse = OsDayNight.nameOf(if (OsDayNight.nightNow() && !OsDayNight.keptDay()) OsDayNight.night else OsDayNight.day)
+            listOfNotNull(
+                OsSetRow("look:follow", "Turn with the sun", if (dayNight) "On" else "Off", kind = RowKind.Toggle, on = dayNight, glyph = Glyph.DayKept,
+                    note = if (dayNight) "\u2018$inUse\u2019 is on now" + (OsDayNight.nextTurn()?.let { ". $it" } ?: "") else "The whole look turns with the sun: one by day, another once it has set") {
+                    OsDayNight.set(context, !dayNight, worn = false)
+                    if (!dayNight) OsDayNight.follow(context)
+                    changed()
+                },
                 if (dayNight) OsSetRow("look:day", "By day", OsDayNight.nameOf(OsDayNight.day), glyph = Glyph.Sun,
                     note = osTv("The whole look Day & night puts on while the sun is up where the box is") + (OsDayNight.nextTurn()?.let { ". $it" } ?: ""),
                     choices = wholeLooks, cards = pr?.let { "Looks" to it }, chosen = OsDayNight.day,
@@ -1065,45 +1119,6 @@ private fun rowsOf(
                         OsDayNight.keepDayTonight(context, !kept); changed()
                     }
                 } else null,
-                // (which of the two the parts below belong to, round t3: Wallpaper "Night" under Day &
-                // night left it unclear what a change would touch)
-                if (dayNight) OsSetRow(
-                    "look:wearing", "In use", OsDayNight.nameOf(if (OsDayNight.nightNow() && !OsDayNight.keptDay()) OsDayNight.night else OsDayNight.day),
-                    kind = RowKind.Info, glyph = Glyph.NowWorn,
-                    note = "The parts below are this look\u2019s. Choosing one keeps them as a mix of your own and turns Day & night off"
-                ) else null,
-                OsSetRow("look:wallpaper", "Wallpaper", worn("Wallpaper"), glyph = Glyph.Picture,
-                    note = "Deep Blue’s living sea in its lights of the day, the films, the paintings, the neon city") { themes("Wallpaper") },
-                OsSetRow("look:glass", "Glass", worn("Glass"), glyph = Glyph.Layers, note = "What Home’s tiles and the menus are made of") { themes("Glass") },
-                OsSetRow("look:icons", "Icons", worn("Icons"), glyph = Glyph.Grid, note = "Every app’s own icon, remixed into one set of colours, or Neon Tokyo’s line signs") { themes("Icons") },
-                OsSetRow("look:focus", "Motion", worn("Motion"), glyph = Glyph.Pulse, note = "What a tile of liquid glass plays as the focus lands on it") { themes("Motion") },
-                OsSetRow("look:clock", "Clock", worn("Clock"), glyph = Glyph.Clock, note = "The clock’s face when Home goes quiet") { themes("Clock") },
-                OsSetRow("look:saver", "Screensaver", worn("Screensaver"), glyph = Glyph.Dream, note = osTv("What plays when the box rests")) { themes("Screensaver") },
-                if (com.lumera.app.os.NeonOs.box) OsSetRow("look:album", "Your album", com.lumera.app.album.AlbumStore.load(context).size.let { if (it == 0) "Empty" else if (it == 1) "1 picture" else "$it pictures" }, glyph = Glyph.Picture,
-                    note = "Your own pictures from your phone: as the screensaver in six views, and behind Home") { com.lumera.app.album.AlbumActivity.open(context) } else null,
-                OsSetRow("look:wake", "Wake", worn("Wake"), glyph = Glyph.Sunrise, note = osTv("How the box comes on: the neon sign, the rising tide, the old TV, or straight to Home")) { themes("Wake") },
-                // (a quiet late night: the calm tide, or no wake at all, from 10 at night to 6)
-                if (HomeMotion.wakeIntro) OsSetRow("look:wakelate", "Late at night", HomeMotion.lateWakes.firstOrNull { it.key == HomeMotion.wakeLate }?.title, glyph = Glyph.LateClock,
-                    note = osTv("How the box comes on from 10 at night to 6 in the morning"),
-                    choices = HomeMotion.lateWakes, chosen = HomeMotion.wakeLate,
-                    choose = { HomeMotion.setWakeLate(context, it); changed() }) else null,
-                OsSetRow("look:sounds", "Sound", OsSounds.voice.title, glyph = Glyph.Note, note = "The faint sounds as you move and choose, in another voice") { themes("Sound") },
-                OsSetRow("look:youtube", "YouTube", worn("YouTube"), glyph = Glyph.YouTube, note = osTv("YouTube’s night and its light in focus, for the whole box")) { themes("YouTube") },
-                OsSetRow("look:films", "Films", worn("Films"), glyph = Glyph.Clapper, note = "Deep Blue’s glass in the film app, in another light") { themes("Films") },
-                OsSetRow("look:motion", "How Home moves", null, glyph = Glyph.Motion, note = "How far Home’s picture leans, how tiles grow, the apps\u2019 own icons, the intro") { panel("motion") },
-                // (forgetting a look of your own stands at the foot with the other way back, asked
-                // twice: round t6 found it second on the page, one press under the Look row)
-                if (mine != null) OsSetRow("look:forget", if (forgetting) "OK again to forget it" else "Forget \u2018${mine.name}\u2019", null, kind = RowKind.Act, glyph = Glyph.Bin,
-                    note = osTv("It goes from the Looks; what the box wears now stays on")) {
-                    if (!forgetting) forgetting = true
-                    else { forgetting = false; OsMyLooks.forget(context, mine.key); changed() }
-                } else null,
-                // A way back from any mix: every part as the OS was made, asked twice
-                if (pr != null) OsSetRow("look:reset", if (resetting) "OK again to put it all back" else "Start again from Neon Tokyo", null, kind = RowKind.Act, glyph = Glyph.NeonTokyo,
-                    note = "Every part of the look back as the OS was made. Looks of your own stay among the Looks") {
-                    if (!resetting) resetting = true
-                    else { resetting = false; putOnFirstLook(context, HomeProfiles.get(context), pr); changed() }
-                } else null
             )
         }
         OsSetPage.Video -> if (com.lumera.app.os.NeonOs.lite) listOf(
@@ -1235,7 +1250,7 @@ private fun rowsOf(
             OsSetRow("access:text", "Text size", textSize(context), glyph = Glyph.TextSize,
                 note = osTv("Larger words on every screen of the box, and in the apps"),
                 choices = OsAccess.textScales.map { (scale, name) ->
-                    SetChoice(name, name, if (scale == 1f) osTv("As the box is drawn") else "Every word ${((scale - 1f) * 100).toInt()}% larger")
+                    SetChoice(name, name, if (scale == 1f) osTv("The size the box came with") else "Every word ${((scale - 1f) * 100).toInt()}% larger")
                 },
                 chosen = textSize(context),
                 sizes = true,
@@ -1292,13 +1307,14 @@ private fun rowsOf(
         )
         OsSetPage.Versions -> versionRows(context)
         OsSetPage.System -> listOfNotNull(
-            OsSetRow("system:os", if (com.lumera.app.os.NeonOs.lite) "Neon Tokyo" else "Neon Tokyo OS", BuildConfig.VERSION_NAME, kind = RowKind.Info, glyph = Glyph.NeonTokyo, note = osTv("The version running on this box")),
-            OsSetRow("system:model", "Model", "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}", kind = RowKind.Info, glyph = Glyph.Tv, note = "Android ${Build.VERSION.RELEASE}"),
-            OsSetRow("system:storage", "Storage", storageOf(), kind = RowKind.Info, glyph = Glyph.Folder, note = "Room left for apps, saved films and captures"),
             OsSetRow("system:updates", "Updates", null, glyph = Glyph.Update, note = "New versions of Neon Tokyo, and what each brings") { panel("updates") },
             if (com.lumera.app.os.NeonOs.box) OsSetRow("system:versions", "Earlier versions", null, glyph = Glyph.Restart,
                 note = "Go back to the whole box as it was before an update. Your profiles and history come along") { open(OsSetPage.Versions) } else null,
             OsSetRow("system:backup", "Back up & restore", null, glyph = Glyph.Archive, note = osTv("This box’s settings as one file on your phone, and back again")) { backup() },
+            // (what the box is, after what one can do about it: critic t11 met three rows that do nothing first)
+            OsSetRow("system:os", if (com.lumera.app.os.NeonOs.lite) "Neon Tokyo" else "Neon Tokyo OS", BuildConfig.VERSION_NAME, kind = RowKind.Info, glyph = Glyph.NeonTokyo, note = osTv("The version running on this box")),
+            OsSetRow("system:model", "Model", "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}", kind = RowKind.Info, glyph = Glyph.Tv, note = "Android ${Build.VERSION.RELEASE}"),
+            OsSetRow("system:storage", "Storage", storageOf(), kind = RowKind.Info, glyph = Glyph.Folder, note = "Room left for apps, saved films and captures"),
             OsSetRow("system:welcome", "Show the welcome again", null, kind = RowKind.Act, glyph = Glyph.Welcome, note = "The first-start steps: network, controllers, a look") { welcome() },
             // The TCL edition: the way back to the classic Neon Tokyo (and on again from its Settings)
             if (com.lumera.app.os.NeonOs.lite) OsSetRow("system:oslook", "New look", "On", kind = RowKind.Toggle, on = true, glyph = Glyph.NeonTokyo,

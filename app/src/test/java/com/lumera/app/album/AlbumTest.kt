@@ -77,6 +77,14 @@ class AlbumTest {
     }
 
     @Test
+    fun `pictures only saved at the same moment are no burst`() {
+        val t = 1_700_000_000_000L
+        val saved = List(4) { i -> photo(i, 4000, 3000).let { Photo(it.id, it.file, it.w, it.h, t + i * 300L, it.added, shot = false) } }
+        assertEquals(4, AlbumDeck.many(saved))
+        assertEquals(1, AlbumDeck.many(saved.map { Photo(it.id, it.file, it.w, it.h, it.taken, it.added) }))
+    }
+
+    @Test
     fun `these days in earlier years come first`() {
         val now = Calendar.getInstance().apply { set(2026, 11, 31, 20, 0) }.timeInMillis
         val then = Calendar.getInstance().apply { set(2024, 0, 2, 12, 0) }.timeInMillis

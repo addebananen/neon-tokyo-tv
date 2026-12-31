@@ -499,7 +499,7 @@ class NeonHomeActivity : ComponentActivity() {
             return
         }
         // The CI has the OS say a word in passing (no other change)
-        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("say")) { com.lumera.app.os.OsNote.say(this, intent.getStringExtra("say").orEmpty(), long = true); return }
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("say")) { com.lumera.app.os.OsNote.held = 12_000L; com.lumera.app.os.OsNote.say(this, intent.getStringExtra("say").orEmpty(), long = true); return }
         // The CI's hooks for Bold text, the profiles and how the box wakes (Neon Tokyo OS; no other change)
         if (com.lumera.app.os.OsCiHooks.take(this, intent)) return
         if (shareAsk(intent)) return
