@@ -36,6 +36,13 @@ internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = f
     /** Reads what it is made of, [atHand] filling out what the searches bring. False: too little of both. */
     suspend fun fill(atHand: List<YtVideo>): Boolean {
         Log.i("NeonYouTube", "stand-in account: being made")
+        // (the emulator's network can come up after the app does, run 985: nothing was found in 20 ms and the
+        // signed-in evening was never walked)
+        val online = kotlinx.coroutines.withTimeoutOrNull(35_000) {
+            while (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { java.net.InetAddress.getByName("www.youtube.com") }.isFailure }) kotlinx.coroutines.delay(700)
+            true
+        }
+        if (online == null) Log.w("NeonYouTube", "stand-in account: no network yet")
         // (at once, each with its own half minute: one after the other a slow one could hold them all, and ten
         // seconds were too few beside Home still filling; the account never came in runs 799-831)
         val found = LinkedHashMap<String, YtVideo>()
