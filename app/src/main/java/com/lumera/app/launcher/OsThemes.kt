@@ -1266,10 +1266,10 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         LaunchedEffect(Unit) { rise.animateTo(1f, tween(240)); withFrameNanos { }; android.util.Log.i("OsThemes", "shown") }
         // (and it steps away while a look gets its name, Home behind as light: the keys stood over the
         // cards and the tabs, run 947)
-        // (and it is only a breath of itself under a look's own menu: the menu's glass lay over the large
+        // (and it is gone under a look's own menu too: the menu's glass lay over the large
         // picture and read as under it, round 63)
         // (gone at once under a name being typed: half faded, its words stood between the keys, round t12)
-        val under by animateFloatAsState(if (SubSheet.on || dayPasses || naming != null) 0f else if (menuOf != null) 0.1f else 1f, if (naming != null) androidx.compose.animation.core.snap() else tween(200), label = "PickerUnder")
+        val under by animateFloatAsState(if (SubSheet.on || dayPasses || naming != null || menuOf != null) 0f else 1f, if (naming != null) androidx.compose.animation.core.snap() else tween(200), label = "PickerUnder")
         Box(
             Modifier
                 .fillMaxSize()
