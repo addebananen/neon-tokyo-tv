@@ -37,6 +37,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -224,24 +227,29 @@ internal fun WallCard(captures: List<GameCapture.Capture>, shape: RoundedCornerS
         width = CaptureTile.first, height = CaptureTile.second, shape = shape, color = Color(0xFF0B1228),
         onClick = onClick,
         onFocus = { onFocusColor(null, "Capture wall", brand) },
-        onFocusRect = { onSpot(Spot(it, brand)) }
-    ) {
-        // (not the newest, which hang beside it in the row: the ones after them)
-        Mosaic(remember(captures) { captures.filter { !it.clip }.let { l -> (l.drop(CapturesInRow) + l.take(CapturesInRow)).take(5) } }, captures.size, shape)
-    }
+        onFocusRect = { onSpot(Spot(it, brand)) },
+        onGlass = { focused ->
+            // (not the newest, which hang beside it in the row: the ones after them)
+            Mosaic(remember(captures) { captures.filter { !it.clip }.let { l -> (l.drop(CapturesInRow) + l.take(CapturesInRow)).take(6) } }, captures.size, shape)
+            PictureRim(focused, shape)
+        }
+    ) {}
 }
 
-/** A few of them hung small, and over their foot what it is and how many there are. */
+/** A few of them hung small in two rows, each whole in its own shape, and over their foot what it is and how many there are. */
 @Composable
 private fun Mosaic(some: List<GameCapture.Capture>, count: Int, shape: RoundedCornerShape) {
     val gap = 3.dp
-    Column(Modifier.fillMaxSize().clip(shape), verticalArrangement = Arrangement.spacedBy(gap)) {
-        for ((row, share) in listOf(0..1 to 0.54f, 2..4 to 0.46f)) Row(Modifier.fillMaxWidth().weight(share), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            for (i in row) {
-                val c = if (some.isEmpty()) null else some[i % some.size]
-                val weight = when (i) { 0 -> 1.25f; 3 -> 1.3f; else -> 1f }
-                Box(Modifier.weight(weight).fillMaxHeight().background(Color.White.copy(alpha = 0.05f))) {
-                    if (c != null) rememberHung(c, 480)?.let { HungPicture(it, CaptureShapes.of(c), Modifier.fillMaxSize()) }
+    CaptureShapes.changed
+    BoxWithConstraints(Modifier.fillMaxSize().clip(shape)) {
+        val w = maxWidth
+        val aspects = some.map { CaptureShapes.of(it).aspect }
+        val rows = remember(aspects, w, maxHeight) { smallRows(aspects, w.value, maxHeight.value, gap.value) }
+        // (what is over the card's height goes under its words, never off the pictures' tops)
+        Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true), verticalArrangement = Arrangement.spacedBy(gap)) {
+            for (r in rows) Row(Modifier.fillMaxWidth().height(r.high.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                for (i in r.from until r.from + r.count) Box(Modifier.weight(aspects[i]).fillMaxHeight().background(Color.White.copy(alpha = 0.05f))) {
+                    rememberHung(some[i], 480)?.let { HungPicture(it, CaptureShapes.of(some[i]), Modifier.fillMaxSize()) }
                 }
             }
         }
@@ -276,7 +284,7 @@ internal fun WallCover(captures: List<GameCapture.Capture>, spans: Int, gap: Dp,
                 pressedContainerColor = Color(0xFF0B1228), pressedContentColor = Color.White
             )
         ) {
-            Mosaic(remember(captures) { captures.filter { !it.clip }.take(5) }, captures.size, shape)
+            Mosaic(remember(captures) { captures.filter { !it.clip }.take(6) }, captures.size, shape)
             Box(Modifier.fillMaxSize().drawBehind { drawRect(WallNight.copy(alpha = 0.1f * (1f - k))) })
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = k }.border(3.dp, Color.White, shape))
         }
@@ -312,6 +320,7 @@ internal fun CaptureWall(all: List<GameCapture.Capture>, onDeleted: (GameCapture
     var at by remember { mutableStateOf(captures.first().uri) }
     val now = captures.firstOrNull { it.uri == at } ?: captures.first()
     var viewing by remember { mutableStateOf<Int?>(null) }
+    val spot = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
     var albumRead by remember { mutableStateOf(false) }
     var landOn by remember { mutableStateOf<Uri?>(null) }
     // (which of them are in the album is on its label from the start)
@@ -330,7 +339,7 @@ internal fun CaptureWall(all: List<GameCapture.Capture>, onDeleted: (GameCapture
             Log.i("HomeCaptures", "wall of ${captures.size}")
         }
         viewing?.let { i ->
-            CaptureViewer(captures, i, onDeleted = onDeleted, onAt = { landOn = captures.getOrNull(it)?.uri }) { viewing = null }
+            CaptureViewer(captures, i, onDeleted = onDeleted, onAt = { landOn = captures.getOrNull(it)?.uri }, from = spot[0]) { viewing = null }
         }
         val first = remember { FocusRequester() }
         val landing = remember { FocusRequester() }
@@ -348,9 +357,9 @@ internal fun CaptureWall(all: List<GameCapture.Capture>, onDeleted: (GameCapture
                     CaptureUse.changed
                     NewOnesPill(CaptureUse.keepsNew(context)) { CaptureUse.setKeepsNew(context, !CaptureUse.keepsNew(context)) }
                 }
-                Row(Modifier.weight(1f).fillMaxWidth().padding(start = Side)) {
+                Row(Modifier.weight(1f).fillMaxWidth().padding(start = Side, top = 12.dp)) {
                     albumRead
-                    Label(now, captures, Modifier.width(WordsWide).fillMaxHeight().padding(top = 22.dp))
+                    Label(now, captures, Modifier.width(WordsWide).fillMaxHeight().padding(top = 10.dp))
                     Spacer(Modifier.width(WordsGap))
                     BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                         val w = maxWidth - Side
@@ -364,7 +373,9 @@ internal fun CaptureWall(all: List<GameCapture.Capture>, onDeleted: (GameCapture
                         val bands = remember(captures, shaped, w) {
                             val out = ArrayList<Pair<WallRow, Boolean>>()
                             var from = 0
-                            for ((_, l) in captures.groupBy { it.game }) {
+                            // (games with one picture each share their rows: alone, each hung in the middle of a hole)
+                            for (n in wallRuns(captures.groupBy { it.game }.values.map { it.size })) {
+                                val l = captures.subList(from, from + n)
                                 wallRows(l.map { CaptureShapes.of(it).aspect }, w.value, FrameGap.value, from).forEachIndexed { i, b -> out += b to (i == 0 && from > 0) }
                                 from += l.size
                             }
@@ -373,7 +384,7 @@ internal fun CaptureWall(all: List<GameCapture.Capture>, onDeleted: (GameCapture
                         fun show(i: Int) {
                             val h = bands[i].first.high.dp
                             // (the list's own room over it and the band's count as part of the way down)
-                            val over = 22.dp + (if (i == 0) 0.dp else if (bands[i].second) GameGap else FrameGap)
+                            val over = 10.dp + (if (i == 0) 0.dp else if (bands[i].second) GameGap else FrameGap)
                             val lead = with(d) { ((tall - 48.dp - h) / 2 - over).coerceAtLeast(0.dp).roundToPx() }
                             scope.launch { if (OsAccess.still) list.scrollToItem(i, -lead) else list.animateScrollToItem(i, -lead) }
                         }
@@ -391,12 +402,12 @@ internal fun CaptureWall(all: List<GameCapture.Capture>, onDeleted: (GameCapture
                         CompositionLocalProvider(LocalBringIntoViewSpec provides still) {
                             LazyColumn(
                                 state = list,
-                                contentPadding = PaddingValues(top = 22.dp, bottom = 92.dp, end = Side),
+                                contentPadding = PaddingValues(top = 10.dp, bottom = 92.dp, end = Side),
                                 modifier = Modifier.fillMaxSize()
                                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                                     .drawWithContent {
                                         drawContent()
-                                        val t = 20.dp.toPx()
+                                        val t = 36.dp.toPx()
                                         if (list.canScrollBackward) drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, endY = t), size = androidx.compose.ui.geometry.Size(size.width, t), blendMode = BlendMode.DstIn)
                                         val f = 48.dp.toPx()
                                         drawRect(
@@ -410,7 +421,7 @@ internal fun CaptureWall(all: List<GameCapture.Capture>, onDeleted: (GameCapture
                                     Hung(band, captures, w, Modifier.padding(top = if (i == 0) 0.dp else if (opens) GameGap else FrameGap)) { n, m ->
                                         val c = captures[n]
                                         Frame(
-                                            c, lit = c.uri == now.uri,
+                                            c, lit = c.uri == now.uri, spot = spot,
                                             modifier = m.then(if (n == 0) Modifier.focusRequester(first) else Modifier).then(if (c.uri == landOn) Modifier.focusRequester(landing) else Modifier),
                                             onFocus = { landed = true; at = c.uri; show(i) }
                                         ) { Log.i("HomeCaptures", "open ${n + 1} from the wall"); landOn = null; viewing = n }
@@ -493,12 +504,12 @@ private fun Hung(b: WallRow, captures: List<GameCapture.Capture>, w: Dp, modifie
 /** One picture on the wall: lit whole with a white rim in focus, the others a little under it. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun Frame(c: GameCapture.Capture, lit: Boolean, modifier: Modifier, onFocus: () -> Unit, onClick: () -> Unit) {
+private fun Frame(c: GameCapture.Capture, lit: Boolean, /** Where the one in focus is on the screen. */ spot: Array<androidx.compose.ui.geometry.Rect?>, modifier: Modifier, onFocus: () -> Unit, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     val k by animateFloatAsState(if (lit) 1f else 0f, tween(if (lit) 160 else 260), label = "frameLit")
     Surface(
         onClick = onClick,
-        modifier = modifier.onFocusChanged { if (it.isFocused) onFocus() },
+        modifier = modifier.onFocusChanged { if (it.isFocused) onFocus() }.then(if (lit) Modifier.onGloballyPositioned { spot[0] = it.boundsInWindow() } else Modifier),
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 0.985f),
         colors = ClickableSurfaceDefaults.colors(

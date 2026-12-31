@@ -156,6 +156,7 @@ key DPAD_UP; sleep 2; key DPAD_UP; sleep 2; key DPAD_UP; sleep 4
 v0=$(said HomeCaptures "shown [0-9]+$"); key DPAD_CENTER
 said_after HomeCaptures "shown [0-9]+$" "$v0" 60; sleep 6
 shot capture-view
+n0=$(adb logcat -d -s HomeCaptures:I | grep -oE "open [0-9]+ from the wall" | tail -1 | grep -oE "[0-9]+")
 u0=$(said CaptureUse "on Home"); key DPAD_DOWN; sleep 2; key DPAD_CENTER
 said_after CaptureUse "on Home" "$u0" 60 || fail "a capture was never put on Home"
 u0=$(said CaptureUse "in the album"); key DPAD_DOWN; sleep 2; key DPAD_DOWN; sleep 2; key DPAD_CENTER
@@ -172,6 +173,8 @@ shot capture-on-home
 w0=$(said HomeCaptures "wall of"); v0=$(said HomeCaptures "shown [0-9]+$")
 adb shell am start -n "$HOME_AT" --es tab games --es games demo --es capturewall 1 > /dev/null 2>&1
 said_after HomeCaptures "wall of" "$w0" 80; sleep 6
+# (the same one: the wall opens at its first)
+for _ in $(seq 2 "${n0:-1}"); do key DPAD_RIGHT; sleep 2; done
 key DPAD_CENTER; said_after HomeCaptures "shown [0-9]+$" "$v0" 60; sleep 3
 u0=$(said CaptureUse "off Home"); key DPAD_DOWN; sleep 2; key DPAD_CENTER
 said_after CaptureUse "off Home" "$u0" 60 || fail "a capture never went off Home"

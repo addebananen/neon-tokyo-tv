@@ -755,7 +755,7 @@ private fun ChannelFace(g: AnyGame, over: ImageBitmap?, first: Boolean, lift: ()
                     val k = (1f - lift() / 0.43f).coerceIn(0f, 1f)
                     // (the night laid over it, as it stands on the night: cut out of the picture, it was a
                     // whole screen's layer more in every frame of its drift; speed critic round 28)
-                    if (k > 0f) intoNight(k, 0.36f, 0.64f, over = Night)
+                    if (k > 0f) intoNight(k, 0.44f, 0.6f, over = Night)
                 }.graphicsLayer {
                     val s = 1.05f + 0.03f * sin(clock() / 9f) + 0.1f * lift()
                     scaleX = s; scaleY = s
@@ -832,9 +832,10 @@ private fun ChannelFace(g: AnyGame, over: ImageBitmap?, first: Boolean, lift: ()
             ignite.animateTo(1f, keyframes { durationMillis = 640; 0.8f at 60; 0.15f at 130; 0.9f at 220; 0.4f at 290; 1f at 430 })
         }
         val context = LocalContext.current
-        val facts = remember(g.key) { factsOf(context, g, saves = false) }
+        // (not where the line under the buttons says when it was left: said twice, and the name stood higher for it)
+        val facts = remember(g.key) { if (g.classic?.let(RetroLeft::known) != null) "" else factsOf(context, g, saves = false) }
         Column(
-            Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = ButtonsFoot + 74.dp).width(if (hero != null || scene == null) 420.dp else 338.dp).graphicsLayer { alpha = 1f - max(aside(), leave()) }
+            Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = ButtonsFoot + 74.dp).width(if (hero != null || scene == null) 420.dp else 338.dp).graphicsLayer { alpha = 1f - max(aside(), leave()); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
         ) {
             WhereLine(g)
             Spacer(Modifier.height(8.dp))
@@ -855,7 +856,8 @@ private fun ChannelFace(g: AnyGame, over: ImageBitmap?, first: Boolean, lift: ()
                         keepLastWord(g.title),
                         style = style.copy(color = lerp(color, Color.White, 0.3f), shadow = Shadow(color, blurRadius = 42f)),
                         maxLines = 3, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.graphicsLayer { alpha = ignite.value * (0.55f + 0.45f * beat()) }
+                        // (each stroke by its own alpha: a layer of its own cut the glow square at the words' edges)
+                        modifier = Modifier.graphicsLayer { alpha = ignite.value * (0.55f + 0.45f * beat()); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
                     )
                     BasicText(
                         keepLastWord(g.title), style = style, maxLines = 3, overflow = TextOverflow.Ellipsis,
@@ -884,7 +886,7 @@ internal fun DrawScope.intoNight(k: Float, from: Float, to: Float, /** What the 
     val span = to - from
     fun at(x: Float) = from + span * x
     drawRect(
-        Brush.horizontalGradient(0f to NightBlue.copy(alpha = k), at(0.42f) to NightBlue.copy(alpha = k), at(0.7f) to NightBlue.copy(alpha = 0f)),
+        Brush.horizontalGradient(0f to NightBlue.copy(alpha = k), at(0.3f) to NightBlue.copy(alpha = k), at(0.5f) to NightBlue.copy(alpha = 0f)),
         blendMode = androidx.compose.ui.graphics.BlendMode.Color
     )
     fun left(a: Float) = (a + (1f - a) * (1f - k)).let { over?.copy(alpha = 1f - it) ?: Color.Black.copy(alpha = it) }
@@ -918,7 +920,7 @@ private fun lightNow(g: AnyGame): Color {
         else -> null
     // (no picture of it anywhere: the colour of the plain box standing there; games critic 13)
     // (nearly: a pure gold over the night went grey)
-    } ?: return lerp(g.color, plain, 0.4f)
+    } ?: return lerp(g.color, plain, 0.1f)
     return remember(picture) { lightIn(picture)?.let { glowOf(it, plain) } } ?: plain
 }
 
@@ -1262,7 +1264,7 @@ private fun ChannelControls(
             Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 22.dp).comes(4).graphicsLayer { alpha = if (busy) 0f else 1f },
             horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically
         ) {
-            if (before != null || after != null) SheetHint(if (pads.isEmpty()) "\u25C0  \u25B6" else "\u25C0  \u25B6   L1  R1", "Other games")
+            if (before != null || after != null) SheetHint(if (pads.isEmpty()) "\u25B2  \u25BC" else "L1  R1", "Other games")
         }
         NowPlaying(g, player, color, beat, clock, Modifier.align(Alignment.BottomEnd).padding(end = Side, bottom = 22.dp).comes(4))
     }
@@ -1430,7 +1432,7 @@ private fun MusicPicker(g: AnyGame, player: GameThemePlayer, color: Color, yours
         player.choose(t, g.title)
     }
     Box(Modifier.fillMaxSize().drawBehind {
-        drawRect(Brush.horizontalGradient(0.4f to Color.Transparent, 0.62f to Night.copy(alpha = 0.9f * rise), 1f to Night.copy(alpha = 0.97f * rise)))
+        drawRect(Brush.horizontalGradient(0.57f to Color.Transparent, 0.64f to Night.copy(alpha = 0.9f * rise), 1f to Night.copy(alpha = 0.97f * rise)))
     }) {
         Column(
             Modifier
@@ -1539,14 +1541,19 @@ private fun MomentPicker(g: RetroLibrary.Game, known: List<com.lumera.app.os.Ret
         for (s in rows.sortedBy { it.slot != on }) if (pictures[s.slot]?.at != s.at) withContext(Dispatchers.IO) { runCatching { RetroLeft.shot(context, g, s) }.getOrNull() }?.let { pictures[s.slot] = it }
         Log.i(TAG, "moments of ${g.name}: ${pictures.size}")
     }
+    // (from the beginning: the game's own first picture, not where it was left)
+    val opening = rememberClassicScene(g)
     // (a dark screen for one whose picture isn't there: never another save's under this one's name)
-    LaunchedEffect(on, pictures[on]) {
+    LaunchedEffect(on, pictures[on], opening) {
         val s = rows.firstOrNull { it.slot == on }
-        onLook(if (s == null) null else RetroLeft.Moment(s.slot, s.at, pictures[on]?.picture ?: DarkScreen))
+        onLook(
+            if (on == Int.MIN_VALUE) RetroLeft.Moment(on, 0L, opening ?: DarkScreen)
+            else if (s == null) null else RetroLeft.Moment(s.slot, s.at, pictures[on]?.picture ?: DarkScreen)
+        )
     }
     val rise by animateFloatAsState(if (has) 1f else 0f, tween(260, easing = FastOutSlowInEasing), label = "MomentsRise")
     Box(Modifier.fillMaxSize().drawBehind {
-        drawRect(Brush.horizontalGradient(0.4f to Color.Transparent, 0.62f to Night.copy(alpha = 0.9f * rise), 1f to Night.copy(alpha = 0.97f * rise)))
+        drawRect(Brush.horizontalGradient(0.57f to Color.Transparent, 0.64f to Night.copy(alpha = 0.9f * rise), 1f to Night.copy(alpha = 0.97f * rise)))
     }) {
         Column(
             Modifier
@@ -1579,7 +1586,8 @@ private fun MomentPicker(g: RetroLibrary.Game, known: List<com.lumera.app.os.Ret
                 }
                 MusicRow(
                     "From the beginning", "Your saves stay", false, color,
-                    (if (rows.isEmpty()) Modifier.focusRequester(first) else Modifier).onFocusChanged { if (it.isFocused) on = Int.MIN_VALUE }
+                    (if (rows.isEmpty()) Modifier.focusRequester(first) else Modifier).onFocusChanged { if (it.isFocused) on = Int.MIN_VALUE },
+                    shows = { opening }, tall = 64.dp
                 ) { Log.i(TAG, "from the beginning"); onFresh() }
             }
             Row(Modifier.padding(start = 14.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {

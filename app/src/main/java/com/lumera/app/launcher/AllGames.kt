@@ -957,8 +957,8 @@ private fun HeroPicture(g: AnyGame) {
                     scene, null,
                     contentScale = ContentScale.Crop,
                     // (from a little above its middle: who plays stands higher than the ground, and
-                    // was cut away; visual critic 12)
-                    alignment = androidx.compose.ui.BiasAlignment(0f, -0.62f),
+                    // was cut away; visual critic 12; low enough that the score line over them is gone whole; 14)
+                    alignment = androidx.compose.ui.BiasAlignment(0f, -0.37f),
                     filterQuality = pixelsOf(scene),
                     modifier = Modifier.fillMaxSize()
                 )
@@ -1343,28 +1343,29 @@ internal fun keepLastWord(title: String): String {
  * colour's light. Dimmed a little at rest, a white rim as [lit] rises.
  */
 @Composable
-internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyph, title: String, lit: Float, modifier: Modifier = Modifier, frame: Float = CoverShape) {
+internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyph, title: String, lit: Float, modifier: Modifier = Modifier, frame: Float = CoverShape, /** Its own white rim in focus; not where the card puts one over it. */ rim: Boolean = true) {
     val shape = RoundedCornerShape(10.dp)
     Box(
         modifier
             .clip(shape)
             .background(
                 Brush.verticalGradient(
-                    0f to lerp(shadeOf(color), Color(0xFF0A1430), 0.4f),
-                    0.62f to lerp(shadeOf(color), Color(0xFF050A1A), 0.74f),
-                    1f to Color(0xFF050A1A)
+                    // (the colours of the plain box in its channel: gold there stood brown here)
+                    0f to lerp(color, Night, 0.34f),
+                    0.55f to lerp(color, Night, 0.7f),
+                    1f to lerp(color, Night, 0.88f)
                 )
             )
             .drawWithContent {
                 drawContent()
                 if (lit < 1f) drawRect(Color(0xFF050A1A).copy(alpha = 0.24f * (1f - lit)))
-                if (lit > 0f) {
-                    val rim = 3.5.dp.toPx()
-                    drawRoundRect(Color.White.copy(alpha = lit), cornerRadius = CornerRadius(10.dp.toPx()), style = Stroke(rim))
+                if (rim && lit > 0f) {
+                    val broad = 3.5.dp.toPx()
+                    drawRoundRect(Color.White.copy(alpha = lit), cornerRadius = CornerRadius(10.dp.toPx()), style = Stroke(broad))
                     // (a dark line inside the white rim, so it reads on a white box too: games
                     // visual critic 8 found Super Boss Gaiden's focus invisible, white on white)
                     val line = 1.5.dp.toPx()
-                    val inset = rim / 2f + line / 2f
+                    val inset = broad / 2f + line / 2f
                     drawRoundRect(
                         Night.copy(alpha = 0.62f * lit),
                         topLeft = Offset(inset, inset),

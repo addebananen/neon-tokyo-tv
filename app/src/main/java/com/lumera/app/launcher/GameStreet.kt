@@ -68,12 +68,12 @@ internal val SignTall = 60.dp
 
 /**
  * The street's signs: every console there are games for, the one played last first ([last], by its
- * short name), then the one with most games. (Not the PC: its games are the row right under it.)
+ * short name), then by how long each was played this month, then by how many games it has. (Not the PC: its games are the row right under it.)
  */
 internal fun signsOf(classics: RetroLibrary.Library, last: String?, minutes: Map<String, Int> = emptyMap()): List<GameSign> {
     val counts = classics.games.groupingBy { it.console.short }.eachCount()
     return classics.consoles.map { c -> GameSign(c.short, c.name, counts[c.short] ?: 0, consoleGlyph(c), c.color, warm = c.short == last, minutes = minutes[c.short] ?: 0) }
-        .sortedWith(compareByDescending<GameSign> { it.warm }.thenByDescending { it.count })
+        .sortedWith(compareByDescending<GameSign> { it.warm }.thenByDescending { it.minutes }.thenByDescending { it.count })
 }
 
 /**
@@ -124,15 +124,15 @@ internal fun NeonSign(s: GameSign, last: com.lumera.app.overlay.GameCapture.Capt
                 // What was last seen there, behind the dark glass: the street remembers where one has been
                 val pic = last?.let { rememberHung(it, 480) }
                 CaptureShapes.changed
-                Box(Modifier.fillMaxSize().drawBehind { drawRect(Color(0xFF050A1A).copy(alpha = 0.42f)) })
+                Box(Modifier.fillMaxSize().drawBehind { drawRect(Color(0xFF050A1A).copy(alpha = if (pic != null) 0.72f else 0.5f)) })
                 // (in the right half, gone before the words: under all of it at a tenth it was not seen at all; whole-OS round 64)
                 if (pic != null) HungPicture(
                     pic, CaptureShapes.of(last),
-                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.58f)
+                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.5f)
                         .graphicsLayer { alpha = 0.46f + 0.4f * power.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                         .drawWithContent {
                             drawContent()
-                            drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.3f to Color.Black.copy(alpha = 0.3f), 0.8f to Color.Black, 1f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                            drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.45f to Color.Black.copy(alpha = 0.5f), 0.85f to Color.Black, 1f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                         }
                 )
                 Box(Modifier.fillMaxSize().drawBehind {
@@ -150,7 +150,7 @@ internal fun NeonSign(s: GameSign, last: com.lumera.app.overlay.GameCapture.Capt
                     ring(14.dp.toPx(), own.copy(alpha = 0.05f + 0.09f * p))
                     ring(9.dp.toPx(), own.copy(alpha = 0.07f + 0.13f * p))
                     ring(5.dp.toPx(), own.copy(alpha = 0.1f + 0.22f * p))
-                    ring(1.8.dp.toPx(), lerp(lerp(own, Color(0xFF8C9BB8), 0.2f).copy(alpha = 0.68f), lerp(own, Color.White, 0.6f), p))
+                    ring(1.8.dp.toPx(), lerp(lerp(own, Color(0xFF8C9BB8), 0.5f).copy(alpha = 0.38f), lerp(own, Color.White, 0.6f), (p * 1.4f).coerceAtMost(1f)))
                 })
             }
         }
@@ -180,7 +180,7 @@ internal fun NeonSign(s: GameSign, last: com.lumera.app.overlay.GameCapture.Capt
                 androidx.compose.foundation.layout.Box {
                     BasicText(
                         name, style = style.copy(color = lerp(color, Color.White, 0.3f), shadow = Shadow(color, blurRadius = 26f)),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = power.value }
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = power.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
                     )
                     BasicText(name, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = 0.9f + 0.1f * power.value })
                 }

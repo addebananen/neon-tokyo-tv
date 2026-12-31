@@ -186,7 +186,7 @@ internal fun GamePictures(g: AnyGame, onDone: () -> Unit) {
                     Spacer(Modifier.height(12.dp))
                     val cover = slot == GameFaces.Slot.Cover
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(if (cover) 5 else 3),
+                        columns = GridCells.Fixed(if (cover) 5 else if (g.classic != null) 4 else 3),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(start = 4.dp, top = 6.dp, end = Side, bottom = 80.dp),
                         modifier = Modifier.weight(1f).fillMaxWidth().focusGroup()
@@ -287,7 +287,7 @@ private fun Preview(g: AnyGame, slot: GameFaces.Slot, w: Wear?) {
     ) {
         val k = maxWidth / 960.dp
         val boxW = maxWidth * 0.5f
-        val boxH = maxHeight * 0.84f
+        val boxH = maxHeight * 0.78f
         Crossfade(slot to w, animationSpec = tween(ms), label = "gameWears") { (s, p) ->
             val worn = if (p == null || p == Wear.Phone) null else p
             val pic = if (s == GameFaces.Slot.Picture && worn != null) rememberWear(g, s, worn, 900) ?: picNow.takeIf { worn == Wear.Found } else picNow
@@ -306,7 +306,7 @@ private fun Preview(g: AnyGame, slot: GameFaces.Slot, w: Wear?) {
                     )
                 } else if (s == GameFaces.Slot.Cover) {
                     // (the box is what is chosen here: alone and large, not small beside its screen; whole-OS round 64)
-                    if (cover != null) GameBox(cover, light, { -26f }, { 0.5f }, Modifier.align(Alignment.Center).size(boxW, boxH))
+                    if (cover != null) GameBox(cover, light, { -26f }, { 0.5f }, Modifier.align(Alignment.Center).offset(y = (-12).dp).size(boxW, boxH))
                 } else Box(
                     // (laid out at the channel's own size and drawn small, so all of it is in its places)
                     Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(960.dp, 540.dp)
@@ -332,7 +332,7 @@ private fun WearCard(g: AnyGame, slot: GameFaces.Slot, w: Wear, on: Boolean, mod
     val k by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 140 else 200), label = "wearLit")
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().aspectRatio(if (slot == GameFaces.Slot.Cover) CoverShape else 16f / 9f).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() },
+        modifier = modifier.fillMaxWidth().aspectRatio(if (slot == GameFaces.Slot.Cover) CoverShape else if (g.classic != null) 4f / 3f else 16f / 9f).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() },
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still) 1f else 1.04f, pressedScale = 0.98f),
         colors = ClickableSurfaceDefaults.colors(

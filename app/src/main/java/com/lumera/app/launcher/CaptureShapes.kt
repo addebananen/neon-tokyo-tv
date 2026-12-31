@@ -187,3 +187,40 @@ internal fun wallRows(aspects: List<Float>, wide: Float, gap: Float, from: Int =
     }
     return out
 }
+
+/**
+ * How many pictures hang in one run each, [each] being how many every game has, in the wall's order:
+ * games with only one share a run with the next such, or where there is none, with the game after it.
+ */
+internal fun wallRuns(each: List<Int>): List<Int> {
+    val out = ArrayList<Int>()
+    var i = 0
+    while (i < each.size) {
+        var n = each[i++]
+        if (n == 1) {
+            while (i < each.size && each[i] == 1) { n++; i++ }
+            if (n == 1) {
+                if (i < each.size) n += each[i++]
+                else if (out.isNotEmpty()) { n += out.removeAt(out.size - 1) }
+            }
+        }
+        out += n
+    }
+    return out
+}
+
+/** The first few of [aspects] in two rows across a card [wide] and [tall]: of the ways they can hang, the one that covers it with least to spare. */
+internal fun smallRows(aspects: List<Float>, wide: Float, tall: Float, gap: Float): List<WallRow> {
+    fun high(from: Int, n: Int) = (wide - gap * (n - 1)) / aspects.subList(from, from + n).sum()
+    var best: List<WallRow> = if (aspects.isEmpty()) emptyList() else listOf(WallRow(0, 1, high(0, 1)))
+    var least = Float.MAX_VALUE
+    for (a in 1..3) for (b in 0..3) {
+        if (a + b > aspects.size || a + b < 2) continue
+        val rows = listOfNotNull(WallRow(0, a, high(0, a)), if (b > 0) WallRow(a, b, high(a, b)) else null)
+        val over = rows.sumOf { it.high.toDouble() }.toFloat() + gap * (rows.size - 1) - tall
+        // (short of its foot is worse than a little under it; one picture right across is no wall)
+        val cost = (if (over < 0f) -3f * over else over) + (if (a == 1 || b == 1) tall * 0.3f else 0f)
+        if (cost < least) { least = cost; best = rows }
+    }
+    return best
+}

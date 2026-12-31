@@ -34,6 +34,26 @@ class CaptureWallTest {
     }
 
     @Test
+    fun gamesWithOnePictureShareTheirRows() {
+        assertEquals(listOf(8, 6, 2), wallRuns(listOf(8, 1, 5, 2)))
+        assertEquals(listOf(3, 3, 4), wallRuns(listOf(3, 1, 1, 1, 4)))
+        assertEquals(listOf(5), wallRuns(listOf(4, 1)))
+        assertEquals(listOf(1), wallRuns(listOf(1)))
+        assertEquals(emptyList<Int>(), wallRuns(emptyList()))
+    }
+
+    @Test
+    fun theWallsCardShowsWholePicturesRightAcross() {
+        for (one in listOf(4f / 3f, 16f / 9f, 10f / 9f)) {
+            val rows = smallRows(List(6) { one }, 234f, 132f, 3f)
+            assertEquals("$one", 2, rows.size)
+            assertTrue("$one $rows", rows[0].high + rows[1].high + 3f in 118f..176f)
+        }
+        assertEquals(1, smallRows(listOf(1.5f), 234f, 132f, 3f).size)
+        assertEquals(0, smallRows(emptyList(), 234f, 132f, 3f).size)
+    }
+
+    @Test
     fun thePlaceOfAnOldScreenIsFoundAndATitleInTheDarkIsNot() {
         val old = CaptureShapes.shapeIn(480, 270, picture(480, 270, 60..419, 0..269))!!
         assertEquals(4f / 3f, old.aspect, 0.02f)

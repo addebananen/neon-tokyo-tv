@@ -276,10 +276,11 @@ internal fun GamesTab(
         if (HomeGamesHook.viewCapture && captures.isNotEmpty()) {
             HomeGamesHook.viewCapture = false
             android.util.Log.i("HomeCaptures", "open 1 (asked)")
+            spot[0] = null
             viewing = 0
         }
     }
-    viewing?.let { i -> CaptureViewer(captures, i, onDeleted = { c -> captures = captures - c }) { viewing = null } }
+    viewing?.let { i -> CaptureViewer(captures, i, onDeleted = { c -> captures = captures - c }, from = spot[0]) { viewing = null } }
     // Every one of them, hung on one wall by game
     var wall by remember { mutableStateOf(false) }
     if ((wall || HomeGamesHook.captureWall) && captures.isNotEmpty()) CaptureWall(captures, onDeleted = { c -> captures = captures - c }) { wall = false; HomeGamesHook.captureWall = false }
@@ -315,11 +316,12 @@ internal fun GamesTab(
     val rowTop = remember(density) { RowTopSpec(with(density) { RowTileTop.toPx() }) }
     val sideways = remember(density) { with(density) { PitchSpec(Side.toPx(), (BigTile.first + Gap).toPx()) } }
     // (as bright as each has been played this month: read again as a game's time is added, behind)
-    val month = androidx.compose.runtime.produceState(emptyMap<String, Int>(), classics, OsGames.played, looked) {
+    val month = androidx.compose.runtime.produceState(monthSeen, classics, OsGames.played, looked) {
         value = if (demo) mapOf("NES" to 420, "SNES" to 95, "GBA" to 25)
         else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             classics.games.groupBy { it.console.short }.mapValues { (_, l) -> OsGames.monthMinutes(context, l.map { OsGames.classicKey(it.path) }) }
         }
+        monthSeen = value
     }.value
     val signs = remember(classics, month) { signsOf(classics, com.lumera.app.os.RetroLibrary.lastGame(context)?.console?.short, month) }
     // The newest still from each console, behind its sign's glass
@@ -573,13 +575,13 @@ internal fun GamesTab(
         }
 
         if (captures.isNotEmpty()) item(key = "captures") {
-            Section("Captures") {
+            Section("Captures", across = CaptureTile.first) {
                 // (the newest, then the way to all of them: the row held 48 cards, and what was kept a
                 // month ago was as many presses away)
                 val near = captures.take(CapturesInRow)
                 val fresh = near.count { it.at > newSince }
                 itemsIndexed(near, key = { _, c -> "cap:${c.uri}" }) { i, c ->
-                    CaptureCard(c, shape, onFocusColor, onSpot, new = c.at > newSince && c.uri !in developedOnes, after = (fresh - 1 - i).coerceAtLeast(0),
+                    CaptureCard(c, shape, onFocusColor, spotted, new = c.at > newSince && c.uri !in developedOnes, after = (fresh - 1 - i).coerceAtLeast(0),
                         scrolledTo = { rows.canScrollBackward },
                         onDeveloped = { developedOnes += c.uri; if (near.none { it.at > newSince && it.uri !in developedOnes }) seenAll() }) { android.util.Log.i("HomeCaptures", "open ${i + 1}"); viewing = i }
                 }
@@ -597,6 +599,9 @@ internal fun GamesTab(
     }
 }
 
+/** Each console's minutes as last read, so its sign stands in its place from the tab's first frame. */
+private var monthSeen = emptyMap<String, Int>()
+
 /** How many of the newest captures stand in the row; all of them hang on the wall after them. */
 internal const val CapturesInRow = 3
 
@@ -607,7 +612,7 @@ private val RowFade = 16.dp
  * (round 24: brought up to the list's very top, the name of the row in focus stood in the fade,
  * dimmed), and where the first row's cards stand at rest, so a row comes up to the same place.
  */
-private val RowTileTop = RowFade + 26.dp
+private val RowTileTop = RowFade + 23.dp
 /** A row's name and its cards, as laid out by [Section], a little less so the last one can come up whole. */
 private val RowHeight = 96.dp
 
@@ -1056,7 +1061,7 @@ private fun CoverTile(
         focusRequester = focus,
         onGlass = { focused ->
             val l by lit(focused)
-            CoverFace(brand, cover, tag, glyph, "", lit = l, modifier = Modifier.fillMaxSize().clip(shape))
+            CoverFace(brand, cover, tag, glyph, "", lit = 1f, rim = false, modifier = Modifier.fillMaxSize().clip(shape))
             Box(
                 Modifier.fillMaxSize().clip(shape).graphicsLayer { alpha = if (cover != null) l else 1f }
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(0.42f to Color.Transparent, 0.74f to Color(0xFF040914).copy(alpha = 0.78f), 1f to Color(0xFF040914).copy(alpha = 0.95f))),
@@ -1064,10 +1069,11 @@ private fun CoverTile(
             ) {
                 Column(Modifier.padding(start = 9.dp, end = 8.dp, bottom = 9.dp)) {
                     // (a cover without a picture says its name always)
-                    BasicText(title, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 12.sp, lineHeight = 14.sp, color = Color.White), maxLines = if (cover != null) 2 else 3, overflow = TextOverflow.Ellipsis)
+                    BasicText(keepLastWord(title), style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 12.sp, lineHeight = 14.sp, color = Color.White), maxLines = if (cover != null) 2 else 3, overflow = TextOverflow.Ellipsis)
                     BasicText(line, style = TextStyle(fontFamily = look.font, fontSize = 10.5.sp, color = Color.White.copy(alpha = 0.8f)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                 }
             }
+            PictureRim(focused, shape)
         }
     ) { focused -> ahead(focused) }
 }
