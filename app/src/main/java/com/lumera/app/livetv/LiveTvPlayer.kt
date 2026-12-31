@@ -471,6 +471,8 @@ fun LiveTvPlayer(
             }
         }
         player.addListener(listener)
+        // (one taken over from the guide's window whose stream ran out in the frames between)
+        if (com.lumera.app.os.NeonOs.box && player.playbackState == Player.STATE_ENDED) ended++
         onDispose {
             player.removeListener(listener)
             player.letGo()

@@ -1154,6 +1154,7 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   # sound (a speaker beside LIVE), the focus on its row
   adb exec-out screencap -p > "$OUT/live-guide-playing-on.png"
   adb logcat -d -s NeonLive:* | grep "preview: \|back in the guide" | tail -n 4 > "$OUT/live-playing-on-log.txt"
+  adb logcat -d -s NeonLive:* | grep -c "goes on over the whole screen" | sed "s/^/handed over: /" >> "$OUT/live-playing-on-log.txt"
   grep -q "preview: playing .* with sound" "$OUT/live-playing-on-log.txt" || echo "::warning::Back in the guide, the channel watched never played on in its window"
   # Back in the guide: the top row, the hockey channel (your team leads); OK held opens its menu, where
   # "Earlier on Hockey Live" (under "Watch from the start") lists what it showed before off its
@@ -1302,6 +1303,8 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   # round 17). Both channels that play are five seconds long for this
   if ffmpeg -hide_banner -loglevel error -y -i /tmp/iptv/hockey.ts -t 5 -c copy -f mpegts /tmp/iptv/short.ts; then
     cp /tmp/iptv/short.ts /tmp/iptv/hockey.ts; mv /tmp/iptv/short.ts /tmp/iptv/sport.ts
+    # (off the channel and back: the guide's window had the long file open, and hands its player on)
+    key DPAD_DOWN; key DPAD_UP; sleep 3
     adb logcat -c
     key DPAD_CENTER
     ended() { adb logcat -d -s NeonLive:I | grep -c "the stream ended, asked for again"; }
@@ -1573,6 +1576,9 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" --es nt_episode "'S2:E4 - The Neon Bridge'" --el nt_resume_at 120000 > /dev/null 2>&1
   for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
   moment "start over offered" 20 || echo "::warning::the player never offered Start over"
+  # (a film picked up again is read from its minute, not from its start first)
+  adb logcat -d -s NeonMotion:I | grep "film: opened at" | tail -n 1 | cut -d: -f4- | tee "$OUT/film-resumed-log.txt"
+  grep -q "opened at 120 s" "$OUT/film-resumed-log.txt" || fail "a film left at two minutes was not opened there"
   sleep 1.5
   pshot player-start-over
   adb shell input keyevent BACK; sleep 1.5
