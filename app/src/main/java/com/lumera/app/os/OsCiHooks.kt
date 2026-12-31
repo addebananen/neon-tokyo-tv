@@ -38,7 +38,7 @@ object OsCiHooks {
         }
         if (intent.getStringExtra("os_profiles") == "two") {
             val first = profiles.active().id
-            if (profiles.profiles.value.size < 2) profiles.add("Sara", com.lumera.app.launcher.HomeStyle.BASE)
+            if (profiles.profiles.value.size < 2) profiles.add("Sara", profiles.styleForNew())
             profiles.select(first)
             Log.i(TAG, "profiles ${profiles.profiles.value.joinToString { it.name }}")
             took = true

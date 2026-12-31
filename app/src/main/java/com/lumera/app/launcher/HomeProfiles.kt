@@ -137,6 +137,16 @@ class HomeProfiles private constructor(private val context: Context) {
         return profile
     }
 
+    /**
+     * The wallpaper a new person's Home begins on: on the SK3 one of its films nobody here wears
+     * yet, so two people never start on the same Home (critic t11); the box's own first otherwise.
+     */
+    fun styleForNew(): HomeStyle {
+        if (!com.lumera.app.os.NeonOs.box) return HomeStyle.BASE
+        val worn = _profiles.value.map { it.style }.toSet()
+        return listOf(HomeStyle.SakuraTree, HomeStyle.BlockSunset, HomeStyle.Synthwave, HomeStyle.Falls, HomeStyle.IceLake).firstOrNull { it !in worn && it in HomeStyle.choices } ?: HomeStyle.BASE
+    }
+
     /** Changes a profile as it is now, so a screen holding an older copy can't undo a newer change. */
     fun edit(id: String, change: (HomeProfile) -> HomeProfile) {
         _profiles.value.firstOrNull { it.id == id }?.let { update(change(it)) }

@@ -930,7 +930,7 @@ fun LiveTvPlayer(
                     }
                 )
             }
-            if (os) toast?.let { OsLiveToast(it, Modifier.align(Alignment.TopCenter).padding(top = 40.dp)) }
+            if (os) toast?.let { OsLiveToast(it, Modifier.align(Alignment.TopCenter).padding(top = com.lumera.app.os.OsNote.TOP.dp)) }
             else toast?.let {
                 Text(
                     it,

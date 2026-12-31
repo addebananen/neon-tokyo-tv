@@ -75,6 +75,8 @@ internal fun OsNameSheet(
     extra: String = "",
     /** The sign on the left where there is no face (Find a setting: a magnifier). */
     mark: Glyph = Glyph.Tag,
+    /** Over Home itself rather than over Settings (the theme picker): the night over Home is drawn here. */
+    night: Boolean = false,
     onDone: (String) -> Unit,
     onClose: () -> Unit
 ) {
@@ -112,6 +114,7 @@ internal fun OsNameSheet(
         Row(
             Modifier
                 .fillMaxSize()
+                .drawBehind { if (night) sheetNight(rise.value) }
                 .graphicsLayer {
                     alpha = rise.value
                     if (!OsAccess.still) translationY = (1f - rise.value) * 14.dp.toPx()
@@ -122,9 +125,13 @@ internal fun OsNameSheet(
         ) {
             // The face the name makes, and the name as it is typed, where Settings shows the row in focus
             Box(Modifier.weight(0.4f).fillMaxHeight()) {
-                Column(Modifier.fillMaxSize().padding(bottom = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    if (face != null) Showcase(Glyph.Person to " ", face = face.copy(name = name.ifBlank { " " }))
-                    else Showcase(mark to " ")
+                // (the room where Settings has it, up at its TV: what is typed stands on it as it is typed.
+                // Round 62: the room gave way to a flat disc here)
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    RoomFront(if (face != null) faceLight(face) else Color(0xFF4FA8FF), if (OsAccess.still) 0 else name.length / 3) {
+                        if (face != null) PersonOnTv(face.copy(name = name)) else WordsOnTv(mark, name)
+                    }
+                    Spacer(Modifier.height(78.dp))
                 }
                 Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                     SheetHint("OK", "Type")

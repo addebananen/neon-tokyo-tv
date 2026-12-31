@@ -3,7 +3,6 @@ package com.lumera.app.launcher
 import androidx.compose.ui.graphics.ImageBitmap
 import android.Manifest
 import android.os.Build
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -590,7 +589,7 @@ internal fun HomeBluetoothDialog(
                                         // A device that is connected lets go, and the sound comes back to the TV
                                         if (device.connected) {
                                             btConnectNote(bt.connect(device.address, disconnect = true), device.name, disconnect = true)
-                                                ?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                                                ?.let { com.lumera.app.os.OsNote.say(context, it, long = true) }
                                         } else {
                                             onConnect(device)
                                         }

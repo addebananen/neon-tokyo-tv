@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -268,55 +269,92 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
                 }
             }
             // The step's own sign at the right, the side the words leave free (round 42: the
-            // welcome used the left half of the screen and no more). The look step has none:
-            // there the looks themselves are tried on Home behind it.
-            StepSign(
-                step,
-                Modifier.align(Alignment.CenterEnd).padding(end = Side, bottom = 30.dp).graphicsLayer { alpha = rise.value * under }
+            // welcome used the left half of the screen and no more). On the look step it is the
+            // look in focus, on the room's TV.
+            if (clear > 0f) WelcomeLookRoom(profile, Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = Side).graphicsLayer { alpha = clear * rise.value * under })
+            WelcomeRoom(
+                step, profile,
+                Modifier.align(Alignment.CenterEnd).padding(end = Side - 22.dp, bottom = 14.dp).graphicsLayer { alpha = rise.value * under }
             )
         }
         }
     }
 }
 
-/** A step's sign: a neon tube of what the step is about, over a pool of its own light. */
+/**
+ * The living room at the right, lit a little more for every step gone through (round 62: two steps
+ * stood two thirds empty beside a lone sign): night and the cat asleep as the box says hello, the
+ * network coming in on the TV, the cat awake as a controller is picked up, and the whole room lit
+ * with Home on the TV at the end. Where a step has something of its own at the right (the phone's
+ * code, the keys) the room steps back into the corner under it, still there and a little brighter
+ * each time (critic t11: it left for three steps of seven); a look is seen up at its TV.
+ */
 @Composable
-private fun StepSign(step: WelcomeStep, modifier: Modifier = Modifier) {
+private fun WelcomeRoom(step: WelcomeStep, profile: HomeProfile, modifier: Modifier = Modifier) {
     val link = rememberLink()
-    val glyph = when (step) {
-        WelcomeStep.Hello -> Glyph.NeonTokyo
-        WelcomeStep.Network -> when (link.link) {
-            BoxLink.Cable -> Glyph.Ethernet
-            BoxLink.None -> Glyph.Offline
-            else -> Glyph.Wifi
-        }
-        WelcomeStep.Controllers -> Glyph.Gamepad
-        // (its code stands there on the phone step)
-        WelcomeStep.Phone -> null
-        // (the keys stand there on the You step)
-        WelcomeStep.You -> null
+    val pads = rememberPads()
+    val scene = when (step) {
+        WelcomeStep.Hello -> RoomScene(RoomAct.Greet, on = false, dim = 0.82f, nap = true)
+        WelcomeStep.Network -> RoomScene(RoomAct.Net, value = if (link.link == BoxLink.None) "none" else null, dim = 0.52f, nap = true)
+        WelcomeStep.Controllers -> RoomScene(RoomAct.Pads, value = pads.size.toString(), dim = 0.24f, nap = false)
+        WelcomeStep.Phone -> RoomScene(RoomAct.Share, dim = 0.16f, nap = false)
+        WelcomeStep.You -> RoomScene(RoomAct.People, dim = 0.08f, nap = false)
+        WelcomeStep.Ready -> RoomScene(RoomAct.Home, dim = 0f, nap = false)
         WelcomeStep.Look -> null
-        WelcomeStep.Ready -> Glyph.Check
     }
-    Crossfade(glyph, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 200 else 460), modifier = modifier, label = "WelcomeSign") { g ->
-        Box(Modifier.size(260.dp), contentAlignment = Alignment.Center) {
-            if (g != null) {
-                Box(
-                    Modifier.fillMaxSize().drawBehind {
-                        drawCircle(Brush.radialGradient(0f to Cyan.copy(alpha = 0.15f), 0.5f to Cyan.copy(alpha = 0.05f), 1f to Color.Transparent))
-                    }
-                )
-                // Every step's sign lit as a neon tube, in one box of one size (round 43: flat
-                // marks with a halo, the tower two and a half times the controller)
-                NeonTube(g, Color(0xFF3FC8FF), Modifier.size(150.dp))
+    val move = tween<Float>(if (com.lumera.app.os.OsAccess.still) 0 else 620, easing = FastOutSlowInEasing)
+    val small by animateFloatAsState(if (step == WelcomeStep.Phone || step == WelcomeStep.You) 1f else 0f, move, label = "WelcomeRoomSmall")
+    // (centred under the code, then under the keys)
+    val aside by animateFloatAsState(if (step == WelcomeStep.Phone) 1f else 0f, move, label = "WelcomeRoomAside")
+    // (the last one stays while it fades, and the room is not drawn at all once it has gone)
+    val last = remember { arrayOf<RoomScene?>(null) }
+    if (scene != null) last[0] = scene
+    val there by animateFloatAsState(if (scene != null) 1f else 0f, tween(if (scene != null) 420 else 200), label = "WelcomeRoom")
+    // (and it comes up out of the dark itself, a step at a time: the lamps alone were hard to tell apart)
+    val up by animateFloatAsState(
+        when (step) { WelcomeStep.Hello -> 0.5f; WelcomeStep.Network -> 0.7f; WelcomeStep.Controllers -> 0.88f; WelcomeStep.Phone -> 0.94f; else -> 1f },
+        tween(if (com.lumera.app.os.OsAccess.still) 160 else 900, easing = FastOutSlowInEasing), label = "WelcomeRoomUp"
+    )
+    val shown = last[0]
+    if (shown != null && (scene != null || there > 0f)) Box(modifier) {
+        Box(
+            Modifier.graphicsLayer {
+                alpha = there * up
+                val k = 1f - 0.62f * small
+                scaleX = k; scaleY = k
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)
+                // (clear of the code and of the keys: run 947 found it over both)
+                translationX = -(123f - 35f * aside).dp.toPx() * small
+                translationY = 72.dp.toPx() * small
+            }
+        ) { OsRoom(shown, profile, scale = 1.24f) }
+    }
+}
+
+/** The look in focus on the welcome's look step, up at the room's TV: all it dresses, one after the other, its light on the room. */
+@Composable
+private fun WelcomeLookRoom(profile: HomeProfile, modifier: Modifier = Modifier) {
+    val key = WelcomeLookShown.key
+    val theme = WelcomeLookShown.theme
+    if (key == null || theme == null) return
+    val k = 0.86f
+    Box(modifier.size(324.dp * k, ROOM_HEIGHT * k).graphicsLayer { transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f); scaleX = k; scaleY = k }) {
+        Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)) {
+            RoomFront(rememberPictureGlow(theme.key), key) {
+                Crossfade(key, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 120 else 260), label = "WelcomeLookTv") { LookOnTv(it, profile) }
             }
         }
     }
 }
 
+/** How wide a step's words and cards run beside the room. */
+private val WordsWide = 430.dp
+
 /** The look in focus on the welcome's look step, for its light behind the step. */
 internal object WelcomeLookShown {
     var theme by mutableStateOf<OsTheme?>(null)
+    /** Its key among the looks, for the room's TV. */
+    var key by mutableStateOf<String?>(null)
 }
 
 /**
@@ -325,7 +363,7 @@ internal object WelcomeLookShown {
  * welcome's night. [alpha] fades it with the look step.
  */
 @Composable
-private fun LookLight(theme: OsTheme, alpha: () -> Float) {
+internal fun LookLight(theme: OsTheme, alpha: () -> Float) {
     val small = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val soft = androidx.compose.ui.graphics.rememberGraphicsLayer()
     Box(
@@ -408,7 +446,7 @@ private fun HelloStep(onBegin: () -> Unit, onSkip: () -> Unit) {
             BasicText(
                 "Neon Tokyo",
                 style = TextStyle(
-                    fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 72.sp, color = Color.White,
+                    fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 68.sp, color = Color.White,
                     shadow = Shadow(Cyan.copy(alpha = 0.5f), blurRadius = 36f)
                 )
             )
@@ -417,7 +455,7 @@ private fun HelloStep(onBegin: () -> Unit, onSkip: () -> Unit) {
                 // (wider, and never one word alone on the last line: round 44 read "with." so)
                 (if (com.lumera.app.os.NeonOs.lite) "A new look for this TV. A minute to make it yours: the network, your phone, your name and a look to begin with." else "$greeting Set up in about a minute: the network, your controllers and phone, your name and a look to begin with.").noWidow(),
                 style = SubStyle,
-                modifier = Modifier.widthIn(max = 600.dp)
+                modifier = Modifier.widthIn(max = WordsWide)
             )
         }
         Spacer(Modifier.weight(0.6f))
@@ -449,7 +487,7 @@ private fun NetworkStep(onNext: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         BasicText("Get connected", style = TitleStyle)
         Spacer(Modifier.height(8.dp))
-        BasicText("Films, YouTube and the weather all come in over the network.", style = SubStyle, modifier = Modifier.widthIn(max = 540.dp))
+        BasicText("Films, YouTube and the weather all come in over the network.", style = SubStyle, modifier = Modifier.widthIn(max = WordsWide))
         Spacer(Modifier.height(26.dp))
         val (glyph, headline) = when (link.link) {
             BoxLink.Cable -> Glyph.Ethernet to "Connected by cable"
@@ -466,7 +504,7 @@ private fun NetworkStep(onNext: () -> Unit) {
         val card = RoundedCornerShape(16.dp)
         Row(
             Modifier
-                .width(540.dp)
+                .width(WordsWide)
                 .clip(card)
                 .background(Color(0x4D0E2A55))
                 .border(1.dp, Color.White.copy(alpha = 0.08f), card)
@@ -493,9 +531,9 @@ private fun NetworkStep(onNext: () -> Unit) {
                 BasicText(
                     if (com.lumera.app.os.NeonOs.lite) "The weather and the sun\u2019s times follow $it. Change town in Settings \u203a General." else "The weather and Deep Blue\u2019s sunlight follow $it. Change town in Settings \u203a General.",
                     style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Faint),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 620.dp)
+                    modifier = Modifier.widthIn(max = WordsWide - 24.dp)
                 )
             }
         }
@@ -536,17 +574,17 @@ private fun ControllersStep(onNext: () -> Unit) {
     }
     val pads = rememberPads()
     Column(Modifier.fillMaxSize()) {
-        BasicText("Controllers and the remote", style = TitleStyle)
+        BasicText("Controllers and remote", style = TitleStyle)
         Spacer(Modifier.height(8.dp))
         BasicText(
             "The remote works everywhere, and so does a controller: A\u00A0or\u00A0Cross chooses, B\u00A0or\u00A0Circle goes back. In a game, the PS\u00A0or\u00A0Guide button opens the game bar.",
             style = SubStyle,
-            modifier = Modifier.widthIn(max = 560.dp)
+            modifier = Modifier.widthIn(max = WordsWide)
         )
         Spacer(Modifier.height(24.dp))
-        Column(Modifier.width(540.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.width(WordsWide), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (pads.isEmpty()) {
-                PadLine(Glyph.Gamepad, Color.White.copy(alpha = 0.4f), "No controller connected yet", "A DualSense, 8BitDo, Xbox or Switch Pro pairs in a few seconds", null)
+                PadLine(Glyph.Gamepad, Color.White.copy(alpha = 0.4f), "No controller connected yet", "DualSense, 8BitDo, Xbox or Switch Pro, in a few seconds", null)
             } else {
                 pads.take(4).forEach { p ->
                     PadLine(OsGames.glyphOf(p.kind), brandOf(p.kind), OsGames.shortName(p), "Connected", p)
@@ -610,9 +648,9 @@ private fun LookStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () ->
         BasicText("Pick a look", style = TitleStyle)
         Spacer(Modifier.height(8.dp))
         BasicText(
-            "Each one dresses all of it: Home, the glass, the icons, the clock, the sounds, YouTube and the films. Move along the row to see each.",
+            "Each one dresses Home, its glass, icons, clock and sounds, YouTube and the films.",
             style = SubStyle,
-            modifier = Modifier.widthIn(max = 560.dp)
+            modifier = Modifier.widthIn(max = WordsWide)
         )
         Spacer(Modifier.weight(1f))
         // The look in focus, in a block of one height so the cards under it never move
@@ -624,7 +662,7 @@ private fun LookStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () ->
                 style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.72f)),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 520.dp)
+                modifier = Modifier.widthIn(max = 500.dp)
             )
         }
         Spacer(Modifier.height(10.dp))
@@ -633,7 +671,7 @@ private fun LookStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () ->
                 profiles, profile, first,
                 onFocused = { n, b -> name = n; blurb = b },
                 onChosen = { onNext() },
-                onTried = { WelcomeLookShown.theme = it }
+                onTried = { theme, key -> WelcomeLookShown.theme = theme; WelcomeLookShown.key = key }
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -722,7 +760,7 @@ private fun PhoneStep(onNext: () -> Unit) {
                 Modifier
                     .fillMaxSize()
                     .clip(RoundedCornerShape(22.dp))
-                    .background(Color.White.copy(alpha = if (qr != null) 0.96f else 0.06f))
+                    .background(Color.White.copy(alpha = if (qr != null) 1f else 0.06f))
                     .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(22.dp))
                     .padding(16.dp),
                 contentAlignment = Alignment.Center
@@ -814,14 +852,14 @@ private fun ReadyStep(onDone: () -> Unit) {
             BasicText("A few presses worth knowing", style = SubStyle)
             Spacer(Modifier.height(24.dp))
             Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
-                Tip(listOf("Home"), "twice", "Every app you have open, side by side")
-                Tip(listOf("OK"), "held", "On an app: swap it for another, or keep holding to move it")
+                Tip(listOf("Home"), "twice", "Your open apps, side by side")
+                Tip(listOf("OK"), "held", "On an app: swap it, or hold on to move it")
                 // (one press a line: round 36 still read "Y  Start" as a combination)
                 // (the controller's buttons and the game bar are the SK3's)
                 if (com.lumera.app.os.NeonOs.box) {
                     Tip(listOf("Y"), null, "On a controller: search")
                     Tip(listOf("Start"), null, "On a controller: the Control Center")
-                    Tip(listOf("PS", "Guide"), null, "In a game: the game bar, for screenshots and clips of the last 30 seconds", either = true)
+                    Tip(listOf("PS", "Guide"), null, "In a game: the game bar, clips and all", either = true)
                 }
             }
         }

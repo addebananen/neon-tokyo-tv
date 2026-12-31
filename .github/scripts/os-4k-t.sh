@@ -197,6 +197,26 @@ shot themes-looks
 t_walk look:daynight 4
 sleep 8
 shot themes-looks-daynight
+# Looks of one's own: a mix dealt, the next one, kept under its name (it goes on), then its menu
+t_open_tab looks
+key DPAD_LEFT; sleep 7
+shot themes-look-mix
+key DPAD_CENTER; sleep 7
+shot themes-look-mix-next
+adb shell input keyevent --longpress DPAD_CENTER; sleep 8
+shot themes-look-name
+n0=$(t_count OsThemes "chose mine:")
+adb shell input keyevent ENTER; sleep 3
+t_wait OsThemes "chose mine:" "$n0" 12 || echo "::warning::the mix was never kept and put on"
+sleep 8
+shot home-look-own
+t_open_tab looks
+shot themes-look-own
+adb shell input keyevent --longpress DPAD_CENTER; sleep 9
+shot themes-look-own-menu
+key BACK; sleep 2
+t_open_tab looks
+t_walk look:neontokyo 4; key DPAD_CENTER; sleep 6
 key BACK
 sleep 4
 # Opened on a tab of its own, as Settings' Look & feel rows open it (the CI's themes:wake)
@@ -312,6 +332,9 @@ t_wait HomeProfiles "face in focus" "$f0" 40 || echo "::warning::Who's watching?
 sleep 12
 shot wake-whos-watching
 { adb logcat -d -s HomeProfiles:I | tail -n 30; adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp|mFocusedWindow"; } > "$OUT/whos-watching.txt" 2>&1
+# (the next face: the light behind turns to that Home's)
+key DPAD_RIGHT; sleep 8
+shot wake-whos-watching-other
 key BACK
 sleep 3
 t_home --es os_ask_wake off
@@ -404,10 +427,14 @@ t_settings() {
   sleep 7
 }
 t_close() {
-  local c0; c0=$(t_count OsSettings "closed")
+  local c0 u0; c0=$(t_count OsSettings "closed"); u0=$(t_count NeonHome "unveiled")
   for _ in 1 2 3 4; do
-    key BACK; sleep 3
-    [ "$(t_count OsSettings "closed")" -gt "$c0" ] && return 0
+    key BACK
+    # (given ten seconds before it is pressed again: a second Back on Home leaves it where it isn't
+    # the box's own Home, and run 952's 434 was the emulator's launcher)
+    t_wait OsSettings "closed" "$c0" 10
+    # (and Home back in full: the slow emulator shot it as light alone, run 947's 434 and 450)
+    [ "$(t_count OsSettings "closed")" -gt "$c0" ] && { t_wait NeonHome "unveiled" "$u0" 20; return 0; }
   done
   echo "::warning::Settings never closed"
 }
@@ -607,8 +634,8 @@ t_home --es os_daynight follow
 t_wait OsDayNight "put on the night look" "$n0" 15 || echo "::warning::Day & night never put on the night look"
 sleep 12
 shot home-daynight-night
-# Its two looks chosen in Look & feel while it is on: By day, After sunset
-t_settings settings:look
+# Its own page behind Look & feel: By day, After sunset
+t_settings settings:daynight
 t_to_row look:night 6
 shot settings-look-daynight
 t_ok_until "values look:night"
@@ -631,7 +658,7 @@ shot settings-look-tonight
 t_close
 sleep 6
 shot home-daynight-kept
-t_settings settings:look
+t_settings settings:daynight
 t_to_row look:tonight 6
 key DPAD_CENTER; sleep 4
 t_close
@@ -671,4 +698,15 @@ t_settings settings:system
 t_to_row system:updates 5
 t_room update
 t_close
+# ---- A word in passing, in the OS's one place for it ----
+sleep 3
+# (in the overlay service's own window, as on the box)
+adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
+sleep 6
+t_note() { local n0; n0=$(t_count OsNote "stands"); t_home --es say "$1"; t_wait OsNote "stands" "$n0" 15 || echo "::warning::no note stood: $1"; sleep 2; SHOT_NOW=1 shot "$2"; }
+t_note "'Do Not Disturb on'" note
+sleep 8
+sleep 6
+t_note "'The kitchen lamp didn’t answer'" note-refused
+adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
 fi
