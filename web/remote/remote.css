@@ -476,6 +476,8 @@ html.os .app-tile .art .letter, html.os .heard { font-family: 'Outfit', system-u
 .print { grid-area: 1 / 1; padding: 9px 9px 34px; background: #f4f1ea; border-radius: 3px; box-shadow: 0 16px 34px rgba(0, 0, 0, .42), 0 2px 6px rgba(0, 0, 0, .3);
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab;
   transform: translate3d(calc(var(--x, 0px) + var(--i, 0) * 26px), calc(var(--y, 0px) + var(--i, 0) * 4px), 0) rotate(calc(-2.2deg + var(--i, 0) * 6deg)); transition: transform .42s cubic-bezier(.2, .8, .2, 1); animation: laid .42s cubic-bezier(.2, .8, .2, 1) backwards; }
+/* (whose it is: a stroke of this phone's own colour on the paper's foot, as the TV draws it) */
+.print::after { content: ""; position: absolute; left: 39%; right: 39%; bottom: 14px; height: 4px; border-radius: 4px; background: var(--me, transparent); filter: saturate(1.1) brightness(.86); }
 .print img { display: block; max-width: min(250px, 66vw); max-height: 180px; border-radius: 1px; pointer-events: none; }
 .print.blind { width: 150px; height: 190px; }
 .print.held { transition: none; cursor: grabbing; }
@@ -484,7 +486,7 @@ html.os .app-tile .art .letter, html.os .heard { font-family: 'Outfit', system-u
 .pic-air .print { animation: none; }
 .print.leaving { cursor: default; transition: transform .5s cubic-bezier(.45, 0, .7, .5); }
 @keyframes laid { from { opacity: 0; transform: translateY(40px) rotate(5deg) scale(1.06); } }
-.pic-box[data-step="hangs"] .pic-table { height: 0; transition: height .4s .3s cubic-bezier(.3, 0, .2, 1); }
+.pic-box[data-step="hangs"] .pic-table, .pic-box[data-step="laid"] .pic-table, .pic-box[data-step="kept"] .pic-table { height: 0; transition: height .4s .3s cubic-bezier(.3, 0, .2, 1); }
 .pic-box .say { margin: 0; text-align: center; min-height: 20px; }
 .pic-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; min-height: 44px; }
 .pic-acts .pill { padding: 11px 20px; min-height: 44px; border-radius: 999px; background: var(--text); color: #0b0820; font-weight: 600; font-size: 15px; }

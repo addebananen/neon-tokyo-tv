@@ -217,6 +217,10 @@
       history.replaceState(null, '', `${location.pathname}#k=${encodeURIComponent(k)}`);
     };
 
+    // This phone's own word, so the TV gives it the same colour each time it comes
+    let who = store.get('nt.who', '');
+    if (!/^[a-z0-9]{16}$/.test(who)) { who = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => (b % 36).toString(36)).join(''); store.set('nt.who', who); }
+
     const api = async (path, body) => {
       const res = await fetch(`/api/${path}`, {
         method: body ? 'POST' : 'GET',
@@ -234,7 +238,7 @@
         if (!k) { pair('That code didn’t work. Show the code on the TV again.'); return; }
       }
       try {
-        const hello = await (await fetch('/api/hello', { headers: { 'X-Neon-Key': key }, cache: 'no-store' })).json();
+        const hello = await (await fetch('/api/hello', { headers: { 'X-Neon-Key': key, 'X-Who': who }, cache: 'no-store' })).json();
         osLook(!!hello.os);
         if (!hello.paired) { pair(); return; }
         keepKey(key);
@@ -331,7 +335,7 @@
       const tick = setInterval(async () => {
         if (document.hidden) return;
         try {
-          const r = await fetch('/api/hello', { headers: { 'X-Neon-Key': key }, cache: 'no-store' });
+          const r = await fetch('/api/hello', { headers: { 'X-Neon-Key': key, 'X-Who': who }, cache: 'no-store' });
           if (r.ok) { clearInterval(tick); location.reload(); }
         } catch { /* still away */ }
       }, 4000);
@@ -364,7 +368,7 @@
         const k = await tryPin(input.value);
         if (k) {
           haptic(true);
-          try { remote(await (await fetch('/api/hello', { headers: { 'X-Neon-Key': k } })).json()); } catch { offline(); }
+          try { remote(await (await fetch('/api/hello', { headers: { 'X-Neon-Key': k, 'X-Who': who } })).json()); } catch { offline(); }
         } else {
           pins.classList.add('bad');
           haptic(true);
@@ -378,6 +382,7 @@
 
     // ---------- The remote ----------
     function remote(hello) {
+      if (/^#[0-9a-f]{6}$/.test(hello.me || '')) document.documentElement.style.setProperty('--me', hello.me);
       let state = { name: hello.name || 'TV' };
       let page = 'remote';
       let where = store.get(WHERE, 'smart');
@@ -995,7 +1000,7 @@
         const box = document.createElement('div');
         box.className = 'pic';
         box.innerHTML = `
-          <button class="row" id="pic-row">${svg('print')}<span class="two">A picture for the wall<em class="sub">Behind Home on ${esc(state.name || 'the TV')}, or in its album</em></span>${svg('send')}</button>
+          <button class="row" id="pic-row">${svg('print')}<span class="two">Pictures for the TV<em class="sub">One behind Home, or several for everyone to see</em></span>${svg('send')}</button>
           <input type="file" id="pic-in" accept="image/*" multiple hidden>
           <div class="pic-box" id="pic-box" hidden>
             <div class="pic-table" id="pic-table"></div>
@@ -1047,8 +1052,9 @@
           return table.lastElementChild;
         };
         const ask = () => {
-          if (files.length === 1) show('ask', 'Flick it up to the TV.', 'Put it on the wall', 'Only in the album');
-          else show('ask', `${files.length} pictures, sent just as they are.`, 'Put them in the album', 'Never mind');
+          // (everyone's lie on the TV just now: one more goes there first)
+          if (files.length === 1 && !state.table) show('ask', 'Flick it up to the TV.', 'Put it on the wall', 'Only in the album');
+          else show('ask', files.length === 1 ? 'Flick it up to the others on the TV.' : 'They land on the TV from your side, in your colour.', files.length === 1 ? 'Lay it with the others' : `Lay all ${files.length} on the TV`, 'Only in the album');
         };
         $('#pic-row').addEventListener('click', () => { haptic(); if (!busy) $('#pic-in').click(); });
         $('#pic-in').addEventListener('change', (e) => {
@@ -1056,14 +1062,16 @@
           if (!picked.length) return;
           clear(); files = picked; turn++;
           const card = lay(); $('#pic-box').hidden = false; ask();
-          if (files.length === 1) flick(card);
+          flick(card);
           requestAnimationFrame(() => $('#pic-box').scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
         });
         // One file, as it is. XHR, since fetch never tells how much has left
-        const post = (f, on) => new Promise((ok) => {
+        const post = (f, on, table) => new Promise((ok) => {
           const x = new XMLHttpRequest();
           x.open('POST', '/api/photo');
           x.setRequestHeader('X-Neon-Key', key);
+          x.setRequestHeader('X-Who', who);
+          if (table) x.setRequestHeader('X-Table', '1');
           x.setRequestHeader('Content-Type', 'application/octet-stream');
           x.setRequestHeader('X-Name', encodeURIComponent(f.name || 'photo.jpg').slice(0, 300));
           let moved = Date.now();
@@ -1092,6 +1100,34 @@
           land(true); ask();
           words.textContent = r.result === 'ok' ? 'It’s in the album, but the TV couldn’t hang it. Try again.' : `${r.why || 'The TV didn’t answer'}. Try again.`;
         };
+        // On the TV's table, one after another: each leaves by the phone's top as its bytes do
+        const sendAll = async (from = 0) => {
+          if (busy) return;
+          busy = true; const mine = turn; let sent = 0, laid = 0, why = '';
+          const all = files.slice(), n = all.length;
+          for (const f of all) {
+            show('going', n > 1 ? `${sent + 1} of ${n} on its way` : `On its way to ${tv()}`);
+            const card = lift(), way = innerHeight * 0.4 + 260;
+            card.style.setProperty('--y', `${from}px`); card.classList.add('leaving');
+            const r = await post(f, (k) => card.style.setProperty('--y', `${from - (way * 0.45) * k}px`), true);
+            if (mine !== turn) { busy = false; return; }
+            if (r.result === 'ok') { sent++; if (r.table) laid++; card.style.setProperty('--y', `${-way}px`); haptic(true); } else { why = r.why || 'The TV didn’t answer'; land(true); }
+            if (r.result === 'ok' || n > 1) {
+              // (the next one lies on top, once this one has gone)
+              await new Promise((ok) => setTimeout(ok, 320));
+              if (mine !== turn) { busy = false; return; }
+              land(false); files.shift(); URL.revokeObjectURL(urls.shift());
+              if (files.length) { urls.forEach((u) => URL.revokeObjectURL(u)); lay(); } else table.textContent = '';
+            }
+            from = 0;
+          }
+          busy = false;
+          if (!sent) { if (files.length) { ask(); words.textContent = `${why}. Try again.`; } else show('kept', `${why}. None of them went.`, 'Try others', 'Done'); return; }
+          haptic(true);
+          const lost = sent < n ? ` ${n - sent} didn’t go: ${why}.` : '';
+          show(laid ? 'laid' : 'kept', (laid ? (n === 1 ? 'It lies with the others on the TV.' : `${laid === n ? `All ${n}` : laid} lie on the TV. They find their places in a moment.`)
+            : `The TV shows something else, so ${n === 1 ? 'it' : 'they'} went into the album.`) + lost, 'More pictures', 'Done');
+        };
         const keep = async () => {
           if (busy) return;
           busy = true; const mine = turn; let sent = 0, why = '';
@@ -1110,11 +1146,11 @@
         };
         go.addEventListener('click', () => {
           haptic();
-          if (step === 'ask') { if (files.length === 1) hang(); else keep(); } else $('#pic-in').click();
+          if (step === 'ask') { if (files.length === 1 && !state.table) hang(); else sendAll(); } else $('#pic-in').click();
         });
         alt.addEventListener('click', async () => {
           haptic();
-          if (step === 'ask') { if (files.length === 1) keep(); else clear(); return; }
+          if (step === 'ask') { keep(); return; }
           if (step !== 'hangs') { clear(); return; }
           // (back in the hand at once; the TV's word can still send it up again)
           const card = air;
@@ -1135,7 +1171,7 @@
           const drop = (e) => {
             if (!held) return;
             held = false; air?.classList.remove('held'); air?.style.setProperty('--x', '0px');
-            if (e.type === 'pointerup' && (y < -110 || (y < -24 && v < -0.45))) { haptic(true); hang(y); } else land(true);
+            if (e.type === 'pointerup' && (y < -110 || (y < -24 && v < -0.45))) { haptic(true); if (state.table || files.length > 1) sendAll(y); else hang(y); } else land(true);
           };
           card.addEventListener('pointerup', drop); card.addEventListener('pointercancel', drop);
         };

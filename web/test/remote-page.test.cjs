@@ -90,8 +90,13 @@ async function visit(browser, port, kind, phone) {
             const back = await step('ask') && await page.waitForFunction(() => !document.querySelector('.pic-air') && getComputedStyle(document.querySelector('#pic-table .print')).visibility === 'visible', null, { timeout: 3000 }).then(() => true, () => false);
             if (!back) fail(`${name}: taken down, the picture did not come back to the page`); else ok(`${name}: a picture flicked up hangs on the TV, and comes back when taken down`);
           }
-          await page.setInputFiles('#pic-in', [PHOTO, PHOTO]);
+          // Several at once: they leave one by one and lie on the TV's table; or only the album has them
+          await page.setInputFiles('#pic-in', [PHOTO, PHOTO, PHOTO]);
           await page.click('#pic-go');
+          if (!await step('laid') || !/All 3/.test(await page.textContent('#pic-say'))) fail(`${name}: three pictures for the TV's table: "${await page.textContent('#pic-say')}"`); else ok(`${name}: three pictures lie on the TV`);
+          if (await page.$('.pic-air')) fail(`${name}: a picture laid on the TV still hangs over the page`);
+          await page.setInputFiles('#pic-in', [PHOTO, PHOTO]);
+          await page.click('#pic-alt');
           if (!await step('kept') || !/All 2/.test(await page.textContent('#pic-say'))) fail(`${name}: two pictures for the album: "${await page.textContent('#pic-say')}"`); else ok(`${name}: two pictures go into the album`);
           await page.click('#pic-alt');
         }

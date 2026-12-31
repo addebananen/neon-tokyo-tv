@@ -278,7 +278,7 @@
             android:taskAffinity="com.neontokyo.os.jam"
             android:theme="@style/Theme.NeonVoice" />
 
-        <!-- Neon Tokyo OS: Bass Dojo, the bass practice app, its own task -->
+        <!-- Neon Tokyo OS: the photo album, its own task -->
         <activity
             android:name="com.lumera.app.album.AlbumActivity"
             android:exported="true"
@@ -290,6 +290,19 @@
             android:configChanges="keyboard|keyboardHidden|navigation|uiMode|screenSize|smallestScreenSize|screenLayout|orientation|density"
             android:theme="@style/Theme.Lumera" />
 
+        <!-- Neon Tokyo OS: everyone's pictures on one table, opened by a phone sending them -->
+        <activity
+            android:name="com.lumera.app.launcher.PhotoTableActivity"
+            android:exported="false"
+            android:enabled="@bool/nt_os_jam"
+            android:label="Pictures"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.neontokyo.os.table"
+            android:excludeFromRecents="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|uiMode|screenSize|smallestScreenSize|screenLayout|orientation|density"
+            android:theme="@style/Theme.Lumera" />
+
+        <!-- Neon Tokyo OS: Bass Dojo, the bass practice app, its own task -->
         <activity
             android:name="com.lumera.app.dojo.DojoActivity"
             android:exported="true"

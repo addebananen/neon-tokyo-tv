@@ -398,6 +398,8 @@ object PhoneRemote {
         // "What should we watch?" open on the TV (OS): a phone that has the remote open is told,
         // and goes in with one tap (function critic: only phones that scanned the TV knew)
         if (com.lumera.app.os.NeonOs.active && com.lumera.app.os.WatchMatchServer.address != null) addProperty("room", true)
+        // Everyone's pictures lie on the TV (OS): one more goes there first
+        if (com.lumera.app.os.NeonOs.active && com.lumera.app.launcher.PhotoTable.stands) addProperty("table", true)
         // What plays (OS): its name, where it is, and whether it can be moved
         if (com.lumera.app.os.NeonOs.active) nowPlaying?.let { t ->
             add("playing", JsonObject().apply {

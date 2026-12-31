@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicReference
  *  GET  /api/apps        the TV's apps;  GET /api/icon?pkg=&k= one app's banner
  *  POST /api/open        {pkg}
  *  POST /api/photo         Neon Tokyo OS: a picture for the album, the file itself, its name in X-Name
+ *                          (X-Table: 1, laid on the TV's table too; X-Who, the phone's own word: its colour)
  *  POST /api/wall          {"id": …} that picture on Home, or {"off": true}, Home as it was
  *  GET  /api/find?q=     Neon Tokyo OS: apps, films and series, YouTube videos for the words
  *
@@ -73,6 +74,9 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 addProperty("invite", com.lumera.app.os.NeonOs.active)
                 // Neon Tokyo OS: a picture off the phone, for the TV's wall or its album
                 addProperty("photos", com.lumera.app.os.NeonOs.active)
+                // Neon Tokyo OS: this phone's own colour, on what it sends and where that lands
+                if (com.lumera.app.os.NeonOs.active && PhoneRemote.tokenMatches(context, key(session)))
+                    com.lumera.app.launcher.PhoneSeats.of(context, session.headers["x-who"])?.let { addProperty("me", com.lumera.app.launcher.PhoneSeats.css(it)) }
                 // Neon Tokyo OS: the box's name on the network (neontokyo.local:8765), so the page
                 // moves there from the IP and a Home Screen remote outlives the router's next IP
                 PhoneRemote.nameAddress()?.let { addProperty("local", it) }
@@ -225,6 +229,9 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
             addProperty("result", "ok")
             addProperty("id", r.photo.id)
             if (r.twice) addProperty("twice", true)
+            // Among everyone's on the TV, from this phone's own side of it (not over somebody's film)
+            if (session.headers["x-table"] == "1") addProperty("table",
+                com.lumera.app.launcher.PhotoTable.lay(context, r.photo, com.lumera.app.launcher.PhoneSeats.of(context, session.headers["x-who"]) ?: 0))
         })
         // (a body that wasn't read to its end leaves the rest on the connection, so it is closed)
         is com.lumera.app.remote_input.PhotoIntake.Got.No -> json(if (r.again) Response.Status.INTERNAL_ERROR else Response.Status.OK, JsonObject().apply {
