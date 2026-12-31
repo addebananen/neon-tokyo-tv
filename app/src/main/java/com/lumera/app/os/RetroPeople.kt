@@ -51,6 +51,9 @@ internal object RetroPeople {
 
     /** The household's first: what nobody has been noted for (a game played before this) is theirs. */
     private fun first(context: Context): Int = HomeProfiles.get(context).profiles.value.let { all -> if (all.size < 2) me(context) else numberOf(context, all.first().id) }
+    /** The one at the TV as [RetroStage.memory] knows them: null for the household's first, and where they can't be kept apart. */
+    fun apart(context: Context): Int? = if (!able(context) || first(context) == me(context)) null else me(context)
+
     /** Whether the one at the TV is the household's first (or alone in it). */
     fun isFirst(context: Context): Boolean = OsGames.demo || first(context) == me(context)
 

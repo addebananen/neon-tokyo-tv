@@ -84,7 +84,10 @@ object RetroSaves {
         val out = RootShell.run(
             RetroVault.script(RetroStage.lower(RetroLibrary.savesFolder(context, game)), RetroStage.lower(RetroLibrary.savesCopy(game)), base, stem, people(context), pictures, only), if (pictures) 8_000 else 4_000
         )?.takeIf { RetroSaveFiles.whole(it) } ?: return null
-        return RetroSaveFiles.parse(out).map { f -> Slot(f.slot, f.at, f.picture?.let { decode(it, wide) }) }
+        val all = RetroSaveFiles.parse(out)
+        val now = System.currentTimeMillis()
+        val worth = if (only != null) null else RetroVault.worth(all.map { it.at }, now, java.util.TimeZone.getDefault().getOffset(now).toLong()).toSet()
+        return all.filter { worth == null || it.at in worth }.map { f -> Slot(f.slot, f.at, f.picture?.let { decode(it, wide) }) }
     }
 
     /** Whose earlier memories are the one's at the TV: their own, and for the household's first those from before anybody was noted. */

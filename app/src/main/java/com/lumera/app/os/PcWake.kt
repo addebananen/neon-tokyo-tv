@@ -93,6 +93,32 @@ object PcWake {
         return sent > 0
     }
 
+    private val asked = java.util.concurrent.atomic.AtomicInteger()
+
+    /**
+     * [game]'s PC awake before [then], for a start with no channel to wait in (from the phone): woken and waited for
+     * where it sleeps, [waits] told once that it is. A later ask takes this one's place. One that never comes, or
+     * that can't be told, is left to Moonlight. Called from any thread; [then] on one of its own.
+     */
+    fun first(context: Context, game: PcLibrary.Game, waits: () -> Unit, then: () -> Unit) {
+        val my = asked.incrementAndGet()
+        kotlin.concurrent.thread(name = "pc-wake") {
+            val pc = if (OsGames.demo) null else known(context, game)
+            if (pc?.mac != null && !answers(pc)) {
+                waits()
+                val from = System.nanoTime()
+                fun gone() = (System.nanoTime() - from) / 1_000_000
+                var sent = -9_999L
+                while (gone() < LONGEST_MS && asked.get() == my) {
+                    if (gone() - sent > 3_000) { sent = gone(); send(pc) }
+                    if (answers(pc)) { took(context, pc.uuid, gone()); Thread.sleep(1_000L); break }
+                    Thread.sleep(300L)
+                }
+            }
+            if (asked.get() == my) then()
+        }
+    }
+
     /** How long this PC took to wake the last times (ms). */
     fun takes(context: Context, uuid: String): Long =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(uuid, FIRST_MS)

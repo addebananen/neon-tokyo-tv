@@ -173,6 +173,8 @@ private suspend fun wake(context: android.content.Context, pc: PcLibrary.Game, w
         // (called again every three seconds: a card half asleep misses the first, and at each press)
         if (sent != w.again || gone() - last > 3_000) { sent = w.again; last = gone(); withContext(Dispatchers.IO) { com.lumera.app.os.PcWake.send(known!!) } }
         up = seen() || withContext(Dispatchers.IO) { com.lumera.app.os.PcWake.answers(known!!) }
+        // (it answers a breath before it can be used: once more, a second on)
+        if (up && !seen()) { delay(1_000); up = withContext(Dispatchers.IO) { com.lumera.app.os.PcWake.answers(known!!) } }
         if (!up) delay(300)
     }
     tell.cancel()
@@ -395,6 +397,18 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     }
     val continues = (left || kept != null) && game.classic != null && RetroLibrary.ownEngine(game.classic.console.short) == null
 
+    // Who was at the TV before somebody else was given their turn
+    val before = remember { arrayOfNulls<String>(1) }
+    /** Their turn never came (called off, or the game didn't open): the box is the one's it was. */
+    fun givenBack() {
+        val id = before[0] ?: return
+        before[0] = null
+        HomeProfiles.get(context).select(id)
+        OsDayNight.follow(context)
+        com.lumera.app.os.RetroPeople.me(context)
+        Log.i(TAG, "the turn given back")
+    }
+
     /** From the start's night to the channel as it was. (In the channel's own scope: an effect keyed on [starting] ends with it, and the TV stayed black.) */
     fun comeBack() {
         rise[0]?.cancel()
@@ -427,7 +441,10 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
             val asked = if (game.classic != null) RetroLibrary.launched else !com.lumera.app.os.MoonlightTune.busy
             Log.i(TAG, if (asked) "start left" else "start called off")
             if (asked) late[0] = android.os.SystemClock.uptimeMillis()
-            else { RetroLibrary.cancelStart(); com.lumera.app.os.MoonlightTune.cancelStart() }
+            else {
+                RetroLibrary.cancelStart(); com.lumera.app.os.MoonlightTune.cancelStart()
+                givenBack()
+            }
             comeBack()
             return
         }
@@ -445,6 +462,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
 
     fun start(fresh: Boolean = false, moment: Int = RetroSaveFiles.AUTO, awakeNow: Boolean = false, /** Whose turn it is now, where it isn't the one's who was at the TV. */ turnOf: Seat? = null) {
         if (closing || starting) return
+        before[0] = null
         val pc = game.pc
         if (pc != null && !awakeNow) {
             // (OK again while it wakes: the packet goes out again at once, and the light answers)
@@ -486,7 +504,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
             scope.launch {
                 delay(if (still) 60 else 260)
                 if (!starting) return@launch
-                turnOf.profile?.let { p -> HomeProfiles.get(context).select(p.id); OsDayNight.follow(context); com.lumera.app.os.RetroPeople.me(context) }
+                turnOf.profile?.let { p -> before[0] = HomeProfiles.get(context).active().id; HomeProfiles.get(context).select(p.id); OsDayNight.follow(context); com.lumera.app.os.RetroPeople.me(context) }
                 RetroLibrary.play(context, c)
             }
         } else if (fresh && c != null) RetroLibrary.playFromStart(context, c)
@@ -532,6 +550,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
             else -> "It didn\u2019t open. Try again, or look at App info under Options"
         }
         Log.i(TAG, "why: $failed")
+        givenBack()
         comeBack()
     }
 
@@ -572,7 +591,9 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     }
 
     if (pictures) GamePictures(game) { pictures = false }
-    if (viewing) CaptureViewer(hung, 0, onDeleted = { deleted++ }) { viewing = false }
+    // (a clip has a sound of its own, and nothing of the room is seen under it)
+    LaunchedEffect(viewing) { if (viewing) player.pause() }
+    if (viewing) CaptureViewer(hung, 0, onDeleted = { deleted++ }) { viewing = false; player.goOn() }
     // (taken off the box in its options: its channel closes too)
     fun optionsDone() { options = false; if (game.classic != null && !OsGames.demo && !RetroLibrary.has(game.classic)) { Log.i(TAG, "${game.title} is gone"); close() } }
 
@@ -580,8 +601,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     // light, and leaves the box's GPU the room
     val clock = remember { mutableFloatStateOf(0f) }
     val beat = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(still, pictures) {
-        if (pictures) return@LaunchedEffect
+    LaunchedEffect(still, pictures, viewing) {
+        if (pictures || viewing) return@LaunchedEffect
         var last = 0L
         while (true) withFrameNanos { n ->
             if (last == 0L) last = n
@@ -1416,7 +1437,7 @@ private fun ChannelControls(
                 Modifier.focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
             ) {
-                ChannelButton(if (waking != null) Glyph.Power else Glyph.Play, if (waking != null) "Waking" else if (continues) "Continue" else "Start", color, Modifier.focusRequester(first).comes(0), { if (it) on = 0 }, onStart, always = true)
+                ChannelButton(if (waking?.sure == true) Glyph.Power else Glyph.Play, if (waking?.sure == true) "Waking" else if (continues) "Continue" else "Start", color, Modifier.focusRequester(first).comes(0), { if (it) on = 0 }, onStart, always = true)
                 if (saves) ChannelButton(Glyph.Replay, "Saves", color, Modifier.focusRequester(momentButton).comes(1), { if (it) on = 4 }, { opened[0] = 4; onMoments() })
                 ChannelButton(Glyph.Sliders, "Options", color, Modifier.focusRequester(optionButton).comes(1), { if (it) on = 1 }, { opened[0] = 1; onOptions() })
                 ChannelButton(Glyph.Note, "Music", color, Modifier.focusRequester(musicButton).comes(2), { if (it) on = 2 }, { opened[0] = 2; onMusic() })

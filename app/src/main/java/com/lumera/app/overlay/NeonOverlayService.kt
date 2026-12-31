@@ -419,7 +419,7 @@ class NeonOverlayService : AccessibilityService() {
     override fun onKeyEvent(raw: KeyEvent): Boolean {
         val event = padGuide(raw)
         val began = SystemClock.uptimeMillis()
-        GameMode.keyAt = began
+        GameMode.key(event, began)
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             keyLagMs = (SystemClock.uptimeMillis() - event.eventTime).toInt().takeIf { it in 0..2_000 }
         }

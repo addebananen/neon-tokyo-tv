@@ -600,6 +600,9 @@ object RetroLibrary {
         // (it answers once it is in front; the game's name is asked again, or a game changed in its own menu would be taken there)
         repeat(25) {
             Thread.sleep(120L)
+            // (twice: its picture may still be on its way back at the first answer, and a load then is lost)
+            RetroCommand.status(300) ?: return@repeat
+            Thread.sleep(200L)
             val s = RetroCommand.status(300) ?: return@repeat
             val said = s.game
             if (said != null && RetroCommand.sameName(listOf(game.name, game.label, game.path.substringAfterLast('/').substringBeforeLast('.')), said)) {
@@ -897,7 +900,9 @@ object RetroLibrary {
         // where it can't read the Download folder, so the game menu's commands and the box's keys
         // hold for it too; function critic 5)
         val ownData = core != null && staged == null && RootShell.possible && !readsSharedStorage(context, game.pkg) &&
-            RootShell.run(RetroStage.settingsScript(game.pkg, game.console.short, RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg, game.console.short), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg), picture(context, game)), picture(context, game)), 10_000)?.contains("set") == true
+            RetroStage.memory(game.pkg, game.console.short, RetroPeople.apart(context)).let { memory ->
+                RootShell.run(RetroStage.settingsScript(game.pkg, game.console.short, RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg, game.console.short), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg), picture(context, game), memory), picture(context, game), memory), 10_000)
+            }?.contains("set") == true
         // (its saves then go into RetroArch's own data too: the game menu reads its slots there;
         // function critic 9 found them looked for beside the games until a staged game had run)
         if (ownData) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("saves_in_${game.pkg}", RetroStage.saves(game.pkg)).apply()
@@ -975,7 +980,9 @@ object RetroLibrary {
         // (a big disc copied for the first time takes a few seconds: said on the screen)
         if (size > 48L * 1024 * 1024 && prefs.getLong(key, -1L) != size) gettingReady(context, game, "Getting ${game.name} ready", "Once · then it starts")
         val look = picture(context, game)
-        val text = RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg, game.console.short), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg), look)
+        // (a PSP's, a Saturn's and a Dreamcast's games save in files of their players' own naming: a folder each)
+        val memory = RetroStage.memory(game.pkg, game.console.short, RetroPeople.apart(context))
+        val text = RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg, game.console.short), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg), look, memory)
         // (the saves' copy beside the games: made by the box itself, so it is the box's to fill)
         RetroCommand.savesFolder(context)
         // (a disc sheet's own named files, whatever they are called: a .cue's "track01.bin")
@@ -983,12 +990,29 @@ object RetroLibrary {
             game.path.substringAfterLast('/'),
             runCatching { File(game.path).readText() }.getOrNull() ?: RootShell.run("head -c 65536 ${RootShell.quote(RetroStage.lower(game.path))}; echo", 4_000)
         )
-        val script = RetroStage.script(game.pkg, game.console.short, game.path, "${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}", text, backup = SAVES_COPY, named = named, picture = look)
-        val ok = RootShell.run(script, 180_000)?.contains("staged") == true
+        val script = RetroStage.script(game.pkg, game.console.short, game.path, "${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}", text, backup = SAVES_COPY, named = named, picture = look, memory = memory)
+        val out = synchronized(RetroPeople.files) { RootShell.run(script, 180_000) }
+        val ok = out?.contains("staged") == true
+        told(context, game, out.orEmpty())
         Log.i(TAG, "staged ${game.name} for ${game.pkg}: $ok")
         if (!ok) return null
         prefs.edit().putLong(key, size).putString("saves_in_${game.pkg}", RetroStage.saves(game.pkg)).apply()
         return RetroStage.gamePath(game.pkg, game.console.short, RetroStage.lower(game.path).substringAfterLast('/'))
+    }
+
+    /**
+     * What the saves had to be mended of as [game] was made ready ([RetroStage.savesSync]), said over the game as
+     * it opens: a place that is older than the one remembered never comes without its reason.
+     */
+    private fun told(context: Context, game: Game, out: String) {
+        val mine = "${RetroStage.folderOf(game.console.short)}/${RetroSaveFiles.base(game.path)}."
+        val lines = out.lines().map { it.trim() }.filter { it.startsWith("healed ") || it.startsWith("newer ") }
+        lines.forEach { Log.w(TAG, "saves: $it") }
+        val own = lines.filter { it.substringAfter(' ').startsWith(mine) }
+        when {
+            own.any { it.startsWith("newer ") } -> gettingReady(context, game, "The power went while you played", "Opens at its title with your newest save \u00B7 the place before is under Saves", holdMs = 10_000L, glyph = com.lumera.app.launcher.Glyph.Replay)
+            own.isNotEmpty() -> gettingReady(context, game, "The power went during a save", "Put back as it was the time before", holdMs = 10_000L, glyph = com.lumera.app.launcher.Glyph.Replay)
+        }
     }
 
     /** Where a copy of the saves is kept beside the games (RetroArch's own data is lost with RetroArch). */
@@ -1006,7 +1030,7 @@ object RetroLibrary {
             // (after RetroArch has written them: as it closes, or within its 10 s autosave where
             // the game was only left paused; function critic 3 found the copy one session behind)
             Thread.sleep(12_000L)
-            val ok = synchronized(RetroPeople.files) { RootShell.run(RetroStage.savesSync(pkg, SAVES_COPY, restore = false) + "echo synced", 20_000) }?.contains("synced") == true
+            val ok = synchronized(RetroPeople.files) { RootShell.run(RetroStage.savesSync(pkg, SAVES_COPY, restore = false) + "echo synced", 90_000) }?.contains("synced") == true
             Log.i(TAG, "saves of $pkg copied beside the games: $ok")
         }
     }

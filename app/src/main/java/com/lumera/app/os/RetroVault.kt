@@ -7,7 +7,7 @@ import com.lumera.app.os.RetroSaveFiles.quote
  * one battery save of a game and writes over it, so a save deleted in the game, a wrong slot or a
  * memory card that went bad was gone for good. As the saves are copied beside the games
  * ([RetroStage.savesSync]) each new one is kept as it was too, in "Earlier/<game>/<seconds>.p<person>.srm"
- * beside the copy: the first and the last of each day, the [MOST] latest. The game's channel starts it
+ * beside the copy: one for each forty minutes or so of saving, and the latest, [MOST] in all. The game's channel starts it
  * from any of them ([startScript]).
  *
  * And what a power cut left half written is put right there: a save state cut off, or a memory with
@@ -18,7 +18,7 @@ object RetroVault {
     const val FOLDER = "Earlier"
 
     /** How many of one game's are kept, for each person. */
-    const val MOST = 20
+    const val MOST = 40
 
     /** Memories larger than this (bytes) aren't kept day by day. */
     private const val LARGEST = 2 * 1024 * 1024
@@ -38,9 +38,11 @@ object RetroVault {
      * `mem f` : f is a game's own memory; `kept f folder own-folder`: f, a memory, kept day by day in folder.
      */
     val FUNCTIONS: String = buildString {
+        // (a box whose shell lacks what a file is judged by judges none: nothing is healed there)
+        append("judge=; [ \"\$(printf 'x' | od -An -tx1 2>/dev/null | tr -d ' \\n0f*')\" = 78 ] && [ \"\$(printf 'MEM END ....' | tail -c 8 2>/dev/null | head -c 3)\" = END ] && [ \"\$(printf 'RASTATE.' | head -c 7)\" = RASTATE ] && judge=1; ")
         append("mem() { case \"\$1\" in *.state*) return 1;; ${KEPT.joinToString("|") { "*$it" }}) return 0;; esac; return 1; }; ")
         // (RetroArch writes a state from its head to the word END; one written packed has no such words and is let be)
-        append("bad() { [ -s \"\$1\" ] || return 0; case \"\$1\" in *.png|*.who|*.from|*.turn*) return 1;; esac; ")
+        append("bad() { [ -n \"\$judge\" ] || return 1; [ -s \"\$1\" ] || return 0; case \"\$1\" in *.png|*.who|*.from|*.turn*) return 1;; esac; ")
         append("if mem \"\$1\"; then [ -z \"\$(od -An -tx1 \"\$1\" | tr -d ' \\n0f*' | head -c 1)\" ]; return; fi; ")
         append("[ \"\$(head -c 7 \"\$1\" 2>/dev/null | tr -d '\\0')\" = RASTATE ] || return 1; [ \"\$(tail -c 8 \"\$1\" | head -c 3)\" != END ]; }; ")
         append("kept() { x=\"\${1##*/}\"; e=\".\${x##*.}\"; g=\"\${x%\"\$e\"}\"; o=\"\$2/$FOLDER/\$g\"; ")
@@ -48,13 +50,30 @@ object RetroVault {
         append("y=\$(stat -c %Y \"\$1\"); l=; b=; c=0; for k in \"\$o\"/*.\$w\"\$e\"; do [ -f \"\$k\" ] || continue; b=\$l; l=\$k; c=\$((c+1)); done; ")
         append("[ -n \"\$l\" ] && cmp -s \"\$1\" \"\$l\" && return 0; ")
         append("mkdir -p \"\$o\" && cp -p \"\$1\" \"\$o/.new\" && cmp -s \"\$1\" \"\$o/.new\" || { rm -f \"\$o/.new\"; return 0; }; ")
-        // (the first and the last of a day: one between them goes as a later one comes)
-        append("day() { d=\"\${1##*/}\"; echo \$((\${d%%.*} / 86400)); }; ")
-        append("if [ -n \"\$b\" ] && [ \$(day \"\$b\") = \$((y / 86400)) ] && [ \$(day \"\$l\") = \$((y / 86400)) ]; then rm -f \"\$l\" \"\${l%\"\$e\"}.png\"; c=\$((c-1)); fi; ")
+        // (one soon after the one before it goes as another comes soon after it: the last of an evening stays)
+        append("at() { v=\"\${1##*/}\"; echo \"\${v%%.*}\"; }; ")
+        append("if [ -n \"\$b\" ] && [ \$((\$(at \"\$l\") - \$(at \"\$b\"))) -lt 2400 ] && [ \$((y - \$(at \"\$l\"))) -lt 2400 ]; then rm -f \"\$l\" \"\${l%\"\$e\"}.png\"; c=\$((c-1)); fi; ")
         append("mv -f \"\$o/.new\" \"\$o/\$y.\$w\$e\"; a=\"\$3/\$g.state.auto.png\"; ")
-        append("if [ -f \"\$a\" ] && [ \$(stat -c %s \"\$a\") -le 1500000 ] && [ \$((y - \$(stat -c %Y \"\$a\"))) -lt 3600 ]; then cp -p \"\$a\" \"\$o/\$y.\$w.png\"; fi; ")
+        append("if [ -f \"\$a\" ] && [ \$(stat -c %s \"\$a\") -le 2500000 ] && v=\$((y - \$(stat -c %Y \"\$a\"))) && [ \$v -lt 3600 ] && [ \$v -gt -3600 ]; then cp -p \"\$a\" \"\$o/\$y.\$w.png\"; fi; ")
         append("for k in \"\$o\"/*.\$w\"\$e\"; do [ \$c -ge $MOST ] || break; rm -f \"\$k\" \"\${k%\"\$e\"}.png\"; c=\$((c-1)); done; ")
         append("chown -R \"\$bo\" \"\$2/$FOLDER\"; chmod -R u+rwX,g+rwX \"\$2/$FOLDER\"; chcon -R \"\$bc\" \"\$2/$FOLDER\" 2>/dev/null; return 0; }; ")
+        // `newer f`: where the game of the memory f was left is from well before it: it goes among the places
+        // before, with the memory it had (the copy's). A place cut off is taken from the copy.
+        append("newer() { q=\"\${1%.*}\"; Q=\"\$B/\${q#\"\$N\"/}\"; a=\"\$q.state.auto\"; [ -f \"\$a\" ] || return 1; bad \"\$a\" && a=\"\$Q.state.auto\"; [ -s \"\$a\" ] && ! bad \"\$a\" || return 1; ")
+        append("[ \$((\$(stat -c %Y \"\$1\") - \$(stat -c %Y \"\$a\"))) -gt 20 ] || return 1; ")
+        append("for e in '' .png ${RetroSaveFiles.OWN.joinToString(" ")}; do for m in 'was2 was3' 'was was2'; do rm -f \"\$q.state.\${m#* }\$e\"; [ -f \"\$q.state.\${m% *}\$e\" ] && mv -f \"\$q.state.\${m% *}\$e\" \"\$q.state.\${m#* }\$e\"; done; done; ")
+        append("cp -p \"\$a\" \"\$q.state.was\" && cmp -s \"\$a\" \"\$q.state.was\" || return 1; [ -f \"\$a.png\" ] && cp -p \"\$a.png\" \"\$q.state.was.png\"; ")
+        append("for e in ${RetroSaveFiles.OWN.joinToString(" ")}; do [ -f \"\$Q\$e\" ] && cp -p \"\$Q\$e\" \"\$q.state.was\$e\"; done; ")
+        append("rm -f \"\$q.state.auto\" \"\$q.state.auto.png\" \"\$Q.state.auto\" \"\$Q.state.auto.png\"; return 0; }; ")
+    }
+
+    /**
+     * The ones of [at] (when each is from, ms, the latest first) worth a row: every one of the last two days,
+     * the last of each day before that.
+     */
+    fun worth(at: List<Long>, now: Long, zoneOffsetMs: Long = 0L): List<Long> {
+        fun day(t: Long) = Math.floorDiv(t + zoneOffsetMs, 86_400_000L)
+        return at.filterIndexed { i, t -> day(now) - day(t) < 2 || i == 0 || day(at[i - 1]) != day(t) }
     }
 
     /**

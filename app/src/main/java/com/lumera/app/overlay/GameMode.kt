@@ -159,18 +159,21 @@ internal class GameMode(private val context: Context, private val banner: (Banne
         }
     }
 
-    // Keeps where the game is every ten minutes of play, at a moment no button is pressed (a breath of
-    // the game goes to it, and a quick save made in the same breath would land in the wrong slot), and
-    // the saves copied beside the games after: the box losing its power costs minutes, not the evening
+    // Keeps where the game is after ten minutes of play, the next time it stands still under the menu, or in
+    // play once twenty have gone, at a moment no button is down (a breath of the game goes to it, and a quick
+    // save made in the same breath would land in the wrong slot), and the saves copied beside the games
+    // after: the box losing its power costs minutes, not the evening
+    private var keptAt = 0L
     private val keep = object : Runnable {
         override fun run() {
             val pkg = game?.takeIf { OsGames.serviceOf(it)?.name == "RetroArch" } ?: return
-            val quiet = { android.os.SystemClock.uptimeMillis() - keyAt > QUIET_MS }
+            val quiet = { keysDown.isEmpty() && android.os.SystemClock.uptimeMillis() - keyAt > QUIET_MS }
             // (the screen off: nothing plays)
             if (OsGames.demo || OsGames.since <= 0L || !quiet()) { clock.postDelayed(this, if (OsGames.since <= 0L) KEEP_EVERY_MS else QUIET_MS); return }
-            GameBar.keepOn(quiet) { kept ->
+            GameBar.keepOn(playing = android.os.SystemClock.uptimeMillis() - keptAt > 2 * KEEP_EVERY_MS, quiet) { kept ->
                 if (kept) com.lumera.app.os.RetroLibrary.backupSaves(context, pkg)
-                clock.post { if (game == pkg) { clock.removeCallbacks(this); clock.postDelayed(this, if (kept) KEEP_EVERY_MS else 20_000L) } }
+                if (kept) keptAt = android.os.SystemClock.uptimeMillis()
+                clock.post { if (game == pkg) { clock.removeCallbacks(this); clock.postDelayed(this, if (kept) KEEP_EVERY_MS else QUIET_MS * 2) } }
             }
         }
     }
@@ -179,7 +182,7 @@ internal class GameMode(private val context: Context, private val banner: (Banne
         clock.removeCallbacks(ask)
         clock.removeCallbacks(keep)
         banker = { bank() }
-        if (game?.let { OsGames.serviceOf(it)?.name } == "RetroArch") { clock.postDelayed(ask, ASK_EVERY_MS); clock.postDelayed(keep, KEEP_EVERY_MS) }
+        if (game?.let { OsGames.serviceOf(it)?.name } == "RetroArch") { clock.postDelayed(ask, ASK_EVERY_MS); keptAt = android.os.SystemClock.uptimeMillis(); clock.postDelayed(keep, KEEP_EVERY_MS) }
     }
 
     private fun addTime(pkg: String) {
@@ -226,8 +229,17 @@ internal class GameMode(private val context: Context, private val banner: (Banne
         private const val ASK_EVERY_MS = 60_000L
         private const val KEEP_EVERY_MS = 10 * 60_000L
         private const val QUIET_MS = 1_300L
-        /** When a key last went down or up, of any remote or pad (the service hears them all). */
-        @Volatile internal var keyAt = 0L
+        /** When a key last went down or up, of any remote or pad (the service hears them all), and those held. */
+        @Volatile private var keyAt = 0L
+        private val keysDown: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+        /** Every key the service hears. (One whose going up was never heard is let go of as its pad presses it again, or after a minute.) */
+        fun key(e: android.view.KeyEvent, now: Long) {
+            if (now - keyAt > 60_000L) keysDown.clear()
+            keyAt = now
+            val k = e.deviceId.toLong() shl 32 or e.keyCode.toLong()
+            if (e.action == android.view.KeyEvent.ACTION_DOWN) keysDown += k else keysDown -= k
+        }
 
         /** Puts the play time so far down to the game known now (the game menu finds RetroArch in another). */
         internal var banker: (() -> Unit)? = null

@@ -119,14 +119,15 @@ private fun SeatFace(seat: Seat, modifier: Modifier) {
 @Composable
 internal fun rememberKept(title: String, again: Int = 0): List<GameCapture.Capture> {
     val context = LocalContext.current
-    return produceState(emptyList<GameCapture.Capture>(), title, again) {
+    // (another game: nothing of the one before it stands there meanwhile)
+    return androidx.compose.runtime.key(title) { produceState(emptyList<GameCapture.Capture>(), again) {
         value = withContext(Dispatchers.IO) {
             runCatching {
                 val of = GameCapture.key(title)
                 GameCapture.list(context, 200).filter { GameCapture.key(it.game) == of }.sortedByDescending { it.at }.also { CaptureShapes.learn(context, it.take(6)) }
             }.getOrDefault(emptyList())
         }
-    }.value
+    } }.value
 }
 
 /**

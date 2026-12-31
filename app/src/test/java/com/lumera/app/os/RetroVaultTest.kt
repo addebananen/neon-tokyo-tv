@@ -31,7 +31,7 @@ class RetroVaultTest {
     private fun File.of(end: String) = File(this, "It's a Game$end")
 
     @Test
-    fun eachNewMemoryIsKeptTheFirstAndTheLastOfADay() {
+    fun eachNewMemoryIsKeptOneForEachWhileAndTheLatest() {
         own(".srm", "a".toByteArray(), day + 100); sync()
         assertEquals(listOf("${day + 100}.p0.srm"), kept.list()!!.sorted())
         own(".srm", "b".toByteArray(), day + 200); sync()
@@ -41,6 +41,63 @@ class RetroVaultTest {
         // (the same again is nothing new)
         own(".srm", "d".toByteArray(), day + 86_400 + 50); sync()
         assertEquals(listOf("a", "c", "d"), kept.listFiles()!!.sortedBy { it.name }.map { it.readText() })
+    }
+
+    @Test
+    fun aLongEveningsSavesAreAllToFindButNotEachMinutes() {
+        for (i in 0..18) { own(".srm", "v$i".toByteArray(), day + i * 600); sync() }
+        val at = kept.list()!!.map { (it.substringBefore('.').toLong() - day) / 60 }.sorted()
+        assertEquals(0L, at.first()); assertEquals(180L, at.last())
+        assertTrue("$at", at.dropLast(1).zipWithNext().all { (a, b) -> b - a in 40..60 })
+    }
+
+    @Test
+    fun aSaveInTheGameAfterWhereItWasLeftOpensAtItsTitle() {
+        own(".srm", "one".toByteArray(), day); own(".state.auto", state("left"), day + 5); own(".state.auto.png", "p".toByteArray(), day + 5); own(".state.was", state("before"), day - 900); sync()
+        // twenty minutes on, saved in the game, and the power goes: where it was left still has "one" in it
+        own(".srm", "two".toByteArray(), day + 1200)
+        assertTrue("newer SNES/It's a Game.srm" in sync(restore = true))
+        assertEquals("two", own.of(".srm").readText())
+        assertEquals("two", File(copy, "SNES").of(".srm").readText())
+        assertTrue(!own.of(".state.auto").exists() && !File(copy, "SNES").of(".state.auto").exists())
+        assertTrue(own.of(".state.was").readBytes().contentEquals(state("left")))
+        assertEquals("one", own.of(".state.was.srm").readText())
+        assertEquals("p", own.of(".state.was.png").readText())
+        assertTrue(own.of(".state.was2").readBytes().contentEquals(state("before")))
+        // (said once, and it stays so)
+        assertEquals("synced", sync(restore = true))
+        assertTrue(!own.of(".state.auto").exists())
+    }
+
+    @Test
+    fun leftAsItShouldBeItOpensWhereItWas() {
+        own(".srm", "one".toByteArray(), day); own(".state.auto", state("a"), day + 5); sync()
+        own(".state.auto", state("b"), day + 900); own(".srm", "two".toByteArray(), day + 903)
+        assertEquals("synced", sync(restore = true))
+        assertTrue(own.of(".state.auto").readBytes().contentEquals(state("b")))
+        assertTrue(File(copy, "SNES").list()!!.none { it == ".new" })
+    }
+
+    @Test
+    fun whatAConsoleKeepsInFoldersOfItsOwnIsCopiedAndPutBack() {
+        val psp = File(own.parentFile, "PSP/for2/PSP/SAVEDATA/ULES 1/DATA.BIN").apply { parentFile!!.mkdirs(); writeText("her's"); setLastModified(day * 1000) }
+        sync()
+        val c = File(copy, "PSP/for2/PSP/SAVEDATA/ULES 1/DATA.BIN")
+        assertEquals("her's", c.readText())
+        // cut off: the copy stands, and comes back where it is gone
+        psp.writeText(""); psp.setLastModified((day + 9) * 1000); sync()
+        assertEquals("her's", c.readText())
+        File(own.parentFile, "PSP").deleteRecursively(); sync(restore = true)
+        assertEquals("her's", psp.readText())
+        // (and the days kept beside the copies never go into RetroArch's own folder)
+        own(".srm", "a".toByteArray(), day); sync(); sync(restore = true)
+        assertTrue(!File(own, "Earlier").exists())
+    }
+
+    @Test
+    fun theLastOfEachDayIsWorthARowAndAllOfTheLatest() {
+        val d = 86_400_000L; val now = 100 * d + 1000
+        assertEquals(listOf(100 * d + 5, 100 * d + 2, 99 * d + 7, 99 * d, 97 * d + 9, 90 * d), RetroVault.worth(listOf(100 * d + 5, 100 * d + 2, 99 * d + 7, 99 * d, 97 * d + 9, 97 * d + 1, 90 * d), now))
     }
 
     @Test
