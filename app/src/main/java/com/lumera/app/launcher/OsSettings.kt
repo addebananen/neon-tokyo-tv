@@ -529,7 +529,11 @@ internal fun OsSettingsSheet(
                             if (r.choices == null) r else OsSetRow(
                                 r.key, r.title, r.value, RowKind.Go, r.on, r.glyph, r.note, r.face, r.choices, r.chosen, r.choose,
                                 cards = r.cards, sizes = r.sizes, tints = r.tints, version = r.version
-                            ) { cameFromRow = null; choosingTitle = r.version?.let { v -> "${if (r.glyph == Glyph.Update) "Go" else "Go back"} to ${v.short}?" } ?: r.title; choosing = r.key }
+                            ) { cameFromRow = null; choosingTitle = r.version?.let { v ->
+                                // (by when it was, as one remembers it; its number says nothing to anyone, critic round 65)
+                                val at = v.used.takeIf { it > 0L } ?: v.at
+                                "${if (r.glyph == Glyph.Update) "Go" else "Go back"} to ${if (at > 0L) com.lumera.app.os.OsVersions.moment(at) else v.short}?"
+                            } ?: r.title; choosing = r.key }
                         }
                         val boxScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                         val rows = if (w.choosing == FIND) {
@@ -1426,10 +1430,10 @@ private fun versionRows(context: Context): List<OsSetRow> {
                 "version:${one.code}", title, if (no != null) "Didn\u2019t go through" else said, glyph = mark, note = no ?: one.brought?.let { if (one.kept) it else "$how. $it" } ?: how, version = one,
                 choices = listOfNotNull(
                     // (what differs said first: round 61 read two alike lines)
-                    SetChoice("now", if (one.settings && !newer) "Go back, keep my Home" else "Go ${if (newer) "" else "back "}to ${one.short}", "${if (newer) "To" else "Back to"} ${one.short}, and your profiles, history and settings come along. If it doesn\u2019t start, the box returns to this version by itself"),
+                    SetChoice("now", if (one.settings && !newer) "Go back, keep my Home" else if (newer) "Go to it" else "Go back", "${if (newer) "To" else "Back to"} ${one.short}, and your profiles, history and settings come along. If it doesn\u2019t start, the box returns to this version by itself"),
                     if (one.settings && !newer) SetChoice("then", "Go back, Home as it was then", "Back to ${one.short}, with Home and settings as they were ${day?.replaceFirstChar { it.lowercase() } ?: "then"}. Profiles and history come along as they are now") else null,
                     // (a clear way to leave it be: critic t10 read "Keep my Home" as the way out)
-                    SetChoice("stay", "Stay on ${mine.short}", "Nothing changes")
+                    SetChoice("stay", "Stay as it is now", "The box stays on ${mine.short}. Nothing changes")
                 ),
                 choose = { how2 -> if (how2 != "stay") v.back(context, one, asThen = how2 == "then") }
             )

@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicReference
  *  GET  /api/apps        the TV's apps;  GET /api/icon?pkg=&k= one app's banner
  *  POST /api/open        {pkg}
  *  POST /api/photo         Neon Tokyo OS: a picture for the album, the file itself, its name in X-Name
- *                          (X-Table: 1, laid on the TV's table too; X-Who, the phone's own word: its colour)
+ *                          (X-Table: 1, laid on the TV's table too; X-Who, the phone's own word: its colour; X-Owner, a name for the print)
  *  POST /api/wall          {"id": …} that picture on Home, or {"off": true}, Home as it was
  *  GET  /api/find?q=     Neon Tokyo OS: apps, films and series, YouTube videos for the words
  *
@@ -231,7 +231,8 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
             if (r.twice) addProperty("twice", true)
             // Among everyone's on the TV, from this phone's own side of it (not over somebody's film)
             if (session.headers["x-table"] == "1") addProperty("table",
-                com.lumera.app.launcher.PhotoTable.lay(context, r.photo, com.lumera.app.launcher.PhoneSeats.of(context, session.headers["x-who"]) ?: 0))
+                com.lumera.app.launcher.PhotoTable.lay(context, r.photo, com.lumera.app.launcher.PhoneSeats.of(context, session.headers["x-who"]) ?: 0,
+                    runCatching { java.net.URLDecoder.decode(session.headers["x-owner"].orEmpty(), "UTF-8") }.getOrDefault("").trim().take(18)))
         })
         // (a body that wasn't read to its end leaves the rest on the connection, so it is closed)
         is com.lumera.app.remote_input.PhotoIntake.Got.No -> json(if (r.again) Response.Status.INTERNAL_ERROR else Response.Status.OK, JsonObject().apply {

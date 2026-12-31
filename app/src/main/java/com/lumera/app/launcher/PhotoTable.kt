@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -54,6 +55,13 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -71,8 +79,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -89,11 +99,13 @@ import kotlin.math.sqrt
 internal object PhotoTable {
     /** A picture on the table and the phone it came from. */
     @Stable
-    class Laid(val photo: Photo, val seat: Int, /** Its place on the table, its own as long as it lies there. */ val slot: Int) {
+    class Laid(val photo: Photo, val seat: Int, /** Its place on the table, its own as long as it lies there. */ val slot: Int, /** Who sent it, as they call themselves on their phone; empty when they don't. */ val name: String = "") {
         var small by mutableStateOf<ImageBitmap?>(null)
         var large by mutableStateOf<ImageBitmap?>(null)
         /** 0 beyond its phone's side of the screen, 1 on the table. */
         val come = Animatable(0f)
+        /** 0 held up in the middle for everyone to see, 1 in its own place on the table. */
+        val down = Animatable(0f)
         val pic get() = large ?: small
     }
 
@@ -117,7 +129,7 @@ internal object PhotoTable {
      * [photo] from the phone at [seat] on the table. False when the TV shows something else than Home:
      * nobody's film is laid over, the picture is in the album all the same.
      */
-    fun lay(context: Context, photo: Photo, seat: Int): Boolean {
+    fun lay(context: Context, photo: Photo, seat: Int, name: String = ""): Boolean {
         synchronized(this) {
             if (open && !stands && SystemClock.uptimeMillis() - asked > 20_000) open = false
             if (!open) {
@@ -134,7 +146,7 @@ internal object PhotoTable {
             // (the same one sent again is laid on top again)
             laid.removeAll { it.photo.id == photo.id }
             while (laid.size >= MOST) laid.removeAt(0)
-            laid.add(Laid(photo, seat, (0 until MOST).first { k -> laid.none { it.slot == k } }))
+            laid.add(Laid(photo, seat, (0 until MOST).first { k -> laid.none { it.slot == k } }, name))
             beat++
             Log.i(TAG, "laid ${photo.w}x${photo.h} from seat $seat, ${laid.size} there")
         }
@@ -160,7 +172,8 @@ internal object PhotoTable {
     /** Where print [i] of a [w] x [h] table lies: round the middle outwards, a little towards who sent it. */
     fun spot(i: Int, seat: Int, w: Float, h: Float): Spot {
         val turn = i * 2.39996f + 0.6f
-        val out = sqrt((i + 0.35f) / MOST)
+        // (none quite in the middle: five prints there lay on each other's faces, run 1017)
+        val out = 0.42f + 0.58f * sqrt(i / MOST.toFloat())
         val s = side(seat)
         val x = w * (0.5f + cos(turn) * out * 0.33f + s.x * 0.035f)
         val y = h * (0.475f + sin(turn) * out * 0.27f + s.y * 0.03f)
@@ -176,15 +189,18 @@ internal object PhotoTable {
 
     /**
      * Every one of [photos] with a place of its own: a collage over the whole screen where there is one,
-     * else rows with air round them. None is drawn larger than it is.
+     * else rows with air round them. None is drawn larger than it is. Of the collages found the one
+     * where the last sent stands largest is taken: it is the one everybody waits to see.
      */
     fun places(photos: List<Photo>, w: Float, h: Float, gap: Float, rnd: java.util.Random = java.util.Random(7)): List<Rect> {
         val n = photos.size
         if (n == 0) return emptyList()
-        if (n > 1) AlbumCollage.find(photos, n, n, w, h, gap, false, rnd, 2_600)?.let { (l, chosen) ->
-            val at = chosen.withIndex().associate { (i, p) -> p.id to l.rects[i] }
-            return photos.map { p -> at.getValue(p.id).let { Rect(it[0], it[1], it[2], it[3]) } }
-        }
+        if (n > 1) (0 until 5).mapNotNull {
+            AlbumCollage.find(photos, n, n, w, h, gap, false, rnd, 800)?.let { (l, chosen) ->
+                val at = chosen.withIndex().associate { (i, p) -> p.id to l.rects[i] }
+                photos.map { p -> at.getValue(p.id).let { Rect(it[0], it[1], it[2], it[3]) } }
+            }
+        }.maxByOrNull { it.last().width * it.last().height }?.let { return it }
         if (n == 1 && photos[0].let { it.w >= w && it.h >= h && kotlin.math.abs(it.aspect / (w / h) - 1f) < 0.08f }) return listOf(Rect(0f, 0f, w, h))
         return rows(photos, w, h, gap * 3f)
     }
@@ -300,8 +316,11 @@ private fun Table(onQuiet: () -> Unit) {
         for (one in laid) key(one) {
             LaunchedEffect(Unit) {
                 val s = PhotoTable.size(one.photo, w, h)
-                one.small = read(one.photo, s.width * 1.15f, s.height * 1.15f)
+                one.small = read(one.photo, s.width * SHOWN, s.height * SHOWN)
                 if (still) one.come.snapTo(1f) else one.come.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 90f))
+                // (held up a moment, or until the next one comes; then laid down among the others)
+                withTimeoutOrNull(1_500) { snapshotFlow { laid.lastOrNull() }.first { it !== one } }
+                if (still) one.down.snapTo(1f) else one.down.animateTo(1f, tween(620, easing = FastOutSlowInEasing))
             }
         }
 
@@ -338,9 +357,17 @@ private fun Table(onQuiet: () -> Unit) {
             onQuiet()
         }
 
+        // The names, once for each: on the paper's foot, and white in the picture's corner
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val names = remember(laid.map { it.name }.distinct(), w) {
+            laid.map { it.name }.distinct().filter { it.isNotEmpty() }.associateWith { n ->
+                measurer.measure(n, TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = with(density) { (w * 0.0125f).toSp() }), maxLines = 1)
+            }
+        }
         Canvas(Modifier.fillMaxSize()) {
             val n = laid.size
-            laid.forEachIndexed { i, one -> print(one, i, n, w, h, places[one.photo.id], order.value, marks.value) }
+            laid.forEachIndexed { i, one -> print(one, i, n, w, h, places[one.photo.id], order.value, marks.value, names[one.name]) }
         }
 
         val hint by animateFloatAsState(if (told) 1f else 0f, tween(500), label = "hint")
@@ -362,24 +389,25 @@ private suspend fun read(photo: Photo, w: Float, h: Float): ImageBitmap? = withC
 }
 
 /** One picture where it is now: on its way in, a print on the table, or in its place in the collage. */
-private fun DrawScope.print(one: PhotoTable.Laid, i: Int, n: Int, w: Float, h: Float, place: Rect?, order: Float, marks: Float) {
+private fun DrawScope.print(one: PhotoTable.Laid, i: Int, n: Int, w: Float, h: Float, place: Rect?, order: Float, marks: Float, name: TextLayoutResult?) {
     val pic = one.pic ?: return
     val come = one.come.value
     val spot = PhotoTable.spot(one.slot, one.seat, w, h)
-    val small = PhotoTable.size(one.photo, w, h)
+    val down = one.down.value
+    val small = PhotoTable.size(one.photo, w, h).let { it * lerp(min(SHOWN, one.photo.w / it.width).coerceAtLeast(1f), 1f, down) }
     val side = PhotoTable.side(one.seat)
     // (one after another into place, the undermost first: they are never all on the move at once)
     val from = if (n <= 1) 0f else 0.34f * i / (n - 1)
     val m = if (place == null) 0f else FastOutSlowInEasing.transform(((order - from) / 0.66f).coerceIn(0f, 1f))
     val far = 1f - come
-    val x = lerp(spot.middle.x + side.x * w * 0.75f * far, place?.center?.x ?: 0f, m)
-    val y = lerp(spot.middle.y + side.y * h * 0.95f * far, place?.center?.y ?: 0f, m)
+    val x = lerp(lerp(w * 0.5f + side.x * w * 0.02f, spot.middle.x, down) + side.x * w * 0.75f * far, place?.center?.x ?: 0f, m)
+    val y = lerp(lerp(h * 0.46f, spot.middle.y, down) + side.y * h * 0.95f * far, place?.center?.y ?: 0f, m)
     val pw = lerp(small.width, place?.width ?: 0f, m)
     val ph = lerp(small.height, place?.height ?: 0f, m)
-    val lean = (spot.lean + far * (if (side.x < 0f || side.x == 0f && i % 2 == 0) -24f else 24f)) * (1f - m)
+    val lean = (spot.lean * lerp(0.4f, 1f, down) + far * (if (side.x < 0f || side.x == 0f && i % 2 == 0) -24f else 24f)) * (1f - m)
     val paper = (1f - m * 2.6f).coerceIn(0f, 1f)
     val edge = w * 0.0047f
-    val foot = edge * 3.6f
+    val foot = edge * 4.7f
     val colour = SeatColours[one.seat % SeatColours.size]
     withTransform({ translate(x, y); rotate(lean, Offset.Zero) }) {
         val l = -pw / 2
@@ -394,7 +422,10 @@ private fun DrawScope.print(one: PhotoTable.Laid, i: Int, n: Int, w: Float, h: F
         if (paper > 0f) {
             drawRoundRect(Paper, Offset(l - edge, t - edge), Size(pw + edge * 2, ph + edge + foot), CornerRadius(edge * 0.3f), alpha = paper)
             // Whose it is: a stroke of their colour on the paper's foot, as the phone draws it
-            drawRoundRect(lerpInk(colour), Offset(-pw * 0.11f, t + ph + foot * 0.44f), Size(pw * 0.22f, edge * 0.62f), CornerRadius(edge), alpha = paper)
+            val ink = lerpInk(colour)
+            val line = if (name != null) min(name.size.width + edge * 1.2f, pw) else pw * 0.22f
+            drawRoundRect(ink, Offset(-line / 2, t + ph + foot * (if (name != null) 0.8f else 0.44f)), Size(line, edge * 0.55f), CornerRadius(edge), alpha = paper)
+            if (name != null && name.size.width < pw) drawText(name, lerp(ink, Color(0xFF14182E), 0.55f), Offset(-name.size.width / 2f, t + ph + foot * 0.42f - name.size.height / 2f), alpha = paper)
         }
         clipRect(l, t, l + pw, t + ph) {
             var s = max(pw / pic.width, ph / pic.height)
@@ -407,12 +438,21 @@ private fun DrawScope.print(one: PhotoTable.Laid, i: Int, n: Int, w: Float, h: F
             withTransform({ translate(ox, oy); scale(s, s, Offset.Zero) }) {
                 drawImage(pic, IntOffset.Zero, IntSize(pic.width, pic.height), IntOffset.Zero, IntSize(pic.width, pic.height), filterQuality = FilterQuality.Medium)
             }
-            if (marks > 0f && m > 0.5f) drawRect(Brush.verticalGradient(listOf(Color.Transparent, colour), startY = t + ph - edge * 5f, endY = t + ph), Offset(l, t + ph - edge * 5f), Size(pw, edge * 5f), alpha = 0.75f * marks * ((m - 0.5f) * 2f))
+            if (marks > 0f && m > 0.5f) {
+                val a = marks * ((m - 0.5f) * 2f)
+                val high = min(edge * 9f, ph)
+                drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD0040812)), startY = t + ph - high, endY = t + ph), Offset(l, t + ph - high), Size(pw, high), alpha = a)
+                drawRect(colour, Offset(l, t + ph - edge * 0.7f), Size(pw, edge * 0.7f), alpha = a)
+                if (name != null && name.size.width + edge * 3f < pw) drawText(name, Color.White, Offset(l + edge * 1.5f, t + ph - edge * 1.6f - name.size.height), alpha = a)
+            }
         }
     }
 }
 
 /** A seat's colour as ink: it is a light on the night, too pale on paper. */
-private fun lerpInk(c: Color): Color = androidx.compose.ui.graphics.lerp(c, Color(0xFF20264A), 0.22f)
+private fun lerpInk(c: Color): Color = lerp(c, Color(0xFF20264A), 0.22f)
+
+/** How much larger a print is held up than it lies on the table. */
+private const val SHOWN = 1.4f
 
 private fun lerp(a: Float, b: Float, k: Float) = a + (b - a) * k
