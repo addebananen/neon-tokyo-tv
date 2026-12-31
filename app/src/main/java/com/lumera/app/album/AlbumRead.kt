@@ -59,7 +59,7 @@ internal object AlbumRead {
         val turned = turnOf(file).let { it == 90 || it == 270 }
         val w = if (turned) bounds.outHeight else bounds.outWidth
         val h = if (turned) bounds.outWidth else bounds.outHeight
-        val plain = Photo(id, file, w, h, takenOf(file), now)
+        val plain = Photo(id, file, w, h, takenOf(file), now, shot = shotAt(file))
         val k = min(1f, 480f / max(w, h))
         // (an even width: the face finder takes no other)
         val sw = ((w * k).roundToInt() / 2 * 2).coerceAtLeast(2)
@@ -67,6 +67,8 @@ internal object AlbumRead {
         val small = picture(plain, sw, sh, shown = false) ?: return null
         return judged(plain, small).also { small.recycle() }
     }
+
+    private fun shotAt(file: File): Boolean = runCatching { ExifInterface(file.path).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) != null }.getOrDefault(false)
 
     private fun takenOf(file: File): Long = runCatching {
         val e = ExifInterface(file.path)
@@ -136,7 +138,7 @@ internal object AlbumRead {
             corners[k] = (kotlin.math.sqrt(max(0.0, m2 / n - m * m)) * 1.6 + edge / n * 6).toFloat().coerceIn(0f, 1f)
             corners[k + 4] = m.toFloat()
         }
-        return Photo(p.id, p.file, p.w, p.h, p.taken, p.added, fx, fy, tone, sharp.toFloat(), corners)
+        return Photo(p.id, p.file, p.w, p.h, p.taken, p.added, fx, fy, tone, sharp.toFloat(), corners, p.shot)
     }
 
     /** The middle of the faces in [small], as fractions of it, or null: Android's own finder, on the box itself. */

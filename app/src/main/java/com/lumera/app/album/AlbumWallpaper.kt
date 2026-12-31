@@ -150,7 +150,7 @@ internal object AlbumWallpaper {
         whole.recycle()
         if (!ok) { file.delete(); return false }
         val id = profiles.active().id
-        prefs(app).edit().putString("wall:$id", "${photo.id}|${file.absolutePath}").putLong("wall_day", today()).apply()
+        prefs(app).edit().putString("wall:$id", "${photo.id}|${file.absolutePath}").putLong("wall_day:$id", today()).apply()
         android.os.Handler(android.os.Looper.getMainLooper()).post { profiles.edit(id) { it.copy(background = file.absolutePath) } }
         android.util.Log.i("Album", "on Home: ${photo.w}x${photo.h}, ${if (fills(photo)) "the whole screen" else "at its real size"}, ${android.os.SystemClock.uptimeMillis() - at} ms")
         return true
@@ -171,11 +171,13 @@ internal object AlbumWallpaper {
     /** A new picture for a new day, where that was asked for: one that fills the screen if the album has any. */
     fun daily(context: Context) {
         val p = prefs(context)
-        if (!p.getBoolean("daily", false) || p.getLong("wall_day", 0L) == today()) return
+        if (!p.getBoolean("daily", false) || p.getLong("wall_day:${HomeProfiles.get(context).active().id}", 0L) == today()) return
         AlbumStore.later {
             if (worn(context) != null) another(context)
         }
     }
+
+    fun changesDaily(context: Context): Boolean = prefs(context).getBoolean("daily", false)
 
     /** Another picture of the album on Home; false when there is none to take. */
     fun another(context: Context): Boolean {

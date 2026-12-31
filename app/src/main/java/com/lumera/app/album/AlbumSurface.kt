@@ -57,6 +57,11 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     private var there = false
     private var awake = false
     private var view = given ?: AlbumStore.setup.value.view
+    private var chosen = false
+    /** The view the remote's arrows went to while it was watched, if they did. */
+    var wentTo: AlbumView? = null
+    /** Where OK leads from it, for the sign at its foot. */
+    @Volatile var home = "Home"
     private var pin: Photo? = null
     @Volatile private var hushed = false
     private var paused = false
@@ -127,7 +132,7 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         val app = context.applicationContext
         val photos = AlbumStore.load(app)
         val setup = AlbumStore.setup.value
-        if (given == null) view = AlbumStore.setup.value.view
+        if (given == null && !chosen) view = AlbumStore.setup.value.view
         val reader = Executors.newSingleThreadExecutor { r ->
             Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND + 4); r.run() }, "album-read")
         }
@@ -198,7 +203,7 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     // ---- What it is asked ----
 
     /** Another view, now. */
-    fun choose(next: AlbumView) { view = next; pin = null; on { it.choose(next) } }
+    fun choose(next: AlbumView) { view = next; chosen = true; pin = null; on { it.choose(next) } }
 
     /** [photo] by itself, or null: back to the view. */
     fun pin(photo: Photo?) { if (photo == pin) return; pin = photo; on { it.pin(photo) } }
@@ -212,6 +217,9 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     fun look(setup: AlbumSetup) {
         handler?.post { stage?.let { st -> st.look = setup.look(OsAccess.still); minute = -1L } }
     }
+
+    /** More pictures have come: they are dealt from now on, and what is on the screen stays. */
+    fun more() { handler?.post { stage?.let { st -> if (st.deck.size == 0) again() else st.deck = AlbumDeck(AlbumStore.photos.value, AlbumStore.setup.value.order, System.currentTimeMillis()) } } }
 
     /** The album or its order changed: what is shown is dealt again. */
     fun again() {
@@ -241,6 +249,7 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
             val round = AlbumView.entries.filter { it.least <= AlbumStore.photos.value.size.coerceAtLeast(1) }
             val next = round[(round.indexOf(view).coerceAtLeast(0) + by + round.size) % round.size]
             choose(next)
+            wentTo = next
             AlbumStore.set(context) { it.copy(view = next) }
             say(next.title)
         }
@@ -266,9 +275,12 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         st.small.textAlign = Paint.Align.LEFT
         val a = st.ink.measureText(words)
         val arrows = 62f * s
-        val picture = st.small.measureText("Picture")
+        // (what a press does there: the ones that drift are walked along, a collage is laid anew)
+        val first = when (show?.showing) { AlbumView.Gallery, AlbumView.Rivers, AlbumView.Lanterns -> "Move along"; AlbumView.Mosaic, AlbumView.Prints -> "New picture"; else -> "Picture" }
+        val ok = "OK  $home"
+        val picture = st.small.measureText(first)
         val views = st.small.measureText("View")
-        val home = st.small.measureText("OK  Home")
+        val home = st.small.measureText(ok)
         val b = arrows * 2 + picture + views + home + 2 * 58f * s
         val wide = a + b + 230f * s
         box.set(st.wf / 2 - wide / 2, y - 62f * s, st.wf / 2 + wide / 2, y + 62f * s)
@@ -288,12 +300,12 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         var x = box.left + 78f * s + a + 76f * s
         chevrons(c, x + 18f * s, y, s, upright = false)
         x += arrows
-        c.drawText("Picture", x, y + 13f * s, st.small)
+        c.drawText(first, x, y + 13f * s, st.small)
         x += picture + 58f * s
         chevrons(c, x + 18f * s, y, s, upright = true)
         x += arrows
         c.drawText("View", x, y + 13f * s, st.small)
-        c.drawText("OK  Home", x + views + 58f * s, y + 13f * s, st.small)
+        c.drawText(ok, x + views + 58f * s, y + 13f * s, st.small)
     }
 
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = Color.WHITE }

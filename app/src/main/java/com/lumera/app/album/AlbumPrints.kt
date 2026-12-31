@@ -29,7 +29,9 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
     private var dealt = 0
     private var now = 0.0
     private var hurry = 0
-    private val places = arrayOf(0.17f to 0.27f, 0.62f to 0.72f, 0.85f to 0.25f, 0.38f to 0.76f, 0.50f to 0.28f, 0.12f to 0.77f, 0.88f to 0.76f, 0.33f to 0.30f, 0.70f to 0.35f)
+    // (the lower left corner is left to the clock when there is one: nobody lies under it)
+    private val places = listOf(0.17f to 0.27f, 0.62f to 0.72f, 0.85f to 0.25f, 0.38f to 0.76f, 0.50f to 0.28f, 0.12f to 0.77f, 0.88f to 0.76f, 0.33f to 0.30f, 0.70f to 0.35f)
+        .filter { !stage.look.clock || it.first > 0.15f || it.second < 0.5f }
 
     override val ready get() = prints.size >= min(places.size - 1, stage.deck.size)
     override val leading get() = prints.lastOrNull()?.pic?.photo
@@ -38,7 +40,9 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         if (stage.deck.size == 0) return null
         val p = stage.deck.take()
         val place = dealt % places.size
-        val (px, py) = places[place]
+        val (px, high) = places[place]
+        // (an upright one lies whole on the table, its white edges too)
+        val py = if (p.upright) high.coerceIn(0.315f, 0.685f) else high
         dealt++
         val r = stage.rnd
         // (its longest side about a third of the table, and never more than its own pixels)

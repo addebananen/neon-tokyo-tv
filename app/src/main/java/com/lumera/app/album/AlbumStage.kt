@@ -105,6 +105,7 @@ internal class AlbumStage(
     /** The album's page lies over the show: the clock steps aside for its words, and a picture alone hangs clear of them. */
     var hushed = false
     private var voice = -1f
+    val voiced: Float get() = ease(abs(voice))
     /** The clock on its way out or in; true while it is. */
     fun breathe(dt: Float): Boolean {
         val to = if (hushed) 0f else 1f
@@ -129,11 +130,15 @@ internal class AlbumStage(
     fun picture(c: Canvas, pic: Pic, r: RectF, alpha: Float = 1f, pan: Float? = null) {
         val b = pic.bitmap ?: return
         if (alpha <= 0.004f || b.isRecycled) return
-        val scale = max(r.width() / b.width, r.height() / b.height)
+        // (read for this very place it is drawn pixel for pixel: a rounding's thousandth would soften all of it)
+        val near = max(r.width() / b.width, r.height() / b.height)
+        val exact = pan == null && abs(near - 1f) < 0.004f && b.width + 0.01f >= r.width() && b.height + 0.01f >= r.height()
+        val scale = if (exact) 1f else near
         val vw = r.width() / scale
         val vh = r.height() / scale
-        val x = (b.width - vw) * (pan ?: ((pic.photo.fx * b.width - vw / 2) / max(1f, b.width - vw)).coerceIn(0f, 1f))
-        val y = (b.height - vh) * (pan ?: ((pic.photo.fy * b.height - vh * 0.42f) / max(1f, b.height - vh)).coerceIn(0f, 1f))
+        var x = (b.width - vw) * (pan ?: ((pic.photo.fx * b.width - vw / 2) / max(1f, b.width - vw)).coerceIn(0f, 1f))
+        var y = (b.height - vh) * (pan ?: ((pic.photo.fy * b.height - vh * 0.42f) / max(1f, b.height - vh)).coerceIn(0f, 1f))
+        if (exact) { x = Math.round(x).toFloat(); y = Math.round(y).toFloat() }
         photoPaint.alpha = (alpha.coerceIn(0f, 1f) * 255).roundToInt()
         // (moved by a matrix, not whole source pixels: a slow drift would step a pixel at a time)
         c.save()
@@ -180,6 +185,7 @@ internal class AlbumStage(
     }
     private val glowPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
     private var glowTint = 0
+    private val tints = object : LinkedHashMap<Int, android.graphics.ColorFilter>(48, 0.75f, true) { override fun removeEldestEntry(eldest: Map.Entry<Int, android.graphics.ColorFilter>) = size > 40 }
 
     /** A pool of light of [colour], an ellipse about [cx], [cy]. */
     fun glow(c: Canvas, cx: Float, cy: Float, rx: Float, ry: Float, colour: Int, alpha: Float) {
@@ -187,7 +193,7 @@ internal class AlbumStage(
         val opaque = colour or 0xFF000000.toInt()
         if (opaque != glowTint) {
             glowTint = opaque
-            glowPaint.colorFilter = android.graphics.PorterDuffColorFilter(opaque, android.graphics.PorterDuff.Mode.SRC_IN)
+            glowPaint.colorFilter = tints.getOrPut(opaque) { android.graphics.PorterDuffColorFilter(opaque, android.graphics.PorterDuff.Mode.SRC_IN) }
         }
         glowPaint.alpha = (alpha * 255).roundToInt().coerceIn(0, 255)
         dst.set(cx - rx, cy - ry, cx + rx, cy + ry)
@@ -226,8 +232,8 @@ internal class AlbumStage(
         if (!look.dates || p.taken <= 0L) return null
         return when (val y = AlbumDeck.yearsAgo(p.taken, now())) {
             null -> dateWords(p.taken)
-            1 -> "A year ago this week"
-            else -> "$y years ago this week"
+            1 -> "A year $AGO"
+            else -> "$y years $AGO"
         }
     }
 
@@ -257,7 +263,7 @@ internal class AlbumStage(
         small.color = colour
         val x = (if (right) wf - margin else margin) + nudgeX
         val lines = (if (look.clock) 1 else 0) + (if (caption != null) 1 else 0)
-        var y = if (top) margin + (if (look.clock) 118f * s else 30f * s) else hf - margin + 8f * s - (lines - 1) * 60f * s
+        var y = if (top) margin + (if (look.clock) 118f * s else 30f * s) else hf - margin + 8f * s - (lines - 1) * 68f * s
         y += nudgeY
         if (look.clock) {
             ink.textSize = 164f * s
@@ -265,15 +271,17 @@ internal class AlbumStage(
             val timeY = if (top) y else y - 62f * s
             c.drawText(time, x + (if (right) 0f else -8f * s), timeY, ink)
             y = timeY + 74f * s
-            small.textSize = 42f * s
-            small.alpha = (alpha * 220).roundToInt()
+            small.textSize = 46f * s
+            small.alpha = (alpha * 225).roundToInt()
             c.drawText(date, x, y, small)
-            y += 60f * s
+            y += 68f * s
         }
         if (caption != null) {
-            small.textSize = 38f * s
-            small.alpha = (alpha * 175).roundToInt()
-            c.drawText(caption, x, y, small)
+            // (the years since, on the very days: the line worth reading aloud)
+            val told = if (caption.endsWith(AGO)) ink else small
+            told.textSize = (if (told === ink) 54f else 46f) * s
+            told.alpha = (alpha * (if (told === ink) 245 else 215)).roundToInt()
+            c.drawText(caption, x, y + (if (told === ink) 6f * s else 0f), told)
         }
     }
 
@@ -300,6 +308,8 @@ internal class AlbumStage(
     }
 
     companion object {
+        private const val AGO = "ago this week"
+
         fun shade(colour: Int, k: Float): Int = Color.rgb((Color.red(colour) * k).roundToInt().coerceIn(0, 255), (Color.green(colour) * k).roundToInt().coerceIn(0, 255), (Color.blue(colour) * k).roundToInt().coerceIn(0, 255))
 
         fun mix(a: Int, b: Int, k: Float): Int = Color.rgb(
@@ -316,7 +326,8 @@ internal class AlbumStage(
 
         fun lerp(a: Float, b: Float, k: Float) = a + (b - a) * k
         fun lerp(a: RectF, b: RectF, k: Float, out: RectF = RectF()) = out.apply { set(lerp(a.left, b.left, k), lerp(a.top, b.top, k), lerp(a.right, b.right, k), lerp(a.bottom, b.bottom, k)) }
-        fun rect(r: FloatArray) = RectF(r[0], r[1], r[2], r[3])
+        /** On whole pixels, where a picture is itself. */
+        fun rect(r: FloatArray) = RectF(Math.round(r[0]).toFloat(), Math.round(r[1]).toFloat(), Math.round(r[2]).toFloat(), Math.round(r[3]).toFloat())
     }
 }
 

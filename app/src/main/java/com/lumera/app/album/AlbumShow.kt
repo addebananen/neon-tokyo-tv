@@ -7,92 +7,135 @@ import kotlin.math.roundToInt
 
 /** The ways the album can be shown, as they are chosen. */
 internal enum class AlbumView(val key: String, val title: String, val blurb: String, val tags: List<String>, /** Fewer pictures than this and it would only repeat itself. */ val least: Int) {
-    Mix("mix", "A little of each", "Every view in turn, a couple of minutes of each, so the evening is never the same twice.", listOf("Changes by itself"), 1),
-    Full("full", "Full picture", "One at a time over the whole screen, pixel for pixel. Upright ones stand side by side, and a small one hangs at its real size in its own light.", listOf("Calm", "Pixel for pixel"), 1),
+    Mix("mix", "A Little of Each", "Every view in turn, a couple of minutes of each, so the evening is never the same twice.", listOf("Changes by itself"), 1),
+    Full("full", "Full Picture", "One at a time over the whole screen, pixel for pixel. Upright ones stand side by side, and a small one hangs at its real size in its own light.", listOf("Calm", "Pixel for pixel"), 1),
     Mosaic("mosaic", "Mosaic", "The whole screen filled edge to edge with every picture uncropped. One changes at a time, and the others make room for its shape.", listOf("Collage", "Clock in the picture"), 5),
-    Gallery("gallery", "Gallery wall", "Framed, with a mat and a lamp of their own, on a wall you walk slowly along.", listOf("Frames", "Drifts"), 3),
-    Prints("prints", "Prints", "Photographs laid out on a dark table one after another, the date stamped in orange as cameras did in the eighties.", listOf("White edges", "Date stamp"), 4),
-    Rivers("rivers", "Rivers", "Five columns drifting past each other, up and down, like looking up a street of signs.", listOf("Collage", "Always moving"), 12),
-    Lanterns("lanterns", "Lanterns", "Pictures floating down a dark river at night, each mirrored in the water in its own light.", listOf("Night", "Reflections"), 5);
+    Gallery("gallery", "Gallery Wall", "Framed, with a mat and a lamp of their own, on a wall you walk slowly along.", listOf("Frames", "Drifts"), 3),
+    Prints("prints", "Prints", "Photographs laid out on a dark table one after another, the date stamped in orange as cameras did in the eighties.", listOf("White edges", "Date stamp"), 8),
+    Rivers("rivers", "Rivers", "Five columns drifting past each other, up and down, like looking up a street of signs.", listOf("Collage", "Always moving"), 16),
+    Lanterns("lanterns", "Lanterns", "Pictures floating down a dark river at night, each mirrored in the water in its own light.", listOf("Night", "Reflections"), 6);
 
     /** What an album of [count] is shown in when this is asked for. */
     fun of(count: Int): AlbumView = if (count >= least) this else Full
 
     companion object {
         fun of(key: String?): AlbumView = entries.firstOrNull { it.key == key } ?: Mix
-        /** The order the mix goes through them: a still one between two that move. */
+        /** Those the mix goes through. */
         val round = listOf(Full, Lanterns, Mosaic, Gallery, Prints, Rivers)
     }
 }
 
 /**
- * The album's show: the view chosen, or each in turn, one giving way to the next through a moment of
- * dark. Holds nothing of Android's but the canvas it is given, so the tests draw it as the box does.
+ * The album's show: the view chosen, or each in turn. The next one is made ready beside the one on the
+ * screen, its pictures read, and only then do the two melt into each other: nothing goes dark on the
+ * way. Holds nothing of Android's but the canvas it is given, so the tests draw it as the box does.
  */
 internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
     @Volatile var view: AlbumView = view
         private set
     private var scene: AlbumScene? = null
     private var sceneView = AlbumView.Full
+    private var sceneTime = 0.0
+    /** When the scene on the screen had it to itself, or -1 until it has. */
     private var began = -1.0
-    private var turnOf = 0
-    private var wanted: AlbumView? = view
-    private var fallen = false
+
+    // ---- What comes after it ----
+    private var next: AlbumScene? = null
+    private var nextView = AlbumView.Full
+    private var nextTime = 0.0
+    private var nextAsked = 0.0
+    /** The mix's own turn, made ready ahead of its time; anything asked for comes as soon as it can. */
+    private var inTurn = false
+    /** 0..1 as the next melts in, or -1. */
+    private var melt = -1f
+    private var meltFor = 1f
 
     private var time = 0.0
-    private var sceneTime = 0.0
-    /** 1 = dark. */
+    /** 1 = dark: only as the show begins. */
     private var curtain = 1f
     private var pinned: Photo? = null
-    private val round get() = AlbumView.round.filter { stage.deck.size >= it.least }
-    private var closing = false
+    private val bag = ArrayDeque<AlbumView>()
     private val black = Paint()
 
-    val leading: Photo? get() = scene?.leading
+    val leading: Photo? get() = (if (melt >= 0f) next else scene)?.leading
     /** The view on the screen now (one of the mix's, while it is on). */
-    val showing: AlbumView get() = sceneView
+    val showing: AlbumView get() = if (melt >= 0f) nextView else sceneView
     val lit: Boolean get() = curtain < 0.02f
 
-    /** Another view, now: what is there goes dark quickly. */
+    /** The mix's next view: every one of them once before any comes again, in an order of the night's own. */
+    private fun deal(): AlbumView {
+        val round = AlbumView.round.filter { stage.deck.size >= it.least }
+        bag.removeAll { it !in round }
+        if (bag.isEmpty()) {
+            bag.addAll(round.shuffled(stage.rnd))
+            if (bag.size > 1 && bag.first() == sceneView && scene != null) bag.addLast(bag.removeFirst())
+        }
+        return bag.removeFirstOrNull() ?: AlbumView.Full
+    }
+
+    private fun made(asked: AlbumView): AlbumScene = when (asked.of(stage.deck.size)) {
+        AlbumView.Mosaic -> MosaicScene(stage)
+        AlbumView.Gallery -> GalleryScene(stage)
+        AlbumView.Prints -> PrintsScene(stage)
+        AlbumView.Rivers -> RiversScene(stage)
+        AlbumView.Lanterns -> LanternsScene(stage)
+        else -> FullScene(stage).also { f -> pinned?.let { f.hold(it) } }
+    }
+
+    private fun ask(asked: AlbumView, turn: Boolean = false) {
+        // (one already melting in is taken as there)
+        if (melt >= 0f) land()
+        next?.leave()
+        next = null
+        if (scene == null || stage.deck.size == 0) return
+        nextView = asked.of(stage.deck.size)
+        next = made(asked)
+        nextTime = 0.0
+        nextAsked = time
+        inTurn = turn
+    }
+
+    private fun land() {
+        scene?.leave()
+        scene = next
+        sceneView = nextView
+        sceneTime = nextTime
+        began = time
+        next = null
+        melt = -1f
+    }
+
+    /** Another view: it comes as soon as it is ready, over the one there is. */
     fun choose(next: AlbumView) {
-        if (next == view && wanted == null && pinned == null) return
+        val alone = pinned != null
+        if (next == view && !alone) return
         pinned = null
         view = next
-        wanted = next
-        closing = true
+        // (back to the one still on the screen before the other had come)
+        if (!alone && next != AlbumView.Mix && next.of(stage.deck.size) == sceneView && melt < 0f) { this.next?.leave(); this.next = null; return }
+        ask(if (next == AlbumView.Mix) deal() else next)
     }
 
     /** [photo] alone on the screen until another is, or null: back to the view chosen. */
     fun pin(photo: Photo?) {
-        if (photo == null && pinned == null) return
+        if (photo == null) {
+            if (pinned == null) return
+            pinned = null
+            ask(if (view == AlbumView.Mix) deal() else view)
+            return
+        }
         pinned = photo
-        if (photo == null) { wanted = view; closing = true; return }
+        val coming = next as? FullScene
+        if (coming != null) { coming.hold(photo); inTurn = false; return }
+        // (straight on from one to the next while browsing)
         val s = scene as? FullScene
-        // (straight on from one to the next while browsing; into the first through a moment's dark)
-        if (s != null && wanted == null) s.hold(photo) else { wanted = AlbumView.Full; closing = true }
+        if (s != null && melt < 0f) { next?.leave(); next = null; s.hold(photo) } else ask(AlbumView.Full)
     }
 
     /** The album has changed: the view opens again on what is in it now. */
-    fun again() { wanted = if (pinned != null) AlbumView.Full else view; closing = true }
+    fun again() = ask(if (pinned != null) AlbumView.Full else if (view == AlbumView.Mix) (if (sceneView.least <= stage.deck.size) sceneView else deal()) else view)
 
-    fun turn(by: Int) { scene?.turn(by, sceneTime) }
-
-    private fun open(asked: AlbumView) {
-        val v = asked.of(stage.deck.size)
-        scene?.leave()
-        sceneView = v
-        sceneTime = 0.0
-        began = -1.0
-        fallen = false
-        scene = when (v) {
-            AlbumView.Mosaic -> MosaicScene(stage)
-            AlbumView.Gallery -> GalleryScene(stage)
-            AlbumView.Prints -> PrintsScene(stage)
-            AlbumView.Rivers -> RiversScene(stage)
-            AlbumView.Lanterns -> LanternsScene(stage)
-            else -> FullScene(stage).also { f -> pinned?.let { f.hold(it) } }
-        }
-    }
+    fun turn(by: Int) { if (melt >= 0f) next?.turn(by, nextTime) else scene?.turn(by, sceneTime) }
 
     /** The next frame worked out; false when it would be the same picture as the last. */
     fun step(dt: Float): Boolean {
@@ -102,51 +145,71 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         // (nothing in the album, or its last picture just taken out: a dark screen, drawn once)
         if (stage.deck.size == 0) {
             val first = scene != null || time == dt.toDouble()
-            scene?.leave(); scene = null; pinned = null; wanted = null; closing = false; curtain = 1f
+            scene?.leave(); scene = null
+            next?.leave(); next = null
+            melt = -1f; pinned = null; curtain = 1f
             return first
         }
         val before = curtain
         val told = stage.breathe(dt)
-        if (closing) {
-            curtain = (curtain + dt / (if (pinned != null) 0.16f else if (wanted != null) 0.35f else 0.9f)).coerceAtMost(1f)
-            if (curtain >= 1f) {
-                closing = false
-                val w = wanted
-                if (w != null) { turnOf = 0; open(if (w == AlbumView.Mix) round[0] else w) }
-                else { turnOf = (turnOf + 1) % round.size; open(round[turnOf]) }
-                wanted = null
-            }
-        } else if (scene == null) {
-            open(if (pinned != null) AlbumView.Full else if (view == AlbumView.Mix) round[turnOf % round.size] else view)
-            wanted = null
+        if (scene == null) {
+            val v = if (pinned != null) AlbumView.Full else if (view == AlbumView.Mix) deal() else view
+            sceneView = v.of(stage.deck.size)
+            scene = made(v)
+            sceneTime = 0.0
+            began = -1.0
         }
-        val s = scene ?: return true
         // (a collage can't be made of a handful of pictures: they are shown whole instead)
-        if ((s as? MosaicScene)?.hopeless == true && !fallen) { val v = sceneView; open(AlbumView.Full); sceneView = v; fallen = true; return true }
+        if ((scene as? MosaicScene)?.hopeless == true) { scene?.leave(); scene = FullScene(stage); sceneTime = 0.0 }
+        if ((next as? MosaicScene)?.hopeless == true) { next?.leave(); next = FullScene(stage); nextTime = 0.0 }
+        val s = scene ?: return true
         sceneTime += dt
         s.step(sceneTime, dt)
-        if (!closing && s.ready) {
+        if (s.ready) {
             if (began < 0) began = time
             curtain = (curtain - dt / (if (pinned != null) 0.3f else 1.4f)).coerceAtLeast(0f)
         }
-        if (view == AlbumView.Mix && pinned == null && round.size > 1 && !closing && began >= 0 && time - began > stage.hold(MIX)) closing = true
-        return s.moving || told || curtain != before || curtain > 0f
+        val on = began >= 0 && view == AlbumView.Mix && pinned == null
+        if (on && next == null && time - began > stage.hold(MIX) - AHEAD && AlbumView.round.count { stage.deck.size >= it.least } > 1) ask(deal(), turn = true)
+        val n = next
+        if (n != null) {
+            nextTime += dt
+            n.step(nextTime, dt)
+            if (melt < 0f && (!inTurn || time - began > stage.hold(MIX)) && (n.ready || time - nextAsked > PATIENCE)) {
+                melt = 0f
+                meltFor = if (pinned != null) 0.4f else if (inTurn) 1.8f else 0.7f
+            } else if (melt >= 0f) {
+                melt += dt / meltFor
+                if (melt >= 1f) { land(); return true }
+            }
+        }
+        return s.moving || told || melt >= 0f || curtain != before || curtain > 0f
     }
 
     fun draw(c: Canvas) {
         val s = scene
         if (s == null || curtain >= 1f) { c.drawColor(Color.BLACK); return }
         s.draw(c, sceneTime)
+        val n = next
+        if (n != null && melt > 0f) {
+            val at = c.saveLayerAlpha(null, (AlbumStage.ease(melt) * 255).roundToInt())
+            n.draw(c, nextTime)
+            c.restoreToCount(at)
+        }
         if (curtain > 0f) {
             black.color = Color.argb((AlbumStage.ease(curtain) * 255).roundToInt(), 0, 0, 0)
             c.drawRect(0f, 0f, stage.wf, stage.hf, black)
         }
     }
 
-    fun leave() { scene?.leave(); scene = null; stage.loader.sweep(stage.frame + 100) }
+    fun leave() { scene?.leave(); scene = null; next?.leave(); next = null; melt = -1f; stage.loader.sweep(stage.frame + 100) }
 
     private companion object {
         /** Seconds of each view while they take turns. */
         const val MIX = 110f
+        /** How long before its turn the next one starts reading its pictures. */
+        const val AHEAD = 16f
+        /** One that never gets ready comes on all the same after this. */
+        const val PATIENCE = 14.0
     }
 }

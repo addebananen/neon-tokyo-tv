@@ -48,6 +48,8 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
     private var rested = 0.0
     private var changes = 0
     private var asked = 0
+    private var queued = false
+    private var tries = 0
 
     /** No collage can be made of what there is: too few pictures, or too small. */
     var hopeless = false
@@ -77,6 +79,9 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
         val t = turning
         if (t != null) {
             if (turnAt < 0 && t.settled) {
+                // (one that can't be read would leave a hole: another collage, without it)
+                if (t.tiles.any { it.pic.failed } && tries++ < 4) { clear(t); turning = null; ask(); return }
+                tries = 0
                 if (p == null) { page = t; turning = null; rested = now } else turnAt = now
             } else if (turnAt >= 0 && now - turnAt > TURN) {
                 p?.let { clear(it) }
@@ -90,6 +95,7 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
         }
         if (p == null) { if (plan == null && !hopeless) ask(); return }
         if (plan != null) return
+        if (queued && swapAt < 0) { renew(); return }
         // One picture changed: chosen beside the show, read, then all move to where they fit it
         if (swapAt >= 0) {
             if (now - swapAt > SHIFT) {
@@ -110,6 +116,7 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
         val chosen = swap
         if (chosen != null) {
             val tile = p.tiles[chosen.at]
+            if (tile.next?.failed == true) { drop(tile.next); tile.next = null; p.tiles.forEach { x -> x.bigger?.let { b -> stage.loader.drop(b, stage.frame) }; x.bigger = null }; swap = null; rested = now; return }
             if (tile.next?.settled == true && p.tiles.all { it.bigger?.settled != false }) {
                 p.tiles.forEachIndexed { i, x ->
                     x.bigger?.let { b -> if (b.bitmap != null) { stage.loader.drop(x.pic, stage.frame); x.pic = b } else stage.loader.drop(b, stage.frame) }
@@ -220,7 +227,7 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
 
     /** The clock's own piece of the collage, in the night of the picture that leads. */
     private fun clockTile(c: Canvas, r: RectF, tone: Int) {
-        plate.color = AlbumStage.mix(tone, 0xFF0A0F1A.toInt(), 0.35f)
+        plate.color = AlbumStage.mix(tone, 0xFF0B1226.toInt(), 0.55f)
         c.drawRect(r, plate)
         c.save()
         c.clipRect(r)
@@ -243,14 +250,15 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
         c.drawText(time, r.left + pad - ink.textSize * 0.05f, r.bottom - pad - small.textSize * 1.55f, ink)
     }
 
-    override fun turn(by: Int, now: Double) {
-        way = if (by < 0) -1 else 1
-        if (turning == null && plan == null && swapAt < 0) {
-            swap?.let { s0 -> page?.tiles?.get(s0.at)?.next?.let { drop(it) }; page?.tiles?.forEach { x -> x.next = null; x.bigger?.let { b -> stage.loader.drop(b, stage.frame) }; x.bigger = null } }
-            swap = null
-            swapPlan = null
-            ask()
-        }
+    /** Another collage. One asked for while the pictures are moving comes as soon as they stand. */
+    override fun turn(by: Int, now: Double) { way = if (by < 0) -1 else 1; queued = true }
+
+    private fun renew() {
+        queued = false
+        swap?.let { s0 -> page?.tiles?.get(s0.at)?.next?.let { drop(it) }; page?.tiles?.forEach { x -> x.next = null; x.bigger?.let { b -> stage.loader.drop(b, stage.frame) }; x.bigger = null } }
+        swap = null
+        swapPlan = null
+        ask()
     }
 
     private fun clear(p: Page) = p.tiles.forEach { t -> drop(t.pic); drop(t.old); drop(t.next); t.bigger?.let { stage.loader.drop(it, stage.frame) } }

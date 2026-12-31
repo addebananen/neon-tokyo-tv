@@ -110,7 +110,7 @@ internal fun AlbumPage(ui: AlbumUi) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView({ ui.surface }, Modifier.fillMaxSize())
         val rise = remember { Animatable(0f) }
-        val up = !ui.watching && !ui.adding && photos.isNotEmpty()
+        val up = !ui.watching && !ui.adding && (photos.isNotEmpty() || ui.removed != null)
         LaunchedEffect(up) { rise.animateTo(if (up) 1f else 0f, tween(if (up) 240 else 200, easing = LinearOutSlowInEasing)) }
         LaunchedEffect(up) { ui.surface.hush(up) }
         if (rise.value > 0.001f || up) Shelf(ui, photos, setup) { rise.value }
@@ -155,7 +155,7 @@ private fun BoxScope.Shelf(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup, 
             }
             Spacer(Modifier.weight(1f))
             BasicText(
-                if (photos.size == 1) "1 picture" else "${photos.size} pictures", style = words(12.5f, 0.8f),
+                (if (photos.size == 1) "1 picture" else "${photos.size} pictures") + (if (ui.left > 0) ", ${ui.left} on the way" else ""), style = words(12.5f, 0.8f),
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xB8060C1C)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp)
             )
         }
@@ -201,13 +201,18 @@ private fun BoxScope.Shelf(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup, 
 
 private class Said(val name: String, val tags: List<String>, val blurb: String, val hints: List<Pair<String, String>>)
 
+private var manyOf: List<Photo>? = null
+private var manyAre = 0
+/** How many the show has of [photos], each burst being one; worked out once for an album. */
+private fun many(photos: List<Photo>): Int { if (photos !== manyOf) { manyAre = AlbumDeck.many(photos); manyOf = photos }; return manyAre }
+
 private val day = SimpleDateFormat("d MMMM yyyy", Locale.ENGLISH)
 
 /** The words over the shelf for what has the focus. */
 private fun said(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup): Said = when (ui.tab) {
     AlbumUi.Tab.View -> {
         val v = AlbumView.entries[ui.viewAt]
-        val short = photos.size < v.least
+        val short = many(photos) < v.least
         val used = ui.inUse(v)
         Said(
             v.title,
@@ -228,8 +233,8 @@ private fun said(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup): Said = wh
                 Said(
                     if (p.taken > 0L) day.format(Date(p.taken)) else "Picture ${ui.photoAt}",
                     listOf("${p.w} \u00D7 ${p.h}", if (whole) "Fills the screen" else if (p.upright) "Upright" else "Its real size") + (if (p.id == ui.worn) listOf("On Home") else emptyList()),
-                    if (ui.row == AlbumUi.Row.Actions && ui.acts().getOrNull(ui.actAt) == AlbumUi.Act.Home) (if (whole) "Behind Home, pixel for pixel, with the clock and the rows over it." else "Behind Home at its real size, in the upper corner, melting into its own light.")
-                    else if (whole) "Has the pixels for the whole screen, shown one for one."
+                    if (ui.row == AlbumUi.Row.Actions && ui.acts().getOrNull(ui.actAt) == AlbumUi.Act.Home) (if (whole) "Behind Home over the whole screen, at the screen\u2019s own sharpness." else "Behind Home at its real size, in the upper corner, melting into its own light.")
+                    else if (whole) "More pixels than the screen has: it fills all of it, as sharp as the screen can be."
                     else "Its own pixels cover $share % of the screen. It is never enlarged: a frame or a collage that suits it fills the rest.",
                     if (ui.row == AlbumUi.Row.Actions) listOf("OK" to "Do it", "Back" to "Back to the pictures") else listOf("OK" to "Put on Home, or take out", "Play" to "Watch the album", "Back" to "Close")
                 )
@@ -280,7 +285,7 @@ private fun CardRow(at: Int, count: Int, name: (Int) -> Any, card: @Composable (
             if (state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0) drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.62f to Color.Transparent, 0.9f to Color.Black, startX = 0f, endX = m), blendMode = BlendMode.DstIn, size = Size(m, size.height))
             if (state.canScrollForward) drawRect(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = size.width - m * 1.2f, endX = size.width), blendMode = BlendMode.DstIn, topLeft = Offset(size.width - m * 1.2f, 0f), size = Size(m * 1.2f, size.height))
         },
-        contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 10.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) { items(count, key = { name(it) }) { card(it) } }
 }
 
@@ -414,9 +419,11 @@ private fun BoxScope.Adding(ui: AlbumUi, count: Int) {
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         var server: AlbumUploadServer? = null
         var closed = false
+        var toCome = 0
+        var heard = 0L
         val listener = object : AlbumUploadServer.Listener {
             override fun onPhone() { main.post { ui.phone = true } }
-            override fun onLeft(left: Int) { main.post { ui.left = left } }
+            override fun onLeft(left: Int) { main.post { toCome = left; heard = android.os.SystemClock.uptimeMillis(); ui.left = left; if (left == 0 && closed) ui.surface.more() } }
             override fun onPicture(photo: Photo, twice: Boolean) { main.post {
                 if (ui.came.add(photo.id)) ui.arrived++
                 ui.landed.removeAll { it.id == photo.id }
@@ -437,7 +444,18 @@ private fun BoxScope.Adding(ui: AlbumUi, count: Int) {
         onDispose {
             closed = true
             // (a moment more for the phone to hear that its last picture is here)
-            server?.let { s -> main.postDelayed({ Thread { s.stop() }.start() }, 1_500L) }
+            // (and while there are more on the way it stays up behind the page, until they are here or the phone has gone quiet)
+            server?.let { s ->
+                val end = object : Runnable {
+                    override fun run() {
+                        val quiet = android.os.SystemClock.uptimeMillis() - heard
+                        if ((toCome > 0 || s.taking) && quiet < 90_000L) { main.postDelayed(this, 1_000L); return }
+                        if (toCome > 0 && !ui.adding) ui.left = 0
+                        Thread { s.stop() }.start()
+                    }
+                }
+                main.postDelayed(end, 1_500L)
+            }
             job.cancel()
         }
     }
@@ -470,7 +488,7 @@ private fun BoxScope.Adding(ui: AlbumUi, count: Int) {
             Spacer(Modifier.height(12.dp))
             BasicText(info?.url?.removePrefix("http://").orEmpty(), style = words(11f, 0.5f))
             Spacer(Modifier.height(26.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) { SheetHint("OK", if (count == 0) "Close" else "Done") }
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) { SheetHint("OK", if (ui.left > 0) "Go on, the rest keep coming" else if (count == 0) "Close" else "Done") }
         }
         Table(ui.landed, Modifier.weight(1f).fillMaxHeight())
     }

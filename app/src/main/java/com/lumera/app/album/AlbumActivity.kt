@@ -101,8 +101,9 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
             ok -> { ok(); OsSounds.Kind.Select }
             code == KeyEvent.KEYCODE_DPAD_UP -> up()
             code == KeyEvent.KEYCODE_DPAD_DOWN -> down()
-            code == KeyEvent.KEYCODE_DPAD_LEFT -> side(-1)
-            code == KeyEvent.KEYCODE_DPAD_RIGHT -> side(1)
+            // (held, it goes through a large album in strides)
+            code == KeyEvent.KEYCODE_DPAD_LEFT -> side(-1, repeat)
+            code == KeyEvent.KEYCODE_DPAD_RIGHT -> side(1, repeat)
             else -> null
         }
     }
@@ -114,18 +115,22 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     }
 
     /** From what can be done with a picture back to the pictures; one taken out stays out. */
-    private fun toCards() { row = Row.Cards; removed = null }
+    private fun toCards() { row = Row.Cards; removed = null; if (photos.isEmpty()) startAdding() }
 
     private fun down(): OsSounds.Kind = if (row == Row.Actions && removed != null) { toCards(); OsSounds.Kind.Move } else if (row == Row.Tabs) { row = Row.Cards; OsSounds.Kind.Move } else OsSounds.Kind.Edge
 
-    private fun side(by: Int): OsSounds.Kind {
+    private fun side(by: Int, repeat: Int): OsSounds.Kind {
         fun step(at: Int, count: Int, set: (Int) -> Unit): OsSounds.Kind = if (at + by in 0 until count) { set(at + by); OsSounds.Kind.Move } else OsSounds.Kind.Edge
         return when (row) {
             Row.Tabs -> step(tab.ordinal, Tab.entries.size) { tab = Tab.entries[it] }
             Row.Actions -> step(actAt, acts().size) { actAt = it }
             Row.Cards -> when (tab) {
                 Tab.View -> step(viewAt, AlbumView.entries.size) { viewAt = it }
-                Tab.Photos -> step(photoAt, photos.size + 1) { photoAt = it }
+                Tab.Photos -> {
+                    val far = by * (if (repeat > 45) 9 else if (repeat > 24) 4 else if (repeat > 10) 2 else 1)
+                    val to = (photoAt + far).coerceIn(0, photos.size)
+                    if (to == photoAt) OsSounds.Kind.Edge else { photoAt = to; OsSounds.Kind.Move }
+                }
                 Tab.Details -> step(detailAt, Detail.entries.size) { detailAt = it }
             }
         }
@@ -139,19 +144,16 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         }
     }
 
-    private var before = AlbumView.Mix
-
     /** The shelf again, on the view the arrows went to if they went to another. */
     fun unwatch() {
         watching = false
-        val now = AlbumStore.setup.value.view
-        if (now != before) { viewAt = now.ordinal; saver = NeonDreamStyle.get(context) == NeonDreamStyle.ALBUM }
+        surface.wentTo?.let { viewAt = it.ordinal; saver = NeonDreamStyle.get(context) == NeonDreamStyle.ALBUM }
         Log.i(TAG, "shelf")
     }
 
     fun watch() {
         watching = true
-        before = AlbumStore.setup.value.view
+        surface.wentTo = null
         if (tab == Tab.View) surface.choose(AlbumView.entries[viewAt]) else surface.choose(AlbumStore.setup.value.view)
         Log.i(TAG, "watching")
     }
@@ -180,7 +182,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
                 Tab.Details -> {
                     Detail.entries[detailAt].next(context)
                     surface.look(AlbumStore.setup.value)
-                    if (Detail.entries[detailAt] == Detail.Order) surface.again()
+                    if (Detail.entries[detailAt] != Detail.Pace && Detail.entries[detailAt] != Detail.Daily) surface.again()
                     // (asked for with nothing of the album on Home yet: the first one now, not tomorrow)
                     if (Detail.entries[detailAt] == Detail.Daily && AlbumStore.setup.value.daily && worn == null) AlbumStore.later {
                         val done = AlbumWallpaper.another(context)
@@ -266,6 +268,7 @@ class AlbumActivity : ComponentActivity() {
         NeonOs.fullScreen(this)
         AlbumStore.load(this)
         surface = AlbumSurface(this)
+        surface.home = "Album"
         ui = AlbumUi(applicationContext, surface)
         ui.close = { finish() }
         read(intent)

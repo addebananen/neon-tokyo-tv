@@ -22,7 +22,12 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
         val lead get() = pieces.first().pic.photo
         val settled get() = pieces.all { it.pic.settled }
         val spot = if (kind == Kind.Fill) stage.quietCorner(lead) else AlbumStage.Corner.BottomLeft to false
-        val caption = stage.wordsFor(lead)
+        // (a row of several says when only if it is true of them all)
+        val caption = stage.wordsFor(lead)?.takeIf { it == pieces.map { p -> stage.wordsFor(p.pic.photo) }.distinct().singleOrNull() }
+        var fade = FADE
+        /** 0..1 as it comes in over the one before. */
+        var k = 0f
+        val life = stage.hold(HOLD) + 2 * FADE
     }
 
     private enum class Kind { Fill, Row, Hung }
@@ -30,7 +35,8 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
     private var now = 0.0
     private var page: Page? = null
     private var coming: Page? = null
-    private var hurry = false
+    /** Presses of the remote not yet answered. */
+    private var hurry = 0
     private val past = ArrayDeque<Photo>()
     private var wayBack: Photo? = null
     private var turned = 0
@@ -43,41 +49,41 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
         wayBack = photo
         coming?.pieces?.forEach { drop(it.pic) }
         coming = null
-        hurry = true
+        hurry = 1
     }
 
-    /** How long one picture takes to give way to the next: quicker while someone is choosing. */
-    private val fade get() = if (held != null) 0.45f else FADE
-
-    override val ready get() = page != null || coming?.settled == true
+    override val ready get() = page != null
     override val leading get() = (page ?: coming)?.lead
     override val moving: Boolean
         get() {
             val p = page ?: return true
-            return now - p.since < fade + 0.2 || p.kind == Kind.Hung || ((p.from != p.to || p.zoomFrom != p.zoomTo) && now - p.since < life())
+            return p.k < 1f || before != null || (p.kind == Kind.Hung && !stage.look.still) || ((p.from != p.to || p.zoomFrom != p.zoomTo) && now - p.since < p.life)
         }
-
-    private fun life() = stage.hold(HOLD) + 2 * FADE
 
     override fun step(now: Double, dt: Float) {
         this.now = now
         if (coming == null && (held == null || wayBack != null)) coming = compose()
         val next = coming
         val p = page
-        val due = p == null || hurry || now - p.since > stage.hold(HOLD) + FADE
-        if (next != null && next.settled && due && (p == null || now - p.since > (if (hurry) 0.35 else fade.toDouble()))) {
+        // (someone going through them quickly: the one on its way in gets there sooner, and never jumps)
+        if (p != null && p.k < 1f) p.k = (p.k + dt / (if (hurry > 0) 0.22f else p.fade)).coerceAtMost(1f)
+        val due = p == null || hurry > 0 || now - p.since > p.life - FADE
+        if (next != null && next.settled && due && (p == null || p.k >= 1f)) {
             // (a picture that can't be read is passed over)
             if (next.pieces.all { it.pic.failed }) { next.pieces.forEach { drop(it.pic) }; coming = null; return }
             before?.let { b -> b.pieces.forEach { drop(it.pic) } }
             before = p
             page = next
             next.since = now
-            hurry = false
+            next.fade = if (held != null || hurry > 0) 0.45f else FADE
+            // (the first there is stands there as the show opens on it)
+            if (p == null) next.k = 1f
+            hurry = max(0, hurry - 1)
             coming = null
             next.pieces.reversed().forEach { past.addLast(it.pic.photo) }
             while (past.size > 60) past.removeFirst()
         }
-        before?.let { b -> if (page != null && now - page!!.since > fade + 0.1) { b.pieces.forEach { drop(it.pic) }; before = null } }
+        before?.let { b -> if ((page?.k ?: 0f) >= 1f) { b.pieces.forEach { drop(it.pic) }; before = null } }
     }
 
     private var before: Page? = null
@@ -118,9 +124,8 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
         val pw = p.w * fit
         val ph = p.h * fit
         // (a wide one steps aside for the clock in the corner rather than hang over it)
-        val left = if (stage.hushed) (w * 0.66f - pw / 2).coerceIn(120f * s, max(120f * s, w - pw - 120f * s))
-        else if (stage.look.clock) max((w - pw) / 2, min(660f * s, w - pw - 120f * s)) else (w - pw) / 2
-        return Page(listOf(Piece(want(p, pw, ph), RectF(left, (h - ph) / 2, left + pw, (h + ph) / 2))), Kind.Hung, 0f, 0f, 1f, 1f)
+        val left = if (stage.look.clock) max((w - pw) / 2, min(660f * s, w - pw - 120f * s)) else (w - pw) / 2
+        return Page(listOf(Piece(want(p, pw, ph), AlbumStage.rect(floatArrayOf(left, (h - ph) / 2, left + pw, (h + ph) / 2)))), Kind.Hung, 0f, 0f, 1f, 1f)
     }
 
     private fun row(p: Photo, near: List<Photo>): Pair<List<Photo>, AlbumCollage.Layout>? {
@@ -147,21 +152,21 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
     override fun draw(c: Canvas, now: Double) {
         val p = page
         if (p == null) { c.drawColor(Color.BLACK); return }
-        val k = AlbumStage.ease(((now - p.since) / fade).toFloat())
+        val k = AlbumStage.ease(p.k)
         val b = before
         if (b != null && k < 1f) paint(c, b, now, 1f) else if (k < 1f) c.drawColor(Color.BLACK)
         paint(c, p, now, k)
         // The clock moves with the picture: gone from one corner as it comes in another
         val same = b != null && b.spot == p.spot && b.caption == p.caption
-        if (b != null && k < 1f && !same) stage.clock(c, b.spot.first, 1f - AlbumStage.ease(((now - p.since) / (fade * 0.5)).toFloat()), b.spot.second, caption = b.caption)
-        stage.clock(c, p.spot.first, if (same || b == null) (if (b == null) k else 1f) else AlbumStage.ease(((now - p.since) / fade - 0.5).toFloat() * 2f), p.spot.second, caption = p.caption)
+        if (b != null && k < 1f && !same) stage.clock(c, b.spot.first, 1f - AlbumStage.ease(p.k * 2f), b.spot.second, caption = b.caption)
+        stage.clock(c, p.spot.first, if (same || b == null) (if (b == null) k else 1f) else AlbumStage.ease(p.k * 2f - 1f), p.spot.second, caption = p.caption)
     }
 
     private val border = Paint(Paint.ANTI_ALIAS_FLAG)
     private val r = RectF()
 
     private fun paint(c: Canvas, p: Page, now: Double, alpha: Float) {
-        val u = ((now - p.since) / life()).toFloat().coerceIn(0f, 1.2f)
+        val u = ((now - p.since) / p.life).toFloat().coerceIn(0f, 1.2f)
         when (p.kind) {
             Kind.Fill -> {
                 val z = AlbumStage.lerp(p.zoomFrom, p.zoomTo, u.coerceAtMost(1f))
@@ -185,8 +190,12 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
                 stage.night(c, piece.pic.photo.tone)
                 r.set(piece.r)
                 val t = now - p.since
-                if (!stage.look.still) r.offset(0f, (sin(t * 2 * PI / 17) * 9 * s).toFloat())
-                stage.glow(c, r.centerX(), r.centerY() - 60 * s, r.width() * 0.95f, r.height() * 1.15f, piece.pic.photo.tone, 0.55f)
+                // (beside the words while the album's page lies over it; always on whole pixels, so it is as sharp as it is)
+                val aside = (w * 0.66f - r.width() / 2).coerceIn(120f * s, max(120f * s, w - r.width() - 120f * s))
+                r.offsetTo(Math.round(AlbumStage.lerp(aside, r.left, stage.voiced)).toFloat(), r.top)
+                // The picture hangs still; it is its light that breathes
+                val breath = if (stage.look.still) 0f else sin(t * 2 * PI / 11).toFloat()
+                stage.glow(c, r.centerX(), r.centerY() - 60 * s, r.width() * (0.95f + 0.05f * breath), r.height() * (1.15f + 0.05f * breath), piece.pic.photo.tone, 0.55f + 0.06f * breath)
                 val edge = 26f * s
                 r.inset(-edge, -edge)
                 stage.shadow(c, r, 150f * s, 0f, 46f * s, 0.6f)
@@ -201,14 +210,17 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
 
     override fun turn(by: Int, now: Double) {
         held = null
-        if (by < 0 && past.size > 1) {
+        if (by < 0) {
+            // (nothing before the first: it stays)
+            val here = page?.pieces?.map { it.pic.photo }.orEmpty()
+            if (past.none { it !in here }) return
             // the one before this one: those on the screen now are left out of the way back
             page?.pieces?.forEach { q -> past.remove(q.pic.photo) }
             wayBack = past.removeLastOrNull()
             coming?.pieces?.forEach { drop(it.pic) }
             coming = null
         }
-        hurry = true
+        hurry = min(2, hurry + 1)
     }
 
     override fun leave() {

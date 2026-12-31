@@ -25,18 +25,21 @@ internal class Photo(
     /** How sharp it is, to choose the best of a burst. */
     val sharp: Float = 0f,
     /** For each corner (top left, top right, bottom left, bottom right) how busy it is, then how bright: where a clock can stand. */
-    val corners: FloatArray = FloatArray(8) { 0.5f }
+    val corners: FloatArray = FloatArray(8) { 0.5f },
+    /** [taken] is the camera's own, not when some program last saved it: only then do two so close make a burst. */
+    val shot: Boolean = true
 ) {
     val aspect: Float get() = w.toFloat() / h
     val upright: Boolean get() = h > w
 
     /** The same picture in the file it is kept in, or drawn smaller ([k]) from another file of it. */
-    fun kept(file: File, k: Float = 1f) = Photo(id, file, (w * k).toInt().coerceAtLeast(1), (h * k).toInt().coerceAtLeast(1), taken, added, fx, fy, tone, sharp, corners)
+    fun kept(file: File, k: Float = 1f) = Photo(id, file, (w * k).toInt().coerceAtLeast(1), (h * k).toInt().coerceAtLeast(1), taken, added, fx, fy, tone, sharp, corners, shot)
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("file", file.name); put("w", w); put("h", h)
         put("taken", taken); put("added", added)
         put("fx", fx.toDouble()); put("fy", fy.toDouble())
+        if (!shot) put("shot", false)
         put("tone", tone); put("sharp", sharp.toDouble())
         put("corners", JSONArray().also { a -> corners.forEach { a.put((it * 1000).toInt()) } })
     }
@@ -54,7 +57,8 @@ internal class Photo(
                 o.getString("id"), File(dir, o.getString("file")), w, h, o.optLong("taken"), o.optLong("added"),
                 o.optDouble("fx", 0.5).toFloat(), o.optDouble("fy", 0.42).toFloat(),
                 o.optInt("tone", 0xFF2A3550.toInt()), o.optDouble("sharp", 0.0).toFloat(),
-                FloatArray(8) { i -> (c?.optInt(i, 500) ?: 500) / 1000f }
+                FloatArray(8) { i -> (c?.optInt(i, 500) ?: 500) / 1000f },
+                o.optBoolean("shot", true)
             )
         }
     }
@@ -107,6 +111,9 @@ internal class AlbumDeck(photos: List<Photo>, order: AlbumOrder, now: Long, priv
     }
 
     companion object {
+        /** How many of [photos] the show has once each burst is one. */
+        fun many(photos: List<Photo>): Int = arrange(photos, AlbumOrder.Time, 0L, java.util.Random(1)).size
+
         private const val HOUR = 3_600_000L
         /** Longer than this between two pictures and they are of different moments. */
         private const val APART = 3 * HOUR
@@ -120,7 +127,7 @@ internal class AlbumDeck(photos: List<Photo>, order: AlbumOrder, now: Long, priv
             val single = ArrayList<Photo>()
             for (p in timed) {
                 val last = single.lastOrNull()
-                val burst = last != null && p.taken - last.taken < BURST && p.upright == last.upright
+                val burst = last != null && p.shot && last.shot && p.taken - last.taken < BURST && p.upright == last.upright
                 if (!burst) single.add(p) else if (p.sharp > last!!.sharp) single[single.size - 1] = p
             }
             if (order == AlbumOrder.Time) return single + untimed.sortedBy { it.added }

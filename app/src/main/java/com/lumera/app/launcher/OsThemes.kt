@@ -965,6 +965,8 @@ private fun putOn(context: Context, profiles: HomeProfiles, profile: HomeProfile
     if (!scheduled) OsDayNight.set(context, pick.dayNight)
     pick.theme?.let { theme ->
         // (a wallpaper chosen takes the place of a picture of one's own; Day & night's turns leave it)
+        // (chosen by hand it stays: no picture of the album comes in over it in the morning)
+        if (!scheduled && com.lumera.app.album.AlbumWallpaper.changesDaily(context)) com.lumera.app.album.AlbumStore.set(context) { it.copy(daily = false) }
         profiles.edit(profile.id) { p -> p.wearing(theme.style).let { if (scheduled) it else it.copy(background = null) } }
         if (theme.style == HomeStyle.DeepBlue) DeepBlueTide.choose(context.applicationContext, theme.light.orEmpty())
     }

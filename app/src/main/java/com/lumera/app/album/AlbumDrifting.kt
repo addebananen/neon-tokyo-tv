@@ -8,7 +8,6 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
-import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -34,7 +33,7 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
     private val rivers: List<River> = run {
         val wides = floatArrayOf(560f, 772f, 1104f, 772f, 560f)
         val speeds = floatArrayOf(-30f, 22f, -14f, 25f, -33f)
-        val darks = floatArrayOf(0.42f, 0.2f, 0f, 0.2f, 0.42f)
+        val darks = floatArrayOf(0.24f, 0.1f, 0f, 0.1f, 0.24f)
         var x = 0f
         wides.indices.map { i -> River(x, wides[i] * s, speeds[i] * s, darks[i]).also { x += wides[i] * s + gap } }
     }
@@ -65,7 +64,7 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
     private val r = RectF()
     private val veil = Paint()
     private val ends = Paint(Paint.DITHER_FLAG).apply {
-        shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(0xB3020409.toInt(), 0x00020409, 0x00020409, 0xB3020409.toInt()), floatArrayOf(0f, 0.2f, 0.8f, 1f), Shader.TileMode.CLAMP)
+        shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(0x99020409.toInt(), 0x00020409, 0x00020409, 0x99020409.toInt()), floatArrayOf(0f, 0.11f, 0.89f, 1f), Shader.TileMode.CLAMP)
     }
 
     override fun draw(c: Canvas, now: Double) {
@@ -106,9 +105,9 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
 
     // (their feet further down the nearer they are)
     private val waters = listOf(
-        Water(h * 0.60f, 380f * s, 8f * s, 500f..1000f, 0.42f),
-        Water(h * 0.675f, 700f * s, 17f * s, 900f..1600f, 0.16f),
-        Water(h * 0.80f, 1180f * s, 30f * s, 2000f..2900f, 0f)
+        Water(h * 0.60f, 380f * s, 8f * s, 600f..1100f, 0.2f),
+        Water(h * 0.675f, 700f * s, 17f * s, 1000f..1700f, 0.07f),
+        Water(h * 0.805f, 1360f * s, 30f * s, 2500f..3400f, 0f)
     )
 
     private fun lantern(v: Water): Lantern? {
@@ -122,7 +121,7 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
         return Lantern(want(p, wide, tall), wide, tall, wide + space, space * 0.5f, stage.rnd.nextFloat() * 6f)
     }
 
-    override val ready get() = waters.all { it.strand.ready }
+    override val ready get() = night.done && waters.all { it.strand.ready }
     override val leading: Photo?
         get() {
             var best: Photo? = null
@@ -141,88 +140,88 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
     private val horizon = h * 0.545f
     private val sky = Paint(Paint.DITHER_FLAG).apply { shader = LinearGradient(0f, 0f, 0f, horizon, intArrayOf(0xFF04070F.toInt(), 0xFF0A1430.toInt(), 0xFF1B2750.toInt()), floatArrayOf(0f, 0.62f, 1f), Shader.TileMode.CLAMP) }
     private val sea = Paint(Paint.DITHER_FLAG).apply { shader = LinearGradient(0f, horizon, 0f, h, intArrayOf(0xFF141F44.toInt(), 0xFF080E22.toInt(), 0xFF03050C.toInt()), floatArrayOf(0f, 0.3f, 1f), Shader.TileMode.CLAMP) }
-    private val shoreTall = (300 * s).roundToInt().coerceAtLeast(8)
-    private val shore: Bitmap = shoreline()
+    /** All of the night that never moves, painted once beside the show and laid down whole: soft, so half the panel's size does. */
+    private val night = stage.loader.later { backdrop() }
 
-    /** A city far across the water: two lines of towers in the haze, their windows, and all of it again in the water. */
-    private fun shoreline(): Bitmap {
-        val city = Bitmap.createBitmap(stage.w, shoreTall, Bitmap.Config.ARGB_8888)
-        val c = Canvas(city)
-        val r = java.util.Random(21)
-        val p = Paint()
-        val base = shoreTall.toFloat()
-        for (line in 0..1) {
-            var x = -20f * s
-            while (x < stage.w) {
-                val bw = (if (line == 0) 40 + r.nextInt(90) else 30 + r.nextInt(74)) * s
-                val u = x / stage.w
-                // (the centre of the city to the right, a lower one to the left, houses between)
-                val swell = 0.16f + 0.84f * kotlin.math.exp(-((u - 0.7f) * (u - 0.7f)) / 0.018f) + 0.42f * kotlin.math.exp(-((u - 0.2f) * (u - 0.2f)) / 0.012f)
-                val bh = base * swell * (if (line == 0) 0.45f + 0.5f * r.nextFloat() else 0.22f + 0.46f * r.nextFloat())
-                p.color = if (line == 0) 0xFF1D2A58.toInt() else 0xFF0D1530.toInt()
-                c.drawRect(x, base - bh, x + bw + 1, base, p)
-                val step = 11f * s
-                val tall = 15f * s
-                val busy = if (line == 0) 0.10f else 0.2f + 0.16f * r.nextFloat()
-                val hue = r.nextInt(6)
-                var wy = base - bh + tall * 0.8f
-                while (wy < base - tall * 0.5f) {
-                    var wx = x + step * 0.7f
-                    while (wx < x + bw - step * 0.6f) {
-                        if (r.nextFloat() < busy) {
-                            p.color = if (hue == 0) 0xFFA8DCFF.toInt() else if (r.nextInt(9) == 0) 0xFFFFFFFF.toInt() else 0xFFFFCF92.toInt()
-                            p.alpha = (if (line == 0) 40 else 70) + r.nextInt(if (line == 0) 60 else 120)
-                            c.drawRect(wx, wy, wx + 5f * s, wy + 4f * s, p)
-                        }
-                        wx += step
-                    }
-                    wy += tall
-                }
-                // now and then a sign down a tower's side, and the red lamp on the tallest
-                if (line == 1 && r.nextInt(6) == 0 && bh > base * 0.2f) {
-                    p.color = intArrayOf(0xFFFF4FA8.toInt(), 0xFF45D5FF.toInt(), 0xFFFF6A4A.toInt())[r.nextInt(3)]
-                    p.alpha = 210
-                    c.drawRect(x + bw - 9f * s, base - bh * 0.85f, x + bw - 3f * s, base - bh * 0.4f, p)
-                }
-                if (bh > base * 0.55f) { p.color = 0xFFFF4A4A.toInt(); p.alpha = 220; c.drawRect(x + bw / 2 - 2 * s, base - bh - 9 * s, x + bw / 2 + 3 * s, base - bh - 4 * s, p) }
+    /** The far shore as a camera sees it that looks at the pictures: a city out of focus, each light a disc, drawn out in the water. */
+    private fun backdrop(): Bitmap {
+        val b = Bitmap.createBitmap((stage.w / 2).coerceAtLeast(2), (stage.h / 2).coerceAtLeast(2), Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        c.scale(b.width / w, b.height / h)
+        c.drawRect(0f, 0f, w, horizon, sky)
+        c.drawRect(0f, horizon, w, h, sea)
+        val r = java.util.Random(4)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+        p.color = Color.WHITE
+        repeat(130) {
+            p.alpha = (255 * (0.10f + r.nextFloat() * 0.38f)).roundToInt()
+            c.drawCircle(r.nextFloat() * w, r.nextFloat().pow(1.5f) * horizon * 0.82f, (1.6f + r.nextFloat() * 1.4f) * s, p)
+        }
+        fun pool(cx: Float, cy: Float, rx: Float, ry: Float, colour: Int, alpha: Float) {
+            p.shader = android.graphics.RadialGradient(0f, 0f, 1f, intArrayOf(Color.argb((alpha * 255).roundToInt(), Color.red(colour), Color.green(colour), Color.blue(colour)), Color.argb((alpha * 90).roundToInt(), Color.red(colour), Color.green(colour), Color.blue(colour)), 0x00FFFFFF and colour), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+            p.alpha = 255
+            c.save(); c.translate(cx, cy); c.scale(rx, ry); c.drawCircle(0f, 0f, 1f, p); c.restore()
+            p.shader = null
+        }
+        pool(w * 0.66f, horizon, w * 0.46f, h * 0.24f, 0xFFB45AC0.toInt(), 0.42f)
+        pool(w * 0.2f, horizon, w * 0.38f, h * 0.16f, 0xFF3F78D8.toInt(), 0.36f)
+        // (the centre of the city to the right, a lower one to the left)
+        fun swell(u: Float) = 0.14f + 0.86f * kotlin.math.exp(-((u - 0.7f) * (u - 0.7f)) / 0.02f) + 0.42f * kotlin.math.exp(-((u - 0.2f) * (u - 0.2f)) / 0.012f)
+        // Its towers: drawn tiny and brought up again, so nothing of them has an edge
+        val tiny = Bitmap.createBitmap(160, 20, Bitmap.Config.ARGB_8888)
+        Canvas(tiny).let { t ->
+            val q = Paint()
+            var x = 0f
+            while (x < 160f) {
+                val bw = 1.6f + r.nextFloat() * 3.4f
+                val bh = 17f * swell(x / 160f) * (0.4f + 0.6f * r.nextFloat())
+                q.color = AlbumStage.mix(0xFF141D42.toInt(), 0xFF2C2F66.toInt(), r.nextFloat())
+                q.alpha = 215
+                t.drawRect(x, 20f - bh, x + bw, 20f, q)
                 x += bw
             }
         }
-        val all = Bitmap.createBitmap(stage.w, shoreTall * 2, Bitmap.Config.ARGB_8888)
-        val a = Canvas(all)
-        a.drawBitmap(city, 0f, 0f, null)
-        // in the water: upside down, drawn out and breaking up downwards
-        val q = Paint(Paint.FILTER_BITMAP_FLAG)
-        var y = 0
-        val row = (6 * s).roundToInt().coerceAtLeast(1)
-        while (y < shoreTall) {
-            val k = 1f - y / base
-            q.alpha = (k * k * 120).roundToInt()
-            val from = (shoreTall - y * 0.8f).roundToInt()
-            val shift = (sin(y / (9f * s)) * (1f + 7f * (1f - k)) * s)
-            a.drawBitmap(city, Rect(0, (from - row).coerceAtLeast(0), stage.w, from.coerceAtLeast(1)), RectF(shift, base + y, stage.w + shift, base + y + row), q)
-            y += row
+        val shoreTall = 330f * s
+        p.alpha = 255
+        c.drawBitmap(tiny, null, RectF(0f, horizon - shoreTall, w, horizon), p)
+        c.save(); c.scale(1f, -1f, 0f, horizon); p.alpha = 120; c.drawBitmap(tiny, null, RectF(0f, horizon - shoreTall * 0.8f, w, horizon), p); c.restore()
+        tiny.recycle()
+        val hues = intArrayOf(0xFFFFC27A.toInt(), 0xFFFFC27A.toInt(), 0xFFFFDDAE.toInt(), 0xFFFF9A5A.toInt(), 0xFFFF5FB0.toInt(), 0xFF5AD8FF.toInt(), 0xFFFFFFFF.toInt())
+        repeat(210) {
+            val u = r.nextFloat()
+            val high = swell(u)
+            if (r.nextFloat() > 0.25f + high) return@repeat
+            val x = u * w
+            val up = r.nextFloat().pow(1.4f) * shoreTall * 0.86f * high.coerceAtMost(1f)
+            val big = (7f + r.nextFloat() * r.nextFloat() * 30f) * s
+            val a = (0.16f + 0.4f * r.nextFloat()) * (1f - big / (60f * s))
+            p.color = hues[r.nextInt(hues.size)]
+            p.alpha = (a * 255).roundToInt()
+            c.drawCircle(x, horizon - 8f * s - up, big, p)
+            // a lens leaves the rim a little brighter
+            p.style = Paint.Style.STROKE; p.strokeWidth = 2f * s
+            p.alpha = (a * 120).roundToInt()
+            c.drawCircle(x, horizon - 8f * s - up, big - s, p)
+            p.style = Paint.Style.FILL
+            pool(x, horizon + 30f * s + up * 0.5f + big * 2, big * 0.8f, (70f * s + up * 0.7f) + big * 2, p.color, a * 0.5f)
         }
-        city.recycle()
-        return all
+        return b
     }
-    private val stars = FloatArray(110 * 3).also { a -> val r = java.util.Random(4); for (i in 0 until 110) { a[i * 3] = r.nextFloat() * w; a[i * 3 + 1] = r.nextFloat().pow(1.5f) * horizon * 0.85f; a[i * 3 + 2] = 0.15f + r.nextFloat() * 0.5f } }
+
+    private val stars = FloatArray(12 * 3).also { a -> val r = java.util.Random(9); for (i in 0 until 12) { a[i * 3] = r.nextFloat() * w; a[i * 3 + 1] = r.nextFloat() * horizon * 0.5f; a[i * 3 + 2] = 0.4f + r.nextFloat() * 0.4f } }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
     private val r = RectF()
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val mist = Paint()
     private val water = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val back = RectF()
     private val src = Rect()
     private val dst = RectF()
 
     override fun draw(c: Canvas, now: Double) {
-        c.drawRect(0f, 0f, w, horizon, sky)
-        c.drawRect(0f, horizon, w, h, sea)
-        for (i in 0 until 110) { dot.alpha = (stars[i * 3 + 2] * 255 * (0.75f + 0.25f * sin(now * 0.7 + i).toFloat())).roundToInt(); c.drawCircle(stars[i * 3], stars[i * 3 + 1], 1.7f * s, dot) }
-        stage.glow(c, w * 0.62f, horizon, w * 0.5f, h * 0.24f, 0xFFB45AC0.toInt(), 0.42f)
-        stage.glow(c, w * 0.2f, horizon, w * 0.4f, h * 0.16f, 0xFF3F78D8.toInt(), 0.34f)
-        c.drawBitmap(shore, 0f, horizon - shoreTall, stage.photoPaint)
+        night.value?.let { back.set(0f, 0f, w, h); c.drawBitmap(it, null, back, water.apply { alpha = 255 }) } ?: c.drawColor(0xFF070C1E.toInt())
+        for (i in 0 until 12) { dot.alpha = (stars[i * 3 + 2] * 255 * (0.6f + 0.4f * sin(now * 0.7 + i * 2).toFloat())).roundToInt(); c.drawCircle(stars[i * 3], stars[i * 3 + 1], 2.2f * s, dot) }
         stage.grain(c)
         for (v in waters) v.strand.visible { t, x -> lantern(c, v, t, x, now) }
         stage.clock(c, AlbumStage.Corner.TopLeft, 1f, shade = 0f)
@@ -258,7 +257,7 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
         val top = v.line + 4f * depth * s - bob
         val deep = min(r.height() * 0.62f, h - top)
         if (deep <= 0f) return
-        val bands = (deep / (12f * depth * s)).roundToInt().coerceIn(10, 56)
+        val bands = (deep / (12f * depth * s)).roundToInt().coerceIn(8, 20)
         val band = deep / bands
         val t0 = pic.photo.id.hashCode() % 7
         val take = b.height * (deep / (r.height() * 0.86f)) / bands
@@ -349,7 +348,9 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
     private var begun = false
     override fun step(now: Double, dt: Float) {
         // Walking as one does along a wall: slower before the pictures, a little quicker between
-        val step = 34f * s * (0.55f + 0.45f * sin(now * 2 * PI / 23).toFloat())
+        var off = 1f
+        wall.visible { t, x -> off = min(off, kotlin.math.abs(x + (t.length - 250f * s) / 2 - w / 2) / (w * 0.42f)) }
+        val step = AlbumStage.lerp(24f, 78f, AlbumStage.ease(off)) * s
         wall.step(step * stage.drift, dt, start = 260f * s)
         if (!begun && ready) { begun = true; wall.lightAll() }
     }
@@ -406,10 +407,11 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
             // a small plate beside the foot of the frame, as in a museum
             val small = stage.small
             small.textAlign = Paint.Align.LEFT
-            small.textSize = 30f * s
+            small.textSize = 44f * s
             small.color = Color.WHITE
-            small.alpha = 150
-            c.drawText(it, r.left, r.bottom + 74f * s, small)
+            // (gone before it comes over the clock in the corner)
+            small.alpha = (205 * if (stage.look.clock) ((r.left - 560f * s) / (260f * s)).coerceIn(0f, 1f) else 1f).roundToInt()
+            c.drawText(it, r.left, r.bottom + 88f * s, small)
         }
     }
 

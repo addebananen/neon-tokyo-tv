@@ -65,6 +65,7 @@ internal object AlbumStore {
     }
 
     fun set(context: Context, change: (AlbumSetup) -> AlbumSetup) {
+        load(context)
         val next = change(_look.value)
         if (next == _look.value) return
         _look.value = next
