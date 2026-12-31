@@ -88,6 +88,8 @@ object OsCiHooks {
             board.asMorning = it == "morning"
             com.lumera.app.launcher.HomeNote.demoMail = it == "mail"
             board.staged(it)?.let { s -> board.set(context, id, s) } ?: board.reset(context, id)
+            // (an evening whatever the clock says: to bed in a little over three hours)
+            if (it == "evening") java.util.Calendar.getInstance().let { c -> board.setBed(context, id, ((c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE) + 200) / 15 * 15) % (24 * 60)) }
             Log.i(TAG, "board $it: ${board.get(context, id).items.joinToString { i -> "${i.id} ${i.size}" }}")
             took = true
         }

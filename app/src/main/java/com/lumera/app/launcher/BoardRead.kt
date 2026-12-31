@@ -244,7 +244,7 @@ private fun photoFact(item: BoardItem, room: BoardRoom): BoardFact {
         act = { AlbumActivity.open(context, "photos", add = photo == null) },
         under = if (prints.isEmpty()) null else ({ size ->
             if (alone(size)) BoardPicture(size, words = true) { m -> PrintView(prints.first(), boardDims(size), m) }
-            else PrintRow(prints.map { it.key to it.shape }, size, item.size) { i, dims -> PrintView(prints[i], dims, Modifier) }
+            else PrintRow(prints.map { it.key to it.shape }, size, item.size) { i, dims -> PrintView(prints[i], dims, Modifier.fillMaxSize()) }
         }),
         whole = prints.isNotEmpty()
     ) { size, _ ->

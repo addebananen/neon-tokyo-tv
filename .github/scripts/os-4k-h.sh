@@ -350,7 +350,7 @@ key DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 6
 h_shot evening-earlier
 key BACK; sleep 3
 # A note written to whoever is on Home waits there, first in line, until it is read
-b_home mail
+b_home mail; sleep 14
 h_shot board-mail
 b_home morning; b_up; sleep 8
 h_shot board-morning
