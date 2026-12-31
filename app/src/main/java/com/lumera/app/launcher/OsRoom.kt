@@ -225,8 +225,14 @@ internal fun OsRoom(scene: RoomScene, profile: HomeProfile?, scale: Float = 1f) 
     val from = remember { arrayOf(scene, scene) }
     val turned = remember { mutableFloatStateOf(1f) }
     val before = remember { floatArrayOf(0f) }
+    // (as it is composed, so the very next frame drawn has the new act under way: a switch pressed showed its
+    // old side until the frame after, seconds on a busy box; critic t13)
+    if (from[1] != scene) {
+        from[0] = from[1]; from[1] = scene
+        before[0] = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { time.floatValue }
+        turned.floatValue = 0f
+    }
     LaunchedEffect(scene, still) {
-        if (from[1] != scene) { from[0] = from[1]; from[1] = scene; before[0] = time.floatValue; turned.floatValue = 0f }
         if (still) {
             time.floatValue = act.rest
             turned.floatValue = 1f

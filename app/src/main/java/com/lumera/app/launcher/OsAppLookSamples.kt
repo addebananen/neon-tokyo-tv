@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
@@ -229,10 +230,9 @@ internal fun FilmLookSample(theme: ThemeEntity) {
                 val p = Offset(x - (w - pw) / 2f, y - (h - ph) / 2f - (if (focus) 1.2f * u else 0f))
                 if (focus) {
                     // Its light from under it, in the look's colour
-                    drawOval(
-                        Brush.radialGradient(listOf(light.copy(alpha = 0.55f), Color.Transparent), Offset(p.x + w / 2f, p.y + h * 0.9f), w * 1.1f),
-                        Offset(p.x - w * 0.6f, p.y + h * 0.3f), Size(w * 2.2f, h * 1.1f)
-                    )
+                    // (a circle pressed flat, so its light is gone before its edge: critic t13 saw the edge)
+                    val c = Offset(p.x + w / 2f, p.y + h * 0.88f)
+                    scale(1f, 0.62f * h / w, c) { drawCircle(Brush.radialGradient(listOf(light.copy(alpha = 0.55f), light.copy(alpha = 0.2f), light.copy(alpha = 0f)), c, w * 1.15f), w * 1.15f, c) }
                 }
                 val a = lerp(surface, light, 0.18f + 0.1f * (i % 3))
                 val b = lerp(night, surface, 0.5f)
@@ -359,8 +359,10 @@ private fun DrawScope.filmLookMotif(id: String, light: Color, u: Float) {
         "glass_aurora" -> listOf(Color(0xFF5CFFB0), Color(0xFF39D4E0)).forEachIndexed { i, band ->
             val dy = i * 7f
             val path = Path().apply { moveTo(64f * u, (22f + dy) * u); cubicTo(92f * u, (8f + dy) * u, 122f * u, (30f + dy) * u, 170f * u, (10f + dy) * u) }
-            drawPath(path, band.copy(alpha = 0.26f), style = Stroke(7f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-            drawPath(path, band.copy(alpha = 0.55f), style = Stroke(1.2f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            // (it comes out of the dark and goes off past the card's edge: a round end read as a drawn stroke)
+            fun along(k: Float) = Brush.horizontalGradient(0f to band.copy(alpha = 0f), 0.35f to band.copy(alpha = k), 1f to band.copy(alpha = k), startX = 64f * u, endX = 170f * u)
+            drawPath(path, along(0.26f), style = Stroke(7f * u))
+            drawPath(path, along(0.55f), style = Stroke(1.2f * u))
         }
         "glass_ember" -> {
             val c = Offset(150f * u, 44f * u)

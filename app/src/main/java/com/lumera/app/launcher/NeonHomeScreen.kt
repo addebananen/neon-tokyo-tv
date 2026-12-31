@@ -300,7 +300,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // changes; round t2 found Home's words no heavier with Bold text on)
     val bold = com.lumera.app.os.OsAccess.bold
     val look = remember(style, glass, focusMotion, contrast, bold) {
-        style.look.inGlass(glass).copy(focusMotion = focusMotion).let { if (contrast) it.copy(dim = lerp(it.dim, it.text, 0.8f)) else it }
+        // (a style keeps the face it was made with, so the one in use is asked for here: critic t13 measured
+        // Home's words no heavier with Bold text on)
+        style.look.inGlass(glass).copy(focusMotion = focusMotion).let { if (com.lumera.app.os.NeonOs.active) it.copy(font = OutfitFamily) else it }.let { if (contrast) it.copy(dim = lerp(it.dim, it.text, 0.8f)) else it }
     }
     val inputs = remember { TvInputs(appContext) }
     val links = remember { ConsoleLinks(appContext) }
@@ -1205,6 +1207,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     // from the top of the screen to its foot; each had a pool of its own, black blots
                     // on Sakura's and Block Sunset's bright skies)
                     val litSide = LocalPictureLight.current.let { maxOf(it.clock, it.rows) }
+                    // (under a picture of one's own the night is that picture's: its deepest colours, never
+                    // the sea's blue across a warm room; critic t13)
+                    val ownNight = LocalPictureLight.current.night
+                    val sea = ownNight ?: Color(0xFF0A1430)
                     // (the gradients made once per brightness, not on every draw: round 6)
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }.drawWithCache {
                         val k = maxOf(bright(), pictured)
@@ -1212,17 +1218,17 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         // clock, the tabs and the row names, so no word sits straight on a bright sea
                         // (round 27: on, it changed almost nothing on Home)
                         val contrast = if (com.lumera.app.os.OsAccess.contrast)
-                            Brush.verticalGradient(0f to Color(0x0A1430).copy(alpha = 0.32f), 0.55f to Color(0x0A1430).copy(alpha = 0.18f), 1f to Color.Transparent)
+                            Brush.verticalGradient(0f to sea.copy(alpha = 0.32f), 0.55f to sea.copy(alpha = 0.18f), 1f to Color.Transparent)
                         else null
                         // and a breath of it from the tabs down, which a golden sky otherwise washes out
-                        val breath = Brush.verticalGradient(0.34f to Color.Transparent, 0.46f to Color(0x0A1430).copy(alpha = 0.06f + 0.2f * k), 0.74f to Color(0x0A1430).copy(alpha = 0.30f + 0.22f * k), 1f to Color(0x0A1430).copy(alpha = 0.60f + 0.2f * k))
+                        val breath = Brush.verticalGradient(0.34f to Color.Transparent, 0.46f to sea.copy(alpha = 0.06f + 0.2f * k), 0.74f to sea.copy(alpha = 0.30f + 0.22f * k), 1f to sea.copy(alpha = 0.60f + 0.2f * k))
                         onDrawBehind {
                             if (contrast != null) {
-                                drawRect(Color(0x0A1430).copy(alpha = 0.36f))
+                                drawRect(sea.copy(alpha = 0.36f))
                                 drawRect(contrast)
                             }
                             drawRect(breath)
-                            nightLeft(0.66f * litSide, 0.6f)
+                            nightLeft(0.66f * litSide, 0.6f, ownNight ?: NightFrame.Night)
                         }
                     })
                     TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() }, now = filmNow)

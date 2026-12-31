@@ -70,6 +70,48 @@ t_open_tab() {
   sleep 6
 }
 # (in three pieces: t1 the picker, t2 the quiet clock, the wakes, the welcome and accessibility, t3 looks of photos)
+# ---- Settings ----
+t_settings() {
+  local n0 v0
+  n0=$(t_count OsSettings "in focus"); v0=$(t_count NeonHome "veiled$")
+  t_home --es panel "$1"
+  # (one drawn frame of the emulator's can take 14 s at 4K)
+  t_wait OsSettings "in focus" "$n0" 40 || echo "::warning::Settings ($1) opened with nothing in focus"
+  t_wait NeonHome "veiled$" "$v0" 20
+  sleep 7
+}
+t_close() {
+  local c0 u0; c0=$(t_count OsSettings "closed"); u0=$(t_count NeonHome "unveiled")
+  for _ in 1 2 3 4; do
+    key BACK
+    # (given ten seconds before it is pressed again: a second Back on Home leaves it where it isn't
+    # the box's own Home, and run 952's 434 was the emulator's launcher)
+    t_wait OsSettings "closed" "$c0" 10
+    # (and Home back in full: the slow emulator shot it as light alone, run 947's 434 and 450)
+    [ "$(t_count OsSettings "closed")" -gt "$c0" ] && { t_wait NeonHome "unveiled" "$u0" 20; return 0; }
+  done
+  echo "::warning::Settings never closed"
+}
+# Down a press at a time until the row $1 has the focus (at most $2 presses)
+t_to_row() {
+  local i
+  for i in $(seq 1 "${2:-10}"); do
+    adb logcat -d -s OsSettings:I | grep "in focus" | tail -n 1 | grep -q " $1\$" && return 0
+    key DPAD_DOWN; sleep 2
+  done
+  adb logcat -d -s OsSettings:I | grep "in focus" | tail -n 1 | grep -q " $1\$" || echo "::warning::Settings never reached the row $1"
+}
+# OK on the row in focus, until Settings says it shows $1 ("page rest", "values rest:saver")
+t_ok_until() {
+  local p0 a
+  p0=$(t_count OsSettings "$1")
+  for a in 1 2; do
+    key DPAD_CENTER
+    t_wait OsSettings "$1" "$p0" 12 && return 0
+  done
+  echo "::warning::Settings never showed $1"
+}
+
 if piece t1; then
 # ---- The theme picker: every tab, the card in focus tried on Home behind it ----
 n0=$(t_count OsThemes "shown")
@@ -342,6 +384,15 @@ if t_photos; then
   key BACK; sleep 4
   t_home --es panel settings:look; sleep 14
   shot settings-look-photo
+  key BACK; sleep 3
+  # After sunset's own list: the looks of one's photos first in it
+  t_home --es os_daynight follow; sleep 12
+  t_settings settings:daynight
+  t_to_row look:night 6
+  t_ok_until "values look:night"
+  sleep 6; for _ in 1 2 3 4; do key DPAD_UP; sleep 1; done
+  sleep 5; shot settings-daynight-photos
+  t_home --es os_daynight off; sleep 2
   adb logcat -d -s OsPhotoLooks:I PhotoEvening:I PictureStill:I OsThemes:I > "$OUT/photo-looks.txt" 2>&1
 fi
 fi
@@ -548,47 +599,6 @@ shot home-bold
 fi
 fi
 if [ "$T_HALF" = settings ]; then
-# ---- Settings ----
-t_settings() {
-  local n0 v0
-  n0=$(t_count OsSettings "in focus"); v0=$(t_count NeonHome "veiled$")
-  t_home --es panel "$1"
-  # (one drawn frame of the emulator's can take 14 s at 4K)
-  t_wait OsSettings "in focus" "$n0" 40 || echo "::warning::Settings ($1) opened with nothing in focus"
-  t_wait NeonHome "veiled$" "$v0" 20
-  sleep 7
-}
-t_close() {
-  local c0 u0; c0=$(t_count OsSettings "closed"); u0=$(t_count NeonHome "unveiled")
-  for _ in 1 2 3 4; do
-    key BACK
-    # (given ten seconds before it is pressed again: a second Back on Home leaves it where it isn't
-    # the box's own Home, and run 952's 434 was the emulator's launcher)
-    t_wait OsSettings "closed" "$c0" 10
-    # (and Home back in full: the slow emulator shot it as light alone, run 947's 434 and 450)
-    [ "$(t_count OsSettings "closed")" -gt "$c0" ] && { t_wait NeonHome "unveiled" "$u0" 20; return 0; }
-  done
-  echo "::warning::Settings never closed"
-}
-# Down a press at a time until the row $1 has the focus (at most $2 presses)
-t_to_row() {
-  local i
-  for i in $(seq 1 "${2:-10}"); do
-    adb logcat -d -s OsSettings:I | grep "in focus" | tail -n 1 | grep -q " $1\$" && return 0
-    key DPAD_DOWN; sleep 2
-  done
-  adb logcat -d -s OsSettings:I | grep "in focus" | tail -n 1 | grep -q " $1\$" || echo "::warning::Settings never reached the row $1"
-}
-# OK on the row in focus, until Settings says it shows $1 ("page rest", "values rest:saver")
-t_ok_until() {
-  local p0 a
-  p0=$(t_count OsSettings "$1")
-  for a in 1 2; do
-    key DPAD_CENTER
-    t_wait OsSettings "$1" "$p0" 12 && return 0
-  done
-  echo "::warning::Settings never showed $1"
-}
 t_settings settings
 shot settings-main-bold
 t_close
@@ -828,7 +838,7 @@ t_to_row access:bold 4
 t_room bold-off
 n0=$(t_count OsAccess "bold text on")
 key DPAD_CENTER; t_wait OsAccess "bold text on" "$n0" 10 || echo "::warning::the Bold text switch turned nothing on"
-sleep 2; shot room-bold-on
+sleep 5; shot room-bold-on
 key DPAD_CENTER; sleep 3
 t_close
 t_settings settings:video

@@ -433,7 +433,9 @@ private fun MotionRow(title: String, note: String, paused: Boolean = false, butt
         // (held: as they are, further back, their words still read; critic t11 measured 4:1 here with
         // Increase contrast on)
         val back = if (!paused) 1f else if (com.lumera.app.os.OsAccess.contrast) 0.86f else 0.56f
-        Row(Modifier.graphicsLayer { alpha = back }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { buttons() }
+        Row(Modifier.graphicsLayer { alpha = back }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalPanelPaused provides paused) { buttons() }
+        }
     }
 }
 

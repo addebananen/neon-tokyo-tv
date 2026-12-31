@@ -43,6 +43,18 @@ class ShelfLineRulesTest {
     }
 
     @Test
+    fun `a photo's night is its own shadows' colour, deep and never a colour of its own`() {
+        // a warm room under a pale window: the night is brown, not the sea's blue
+        val warm = PictureLightRules.nightOf(IntArray(100) { if (it < 60) 0x5A3018 else 0xE8F0FF })
+        assertTrue((warm shr 16 and 255) > (warm and 255))
+        assertTrue((warm shr 16 and 255) <= 34)
+        assertTrue((warm and 255) >= 11)
+        val grey = PictureLightRules.nightOf(IntArray(10) { 0x202020 })
+        assertEquals(grey shr 16 and 255, grey and 255)
+        assertEquals(0x0A1430, PictureLightRules.nightOf(IntArray(0)))
+    }
+
+    @Test
     fun `one bright spark doesn't make a picture bright, a cloud behind the words does`() {
         assertTrue(PictureLightRules.bright(FloatArray(100) { if (it < 5) 1f else 0.1f }) < 0.2f)
         assertTrue(PictureLightRules.bright(FloatArray(100) { if (it < 40) 0.9f else 0.1f }) > 0.8f)

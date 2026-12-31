@@ -82,7 +82,7 @@ internal fun BoxScope.LookSignOver(/** Home itself is what is seen: no sheet, pa
     }
     // (under the clock, in the corner the pictures leave dark for it: in the middle it stood across the
     // faces of a photo of one's own)
-    val size = (44f * (12f / now.name.length.coerceAtLeast(1))).coerceIn(28f, 44f).sp
+    val size = (32f * (14f / now.name.length.coerceAtLeast(1))).coerceIn(22f, 32f).sp
     NeonWord(
         now.name, now.light, size,
         Modifier
@@ -92,14 +92,14 @@ internal fun BoxScope.LookSignOver(/** Home itself is what is seen: no sheet, pa
             .drawBehind {
                 // a little night behind it, so it reads over a white sky too, and its light on that
                 val c = Offset(this.size.width / 2f, this.size.height / 2f)
-                val r = this.size.width * 0.78f
+                val r = this.size.width * 0.72f + 26.dp.toPx()
                 fun pool(color: Color, k: Float) = drawContext.canvas.run {
                     save(); translate(c.x, c.y); scale(1f, 0.46f); translate(-c.x, -c.y)
-                    drawCircle(Brush.radialGradient(listOf(color.copy(alpha = k), Color.Transparent), c, r), r, c)
+                    drawCircle(Brush.radialGradient(0f to color.copy(alpha = k), 0.42f to color.copy(alpha = k * 0.82f), 0.74f to color.copy(alpha = k * 0.28f), 1f to color.copy(alpha = 0f), center = c, radius = r), r, c)
                     restore()
                 }
-                pool(Color(0xFF050B22), 0.62f)
-                pool(now.light, 0.24f)
+                pool(Color(0xFF050B22), 0.72f)
+                pool(now.light, 0.16f)
             }
     )
 }
