@@ -547,7 +547,7 @@ internal class NeonGlassRenderer private constructor() {
             hasFrame = true
             filmFresh = true
             dirty = true
-        } else if (tideWanted && hasFrame && now - drawnAt > stillEvery && now - checkedAt > stillEvery) {
+        } else if (tideWanted && hasFrame && (DeepBlueTide.passing && !softChip && now - drawnAt > 30L || now - drawnAt > stillEvery && now - checkedAt > stillEvery)) {
             // A frame that stays (a film's painting standing in for it, a film held) is drawn again
             // now and then, so the hour's light, a look tried and the drifting motes still change
             // on it (round 29: the eleven looks of the tide shots came out as one); in software
@@ -1024,7 +1024,7 @@ internal class NeonGlassRenderer private constructor() {
     private fun tide(): Boolean {
         if (!tideWanted || progTide == 0) return false
         val now = SystemClock.elapsedRealtime()
-        if (tideAt == 0L || now - tideAt > 1000L || DeepBlueTide.onItsWay()) {
+        if (tideAt == 0L || now - tideAt > (if (DeepBlueTide.passing) 30L else 1000L) || DeepBlueTide.onItsWay()) {
             tideAt = now
             if (!DeepBlueTide.now(tideU)) tideU[DeepBlueTide.MIX] = 0f
             // (a new look's motes are drawn with it, whichever draw first brings the look)
@@ -1585,13 +1585,21 @@ float motes(vec2 uv, float t, float n, float r, float speed, float amp, float de
     float x = uv.x * n * uAspect - t * drift;
     float y = uv.y * n - t * speed;
     float total = 0.0;
-    // clusters: the density swells and thins in slow drifting patches
-    if (clus > 0.0) dens *= 1.0 + clus * sin(uv.x * 5.0 + t * 0.11) * sin(uv.y * 4.0 - t * 0.07) * 1.4;
     for (int ox = 0; ox < 2; ox++) {
         for (int oy = 0; oy < 2; oy++) {
             vec2 i = vec2(floor(x - 0.5) + float(ox), floor(y - 0.5) + float(oy));
             vec2 hi = vec2(i.x, mod(i.y, 256.0));
-            if (hash(hi, 3.0) >= dens) continue;
+            float h3 = hash(hi, 3.0);
+            float there = 1.0;
+            if (clus > 0.0) {
+                // clusters: the density swells and thins in slow drifting patches. Asked for the
+                // cell, never the pixel: a mote on a patch's border stood cut in half (round t12).
+                // It comes and goes softly as the patch passes
+                if (h3 >= dens * (1.0 + clus * 1.4)) continue;
+                vec2 at = vec2((i.x + 0.5 + t * drift) / (n * uAspect), (i.y + 0.5 + t * speed) / n);
+                there = sm(0.0, 0.05, dens * (1.0 + clus * sin(at.x * 5.0 + t * 0.11) * sin(at.y * 4.0 - t * 0.07) * 1.4) - h3);
+                if (there <= 0.0) continue;
+            } else if (h3 >= dens) continue;
             float h1 = hash(hi, 1.0); float h2 = hash(hi, 2.0); float h4 = hash(hi, 4.0); float h5 = hash(hi, 5.0); float h6 = hash(hi, 6.0);
             float dx = x - (i.x + 0.5 - jit * 0.5 + jit * h1 + sway * sin(t * 6.28 * hz * (0.7 + 0.6 * h4) + 6.28 * h5));
             float dy = y - (i.y + 0.5 - jit * 0.5 + jit * h2);
@@ -1621,7 +1629,7 @@ float motes(vec2 uv, float t, float n, float r, float speed, float amp, float de
                 float k = 2.0 / (1.0 + blur);
                 m = exp(-d2 * k) + tail * exp(-d2 * k / 9.0);
             }
-            float g = amp * (1.0 - vary + vary * (0.3 + 1.7 * h6 * h6));
+            float g = there * amp * (1.0 - vary + vary * (0.3 + 1.7 * h6 * h6));
             if (pulse > 0.0) {
                 float w = sin(3.14159 * t / (pulse * (1.0 + 0.75 * h4)) + 6.28 * h1);
                 g *= 0.35 + 0.65 * w * w;
@@ -1702,44 +1710,39 @@ uniform vec4 uBurst[3];
 uniform vec4 uCalm;
 uniform float uCalmK;
 """ + TIDE_COMMON + """
-// A full moon over the sea: one cold shaft of its light coming down through the surface to the
-// girl, narrow at the top and widening as it goes, slow bright bands of the moving surface running
-// down it, a glow where it comes in; the water round it is left to the night. In the look's sun colour.
-vec3 moonBeam(vec2 uv) {
-    float x0 = 0.515 + 0.012 * sin(uTime * 0.11);
-    float y = uv.y;
-    // (wide and soft, widening as it goes down: narrow, it read as a hard white bar, round 17)
-    float w = 0.028 + 0.06 * y;
-    float dx = (uv.x - (x0 + 0.03 * y)) * uAspect;
-    // (round 48: the shaft read as a narrow stage light; round 49: still too strong next to the
-    // window it comes from, so a quarter of it at most: the window at the top carries the moon)
-    float core = exp(-dx * dx / (w * w * 0.9)) * 0.27;
-    float soft = exp(-dx * dx / (w * w * 5.0)) * 0.19;
-    // a narrow shaft down past the girl to her feet, gone just below them (on the deep water
-    // further down it read as a stray light)
-    float fall = 1.0 - smoothstep(0.5, 0.64, y);
-    float bands = 0.8 + 0.2 * sin(y * 46.0 - uTime * 1.3 + sin(uv.x * 37.0) * 1.5);
-    // where it ends: a faint pool of it on the water round her feet (at their top, so on Home
-    // it shows over the row of apps rather than all under its glass)
-    vec2 f = vec2((uv.x - (x0 + 0.0159)) * uAspect / 0.1, (y - 0.518) / 0.03);
-    float pool = exp(-dot(f, f)) * 0.1;
-    return uC[4] * ((core + soft) * fall * bands * 0.72 + pool);
+// A full moon over the sea, seen up through the surface: its face with its seas on it, the edge
+// breaking a little where the water moves, a halo round it, and its light spreading wide and soft
+// down to the girl. (Rounds 17-51 tuned a shaft with a bright flat window at its top; round 63
+// still read it as a ceiling lamp. A moon is known by its face.) moon_beam() in tide.py is the same.
+float moonSea(vec2 q, vec2 at, vec2 wide) {
+    vec2 d = (q - at) / wide;
+    return smoothstep(0.25, 0.85, exp(-dot(d, d)));
 }
 
-// Where the moon comes in: a wide, flat ellipse of its light just under the surface at the top
-// middle, about a quarter of the screen across and a tenth of it down (round 49: kept off the
-// dark of the film with the shaft, it showed as a 60 px spot), its edge moving with the surface.
-vec3 moonWindow(vec2 uv) {
-    float x0 = 0.5 + 0.012 * sin(uTime * 0.11);
-    float ex = (uv.x - x0) / 0.085;
-    // (round 50: centred on the top edge, half of it was off the screen and read as glare; round
-    // 51: still hugging the edge and flat as a lozenge, so lower and rounder, about 2.5 to 1, its
-    // feather ending inside the frame)
-    float ey = (uv.y - 0.1 + 0.004 * sin(uv.x * 23.0 - uTime * 0.9)) / 0.06;
-    float r = ex * ex + ey * ey;
-    // a flat-topped core (the ellipse reads as a window, not a lamp) falling off to its edge
-    float win = exp(-r * r * 0.9) * 0.42 + exp(-r * 0.7) * 0.2;
-    return uC[4] * win;
+vec3 moonBeam(vec2 uv) {
+    float dx = (uv.x - (0.515 + 0.02 * uv.y)) * uAspect;
+    float w = 0.09 + 0.2 * uv.y;
+    float fall = smoothstep(0.02, 0.2, uv.y) * (1.0 - smoothstep(0.34, 0.62, uv.y));
+    float rays = 0.86 + 0.14 * sin(dx / w * 9.0 + sin(uv.y * 5.0 - uTime * 0.2) * 1.2);
+    float light = exp(-dx * dx / (w * w)) * fall * rays * 0.12;
+    vec2 q = vec2((uv.x - 0.515) * uAspect + 0.0005 * sin(uv.y * 118.0 - uTime * 1.1) + 0.0003 * sin(uv.y * 263.0 + uTime * 1.7),
+                  uv.y - 0.158 + 0.0003 * sin(uv.x * 120.0 + uTime * 0.9)) / 0.072;
+    float r = length(q);
+    float disc = 1.0 - smoothstep(0.955, 1.02, r);
+    light += (exp(-max(r - 1.0, 0.0) * 2.3) * 0.2 + exp(-max(r - 1.0, 0.0) * 0.75) * 0.09) * (1.0 - disc);
+    if (disc > 0.0) {
+        // (their shores are ragged: round and soft, two of them read as eyes)
+        vec2 s = q + vec2(0.055 * sin(q.y * 9.0 + 1.0) + 0.03 * sin(q.y * 23.0 + q.x * 7.0), 0.05 * sin(q.x * 11.0 + 2.0) + 0.03 * sin(q.x * 27.0 - q.y * 5.0));
+        float seas = 0.36 * moonSea(s, vec2(-0.3, -0.4), vec2(0.42, 0.36));
+        seas = max(seas, 0.3 * moonSea(s, vec2(0.24, -0.34), vec2(0.27, 0.24)));
+        seas = max(seas, 0.36 * moonSea(s, vec2(0.42, -0.02), vec2(0.32, 0.28)));
+        seas = max(seas, 0.33 * moonSea(s, vec2(-0.62, 0.06), vec2(0.34, 0.52)));
+        seas = max(seas, 0.26 * moonSea(s, vec2(-0.22, 0.42), vec2(0.36, 0.22)));
+        seas = max(seas, 0.3 * moonSea(s, vec2(0.74, -0.3), vec2(0.15, 0.17)));
+        seas = max(seas, 0.2 * moonSea(s, vec2(-0.05, -0.05), vec2(0.3, 0.16)));
+        light += disc * (0.86 - 0.16 * r * r - seas * 0.8);
+    }
+    return uC[4] * light;
 }
 
 // New Year's Eve: a firework over the surface seen through the water. Each burst (x, y top-down,
@@ -1995,9 +1998,7 @@ void main() {
         // behind the girl and the fish: kept off what is dark in the film itself (she stands
         // black in it), and only a little less where the film is brightest
         // (and behind the near shapes: round 21 saw it wash the girl's head into a grey smear)
-        vec3 mb = moonBeam(uv) * uN[19] * smoothstep(0.3, 0.55, l) * (1.0 - 0.25 * smoothstep(0.7, 0.98, l)) * (1.0 - 0.92 * nearAll);
-        // (the window at the top lights the dark water too: only the near shapes keep it off)
-        mb += moonWindow(uv) * uN[19] * mix(0.55, 1.0, smoothstep(0.12, 0.45, l)) * (1.0 - 0.25 * smoothstep(0.7, 0.98, l)) * (1.0 - 0.92 * nearAll);
+        vec3 mb = moonBeam(uv) * uN[19] * (1.0 - 0.94 * nearAll);
         outC = 1.0 - (1.0 - clamp(outC, 0.0, 1.0)) * (1.0 - clamp(mb, 0.0, 1.0));
     }
     if (uN[17] > 0.0) {

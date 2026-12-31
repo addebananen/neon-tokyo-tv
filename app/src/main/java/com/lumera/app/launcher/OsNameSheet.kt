@@ -71,12 +71,15 @@ internal fun OsNameSheet(
     initial: String,
     face: HomeProfile?,
     maxLength: Int = 20,
-    /** Keys after the letters (the box's name takes digits and an apostrophe too). */
+    /** Keys after the letters (the box's name takes digits too; the apostrophe has its place by Space). */
     extra: String = "",
     /** The sign on the left where there is no face (Find a setting: a magnifier). */
     mark: Glyph = Glyph.Tag,
     /** Over Home itself rather than over Settings (the theme picker): the night over Home is drawn here. */
     night: Boolean = false,
+    /** What stands on the room's TV as the name is typed, where that is neither a face nor words (the cat), and its light. */
+    onTv: (@Composable (String) -> Unit)? = null,
+    tvLight: Color = Color(0xFF4FA8FF),
     /** Words rather than a name: a capital only where a sentence starts. */
     words: Boolean = false,
     /** Nothing at all is an answer too: Done with every letter gone gives an empty one. */
@@ -97,7 +100,7 @@ internal fun OsNameSheet(
     // A phone's keyboard types the name too: it comes up by itself on a phone with the remote open
     com.lumera.app.remote_input.phone.PhoneTypes(name, hint = title, onSubmit = { done() }) { typed ->
         // (letters, spaces, ' and -, and the characters this sheet's keys add, such as a look's digits)
-        name = typed.filter { it.isLetter() || it == ' ' || it in "'-" || it in extra }.take(maxLength)
+        name = typed.filter { it.isLetter() || it == ' ' || it in "'\u2019-" || it in extra }.take(maxLength)
         Log.i("OsName", "typed from the phone")
     }
     OverASheet()
@@ -132,14 +135,14 @@ internal fun OsNameSheet(
                 // (the room where Settings has it, up at its TV: what is typed stands on it as it is typed.
                 // Round 62: the room gave way to a flat disc here)
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    RoomFront(if (face != null) faceLight(face) else Color(0xFF4FA8FF), if (OsAccess.still) 0 else name.length / 3) {
-                        if (face != null) PersonOnTv(face.copy(name = name)) else WordsOnTv(mark, name)
+                    RoomFront(if (face != null) faceLight(face) else tvLight, if (OsAccess.still) 0 else name.length / 3) {
+                        if (onTv != null) onTv(name) else if (face != null) PersonOnTv(face.copy(name = name)) else WordsOnTv(mark, name)
                     }
                     Spacer(Modifier.height(78.dp))
                 }
                 Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                     SheetHint("OK", "Type")
-                    SheetHint("Back", if (initial.isBlank()) "Cancel" else if (words) "Keep it" else "Keep \u2018$initial\u2019")
+                    SheetHint("Back", if (initial.isBlank()) (if (words || mark == Glyph.Search) "Cancel" else "Leave it without a name") else if (words) "Keep it" else "Keep \u2018$initial\u2019")
                 }
             }
             Spacer(Modifier.width(40.dp))
@@ -192,19 +195,22 @@ internal fun Modifier.typesNames(extra: String, onKey: (Char) -> Unit, onSpace: 
             k.keyCode == KeyEvent.KEYCODE_DEL -> { onDelete(); true }
             k.keyCode == KeyEvent.KEYCODE_SPACE -> { onSpace(); true }
             k.keyCode == KeyEvent.KEYCODE_ENTER && k.isFromKeyboard() -> { onDone(); true }
-            c.isLetter() || c == '-' || (c in extra) -> { onKey(c.lowercaseChar()); true }
+            c.isLetter() || c == '-' || c == '\'' || c == '\u2019' || (c in extra) -> { onKey(c.lowercaseChar()); true }
             else -> false
         }
     }
 
 /** The name as it stands, large on one line over a fine rule, the caret blinking after it. */
 @Composable
-internal fun NameLine(name: String, modifier: Modifier) {
+internal fun NameLine(name: String, modifier: Modifier, centred: Boolean = false) {
     val blink = rememberInfiniteTransition(label = "caret")
     // (never quite gone between blinks: round t2's still caught it off and read no caret)
     val on by blink.animateFloat(1f, 0.3f, infiniteRepeatable(tween(560), RepeatMode.Reverse), label = "caretOn")
     Column(modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(44.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (centred) Arrangement.Center else Arrangement.Start,
+            modifier = Modifier.height(44.dp).then(if (centred) Modifier.fillMaxWidth() else Modifier)
+        ) {
             BasicText(
                 name,
                 style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 30.sp, color = Color.White),
@@ -219,7 +225,7 @@ internal fun NameLine(name: String, modifier: Modifier) {
                     .background(Color.White)
             )
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.3f)))
+        if (!centred) Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.3f)))
     }
 }
 
@@ -253,10 +259,14 @@ internal fun Keys(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            // (the apostrophe beside Space on every keyboard: alone on a row of its own it pushed
+            // Space, Delete and Done down, round t12)
             val wide = KeyW * 2 + gap
+            val rest = (KeyW * 3 + gap) / 2
             Key("Space", Modifier.width(wide).height(tall), onFocus = onLanded, onClick = onSpace)
-            Key("Delete", Modifier.width(wide).height(tall), onFocus = onLanded, onClick = onDelete)
-            Key("Done", Modifier.width(wide).height(tall), onFocus = onLanded, strong = true, onClick = onDone)
+            Key("\u2019", Modifier.width(KeyW).height(tall), onFocus = onLanded) { onKey('\u2019') }
+            Key("Delete", Modifier.width(rest).height(tall), onFocus = onLanded, onClick = onDelete)
+            Key("Done", Modifier.width(rest).height(tall), onFocus = onLanded, strong = true, onClick = onDone)
         }
     }
 }

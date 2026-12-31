@@ -245,6 +245,11 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     // The day kept on into the evening: the whole sun held up above the line it would set under
     // (round t6: "Keep the day look tonight" wore By day's own sun)
     DayKept(circle(50, 46, 14) + "M12 76 H88 M50 18 V25 M28.8 26.8 L33.7 31.7 M71.2 26.8 L66.3 31.7 M21 46 H28 M72 46 H79 M30 64 L34 61 M70 64 L66 61"),
+    // The day look kept tonight: the sun still up over the line, the moon waiting under it (round
+    // 63: it shared its sign with "Turn with the sun")
+    DayOverNight(circle(50, 34, 12) + "M12 62 H88 M50 9 V14 M28 12 L31.6 15.6 M72 12 L68.4 15.6 M22 34 H29 M71 34 H78 M46 72 A11 11 0 1 0 60 86 A9 9 0 0 1 46 72 Z"),
+    // The cat: its two ears and its round face, eyes and nose
+    Cat("M22 82 Q14 66 18 48 L20 16 Q21 12 25 15 L42 30 H58 L75 15 Q79 12 80 16 L82 48 Q86 66 78 82 Q66 92 50 92 Q34 92 22 82 Z M36 56 V62 M64 56 V62 M46 71 L50 75 L54 71 M50 75 V79"),
     // What is on now: a ring round the one in wear (round t6: "Worn now" took Day & night's sign)
     NowWorn(circle(50, 50, 30) + circle(50, 50, 10)),
     // Home's tiles: a wide one over two smaller

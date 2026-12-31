@@ -23,7 +23,7 @@ object OsBackup {
         // (the looks saved by name, day & night's two, the screensaver and when it comes, the
         // welcome at wake, the picture's choices and what one asked to be told of: a box restored
         // without them had lost its owner's own looks)
-        "neon_os_my_looks", "neon_os_day_night", "neon_dream", "neon_os_rest", "neon_os_profiles",
+        "neon_os_my_looks", "neon_os_cat", "neon_os_day_night", "neon_dream", "neon_os_rest", "neon_os_profiles",
         "neon_os_display", "neon_coming_soon"
     )
 

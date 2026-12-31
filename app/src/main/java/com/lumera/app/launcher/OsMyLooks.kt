@@ -19,6 +19,8 @@ internal object OsMyLooks {
     /** The keys of what is worn now and of a mix just dealt, before either is kept. */
     const val WORN = "look:yours"
     const val MIX = "look:mix"
+    /** The card of the mix itself, beside the one that deals the next. */
+    const val DEALT = "look:dealt"
     const val MAX = 12
 
     /** One kept look: its key ("mine:<n>"), its name, and what it puts on, by each piece's own key. */
@@ -35,9 +37,15 @@ internal object OsMyLooks {
         val wake: String,
         val sound: String,
         val yt: String?,
-        val film: String?
+        val film: String?,
+        /** A picture of one's own behind Home in place of [theme]: its file, and which of the album's it is. */
+        val photo: String? = null,
+        val album: String? = null,
+        /** The file Home wore as the look was kept, before the look had a copy of its own. */
+        val from: String? = null
     ) {
-        fun called(key: String, name: String) = Saved(key, name, theme, glass, motion, icons, tint, clock, dream, wake, sound, yt, film)
+        fun called(key: String, name: String, photo: String? = this.photo, from: String? = this.from) =
+            Saved(key, name, theme, glass, motion, icons, tint, clock, dream, wake, sound, yt, film, photo, album, from)
     }
 
     var list by mutableStateOf<List<Saved>>(emptyList())
@@ -57,10 +65,12 @@ internal object OsMyLooks {
                     o.getString("key"), o.getString("name"), o.getString("theme"), o.getString("glass"),
                     o.optString("motion").ifEmpty { null }, o.getString("icons"), o.getString("tint"),
                     o.getString("clock"), o.getString("dream"), o.getString("wake"), o.getString("sound"),
-                    o.optString("yt").ifEmpty { null }, o.optString("film").ifEmpty { null }
+                    o.optString("yt").ifEmpty { null }, o.optString("film").ifEmpty { null },
+                    o.optString("photo").ifEmpty { null }, o.optString("album").ifEmpty { null }, o.optString("from").ifEmpty { null }
                 )
             }
         }.getOrDefault(emptyList())
+        if (list.any { it.photo != null } || java.io.File(context.filesDir, "looks").exists()) tidy(context)
     }
 
     private fun store(context: Context) {
@@ -71,6 +81,7 @@ internal object OsMyLooks {
                 .put("motion", s.motion.orEmpty()).put("icons", s.icons).put("tint", s.tint)
                 .put("clock", s.clock).put("dream", s.dream).put("wake", s.wake).put("sound", s.sound)
                 .put("yt", s.yt.orEmpty()).put("film", s.film.orEmpty())
+                .put("photo", s.photo.orEmpty()).put("album", s.album.orEmpty()).put("from", s.from.orEmpty())
         )
         prefs(context).edit().putString("looks", a.toString()).apply()
     }
@@ -101,8 +112,43 @@ internal object OsMyLooks {
             wake = HomeMotion.wake,
             sound = com.lumera.app.os.OsSounds.voice.name,
             yt = com.lumera.app.os.OsAppLooks.youTube.value,
-            film = com.lumera.app.os.OsAppLooks.film.value.ifEmpty { com.lumera.app.os.NeonOs.baseThemeId }
+            film = com.lumera.app.os.OsAppLooks.film.value.ifEmpty { com.lumera.app.os.NeonOs.baseThemeId },
+            photo = profile.background?.takeIf { !isVideo(it) },
+            album = profile.background?.takeIf { !isVideo(it) }?.let { com.lumera.app.album.AlbumWallpaper.worn(app) }
         )
+    }
+
+    /** The pictures the looks keep: theirs alone, so a look still has its own once Home wears another. */
+    private fun pictures(context: Context) = java.io.File(context.filesDir, "looks").apply { mkdirs() }
+
+    /**
+     * A picture worn is kept with the look: copied behind the press (a few megabytes), the look
+     * standing on the one Home wears until the copy is there.
+     */
+    private fun keepPicture(context: Context, look: Saved) {
+        val from = look.photo ?: return
+        val app = context.applicationContext
+        com.lumera.app.album.AlbumWallpaper.making {
+            val to = java.io.File(pictures(app), "${java.util.UUID.randomUUID()}.jpg")
+            val part = java.io.File(to.path + ".part")
+            if (!runCatching { java.io.File(from).copyTo(part, overwrite = true); part.renameTo(to) }.getOrDefault(false)) { part.delete(); return@making }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                if (list.none { it.key == look.key }) { to.delete(); return@post }
+                list = list.map { if (it.key == look.key) it.called(it.key, it.name, photo = to.path, from = from) else it }
+                store(app)
+                Log.i("OsMyLooks", "${look.key} keeps its picture (${to.length() / 1024} kB)")
+            }
+        }
+    }
+
+    /** Pictures no look has any more go, but one Home still wears. */
+    private fun tidy(context: Context) {
+        val app = context.applicationContext
+        val worn = HomeProfiles.get(app).profiles.value.mapNotNull { it.background }
+        val kept = (list.mapNotNull { it.photo } + worn).toSet()
+        com.lumera.app.album.AlbumWallpaper.making {
+            pictures(app).listFiles()?.filter { f -> kept.none { f.path.startsWith(it) } && System.currentTimeMillis() - f.lastModified() > 60_000L }?.forEach { it.delete() }
+        }
     }
 
     /** Keeps [look] (a mix dealt in the picker, or what is worn now) under [name], and says its key. */
@@ -112,6 +158,7 @@ internal object OsMyLooks {
         val kept = look.called("mine:$next", name.trim())
         list = (list.filter { !it.name.equals(kept.name, ignoreCase = true) } + kept).takeLast(MAX)
         store(context)
+        keepPicture(context, kept)
         Log.i("OsMyLooks", "saved ${kept.key} ${kept.name}")
         return kept.key
     }
@@ -134,6 +181,7 @@ internal object OsMyLooks {
         load(context)
         list = list.filter { it.key != key }
         store(context)
+        tidy(context)
         Log.i("OsMyLooks", "forgot $key")
     }
 }
@@ -167,6 +215,28 @@ internal object OsLookMix {
         "synthwave" to ("violet" to "Drive"), "aurora" to ("green" to "Sky"), "dusk" to ("warm" to "Dusk"),
         "nature" to ("green" to "Forest"), "neon" to ("violet" to "City")
     )
+
+    /**
+     * [of] again with its wallpaper kept and all the rest dealt anew ([wallpaper]), or the other
+     * way round: the rest kept, on another wallpaper. Never the same mix again.
+     */
+    fun again(of: OsMyLooks.Saved, wallpaper: Boolean, have: List<String>, not: List<String>, month: Int, day: Int, random: kotlin.random.Random = kotlin.random.Random.Default): OsMyLooks.Saved {
+        if (wallpaper) {
+            fun parts(s: OsMyLooks.Saved) = listOf(s.glass, s.motion, s.icons, s.tint, s.clock, s.dream, s.wake, s.sound, s.yt, s.film)
+            var next = of
+            for (i in 0 until 12) {
+                next = deal(listOf(of.theme), emptyList(), month, day, random)
+                // (told apart at a glance: other icons or another glass, not the wake alone)
+                if (parts(next) != parts(of) && (next.tint != of.tint || next.icons != of.icons || next.glass != of.glass)) break
+            }
+            return next
+        }
+        // (of the same light if there is one: the parts were chosen to go with it)
+        val light = lights[of.theme]?.first
+        val near = have.filter { it != of.theme && lights[it]?.first == light && it !in not }
+        val other = deal(near.ifEmpty { have.filter { it != of.theme } }, not, month, day, random)
+        return OsMyLooks.Saved(other.key, other.name, other.theme, of.glass, of.motion, of.icons, of.tint, of.clock, of.dream, of.wake, of.sound, of.yt, of.film)
+    }
 
     /** A mix from the wallpapers [have], none of the last ones [not]; [month] (0 to 11) and [day] keep Christmas and New Year to their time. */
     fun deal(have: List<String>, not: List<String>, month: Int, day: Int, random: kotlin.random.Random = kotlin.random.Random.Default): OsMyLooks.Saved {

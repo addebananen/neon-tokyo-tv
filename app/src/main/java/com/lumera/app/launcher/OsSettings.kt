@@ -128,6 +128,8 @@ internal enum class OsSetPage(val title: String, val glyph: Glyph, val blurb: St
     Rest("Screensaver & sleep", Glyph.Dream, osTv("When Home goes quiet, the screensaver starts and the box sleeps"), parent = General),
     // Day & night's two looks and when they turn (critic t11: five rows of it stood in the middle of Look & feel)
     DayNight("Day & night", Glyph.DayKept, "One look while the sun is up, another once it has set", parent = Look),
+    // The cat before the TV: its name and its coat (round 63: "a cat that never becomes yours")
+    Cat("The cat", Glyph.Cat, "Somebody has always sat before that TV. Give it a name, and the coat it has", parent = Look),
     // The box alone: every version before this one, each a press from being the box's again
     Versions("Earlier versions", Glyph.Restart, "Every version before this one. Choose one and the whole box goes back to it", parent = System),
     // (one profile's own page, titled by its name: round t1 found the old chip editor unlike the rest of Settings)
@@ -234,6 +236,8 @@ private data class Shown(
     // (what OK does here, in a word)
     val ok: String = "Choose",
     val version: com.lumera.app.os.OsVersions.Version? = null,
+    // (the cat's own portrait, in this coat)
+    val cat: CatCoat? = null,
     // (what the room acts for this row, where it has no picture of its own)
     val scene: RoomScene = RoomScene(RoomAct.Home)
 ) {
@@ -244,6 +248,7 @@ private data class Shown(
         tint != null -> "tint"
         version != null -> "version"
         face != null -> "face:${face.id}"
+        cat != null -> "cat"
         else -> null
     }
 }
@@ -299,6 +304,8 @@ internal fun OsSettingsSheet(
     var profileSheet by remember { mutableStateOf<String?>(null) }
     // The box's own name being typed (General › Name)
     var namingBox by remember { mutableStateOf(false) }
+    var namingCat by remember { mutableStateOf(false) }
+    remember { OsCat.load(context) }
     var namingLook by remember { mutableStateOf(false) }
     // Find a setting: the words typed, and the keys to type them on
     var finding by remember { mutableStateOf(false) }
@@ -514,7 +521,8 @@ internal fun OsSettingsSheet(
                             closeProfile = { cameFromRow = "profiles:add"; choosing = null; page = OsSetPage.Profiles },
                             nameBox = { namingBox = true },
                             saveLook = { namingLook = true },
-                            find = { finding = true }
+                            find = { finding = true },
+                            nameCat = { namingCat = true }
                         ) }
                         val pageRows = rowsFor(p).map { r ->
                             // A row with values to choose from opens their list
@@ -614,6 +622,7 @@ internal fun OsSettingsSheet(
                                         else -> "Choose"
                                     },
                                     version = r.version ?: chooser?.version,
+                                    cat = if (about.startsWith("cat:") || about == "page:Cat") (if (about == "cat:coat" && value.isNotEmpty()) CatCoat.of(value) else OsCat.coat) else null,
                                     // (a switch just pressed: the room shows its new side at once)
                                     scene = roomOf(
                                         about,
@@ -625,7 +634,8 @@ internal fun OsSettingsSheet(
                                             about == "page:Rest" || about == "look:saver" || (about.startsWith("rest:") && about != "rest:sleep") -> dream
                                             else -> value.ifEmpty { null }
                                         }
-                                    ).let { if (about == "look:turn" && value.isNotEmpty()) it.copy(label = OsDayNight.clockOf(value)) else it }
+                                    ).let { if (about == "look:turn" && value.isNotEmpty()) it.copy(label = OsDayNight.clockOf(value))
+                                        else if (value.isNotEmpty() && about in setOf("rest:quiet", "rest:saver", "rest:sleep")) it.copy(label = r.title) else it }
                                 )
                             }
                             SideEffect { shownRows = said; shownFirst = target }
@@ -687,14 +697,15 @@ internal fun OsSettingsSheet(
     if (testing) PadTest(over = true, onClose = { testing = false })
     if (backingUp) OsBackupSheet(onClose = { backingUp = false })
     if (namingBox) OsNameSheet(
-        title = "Name",
+        title = "Name the box",
         initial = deviceName(context),
         face = null,
         maxLength = 32,
-        extra = "0123456789\u2019",
+        extra = "0123456789",
         onDone = { n -> nameBoxAs(context, n); namingBox = false; tick++ },
         onClose = { namingBox = false }
     )
+    if (namingCat) CatNameSheet { namingCat = false; tick++ }
     // Find a setting: a word typed, then every row that has it (an idea from round t3)
     if (finding) OsNameSheet(
         title = "Find a setting",
@@ -782,7 +793,8 @@ private fun rowsOf(
     closeProfile: () -> Unit,
     nameBox: () -> Unit,
     saveLook: () -> Unit,
-    find: () -> Unit = {}
+    find: () -> Unit = {},
+    nameCat: () -> Unit = {}
 ): List<OsSetRow> {
     // (read so that a change made here is shown at once)
     @Suppress("UNUSED_VARIABLE") val t = tick
@@ -870,7 +882,7 @@ private fun rowsOf(
                 }
                 OsSetPage.Notices -> if (unread > 0) "$unread new" else "Nothing new"
                 OsSetPage.System -> "Neon Tokyo ${BuildConfig.VERSION_NAME}"
-                OsSetPage.Rest, OsSetPage.Profile, OsSetPage.Versions, OsSetPage.DayNight -> null
+                OsSetPage.Rest, OsSetPage.Profile, OsSetPage.Versions, OsSetPage.DayNight, OsSetPage.Cat -> null
             }
             OsSetRow("page:${p.name}", p.title, value, glyph = p.glyph, note = p.blurb, act = { open(p) })
         }
@@ -906,7 +918,7 @@ private fun rowsOf(
             val system = if (own) "" else if (com.lumera.app.os.NeonOs.lite) ". Needs the permission the TV setup gives Neon Tokyo" else ". Needs Neon Tokyo OS installed as the box’s system"
             listOfNotNull(
                 OsSetRow("rest:dream", "Screensaver", dreamName(context, active), glyph = Glyph.Dream,
-                    note = osTv("What plays when the box rests: Home’s own wallpaper, the neon skyline, the night drive or your video")) { themes("Screensaver") },
+                    note = osTv("What plays when the box rests: Home’s own wallpaper, the neon skyline, a night drive or your album")) { themes("Screensaver") },
                 OsSetRow("rest:preview", "Preview the screensaver", null, kind = RowKind.Act, glyph = Glyph.Play,
                     note = "It starts right away; any key ends it") {
                     // (the system's own start of the screen saver, as the box would at rest; else ours played as a page)
@@ -930,7 +942,7 @@ private fun rowsOf(
                     choices = rest.saverChoices.map { SetChoice("$it", if (it <= 0) "Never" else "After ${rest.name(it)}") },
                     chosen = "$saver", choose = { rest.setSaver(context, it.toInt()) }),
                 OsSetRow("rest:sleep", osTv("The box sleeps"), after(sleep), glyph = Glyph.Power,
-                    note = if (com.lumera.app.os.NeonOs.lite) "After this long at rest the TV turns itself off$system" else "After this long at rest the box sleeps, and the TV with it$system",
+                    note = if (com.lumera.app.os.NeonOs.lite) "After this long at rest the TV turns itself off$system" else "After this long at rest the box sleeps, and the TV with it" + (if (OsCat.name.isEmpty()) "" else ". ${OsCat.name} too") + system,
                     choices = rest.sleepChoices.map { SetChoice("$it", if (it <= 0) "Never" else "After ${rest.name(it)}") },
                     chosen = "$sleep", choose = { rest.setSleep(context, it.toInt()) })
             )
@@ -945,7 +957,7 @@ private fun rowsOf(
             // (six at most, as "Who's watching?" has room for)
             if (profileList.size >= MaxProfiles) null else OsSetRow("profiles:add", "Add a profile", null, glyph = Glyph.PersonAdd,
                 note = "Someone else’s own Home: their name, photo, wallpaper and looks, their own Continue watching") { editProfile(NEW_PROFILE) },
-            OsSetRow("profiles:wake", osTv("As the box wakes"), if (com.lumera.app.os.OsProfilesWake.ask(context)) "Ask who’s watching" else "Last one watching",
+            OsSetRow("profiles:wake", osTv("Who the box wakes to"), if (com.lumera.app.os.OsProfilesWake.ask(context)) "Ask who’s watching" else "Last one watching",
                 glyph = Glyph.People,
                 note = osTv("Whose Home the box wakes on"),
                 choices = listOf(
@@ -1034,6 +1046,13 @@ private fun rowsOf(
                 } else null
             )
         }
+        OsSetPage.Cat -> listOf(
+            OsSetRow("cat:name", "Name", OsCat.name.ifEmpty { "No name yet" }, glyph = Glyph.Tag,
+                note = if (OsCat.name.isEmpty()) "What do you call it?" else "${OsCat.name} it is. The box says it too, where it speaks of the cat") { nameCat() },
+            OsSetRow("cat:coat", "Coat", OsCat.coat.title, glyph = Glyph.Palette, note = "Black as the night, or in a colour of its own: here, in every picture of the room, and in the welcome",
+                choices = CatCoat.entries.map { SetChoice(it.key, it.title, it.blurb) }, chosen = OsCat.coat.key,
+                choose = { OsCat.dress(context, CatCoat.of(it)) })
+        )
         OsSetPage.Look -> {
             // Each of the theme picker's tabs, by what is worn there now, opening the picker on it
             val pr = active
@@ -1072,12 +1091,13 @@ private fun rowsOf(
                 OsSetRow("look:wake", "Wake", worn("Wake"), glyph = Glyph.Sunrise, note = part(osTv("How the box comes on: the neon sign, the rising tide, the old TV, or straight to Home"))) { themes("Wake") },
                 // (a quiet late night: the calm tide, or no wake at all, from 10 at night to 6)
                 if (HomeMotion.wakeIntro) OsSetRow("look:wakelate", "Late at night", HomeMotion.lateWakes.firstOrNull { it.key == HomeMotion.wakeLate }?.title, glyph = Glyph.LateClock,
-                    note = osTv("How the box comes on from 10 at night to 6 in the morning"),
+                    note = osTv("From 10 at night to 6 in the morning. A choice here goes before the wake your look brings"),
                     choices = HomeMotion.lateWakes, chosen = HomeMotion.wakeLate,
                     choose = { HomeMotion.setWakeLate(context, it); changed() }) else null,
                 OsSetRow("look:sounds", "Sound", OsSounds.voice.title, glyph = Glyph.Note, note = part("The faint sounds as you move and choose, in another voice")) { themes("Sound") },
                 OsSetRow("look:youtube", "YouTube", worn("YouTube"), glyph = Glyph.YouTube, note = part(osTv("YouTube’s night and its light in focus, for the whole box"))) { themes("YouTube") },
                 OsSetRow("look:films", "Films", worn("Films"), glyph = Glyph.Clapper, note = part("Deep Blue’s glass in the film app, in another light")) { themes("Films") },
+                OsSetRow("page:Cat", OsCat.called(), if (OsCat.name.isEmpty()) "No name yet" else OsCat.coat.title, glyph = Glyph.Cat, note = OsSetPage.Cat.blurb) { open(OsSetPage.Cat) },
                 OsSetRow("look:motion", "How Home moves", null, glyph = Glyph.Motion, note = "How far Home’s picture leans, how tiles grow, the apps\u2019 own icons, the intro") { panel("motion") },
                 // (forgetting a look of your own stands at the foot with the other way back, asked
                 // twice: round t6 found it second on the page, one press under the Look row)
@@ -1122,7 +1142,7 @@ private fun rowsOf(
                 // (for a late film or friends round: the day look stays this one evening, round t2's idea)
                 if (dayNight) run {
                     val kept = OsDayNight.keptDay()
-                    OsSetRow("look:tonight", "Keep the day look tonight", if (kept) "On" else "Off", kind = RowKind.Toggle, on = kept, glyph = Glyph.DayKept,
+                    OsSetRow("look:tonight", "Keep the day look tonight", if (kept) "On" else "Off", kind = RowKind.Toggle, on = kept, glyph = Glyph.DayOverNight,
                         note = "This evening stays in ${OsDayNight.nameOf(OsDayNight.day)}; tomorrow it turns with the sun again") {
                         OsDayNight.keepDayTonight(context, !kept); changed()
                     }
@@ -1146,10 +1166,13 @@ private fun rowsOf(
                 note = "Films play at the rate they were shot (24, 25 or 30 a second), no judder") {
                 DisplayPrefs.setMatchRate(context, !DisplayPrefs.matchRate(context)); changed()
             },
-            OsSetRow("video:upscale", "Upscale films under 4K", DisplayPrefs.upscaleName(DisplayPrefs.upscale(context)), RowKind.Act, glyph = Glyph.Expand,
-                note = osTv("Who brings 720p and 1080p up to the screen: the box’s own AI, or the TV’s (the film then goes out at its own size). 4K films and games are left alone; OK tries the next")) {
-                DisplayPrefs.setUpscale(context, DisplayPrefs.nextUpscale(DisplayPrefs.upscale(context))); changed()
-            },
+            OsSetRow("video:upscale", "Upscale films under 4K", DisplayPrefs.upscaleName(DisplayPrefs.upscale(context)), glyph = Glyph.Expand,
+                note = osTv("Who brings 720p and 1080p up to the screen: the box’s own AI, or the TV’s (the film then goes out at its own size). 4K films and games are left alone"),
+                choices = listOf(
+                    SetChoice("off", DisplayPrefs.upscaleName("off"), "The film as it is, sized up plainly"),
+                    SetChoice("box", DisplayPrefs.upscaleName("box"), "The box draws in the detail before the TV sees it"),
+                    SetChoice("tv", DisplayPrefs.upscaleName("tv"), "The film goes out at its own size and the TV does the rest")
+                ), chosen = DisplayPrefs.upscale(context), choose = { DisplayPrefs.setUpscale(context, it); changed() }),
             OsSetRow("video:modes", "Picture modes", null, glyph = Glyph.Picture, note = "The TV’s own picture settings for films, games and the rest") { control(CcPage.Modes) },
             OsSetRow("video:sound", "Sound output", soundOut(context), glyph = Glyph.Speaker, note = "The TV, a soundbar or headphones over Bluetooth") { control(CcPage.Audio) },
             OsSetRow("video:eq", "Equaliser", com.lumera.app.control.NeonEq.presetIn(context).title, glyph = Glyph.Equaliser, note = "A sound for every output: the TV, a soundbar, your headphones") { control(CcPage.Eq) },
@@ -1766,12 +1789,19 @@ private fun OnRoomTv(s: Shown, sitting: HomeProfile?) {
         s.face != null -> faceLight(s.face)
         s.tint != null -> Color(0xFFB9A4FF)
         s.card?.first == "Wake" -> Color(0xFF3EF0FF)
+        s.cat != null -> CatLight
         else -> worn
     }
-    RoomFront(light, s.near to s.size) {
+    // (the one on the cushion wears the coat in focus too, until the list is left)
+    val coat = s.cat
+    DisposableEffect(coat) {
+        OsCat.trying = coat
+        onDispose { OsCat.trying = null }
+    }
+    RoomFront(light, Triple(s.near, s.size, s.cat)) {
         AnimatedContent(
             targetState = s,
-            contentKey = { it.near },
+            contentKey = { it.near to it.cat },
             transitionSpec = { fadeIn(tween(if (OsAccess.still) 100 else 150)) togetherWith fadeOut(tween(if (OsAccess.still) 100 else 150)) using null },
             label = "OnRoomTv"
         ) { t ->
@@ -1786,6 +1816,7 @@ private fun OnRoomTv(s: Shown, sitting: HomeProfile?) {
                     // (a version of the OS: Home as it looked then, the ones before it behind)
                     t.version != null -> HomesInDepth(t.version)
                     t.face != null -> PersonOnTv(t.face)
+                    t.cat != null -> CatOnTv(t.cat, OsCat.name)
                 }
             }
         }
@@ -1801,7 +1832,7 @@ internal fun faceLight(person: HomeProfile): Color {
 
 /** A person on the room's TV: their face over their own Home's wallpaper, their name under it (as it is typed, too). */
 @Composable
-internal fun PersonOnTv(person: HomeProfile) {
+internal fun PersonOnTv(person: HomeProfile, /** Its name is being typed here: larger, a caret after it. */ typing: Boolean = false) {
     val context = LocalContext.current
     val key = remember(person) { roomWallpaper(person) }
     val wallpaper by androidx.compose.runtime.produceState(roomPicture(null, key), key) {
@@ -1817,9 +1848,10 @@ internal fun PersonOnTv(person: HomeProfile) {
             drawCircle(Brush.radialGradient(listOf(light.copy(alpha = 0.75f), light.copy(alpha = 0f)), center = c, radius = size.height * 0.66f), radius = size.height * 0.66f, center = c)
         })
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 6.dp)) {
-            ProfileFace(person, Modifier.size(92.dp).border(2.dp, Color.White.copy(alpha = 0.92f), androidx.compose.foundation.shape.CircleShape), letterSize = 40.sp)
+            ProfileFace(person, Modifier.size(if (typing) 80.dp else 92.dp).border(2.dp, Color.White.copy(alpha = 0.92f), androidx.compose.foundation.shape.CircleShape), letterSize = 40.sp)
             Spacer(Modifier.height(9.dp))
-            BasicText(
+            if (typing) NameLine(person.name.trimStart(), Modifier.width(250.dp), centred = true)
+            else BasicText(
                 person.name.ifBlank { " " },
                 style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 21.sp, color = Color.White, shadow = androidx.compose.ui.graphics.Shadow(Color(0x99020820), blurRadius = 10f)),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp)

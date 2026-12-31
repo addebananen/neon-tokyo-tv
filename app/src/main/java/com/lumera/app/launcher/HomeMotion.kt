@@ -1,6 +1,5 @@
 package com.lumera.app.launcher
 
-import com.lumera.app.os.osTv
 
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
@@ -116,7 +115,7 @@ internal object HomeMotion {
 
     internal val lateWakes = listOf(
         // (round t6: "As by day" read short, and on its own page nothing stands "above" it)
-        SetChoice("same", "Same as by day", "The wake you know from the day, at any hour"),
+        SetChoice("same", "As your look wakes", "The wake your look or your own choice brings, at any hour"),
         // (named as its card in the theme picker's Wake tab, in its title case: round t5 read "The
         // rising tide" here and "Rising tide" there as two things, round t7 "Rising tide" against "Rising Tide")
         SetChoice("tide", "Rising Tide", "The calmest wake: the sea rising slowly out of the night, no sign to light"),
@@ -194,8 +193,7 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
         // a few seconds the rest open up whatever happened
         if (os) LaunchedEffect(Unit) { kotlinx.coroutines.delay(3_000); landed = true }
         val waitOut = Modifier.focusProperties { canFocus = !os || landed }
-        var said by remember { mutableStateOf("") }
-        androidx.compose.runtime.CompositionLocalProvider(PanelSays provides { said = it }) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalPanelLarge provides os) {
         Box(Modifier.fillMaxSize().onFocusChanged { has = it.hasFocus }, contentAlignment = Alignment.Center) {
             Column(
                 modifier = Modifier
@@ -210,15 +208,9 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                 // (why Home's rows are paused is said beside their own heading below, round 60; the
                 // title row stands alone, so turning Reduce motion on never grows the panel)
                 if (!os) PanelTitle("Motion", look)
-                // (what the row in focus does, on the title's own line at the right: at the foot, beside
-                // Done, it read as Done's; critic t11)
-                else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    PanelTitle("Motion & accessibility", look)
-                    BasicText(
-                        said, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, color = androidx.compose.ui.graphics.Color.White.copy(alpha = if (com.lumera.app.os.OsAccess.contrast) 0.92f else 0.78f)),
-                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 24.dp).weight(1f)
-                    )
-                }
+                // (what a row does is said on the row itself while the focus is on it: up here at the
+                // right it stood a screen's width from it, round 63)
+                else PanelTitle("Motion & accessibility", look)
                 if (!os) MotionRows(context, first, still = false, waiting = false)
                 else Row(Modifier.height(IntrinsicSize.Min)) {
                     Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -282,16 +274,16 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                         // the switch that holds them; lit as where the focus goes while it is on its way
                         // there, also when it was turned on from outside: round t5)
                         PanelSwitch(
-                            "REDUCE MOTION", "Fades instead of zooms; Home and film starts held still", access.reduceMotion,
+                            "REDUCE MOTION", "Fades for zooms, and Home holds still", access.reduceMotion,
                             modifier = Modifier.focusRequester(reduceOn).onFocusChanged { reduceOnIn = it.isFocused }
                                 .then(if (access.still) Modifier.focusRequester(first).onFocusChanged { if (it.isFocused) landed = true } else waitOut),
                             waiting = access.still && ((!landed) || (!reduceOnIn && !rightHas))
                         ) { access.set(context, reduceMotion = !access.reduceMotion) }
-                        PanelSwitch("INCREASE CONTRAST", "Solid menus behind the words, and small writing brighter", access.moreContrast, waitOut) { access.set(context, moreContrast = !access.moreContrast) }
+                        PanelSwitch("INCREASE CONTRAST", "Solid menus, small writing brighter", access.moreContrast, waitOut) { access.set(context, moreContrast = !access.moreContrast) }
                         // Bold text and the text size, here as in Settings › Accessibility (round t1)
-                        PanelSwitch("BOLD TEXT", osTv("Every word of the box\u2019s own screens heavier"), access.bold, waitOut) { access.setBold(context, !access.bold) }
+                        PanelSwitch("BOLD TEXT", "Heavier words on every screen", access.bold, waitOut) { access.setBold(context, !access.bold) }
                         var sizeNow by remember { mutableStateOf(access.textScaleName(context)) }
-                        MotionRow("TEXT SIZE", osTv("Larger words on every screen of the box, and in the apps")) {
+                        MotionRow("TEXT SIZE", "On every screen, and in the apps") {
                             access.textScales.forEach { (scale, name) ->
                                 PanelButton(name, look, primary = name == sizeNow, modifier = waitOut) {
                                     if (access.setTextScale(context, scale)) sizeNow = name
@@ -300,7 +292,7 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                         }
                     }
                 }
-                PanelButton("Done", look, primary = true, modifier = waitOut.onFocusChanged { if (it.isFocused) said = "" }, onClick = onDismiss)
+                PanelButton("Done", look, primary = true, modifier = waitOut, onClick = onDismiss)
             }
         }
         }
@@ -320,7 +312,7 @@ private fun MotionRows(context: Context, first: FocusRequester, still: Boolean, 
     // (the rest wait until the choice has had the focus)
     val after = Modifier.focusProperties { canFocus = !still && !waiting }
     val lands = Modifier.onFocusChanged { if (it.isFocused) onLanded() }
-    MotionRow("BACKGROUND", "How far the picture moves as you go from app to app", paused = still) {
+    MotionRow("BACKGROUND", if (com.lumera.app.os.NeonOs.active) "How far the picture leans with you" else "How far the picture moves as you go from app to app", paused = still) {
         HomeMotion.Lean.values().forEachIndexed { i, lean ->
             // (the focus starts on the choice made, Neon Tokyo OS; the first of the row elsewhere)
             val starts = if (com.lumera.app.os.NeonOs.active) lean == HomeMotion.lean else i == 0
@@ -357,8 +349,15 @@ private fun MotionRows(context: Context, first: FocusRequester, still: Boolean, 
     }
 }
 
-/** What the row in focus does, said once at the panel's foot (Neon Tokyo OS). */
-private val PanelSays = androidx.compose.runtime.compositionLocalOf<(String) -> Unit> { {} }
+/** What a row does, said beside its name while the focus is on it (Neon Tokyo OS). */
+@Composable
+private fun RowSays(note: String, there: () -> Float, modifier: Modifier = Modifier) {
+    val look = LocalHomeLook.current
+    BasicText(
+        note, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 12.5.sp, color = androidx.compose.ui.graphics.Color.White.copy(alpha = if (com.lumera.app.os.OsAccess.contrast) 0.92f else 0.74f)),
+        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = modifier.graphicsLayer { alpha = there() }
+    )
+}
 
 /** A row's name in the OS's panel: as Settings writes it, no capitals. */
 @Composable
@@ -378,14 +377,17 @@ private val RowTall = 40.dp
 @Composable
 private fun PanelSwitch(title: String, note: String, on: Boolean, modifier: Modifier = Modifier, waiting: Boolean = false, act: () -> Unit) {
     val turn = com.lumera.app.os.rememberOsTurn(title, on, act)
-    val says = PanelSays.current
     var focused by remember { mutableStateOf(false) }
     val lit by androidx.compose.animation.core.animateFloatAsState(if (focused || waiting) 1f else 0f, androidx.compose.animation.core.tween(if (focused) 150 else 220), label = "PanelSwitchLit")
     Row(Modifier.height(RowTall), verticalAlignment = Alignment.CenterVertically) {
-        RowName(title, Modifier.weight(1f))
+        // (its name steps up a little as what it does comes in under it: nothing else on the panel moves)
+        Box(Modifier.weight(1f).padding(end = 10.dp), contentAlignment = Alignment.CenterStart) {
+            RowName(title, Modifier.graphicsLayer { translationY = -8.5.dp.toPx() * lit })
+            RowSays(note, { lit }, Modifier.graphicsLayer { translationY = 9.5.dp.toPx() })
+        }
         androidx.tv.material3.Surface(
             onClick = { turn.press() },
-            modifier = modifier.onFocusChanged { focused = it.isFocused; if (it.isFocused) says(note) },
+            modifier = modifier.onFocusChanged { focused = it.isFocused },
             shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
             scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1.04f, pressedScale = 0.97f),
             colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
@@ -403,8 +405,8 @@ private fun PanelSwitch(title: String, note: String, on: Boolean, modifier: Modi
 }
 
 /**
- * A row of choices. Neon Tokyo OS: its name over its own chips, and what it does said at the
- * panel's foot while the focus is on it (round 62 read capitals, a sentence and chips stacked
+ * A row of choices. Neon Tokyo OS: its name over its own chips, and what it does said on its
+ * row while the focus is on it (round 62 read capitals, a sentence and chips stacked
  * eight times over). Elsewhere the note stands beside the name.
  */
 @Composable
@@ -414,9 +416,13 @@ private fun MotionRow(title: String, note: String, paused: Boolean = false, butt
     // 60 and t8; the heading over them says why they are held)
     val words = if (paused) (if (com.lumera.app.os.OsAccess.contrast) 0.8f else 0.72f) else 1f
     val os = com.lumera.app.os.NeonOs.active
-    val says = PanelSays.current
-    Column(Modifier.onFocusChanged { if (os && it.hasFocus) says(note) }, verticalArrangement = Arrangement.spacedBy(if (os) 8.dp else 6.dp)) {
-        if (os) RowName(title, Modifier.graphicsLayer { alpha = words })
+    var here by remember { mutableStateOf(false) }
+    val there by androidx.compose.animation.core.animateFloatAsState(if (here) 1f else 0f, androidx.compose.animation.core.tween(if (here) 150 else 220), label = "MotionRowSays")
+    Column(Modifier.onFocusChanged { here = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(if (os) 8.dp else 6.dp)) {
+        if (os) Row(Modifier.graphicsLayer { alpha = words }, verticalAlignment = Alignment.Bottom) {
+            RowName(title)
+            RowSays(note, { there }, Modifier.padding(start = 12.dp, bottom = 1.dp))
+        }
         else Row(Modifier.graphicsLayer { alpha = words }, verticalAlignment = Alignment.CenterVertically) {
             PanelNote(title, look)
             BasicText(
@@ -435,4 +441,4 @@ private fun MotionRow(title: String, note: String, paused: Boolean = false, butt
 
 // (the OS calls the device the box everywhere: round 43 read "TV switched on" beside "the box")
 private val WakeTitle get() = if (com.lumera.app.os.NeonOs.box) "BOX WAKES" else "TV SWITCHED ON"
-private val WakeNote get() = if (com.lumera.app.os.NeonOs.active) osTv("Its intro as the box wakes, chosen in Look & feel › Wake") else "Its intro as the TV comes on, chosen in Themes › Wake"
+private val WakeNote get() = if (com.lumera.app.os.NeonOs.active) "With its intro, from Look & feel \u203a Wake" else "Its intro as the TV comes on, chosen in Themes › Wake"

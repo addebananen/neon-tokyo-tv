@@ -82,7 +82,7 @@ RULES = [
     # (the viewer of a capture is walked after one is taken over a game)
     ([J + "launcher/HomeCaptures*"], "k:g,c1"),
     # looks: the theme picker, waking, the quiet Home, the screensaver, the welcome
-    ([J + "launcher/OsThemes*", J + "launcher/OsMyLooks*", J + "launcher/OsAppLook*", J + "launcher/HomeStyle*",
+    ([J + "launcher/OsThemes*", J + "launcher/OsMyLooks*", J + "launcher/OsDayPass*", J + "launcher/OsAppLook*", J + "launcher/HomeStyle*",
       J + "launcher/HomeIcons*", J + "launcher/IconRemix*", J + "launcher/NeonAura*", J + "launcher/TileScenes*",
       J + "launcher/HomeBackground*", J + "launcher/PictureStill*", J + "os/OsAppLooks*", J + "launcher/PhotoSpots*"], "k:a2,t1"),
     ([J + "album/*", J + "remote_input/Album*", "app/src/main/assets/album*",
@@ -93,7 +93,7 @@ RULES = [
     # going back to an earlier version (the way itself is walked by the versions job, with the module)
     ([J + "os/OsVersions*", J + "os/OsDowngrade*", J + "launcher/OsVersions*"], "k:u"),
     # the OS's Settings
-    ([J + "launcher/OsSettings*", J + "launcher/OsRoom*", J + "os/OsSwitch*", J + "os/OsNote.kt", J + "launcher/OsBackup*", J + "launcher/OsName*", J + "os/OsBackup*",
+    ([J + "launcher/OsSettings*", J + "launcher/OsRoom*", J + "launcher/OsCat*", J + "os/OsSwitch*", J + "os/OsNote.kt", J + "launcher/OsBackup*", J + "launcher/OsName*", J + "os/OsBackup*",
       J + "launcher/HomeProfiles*", J + "os/OsPrefs*", J + "os/OsShortcuts*", J + "os/OsNet*", J + "launcher/HomeUpdates*"], "k:u"),
     # sharing, the phone, one search, watch match
     ([J + "os/share/*", J + "os/WatchMatch*", J + "launcher/WatchMatch*", J + "launcher/PhoneConnect*", J + "launcher/ScreenShare*",

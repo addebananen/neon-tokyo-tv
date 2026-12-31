@@ -105,7 +105,9 @@ def motes(u,v,t,a,n,r,speed,amp,dens,sway=0.0,hz=.3,size_var=0.0,blur=0.0,pulse=
             ix=np.floor(x-.5)+ox; iy=np.floor(y-.5)+oy
             h1,h2,h3,h4,h5,h6=(hash2(ix,iy,k) for k in (1.,2.,3.,4.,5.,6.))
             # clusters: the density swells and thins in slow drifting patches
-            dd=dens*(1+clus*(np.sin(u*5.0+t*.11)*np.sin(v*4.0-t*.07)*1.4)) if clus>0 else dens
+            # (asked for the cell, never the pixel: a mote on a patch's border stood cut in half)
+            dd=dens*(1+clus*(np.sin((ix+.5+t*drift)/(n*a)*5.0+t*.11)*np.sin((iy+.5+t*speed)/n*4.0-t*.07)*1.4)) if clus>0 else dens
+            there=smooth(0,.05,dd-h3) if clus>0 else (h3<dd)
             cx=ix+.5-jit/2+jit*h1+sway*np.sin(t*6.28*hz*(.7+.6*h4)+6.28*h5); cy=iy+.5-jit/2+jit*h2
             dx=x-cx; dy=y-cy
             rr=r*(1+size_var*(h5*2-1))
@@ -140,7 +142,7 @@ def motes(u,v,t,a,n,r,speed,amp,dens,sway=0.0,hz=.3,size_var=0.0,blur=0.0,pulse=
                 fp=9+5*h4; ph=fract(t/fp+h1)*fp
                 env=np.where(ph<.6,ph/.6,np.exp(-(ph-.6)/.9))
                 g=g*(1+flash*(h6>.94)*env)
-            total=total+(h3<dd)*m*g
+            total=total+there*m*g
     return total
 
 def edge_glow(qimg,W,H,llf,lq):
@@ -319,7 +321,7 @@ def tide(c,p,t=0.0,center=(.53,.33),depth=None,quiet=None):
     if p.get('beam',0)>0:
         # (behind the near shapes too: round 21 saw the shaft wash the girl's head into a grey smear)
         nb=smooth(.45,.8,up(depth.astype(np.float32),W,H)) if depth is not None else 0
-        mb=moon_beam(H,W,t,p['sun'])*p['beam']*(smooth(.3,.55,l)*(1-.25*smooth(.7,.98,l))*(1-.92*nb))[...,None]
+        mb=moon_beam(H,W,t,p['sun'])*p['beam']*(1-.94*nb)[...,None]
         res=1-(1-np.clip(res,0,1))*(1-np.clip(mb,0,1))
     if p.get('bursts',0)>0:
         fw=fireworks(H,W,t,STILL_BURSTS)*p['bursts']*(1-.5*smooth(.5,.9,l))[...,None]
@@ -327,22 +329,31 @@ def tide(c,p,t=0.0,center=(.53,.33),depth=None,quiet=None):
     return res
 
 def moon_beam(H,W,t,sun):
-    """The GPU's moon shaft (NeonGlassRenderer FS_TIDE moonBeam()) in numpy, for the stills."""
+    """The GPU's moon (NeonGlassRenderer FS_TIDE moonBeam() + moonDisc()) in numpy, for the stills:
+    the moon itself, seen up through the surface, its seas on its face and its edge breaking where
+    the water moves, and its light spreading softly down to the girl (round 63: the shaft with a
+    bright flat spot at its top read as a ceiling lamp)."""
     yy,xx=np.mgrid[0:H,0:W].astype(np.float32)
     u=(xx+.5)/W; v=(yy+.5)/H; aspect=W/H
-    x0=.515+.012*np.sin(t*.11)
-    w=.028+.06*v
-    dx=(u-(x0+.03*v))*aspect
-    core=np.exp(-dx*dx/(w*w*.9))*.72
-    soft=np.exp(-dx*dx/(w*w*5.0))*.42
-    fall=1-smooth(.5,.64,v)
-    bands=.8+.2*np.sin(v*46-t*1.3+np.sin(u*37)*1.5)
-    d2=((u-x0)*aspect)**2+(v+.03)**2
-    top=np.exp(-d2/.03)*.4
-    # where it ends: a faint pool of it on the water round her feet
-    f2=((u-(x0+.03*.53))*aspect/.09)**2+((v-.535)/.025)**2
-    pool=np.exp(-f2)*.16
-    return np.asarray(sun,np.float32)*((core+soft)*fall*bands*.72+top+pool)[...,None]
+    # its light in the water: wide, with no edge to see, gone at her feet
+    dx=(u-(.515+.02*v))*aspect
+    w=.09+.2*v
+    fall=smooth(.02,.2,v)*(1-smooth(.34,.62,v))
+    rays=.86+.14*np.sin(dx/(w)*9+np.sin(v*5-t*.2)*1.2)
+    beam=np.exp(-dx*dx/(w*w))*fall*rays*.12
+    # its face: the picture of it swings and shears as the surface moves
+    qx=(u-.515)*aspect+.0005*np.sin(v*118-t*1.1)+.0003*np.sin(v*263+t*1.7)
+    qy=(v-.158)+.0003*np.sin(u*120+t*.9)
+    x=qx/.072; y=qy/.072
+    r=np.sqrt(x*x+y*y)
+    disc=1-smooth(.955,1.02,r)
+    # (their shores are ragged: round and soft, two of them read as eyes)
+    wx=x+.055*np.sin(y*9+1)+.03*np.sin(y*23+x*7); wy=y+.05*np.sin(x*11+2)+.03*np.sin(x*27-y*5)
+    def sea(cx,cy,sx,sy): return smooth(.25,.85,np.exp(-(((wx-cx)/sx)**2+((wy-cy)/sy)**2)))
+    seas=np.maximum.reduce([.36*sea(-.3,-.4,.42,.36),.3*sea(.24,-.34,.27,.24),.36*sea(.42,-.02,.32,.28),.33*sea(-.62,.06,.34,.52),.26*sea(-.22,.42,.36,.22),.3*sea(.74,-.3,.15,.17),.2*sea(-.05,-.05,.3,.16)])
+    face=disc*(.86-.16*r*r-seas*.8)
+    halo=np.exp(-np.maximum(r-1,0)*2.3)*(1-disc)*.2+np.exp(-np.maximum(r-1,0)*.75)*(1-disc)*.09
+    return np.asarray(sun,np.float32)*(beam+face+halo)[...,None]
 
 # The fireworks frozen for the New Year still: x, y (top-down), age in s, colour + seed
 # (caught young, near their brightest: round 30 found the still's three bursts, at 0.6-1.5 s, faint)

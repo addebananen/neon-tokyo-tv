@@ -133,7 +133,7 @@ internal object OsWelcome {
 
 /** The welcome's steps, in order, by the name the line over each says. */
 private enum class WelcomeStep(val caption: String) {
-    Hello("Welcome"), Network("Network"), Controllers("Controllers"), Phone("Phone"), You("You"), Look("Look"), Ready("Ready")
+    Hello("Welcome"), Network("Network"), Controllers("Controllers"), Phone("Phone"), You("You"), Look("Look"), Cat("The cat"), Ready("Ready")
 }
 
 /** The night behind the words: deep sea, so warm light under it turns to dusk and never to brown. */
@@ -260,7 +260,8 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
                         WelcomeStep.Phone -> PhoneStep(onNext = { go(s + 1) })
                         WelcomeStep.You -> YouStep(profiles, profile, onNext = { go(s + 1) })
                         WelcomeStep.Look -> LookStep(profiles, profile, onNext = { go(s + 1) })
-                        WelcomeStep.Ready -> ReadyStep(onDone = { finish() })
+                        WelcomeStep.Cat -> CatStep(onNext = { go(s + 1) })
+                        WelcomeStep.Ready -> ReadyStep(profile, onDone = { finish() })
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -285,9 +286,9 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
  * The living room at the right, lit a little more for every step gone through (round 62: two steps
  * stood two thirds empty beside a lone sign): night and the cat asleep as the box says hello, the
  * network coming in on the TV, the cat awake as a controller is picked up, and the whole room lit
- * with Home on the TV at the end. Where a step has something of its own at the right (the phone's
- * code, the keys) the room steps back into the corner under it, still there and a little brighter
- * each time (critic t11: it left for three steps of seven); a look is seen up at its TV.
+ * with Home on the TV at the end. Where a step has something to show (the phone's code, the name
+ * typed, a look, the cat) one stands up at its TV and it is on that ([AtTheTv]): round 63 found the
+ * room there small as a toy, squeezed in under the code and the keys.
  */
 @Composable
 private fun WelcomeRoom(step: WelcomeStep, profile: HomeProfile, modifier: Modifier = Modifier) {
@@ -297,22 +298,17 @@ private fun WelcomeRoom(step: WelcomeStep, profile: HomeProfile, modifier: Modif
         WelcomeStep.Hello -> RoomScene(RoomAct.Greet, on = false, dim = 0.82f, nap = true)
         WelcomeStep.Network -> RoomScene(RoomAct.Net, value = if (link.link == BoxLink.None) "none" else null, dim = 0.52f, nap = true)
         WelcomeStep.Controllers -> RoomScene(RoomAct.Pads, value = pads.size.toString(), dim = 0.24f, nap = false)
-        WelcomeStep.Phone -> RoomScene(RoomAct.Share, dim = 0.16f, nap = false)
-        WelcomeStep.You -> RoomScene(RoomAct.People, dim = 0.08f, nap = false)
         WelcomeStep.Ready -> RoomScene(RoomAct.Home, dim = 0f, nap = false)
-        WelcomeStep.Look -> null
+        // (up at the TV itself: each of these has something on it)
+        WelcomeStep.Phone, WelcomeStep.You, WelcomeStep.Look, WelcomeStep.Cat -> null
     }
-    val move = tween<Float>(if (com.lumera.app.os.OsAccess.still) 0 else 620, easing = FastOutSlowInEasing)
-    val small by animateFloatAsState(if (step == WelcomeStep.Phone || step == WelcomeStep.You) 1f else 0f, move, label = "WelcomeRoomSmall")
-    // (centred under the code, then under the keys)
-    val aside by animateFloatAsState(if (step == WelcomeStep.Phone) 1f else 0f, move, label = "WelcomeRoomAside")
     // (the last one stays while it fades, and the room is not drawn at all once it has gone)
     val last = remember { arrayOf<RoomScene?>(null) }
     if (scene != null) last[0] = scene
     val there by animateFloatAsState(if (scene != null) 1f else 0f, tween(if (scene != null) 420 else 200), label = "WelcomeRoom")
     // (and it comes up out of the dark itself, a step at a time: the lamps alone were hard to tell apart)
     val up by animateFloatAsState(
-        when (step) { WelcomeStep.Hello -> 0.5f; WelcomeStep.Network -> 0.7f; WelcomeStep.Controllers -> 0.88f; WelcomeStep.Phone -> 0.94f; else -> 1f },
+        when (step) { WelcomeStep.Hello -> 0.5f; WelcomeStep.Network -> 0.7f; WelcomeStep.Controllers -> 0.88f; else -> 1f },
         tween(if (com.lumera.app.os.OsAccess.still) 160 else 900, easing = FastOutSlowInEasing), label = "WelcomeRoomUp"
     )
     val shown = last[0]
@@ -320,14 +316,16 @@ private fun WelcomeRoom(step: WelcomeStep, profile: HomeProfile, modifier: Modif
         Box(
             Modifier.graphicsLayer {
                 alpha = there * up
-                val k = 1f - 0.62f * small
-                scaleX = k; scaleY = k
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)
-                // (clear of the code and of the keys: run 947 found it over both)
-                translationX = -(123f - 35f * aside).dp.toPx() * small
-                translationY = 72.dp.toPx() * small
             }
         ) { OsRoom(shown, profile, scale = 1.24f) }
+    }
+}
+
+/** Up at the room's TV in the welcome, [k] times the size it has in Settings. */
+@Composable
+private fun AtTheTv(k: Float, glow: Color, key: Any?, modifier: Modifier = Modifier, dark: Float = 0f, content: @Composable () -> Unit) {
+    Box(modifier.size(324.dp * k, ROOM_HEIGHT * k).graphicsLayer { transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f); scaleX = k; scaleY = k }) {
+        Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)) { RoomFront(glow, key, dark, content) }
     }
 }
 
@@ -337,13 +335,8 @@ private fun WelcomeLookRoom(profile: HomeProfile, modifier: Modifier = Modifier)
     val key = WelcomeLookShown.key
     val theme = WelcomeLookShown.theme
     if (key == null || theme == null) return
-    val k = 0.86f
-    Box(modifier.size(324.dp * k, ROOM_HEIGHT * k).graphicsLayer { transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f); scaleX = k; scaleY = k }) {
-        Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)) {
-            RoomFront(rememberPictureGlow(theme.key), key) {
-                Crossfade(key, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 120 else 260), label = "WelcomeLookTv") { LookOnTv(it, profile) }
-            }
-        }
+    AtTheTv(0.86f, rememberPictureGlow(theme.key), key, modifier) {
+        Crossfade(key, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 120 else 260), label = "WelcomeLookTv") { LookOnTv(it, profile) }
     }
 }
 
@@ -737,12 +730,12 @@ private fun PhoneStep(onNext: () -> Unit) {
                 // under it pushed Continue down onto its last card)
                 (if (com.lumera.app.os.NeonOs.lite) "Scan with your phone\u2019s camera to make it a remote, a keyboard and a microphone." else "Scan with your phone\u2019s camera to make it a remote, a keyboard and a microphone. iPhones and YouTube find the box by themselves.").noWidow(),
                 style = SubStyle,
-                modifier = Modifier.widthIn(max = 540.dp)
+                modifier = Modifier.widthIn(max = WordsWide)
             )
             // (a list closer together than the cards it was: round 55 found Continue pushed 15 px
             // below the other steps' and touching the last line, the column taller than its room)
             Spacer(Modifier.height(16.dp))
-            Column(Modifier.width(540.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.width(WordsWide), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 PadLine(
                     Glyph.Phone, if (joined) Good else Cyan,
                     if (joined) "Your phone is the remote now" else "Remote, keyboard and voice",
@@ -757,36 +750,27 @@ private fun PhoneStep(onNext: () -> Unit) {
             }
             Spacer(Modifier.height(ButtonsFoot))
         }
-        // The code where the other steps' signs stand, with a word under it on what it is for
-        Column(Modifier.padding(top = 18.dp, end = 26.dp).width(236.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(236.dp), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color.White.copy(alpha = if (qr != null) 1f else 0.06f))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(22.dp))
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                when {
-                    qr != null -> androidx.compose.foundation.Image(
-                        bitmap = qr.asImageBitmap(), contentDescription = "Code to scan with your phone",
-                        modifier = Modifier.fillMaxSize(),
-                        filterQuality = androidx.compose.ui.graphics.FilterQuality.None
+        // The code on the room's own TV, one standing right before it: as large as it can be on a real one
+        AtTheTv(1.08f, if (joined) Good else Color(0xFFBFD6FF), qr != null to joined, Modifier.padding(top = 0.dp)) {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF14307F), Color(0xFF081240)))), contentAlignment = Alignment.Center) {
+                if (qr != null) {
+                    Box(Modifier.size(158.dp).clip(RoundedCornerShape(12.dp)).background(Color.White).padding(9.dp)) {
+                        androidx.compose.foundation.Image(
+                            bitmap = qr.asImageBitmap(), contentDescription = "Code to scan with your phone",
+                            modifier = Modifier.fillMaxSize(),
+                            filterQuality = androidx.compose.ui.graphics.FilterQuality.None
+                        )
+                    }
+                } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    NeonGlyph(Glyph.Phone, Color.White.copy(alpha = 0.92f), Modifier.size(46.dp), plain = true, lines = true)
+                    Spacer(Modifier.height(10.dp))
+                    BasicText(
+                        osTv(if (offline) "Once the box is on a network, its code shows here" else "Finding the box\u2019s address\u2026"),
+                        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = Color.White.copy(alpha = 0.82f), textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                        modifier = Modifier.width(210.dp)
                     )
-                    offline -> BasicText(osTv("Once the box is on a network, its code shows here"), style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
-                    else -> BasicText(osTv("Finding the box\u2019s address\u2026"), style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft))
                 }
             }
-        }
-        if (qr != null) {
-            Spacer(Modifier.height(12.dp))
-            BasicText(
-                if (joined) "Scan again for another phone" else "Point your phone\u2019s camera here",
-                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            )
-        }
         }
     }
 }
@@ -812,16 +796,13 @@ private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> 
             BasicText("What should we call you?", style = TitleStyle)
             Spacer(Modifier.height(8.dp))
             BasicText(
-                osTv("Your name on Who\u2019s watching? and in the greeting as the box wakes. Everyone can have a Home of their own: add them in Settings \u203a Profiles.").noWidow(),
+                "The box greets you by it as it wakes.",
                 style = SubStyle,
-                modifier = Modifier.widthIn(max = 470.dp)
+                modifier = Modifier.widthIn(max = WordsWide)
             )
-            Spacer(Modifier.height(28.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ProfileFace(profile.copy(name = name.ifBlank { " " }), Modifier.size(64.dp), letterSize = 28.sp)
-                Spacer(Modifier.width(18.dp))
-                NameLine(name, Modifier.width(330.dp))
-            }
+            Spacer(Modifier.weight(1f))
+            // (written on the room's TV as it is typed, one's own colour out over the room)
+            AtTheTv(0.7f, faceLight(profile), name.length / 3) { PersonOnTv(profile.copy(name = name.ifBlank { " " }), typing = true) }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 WelcomeButton("Continue", Modifier.focusRequester(onward), primary = true, onClick = { save() })
@@ -844,14 +825,101 @@ private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> 
     }
 }
 
+/**
+ * The one who was there before the box: the cat on its cushion gets its coat and its name (round
+ * 63: "a cat that never becomes yours"). Continue goes on with it as it is.
+ */
 @Composable
-private fun ReadyStep(onDone: () -> Unit) {
+private fun CatStep(onNext: () -> Unit) {
+    val context = LocalContext.current
+    remember { OsCat.load(context) }
+    val first = remember { FocusRequester() }
+    val call = remember { FocusRequester() }
+    val onward = remember { FocusRequester() }
+    var has by remember { mutableStateOf(false) }
+    TakeFocus(first, "cat") { has }
+    var naming by remember { mutableStateOf(false) }
+    var named by remember { mutableStateOf(false) }
+    if (naming) CatNameSheet { naming = false; named = true }
+    // Back from the keys: on to Continue once it has a name, else where one was
+    val window = LocalWindowInfo.current
+    LaunchedEffect(naming, named) {
+        if (naming || !named) return@LaunchedEffect
+        snapshotFlow { window.isWindowFocused }.first { it }
+        repeat(6) { runCatching { (if (OsCat.name.isEmpty()) call else onward).requestFocus() }; delay(80) }
+        named = false
+    }
+    DisposableEffect(Unit) { onDispose { OsCat.trying = null } }
+    val coat = CatCoat.now
+    Row(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            BasicText(if (OsCat.name.isEmpty()) "And who is this?" else "This is ${OsCat.name}", style = TitleStyle, maxLines = 1)
+            Spacer(Modifier.height(8.dp))
+            BasicText(
+                "The cat before the TV is yours as well: you meet it in Settings. Give it its coat, and a name.".noWidow(),
+                style = SubStyle, modifier = Modifier.widthIn(max = WordsWide)
+            )
+            Spacer(Modifier.height(30.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CatCoat.entries.forEach { k ->
+                    CoatCard(k, chosen = k == OsCat.coat, waiting = k == OsCat.coat && !has,
+                        modifier = if (k == OsCat.coat) Modifier.focusRequester(first) else Modifier,
+                        onFocus = { on -> if (on) { has = true; OsCat.trying = k } },
+                        onPick = { OsCat.dress(context, k); runCatching { onward.requestFocus() } })
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            BasicText(coat.title, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 20.sp, color = Color.White))
+            Spacer(Modifier.height(3.dp))
+            BasicText(coat.blurb, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft), maxLines = 1)
+            Spacer(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                WelcomeButton("Continue", Modifier.focusRequester(onward), primary = true, onFocus = { if (it) OsCat.trying = null }, onClick = onNext)
+                WelcomeButton(if (OsCat.name.isEmpty()) "Give it a name" else "Another name", Modifier.focusRequester(call), onFocus = { if (it) OsCat.trying = null }) { naming = true }
+            }
+            Spacer(Modifier.height(ButtonsFoot))
+        }
+        AtTheTv(1.08f, CatLight, coat) {
+            Crossfade(coat, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 100 else 180), label = "WelcomeCat") { CatOnTv(it, OsCat.name) }
+        }
+    }
+}
+
+/** One of the cat's coats: its face in it, ringed in white in focus, ticked where it is the cat's. */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun CoatCard(coat: CatCoat, chosen: Boolean, waiting: Boolean, modifier: Modifier, onFocus: (Boolean) -> Unit, onPick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(150), label = "CoatLit")
+    val shape = RoundedCornerShape(14.dp)
+    Surface(
+        onClick = onPick,
+        modifier = modifier.size(74.dp).onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }.graphicsLayer { val k = 1f + 0.08f * lit; scaleX = k; scaleY = k },
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 0.96f),
+        colors = ClickableSurfaceDefaults.colors(containerColor = Color(0xFF0A1530), focusedContainerColor = Color(0xFF0A1530), pressedContainerColor = Color(0xFF0A1530))
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            // (its face alone, the middle of its portrait)
+            Box(Modifier.fillMaxSize().wrapContentSize(Alignment.TopCenter, unbounded = true)) { CatOnTv(coat, "", Modifier.size(178.dp, 100.dp), alive = false) }
+            Box(Modifier.fillMaxSize().border(androidx.compose.ui.unit.lerp(1.dp, 2.dp, lit), Color.White.copy(alpha = 0.16f + 0.79f * lit), shape))
+            if (chosen) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(16.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                NeonGlyph(Glyph.Check, Color(0xFF0A1530), Modifier.size(11.dp), plain = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReadyStep(profile: HomeProfile, onDone: () -> Unit) {
     val done = remember { FocusRequester() }
     var has by remember { mutableStateOf(false) }
     TakeFocus(done, "ready") { has }
     Column(Modifier.fillMaxSize()) {
         Column {
-            BasicText("You\u2019re all set", style = TitleStyle)
+            // (whose it is by now, said once)
+            val who = profile.name.takeUnless { it.isBlank() || it.startsWith("Profile") || it.equals("Home", true) || it.equals("Me", true) }
+            BasicText("You\u2019re all set" + (who?.let { ", $it" } ?: ""), style = TitleStyle, maxLines = 1)
             Spacer(Modifier.height(8.dp))
             BasicText("A few presses worth knowing", style = SubStyle)
             Spacer(Modifier.height(24.dp))
