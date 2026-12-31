@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +54,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -114,6 +116,8 @@ internal class BoardUi {
     var places by mutableStateOf<List<BoardPlace>>(emptyList())
     var gallery by mutableStateOf(false)
     var setUp by mutableStateOf<String?>(null)
+    /** A countdown on its way from the gallery: on the board once it is said and done. */
+    var fresh by mutableStateOf<BoardItem?>(null)
     var panel by mutableStateOf<BoardPanel?>(null)
     /** What it was before the last Remove. */
     var before by mutableStateOf<List<BoardItem>?>(null)
@@ -196,6 +200,11 @@ internal fun HomeBoardRow(
     fun done() {
         Log.i(TAG, "tools away")
         ui.edit = null
+    }
+    // (what was taken away can be put back for a while after its tools have gone too, h14)
+    LaunchedEffect(ui.before, editing == null) {
+        if (ui.before == null || editing != null) return@LaunchedEffect
+        delay(12_000)
         ui.before = null
     }
     /** The dial [tool] turned one step: the widget itself shows it. */
@@ -358,14 +367,15 @@ internal fun HomeBoardRow(
                             Log.i(TAG, "tools for ${item.id}")
                             armed[1] = false
                             armed[0] = false
-                            ui.edit = BoardEdit(item.id)
+                            // (what was just taken away waits one step to the left)
+                            ui.edit = BoardEdit(item.id, if (ui.before != null) 1 else 0)
                         }
                     }
                 )
             }
         }
         if (plus != null) key(BoardRules.PLUS) {
-            PlusTile(plus, ui, shape, { shownK }, onFocus, onAdd = { ui.gallery = true }, onHold = { armed[1] = false; ui.edit = BoardEdit(BoardRules.PLUS) })
+            PlusTile(plus, ui, shape, { shownK }, onFocus, onAdd = { ui.gallery = true }, onHold = { armed[1] = false; ui.edit = BoardEdit(BoardRules.PLUS, if (ui.before != null) 1 else 0) })
         }
     }
 
@@ -433,7 +443,10 @@ private fun BoxScope.BoardTile(
         onFocus = { ui.focused = item.id; onFocus(fact.label, fact.color) },
         lift = if (edit == null) Lift.None else if (!mine) Lift.Other else if (edit.moving != null) Lift.Lifted else Lift.None,
         onGlass = { BoardFold(size, shape, item.kind == BoardKind.Photo) { s -> fact.under?.invoke(this, s) } }
-    ) { focused -> BoardFold(size, shape, item.kind == BoardKind.Photo) { s -> fact.face(this, s, focused && ui.edit == null) } }
+    ) { focused ->
+        BoardFold(size, shape, item.kind == BoardKind.Photo) { s -> fact.face(this, s, focused && ui.edit == null) }
+        if (fact.whole) Box(Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 0.22f), shape))
+    }
 }
 
 /**
@@ -489,12 +502,12 @@ private fun toolWords(tool: BoardTool, item: BoardItem?, inSight: Boolean, lamps
     BoardTool.Size -> "Size" to item?.size?.title
     BoardTool.City -> "City" to BoardCity.of(item?.opts?.get("city")).title
     BoardTool.Lamp -> "Lamp" to (lamps.firstOrNull { it.key == item?.opts?.get("lamp") } ?: lamps.firstOrNull())?.name
-    BoardTool.Every -> "Another one" to if (item?.opts?.get("every") == "hour") "Every hour" else "Every day"
+    BoardTool.Every -> "New photo" to if (item?.opts?.get("every") == "hour") "Every hour" else "Every day"
     BoardTool.Clear -> "Clear" to null
     BoardTool.SetUp -> "Set it up" to null
     BoardTool.Remove -> "Remove" to null
     BoardTool.Add -> "Add a widget" to null
-    BoardTool.Sight -> "On Home" to if (inSight) "In sight" else "One press down"
+    BoardTool.Sight -> "Widgets" to if (inSight) "Always shown" else "Shown after Down"
 }
 
 /** The tools of the widget being changed, in a line at the foot of the screen; drawn by Home over everything. */
@@ -517,12 +530,14 @@ internal fun BoardTools(ui: BoardUi, profile: HomeProfile, modifier: Modifier = 
             if (moving) Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(36.dp)) {
                 SheetHint("\u25C0 \u25B6 \u25B2 \u25BC", "Move")
                 SheetHint("OK", "Put down")
-                SheetHint("Back", "As it was")
+                SheetHint("Back", "Cancel")
             } else Row(
-                Modifier.clip(RoundedCornerShape(50)).background(Color(0xD90B1A38)).padding(4.dp),
+                Modifier.clip(RoundedCornerShape(50)).background(ToolsGlass).border(1.dp, ToolsRim, RoundedCornerShape(50)).padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically
             ) {
                 tools.forEachIndexed { i, tool ->
+                    // (what follows is about the whole board, not this widget: h14 read one line of both)
+                    if (tool == BoardTool.Add && i > 0) Box(Modifier.padding(horizontal = 6.dp).size(1.dp, 18.dp).background(Color.White.copy(alpha = 0.24f)))
                     val on by animateFloatAsState(if (i == e.at.coerceIn(tools.indices)) 1f else 0f, tween(120), label = "BoardTool")
                     val (name, value) = toolWords(tool, item, setup.inSight, lamps)
                     val ink = androidx.compose.ui.graphics.lerp(Color.White, Color(0xFF0A1530), on)
@@ -544,6 +559,10 @@ internal fun BoardTools(ui: BoardUi, profile: HomeProfile, modifier: Modifier = 
     }
 }
 
+/** The tools' own night glass, lit from above as the Control Center's is. */
+private val ToolsGlass = Brush.verticalGradient(listOf(Color(0xE62B4474), Color(0xE6142648)))
+private val ToolsRim = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.1f)))
+
 /** Two small arrows, up and down: this turns. */
 @Composable
 internal fun DialMark(color: Color, modifier: Modifier = Modifier) = Canvas(modifier.size(8.dp, 15.dp)) {
@@ -562,7 +581,9 @@ internal fun DialMark(color: Color, modifier: Modifier = Modifier) = Canvas(modi
 @Composable
 internal fun BoardMap(places: List<BoardPlace>, modifier: Modifier = Modifier, lit: String? = null, cell: Dp = 13.dp, tall: Dp = 5.dp, gap: Dp = 2.dp, rows: Int? = null) {
     val n = rows ?: (places.maxOfOrNull { it.foot } ?: return)
-    Canvas(modifier.size(cell * 4 + gap * 3, tall * n + gap * (n - 1))) {
+    // (at the foot only as wide as what stands on it, so it is in the middle: h14)
+    val cols = if (rows != null) 4 else places.maxOfOrNull { it.right } ?: 4
+    Canvas(modifier.size(cell * cols + gap * (cols - 1), tall * n + gap * (n - 1))) {
         val r = CornerRadius(1.8.dp.toPx())
         if (rows != null) for (row in 0 until n) for (col in 0..3) if (places.none { it.covers(col, row) })
             drawRoundRect(Color.White.copy(alpha = 0.08f), Offset((cell + gap).toPx() * col, (tall + gap).toPx() * row), Size(cell.toPx(), tall.toPx()), r)

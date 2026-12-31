@@ -90,6 +90,8 @@ internal class BoardFact(
     val label: String,
     val act: () -> Unit,
     val under: (@Composable BoxScope.(BoardSize) -> Unit)? = null,
+    /** [under] covers all of it: a lit edge of its own, as the glass beside it has. */
+    val whole: Boolean = false,
     val face: @Composable BoxScope.(BoardSize, Boolean) -> Unit
 )
 
@@ -124,7 +126,8 @@ private fun tonightFact(room: BoardRoom): BoardFact {
     val entries = if (demo) BoardSamples.evening else real
     val evening = remember(entries, minute, hockey) {
         val match = hockey?.let { h -> HomeHockey.pick(h.games, h.team, minute) }?.game?.takeIf { it.coming }
-        Evening.of(entries, minute, match?.let { it.start to "${it.home.short} \u2013 ${it.away.short}" })
+        // (nothing begun yet: how late a film and an episode would make it, h14)
+        Evening.of(entries, minute, match?.let { it.start to "${it.home.short} \u2013 ${it.away.short}" }).orAny()
     }
     val first = evening.picks.firstOrNull()?.entry
     return BoardFact(BoardWarm, "Tonight", act = {
@@ -149,7 +152,7 @@ private fun countdownFact(item: BoardItem, room: BoardRoom): BoardFact {
     return BoardFact(
         BoardWarm, "Countdown, ${c.count(0).first} ${c.count(0).second} ${c.name}",
         act = { room.change(item.with("turn", "${(turn + 1) % 3}")) },
-        under = photo?.let { p -> { size -> BoardPicture(size, words = true) { m -> PhotoView(p, size, m) } } }
+        under = photo?.let { p -> { size -> BoardPicture(size, words = true) { m -> PhotoView(p, size, m) } } }, whole = photo != null
     ) { size, focused -> CountdownFace(c, from, turn, size, focused, photo != null) }
 }
 
@@ -188,7 +191,8 @@ private fun photoFact(item: BoardItem, room: BoardRoom): BoardFact {
         photo?.let { Color(it.tone) } ?: Color(0xFF8FD0FF), "Photo",
         act = { AlbumActivity.open(context, "photos", add = photo == null) },
         under = if (photo != null) ({ size -> BoardPicture(size, words = false) { m -> PhotoView(photo, size, m) } })
-        else if (example) ({ size -> BoardPicture(size, words = false) { m -> ExamplePhoto(m) } }) else null
+        else if (example) ({ size -> BoardPicture(size, words = false) { m -> ExamplePhoto(m) } }) else null,
+        whole = photo != null || example
     ) { size, _ ->
         if (photo == null && !example) BoardHush(Glyph.Picture, "Your own pictures", if (size == BoardSize.Small) "OK to send some" else "OK, and send some from the phone. Another one every day", size)
     }
@@ -322,18 +326,29 @@ private fun noteFact(room: BoardRoom): BoardFact {
     }
 }
 
-// ---- Elsewhere ----
+// ---- City ----
 
 @Composable
 private fun cityFact(item: BoardItem, room: BoardRoom): BoardFact {
     val minute = rememberMinute()
     val city = BoardCity.of(item.opts["city"])
     val now = remember(city, minute) { CityNow.of(city, minute) }
+    // OK looks in on it: for a few seconds Home's own sea has that city's light (its tools change
+    // the city; h14: an idle press turned Tokyo into Paris for good)
+    var looks by remember { mutableStateOf(0) }
+    LaunchedEffect(looks) { if (looks > 0) { delay(DeepBlueTide.VISIT_MS); looks = 0 } }
+    val evening = rememberSky(room.sea)?.up == false
     return BoardFact(
         skyColours(now.sun, now.rising).last(), "${city.title}, ${now.clock}",
-        act = { room.change(item.with("city", BoardCity.entries[(city.ordinal + 1) % BoardCity.entries.size].key)) },
-        under = { size -> CityView(now, size) }
-    ) { size, _ -> CityFace(now, size) }
+        act = {
+            // (once more: back home at once)
+            if (looks > 0) { looks = 0; DeepBlueTide.home() }
+            else { looks = 1; if (room.sea) DeepBlueTide.visit(now.look) }
+        },
+        // (a noon sky at midnight outshone the whole of Home)
+        under = { size -> CityView(now, size, dim = if (evening && now.sun > 0) 0.24f else 0f) },
+        whole = true
+    ) { size, _ -> CityFace(now, size, looking = looks > 0, sea = room.sea) }
 }
 
 // ---- Now playing ----

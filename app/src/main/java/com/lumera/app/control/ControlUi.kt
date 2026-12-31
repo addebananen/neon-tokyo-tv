@@ -13,6 +13,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -596,9 +597,16 @@ private fun detailOf(model: CcModel, item: CcItem): String? = when (item) {
 /** A list the front page opened: the sound's devices, the networks, the profiles, the timer. */
 @Composable
 private fun ListPage(model: CcModel, page: CcPage) {
-    val rows = model.rows
+    // (a page on its way out keeps the rows it had: it took the next page's, and so faded out
+    // blank or as another list, h14)
+    val here = model.page == page
+    val kept = remember { arrayOfNulls<Any>(2) }
+    if (here) { kept[0] = model.rows; kept[1] = model.row }
+    @Suppress("UNCHECKED_CAST") val rows = kept[0] as? List<CcRow> ?: emptyList()
+    val at = kept[1] as? Int ?: 0
     val list = rememberLazyListState()
     LaunchedEffect(model.row, page) {
+        if (!here) return@LaunchedEffect
         var target = (model.row - 2).coerceAtLeast(0)
         // Neon Tokyo OS: a group's header stays with its rows: when one is at most two rows above
         // the top row, the list starts there (round 35 saw the soundbar with its header and
@@ -691,7 +699,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
             userScrollEnabled = false
         ) {
             itemsIndexed(rows, key = { _, r -> r.key }) { i, row ->
-                if (row.header) HeaderRow(row) else ListRow(model, row, focused = i == model.row)
+                if (row.header) HeaderRow(row) else ListRow(model, row, focused = i == at)
             }
         }
     }
@@ -701,7 +709,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
 private fun HeaderRow(row: CcRow) {
     BasicText(
         osTv(row.title),
-        modifier = Modifier.padding(start = if (Os) 14.dp else 12.dp, top = if (Os) 10.dp else 6.dp, bottom = if (Os) 2.dp else 1.dp),
+        modifier = Modifier.padding(start = if (Os) 28.dp else 12.dp, top = if (Os) 10.dp else 6.dp, bottom = if (Os) 2.dp else 1.dp),
         style = TextStyle(
             fontFamily = Body, fontSize = if (row.kind == CcRow.Kind.Note) 10.sp else if (Os) 10.sp else 9.sp,
             fontWeight = if (Os && row.kind != CcRow.Kind.Note) FontWeight.SemiBold else null,
@@ -908,8 +916,8 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             // (a choice that steps on with each press: its value as the switches' word is; a
             // notice's time, fixed at the right so a long body never pushes it out: critic h1)
             BasicText(row.value, maxLines = 1, modifier = Modifier.padding(start = 18.dp), style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
-            // (the arrow's room kept, so every value ends on one right edge, as Settings': round 45)
-            if (row.opens) { Spacer(Modifier.width(6.dp)); Chevron(ink) } else Spacer(Modifier.width(24.dp))
+            // (with no arrow it ends where the switches and the arrows do: h14)
+            if (row.opens) { Spacer(Modifier.width(6.dp)); Chevron(ink) } else Spacer(Modifier.width(4.dp))
         } else if (row.toggle != null && Os) {
             // (the OS's one switch, as in Settings: round 61 found the word here, chips in the
             // Motion panel and a real switch in the bass panel)
@@ -917,6 +925,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             Spacer(Modifier.width(4.dp))
         } else if (row.toggle != null) Switch(row.toggle, lit)
         else if (row.key == "eq-open" || row.opens || (Os && row.kind == CcRow.Kind.Settings)) Chevron(ink)
+        else if (Os && (row.detail == "Connecting\u2026" || row.detail == "Switching\u2026")) OnItsWay(ink)
         else if (row.kind != CcRow.Kind.Settings && row.kind != CcRow.Kind.Note) Tick(row.checked, ink, lit)
     }
 }
@@ -1029,6 +1038,21 @@ private fun Switch(on: Boolean, lit: Float) {
 }
 
 /** The round mark at a row's end: an empty ring, or a filled one with a tick for what is in use. */
+/** Where the tick will stand, while the output picked is on its way: a small ring going round. */
+@Composable
+private fun OnItsWay(ink: Color) {
+    val turn by androidx.compose.animation.core.rememberInfiniteTransition(label = "CcOnItsWay").animateFloat(
+        0f, 360f, androidx.compose.animation.core.infiniteRepeatable(tween(900, easing = androidx.compose.animation.core.LinearEasing)), label = "CcOnItsWay"
+    )
+    Canvas(Modifier.size(18.dp)) {
+        val w = 2.dp.toPx()
+        val o = 3.dp.toPx()
+        val box = androidx.compose.ui.geometry.Size(size.width - 2 * o, size.height - 2 * o)
+        drawArc(ink.copy(alpha = 0.22f), 0f, 360f, false, Offset(o, o), box, style = Stroke(w))
+        drawArc(ink, turn, 90f, false, Offset(o, o), box, style = Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+    }
+}
+
 @Composable
 private fun Tick(checked: Boolean, ink: Color, lit: Float) {
     if (Os) {

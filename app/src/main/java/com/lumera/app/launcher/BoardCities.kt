@@ -21,13 +21,13 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /*
- * The city on Home's Elsewhere widget, drawn from nothing but its sun: the sky it has this minute,
+ * The city on Home's City widget, drawn from nothing but its sun: the sky it has this minute,
  * its houses against it, one thing one knows it by, and its windows lit as the dark comes. Drawn
  * once for each minute's light, so a widget at rest costs nothing.
  */
 
 @Composable
-internal fun BoxScope.CityView(c: CityNow, size: BoardSize) {
+internal fun BoxScope.CityView(c: CityNow, size: BoardSize, dim: Float = 0f) {
     Box(Modifier.fillMaxSize().drawWithCache {
         val sky = skyColours(c.sun, c.rising)
         val dark = (1f - ((c.sun + 7) / 12).toFloat()).coerceIn(0f, 1f)
@@ -68,6 +68,7 @@ internal fun BoxScope.CityView(c: CityNow, size: BoardSize) {
                 drawRect(Brush.verticalGradient(listOf(lerp(sky[2], ink, 0.45f), lerp(sky[0], ink, 0.5f)), startY = ground, endY = h), Offset(0f, ground), Size(w, h - ground))
                 drawLine(Color.White.copy(alpha = 0.22f), Offset(0f, ground), Offset(w, ground), 0.8f * d)
             }
+            if (dim > 0f) drawRect(Color(0xFF040818).copy(alpha = dim))
         }
     })
 }

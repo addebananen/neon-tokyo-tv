@@ -24,11 +24,11 @@ class ShelfLineRulesTest {
     }
 
     @Test
-    fun `a song's time left is told in whole minutes and never as none`() {
+    fun `a song's time left is told in whole minutes and its last one as such`() {
         assertEquals("2 min left", MusicShelfRules.left(112_000L))
-        assertEquals("2 min left", MusicShelfRules.left(61_000L))
+        assertEquals("2 min left", MusicShelfRules.left(91_000L))
         assertEquals("1 min left", MusicShelfRules.left(60_000L))
-        assertEquals("1 min left", MusicShelfRules.left(0L))
+        assertEquals("Under a minute left", MusicShelfRules.left(15_000L))
     }
 
     @Test

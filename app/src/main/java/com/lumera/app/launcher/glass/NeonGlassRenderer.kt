@@ -563,6 +563,11 @@ internal class NeonGlassRenderer private constructor() {
             dirty = true
             activeAt = now
         }
+        // ...and so is another city's light on its way over it (a city's widget pressed)
+        if (com.lumera.app.os.NeonOs.active && !softChip && tideWanted && hasFrame && now - filmAt > 40L && DeepBlueTide.onItsWay()) {
+            dirty = true
+            activeAt = now
+        }
         // ...and so are the depth's layers while they fade in
         if (com.lumera.app.os.NeonOs.active && !softChip && tideOn && depthInAt != 0L && now - depthInAt < DEPTH_FADE_MS + 40L && now - filmAt > 40L) {
             dirty = true
@@ -1019,7 +1024,7 @@ internal class NeonGlassRenderer private constructor() {
     private fun tide(): Boolean {
         if (!tideWanted || progTide == 0) return false
         val now = SystemClock.elapsedRealtime()
-        if (tideAt == 0L || now - tideAt > 1000L) {
+        if (tideAt == 0L || now - tideAt > 1000L || DeepBlueTide.onItsWay()) {
             tideAt = now
             if (!DeepBlueTide.now(tideU)) tideU[DeepBlueTide.MIX] = 0f
             // (a new look's motes are drawn with it, whichever draw first brings the look)

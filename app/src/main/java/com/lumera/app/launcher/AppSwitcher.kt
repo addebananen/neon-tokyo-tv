@@ -480,12 +480,14 @@ internal fun AppSwitcher(
                             transformOrigin = TransformOrigin(0.5f, (HEADER + cardH / 2) / (HEADER + cardH))
                         }
                 ) {
+                    // (the name changes with the press, not once the cards have glided: h14)
+                    val named by animateFloatAsState(if (target == 0f) 1f else 0f, tween(90), label = "cardName")
                     val plays = nowTrack?.takeIf { SwitcherRules.plays(app.packageName, it.packageName, it.tag, appContext.packageName) }
                     CardHeader(
                         app,
                         now = plays,
                         // (the app being left gets its name once the switcher is open)
-                        front = { (1f - abs(dState.value) * 1.6f).coerceIn(0f, 1f) * (1f - grown()) * (if (newest && grows) shown.value * (1f - grown()) else 1f) },
+                        front = { (if (NeonOs.active) named else (1f - abs(dState.value) * 1.6f).coerceIn(0f, 1f)) * (1f - grown()) * (if (newest && grows) shown.value * (1f - grown()) else 1f) },
                         stacked = { dState.value < -0.5f },
                         near = { (1f - abs(dState.value) * 1.6f).coerceIn(0f, 1f) },
                         // Neon Tokyo OS: only the first card of the stack shows its icon over its

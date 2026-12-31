@@ -338,27 +338,32 @@ adb logcat -d -s HomeBoard:I | tail -n 12 >> "$h_log"
 grep -q "tool Move" "$h_log" || fail "widgets: Move did nothing"
 grep -q "tool Remove" "$h_log" || fail "widgets: Remove did nothing"
 grep -q "tool Undo" "$h_log" || fail "widgets: a widget taken away could not be put back"
-b_home evening; b_up
+b_home evening; b_up; sleep 12
 h_shot board-evening
-b_home days; b_up
+b_home days; b_up; sleep 12
 h_shot board-days
 # A new profile's own: out of sight, one press down; its gallery and a countdown of one's own
 b_home default
 h_shot board-new-rest
 b_up
 h_shot board-new
-n=$(b_said "gallery,"); key DPAD_RIGHT DPAD_RIGHT; sleep 2; key DPAD_CENTER; b_until "gallery," "$n"; sleep 14
+# (OK on a city: its light on Home's own sea for a few seconds, held here by pressing it as the shot is due)
+key DPAD_RIGHT; sleep 4; key DPAD_CENTER; sleep 3
+h_shot board-city-look
+sleep 8
+n=$(b_said "gallery,"); key DPAD_RIGHT; sleep 2; key DPAD_CENTER; b_until "gallery," "$n"; sleep 14
 h_shot board-gallery
 key DPAD_RIGHT; sleep 9
 h_shot board-gallery-photo
 key DPAD_RIGHT DPAD_RIGHT; sleep 5
 h_shot board-gallery-next
 key DPAD_LEFT DPAD_LEFT DPAD_LEFT; sleep 4
-n=$(b_said "added countdown"); key DPAD_CENTER; b_until "added countdown" "$n"; sleep 12
+key DPAD_CENTER; sleep 16
 h_shot board-countdown-name
 key BACK; sleep 9
 h_shot board-countdown
-key BACK; sleep 16
+# (Back would leave the board as it was: on to a dial, and OK puts it up)
+key DPAD_RIGHT; sleep 2; n=$(b_said "added countdown"); key DPAD_CENTER; b_until "added countdown" "$n"; sleep 16
 h_shot board-new-with-countdown
 adb logcat -d -s HomeBoard:I | tail -n 12 >> "$h_log"
 grep -q "added countdown" "$h_log" || fail "widgets: a countdown could not be added from the gallery"

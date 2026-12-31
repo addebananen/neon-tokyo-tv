@@ -171,4 +171,26 @@ class HomeBoardTest {
         "pizza in the fridge. home at nine".forEach { c -> s = if (c == ' ') spaced(s, 90) else written(s, c, 90) }
         assertEquals("Pizza in the fridge. Home at nine", s)
     }
+
+    @Test
+    fun `with nothing begun the evening still says how late it would get`() {
+        val now = 1_800_000_000_000L
+        val any = Evening.of(emptyList(), now).orAny()
+        assertEquals(listOf("A film", "An episode"), any.picks.map { it.title })
+        assertTrue(any.endWords(any.picks[0]).startsWith("about "))
+        // (tonight's match is the evening's own, and stays first)
+        assertTrue(Evening.of(emptyList(), now, (now + 3_600_000L) to "LHF - SAIK").orAny().picks.isEmpty())
+    }
+
+    @Test
+    fun `a look in on another city comes, stays and goes home by itself`() {
+        val tide = com.lumera.app.launcher.glass.DeepBlueTide
+        val to = 1_000L + com.lumera.app.launcher.glass.DeepBlueTide.VISIT_MS
+        assertEquals(0f, tide.visitShare(1_000L, 1_000L, to), 0.001f)
+        assertEquals(1f, tide.visitShare(3_000L, 1_000L, to), 0.001f)
+        assertTrue(tide.visitShare(to - 450L, 1_000L, to) in 0.3f..0.7f)
+        assertEquals(0f, tide.visitShare(to, 1_000L, to), 0.001f)
+        assertEquals(0f, tide.visitShare(50L, 0L, 0L), 0.001f)
+        BoardCity.entries.forEach { c -> assertTrue(CityNow.of(c, 1_800_000_000_000L).look in tide.LOOK_NAMES) }
+    }
 }

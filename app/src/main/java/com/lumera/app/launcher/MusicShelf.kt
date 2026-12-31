@@ -180,9 +180,10 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                             // (and what the remote's play key does here first of all on the same
                             // line, the cover's foot: h11 found it alone under the cover)
                             Row(Modifier.height(20.dp).riseIn(260, key), verticalAlignment = Alignment.CenterVertically) {
-                                PlayKeyHint(Modifier, label = if (song.playing) "Pause" else "Play")
+                                // (the key's own mark says it: with its word the line lay over the picture's middle, h14)
+                                PlayKeyHint(Modifier, label = null)
                                 if (song.duration > 0 && song.position >= 0) {
-                                    Spacer(Modifier.width(20.dp))
+                                    Spacer(Modifier.width(16.dp))
                                     Left(song, Modifier)
                                     Spacer(Modifier.width(14.dp))
                                     // (white, as the shelf's words are: h9 read the theme's steel
@@ -353,8 +354,8 @@ private fun Left(song: Track, modifier: Modifier) {
 
 /** Neon Tokyo OS: the music shelf's words. */
 internal object MusicShelfRules {
-    /** "2 min left", in whole minutes, the last one said as such until the song is over. */
-    fun left(ms: Long): String = "${((ms + 59_999L) / 60_000L).coerceAtLeast(1L)} min left"
+    /** "2 min left", to the nearest minute; the last one says so (h14: "1 min left" with 15 seconds to go). */
+    fun left(ms: Long): String = if (ms < 60_000L) "Under a minute left" else "${(ms + 30_000L) / 60_000L} min left"
 }
 
 /** The CI's preview: a painted cover and a made-up song, since the emulator plays no music. */

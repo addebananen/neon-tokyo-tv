@@ -85,17 +85,30 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
         }
     }
     if (ui.gallery) BoardGallery(room, items, onAdd = { made ->
-        Log.i(TAG, "added ${made.id} ${made.size}")
-        keep(items + made)
-        ui.focused = made.id
-        // (a countdown is nothing until it has a day: straight on to its dials)
-        if (made.kind == BoardKind.Countdown) ui.setUp = made.id
+        // (a countdown is nothing until it has a day: on to its dials, and onto the board from there)
+        if (made.kind == BoardKind.Countdown) { ui.fresh = made; ui.setUp = made.id }
+        else {
+            Log.i(TAG, "added ${made.id} ${made.size}")
+            keep(items + made)
+            ui.focused = made.id
+        }
         ui.gallery = false
     }, onClose = { ui.gallery = false })
     ui.setUp?.let { id ->
-        val item = items.firstOrNull { it.id == id }
+        val made = ui.fresh?.takeIf { it.id == id }
+        val item = made ?: items.firstOrNull { it.id == id }
         if (item == null) LaunchedEffect(id) { ui.setUp = null }
-        else CountdownSetUp(item, room, onChange = { next -> keep(items.map { if (it.id == id) next else it }) }, onClose = { ui.setUp = null })
+        else key(id) {
+            CountdownSetUp(item, room, fresh = made != null, onDone = { next ->
+                if (made != null) {
+                    Log.i(TAG, "added $id ${next.size}")
+                    keep(items + next)
+                    ui.focused = id
+                } else keep(items.map { if (it.id == id) next else it })
+                ui.fresh = null
+                ui.setUp = null
+            }, onClose = { ui.fresh = null; ui.setUp = null })
+        }
     }
     when (val p = ui.panel) {
         BoardPanel.Weather -> boardForecast()?.let { WeatherPanel(it, onDismiss = { ui.panel = null }) }
@@ -264,7 +277,7 @@ private fun BoardGallery(room: BoardRoom, items: List<BoardItem>, onAdd: (BoardI
             Spacer(Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (offer.kind.sizes.size > 1) {
-                    SizeWords(offer.kind.sizes, size)
+                    SizeDial(size)
                     Spacer(Modifier.width(26.dp))
                 }
                 BoardMap(landing ?: BoardRules.lay(items).orEmpty(), lit = offer.id, cell = 17.dp, tall = 7.dp, rows = BoardRules.ROWS)
@@ -274,29 +287,29 @@ private fun BoardGallery(room: BoardRoom, items: List<BoardItem>, onAdd: (BoardI
             SheetHint("\u25C0 \u25B6", "${at + 1} of ${offers.size}")
             if (offer.kind.sizes.size > 1) SheetHint("\u25B2 \u25BC", "Size")
             SheetHint("OK", "Add")
+            SheetHint("Back", "Close")
         }
     }
 }
 
 private val GalleryOk = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A)
 
-/** The sizes side by side, the one chosen on its own light. */
+/** The size it is shown at, turned with Up and Down as the tools' dials are (h14: three sizes in a row asked for Left and Right). */
 @Composable
-private fun SizeWords(sizes: List<BoardSize>, at: BoardSize) = Row(
-    Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)).padding(3.dp),
+private fun SizeDial(at: BoardSize) = Row(
+    Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 16.dp).height(34.dp),
     verticalAlignment = Alignment.CenterVertically
 ) {
-    sizes.forEach { s ->
-        val on by animateFloatAsState(if (s == at) 1f else 0f, tween(140), label = "SizeWord")
-        Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.92f * on)).padding(horizontal = 14.dp, vertical = 4.dp)) {
-            BoardWords(s.title, 14f, color = androidx.compose.ui.graphics.lerp(Color.White, Color(0xFF0A1530), on), alpha = 0.72f + 0.28f * on, bold = s == at)
-        }
-    }
+    BoardWords("Size", 14f, alpha = 0.7f)
+    Spacer(Modifier.width(8.dp))
+    BoardWords(at.title, 15f, bold = true)
+    Spacer(Modifier.width(8.dp))
+    DialMark(Color.White.copy(alpha = 0.8f))
 }
 
 // ---- A countdown's dials ----
 
-private enum class DayDial(val title: String) { Name("What"), Day("Day"), Month("Month"), Year("Year"), Yearly("Every year"), Picture("Picture") }
+private enum class DayDial(val title: String) { Name("What"), Day("Day"), Month("Month"), Yearly("Every year"), Year("Year"), Picture("Picture"), Done("") }
 
 /** [opts] with [dial] turned [step], [today] being the day it is; the photos to choose among in [photos]. */
 internal fun dayTurned(opts: Map<String, String>, dial: String, step: Int, today: Long, photos: List<String>): Map<String, String> {
@@ -323,7 +336,9 @@ internal fun dayTurned(opts: Map<String, String>, dial: String, step: Int, today
 }
 
 @Composable
-private fun CountdownSetUp(item: BoardItem, room: BoardRoom, onChange: (BoardItem) -> Unit, onClose: () -> Unit) {
+private fun CountdownSetUp(was: BoardItem, room: BoardRoom, fresh: Boolean, onDone: (BoardItem) -> Unit, onClose: () -> Unit) {
+    // (turned here, and on the board only when it is said to be done: Back leaves everything as it was)
+    var item by remember { mutableStateOf(was) }
     val photos = rememberPhotos()
     val today = dayOf(System.currentTimeMillis())
     var at by remember { mutableIntStateOf(0) }
@@ -333,11 +348,13 @@ private fun CountdownSetUp(item: BoardItem, room: BoardRoom, onChange: (BoardIte
     val c = Countdown.of(item.opts, System.currentTimeMillis())
     val told = item.opts["day"]?.toLongOrNull() ?: c.day
     val (y, m, d) = Countdown.parts(told)
-    val dials = DayDial.entries.filter { it != DayDial.Picture || photos.isNotEmpty() }
+    // (which year means nothing to a day that comes back every year)
+    val dials = DayDial.entries.filter { (it != DayDial.Picture || photos.isNotEmpty()) && (it != DayDial.Year || !c.yearly) }
+    fun done() = onDone(item.copy(opts = item.opts + ("name" to (item.opts["name"] ?: c.name)) + ("day" to "$told") + ("since" to (item.opts["since"] ?: "$today")) + ("yearly" to (item.opts["yearly"] ?: if (c.yearly) "1" else "0"))))
     fun turn(step: Int) {
         val dial = dials[at]
-        if (dial == DayDial.Name) { OsSounds.play(OsSounds.Kind.Edge); return }
-        onChange(item.copy(opts = dayTurned(item.opts + ("name" to (item.opts["name"] ?: c.name)), dial.name, step, today, photos.map { it.id })))
+        if (dial == DayDial.Name || dial == DayDial.Done) { OsSounds.play(OsSounds.Kind.Edge); return }
+        item = item.copy(opts = dayTurned(item.opts + ("name" to (item.opts["name"] ?: c.name)), dial.name, step, today, photos.map { it.id }))
         OsSounds.play(OsSounds.Kind.Move)
     }
     BoardPage("Set up the countdown", onClose, covered = naming, onKey = { e, down ->
@@ -356,7 +373,7 @@ private fun CountdownSetUp(item: BoardItem, room: BoardRoom, onChange: (BoardIte
                 else if (!down && armed[0]) {
                     armed[0] = false
                     OsSounds.play(OsSounds.Kind.Select)
-                    if (dials[at] == DayDial.Name) naming = true else if (dials[at] == DayDial.Yearly) turn(1) else onClose()
+                    if (dials[at] == DayDial.Name) naming = true else if (dials[at] == DayDial.Yearly) turn(1) else done()
                 }
                 true
             }
@@ -376,11 +393,18 @@ private fun CountdownSetUp(item: BoardItem, room: BoardRoom, onChange: (BoardIte
                     DayDial.Month -> MONTHS[m - 1]
                     DayDial.Year -> "$y"
                     DayDial.Yearly -> if (c.yearly) "Yes" else "No"
+                    DayDial.Done -> ""
                     DayDial.Picture -> photos.indexOfFirst { it.id == item.opts["photo"] }.let { if (it < 0) "None" else "${it + 1} of ${photos.size}" }
                 }
                 val ink = androidx.compose.ui.graphics.lerp(Color.White, Color(0xFF0A1530), on)
-                Column(
-                    Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f + 0.87f * on)).padding(horizontal = 18.dp, vertical = 10.dp)
+                // (as tall as the dials beside it: the one that puts it on the board)
+                if (dial == DayDial.Done) Box(
+                    Modifier.padding(start = 10.dp).height(DialHeight).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.16f + 0.78f * on)).padding(horizontal = 26.dp),
+                    contentAlignment = Alignment.Center
+                ) { BoardWords(if (fresh) "Add" else "Save", 18f, color = ink, bold = true) }
+                else Column(
+                    Modifier.height(DialHeight).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f + 0.87f * on)).padding(horizontal = 18.dp),
+                    verticalArrangement = Arrangement.Center
                 ) {
                     BoardWords(dial.title, 13f, color = ink, alpha = 0.7f)
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -391,19 +415,26 @@ private fun CountdownSetUp(item: BoardItem, room: BoardRoom, onChange: (BoardIte
             }
         }
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-            if (dials[at] == DayDial.Name) SheetHint("OK", "Write") else { SheetHint("\u25B2 \u25BC", "Turn"); SheetHint("OK", if (dials[at] == DayDial.Yearly) "Turn" else "Done") }
-            SheetHint("Back", "Done")
+            val put = if (fresh) "Add" else "Save"
+            when (dials[at]) {
+                DayDial.Name -> SheetHint("OK", "Write")
+                DayDial.Done -> SheetHint("OK", put)
+                else -> { SheetHint("\u25B2 \u25BC", "Turn"); SheetHint("OK", if (dials[at] == DayDial.Yearly) "Turn" else put) }
+            }
+            SheetHint("Back", "Cancel")
         }
     }
     if (naming) OsNameSheet(
         title = "What are you waiting for?", initial = item.opts["name"].orEmpty(), face = null, maxLength = 22, extra = "0123456789", mark = Glyph.Calendar, night = true, words = true,
         onDone = { name ->
-            onChange(item.copy(opts = item.opts + ("name" to name) + ("day" to "$told") + ("since" to (item.opts["since"] ?: "$today")) + ("yearly" to (item.opts["yearly"] ?: "0"))))
+            item = item.copy(opts = item.opts + ("name" to name) + ("day" to "$told") + ("since" to (item.opts["since"] ?: "$today")) + ("yearly" to (item.opts["yearly"] ?: "0")))
             naming = false
             at = 1
         },
         onClose = { naming = false }
     )
 }
+
+private val DialHeight = 58.dp
 
 private val MONTHS = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")

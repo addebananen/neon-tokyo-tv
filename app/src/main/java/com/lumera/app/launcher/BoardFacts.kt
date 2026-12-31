@@ -79,6 +79,11 @@ internal data class Evening(val now: Long, val picks: List<EveningPick>, val mat
     /** Where midnight falls on it, if it does. */
     val midnight: Long? get() = Calendar.getInstance().apply { timeInMillis = now; add(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis.takeIf { it < now + span }
 
+    /** With nothing begun, what the evening has room for all the same. */
+    fun orAny(): Evening = if (picks.isNotEmpty() || match != null) this else copy(picks = listOf(
+        EveningPick("A film", null, 115, false, 0f, null), EveningPick("An episode", null, 50, false, 0f, null)
+    ))
+
     companion object {
         /** The evening [entries] (what a profile is in the middle of) make from [now]. */
         fun of(entries: List<ContinueEntry>, now: Long, match: Pair<Long, String>? = null): Evening = Evening(
@@ -193,7 +198,7 @@ internal data class Countdown(val name: String, val day: Long, val days: Int, va
 /** What [who] watched last. */
 internal data class Seen(val who: HomeProfile, val title: String, val part: String?, val at: Long, val now: Boolean = false, val art: String? = null, val type: String = "", val id: String = "", val profileId: Int = -1)
 
-// ---- Elsewhere ----
+// ---- City ----
 
 /** A city to look in on, with what stands against its sky. */
 internal enum class BoardCity(val key: String, val title: String, val zone: String, val lat: Double, val lon: Double) {
@@ -228,6 +233,16 @@ internal data class CityNow(val city: BoardCity, val at: Long, val sun: Double, 
     /** "tomorrow" or "yesterday" where its day is another than this one. */
     val dayWords: String?
         get() = when (dayOf(at, city.timeZone) - dayOf(at, here)) { 1L -> "tomorrow"; -1L -> "yesterday"; else -> null }
+
+    /** The sea's own look for the light it has ([com.lumera.app.launcher.glass.DeepBlueTide]). */
+    val look: String
+        get() = when {
+            sun > 9 -> "day"
+            sun > 0 -> if (rising) "dawn" else "golden"
+            sun > -6 -> if (rising) "dawn" else "dusk"
+            sun > -13 -> if (rising) "predawn" else "dusk"
+            else -> "night"
+        }
 
     /** What the light is like there, in a word or two. */
     val light: String

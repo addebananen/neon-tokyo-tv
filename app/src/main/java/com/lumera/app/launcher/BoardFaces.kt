@@ -1,9 +1,13 @@
 package com.lumera.app.launcher
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +46,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -90,7 +95,8 @@ internal fun BoardWords(
             lineBreak = if (lines > 1) androidx.compose.ui.text.style.LineBreak.Heading else androidx.compose.ui.text.style.LineBreak.Unspecified,
             textAlign = if (end) TextAlign.End else TextAlign.Unspecified,
             color = (color ?: look.text).copy(alpha = seen),
-            shadow = if (shade) Shadow(Color(0xB3040818), blurRadius = 10f) else look.shade?.let { Shadow(it, blurRadius = 8f) }
+            // (dark words on a white plate carry no dark behind them: it made them look smudged, h14)
+            shadow = if (color != null && color.luminance() < 0.4f) null else if (shade) Shadow(Color(0xB3040818), blurRadius = 10f) else look.shade?.let { Shadow(it, blurRadius = 8f) }
         )
     )
 }
@@ -153,7 +159,8 @@ private fun DrawScope.stretch(to: Float, midnight: Float?, y: Float, thick: Floa
     if (glint in 0f..1f) {
         val g = Offset(end * glint, y)
         val a = (if (glint < 0.15f) glint / 0.15f else if (glint > 0.85f) (1f - glint) / 0.15f else 1f).coerceIn(0f, 1f)
-        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.75f * a), Color.Transparent), g, thick * 4.5f), thick * 4.5f, g)
+        // (kept to its own line: it washed over the title above, h14)
+        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.75f * a), Color.Transparent), g, thick * 2.2f), thick * 2.2f, g)
     }
 }
 
@@ -431,13 +438,19 @@ internal fun BoxScope.NoteFace(note: BoardNote?, ink: Color, now: Long, size: Bo
     }
 }
 
-// ---- Elsewhere: another city's hour ----
+// ---- City: another city's hour ----
 
 @Composable
-internal fun BoxScope.CityFace(c: CityNow, size: BoardSize) {
+internal fun BoxScope.CityFace(c: CityNow, size: BoardSize, looking: Boolean = false, sea: Boolean = false) {
+    // (OK looks in on it: what the small one has no room for, and whose light the sea has taken)
+    val under = if (looking && sea) "Its light is on your sea" else listOfNotNull(c.gapWords, c.dayWords).joinToString(", ")
+    @Composable
+    fun said(text: String, size: Float, alpha: Float, bold: Boolean = false) = AnimatedContent(
+        text, transitionSpec = { fadeIn(tween(160, delayMillis = 40)) togetherWith fadeOut(tween(90)) using null }, label = "CitySaid"
+    ) { BoardWords(it, size, alpha = alpha, bold = bold, shade = true) }
     when (size) {
         BoardSize.Small -> Column(Modifier.align(Alignment.TopStart).padding(start = Pad, top = 8.dp)) {
-            BoardWords(c.city.title, 14.5f, alpha = 0.95f, bold = true, shade = true)
+            said(if (looking) c.gapWords else c.city.title, 14.5f, 0.95f, bold = true)
             BoardWords(c.clock, 30f, bold = true, shade = true)
         }
         BoardSize.Wide -> Column(Modifier.align(Alignment.CenterStart).padding(start = 16.dp)) {
@@ -445,12 +458,12 @@ internal fun BoxScope.CityFace(c: CityNow, size: BoardSize) {
                 BoardWords(c.clock, 36f, bold = true, shade = true)
                 BoardWords(c.city.title, 18f, Modifier.padding(start = 11.dp, bottom = 5.dp), bold = true, shade = true)
             }
-            BoardWords(listOfNotNull(c.gapWords, c.dayWords).joinToString(", "), 13.5f, alpha = 0.92f, shade = true)
+            said(under, 13.5f, 0.92f)
         }
         BoardSize.Large -> Column(Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 12.dp)) {
             BoardWords(c.city.title, 20f, bold = true, shade = true)
             BoardWords(c.clock, 58f, bold = true, shade = true)
-            BoardWords(listOfNotNull(c.gapWords, c.dayWords).joinToString(", "), 14.5f, alpha = 0.94f, shade = true)
+            said(under, 14.5f, 0.94f)
             BoardWords(c.light, 14.5f, alpha = 0.86f, shade = true)
         }
     }
@@ -470,7 +483,8 @@ internal fun BoxScope.BoardSkyFace(sky: SkyDay, size: BoardSize) {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 BoardWords(OsSky.name(sky.look), 15.5f, bold = true)
-                BoardWords(nextLine, 13f, alpha = 0.78f)
+                // (the sun itself: "Night / Before dawn 07:03" read as two names for one thing, h14)
+                BoardWords(if (sky.up) "Sunset ${OsSky.clock(sky.set)}" else "Sunrise ${OsSky.clock(sky.rise)}", 13f, alpha = 0.78f)
             }
         }
         BoardSize.Wide -> Row(Modifier.fillMaxSize().padding(start = 16.dp, end = 14.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {

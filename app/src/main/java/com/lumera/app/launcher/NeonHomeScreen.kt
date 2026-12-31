@@ -1554,7 +1554,17 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 if (board != null) {
                     // Widgets that wait out of sight show as their own small map at the foot
                     val hint by animateFloatAsState(if (waits && tab == HomeTab.Home && !board.up) 1f else 0f, tween(220), label = "BoardMap")
-                    if (hint > 0.01f) BoardMap(board.places, Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp).graphicsLayer { alpha = 0.5f * hint * shown() * (1f - maxOf(ccHush, switchBack)) })
+                    if (hint > 0.01f) Column(
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp).graphicsLayer { alpha = 0.6f * hint * shown() * (1f - maxOf(ccHush, switchBack)) },
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        BoardMap(board.places, cell = 14.dp, tall = 6.dp)
+                        // (and which way it is: h14 read the map alone as a stray pill)
+                        Canvas(Modifier.padding(top = 6.dp).size(13.dp, 6.dp)) {
+                            val p = androidx.compose.ui.graphics.Path().apply { moveTo(0f, 0f); lineTo(size.width / 2, size.height); lineTo(size.width, 0f) }
+                            drawPath(p, Color.White, style = Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                        }
+                    }
                     BoardTools(board, profile, Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp))
                 }
 
@@ -2459,11 +2469,12 @@ private fun Modifier.wideFocus(shape: Shape, lit: () -> Float): Modifier = drawW
     val body = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.16f), 0.55f to Color.White.copy(alpha = 0.06f), 1f to Color.White.copy(alpha = 0.03f))
     val w = 2.5.dp.toPx()
     val ring = Stroke(w)
-    onDrawBehind {
+    onDrawWithContent {
         val l = lit().coerceIn(0f, 1f)
-        if (l <= 0f) return@onDrawBehind
-        drawPath(path, body, alpha = l)
-        clipPath(path) { drawPath(path, Color.White, style = ring, alpha = 0.9f * l) }
+        if (l > 0f) drawPath(path, body, alpha = l)
+        drawContent()
+        // (over what lies on the glass: a widget that is all picture hid it, h14)
+        if (l > 0f) clipPath(path) { drawPath(path, Color.White, style = ring, alpha = 0.9f * l) }
     }
 }
 
