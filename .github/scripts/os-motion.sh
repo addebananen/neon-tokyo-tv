@@ -3848,12 +3848,21 @@ fi
 # page and YouTube, one after another and each said by itself; then what a page takes to stand when
 # its card was rested on (read ahead) and when OK came at once. ANSWERS-l.md is the summary.
 if want l; then
+# (asked, and waited for until it is said, a minute and a half at most: the app hears it on its main
+# thread, and behind a frame of twenty seconds it said nothing within the one second it had, so
+# presses that were all there read as none: runs 969 and 970)
+asked() {
+  local n; n=$(adb logcat -d -s NeonHealth:I | grep -c "answers $1:")
+  (timeout 90 adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label "$1" > /dev/null 2>&1 &)
+  for _ in $(seq 1 90); do sleep 1; [ "$(adb logcat -d -s NeonHealth:I | grep -c "answers $1:")" -gt "$n" ] && { sleep 0.5; return 0; }; done
+  return 1
+}
 answers() {
-  adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label "$1" > /dev/null 2>&1; sleep 1
+  asked "$1" || true
   adb logcat -d -s NeonHealth:I | tr -d '\r' | grep "answers $1:" | sed 's/.*answers [^:]*: //' > "$OUT/answers-$1.txt"
   { echo; echo "### $2"; echo; sed 's/^/- /' "$OUT/answers-$1.txt"; } >> "$OUT/ANSWERS-l.md"
   [ -s "$OUT/answers-$1.txt" ] || echo "::warning::the app said nothing of how fast it answered on $2"
-  adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label from > /dev/null 2>&1; sleep 0.5
+  asked from || true
 }
 # (keys from adb never reach the overlay's own filter: the Control Center's come as its own words)
 # (the keys go to whatever window has the focus: run 921 sent Home thirteen and the app got none)
@@ -3865,6 +3874,9 @@ over() { adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show "$1" > /de
 walk() { for k in "$@"; do timeout 20 adb shell input keyevent "$k"; sleep 0.6; done; }
 echo "# How fast Neon Tokyo OS answers the remote (emulator, software graphics)" > "$OUT/ANSWERS-l.md"
 adb logcat -G 16M > /dev/null 2>&1 || true
+# (Android never ends an app it takes to be under a debugger for being slow to take a key: in run
+# 970 it ended Home five times over, each before its shaders were saved, so each began anew)
+adb shell am set-debug-app --persistent "$PKG" > /dev/null 2>&1 || true
 adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
 adb shell settings put secure accessibility_enabled 1
 # Home opened, and not one key before it is up: the emulator links every shader of a new install in
@@ -3886,7 +3898,7 @@ home_up; in_front NeonHomeActivity || true
 settled=$((SECONDS + 300))
 while [ "$SECONDS" -lt "$settled" ]; do
   anr_wait
-  if [ "$(adb shell pidof "$PKG" | tr -d '\r')" != "$home_was" ] || ! adb shell dumpsys window 2>/dev/null | grep -m1 "mCurrentFocus" | grep -q NeonHomeActivity; then
+  if [ -z "$home_was" ] || [ "$(adb shell pidof "$PKG" | tr -d '\r')" != "$home_was" ] || ! adb shell dumpsys window 2>/dev/null | grep -m1 "mCurrentFocus" | grep -q NeonHomeActivity; then
     echo "Home is not there (process ${home_was:-none}, now $(adb shell pidof "$PKG" | tr -d '\r')): opened again"; home_up
   fi
   walk DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_LEFT DPAD_LEFT; sleep 3
@@ -3894,7 +3906,7 @@ while [ "$SECONDS" -lt "$settled" ]; do
   [ -n "$t" ] && [ "$t" -lt 2500 ] && in_front NeonHomeActivity && { echo "Home answers in $t ms at most, $((SECONDS - settled + 300)) s of walking after it was up"; break; }
 done
 home_pid=$(adb shell pidof "$PKG" | tr -d '\r')
-adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label from > /dev/null 2>&1; sleep 1
+asked from || true
 record answer-home 25
 walk DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_DOWN DPAD_UP DPAD_UP
 record_end answer-home
@@ -3926,7 +3938,7 @@ fi
 key DPAD_CENTER
 wait_for "Continue\\|Popular\\|Trending\\|Top" 60 || fail "the film app never showed catalog rows"
 sleep 8
-adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label from > /dev/null 2>&1; sleep 1
+asked from || true
 walk DPAD_DOWN DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_DOWN DPAD_RIGHT DPAD_UP DPAD_LEFT DPAD_RIGHT
 answers films "The film app's rows"
 # (a first page opened and left, so what is timed is the page and not the app's code being read in)
@@ -3955,7 +3967,7 @@ answers title "A title's page and a person's"
 grep -q "read ahead" "$OUT/answers-pages.txt" || echo "::warning::no title was read ahead while its card had the focus"
 grep -q "stood after" "$OUT/answers-pages.txt" || echo "::warning::no title's page said how long it took to stand"
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1; sleep 14
-adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label from > /dev/null 2>&1; sleep 1
+asked from || true
 walk DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_DOWN DPAD_LEFT DPAD_UP DPAD_UP DPAD_RIGHT DPAD_CENTER; sleep 3
 shot answer-youtube
 walk BACK
