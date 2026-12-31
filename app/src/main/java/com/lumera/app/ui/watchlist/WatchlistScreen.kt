@@ -124,7 +124,7 @@ fun WatchlistScreen(
 
     // (the CI's OS pass: tickets of other days, once)
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) {
-        if (com.lumera.app.NtTab.tickets) { com.lumera.app.NtTab.tickets = false; viewModel.seedTickets() }
+        if (com.lumera.app.NtTab.tickets) { com.lumera.app.NtTab.tickets = false; viewModel.seedTickets(context.applicationContext, currentProfile?.id) }
     }
     // Resolve missing posters (e.g., items pulled from Trakt)
     LaunchedEffect(movies) { movies.forEach { viewModel.resolvePosterIfNeeded(it) } }
@@ -429,7 +429,7 @@ fun WatchlistScreen(
                         onMovieClick = onMovieClick,
                         onViewMore = {},
                         onFocused = { item: MetaItem?, key: String ->
-                            item?.let { ahead?.title(it.type, it.id, null, it.name, it.background, it.poster) }
+                            item?.let { ahead?.title(it.type, it.id, null, it.name, it.background, it.poster, card = it) }
                             lastFocusedKey = key
                             viewModel.lastFocusedKey = key
                         },
@@ -455,7 +455,7 @@ fun WatchlistScreen(
                         onMovieClick = onMovieClick,
                         onViewMore = {},
                         onFocused = { item: MetaItem?, key: String ->
-                            item?.let { ahead?.title(it.type, it.id, null, it.name, it.background, it.poster) }
+                            item?.let { ahead?.title(it.type, it.id, null, it.name, it.background, it.poster, card = it) }
                             lastFocusedKey = key
                             viewModel.lastFocusedKey = key
                         },
@@ -530,6 +530,8 @@ fun WatchlistScreen(
                         onYear = { viewModel.yearLeft = null; viewModel.yearOpen = true },
                         list = watchedLately,
                         admit = currentProfile?.name.orEmpty(),
+                        profileId = currentProfile?.id,
+                        others = viewModel.others.collectAsState().value.filter { it.id != currentProfile?.id }.map { it.name.trim() }.filter { it.isNotEmpty() }.distinct(),
                         startPadding = startPadding,
                         drawerRequester = drawerRequester,
                         entryRequester = if (movies.isEmpty() && series.isEmpty() && upcoming.isEmpty()) entryRequester else null,
@@ -614,8 +616,9 @@ internal enum class WatchlistOrder(val label: String) {
 
 /**
  * Neon Tokyo OS: "Watched lately", once per title, newest first, each on the ticket it was seen on
- * ([OsTicket]) saying when ("Today", "Monday", "2 Dec"); OK opens its page, OK held takes it out of the history and so out of the
- * rows it feeds (Netflix's viewing history, critic film round 26).
+ * ([OsTicket]) saying when ("Today", "Monday", "2 Dec"); OK opens its page, OK held asks whom it was
+ * seen with, which its ticket then says, or takes it out of the history and so out of the rows it
+ * feeds (Netflix's viewing history, critic film round 26).
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -623,6 +626,9 @@ private fun OsWatchedRow(
     list: List<OsWatched>,
     /** The profile the tickets are made out to. */
     admit: String,
+    profileId: Int?,
+    /** The names of the box's other profiles. */
+    others: List<String>,
     /** The year they add up to, a card in the row: first in December and January, else last. */
     year: OsYear?,
     onYear: () -> Unit,
@@ -644,13 +650,6 @@ private fun OsWatchedRow(
     // (after a title is forgotten the focus goes to the one that takes its place)
     var refocus by remember { mutableStateOf<Int?>(null) }
     val requesters = remember(list.size) { List(list.size) { FocusRequester() } }
-    // (OK stays held after a title is taken off: the rest of that hold, on whichever card the
-    // focus has gone to, is swallowed until the key comes up, so one hold takes off one title)
-    var swallowUntilUp by remember { mutableStateOf(false) }
-    // (the title goes when the key comes up, not while it is held: taken off at once, the last
-    // one left the row empty, the focus fell to the rail's profile and the key's release opened
-    // "Who's watching?", critic film round 28; held, the card dims to say it is going)
-    var going by remember { mutableStateOf<OsWatched?>(null) }
     LaunchedEffect(list, focusId) {
         val i = focusId?.let { id -> list.indexOfFirst { it.item.id == id } } ?: -1
         if (i >= 0 && i < requesters.size) {
@@ -658,6 +657,42 @@ private fun OsWatchedRow(
             runCatching { requesters[i].requestFocus() }
             onFocusedId()
         }
+    }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // (whom each was seen with, and its film's colours: read with the list, and as one is changed)
+    var said by remember { mutableStateOf(0) }
+    val with = remember(list, profileId, said) { list.associate { it.item.id to OsTickets.with(context, profileId, it.item.id) } }
+    val colours = remember(list, profileId) {
+        list.associate { w -> w.item.id to com.lumera.app.ui.player.os.OsFilmColours.of(context, profileId, w.lastId)?.takeIf { com.lumera.app.ui.player.os.OsFilmColours.enough(it) } }
+    }
+    var menu by remember { mutableStateOf<Pair<Int, OsWatched>?>(null) }
+    menu?.let { (at, w) ->
+        val now0 = with[w.item.id]
+        fun say(name: String?) {
+            OsTickets.setWith(context, profileId, w.item.id, name)
+            android.util.Log.i("NeonWatched", "seen with ${if (name == null) "no one" else if (name == OsTickets.GUEST) "a guest" else "another profile"}: ${w.item.name}")
+            said++
+        }
+        com.lumera.app.livetv.ChoiceDialog(
+            title = w.item.name,
+            subtitle = "Watched " + osTicketWhen(w.at, now).let { it.replaceFirstChar { c -> if (it.startsWith("Today") || it.startsWith("Yesterday") || it.startsWith("Last") || it.startsWith("Earlier")) c.lowercaseChar() else c } },
+            choices = buildList<Pair<String, () -> Unit>> {
+                others.take(5).forEach { name ->
+                    if (now0 == name) add("Not with $name" to { say(null) }) else add("Watched with $name" to { say(name) })
+                }
+                if (now0 == OsTickets.GUEST) add("Not with a guest" to { say(null) }) else add("Watched with a guest" to { say(OsTickets.GUEST) })
+                add("Clear from Watched lately" to {
+                    refocus = at
+                    // (the last one: the focus to this page's place in the rail first, before the row goes)
+                    if (list.size <= 1) {
+                        val up = upRequester?.let { r -> runCatching { r.requestFocus() }.isSuccess } == true
+                        if (!up) runCatching { drawerRequester.requestFocus() }
+                    }
+                    onForget(w)
+                })
+            },
+            onDismiss = { menu = null }
+        )
     }
     LaunchedEffect(list) {
         val at = refocus ?: return@LaunchedEffect
@@ -678,10 +713,7 @@ private fun OsWatchedRow(
             )
             if (focusedAt >= 0 && !holdsOff) {
                 Spacer(Modifier.width(18.dp))
-                // (it clears the title from what was watched, not from the list, critic film round 33)
-                // (the action alone, beside the head that names the row: "… from Watched lately"
-                // said the head twice, critic film round 63)
-                com.lumera.app.os.OsHoldHint("Hold to clear it")
+                com.lumera.app.os.OsHoldHint("Hold for more")
             }
         }
         // (the one in focus rests on the row's keyline as every poster does, and those passed melt
@@ -708,44 +740,23 @@ private fun OsWatchedRow(
                     admit = admit,
                     whenLine = osTicketWhen(w.at, now),
                     first = i == 0 && !yearFirst,
-                    onClick = { if (!swallowUntilUp) onOpen(w.item) },
+                    with = with[w.item.id],
+                    colours = colours[w.item.id],
+                    onClick = { onOpen(w.item) },
                     modifier = Modifier
-                            .graphicsLayer { alpha = if (going?.item?.id == w.item.id) 0.35f else 1f }
                             .focusRequester(requesters[i])
                             .then(if (i == 0 && !yearFirst && entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
                             .then(if (i == 0 && !yearFirst) Modifier.focusProperties { left = drawerRequester } else Modifier)
                             .onFocusChanged { f -> if (f.isFocused) focusedAt = i else if (focusedAt == i) focusedAt = -1 }
-                            .osAhead { this.title(w.item.type, w.item.id, w.item.addonBaseUrl, w.item.name, w.item.background, w.item.poster) }
+                            .osAhead { this.title(w.item.type, w.item.id, w.item.addonBaseUrl, w.item.name, w.item.background, w.item.poster, card = w.item) }
                             .onPreviewKeyEvent { e ->
                                 val n = e.nativeKeyEvent
                                 val ok = n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || n.keyCode == android.view.KeyEvent.KEYCODE_ENTER
-                                when {
-                                    !ok -> false
-                                    swallowUntilUp -> {
-                                        if (n.action == android.view.KeyEvent.ACTION_UP) {
-                                            swallowUntilUp = false
-                                            going?.let { g ->
-                                                going = null
-                                                // (the last one: the focus to this page's place in the rail
-                                                // first, before the row goes)
-                                                if (list.size <= 1) {
-                                                    val up = upRequester?.let { r -> runCatching { r.requestFocus() }.isSuccess } == true
-                                                    if (!up) runCatching { drawerRequester.requestFocus() }
-                                                }
-                                                onForget(g)
-                                            }
-                                        }
-                                        true
-                                    }
-                                    // (held some 0.8 s: the key's repeats have begun)
-                                    n.action == android.view.KeyEvent.ACTION_DOWN && n.repeatCount >= 6 -> {
-                                        swallowUntilUp = true
-                                        refocus = i
-                                        going = w
-                                        true
-                                    }
-                                    else -> false
-                                }
+                                // (held some 0.8 s: the key's repeats have begun, and the menu takes the rest)
+                                if (ok && n.action == android.view.KeyEvent.ACTION_DOWN && n.repeatCount >= 6) {
+                                    if (menu == null) menu = i to w
+                                    true
+                                } else false
                             }
                 )
             }

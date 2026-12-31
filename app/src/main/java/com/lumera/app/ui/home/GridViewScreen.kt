@@ -426,7 +426,7 @@ fun GridViewScreen(
                                     }
                                 }
                             }
-                            .osAhead { this.title(item.type, item.id, item.addonBaseUrl, item.name, item.background, item.poster) }
+                            .osAhead { this.title(item.type, item.id, item.addonBaseUrl, item.name, item.background, item.poster, card = item) }
                             .focusRequester(effectiveRequester)
                     )
                 }

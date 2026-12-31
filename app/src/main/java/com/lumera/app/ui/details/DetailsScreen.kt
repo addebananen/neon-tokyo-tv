@@ -425,7 +425,9 @@ private fun DetailsScreenBody(
                 restoreIndex = -1
             } else {
                 // First load: focus hero button
-                runCatching { firstButtonFocusRequester.requestFocus() }
+                // (the OS: from the stand-in's Play, which has it until this one is there)
+                if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsFocus.whenThere(firstButtonFocusRequester)
+                else runCatching { firstButtonFocusRequester.requestFocus() }
             }
         }
     }
@@ -462,9 +464,19 @@ private fun DetailsScreenBody(
         label = "backdrop_settle"
     )
     // The title, facts and story come in one after another, once per page
-    val heroPlayed = remember(type, id) { mutableStateOf(false) }
+    // (the OS: not a page whose card had its words. They stand from the first frame, and stay)
+    val osCard = remember(type, id) {
+        if (!com.lumera.app.os.NeonOs.active) null
+        else com.lumera.app.ui.components.DetailsHint.card("$type:$id")
+            ?: com.lumera.app.ui.components.DetailsHint.name("$type:$id")?.let { com.lumera.app.data.model.stremio.MetaItem(id = id, type = type, name = it) }
+    }
+    // (OK pressed on the stand-in's Play: the film starts as the page is there to start it)
+    val osEarlyPlay = remember(type, id) { mutableStateOf(false) }
+    val heroPlayed = remember(type, id) { mutableStateOf(osCard?.description?.isNotBlank() == true) }
+    var pageSaidUp by remember(type, id) { mutableStateOf(false) }
     LaunchedEffect(contentReady) {
-        if (contentReady && !heroPlayed.value) {
+        if (contentReady && !pageSaidUp) {
+            pageSaidUp = true
             delay(1_000L)
             heroPlayed.value = true
             // (the 4K pass shoots a page opened from a phone once it stands drawn, not the way to it)
@@ -540,9 +552,13 @@ private fun DetailsScreenBody(
             // Neon Tokyo OS: the page's shade is there from the first frame with the picture, and
             // hands over to the page's own as that fades in
             Box(modifier = Modifier.graphicsLayer { alpha = 1f - contentAlpha }.then(heroShade))
-            // (and, opened from outside the app, its name and a dimmed Play on the way: whole-OS round 58)
-            val loadingName = remember(type, id) { com.lumera.app.ui.components.DetailsHint.name("$type:$id") }
-            if (com.lumera.app.os.NeonOs.active && !osFailed && loadingName != null) OsPageLoading(loadingName) { contentAlpha }
+            // (and its name, its facts, its story and Play, as the pressed card knew them)
+            if (osCard != null && !osFailed) OsPageLoading(
+                osCard,
+                resume = resumePlaybackHint?.takeIf { type != "series" || playbackIdBelongsToSeries(id, it) },
+                waits = !contentReady,
+                early = osEarlyPlay
+            ) { contentAlpha }
         } else if (!contentReady && !osFailed) {
             com.lumera.app.ui.components.DetailsLoadingSweep()
         }
@@ -1047,9 +1063,10 @@ private fun DetailsScreenBody(
                 val isInWatchlist by viewModel.isInWatchlist.collectAsState()
 
                 if (type == "series") {
-                    // (nothing to play: the button says what it does then, it asks again and opens the
-                    // list, critic film round 66)
-                    val playLabel = if (state.sourcesNone) "Find sources" else if (resumePlaybackId != null) {
+                    // (it keeps its word and its width when nothing is found: it turned into "Find
+                    // sources" under the finger. The line below says there is none and that OK looks
+                    // again, whole-OS critic round 63)
+                    val playLabel = if (resumePlaybackId != null) {
                         val resumeSeason = resumeEpisode?.season?.takeIf { it > 0 } ?: parsedResumeSeasonEpisode?.first
                         val resumeNumber = resumeEpisode?.episode?.takeIf { it > 0 } ?: parsedResumeSeasonEpisode?.second
                         if (resumeSeason != null && resumeNumber != null) {
@@ -1097,6 +1114,12 @@ private fun DetailsScreenBody(
                             if (!autoPlay) return@LaunchedEffect
                             onAutoPlayStarted()
                             playEpisode(choose = false, pickBest = true)
+                        }
+                        LaunchedEffect(osEarlyPlay.value) {
+                            if (!osEarlyPlay.value) return@LaunchedEffect
+                            osEarlyPlay.value = false
+                            android.util.Log.i("NeonFilm", "play pressed before the page was there")
+                            playEpisode(choose = false)
                         }
                         ExpandableIconButton(
                             label = playLabel,
@@ -1257,6 +1280,16 @@ private fun DetailsScreenBody(
                             pendingPlaybackTitle = currentMovie.name
                             viewModel.loadStreams(type, streamId, currentMovie.name, autoSelectSource = true, rememberSourceSelection = rememberSourceSelection)
                         }
+                        LaunchedEffect(osEarlyPlay.value) {
+                            if (!osEarlyPlay.value) return@LaunchedEffect
+                            osEarlyPlay.value = false
+                            if (osComingDay != null) return@LaunchedEffect
+                            android.util.Log.i("NeonFilm", "play pressed before the page was there")
+                            pendingPlaybackId = streamId
+                            pendingPlaybackType = type
+                            pendingPlaybackTitle = currentMovie.name
+                            viewModel.loadStreams(type, streamId, currentMovie.name, autoSelectSource = autoSelectSource, rememberSourceSelection = rememberSourceSelection)
+                        }
                         if (osComingDay != null) {
                             val waiting = com.lumera.app.os.OsComingSoon.list.any { it.id == currentMovie.id }
                             val osHome = osComing?.second == true
@@ -1299,9 +1332,8 @@ private fun DetailsScreenBody(
                                 }
                             )
                         } else ExpandableIconButton(
-                            label = if (state.sourcesNone) "Find sources" else if (resumePlaybackId != null) "Resume" else "Play",
-                            // (what it does: a play mark on a button that plays nothing, critic film round 67)
-                            icon = if (com.lumera.app.os.NeonOs.active && state.sourcesNone) Icons.Default.Search else Icons.Default.PlayArrow,
+                            label = if (resumePlaybackId != null) "Resume" else "Play",
+                            icon = Icons.Default.PlayArrow,
                             alwaysLabel = com.lumera.app.os.NeonOs.active,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
                             pinLeft = com.lumera.app.os.NeonOs.active,
@@ -2106,7 +2138,7 @@ private fun OsOnTvButton(title: String) {
 }
 
 @Composable
-private fun ExpandableIconButton(
+internal fun ExpandableIconButton(
     label: String,
     icon: ImageVector,
     onClick: () -> Unit,
@@ -2396,7 +2428,7 @@ private fun DialogButton(
 }
 
 @Composable
-private fun MetaDot(@Suppress("UNUSED_PARAMETER") textColor: Color) {
+internal fun MetaDot(@Suppress("UNUSED_PARAMETER") textColor: Color) {
     NeonMetaDot(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f))
 }
 
@@ -3001,7 +3033,7 @@ private fun RecommendationCard(item: TmdbMetaPreview, accentColor: Color, modifi
     }
 }
 
-private fun extractPrimaryYear(releaseInfo: String?): String {
+internal fun extractPrimaryYear(releaseInfo: String?): String {
     if (releaseInfo.isNullOrBlank()) return "----"
     return Regex("\\d{4}").find(releaseInfo)?.value ?: releaseInfo.take(4)
 }
@@ -3033,7 +3065,7 @@ private fun resolveEpisodeForPlaybackId(
     return episodeList.firstOrNull { it.season == parsed.first && it.episode == parsed.second }
 }
 
-private fun parseSeasonEpisodeFromPlaybackId(playbackId: String?): Pair<Int, Int>? {
+internal fun parseSeasonEpisodeFromPlaybackId(playbackId: String?): Pair<Int, Int>? {
     val id = playbackId ?: return null
     val parts = id.split(":")
     if (parts.size < 3) return null
@@ -3161,7 +3193,7 @@ private fun BestSourceLine(
                     maxLines = 1
                 )
                 Text(
-                    text = "  \u00B7  None of your add-ons has it now",
+                    text = "  \u00B7  OK looks again",
                     style = MaterialTheme.typography.bodyMedium.copy(shadow = shade),
                     color = textColor.copy(alpha = 0.55f),
                     maxLines = 1

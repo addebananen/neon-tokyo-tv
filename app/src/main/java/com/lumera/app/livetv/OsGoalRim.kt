@@ -47,6 +47,9 @@ internal fun OsGoalRim(by: String?, modifier: Modifier = Modifier) {
         colour = goalColour(by)
         run.snapTo(if (OsAccess.reduceMotion) 1f else 0f)
         glow.snapTo(1f)
+        // (once the match's deck has gone down: two things moving at once, the light lost its start,
+        // whole-OS critic round 63)
+        if (!OsAccess.reduceMotion) kotlinx.coroutines.delay(260)
         // (the light sets off fast and comes round to where it began)
         if (!OsAccess.reduceMotion) run.animateTo(1f, tween(RUN_MS, easing = LinearEasing))
         glow.animateTo(0f, tween(FADE_MS, delayMillis = 260))
@@ -82,7 +85,9 @@ internal fun OsGoalRim(by: String?, modifier: Modifier = Modifier) {
             // (one soft fall-off ring by ring, round at its head, as the focus's own light: two wide
             // steps read as a red bar with a cut end, critic film round 67)
             val rings = List(RINGS) { Stroke((5 + 27 * (RINGS - it) / RINGS.toFloat()).dp.toPx(), cap = StrokeCap.Round) }
-            val core = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round)
+            val core = Stroke(3.6.dp.toPx(), cap = StrokeCap.Round)
+            // (a dark bed under the light: on a warm, bright picture the tube alone was a thin line)
+            val bed = Stroke(15.dp.toPx(), cap = StrokeCap.Round)
             onDrawBehind {
                 val p = run.value
                 val lit = glow.value
@@ -92,6 +97,7 @@ internal fun OsGoalRim(by: String?, modifier: Modifier = Modifier) {
                 been.rewind()
                 if (p >= 1f) been.addPath(rim) else measure.getSegment(0f, head, been, true)
                 val whole = if (p >= 1f) 1f else 0.42f
+                drawPath(been, Color.Black, alpha = 0.34f * lit, style = bed)
                 for (ring in rings) drawPath(been, c, alpha = 0.085f * whole * lit, style = ring)
                 drawPath(been, hot, alpha = 0.9f * whole * lit, style = core)
                 if (p >= 1f) return@onDrawBehind

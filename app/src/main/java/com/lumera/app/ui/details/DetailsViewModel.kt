@@ -523,28 +523,6 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
-    /** What the add-on said of a title with TMDB's own words and pictures laid over it. */
-    private fun overlaid(meta: MetaItem, enrichment: com.lumera.app.data.tmdb.TmdbEnrichment): MetaItem = meta.copy(
-        // Localized title
-        name = enrichment.localizedTitle ?: meta.name,
-        // Localized description
-        description = enrichment.description ?: meta.description,
-        // Better images
-        logo = enrichment.logo ?: meta.logo,
-        background = enrichment.backdrop ?: meta.background,
-        poster = enrichment.poster ?: meta.poster,
-        // Localized genres
-        genres = enrichment.genres.ifEmpty { meta.genres },
-        // Release info
-        releaseInfo = enrichment.releaseInfo ?: meta.releaseInfo,
-        // Rating from TMDB
-        imdbRating = enrichment.rating?.let {
-            String.format(java.util.Locale.US, "%.1f", it)
-        } ?: meta.imdbRating,
-        // Runtime
-        runtime = enrichment.runtimeMinutes?.let { "${it}m" } ?: meta.runtime
-    )
-
     private fun loadTmdbEnrichment(type: String, videoId: String, contentKey: String) {
         tmdbEnrichmentJob?.cancel()
         tmdbEnrichmentJob = viewModelScope.launch(Dispatchers.IO) {

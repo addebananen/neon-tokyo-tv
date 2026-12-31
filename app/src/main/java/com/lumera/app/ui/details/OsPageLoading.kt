@@ -2,7 +2,6 @@ package com.lumera.app.ui.details
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,99 +9,145 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lumera.app.data.model.stremio.MetaItem
+import com.lumera.app.os.OsComingSoon
+import com.lumera.app.os.OsFocus
 import com.lumera.app.os.OsGhostLine
 import com.lumera.app.os.OsSteady
 import com.lumera.app.os.rememberOsBreath
 import com.lumera.app.ui.components.NeonText
 import com.lumera.app.ui.components.NeonType
+import com.lumera.app.ui.components.OsHeroLogoFit
+import com.lumera.app.ui.components.TitleLogo
+import com.lumera.app.ui.components.tidySynopsis
 import com.lumera.app.ui.theme.themed
 import kotlinx.coroutines.delay
 
 /**
- * Neon Tokyo OS: a title's page on its way: its name, the places of its facts and story, and a
- * dimmed Play with a ring, each where the page itself puts them, over the picture (whole-OS critic
- * round 58 found an opened title as a backdrop alone after 6 s; the speed critic, round 25, the
- * name in one place, gone, and back in another). Not shown for a page that is ready at once, and
- * it leaves only as the page's own light comes up over it ([page], 0 to 1).
+ * Neon Tokyo OS: a title's page from its first frame, made of what the pressed card knew: its logo,
+ * its facts, its story and Play with the focus on it, each where the page itself puts them (Adrian,
+ * 30 December: a page answers at once; whole-OS critic round 63: a film's page took up to two
+ * seconds to stand the first time). OK on Play is remembered ([early]) and the film starts as the
+ * page is there to start it, a tube under the title until then. What the card didn't know stands as
+ * a quiet line in its place, after the usual moment. It leaves as the page's own light comes up over
+ * the very same words ([page], 0 to 1).
  */
 @Composable
-internal fun OsPageLoading(title: String, page: () -> Float) {
-    var shown by remember { mutableStateOf(false) }
-    val light = remember { Animatable(0f) }
+internal fun OsPageLoading(card: MetaItem, resume: String?, waits: Boolean, early: MutableState<Boolean>, page: () -> Float) {
+    val ghosts = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         delay(OsSteady.AFTER)
-        shown = true
-        light.animateTo(1f, tween(OsSteady.SWAP))
+        ghosts.animateTo(1f, tween(OsSteady.SWAP))
     }
-    if (!shown) return
-    val breath = rememberOsBreath()
+    val text = MaterialTheme.colorScheme.onBackground
+    val story = remember(card.description) { tidySynopsis(card.description.orEmpty()) }
+    val series = card.type == "series"
+    val coming = remember(card.id, card.released) { !series && OsComingSoon.dayFor(card.id, card.released) != null }
+    val play = remember { FocusRequester() }
+    LaunchedEffect(waits) { if (waits) OsFocus.whenThere(play) }
     // (the hero's own box: DetailsScreen's "hero" item, the best source's line kept free at its foot)
     Column(
         Modifier
             .fillMaxWidth()
             .height(422.dp)
             .padding(start = 48.dp, end = 48.dp, top = 60.dp, bottom = 54.dp)
-            .graphicsLayer { alpha = light.value * (1f - page()) },
+            // (the page brings the same words up over these: full until it is nearly there, so
+            // nothing dips between them)
+            .graphicsLayer { val p = page(); alpha = 1f - p * p * p },
         verticalArrangement = Arrangement.Bottom
     ) {
-        NeonText(
-            text = title,
-            style = NeonType.headline(36.sp, glow = MaterialTheme.colorScheme.primary).themed(),
-            color = Color.White,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            softWrap = true,
-            modifier = Modifier.widthIn(max = 620.dp)
-        )
-        Spacer(Modifier.height(20.dp))
-        OsGhostLine(breath, 330.dp)
-        Spacer(Modifier.height(28.dp))
-        OsGhostLine(breath, 500.dp)
-        Spacer(Modifier.height(12.dp))
-        OsGhostLine(breath, 480.dp)
-        Spacer(Modifier.height(12.dp))
-        OsGhostLine(breath, 300.dp)
-        Spacer(Modifier.height(32.dp))
+        val name: @Composable () -> Unit = {
+            NeonText(
+                text = card.name,
+                style = NeonType.headline(36.sp, glow = MaterialTheme.colorScheme.primary).themed(),
+                color = text,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = true
+            )
+        }
+        if (card.logo.isNullOrBlank()) name()
+        else TitleLogo(card.logo, card.name, Modifier.widthIn(max = 450.dp).heightIn(max = 90.dp), fit = OsHeroLogoFit, fallback = name)
+        Spacer(Modifier.height(14.dp))
+        // (type, genre and year, which lead the page's line; what comes after them there comes after)
+        val facts = remember(card, coming) {
+            listOfNotNull(
+                if (series) "Series" else "Film",
+                card.genres?.firstOrNull()?.replaceFirstChar { it.uppercase() }?.takeIf { it.isNotBlank() },
+                extractPrimaryYear(card.releaseInfo).takeIf { it != "----" && !coming }
+            )
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .height(50.dp)
-                .clip(RoundedCornerShape(25.dp))
-                .background(Color.White.copy(alpha = 0.14f))
-                .padding(start = 22.dp, end = 28.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.osTubeWait(early.value).graphicsLayer { alpha = if (early.value) 0f else 1f }
         ) {
-            // (the word alone, dimmed, over a tube: a ring in the button was a third sign for one
-            // wait, critic film round 66)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "Play",
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold).themed(),
-                    color = Color.White.copy(alpha = 0.55f)
-                )
-                OsTube(length = 64.dp, thick = 2.dp)
+            facts.forEachIndexed { i, fact ->
+                if (i > 0) MetaDot(text)
+                Text(fact, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), color = text.copy(alpha = 0.95f), maxLines = 1)
             }
+        }
+        Spacer(Modifier.height(16.dp))
+        if (story.isNotEmpty()) Text(
+            text = story,
+            style = MaterialTheme.typography.bodyLarge.copy(shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 10f)),
+            color = text,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 500.dp)
+        ) else {
+            val breath = rememberOsBreath()
+            Column(Modifier.graphicsLayer { alpha = ghosts.value }) {
+                OsGhostLine(breath, 500.dp)
+                Spacer(Modifier.height(12.dp))
+                OsGhostLine(breath, 480.dp)
+                Spacer(Modifier.height(12.dp))
+                OsGhostLine(breath, 300.dp)
+                Spacer(Modifier.height(6.dp))
+            }
+        }
+        Spacer(Modifier.height(26.dp))
+        // (a film not out yet has its reminder here, which the page words)
+        if (coming) Spacer(Modifier.height(42.dp))
+        else Box(
+            // (nowhere else to go yet: an arrow must not carry the focus off to the menu)
+            Modifier.onPreviewKeyEvent { waits && (it.key == Key.DirectionRight || it.key == Key.DirectionUp || it.key == Key.DirectionDown) }
+        ) {
+            val at = remember(resume) { resume?.let { parseSeasonEpisodeFromPlaybackId(it) } }
+            val word = if (resume != null || card.progress > 0f) "Resume" else "Play"
+            ExpandableIconButton(
+                label = if (series && at != null) "$word S${at.first} E${at.second}" else word,
+                icon = Icons.Default.PlayArrow,
+                alwaysLabel = true,
+                pinLeft = true,
+                modifier = Modifier.focusRequester(play),
+                onClick = { if (waits) early.value = true }
+            )
         }
     }
 }

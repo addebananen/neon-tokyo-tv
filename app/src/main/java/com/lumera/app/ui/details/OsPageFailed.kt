@@ -38,12 +38,26 @@ import androidx.compose.ui.unit.sp
 import com.lumera.app.data.Online
 import com.lumera.app.ui.theme.Glass
 import com.lumera.app.ui.theme.themed
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextOverflow
+import com.lumera.app.livetv.LiveRecordings
+import com.lumera.app.os.osArrive
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+
+/** Plays a recording kept on the box (its file's address) on the whole screen; null where none are kept. */
+val LocalOsPlayKept = androidx.compose.runtime.staticCompositionLocalOf<((String) -> Unit)?> { null }
 
 /**
  * Neon Tokyo OS: a title's page that got nothing to show, because the box has no network or because
  * no add-on answered. Try again has the focus; without a network the page also opens by itself when
- * the box is back on one.
+ * the box is back on one, and what is kept on the box itself stands below to watch meanwhile. It
+ * stands in the look's own light: flat navy read as a page that had broken (whole-OS critic round 63).
  */
 @Composable
 internal fun OsPageFailed(
@@ -72,9 +86,29 @@ internal fun OsPageFailed(
         retry()
     }
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+    val playKept = LocalOsPlayKept.current
+    val kept by androidx.compose.runtime.produceState(emptyList<LiveRecordings.Recording>()) {
+        if (!offline || playKept == null) return@produceState
+        withContext(Dispatchers.IO) { runCatching { LiveRecordings.init(context.applicationContext) } }
+        value = LiveRecordings.list.filter { it.state == LiveRecordings.DONE }.sortedBy { it.seen }.take(4)
+    }
+    val light = com.lumera.app.ui.motion.OsLookLight.primary
+    Box(
+        Modifier.fillMaxSize().drawBehind {
+            // (the look's light from where the page's picture would have been, and the night rising from the foot)
+            drawRect(Brush.radialGradient(
+                listOf(light.copy(alpha = 0.34f), light.copy(alpha = 0.12f), Color.Transparent),
+                center = Offset(size.width * 0.84f, size.height * 0.1f), radius = size.width * 0.62f
+            ))
+            drawRect(Brush.radialGradient(
+                listOf(com.lumera.app.ui.components.NeonPalette.Magenta.copy(alpha = 0.13f), Color.Transparent),
+                center = Offset(size.width * 0.98f, size.height * 0.86f), radius = size.width * 0.4f
+            ))
+        },
+        contentAlignment = Alignment.CenterStart
+    ) {
         Column(
-            modifier = Modifier.padding(start = 48.dp).widthIn(max = 520.dp),
+            modifier = Modifier.padding(start = 48.dp, bottom = if (kept.isEmpty()) 0.dp else 150.dp).widthIn(max = 520.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
@@ -110,5 +144,47 @@ internal fun OsPageFailed(
                 )
             }
         }
+        if (kept.isNotEmpty() && playKept != null) Column(
+            Modifier.align(Alignment.BottomStart).padding(start = 48.dp, end = 48.dp, bottom = 40.dp).osArrive()
+        ) {
+            Text(
+                "On this box, no network needed",
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold).themed(),
+                color = Color.White.copy(alpha = 0.9f)
+            )
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                kept.forEach { r -> KeptTile(r) { playKept(android.net.Uri.fromFile(java.io.File(r.file)).toString()) } }
+            }
+        }
+    }
+}
+
+/** A recording kept on the box: what, and where it was from; OK plays it. */
+@Composable
+private fun KeptTile(r: LiveRecordings.Recording, onPlay: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val lit by animateFloatAsState(if (focused) 1f else 0f, Glass.Fade, label = "keptTile")
+    Column(
+        Modifier
+            .graphicsLayer { val s = 1f + (Glass.LIFT_SMALL - 1f) * lit; scaleX = s; scaleY = s }
+            .size(width = 205.dp, height = 74.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(lerp(Color.White.copy(alpha = 0.1f), Glass.PaneFocused, lit))
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPlay)
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            r.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold).themed(),
+            color = lerp(Color.White, Glass.OnFocused, lit)
+        )
+        Text(
+            r.channelName + "  \u00B7  " + (if (r.seen) "watched" else "${((r.stop - r.start) / 60_000L).coerceAtLeast(1L)} min"),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp).themed(),
+            color = lerp(Color.White.copy(alpha = 0.66f), Glass.OnFocused.copy(alpha = 0.72f), lit)
+        )
     }
 }

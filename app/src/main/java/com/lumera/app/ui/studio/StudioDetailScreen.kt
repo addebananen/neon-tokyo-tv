@@ -71,6 +71,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import com.lumera.app.os.osArrive
+import com.lumera.app.ui.motion.osNeonRim
+import androidx.compose.ui.focus.onFocusChanged
 import com.lumera.app.ui.details.osAhead
 import com.lumera.app.ui.home.DpadRepeatGate
 import com.lumera.app.ui.home.FocusPivotSpec
@@ -181,6 +183,29 @@ private fun OsStudioComing(name: String, textColor: Color) {
     }
 }
 
+/** The still of [film] behind a studio's page, out of the words' way; it changes once the focus rests. */
+@Composable
+private fun OsStudioLight(film: TmdbMetaPreview?, bg: Color) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var shown by remember { mutableStateOf(film?.backdrop) }
+    androidx.compose.runtime.LaunchedEffect(film?.backdrop) {
+        val next = film?.backdrop?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        if (shown != null && shown != next) kotlinx.coroutines.delay(350)
+        shown = next
+    }
+    Box(Modifier.fillMaxSize()) {
+        androidx.compose.animation.Crossfade(shown, animationSpec = androidx.compose.animation.core.tween(450), label = "studioLight") { url ->
+            val picture = remember(url) { com.lumera.app.ui.components.backdropRequest(context, url, null) }
+            if (picture != null) AsyncImage(picture.request, contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.8f, modifier = Modifier.fillMaxSize())
+        }
+        Box(
+            Modifier.fillMaxSize()
+                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to bg.copy(alpha = 0.94f), 0.38f to bg.copy(alpha = 0.76f), 0.72f to bg.copy(alpha = 0.26f), 1f to bg.copy(alpha = 0.12f)))
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to bg.copy(alpha = 0.2f), 0.3f to Color.Transparent, 0.52f to bg.copy(alpha = 0.72f), 1f to bg.copy(alpha = 0.95f)))
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun StudioContent(
@@ -204,6 +229,11 @@ private fun StudioContent(
             stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
         )
     }
+
+    // (OS: the page stands in the still of its first film, then of the one in focus: a studio is
+    // what it made, and flat navy said nothing of it, whole-OS critic round 63)
+    var inFocus by remember { mutableStateOf<TmdbMetaPreview?>(null) }
+    if (com.lumera.app.os.NeonOs.active) OsStudioLight(inFocus ?: rails.firstOrNull()?.items?.firstOrNull { !it.backdrop.isNullOrBlank() }, bg)
 
     Column(modifier = Modifier.fillMaxSize().osArrive()) {
         // Fixed hero section (40%)
@@ -237,6 +267,7 @@ private fun StudioContent(
                                     onNavigateToDetails(type, id, rowKey, index)
                                 },
                                 onLoadMore = { onLoadMore(rail.mediaType, rail.railType) },
+                                onFocused = { inFocus = it },
                                 restoreIndex = if (restoreRowKey == rowKey) restoreIndex else -1,
                                 restoreFocusRequester = if (restoreRowKey == rowKey) restoreFocusRequester else null,
                                 initialFocusRequester = if (railIndex == 0) initialFocusRequester else null
@@ -326,6 +357,7 @@ private fun DiscoverRailSection(
     textColor: Color,
     onItemClick: (type: String, id: String, index: Int) -> Unit,
     onLoadMore: () -> Unit,
+    onFocused: (TmdbMetaPreview) -> Unit = {},
     restoreIndex: Int = -1,
     restoreFocusRequester: FocusRequester? = null,
     initialFocusRequester: FocusRequester? = null
@@ -394,7 +426,7 @@ private fun DiscoverRailSection(
                                 restoreFocusRequester != null && index == restoreIndex -> Modifier.focusRequester(restoreFocusRequester)
                                 initialFocusRequester != null && index == 0 -> Modifier.focusRequester(initialFocusRequester)
                                 else -> Modifier
-                            }.osAhead { this.title(if (item.type == "series") "series" else "movie", "tmdb:${item.tmdbId}", null, item.name, item.backdrop, item.poster) }
+                            }.onFocusChanged { if (it.isFocused) onFocused(item) }.osAhead { this.title(if (item.type == "series") "series" else "movie", "tmdb:${item.tmdbId}", null, item.name, item.backdrop, item.poster) }
                         ) {
                             val stremioType = if (item.type == "series") "series" else "movie"
                             onItemClick(stremioType, "tmdb:${item.tmdbId}", index)
@@ -416,7 +448,8 @@ private fun PosterCard(
     val roundCorners = LocalRoundCorners.current
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
-    val cardShape = if (roundCorners) RoundedCornerShape(if (isFocused) 16.dp else 12.dp) else RectangleShape
+    val cardShape = if (roundCorners) RoundedCornerShape(if (isFocused && !com.lumera.app.os.NeonOs.active) 16.dp else 12.dp) else RectangleShape
+    val rim by animateFloatAsState(if (isFocused) 1f else 0f, androidx.compose.animation.core.tween(if (isFocused) 180 else 150), label = "posterRim")
     val scale by animateFloatAsState(if (isFocused) 1.05f else 1f, label = "posterScale")
 
     Box(
@@ -424,13 +457,15 @@ private fun PosterCard(
             .width(120.dp)
             .height(180.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
+            // (OS: the posters' own soft neon, not a blue line of this page's own, round 63)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.osNeonRim(if (roundCorners) 12.dp else 0.dp) { rim } else Modifier)
             .clip(cardShape)
             .background(Color.White.copy(0.06f))
-            .border(
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier else Modifier.border(
                 width = if (isFocused) 2.dp else 0.dp,
                 color = if (isFocused) accentColor else Color.Transparent,
                 shape = cardShape
-            )
+            ))
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }
             .focusable(interactionSource = interactionSource)
     ) {

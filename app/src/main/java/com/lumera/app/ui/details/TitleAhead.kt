@@ -53,10 +53,11 @@ class TitleAhead @Inject constructor(
     private val rested = OsRested(scope, afterMs = if (NeonOs.lite) 700L else 300L)
 
     /** The focus is on this title's card. Called on the main thread, as often as the card likes. */
-    fun title(type: String, id: String, addonBaseUrl: String? = null, name: String? = null, background: String? = null, poster: String? = null, profileId: Int? = null) {
+    fun title(type: String, id: String, addonBaseUrl: String? = null, name: String? = null, background: String? = null, poster: String? = null, profileId: Int? = null, card: com.lumera.app.data.model.stremio.MetaItem? = null) {
         if (!NeonOs.active || id.isBlank() || type == "tv" || type == "channel") return
         val key = "$type:$id"
         if (DetailsHint.get(key)?.first == null) DetailsHint.put(key, background?.ifBlank { null }, poster?.ifBlank { null }, name)
+        card?.let { DetailsHint.card(key, it) }
         rested.on(key) {
             val began = android.os.SystemClock.elapsedRealtime()
             // (and the poster's light, for the curtain a press draws from it)
@@ -84,6 +85,7 @@ class TitleAhead @Inject constructor(
                     }
                     val read = metadata.fetchEnrichment(known, mediaType, language)
                     read?.backdrop?.let { picture = it }
+                    if (meta != null && read != null) DetailsHint.card(key, overlaid(meta, read), better = true)
                     if (!NeonOs.lite) read?.collectionId?.let { launch { metadata.fetchCollection(it, language) } }
                 }
             }
@@ -145,3 +147,25 @@ fun Modifier.osAhead(read: TitleAhead.() -> Unit): Modifier {
     val ahead = remember { TitleAhead.from(context) }
     return onFocusChanged { if (it.hasFocus) ahead.read() }
 }
+
+/** What the add-on said of a title with TMDB's own words and pictures laid over it. */
+internal fun overlaid(meta: com.lumera.app.data.model.stremio.MetaItem, enrichment: com.lumera.app.data.tmdb.TmdbEnrichment): com.lumera.app.data.model.stremio.MetaItem = meta.copy(
+    // Localized title
+    name = enrichment.localizedTitle ?: meta.name,
+    // Localized description
+    description = enrichment.description ?: meta.description,
+    // Better images
+    logo = enrichment.logo ?: meta.logo,
+    background = enrichment.backdrop ?: meta.background,
+    poster = enrichment.poster ?: meta.poster,
+    // Localized genres
+    genres = enrichment.genres.ifEmpty { meta.genres },
+    // Release info
+    releaseInfo = enrichment.releaseInfo ?: meta.releaseInfo,
+    // Rating from TMDB
+    imdbRating = enrichment.rating?.let {
+        String.format(java.util.Locale.US, "%.1f", it)
+    } ?: meta.imdbRating,
+    // Runtime
+    runtime = enrichment.runtimeMinutes?.let { "${it}m" } ?: meta.runtime
+)

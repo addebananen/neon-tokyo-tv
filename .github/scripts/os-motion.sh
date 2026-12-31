@@ -370,9 +370,18 @@ shot film-home
 # A film's page, the rows under it, a series' page with its seasons and episodes, and the sources
 # a held OK on Play opens. Opened the way Neon Home's Continue watching opens them (the profile
 # made above is the first, id 1)
+pages_up() { adb logcat -d -s HandoffOpen:I 2>/dev/null | grep -c "page up"; }
 open_title() {
+  UP0=$(pages_up)
   adb shell am start -n "$PKG/com.lumera.app.MainActivity" --ei nt_open_profile 1 \
     --es nt_open_type "$1" --es nt_open_id "$2" --es nt_open_name "'$3'" > /dev/null 2>&1
+}
+# The page itself, not its first look: Play and the words stand there from the card at once, the
+# rows and the picture come with the answer ("page up" in the log)
+page_ready() {
+  local end=$((SECONDS + $1 * 3))
+  while [ "$(pages_up)" -le "${UP0:-0}" ]; do [ "$SECONDS" -ge "$end" ] && return 1; sleep 0.7; done
+  wait_for "Play\\|Resume" 10
 }
 # A made-up sources addon on the runner (its sources the test film, named as a service's are),
 # so the page shows its best source under Play and a held Play the whole list. (Sizes in GiB as
@@ -601,7 +610,7 @@ if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
 else echo "::warning::no Coming soon row was built (see coming-log.txt)"; fi
 
 open_title movie tt15239678 "Dune: Part Two"
-wait_for "Play\\|Resume" 30 || echo "::warning::the film's page never showed its Play button"
+page_ready 30 || echo "::warning::the film's page never showed its Play button"
 sleep 6
 shot page-film
 # (the box: at rest on Play the trailer comes in silent behind the buttons; a bare screencap)
@@ -645,10 +654,20 @@ shot page-film-more
 # On to the foot of the page: the trailers and extras, the rows, the Information
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2.5
 shot page-film-info
+# A studio of the film's, in the Information: its page, lit by its own films (a bare cap), and back
+if focus_seek "Legendary" DPAD_DOWN 3 || focus_seek "Legendary" DPAD_UP 4 || focus_seek "Legendary" DPAD_RIGHT 3; then
+  key DPAD_CENTER; sleep 7
+  adb exec-out screencap -p > "$OUT/page-studio.png"
+  key DPAD_RIGHT DPAD_RIGHT; sleep 2
+  adb exec-out screencap -p > "$OUT/page-studio-next.png"
+  key BACK; sleep 2.5
+else
+  echo "::warning::no studio found at the film page's foot"
+fi
 # The page again from its top (Back, then opened anew) for the sources
 key BACK; sleep 2
 open_title movie tt15239678 "Dune: Part Two"
-wait_for "Play\\|Resume" 30 || echo "::warning::the film's page never came back"
+page_ready 30 || echo "::warning::the film's page never came back"
 sleep 4
 # Right along the buttons to Rate, OK: the "How was it?" menu (a bare screencap; Back closes it
 # with nothing rated), then Left as many times back to Play
@@ -734,7 +753,7 @@ for b in 1 2 3; do
 done
 key BACK; sleep 2
 open_title series tt2788316 "Shogun"
-wait_for "Play\\|Resume" 30 || echo "::warning::the series' page never showed its Play button"
+page_ready 30 || echo "::warning::the series' page never showed its Play button"
 sleep 6
 shot page-series
 kill "$ADDON" 2> /dev/null
@@ -1357,7 +1376,7 @@ key BACK; sleep 1
 # says so beside Play, "On TV ... · Cinema Blue" (a bare cap with the button in focus)
 adb logcat -c
 open_title movie tt15239678 "Dune: Part Two"
-if wait_for "Play\\|Resume" 30; then
+if page_ready 30; then
   sleep 4
   if [ -z "$LITE" ] && focus_seek "On TV" DPAD_RIGHT 6; then
     sleep 1; adb exec-out screencap -p > "$OUT/page-film-on-tv.png"
@@ -1376,6 +1395,15 @@ adb reverse --remove tcp:8092 > /dev/null 2>&1
 key BACK; sleep 1.5
 kill "$IPTV" 2> /dev/null
 adb reverse --remove tcp:8091 > /dev/null 2>&1
+# A title's page with no network: it says so in the look's light, with what is recorded on the box
+# to watch meanwhile (a bare cap; health's walk checks that it opens by itself afterwards)
+adb shell svc wifi disable; adb shell svc data disable; sleep 4
+open_title movie tt0111161 "The Shawshank Redemption"
+wait_for "No network right now" 20 || echo "::warning::a title's page with no network did not say so"
+sleep 1.5
+adb exec-out screencap -p > "$OUT/page-offline.png"
+adb shell svc wifi enable; adb shell svc data enable
+sleep 8; key BACK; sleep 1
 
 fi
 
@@ -1649,7 +1677,11 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   for i in 1 2 3 4; do key DPAD_DOWN; sleep 0.7; done
   sleep 1.2
   adb exec-out screencap -p > "$OUT/film-watched.png"
+  # (OK held on a ticket asks what about it: with whom it was seen, or off the list, the last line)
   hold_keys 23 1.4; sleep 2
+  adb exec-out screencap -p > "$OUT/film-ticket-menu.png"
+  focus_seek "Clear from" DPAD_DOWN 8 || echo "::warning::the ticket's menu has no Clear from Watched lately"
+  key DPAD_CENTER; sleep 2
   adb exec-out screencap -p > "$OUT/film-watched-forgot.png"
   adb logcat -d -s NeonWatched:* | tail -n 3 > "$OUT/watched-log.txt"
   grep -q "forgot " "$OUT/watched-log.txt" || echo "::warning::OK held in Watched lately took nothing off the list"
@@ -1729,6 +1761,10 @@ sleep 8
 # (Down from "Browse popular films" lands on the ticket under it, then Left to the year)
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
 shot watchlist-tickets
+# (what OK held on one asks: with whom it was seen)
+hold_keys 23 1.4; sleep 1.5
+adb exec-out screencap -p > "$OUT/watchlist-ticket-ask.png"
+key BACK; sleep 1
 key DPAD_LEFT; sleep 1
 # (the row's first card in December and January: the year, its city's lights coming on, a month, a
 # title in it, then Back)

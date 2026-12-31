@@ -246,6 +246,8 @@ fun BasePlayerScaffold(
     filmEndItems: List<com.lumera.app.data.tmdb.TmdbMetaPreview> = emptyList(),
     /** Neon Tokyo OS: a scene the film keeps in or after its credits, said at its end. */
     filmEndScene: String? = null,
+    /** Neon Tokyo OS: the film's own colours, a stripe for each part of it ([com.lumera.app.ui.player.os.OsFilmColours]). */
+    filmColours: IntArray? = null,
     onFilmEndOpen: ((com.lumera.app.data.tmdb.TmdbMetaPreview) -> Unit)? = null,
     /** Neon Tokyo OS: what the profile thought of the film (-1, 1, 2; 0 unsaid), and saying it at its end. */
     filmRating: Int = 0,
@@ -2377,7 +2379,8 @@ fun BasePlayerScaffold(
                 modifier = Modifier.graphicsLayer { alpha = filmEnd },
                 rating = filmRating,
                 onRate = onRateFilm,
-                scene = filmEndScene
+                scene = filmEndScene,
+                colours = filmColours
             )
         }
         LaunchedEffect(filmEndOpen) {

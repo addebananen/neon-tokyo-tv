@@ -372,6 +372,18 @@ object DetailsHint {
         art[key] = background to poster
     }
     fun get(key: String): Pair<String?, String?>? = art[key]
+    private val cards = java.util.concurrent.ConcurrentHashMap<String, com.lumera.app.data.model.stremio.MetaItem>()
+    /**
+     * Neon Tokyo OS: what the pressed card knew of its title (name, logo, story, facts), so the page
+     * stands with its words and its Play from its first frame. [better] says it over what is there
+     * (the hero's, with TMDB's words laid over it); a bare card never takes that one's place.
+     */
+    fun card(key: String, item: com.lumera.app.data.model.stremio.MetaItem, better: Boolean = false) {
+        if (item.name.isBlank()) return
+        if (cards.size > 64) cards.clear()
+        if (better) cards[key] = item else cards.putIfAbsent(key, item)
+    }
+    fun card(key: String): com.lumera.app.data.model.stremio.MetaItem? = cards[key]
     /** Neon Tokyo OS: the title's name, when what opened the page knew it (a page opened from outside). */
     fun name(key: String): String? = names[key]
 }

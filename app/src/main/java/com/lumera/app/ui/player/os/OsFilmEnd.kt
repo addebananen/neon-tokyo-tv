@@ -74,7 +74,9 @@ internal fun OsFilmEnd(
     rating: Int = 0,
     onRate: ((Int) -> Unit)? = null,
     /** A scene the film keeps in or after its credits ("A scene after the credits"), or null. */
-    scene: String? = null
+    scene: String? = null,
+    /** Its colours, a stripe for each part of it, sliding in under it; null with too little of it seen. */
+    colours: IntArray? = null
 ) {
     // (Back gives the credits the screen again: with a scene to come, that is what it is for)
     val backWord = if (scene != null) "Stay for the scene" else "Watch the credits"
@@ -96,6 +98,11 @@ internal fun OsFilmEnd(
             Modifier
                 .fillMaxSize()
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color(0x99050812), 1f to Color(0xF2050812)))
+        )
+        // The film in its own colours, under its picture and as wide as it: what its ticket carries
+        if (colours != null) OsFilmBand(
+            colours, width = 960.dp * FILM_END_SCALE, height = 9.dp,
+            modifier = Modifier.padding(start = PlayerEdge, top = FilmEndTop + 540.dp * FILM_END_SCALE + 10.dp)
         )
         // Beside the film: what is ending and what the viewer thought of it, then the pick in
         // focus below (its name, facts and story, critic film round 5: the column stood half
