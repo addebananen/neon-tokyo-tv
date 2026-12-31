@@ -562,7 +562,7 @@ fun YtMusicScreen(
                                 {
                                     Text("  \u00B7  ", style = Yt.body(16.sp, Color.White.copy(alpha = 0.5f), FontWeight.Medium), maxLines = 1)
                                     val on = video?.id?.takeIf { it == now.video?.id }?.let { com.lumera.app.youtube.YtMusicApi.albumOf(it) }
-                                    NameDoor(said, Color.White.copy(alpha = 0.5f), Modifier, "record", open = { onBar || onNames || throughNow.value != null }, requester = doors.getValue("record"), onClick = on?.let { { through = "record ${now.video?.id}"; onPage(com.lumera.app.youtube.YtScreen.MusicPage(it, "")) } })
+                                    NameDoor(said, Color.White.copy(alpha = 0.5f), Modifier, "record", open = { onBar || onNames || throughNow.value != null }, requester = doors.getValue("record"), onClick = on?.let { { through = "record ${now.video?.id}"; onPage(video?.let { v -> com.lumera.app.youtube.YtMusicApi.albumDoor(v) } ?: com.lumera.app.youtube.YtScreen.MusicPage(it, "")) } })
                                 }
                                 face.guest?.let { by ->
                                     // (Neon Tokyo OS: who picked it in the party's amber words, as the
@@ -811,7 +811,7 @@ fun YtMusicScreen(
         // (Neon Tokyo OS: said on the time line instead, where the sleep timer's words sit: looks
         // critic round 17 found it floating between the cover and the pane, m-130)
         if (!NeonOs.active) SkipToast(now, Modifier.align(Alignment.TopEnd).padding(28.dp))
-        if (NeonOs.active) MusicAmbient(resting && active, now, cover, { tone?.value ?: Yt.GlowDeep }, { pos.longValue }, { dur.longValue })
+        if (NeonOs.active) MusicAmbient(resting && active, now, cover, { tone?.value ?: Yt.GlowDeep }, { pos.longValue }, { dur.longValue }, playing)
     }
 }
 
@@ -1369,6 +1369,8 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
         searchedFor = null
         stillAsking = false
         val v = video ?: run { value = emptyList(); return@produceState }
+        // (the tab shows as the focus passes over it: asked for once it is rested on, unless it is known; critic round 74)
+        if (NeonOs.active && tries == 0 && !com.lumera.app.youtube.YtMusicApi.relatedKnown(v.id)) delay(350)
         // (12 s at most for an answer: a refused ask that hangs must not hold the spinner for good)
         suspend fun ask() = kotlinx.coroutines.withTimeoutOrNull(12_000) { runCatching { com.lumera.app.youtube.YtMusicApi.related(v.id) } } ?: Result.failure(java.io.IOException("no answer in 12 s"))
         // (Neon Tokyo OS: no other take of the song playing among them, "(1985 Single Version)" and
@@ -2206,7 +2208,7 @@ private fun QueueList(
         // (the last song of a record says what comes: critic of an evening with music, 26 Dec)
         val news by com.lumera.app.youtube.YtMusicApi.albumNews.collectAsState()
         val ends = NeonOs.active && !round && remember(now.video?.id, now.upNext.size, news) { now.video?.let { com.lumera.app.youtube.YtRecord.known(it) }?.last == true && com.lumera.app.youtube.YtRecord.playing(now) }
-        if (NeonOs.active) CutText(if (round) "Last round: one more song each" else if (ends) "The album ends here, then a radio from it" else "Add songs with Search & queue", style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
+        if (NeonOs.active) CutText(if (round) "Last round: one more song each" else if (ends) "The album ends here, then a radio from it" else YtPlayback.radioName() ?: "YouTube picks what comes next", style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 8.dp))
         else Text(osEn("Tryck på Sök & köa för att lägga till låtar medan musiken spelar", "Press Search & queue to add songs while the music plays"), style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(bottom = 8.dp))
     }
     // (Neon Tokyo OS: with Repeat all, the songs queued go round and YouTube's never come: they

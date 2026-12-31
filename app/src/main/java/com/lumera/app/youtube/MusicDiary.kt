@@ -66,11 +66,32 @@ internal object MusicDiary {
         return "Last heard in $month" + if (then.get(Calendar.YEAR) == of(now).get(Calendar.YEAR) || now - last.at < 300L * 24 * 3_600_000) "" else " ${then.get(Calendar.YEAR)}"
     }
 
-    /** Which of [songs], a page's own (by their places on it), were ever heard here: by their ids, or by their names and whose they are, as the same song goes under several. Reads the file: not from the main thread. */
-    fun heardOf(songs: List<YtVideo>, all: List<Play> = plays()): Set<Int> {
-        val ids = all.mapTo(HashSet()) { it.song.id }
-        val names = all.asSequence().map { it.song }.distinctBy { it.id }.mapTo(HashSet()) { name(it) }
-        return songs.indices.filterTo(LinkedHashSet()) { songs[it].id in ids || name(songs[it]) in names }
+    /** What this TV has lived through with a record: how often each of its songs was heard ([counts], by their places), [since] when ("March", "March 2025"), and the one come back to most (its place, -1: none stands out). */
+    class Notes(val counts: IntArray, val since: String, val most: Int) { val plays: Int get() = counts.sum() }
+
+    /** [Notes] for [songs], a page's own; null under three plays: there is no story yet. Reads the file: not from the main thread. */
+    fun notesOf(songs: List<YtVideo>, now: Long, all: List<Play> = plays(), zone: TimeZone = TimeZone.getDefault()): Notes? {
+        val ids = HashMap<String, Int>()
+        val names = HashMap<String, Int>()
+        songs.forEachIndexed { i, v -> ids.putIfAbsent(v.id, i); names.putIfAbsent(name(v), i) }
+        // (each song's name worked out once, however often it was heard)
+        val at = HashMap<String, Int>()
+        val counts = IntArray(songs.size)
+        var first = Long.MAX_VALUE
+        for (p in all) {
+            if (p.weight <= 0) continue
+            val i = at.getOrPut(p.song.id) { ids[p.song.id] ?: names[name(p.song)] ?: -1 }
+            if (i < 0) continue
+            counts[i]++
+            if (p.at < first) first = p.at
+        }
+        if (counts.sum() < 3) return null
+        fun of(t: Long) = Calendar.getInstance(zone).apply { timeInMillis = t }
+        val days = (now + zone.getOffset(now)) / DAY_MS - (first + zone.getOffset(first)) / DAY_MS
+        val how = if (of(first).get(Calendar.YEAR) == of(now).get(Calendar.YEAR)) "MMMM" else "MMMM yyyy"
+        val since = if (days < 7) "this week" else java.text.SimpleDateFormat(how, Locale.ENGLISH).apply { timeZone = zone }.format(java.util.Date(first))
+        val top = counts.max()
+        return Notes(counts, since, if (top >= 3 && counts.count { it == top } == 1) counts.indexOfFirst { it == top } else -1)
     }
 
     private fun name(v: YtVideo): String = CoverRules.plainTitle(v.title) + "\n" + MusicListens.artistKeyOf(v.channel)

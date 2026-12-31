@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -160,11 +161,6 @@ private fun WallNext(party: YtParty.Info, now: YtNowPlaying, modifier: Modifier,
     // (nobody's song waits: the room is told whose hands it is in, and that theirs goes first)
     val tvPicks = remember(now.upNext, now.queued, now.addedBy) { com.lumera.app.youtube.YtPlayback.queuedByHand().isEmpty() }
     val turn = next.firstOrNull()?.let { now.addedBy[it.id] }?.takeIf { it.isNotBlank() && nearly }
-    // (the names in one column, as wide as the widest of the three, so their songs begin on one line)
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val names = next.mapNotNull { now.addedBy[it.id]?.takeIf { n -> n.isNotBlank() } }
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val nameW = remember(names, density) { with(density) { (names.maxOfOrNull { measurer.measure(it, WALL_GUEST, maxLines = 1).size.width } ?: 0).toDp() + 1.dp }.coerceAtMost(150.dp) }
     Column(modifier) {
         AnimatedContent(
             party.lastEvent?.takeIf { newsOn } ?: turn?.let { TURN + it }, modifier = Modifier.height(26.dp),
@@ -187,7 +183,7 @@ private fun WallNext(party: YtParty.Info, now: YtNowPlaying, modifier: Modifier,
         } else androidx.compose.foundation.lazy.LazyColumn(userScrollEnabled = false, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
             // (the same song twice in a row of three still has a key of its own)
             itemsIndexed(next, key = { i, v -> v.id + "#" + next.take(i).count { it.id == v.id } }) { _, v ->
-                WallTurn(v, now.addedBy[v.id], nameW, if (com.lumera.app.os.OsAccess.still) Modifier else Modifier.animateItem(tween(360), tween(520), tween(200)))
+                WallTurn(v, now.addedBy[v.id], if (com.lumera.app.os.OsAccess.still) Modifier else Modifier.animateItem(tween(360), tween(520), tween(200)))
             }
         }
     }
@@ -203,19 +199,23 @@ private const val TURN = "\u0001"
  * named no songs (looks critic round 69). One the TV picks has the song's name alone, dimmed.
  */
 @Composable
-private fun WallTurn(v: YtVideo, by: String?, nameW: Dp, modifier: Modifier) {
+private fun WallTurn(v: YtVideo, by: String?, modifier: Modifier) {
     val song = remember(v.id, v.title, v.channel) { CoverRules.query(v.title, v.channel)?.second ?: v.title }
     Row(modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.clip(RoundedCornerShape(8.dp))) { SongSquare(v, 40.dp) }
         Spacer(Modifier.width(14.dp))
+        // (the song first, as a queue is read, and whose it is by their own disc and name at the right:
+        // two amber columns of names stood before the songs; looks critic round 74)
+        CutText(song, style = Yt.body(20.sp, Color.White.copy(alpha = if (by.isNullOrBlank()) 0.7f else 0.95f), FontWeight.SemiBold).copy(lineHeight = 25.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (!by.isNullOrBlank()) {
-            CutText(by, style = WALL_GUEST, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(nameW))
             Spacer(Modifier.width(14.dp))
+            CutText(by, style = WALL_GUEST, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 120.dp))
+            Spacer(Modifier.width(10.dp))
+            InitialDisc(by, 28.dp)
         }
-        CutText(song, style = Yt.body(17.sp, Color.White.copy(alpha = if (by.isNullOrBlank()) 0.62f else 0.8f), FontWeight.Medium).copy(lineHeight = 22.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 }
-private val WALL_GUEST get() = Yt.body(21.sp, Yt.Sun, FontWeight.SemiBold).copy(lineHeight = 26.sp)
+private val WALL_GUEST get() = Yt.body(17.sp, Yt.Sun, FontWeight.SemiBold).copy(lineHeight = 22.sp)
 
 /** The way in: the QR large enough for a phone held at the sofa, and the code beside it. */
 @Composable

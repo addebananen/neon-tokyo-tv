@@ -119,7 +119,7 @@
             android:taskAffinity="com.neontokyo.tv.youtube"
             android:configChanges="keyboard|keyboardHidden|navigation|uiMode|screenSize|smallestScreenSize|screenLayout|orientation|density"
             android:windowSoftInputMode="adjustNothing"
-            android:theme="@style/Theme.Lumera" />
+            android:theme="@style/Theme.NeonYouTube" />
 
         <service
             android:name=".youtube.YtPlaybackService"

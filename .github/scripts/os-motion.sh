@@ -3183,6 +3183,17 @@ key DPAD_RIGHT; sleep 3
 yshot ytm-look-artist
 key DPAD_RIGHT; sleep 2
 yshot ytm-look-sleeve
+# (the record on its first side, turned over by hand, no run plays half an album; and after ten at night)
+yts --es rest_side a; key DPAD_RIGHT; sleep 3.5
+yshot ytm-look-side-a
+yts --es rest_side b; sleep 1.2
+yshot ytm-look-turning
+sleep 3
+yshot ytm-look-side-b
+yt_log | grep -q "turned over to side B" || echo "::warning::The record at rest was never turned over"
+yts --ez bedtime true; key DPAD_RIGHT; sleep 34
+yshot ytm-look-late
+yts --ez bedtime false; key DPAD_LEFT; key DPAD_LEFT; sleep 1
 key DPAD_CENTER; sleep 1; key DPAD_DOWN; sleep 1.5
 yt_log | grep "rest look: " | tail -n 12 > "$OUT/ytm-look.txt" 2>&1 || true
 yt_log | grep -E "repeat|shuffle|card menu|radio|fade between songs|end card" | tail -n 16 > "$OUT/ytm-modes.txt" 2>&1 || true
@@ -3813,7 +3824,7 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
     echo "::warning::Signed in with things saved on this TV before, it was not asked where they are to be"
   fi
   yta --es account_test "''"; sleep 3
-  # (and one signed out by Google: said once, and where to sign in again)
+  # (and one signed out by Google: said once, by the tab itself with its way to sign in again)
   yta --es account_lost "'Mira Vale'"; sleep 2
   key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.5
   yshot yt-in-lost

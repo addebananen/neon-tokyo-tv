@@ -1170,13 +1170,11 @@ class YtModel(private val scope: CoroutineScope) {
             when (link) {
                 is YtAsk.Link.Video -> Unit
                 is YtAsk.Link.Playlist -> if (link.music) push(YtScreen.MusicPage("VL" + link.id.removePrefix("VL"), "")) else {
-                    toast("Opening the playlist\u2026")
                     val id = link.id.removePrefix("VL")
                     suspend fun read() = kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { YtMusicApi.page("VL$id") }.getOrNull() }
                     fun row(page: YtMusicApi.MusicPage) = YtRow(page.title.ifBlank { "Playlist" }, page.songs.mapIndexed { i, v -> v.copy(kind = YtVideo.Kind.Video, playlistId = id, playlistIndex = i) }, null, 0)
-                    val first = read()?.let { row(it) }
-                    if (first == null || first.items.isEmpty()) toast("YouTube didn\u2019t open that playlist")
-                    else { var had: YtRow? = first; push(YtScreen.Grid(first.title, "PLAYLIST") { had?.also { had = null } ?: read()?.let { row(it) } }) }
+                    // (the page at once, its shape there while it is read: ten seconds of a line of words; critic round 74)
+                    push(YtScreen.Grid("Playlist", "PLAYLIST") { read()?.let { row(it) }?.takeIf { it.items.isNotEmpty() } })
                 }
                 is YtAsk.Link.Channel -> {
                     toast("Opening the channel\u2026")
@@ -1639,6 +1637,7 @@ class YtModel(private val scope: CoroutineScope) {
         val filter = searchFilter.value.let { if (it < 0 && !searchMusic.value) 0 else it }
         if (q.isBlank() || (q == searchedFor && filter == searchedWith && (searchResults.value.loading || searchResults.value.rows.isNotEmpty()))) return
         val filterChanged = filter != searchedWith
+        val loadedWas = searchResults.value.loadedAt
         // (one of YouTube Music's kinds after another is one grid after another: it stands back too)
         val withWas = searchedWith
         searchedFor = q
@@ -1650,6 +1649,13 @@ class YtModel(private val scope: CoroutineScope) {
         // (Neon Tokyo OS: there they stand back until the new ones come, not a page gone empty at the
         // press; critic round 72)
         if (filterChanged) searchResults.update { if (com.lumera.app.os.NeonOs.active && (!searchMusic.value || filter < 0 && withWas < 0) && it.rows.isNotEmpty()) it.copy(old = true) else Feed() }
+        // (other words: the last ones' hits stand back too while these are waited for, so nobody presses one of
+        // them for an answer; a quick answer comes before they do; critic round 74)
+        else if (com.lumera.app.os.NeonOs.active && searchResults.value.rows.isNotEmpty()) scope.launch {
+            delay(260)
+            if (searchedFor == q && searchedWith == filter) searchResults.update { if (it.loading && it.loadedAt == loadedWas) it.copy(old = true) else it }
+        }
+        musicComing.value = false
         if (com.lumera.app.os.NeonOs.active) { if (!forMusic && filter == 0) songsFor(q) else { songsJob?.cancel(); if (searchMusic.value) searchSongs.value = null } }
         load(searchResults, maxRows = 12) {
             if (!forMusic) YtEngine.search(q, filter)
@@ -1664,8 +1670,23 @@ class YtModel(private val scope: CoroutineScope) {
                 val ytm = async { runCatching { YtMusicApi.searchOrNull(q) }.getOrNull() }
                 // (a slow YouTube Music no longer holds back what YouTube has found: critic round 73)
                 kotlinx.coroutines.withTimeoutOrNull(2_500) { ytm.join() }
-                if (!ytm.isCompleted) for (part in theirs) emit(part)
-                val asked = ytm.await()
+                // (only the first few of its rows then: the music comes over them, and the room is its own; critic round 74)
+                var given = 0
+                val after = ArrayList<YtRow>()
+                if (!ytm.isCompleted) {
+                    musicComing.value = true
+                    while (!ytm.isCompleted) {
+                        val part = kotlinx.coroutines.selects.select<List<YtRow>?> {
+                            ytm.onJoin { null }
+                            theirs.onReceiveCatching { it.getOrNull() }
+                        } ?: break
+                        val now = part.take((5 - given).coerceAtLeast(0))
+                        given += now.size
+                        after += part.drop(now.size)
+                        if (now.isNotEmpty()) emit(now)
+                    }
+                }
+                val asked = try { ytm.await() } finally { musicComing.value = false }
                 if (asked == null) musicNoAnswerAt = System.currentTimeMillis()
                 // (YouTube's results still come, so the music's silence is said beside them, not
                 // hidden under them: function critic round 16)
@@ -1673,11 +1694,15 @@ class YtModel(private val scope: CoroutineScope) {
                 val music = asked.orEmpty()
                     .filterNot { it.title.equals("Episodes", true) || it.title.equals("Podcasts", true) || it.title.equals("Profiles", true) }
                 if (music.isNotEmpty()) emit(music.take(6))
+                if (after.isNotEmpty()) emit(after)
                 for (part in theirs) emit(part)
                 lost?.let { throw it }
             } }
         }
     }
+
+    /** Neon Tokyo OS: YouTube's hits stand there already and YouTube Music's, which go over them, are still on their way. */
+    val musicComing = MutableStateFlow(false)
 
     /** Neon Tokyo OS: when YouTube Music last left a music search unanswered (function critic round 15). */
     @Volatile private var musicNoAnswerAt = 0L
@@ -2486,7 +2511,12 @@ class YtModel(private val scope: CoroutineScope) {
             // (the playlists asked for beside the history, laid in after it: critic round 73)
             val lists = if (os) async { runCatching { YtEngine.playlists() }.getOrNull() } else null
             // (YouTube says no days in it: those this TV knows are on their cards)
-            runCatching { YtEngine.history() }.getOrNull()?.let { rows += it.copy(title = osEn("Historik", "History"), list = YtLists.HISTORY, items = if (os) OwnSearch.dated(it.items) else it.items) }
+            // (the playlists there first are shown in their place at once, the history over them as it comes; critic round 74)
+            val early = if (lists == null || held) null else launch {
+                val first = lists.await() ?: return@launch
+                if (rows.isEmpty()) library.value = Feed(listOf(first.copy(title = osEn("Spellistor", "Playlists"))), loading = true, loadedAt = System.currentTimeMillis())
+            }
+            runCatching { YtEngine.history() }.getOrNull()?.let { early?.cancel(); rows += it.copy(title = osEn("Historik", "History"), list = YtLists.HISTORY, items = if (os) OwnSearch.dated(it.items) else it.items) }
             ensureActive()
             if (!held) library.value = Feed(rows.toList(), loading = true, loadedAt = System.currentTimeMillis())
             val cards = if (lists != null) lists.await() else runCatching { YtEngine.playlists() }.getOrNull()
@@ -2760,6 +2790,8 @@ class YtModel(private val scope: CoroutineScope) {
             val channels = runCatching { YtEngine.subscribedChannels() }.getOrNull()?.copy(title = osEn("Dina kanaler", "Your channels"))
                 // (Neon Tokyo OS: they didn't come: as they were)
                 ?: subscriptions.value.rows.firstOrNull { it.title == osEn("Dina kanaler", "Your channels") }?.takeIf { held && YtEngine.failedAt >= askedAt }
+            // (the channels first: they stand on top, so what comes under them moves nothing; critic round 74)
+            if (newest != null && !held && channels != null && !newest.isCompleted) subscriptions.value = Feed(listOf(channels), loading = true, loadedAt = System.currentTimeMillis())
             val videos = if (newest != null) newest.await() else runCatching { YtEngine.subscriptions() }.getOrNull()
             ensureActive()
             // The newest videos, cut into rows of six so the D-pad can walk them like the home feed

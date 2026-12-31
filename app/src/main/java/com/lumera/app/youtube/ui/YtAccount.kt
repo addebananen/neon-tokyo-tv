@@ -808,8 +808,8 @@ private fun ScanLine(modifier: Modifier) {
 
 /**
  * A small now-playing pill over the tabs while music plays, so the music is one press away. Neon Tokyo
- * OS: it tells what song came on, for five seconds, and goes: the way to it is the sleeve in the
- * page's head (one mark for what plays, not three: looks critic round 66).
+ * OS: only the tip of how to open it, the first few times: the way to it is the sleeve in the page's
+ * head (one mark for what plays, not three: looks critic round 66).
  */
 @Composable
 fun MiniPlayer(modifier: Modifier = Modifier, onOpen: (YtScreen) -> Unit) {
@@ -838,19 +838,9 @@ fun MiniPlayer(modifier: Modifier = Modifier, onOpen: (YtScreen) -> Unit) {
         tip = false
     }
     val os = com.lumera.app.os.NeonOs.active
-    var fresh by remember { mutableStateOf(!os) }
-    var told by remember { mutableStateOf<String?>(null) }
-    if (os) androidx.compose.runtime.LaunchedEffect(v?.id.takeIf { now.music }, tabsShown) {
-        // (once a song: each Back from a page told it again; code critic round 65)
-        fresh = false
-        if (!tabsShown || !now.music || v == null || v.id == told) return@LaunchedEffect
-        kotlinx.coroutines.delay(400)
-        fresh = true
-        kotlinx.coroutines.delay(5_000)
-        fresh = false
-        told = v.id
-    }
-    AnimatedVisibility(v != null && now.music && (fresh || tip), modifier = modifier, enter = fadeIn() + slideInHorizontally { it / 2 }, exit = fadeOut()) {
+    // (what came on is told by the sleeve in the page's head and on the rail: the bar lay over the covers one
+    // was choosing among; looks critic round 74. Left of it in the OS is the tip alone)
+    AnimatedVisibility(v != null && now.music && (!os || tip), modifier = modifier, enter = fadeIn() + slideInHorizontally { it / 2 }, exit = fadeOut()) {
         var focused by remember { mutableStateOf(false) }
         val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "mini")
         Row(
