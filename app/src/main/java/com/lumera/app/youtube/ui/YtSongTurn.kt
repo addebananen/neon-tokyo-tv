@@ -49,6 +49,13 @@ internal fun AnimatedContentTransitionScope<*>.songTurn(step: Int, behind: Int =
     // (with Reduce motion one fades into the other)
     if (com.lumera.app.os.OsAccess.still) return fadeIn(tween(320)) togetherWith fadeOut(tween(240)) using SizeTransform(clip = false)
     val way = if (YtPlayback.steppedBackNow) -1 else 1
+    // (the new sleeve whole at once and on top, the old one gone behind it: both stood half clear, a double
+    // exposure; looks critic round 73)
+    if (deep && com.lumera.app.os.NeonOs.active) return ContentTransform(
+        fadeIn(tween(90, behind)) + slideInHorizontally(tween(420, behind, Settle)) { way * step } + scaleIn(tween(420, behind, Settle), initialScale = 0.96f),
+        fadeOut(tween(160, behind + 120)) + slideOutHorizontally(tween(420, behind, Settle)) { -way * step / 2 },
+        targetContentZIndex = 1f, sizeTransform = SizeTransform(clip = false) { _, _ -> tween(420, 0, Settle) }
+    )
     // (words never over words: the old name is gone before the new one shows; the sleeves may cross;
     // looks critic round 46, m-178)
     val come = fadeIn(if (deep || !com.lumera.app.os.NeonOs.active) tween(SONG_TURN_MS * 2 / 3, behind + 90) else tween(SONG_TURN_MS / 2, behind + 150)) + slideInHorizontally(tween(SONG_TURN_MS, behind, Settle)) { way * step }

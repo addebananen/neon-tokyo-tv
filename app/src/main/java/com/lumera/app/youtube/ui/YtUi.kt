@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
+import com.lumera.app.os.osGhost
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -1207,6 +1208,21 @@ fun YtSkeletonRows(
                         Box(Modifier.padding(top = 6.dp).fillMaxWidth(0.5f).height(9.dp).background(Color(0x14FFFFFF), RoundedCornerShape(5.dp)))
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Neon Tokyo OS: a row of cards on their way, as the cards will stand. */
+@Composable
+internal fun CardsComing(modifier: Modifier = Modifier, square: Boolean = false) {
+    val breath = com.lumera.app.os.rememberOsBreath()
+    Row(modifier.wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(Yt.CardGap)) {
+        repeat(if (square) 7 else 6) {
+            Column(Modifier.width(if (square) Yt.SquareCard else Yt.CardWidth)) {
+                Box(Modifier.fillMaxWidth().aspectRatio(if (square) 1f else 16f / 9f).osGhost(breath, Yt.CardCorner))
+                Box(Modifier.padding(top = 10.dp).fillMaxWidth(0.85f).height(11.dp).osGhost(breath, 6.dp))
+                Box(Modifier.padding(top = 7.dp).fillMaxWidth(0.5f).height(9.dp).osGhost(breath, 5.dp))
             }
         }
     }

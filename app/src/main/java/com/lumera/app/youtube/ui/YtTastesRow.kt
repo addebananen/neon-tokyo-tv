@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,7 +78,15 @@ internal fun TastesRow(asked: YtTastes.Asked, onFocused: (YtVideo) -> Unit, onPi
                 if (asked.making) "Making your mix\u2026" else if (left == YtTastes.ENOUGH) "Choose three and your mix is made" else if (left == 1) "One more" else "$left more",
                 style = Yt.body(13.sp, Yt.Muted), maxLines = 1, modifier = Modifier.padding(start = 12.dp)
             )
-            if (asked.making) Box(Modifier.padding(start = 10.dp)) { NeonSpinner(size = 16.dp) }
+            // (the three chosen beside the words, on their way into the mix: a ring said nothing of what was
+            // being made; whole-OS critic round 62)
+            if (asked.making) Row(Modifier.padding(start = 12.dp), horizontalArrangement = Arrangement.spacedBy((-9).dp)) {
+                asked.chosen.mapNotNull { id -> asked.faces.firstOrNull { it.id == id } }.take(3).forEachIndexed { i, a ->
+                    val come = remember(a.id) { androidx.compose.animation.core.Animatable(0f) }
+                    LaunchedEffect(a.id) { kotlinx.coroutines.delay(i * 60L); come.animateTo(1f, tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+                    AsyncImage(a.thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.size(24.dp).graphicsLayer { alpha = come.value; translationY = (1f - come.value) * 36.dp.toPx(); val s = 1.8f - 0.8f * come.value; scaleX = s; scaleY = s }.clip(CircleShape).background(Yt.Raised))
+                }
+            }
         }
         CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot) {
             LazyRow(

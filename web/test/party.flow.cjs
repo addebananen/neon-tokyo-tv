@@ -71,6 +71,10 @@ let ok = 0, bad = 0; const check = (n, c, extra = '') => { c ? ok++ : bad++; con
   };
   let silent = false;
   await p.goto(`http://localhost:8765/party/?lang=en#${CODE}.${SECRET}`); await sleep(900);
+  { // a room whose TV hasn't spoken yet: its shape, never "nothing playing" or "the queue is empty"
+    const w = await ctx.newPage(); await w.goto(`http://localhost:8765/party/?lang=en#QQ7QQ7.${SECRET}`); await sleep(700);
+    check('what is still to come is not said to be nothing', (await w.locator('#queue .ghost').count()) === 4 && !/Nothing playing/.test(await w.locator('#npTitle').textContent()) && !/empty/.test(await w.locator('#queue').textContent())); await w.close();
+  }
   check('joins and shows what plays', (await txt('#npTitle')) === 'Paper Lanterns' && (await p.locator('#dot.on').count()) === 1);
   // one broker loses the TV: still online
   tv(false, [A]); await sleep(200); check('one broker without the TV is not the TV gone', (await txt('#npEyebrow')) === 'NOW PLAYING');
@@ -85,6 +89,9 @@ let ok = 0, bad = 0; const check = (n, c, extra = '') => { c ? ok++ : bad++; con
   tv(true); await sleep(500); check('goes out when the TV is back', said.filter((m) => m.op === 'add').length === 1, JSON.stringify(said.map((m) => m.op)));
   check('and is taken', (await p.evaluate(() => localStorage.getItem('np_mine'))).includes('lllllllllll') && (await p.evaluate(() => localStorage.getItem('np_out'))).includes('"items":[]'));
   await p.fill('#q', 'harbo'); await sleep(900); check('typed words find songs', said.some((m) => m.op === 'search' && m.typed && m.q === 'harbo') && (await p.locator('#results .row').count()) === 3, String(await p.locator('#results .row').count()));
+  // (a song that stays among the hits is the same row, not a new one at every letter)
+  await p.evaluate(() => { document.querySelectorAll('#results .row').forEach((li) => { li.kept = true; }); }); await p.fill('#q', 'harbou'); await sleep(900);
+  check('the hits that stay are not built anew', await p.evaluate(() => { const l = [...document.querySelectorAll('#results .row')]; return l.length === 3 && l.every((li) => li.kept); }));
   await p.fill('#q', 'zzzz'); await sleep(900); check('no answer is not "no results"', /YouTube didn/.test(await txt('#results')), await txt('#results'));
   await p.fill('#q', 'harbo'); await sleep(900);
   // a link in the search box goes to the TV as a link
@@ -127,7 +134,10 @@ let ok = 0, bad = 0; const check = (n, c, extra = '') => { c ? ok++ : bad++; con
   // own songs together
   await state({ q: [{ id: 'eeeeeeeeeee', t: 'Tide', c: 'X', by: 'Moa', m: 1, d: 200 }, { id: 'fffffffffff', t: 'Glow', c: 'Y', by: 'Erik', m: 1, d: 200 }, { id: 'lllllllllll', t: 'Harbour Days', c: 'Ola Berg', by: 'Moa', m: 1, d: 200 }] });
   await p.evaluate(() => 0); await tell('out/' + g, { op: 'added', id: 'eeeeeeeeeee', t: 'Tide', pos: 1 }); await tell('out/' + g, { op: 'added', id: 'lllllllllll', t: 'Harbour Days', pos: 3 }); await sleep(300);
-  await p.click('button[data-pane="queue"]'); await sleep(500); check('one\'s own at the top', (await p.locator('.yoursRow').count()) === 2); await p.click('.yoursRow .up'); await sleep(200); check('swap asked', said.some((m) => m.op === 'swap' && m.id === 'lllllllllll')); check('and the two change places at once', /Harbour Days/.test(await p.locator('.yoursRow').first().innerText()), await p.locator('.yoursRow').first().innerText()); await state(); await sleep(150);
+  await p.click('button[data-pane="queue"]'); await sleep(500); check('one\'s own at the top', (await p.locator('.yoursRow').count()) === 2); await p.click('.yoursRow .up'); await sleep(200); check('swap asked', said.some((m) => m.op === 'swap' && m.id === 'lllllllllll')); check('and the two change places at once', /Harbour Days/.test(await p.locator('.yoursRow').first().innerText()), await p.locator('.yoursRow').first().innerText());
+  // (the old order said once more keeps the wish; the new one ends it)
+  await state(); await sleep(150); check('and stay so on a word sent before', /Harbour Days/.test(await p.locator('.yoursRow').first().innerText()));
+  { const was = S.q; await state({ q: [was[2], was[1], was[0]] }); await sleep(150); await state({ q: was }); await sleep(150); }
   // (done, and undone for four seconds)
   await p.click('.yoursHead button'); await sleep(200); check('take all back can be undone', (await vis('#undo')) && (await p.locator('#queue li.row.going').count()) === 2 && !said.some((m) => m.op === 'unqueueall'));
   await p.click('#undoBtn'); await sleep(200); check('and is', !(await vis('#undo')) && (await p.locator('#queue li.row.going').count()) === 0);

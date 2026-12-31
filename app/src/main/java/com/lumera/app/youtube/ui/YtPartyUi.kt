@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import com.lumera.app.os.osGhost
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -161,7 +162,11 @@ internal fun OsPartySheet(
                         // looks critic round 32, m-137)
                         style = Yt.body(14.sp, Yt.Muted).let { if (os) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)
                     )
-                    party?.let { if (empty) BigCode(it) else CodeCard(it, events = !os) } ?: Box(Modifier.fillMaxWidth().height(176.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 40.dp) }
+                    party?.let { if (empty) BigCode(it) else CodeCard(it, events = !os) } ?: (if (os) {
+                        // (its card with the square's place in it, from the first frame)
+                        val breath = com.lumera.app.os.rememberOsBreath()
+                        Box(Modifier.fillMaxWidth().height(BIG_QR + 66.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.07f)).padding(18.dp), contentAlignment = Alignment.CenterStart) { Box(Modifier.size(BIG_QR).osGhost(breath, 12.dp)) }
+                    } else Box(Modifier.fillMaxWidth().height(176.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 40.dp) })
                     // Neon Tokyo OS: what the party has been up to, in the room under the code (looks
                     // critic round 7: an empty gap stood over the buttons)
                     if (os && !empty) party?.let { PartyLately(it) }

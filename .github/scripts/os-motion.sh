@@ -2923,6 +2923,18 @@ grep -q "page: back on .*Shuffle" "$OUT/ytm-back.txt" || echo "::warning::Back f
 # (the top songs stand three beside three under the picture, which stays: Down, then Right to the fourth)
 key DPAD_DOWN DPAD_RIGHT; sleep 1.5
 shot ytm-artist-down; ycrash ytm-artist-down
+# (the picture is the door: an album's sleeve pressed travels to where its page keeps it, held part of the
+# way for the shot; looks critic round 73. The top songs are three deep, the albums under them)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei flight_hold 35 > /dev/null 2>&1; sleep 1
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
+key DPAD_CENTER
+for i in $(seq 1 16); do yt_log | grep -q "door: held at" && break; sleep 0.4; done
+yt_log | grep "door: " | tail -n 3 > "$OUT/ytm-door.txt" 2>&1 || true
+grep -q "door: held" "$OUT/ytm-door.txt" || echo "::warning::No sleeve travelled from its card to its page ($(tr '\n' ' ' < "$OUT/ytm-door.txt" | cut -c1-160))"
+shot ytm-door; ycrash ytm-door
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei flight_hold 100 > /dev/null 2>&1; sleep 4
+shot ytm-door-in; ycrash ytm-door-in
+key BACK; sleep 2
 adb logcat -d -s NeonYtMusic:I | tail -n 24 > "$OUT/ytm-music.txt" 2>&1 || true
 # (a search gives its songs a shelf of their own, filled from YouTube Music's Songs filter)
 grep -qE "search 'queen':.*Songs ([6-9]|[1-9][0-9])" "$OUT/ytm-music.txt" || echo "::warning::YouTube Music's search for queen gave fewer than 6 songs"
@@ -3156,6 +3168,23 @@ key DPAD_CENTER
 for i in 1 2 3 4; do sleep 1; yt_log | grep "sleep timer:" | tail -n 1 | grep -q "sleep timer: off" && break; done
 yt_log | grep "sleep timer:" | tail -n 1 | grep -q "sleep timer: off" || echo "::warning::The sleep timer was not put off from its line ($sl choices: $(yt_log | grep -oE "sleep (line|timer): .*" | tail -n 4 | tr '\n' '|'))"
 yts --ez bedtime false; sleep 1
+# What the screen looks like while the music has it is one's own choice, made on the screen itself:
+# the sleeve, a record that turns, a wall of the covers heard here, the artist (Adrian, 30 Dec)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest_look true > /dev/null 2>&1; sleep 4
+key DPAD_RIGHT; sleep 2.5
+yshot ytm-look-record
+key DPAD_RIGHT; sleep 5
+yshot ytm-look-wall
+key DPAD_CENTER; sleep 1.5
+yt_log | grep -q "rest look: wall, kept" || echo "::warning::OK did not keep the look chosen for the resting screen"
+key DPAD_DOWN; sleep 1.5
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest_look true > /dev/null 2>&1; sleep 4
+key DPAD_RIGHT; sleep 3
+yshot ytm-look-artist
+key DPAD_RIGHT; sleep 2
+yshot ytm-look-sleeve
+key DPAD_CENTER; sleep 1; key DPAD_DOWN; sleep 1.5
+yt_log | grep "rest look: " | tail -n 12 > "$OUT/ytm-look.txt" 2>&1 || true
 yt_log | grep -E "repeat|shuffle|card menu|radio|fade between songs|end card" | tail -n 16 > "$OUT/ytm-modes.txt" 2>&1 || true
 # Step 6: a party with three guests (their phones' messages handed to the TV by a hook, as if they
 # came over the brokers): the host's sheet with the night's rules and the guests, then a guest's

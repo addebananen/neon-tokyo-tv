@@ -117,6 +117,19 @@ internal object YtLists {
         return s.copy(upNext = list + s.upNext.drop(s.queued).filterNot { it.id in ids }, queued = list.size)
     }
 
+    /** The names lists had when they were given another here ("list, line break, old name"), and what they are called now. */
+    private val renames = androidx.compose.runtime.mutableStateMapOf<String, String>()
+
+    /** [list], called [was], is called [name] from now on. */
+    fun renamed(list: String, was: Collection<String>, name: String) {
+        renames.keys.filter { it.startsWith("$list\n") }.forEach { renames[it] = name }
+        was.forEach { renames["$list\n$it"] = name }
+        renames.remove("$list\n$name")
+    }
+
+    /** What [card] is called now: the card in focus is held as it was when the focus came to it. */
+    fun nameOf(card: YtVideo): String = if (renames.isEmpty()) card.title else idOf(card)?.let { renames["$it\n${card.title}"] } ?: card.title
+
     /** [row] once [c] is done: without what was taken out of it; null when it is the list that went. The same row when it isn't its. */
     fun after(row: YtRow, c: YtChange): YtRow? {
         fun without(id: String): YtRow {
