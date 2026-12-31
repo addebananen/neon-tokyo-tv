@@ -589,12 +589,14 @@ private fun SleeveWall(covers: List<String>, come: () -> Float, modifier: Modifi
                 for (c in 0 until across) {
                     val i = r * across + c
                     val url = covers[i % covers.size]
+                    var there by remember(url) { mutableStateOf(false) }
+                    val shown = androidx.compose.animation.core.animateFloatAsState(if (there) 1f else 0f, tween(140), label = "sleeve")
                     Box(Modifier.size(tile).padding(5.dp).graphicsLayer {
                         val t = ((come() - i * 0.6f / (across * down)) / 0.4f).coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) * (1f - it) }
-                        alpha = t * 0.92f
+                        alpha = t * 0.92f * shown.value
                         translationY = (1f - t) * 26.dp.toPx()
                     }.clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(url), Yt.Raised, 0.72f))) {
-                        coil.compose.AsyncImage(url, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { val z = barsZoom(url); scaleX = z; scaleY = z })
+                        coil.compose.AsyncImage(url, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, onSuccess = { there = true }, modifier = Modifier.fillMaxSize().graphicsLayer { val z = barsZoom(url); scaleX = z; scaleY = z })
                     }
                 }
             }
@@ -767,26 +769,16 @@ private fun BigCode(info: YtParty.Info) {
             Spacer(Modifier.width(8.dp))
             Text(partyWord(info), style = YtType.eyebrow(11.sp, Yt.Sun))
         }
-        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(BIG_QR).clip(RoundedCornerShape(12.dp)).background(Color.White), contentAlignment = Alignment.Center) {
-                if (qr != null) Image(qr.asImageBitmap(), "QR code to join the party", Modifier.size(BIG_QR))
-            }
-            Spacer(Modifier.width(16.dp))
-            // (the code on two lines, as it is said out loud; dimmed where typing it isn't enough)
-            Column {
-                Text(if (info.scanOnly) "Its code" else "Or type", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
-                val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-                val room = with(androidx.compose.ui.platform.LocalDensity.current) { (340.dp - 36.dp - BIG_QR - 16.dp).roundToPx() }
-                val halves = info.pretty.split('-')
-                val sp = remember(info.pretty, room) {
-                    var v = 38f
-                    while (v > 22f && halves.any { measurer.measure(it, YtType.display(v.sp)).size.width > room }) v -= 2f
-                    v
-                }
-                halves.forEach { Text(it, style = YtType.display(sp.sp).copy(color = if (info.scanOnly) Yt.Muted else Yt.Text, lineHeight = (sp * 1.12f).sp), maxLines = 1, softWrap = false) }
-            }
+        Box(Modifier.padding(top = 12.dp).align(Alignment.CenterHorizontally).size(BIG_QR).clip(RoundedCornerShape(12.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+            if (qr != null) Image(qr.asImageBitmap(), "QR code to join the party", Modifier.size(BIG_QR))
         }
-        Text(info.shortUrl.replaceFirst(".io/", ".io/\u200B"), style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+        // (the code whole, on one line: in two halves beside the picture it read as two codes; looks critic
+        // round 76. Dimmed where typing it isn't enough)
+        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (info.scanOnly) "Its code" else "Or type", style = Yt.body(14.sp, Yt.Muted), maxLines = 1)
+            Text(info.pretty, style = YtType.display(30.sp).copy(color = if (info.scanOnly) Yt.Muted else Yt.Text, lineHeight = 34.sp), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp))
+        }
+        Text(info.shortUrl.replaceFirst(".io/", ".io/\u200B"), style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
     }
 }
 private val BIG_QR = 192.dp

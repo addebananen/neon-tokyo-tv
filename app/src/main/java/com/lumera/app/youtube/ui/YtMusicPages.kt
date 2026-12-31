@@ -170,7 +170,7 @@ fun YtMusicPageScreen(
             artist -> ArtistPage(model, page, first, open, onPlay, onRadio, onRadioList, waiting = came == null)
             // (an album or playlist played from its page is kept for Listen again: function critic round 14)
             // (the rest goes behind a song picked once that plays, not into what played before it: critic round 75)
-            else -> AlbumPage(model, page, first, { v, r, music -> if (r?.items === page.songs) com.lumera.app.youtube.YtPlayback.restOf = if (page.comes) page.songs to restOf(page) else null; open(v, r, music) }, { songs, shuffle ->
+            else -> AlbumPage(model, page, first, { v, r, music -> if (r?.items === page.songs) com.lumera.app.youtube.YtPlayback.restOf = if (page.comes || page.cut) page.songs to restOf(page) else null; open(v, r, music) }, { songs, shuffle ->
                 if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.MusicListens.addPage(page)
                 onPlay(songs, shuffle)
                 goOn(page)
@@ -182,7 +182,7 @@ fun YtMusicPageScreen(
 
 /** Neon Tokyo OS: played while only its first hundred were here: the rest come behind them once they are. */
 private fun goOn(page: YtMusicApi.MusicPage) {
-    if (page.comes) com.lumera.app.youtube.YtPlayback.goOnWith(page.songs, restOf(page))
+    if (page.comes || page.cut) com.lumera.app.youtube.YtPlayback.goOnWith(page.songs, restOf(page))
 }
 /** All the songs of [page], as kept once they are here, else as they come. */
 private fun restOf(page: YtMusicApi.MusicPage): suspend () -> List<YtVideo> = {
@@ -414,7 +414,7 @@ private fun AlbumPage(
                     Column(Modifier.weight(1f).then(if (osHead) Modifier.heightIn(min = 226.dp) else Modifier)) {
                         Text(eyebrowOf(page.id, page), style = YtType.eyebrow(11.sp))
                         CutText(
-                            com.lumera.app.launcher.keepLastWord(page.title), style = YtType.headline(30.sp),
+                            com.lumera.app.launcher.keepLastWord(com.lumera.app.youtube.YtMine.calls(page.id)?.takeIf { com.lumera.app.os.NeonOs.active } ?: page.title), style = YtType.headline(30.sp),
                             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)
                         )
                         CutText(factsOf(page), style = Yt.body(15.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
@@ -732,7 +732,7 @@ private fun ArtistPage(
                     }
                     Column(Modifier.weight(1f).then(if (wide) Modifier.heightIn(min = 210.dp) else if (osHead) Modifier.heightIn(min = 226.dp) else Modifier)) {
                         Text("ARTIST", style = YtType.eyebrow(11.sp))
-                        CutText(page.title, style = YtType.headline(if (wide) 42.sp else 34.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                        CutText(com.lumera.app.youtube.YtMine.calls(page.id)?.takeIf { com.lumera.app.os.NeonOs.active } ?: page.title, style = YtType.headline(if (wide) 42.sp else 34.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                         if (com.lumera.app.os.NeonOs.active && page.audience.isNotBlank()) Text(
                             page.audience, style = Yt.body(15.sp, Yt.Muted), maxLines = 1, modifier = Modifier.padding(top = 4.dp)
                         )
@@ -907,7 +907,7 @@ private fun ArtistPage(
                     // function critic round 24)
                     onSeeAll = page.more[row.title]?.takeIf { com.lumera.app.os.NeonOs.active }?.let { (id, params) ->
                         if (id.startsWith("VL")) ({ model.push(com.lumera.app.youtube.YtScreen.MusicPage(id, "${page.title}: ${row.title}")) })
-                        else ({ model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, page.title.uppercase(), grows = com.lumera.app.youtube.YtMusicApi.discographyGrows(id)) { com.lumera.app.youtube.YtMusicApi.discographySoFar(row.title, id, params) }) })
+                        else ({ model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, page.title.uppercase(), grows = com.lumera.app.youtube.YtMusicApi.discographyGrows(id, params)) { com.lumera.app.youtube.YtMusicApi.discographySoFar(row.title, id, params) }) })
                     },
                     seeAllNote = if (page.more[row.title] == null) null else when {
                         row.title.startsWith("Album", true) -> "Every album"

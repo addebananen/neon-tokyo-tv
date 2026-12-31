@@ -2549,6 +2549,18 @@ yshot yt-home-lead
 # (of this start only: run 776 read the word the one before it left)
 yt_log | grep -E "menu: (open|shut)" | tail -n "+$((menusaid + 1))" | tail -n 1 | grep -q "menu: open" && echo "::warning::The menu lay open over Home after the start, the focus in the page"
 # (a card rested on plays YouTube's own few seconds of it: gap critic, 25 Dec)
+# (how long one has, asked for beside Play: it stands at the page's top from then on, the focus on it,
+# and goes when it is any length again; and an evening as one's evenings usually are)
+key DPAD_RIGHT; key DPAD_RIGHT; sleep 1
+yshot yt-home-length
+key DPAD_CENTER; sleep 5
+yshot yt-home-length-set
+yt_log | grep -q "home time: About 15 min" || echo "::warning::How long one has could not be asked for beside Play"
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei usual 40 > /dev/null 2>&1; sleep 3
+yshot yt-home-usual
+yt_log | grep "home leads with" | tail -n 1 | cut -c1-200
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei usual 0 > /dev/null 2>&1; sleep 1.5
+key DPAD_DOWN; sleep 1
 key DPAD_DOWN; sleep 6
 yshot yt-preview
 yt_log | grep "preview: " | tail -n 4 > "$OUT/yt-preview.txt" 2>&1 || true
@@ -2630,7 +2642,8 @@ key DPAD_DOWN; sleep 1.2
 yshot yt-rail-shorts
 key DPAD_CENTER
 # (the player opens at the press, on an empty Short's frame, when its first isn't known yet)
-sleep 0.6; yt_log | grep -q "shorts: the player opens, its first on the way" && yshot yt-shorts-opens
+sleep 0.4; yshot yt-shorts-press
+yt_log | grep -q "shorts: the player opens, its first on the way" && yshot yt-shorts-opens
 if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 6; else sleep 12; fi
 yshot yt-shorts-tab
 yt_log | grep -E "shorts tab" | tail -n 2 > "$OUT/yt-shorts-tab.txt" 2>&1 || true
@@ -3773,6 +3786,8 @@ if piece m2; then
 # then one that Google no longer takes.
 yta() { adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" "$@" > /dev/null 2>&1; }
 menus() { yt_log | grep -c "card menu rows: " || true; }
+# (what is one's own about the card stands at the menu's head as marks, Up from its first row)
+menu_marks() { yt_log | grep "card menu marks: " | tail -n 1 | sed 's/.*card menu marks: //'; }
 menu_rows() { yt_log | grep "card menu rows: " | tail -n 1 | sed 's/.*card menu rows: //'; }
 # card_menu <row's words> <tries> [key]: opens the menu of the card in focus, and of the one under it
 # (or where that key goes), until one has that row
@@ -3782,12 +3797,19 @@ card_menu() {
     n=$(menus)
     adb shell input keyevent --longpress DPAD_CENTER; sleep 1.8
     if [ "$(menus)" -gt "$n" ]; then
-      menu_rows | grep -qE "$1" && return 0
+      { menu_rows; menu_marks; } | grep -qE "$1" && return 0
       key BACK; sleep 0.6
     fi
     key "${3:-DPAD_DOWN}"; sleep 0.6
   done
   return 1
+}
+# mark_pick <mark's words>: from the menu's first row up to that mark
+mark_pick() {
+  local at i
+  at=$(menu_marks | tr '|' '\n' | grep -nE "$1" | head -n 1 | cut -d: -f1)
+  [ -n "$at" ] || return 1
+  key DPAD_UP; for i in $(seq 2 "$at"); do key DPAD_RIGHT; done; sleep 0.6
 }
 # menu_pick <row's words>: from the menu's first row down to that one (its place read from the log)
 menu_pick() {
@@ -3982,8 +4004,9 @@ if piece m2; then
 yta --es tab home; sleep 7
 key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8; key DPAD_DOWN; sleep 1; key DPAD_DOWN; sleep 1
 if card_menu "Move this row" 3; then
+  mark_pick "Move this row"
   yshot yt-mine-menu
-  menu_pick "Move this row"; key DPAD_CENTER; sleep 1.2
+  key DPAD_CENTER; sleep 1.2
   yshot yt-mine-carry
   key DPAD_UP; sleep 1
   yshot yt-mine-carried
@@ -4005,20 +4028,41 @@ for i in $(seq 1 16); do quick DPAD_DOWN; done; sleep 1.5
 yshot yt-mine-out-foot
 yta --es tab music; sleep 7
 key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8; key DPAD_DOWN; sleep 1; key DPAD_DOWN; sleep 1
-if card_menu "Hang on your wall" 6 && menu_pick "Hang on your wall"; then
+if card_menu "Hang on your wall" 6 && mark_pick "Hang on your wall"; then
   key DPAD_CENTER; sleep 1.5
   yshot ytm-mine-hung
   yt_log | grep -q "mine: .* on the wall" || echo "::warning::No record was hung on the wall"
 else
   echo "::warning::No record on the music tab could be hung on the wall ($(menu_rows | cut -c1-240))"
 fi
-if card_menu "Keep by the door" 6 && menu_pick "Keep by the door"; then
+if card_menu "Keep by the door" 6 && mark_pick "Keep by the door"; then
   key DPAD_CENTER; sleep 1.5
   yta --es tab home; sleep 6; key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.5
   yshot yt-mine-door
   yt_log | grep -q "mine: .* by the door" || echo "::warning::Nothing could be kept by the door"
+  # (and in by it: up to the head of the page, along to its end)
+  key DPAD_UP; key DPAD_RIGHT; key DPAD_RIGHT; key DPAD_RIGHT; sleep 1
+  yshot yt-mine-door-lit
+  key DPAD_CENTER; sleep 0.5
+  yshot yt-mine-door-in
+  sleep 3; yshot yt-mine-door-there
+  yt_log | grep -q "mine: in by the door" || echo "::warning::What stands by the door could not be gone in to"
+  key BACK; sleep 1.5
 else
   echo "::warning::No card on the music tab could be kept by the door ($(menu_rows | cut -c1-240))"
+fi
+# (one's own name for a list)
+yta --es tab music; sleep 5
+key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8; key DPAD_DOWN; sleep 1; key DPAD_DOWN; sleep 1
+if card_menu "Call it something" 6 && menu_pick "Call it something"; then
+  key DPAD_CENTER; sleep 1.5
+  yshot ytm-mine-name
+  for i in $(seq 1 60); do echo DEL; done | xargs adb shell input keyevent
+  adb shell input text "Slow%sSundays"; sleep 0.6; adb shell input keyevent ENTER; sleep 1.5
+  yshot ytm-mine-named
+  yt_log | grep -q "mine: .* has a name of one's own" || echo "::warning::A list could not be given a name of one's own"
+else
+  echo "::warning::No card on the music tab could be called something else ($(menu_rows | cut -c1-240))"
 fi
 fi
 # (what YouTube Music refused this machine, and in what words)

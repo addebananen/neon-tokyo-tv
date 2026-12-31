@@ -2274,12 +2274,16 @@ object YtPlayback {
     /** The next song or video last asked for in the last seconds of this one, when, and how many times. */
     private var nextAsked: Pair<String?, Long> = null to 0L
     private var nextAsks = 0
+    private var knockedFor: String? = null
 
     /** In a song's last 25 seconds, fetches the next one's streams so it starts without a pause. */
     private fun maybePrefetch(player: ExoPlayer) {
         val s = _state.value
         // (while the songs' videos are shown, the video that will play)
         val next = s.upNext.firstOrNull()?.let { if (picturesShown(s)) videoFor(it) ?: it else it } ?: return
+        // (Neon Tokyo OS: the way to the server that sends the next video, opened ten seconds before it is needed; critic round 76)
+        if (com.lumera.app.os.NeonOs.active && !s.songMode && !s.shorts && knockedFor != next.id && player.isPlaying && player.duration.let { it > 0 && it - player.currentPosition in 0..10_000 })
+            prefetched?.takeIf { it.id == next.id }?.let { p -> knockedFor = next.id; scope.launch(Dispatchers.IO) { runCatching { knock(p.formats) } } }
         // (streams read ahead early in the song, then hours of pause: asked for afresh)
         if (next.isLive || prefetched?.let { it.id == next.id && System.currentTimeMillis() - it.at < 20 * 60_000L } == true || prefetchJob?.isActive == true || recoverJob?.isActive == true) return
         // (Neon Tokyo OS: a Short may be left at any moment: the next one's streams half a second in,

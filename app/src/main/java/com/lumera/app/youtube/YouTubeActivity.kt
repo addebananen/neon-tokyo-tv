@@ -157,7 +157,7 @@ class YouTubeActivity : ComponentActivity() {
                 if (model.pendingAdd.value != null) { closeAddSheet(); return }
                 if (NeonOs.active && com.lumera.app.youtube.ui.YtCardMenu.shown.value != null && com.lumera.app.youtube.ui.YtCardMenu.sharing.value) { com.lumera.app.youtube.ui.YtCardMenu.sharing.value = false; android.util.Log.i("NeonYouTube", "card menu: back to its rows"); return }
                 if (com.lumera.app.youtube.ui.YtCardMenu.shown.value != null) { closeCardMenu(); android.util.Log.i("NeonYouTube", "card menu: closed by Back"); return }
-                if (model.partySheet.value) { model.partySheet.value = false; android.util.Log.i("NeonYouTube", "party sheet: closed by Back"); return }
+                if (model.partySheet.value) { model.partySheet.value = false; if (NeonOs.active) focusBack(); android.util.Log.i("NeonYouTube", "party sheet: closed by Back"); return }
                 val top = model.stack.value.lastOrNull()
                 if (top == YtScreen.Player) {
                     // (a card's picture still on its way in goes no further)
@@ -184,7 +184,7 @@ class YouTubeActivity : ComponentActivity() {
                     focusBack()
                     return
                 }
-                if (model.tab.value != YtTab.Home) { model.tab.value = YtTab.Home; return }
+                if (model.tab.value != YtTab.Home) { model.goTab(YtTab.Home); return }
                 // Back on the Home tab closes the corner video first, then the app
                 if (mini.value) { closeMini(); return }
                 finish()
@@ -282,22 +282,20 @@ class YouTubeActivity : ComponentActivity() {
                         label = "tabs"
                     )
                     // (and a tab in front never stands with nothing in focus, as no page does: [YtKeepsPlace])
-                    val tabsHeld = remember { booleanArrayOf(false) }
                     if (NeonOs.active) LaunchedEffect(Unit) {
                         var none = 0
                         delay(4_000)
                         while (true) {
                             delayInFront(500)
-                            if (tabsHeld[0] || model.stack.value.isNotEmpty() || !pageAlone()) { none = 0; continue }
+                            if (model.held || model.stack.value.isNotEmpty() || !pageAlone()) { none = 0; continue }
                             if (++none < 2) continue
                             none = 0
                             model.focusLost.tryEmit(Unit)
-                            delay(200)
-                            if (tabsHeld[0]) android.util.Log.w("NeonYouTube", "focus: nothing had it on the ${model.tab.value} tab, its first card now does")
+                            delay(400)
+                            if (model.pageHeld) android.util.Log.w("NeonYouTube", "focus: nothing had it on the ${model.tab.value} tab, its first card now does")
                         }
                     }
                     YtTabs(model, account, open, onDoor = ::openDoor, modifier = Modifier
-                        .onFocusChanged { tabsHeld[0] = it.hasFocus }
                         .graphicsLayer {
                             alpha = if (NeonOs.active && com.lumera.app.youtube.ui.YtFlight.flight != null) tabsShown * (1f - 0.68f * com.lumera.app.youtube.ui.YtFlight.at.floatValue) else tabsShown
                             compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
@@ -393,6 +391,7 @@ class YouTubeActivity : ComponentActivity() {
                                 model.pop()
                                 if (!NeonOs.active) model.tab.value = YtTab.Home
                                 model.resetAll()
+                                if (NeonOs.active) focusBack()
                                 if (NeonOs.active) YtEngine.account.value?.let { model.toast("Signed in as ${it.name.ifBlank { it.email }.take(40)}") }
                                 // (and what was saved on this TV before is asked about, never over what
                                 // plays: it stands under Account too)
@@ -409,11 +408,13 @@ class YouTubeActivity : ComponentActivity() {
                                 onMove = {
                                     YtMoveIn.start()
                                     model.pop()
+                                    focusBack()
                                     if (YtMoveIn.at.value != null) model.toast("Moving it to your account. You can go on watching")
                                 },
                                 onKeep = {
                                     YtMoveIn.keepsHere(this@YouTubeActivity)
                                     model.pop()
+                                    focusBack()
                                     model.toast("It stays on this TV. Move it any time under Account")
                                 }
                             )
@@ -665,6 +666,7 @@ class YouTubeActivity : ComponentActivity() {
         }
         model.tab.value = YtTab.Home
         model.resetAll()
+        focusBack()
         model.toast(if (guest) "Guest mode is on: nothing from now on is remembered" else "Guest mode is over: your own YouTube is back")
     }
 
@@ -765,6 +767,11 @@ class YouTubeActivity : ComponentActivity() {
                 val n = YtMine.hang(video, !there)
                 model.toast(if (there) "$name is down from your wall" else if (n == 1) "On your wall, which shows while your music plays" else "On your wall, $n hang there now")
             }
+            com.lumera.app.youtube.ui.CardAction.OwnName -> {
+                val id = YtMine.idOf(video)
+                if (YtMine.calls(id) != null) { YtMine.call(id, null); model.toast("It goes by its own name again") }
+                else { model.renamingMine = true; model.renaming.value = video }
+            }
             com.lumera.app.youtube.ui.CardAction.ListCover -> menu.listKey?.let { key ->
                 val worn = YtMine.coverOf(key) == video.id
                 YtLocalLists.wear(key, video.id.takeUnless { worn })
@@ -797,7 +804,7 @@ class YouTubeActivity : ComponentActivity() {
         if (NeonOs.active && action == com.lumera.app.youtube.ui.CardAction.Forget && video.id.startsWith(YtShows.CARD)) { YtShows.letGo(video.id); model.showsChanged(video.id) }
         // (a new name typed over the page: the field takes the focus, the card has it back after)
         // (nor is the card of a row left out there to have it: the line in the row's place takes it)
-        if (action == com.lumera.app.youtube.ui.CardAction.RenameList || action == com.lumera.app.youtube.ui.CardAction.LeaveRowOut) com.lumera.app.youtube.ui.YtCardMenu.close() else closeCardMenu()
+        if (action == com.lumera.app.youtube.ui.CardAction.RenameList || (action == com.lumera.app.youtube.ui.CardAction.OwnName && YtMine.calls(YtMine.idOf(video)) == null) || action == com.lumera.app.youtube.ui.CardAction.LeaveRowOut) com.lumera.app.youtube.ui.YtCardMenu.close() else closeCardMenu()
         // Neon Tokyo OS: how the page is arranged, whatever the card is ([YtMine])
         if (NeonOs.active && ownMove(video, action)) return
         // (Neon Tokyo OS: a show followed here, from its card in Your series)
@@ -1160,7 +1167,7 @@ class YouTubeActivity : ComponentActivity() {
                 val name = com.lumera.app.youtube.ui.nameCut(video.title)
                 saidAtOnce(if (on) "Subscribed to $name" else "No longer subscribed to $name") { YtAtOnce.subscribe(id, on) }
             }
-            com.lumera.app.youtube.ui.CardAction.RenameList -> model.renaming.value = video
+            com.lumera.app.youtube.ui.CardAction.RenameList -> { model.renamingMine = false; model.renaming.value = video }
             com.lumera.app.youtube.ui.CardAction.DropAccount -> com.lumera.app.youtube.YtLists.idOf(video)?.let { id -> dropAccountList(id, video.title, own = id in YtEngine.ownLists) }
             com.lumera.app.youtube.ui.CardAction.LeaveAccount -> com.lumera.app.youtube.ui.YtCardMenu.account?.let { row -> row.list?.let { list ->
                 val lists = com.lumera.app.youtube.YtLists
@@ -1180,7 +1187,7 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.CardAction.ClearAccount -> com.lumera.app.youtube.ui.YtCardMenu.account?.let { clearWatched(it) }
             // (done already, in [ownMove])
             com.lumera.app.youtube.ui.CardAction.CarryRow, com.lumera.app.youtube.ui.CardAction.LeaveRowOut, com.lumera.app.youtube.ui.CardAction.BringRows,
-            com.lumera.app.youtube.ui.CardAction.Door, com.lumera.app.youtube.ui.CardAction.Hang, com.lumera.app.youtube.ui.CardAction.ListCover -> Unit
+            com.lumera.app.youtube.ui.CardAction.Door, com.lumera.app.youtube.ui.CardAction.Hang, com.lumera.app.youtube.ui.CardAction.ListCover, com.lumera.app.youtube.ui.CardAction.OwnName -> Unit
             com.lumera.app.youtube.ui.CardAction.FromFirst -> {
                 model.toast("Finding the first one\u2026")
                 pageAsk("first ${video.id}") { was ->
@@ -1504,7 +1511,11 @@ class YouTubeActivity : ComponentActivity() {
         lifecycleScope.launch {
             delay(60)
             val to = if (NeonOs.active && model.stack.value.isEmpty()) model.tabFocus ?: model.lastFocus else model.lastFocus
-            runCatching { to?.requestFocus() }.onFailure { model.focusLost.tryEmit(Unit) }
+            if (runCatching { to?.requestFocus() }.isSuccess && (to != null || !NeonOs.active)) return@launch
+            // (gone with its row or its page: the card that came into its place takes it by itself, and only
+            // then the page's first; both were asked in turn and the page jumped up and back; critic round 76)
+            if (NeonOs.active) repeat(4) { delay(60); if (model.held) return@launch }
+            model.focusLost.tryEmit(Unit)
         }
     }
 
@@ -2119,6 +2130,8 @@ class YouTubeActivity : ComponentActivity() {
             }
         }
         if (intent?.hasExtra("song_fade") == true && ciBox) { YtPlayback.songFadeForTest(this, intent.getIntExtra("song_fade", 0)); intent.removeExtra("song_fade") }
+        // Neon Tokyo OS test hook: evenings of so many minutes, as if watched here ([YtUsual]); 0: none
+        if (intent?.hasExtra("usual") == true && ciBox) { model.usualForTest = intent.getIntExtra("usual", 0).takeIf { it > 0 }?.let { YtUsual.Evening("Thursday", it) }; model.stepTime(YtWhen.Time.Any); intent.removeExtra("usual") }
         // Neon Tokyo OS test hook: the player's More, "Start from the first episode"
         if (intent?.getBooleanExtra("from_first", false) == true && ciBox) { intent.removeExtra("from_first"); YtPlayback.fromFirst(this) }
         // Neon Tokyo OS test hook: the page of all the episodes of what is playing, and Your series
@@ -2233,13 +2246,13 @@ class YouTubeActivity : ComponentActivity() {
             if (!stays) while (model.pop()) Unit
         }
         when (intent?.getStringExtra(EXTRA_TAB)) {
-            "home" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Home
-            "music" -> model.tab.value = YtTab.Music
-            "search" -> model.tab.value = YtTab.Search
-            "explore" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Explore
-            "library" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Library
-            "subscriptions" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Subscriptions
-            "account" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Account
+            "home" -> if (com.lumera.app.os.NeonOs.active) model.goTab(YtTab.Home)
+            "music" -> model.goTab(YtTab.Music)
+            "search" -> model.goTab(YtTab.Search)
+            "explore" -> if (com.lumera.app.os.NeonOs.active) model.goTab(YtTab.Explore)
+            "library" -> if (com.lumera.app.os.NeonOs.active) model.goTab(YtTab.Library)
+            "subscriptions" -> if (com.lumera.app.os.NeonOs.active) model.goTab(YtTab.Subscriptions)
+            "account" -> if (com.lumera.app.os.NeonOs.active) model.goTab(YtTab.Account)
         }
         // Neon Tokyo OS: words said to the remote, or sent from the phone's: searched here, the first
         // thing found in focus, a video that plays going on in the corner as behind any page
@@ -2393,12 +2406,21 @@ class YouTubeActivity : ComponentActivity() {
             if (NeonOs.active && YtNight.key(it, this)) return@around true
             if (NeonOs.active && ::model.isInitialized && playKey(it)) return@around true
             // (what is in focus from now on was chosen: a fresh answer leaves it there)
-            if (it.action == android.view.KeyEvent.ACTION_DOWN && ::model.isInitialized) model.touched = true
+            if (it.action == android.view.KeyEvent.ACTION_DOWN && ::model.isInitialized) {
+                model.touched = true
+                // (the menu takes the focus from a key alone, for as long as that key is being looked at)
+                if (NeonOs.active) {
+                    model.keyNow = it.keyCode
+                    model.keyHeld = model.held
+                    keyDone.postAtFrontOfQueue { model.keyNow = 0 }
+                }
+            }
             com.lumera.app.os.OsFocus.key { super.dispatchKeyEvent(it) }
         }
 
     // ---- Neon Tokyo OS: one way back to what plays, from wherever one is ----
 
+    private val keyDone = android.os.Handler(android.os.Looper.getMainLooper())
     private var playHeld: kotlinx.coroutines.Job? = null
     private var playJumped = false
 

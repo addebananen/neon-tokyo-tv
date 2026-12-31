@@ -88,6 +88,12 @@ internal object LocalResume {
     /** When [id] was last watched here (0: not known, watched before the times were kept). */
     @Synchronized fun whenSeen(id: String): Long { load(); return seenAt[id] ?: 0L }
 
+    /** Each video watched here: when it last was, and how much of it was seen ([YtUsual]). */
+    @Synchronized fun sittings(): List<Pair<Long, Long>> {
+        load()
+        return hist.mapNotNull { id -> val at = seenAt[id] ?: return@mapNotNull null; at to (places[id] ?: if (id in finished) cards[id]?.durationMs ?: 0L else 0L) }
+    }
+
     /** How each video stood before this evening's autoplay came to it, for [dozed] to put back. */
     private class Before(val place: Long?, val done: Boolean, val at: Long?, val card: YtVideo?, val inHist: Boolean)
     private val before = HashMap<String, Before>()

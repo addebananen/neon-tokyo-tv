@@ -33,7 +33,7 @@ internal object HomeLead {
      * [led] whether a pick led another evening and was left alone.
      * Null: nothing that can lead.
      */
-    fun pick(rows: List<YtRow>, extras: HomeExtras, now: Long, seenAt: (String) -> Long, seen: (String) -> Boolean, next: (YtVideo) -> Boolean, led: (String) -> Boolean = { false }): Lead? {
+    fun pick(rows: List<YtRow>, extras: HomeExtras, now: Long, seenAt: (String) -> Long, seen: (String) -> Boolean, next: (YtVideo) -> Boolean, led: (String) -> Boolean = { false }, /** an evening like this one: what fits in it leads before what doesn't */ usual: YtUsual.Evening? = null): Lead? {
         fun ok(v: YtVideo) = v.playable && v.kind == YtVideo.Kind.Video && !v.isShorts && !v.isUpcoming && v.title.isNotBlank() && v.id.length == 11
         extras.resume?.let { r ->
             // (the first that leads, not the row's first alone: one nearly over, or left days ago,
@@ -55,10 +55,14 @@ internal object HomeLead {
         val own = if (extras.becauseFirst) extras.because else emptyList()
         // (one that led yesterday and was left alone doesn't ask again tonight, while there is another)
         val from = own + rows.filterNot { HomeRows.isShorts(it) }
-        for (again in listOf(false, true)) from.forEach { r ->
-            r.items.firstOrNull { ok(it) && !it.isLive && it.watchedPercent < 5 && !seen(it.id) && it.durationMs >= 3 * 60_000L && !HomeRows.looksLikeMusic(it) && (again || !led(it.id)) }
+        fun leads(v: YtVideo) = ok(v) && !v.isLive && v.watchedPercent < 5 && !seen(v.id) && v.durationMs >= 3 * 60_000L && !HomeRows.looksLikeMusic(v)
+        // (among the first rows alone: what fits is no reason to fetch something from the page's foot)
+        if (usual != null) from.take(4).forEach { r -> r.items.take(12).firstOrNull { leads(it) && !led(it.id) && usual.fits(it) }?.let { return Lead(Kind.Pick, it, usual.word, facts(it), r) } }
+        for (again in listOf(false, true)) from.forEachIndexed { i, r ->
+            r.items.firstOrNull { leads(it) && (again || !led(it.id)) }
                 // (by its row's own name: "Popular now" stood over what a search for nature had found)
-                ?.let { return Lead(Kind.Pick, it, named(r, extras), facts(it), r) }
+                // (but for the page's first row, whose name stands right under it: said twice; critic round 76)
+                ?.let { return Lead(Kind.Pick, it, if (i == 0 && own.isEmpty() && !extras.becauseFirst) "Picked for you" else named(r, extras), facts(it), r) }
         }
         return null
     }

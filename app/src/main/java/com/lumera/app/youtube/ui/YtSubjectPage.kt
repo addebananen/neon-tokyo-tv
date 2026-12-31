@@ -130,8 +130,10 @@ internal fun YtSubjectScreen(model: YtModel, screen: YtScreen.SubjectPage, open:
                 shown = kind
                 screen.kind = kind
             }
+            // (a second and a half for all of them together: each slow one had its own, in turn; critic round 76)
+            val until = android.os.SystemClock.uptimeMillis() + 1_500
             for (ask in asks) {
-                if (os && kotlinx.coroutines.withTimeoutOrNull(1_500) { ask.join(); true } == null) late += ask else lay(ask)
+                if (os && !ask.isCompleted && kotlinx.coroutines.withTimeoutOrNull((until - android.os.SystemClock.uptimeMillis()).coerceAtLeast(1L)) { ask.join(); true } == null) late += ask else lay(ask)
             }
             while (late.isNotEmpty()) {
                 val next = kotlinx.coroutines.selects.select<kotlinx.coroutines.Deferred<YtRow?>> { late.forEach { a -> a.onJoin { a } } }

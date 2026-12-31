@@ -367,6 +367,12 @@ fun YtSearch(
         }
         if (!resultsFocused) place.settle(keyRequesters[lastKey])
     }
+    // (what had the focus is gone: the answer's first, or the keys; critic round 76)
+    if (com.lumera.app.os.NeonOs.active && channel == null) LaunchedEffect(Unit) { model.focusLost.collect {
+        delay(if (android.os.SystemClock.uptimeMillis() - YtCardMenu.closedAt < 600L) 260 else 60)
+        if (model.held || model.stack.value.isNotEmpty() || model.tab.value != com.lumera.app.youtube.YtTab.Search) return@collect
+        if (runCatching { firstResult.requestFocus() }.isFailure || !model.held) focusKeyboard()
+    } }
     val haveResults = results.rows.isNotEmpty() && !results.loading
     // (Neon Tokyo OS: this TV's own finds are an answer too, and so is an empty one, whose button is
     // the way on; asked for until it holds: a suggestion chosen left the focus on its line; critic, 26 Dec)
@@ -1287,6 +1293,9 @@ private fun SearchResults(
         if (com.lumera.app.os.NeonOs.active) countedKeys(hits.map { it.video.key }) else hits.mapIndexed { i, h -> "${h.video.key}#$i" }
     }
     val grid = rememberLazyGridState()
+    // (one not wanted, from its menu: the next in its place has the focus, as in every row; critic round 76)
+    val hitHeir = remember { Heir() }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(hitKeys) { hitHeir.handOver(hitKeys) }
     val shelves = androidx.compose.foundation.lazy.rememberLazyListState()
     val days = rememberLazyGridState()
     // (the next part of the answer asked for three lines before the end, and again by itself when it didn't come)
@@ -1296,7 +1305,8 @@ private fun SearchResults(
         var tries = 0
         while (true) {
             androidx.compose.runtime.snapshotFlow { grid.layoutInfo.let { l -> l.totalItemsCount > 0 && (l.visibleItemsInfo.lastOrNull()?.index ?: -1) >= l.totalItemsCount - 12 } && rowsNow.any { it.canGrow } }.first { it }
-            val grow = rowsNow.firstOrNull { it.canGrow } ?: continue
+            // (the next that can grow after a miss: one that fails held all the others back; critic round 76)
+            val grow = rowsNow.filter { it.canGrow }.let { l -> l.getOrNull(tries % l.size.coerceAtLeast(1)) } ?: continue
             val had = rowsNow.sumOf { it.items.size }
             needNow(grow)
             val came = kotlinx.coroutines.withTimeoutOrNull((4_000L * (tries + 1)).coerceAtMost(60_000L)) {
@@ -1489,7 +1499,7 @@ private fun SearchResults(
                     state = grid,
                     // (always: its room under the last row keeps the end clear of the fade, and run 643's
                     // channel and music answers showed none; looks critic round 24, m-106/m-109)
-                    modifier = if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer { alpha = standsBack.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.ytFootFade { true } else Modifier,
+                    modifier = if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer { alpha = standsBack.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.onFocusChanged { hitHeir.focus(it.hasFocus) }.ytFootFade { true } else Modifier,
                     // room under the last row for the mini player
                     contentPadding = PaddingValues(top = if (com.lumera.app.os.NeonOs.active) 20.dp else 8.dp, bottom = 150.dp, start = inset, end = inset),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -1525,7 +1535,8 @@ private fun SearchResults(
                             val grow = results.rows.firstOrNull { it.canGrow }
                             if (grow != null) LaunchedEffect(grow.items.size) { onNeedMore(grow) }
                         }
-                        val m = if (i == 0 && mine.isEmpty()) Modifier.focusRequester(firstRequester) else Modifier
+                        val m = (if (i == 0 && mine.isEmpty()) Modifier.focusRequester(firstRequester) else Modifier).then(if (i == hitHeir.at) Modifier.focusRequester(hitHeir.spot) else Modifier)
+                            .then(if (com.lumera.app.os.NeonOs.active) Modifier.onFocusChanged { if (it.hasFocus) hitHeir.held(hitKeys[i], i) } else Modifier)
                         // (whose list they are, for a card's own menu: the history's say "Remove from History")
                         androidx.compose.runtime.CompositionLocalProvider(LocalYtAccountRow provides h.row.takeIf { it.list != null }) { when (h) {
                             is Hit.Channel -> ChannelHit(h.video, m, onFocused = { onFocused(h.video) }) { open(h.video, h.row, false) }

@@ -3,6 +3,7 @@ package com.lumera.app.youtube
 import com.lumera.app.youtube.ui.refrains
 import com.lumera.app.youtube.ui.wallHung
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -50,5 +51,14 @@ class YtMineTest {
         val song = verse(0, 1) + chorus(20) + verse(40, 2) + chorus(80) + chorus(130) + verse(150, 3) + chorus(190)
         assertEquals(listOf(20_000L, 80_000L, 130_000L), refrains(YtLyrics(song, true, "test")).map { it.first })
         assertTrue(refrains(YtLyrics(verse(0, 1) + verse(20, 2), true, "test")).isEmpty())
+    }
+
+    @Test
+    fun aThingGoesByOnesOwnNameUntilItIsTakenBack() {
+        YtMine.call("UCharbour", "  Slow Sundays ")
+        assertEquals("Slow Sundays", YtMine.calls("UCharbour"))
+        assertNull(YtMine.calls("UCother"))
+        YtMine.call("UCharbour", null)
+        assertNull(YtMine.calls("UCharbour"))
     }
 }

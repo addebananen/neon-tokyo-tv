@@ -9,7 +9,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +31,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FilterFrames
+import androidx.compose.material.icons.rounded.MeetingRoom
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -175,6 +181,8 @@ enum class CardAction {
     Album,
     /** Neon Tokyo OS: an episode on its show's page said to be watched, or not, or all of them up to it. */
     Seen, NotSeen, SeenTo,
+    /** Neon Tokyo OS: a channel, a record or a list by one's own name for it ([com.lumera.app.youtube.YtMine.call]). */
+    OwnName,
     /** Neon Tokyo OS: a card out of Continue watching ([com.lumera.app.youtube.YtLetGo]). */
     LetGo,
     /** Neon Tokyo OS: a search for the card's channel by its name, when its page isn't known. */
@@ -273,6 +281,8 @@ private fun withOwn(video: YtVideo, place: YtCardMenu.Place, actions: List<Pair<
             mine.byDoor(video.id) -> "Take away from the door"
             else -> mine.doorGives()?.let { "Keep by the door, in place of ${nameCut(com.lumera.app.youtube.YtLists.nameOf(it))}" } ?: "Keep by the door"
         })
+        if (mine.doorFits(video) && !video.id.startsWith(com.lumera.app.youtube.YtShows.CARD) && com.lumera.app.youtube.YtLocalLists.keyOfCard(video.id) == null && actions.none { it.first == CardAction.RenameList })
+            add(CardAction.OwnName to if (mine.calls(mine.idOf(video)) != null) "Its own name again" else "Call it something of your own")
         if (mine.hangs(video.id)) add(CardAction.Hang to "Take it down from your wall") else if (mine.sleeve(video) != null) add(CardAction.Hang to "Hang on your wall")
         YtCardMenu.row?.let { r ->
             if (r.name.isNotEmpty()) {
@@ -284,6 +294,32 @@ private fun withOwn(video: YtVideo, place: YtCardMenu.Place, actions: List<Pair<
     }
 }
 
+/** What is one's own about a card, at its menu's head as marks: the row it stands in, the door, the wall ([withOwn]). */
+private val MARKS = listOf(CardAction.CarryRow, CardAction.Door, CardAction.Hang)
+
+/**
+ * One of them: lit while it is so, its name said under the card's own while it has the focus. They were
+ * the last rows of the menu, below its foot (critic round 76: what he can shape was not found).
+ */
+@Composable
+private fun OwnMark(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, lit: Boolean, modifier: Modifier, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val on by androidx.compose.animation.core.animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 90 else 120), label = "mark")
+    Box(
+        modifier.size(40.dp)
+            .graphicsLayer { val z = 1f + 0.06f * on; scaleX = z; scaleY = z }
+            .onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }
+            .drawBehind {
+                drawCircle(androidx.compose.ui.graphics.Color.White.copy(alpha = if (lit) 0.18f else 0.08f))
+                if (on > 0.01f) drawCircle(Yt.GlowCore, alpha = on)
+            }
+            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        androidx.compose.material3.Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) Yt.Red else Yt.Text, Yt.Night, on), modifier = Modifier.size(20.dp))
+    }
+}
+
 private class Hold { var job: Job? = null; var fired = false }
 
 /**
@@ -291,7 +327,7 @@ private class Hold { var job: Job? = null; var fired = false }
  * instead of a click; a short press is still the card's own click.
  */
 @Composable
-internal fun Modifier.holdForMenu(onHold: () -> Unit): Modifier {
+internal fun Modifier.holdForMenu(/** OK goes down on it: what the press opens can begin (critic round 76) */ onPress: () -> Unit = {}, onHold: () -> Unit): Modifier {
     val scope = rememberCoroutineScope()
     val hold = remember { Hold() }
     return onPreviewKeyEvent { e ->
@@ -301,6 +337,7 @@ internal fun Modifier.holdForMenu(onHold: () -> Unit): Modifier {
                 if (e.nativeKeyEvent.repeatCount == 0) {
                     hold.fired = false
                     hold.job?.cancel()
+                    onPress()
                     hold.job = scope.launch { delay(550); hold.fired = true; onHold() }
                     false
                 } else {
@@ -802,11 +839,15 @@ fun CardMenuSheet(
             val menuContext = androidx.compose.ui.platform.LocalContext.current
             val sleepNow by com.lumera.app.youtube.YtPlayback.sleep.collectAsState()
             val fadeNow by com.lumera.app.youtube.YtPlayback.songFadeSeconds.collectAsState()
-            val actions = remember(v.key, YtCardMenu.account, YtCardMenu.row, YtCardMenu.follows, place, now.video != null, account != null, now.upNext, now.queued, now.disliked, party != null, sleepNow, fadeNow) {
+            val every = remember(v.key, YtCardMenu.account, YtCardMenu.row, YtCardMenu.follows, place, now.video != null, account != null, now.upNext, now.queued, now.disliked, party != null, sleepNow, fadeNow) {
                 withOwn(v, place, actionsFor(v, now.video != null, account != null, place, now, party != null))
             }
+            val marks = remember(every) { MARKS.mapNotNull { m -> every.firstOrNull { it.first == m } } }
+            val actions = remember(every) { every.filter { it.first !in MARKS } }
+            val firstMark = remember { FocusRequester() }
+            var markSaid by remember(v.key) { mutableStateOf<String?>(null) }
             // (Neon Tokyo OS: the rows as they stand, so the CI finds a row by its name, not its place)
-            if (com.lumera.app.os.NeonOs.active) LaunchedEffect(v.key, place) { android.util.Log.i("NeonYouTube", "card menu rows: " + actions.joinToString("|") { it.second }) }
+            if (com.lumera.app.os.NeonOs.active) LaunchedEffect(v.key, place) { android.util.Log.i("NeonYouTube", "card menu marks: " + marks.joinToString("|") { it.second }); android.util.Log.i("NeonYouTube", "card menu rows: " + actions.joinToString("|") { it.second }) }
             // (Neon Tokyo OS: Now Playing's menus open inside its queue pane, the pane's width,
             // clear of the buttons below: whole-OS critic round 55 found them spilling over the
             // pane, cutting its names and covering the YouTube button, m-120/121)
@@ -885,11 +926,28 @@ fun CardMenuSheet(
                         Spacer(Modifier.width(14.dp))
                     }
                     Column(Modifier.weight(1f)) {
-                        CutText(playerTitle(v.title), style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        CutText(if (com.lumera.app.os.NeonOs.active && !v.playable) com.lumera.app.youtube.YtLists.nameOf(v) else playerTitle(v.title), style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         // (Neon Tokyo OS: the channel alone, not YouTube's raw "• views • 12 hours ago"
                         // line, which no card writes so: looks critic round 18, m-71/m-79)
                         val who = if (com.lumera.app.os.NeonOs.active) channelName(v) else v.channel
-                        if (who.isNotBlank() && !round) CutText(who, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val mark = markSaid
+                        if (mark != null) CutText(mark, style = Yt.body(13.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        else if (who.isNotBlank() && !round) CutText(who, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // (its line kept where a channel's name alone stands, so nothing moves as a mark says its own)
+                        else if (marks.isNotEmpty()) Text(" ", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+                    }
+                    if (!sharing) marks.forEachIndexed { i, (action, label) ->
+                        Spacer(Modifier.width(if (i == 0) 12.dp else 8.dp))
+                        OwnMark(
+                            when (action) { CardAction.CarryRow -> Icons.Rounded.SwapVert; CardAction.Door -> Icons.Rounded.MeetingRoom; else -> Icons.Rounded.FilterFrames },
+                            label, lit = when (action) { CardAction.Door -> com.lumera.app.youtube.YtMine.byDoor(v.id); CardAction.Hang -> com.lumera.app.youtube.YtMine.hangs(v.id); else -> false },
+                            modifier = (if (i == 0) Modifier.focusRequester(firstMark) else Modifier).focusProperties {
+                                up = FocusRequester.Cancel; down = first
+                                if (i == 0) left = FocusRequester.Cancel
+                                if (i == marks.lastIndex) right = FocusRequester.Cancel
+                            },
+                            onFocus = { if (it) markSaid = label else if (markSaid == label) markSaid = null }
+                        ) { onAction(v, action) }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -1002,7 +1060,7 @@ fun CardMenuSheet(
                             on = false, more = action == CardAction.SaveToPlaylist || action == CardAction.Share || sleepRow || action == CardAction.RestLook,
                             // (in the pane no room kept for a chosen mark, which a menu never shows)
                             dot = paneWidth == null, lead = i == 0,
-                            modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).let { if (action == CardAction.Share) it.focusRequester(shareRow) else it }.padding(horizontal = if (paneWidth != null) 12.dp else 10.dp)
+                            modifier = (if (i == 0) Modifier.focusRequester(first).then(if (marks.isNotEmpty()) Modifier.focusProperties { up = firstMark } else Modifier) else Modifier).let { if (action == CardAction.Share) it.focusRequester(shareRow) else it }.padding(horizontal = if (paneWidth != null) 12.dp else 10.dp)
                                 .let { m -> if (drops) m.onFocusChanged { if (!it.isFocused && dropArmed) dropArmed = false } else m }
                         ) {
                             when (action) {

@@ -220,7 +220,10 @@ internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null, /
             val request = remember(id, small, none) {
                 ImageRequest.Builder(context).data(if (none) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else small)
                     // (the wide still a Short falls back on carries its own black bars into the band)
-                    .apply { if (upright && (none || "/hqdefault" in small)) noBars() }.apply { card?.key?.let { placeholderMemoryCacheKey(it) } ?: crossfade(160) }.build()
+                    .apply { if (upright && (none || "/hqdefault" in small)) noBars() }.apply {
+                        // (a card on Home's own shelf left its picture in memory too: it stands there in the first frame; critic round 76)
+                        (card?.key ?: coil.Coil.imageLoader(context).memoryCache?.keys?.firstOrNull { it.key == small })?.let { placeholderMemoryCacheKey(it) } ?: crossfade(160)
+                    }.build()
             }
             AsyncImage(
                 request, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),

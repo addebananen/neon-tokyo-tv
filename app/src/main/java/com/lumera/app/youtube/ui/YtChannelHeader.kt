@@ -231,7 +231,7 @@ internal fun ChannelHeader(
                 // (opened by its id alone, a link from a phone: a ghost where the name will be, never a word for it;
                 // whole-OS critic round 63, 4k-139)
                 if (com.lumera.app.os.NeonOs.active && screen.title.isBlank()) Box(Modifier.padding(vertical = 7.dp)) { com.lumera.app.os.OsGhostLine(com.lumera.app.os.rememberOsBreath(), 260.dp, 24.dp) }
-                else CutText(screen.title, style = YtType.headline(30.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                else CutText(com.lumera.app.youtube.YtMine.calls(screen.channelId)?.takeIf { com.lumera.app.os.NeonOs.active } ?: screen.title, style = YtType.headline(30.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val facts = listOfNotNull(subscribers, if (videos.isNotEmpty()) (if (com.lumera.app.os.NeonOs.active) null /* (no count of the loaded page: "24 latest videos" read as all there were, function critic round 11; nor the sort, said by its chip and the row's title: looks critic round 16) */ else "${videos.size} videos here") else null).joinToString("  \u00B7  ")
                 Text(facts.ifEmpty { " " }, style = Yt.body(14.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

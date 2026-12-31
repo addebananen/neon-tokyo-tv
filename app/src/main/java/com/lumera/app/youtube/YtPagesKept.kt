@@ -70,7 +70,8 @@ internal object YtPagesKept {
                 val until = android.os.SystemClock.elapsedRealtime() + holdForTest
                 while (holdForTest > 0L && android.os.SystemClock.elapsedRealtime() < until) kotlinx.coroutines.delay(50)
                 runCatching { YtMusicApi.page(id) { first.value = it } }.getOrNull()?.also { p ->
-                    synchronized(this@YtPagesKept) { if (mine == turn) music[id] = Kept(System.currentTimeMillis(), p) }
+                    // (one cut short doesn't take a longer one's place; critic round 76)
+                    synchronized(this@YtPagesKept) { if (mine == turn && !(p.cut && ((music[id]?.page as? YtMusicApi.MusicPage)?.songs?.size ?: 0) > p.songs.size)) music[id] = Kept(System.currentTimeMillis(), p) }
                 }
             } finally {
                 synchronized(this@YtPagesKept) { if (mine == turn) { going.remove(id); firsts.remove(id) } }

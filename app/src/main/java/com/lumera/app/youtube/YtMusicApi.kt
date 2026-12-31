@@ -598,7 +598,7 @@ object YtMusicApi {
      * page, MPAD… with its params), as one row of album cards (function critic round 23: an
      * artist's shelves stopped at their first ten).
      */
-    private suspend fun discography(title: String, browseId: String, params: String?, /** told of each part as it comes */ part: (YtRow) -> Unit): YtRow? = withContext(Dispatchers.IO) {
+    private suspend fun discography(title: String, browseId: String, params: String?, /** told of each part as it comes */ part: (YtRow) -> Unit, /** a part of it failed: not to be taken for all of it */ cut: () -> Unit = {}): YtRow? = withContext(Dispatchers.IO) {
         val root = post("browse", "\"browseId\":${quote(browseId)}" + (params?.let { ",\"params\":${quote(it)}" } ?: "")) ?: return@withContext null
         val items = YtMusicParse.shelves(root).flatMap { it.items }.mapNotNull { videoOf(it) }.distinctBy { it.key }.toMutableList()
         // (and its further parts, where a long discography has them, up to some 200 sleeves:
@@ -611,7 +611,7 @@ object YtMusicApi {
             val more = post("browse?ctoken=$key&continuation=$key&type=next", null)
                 ?.takeIf { YtMusicParse.shelves(it).isNotEmpty() }
                 ?: post("browse", "\"continuation\":${quote(key)}")
-                ?: break
+            if (more == null) { cut(); break }
             val got = YtMusicParse.shelves(more).flatMap { it.items }.mapNotNull { videoOf(it) }.filter { v -> items.none { it.key == v.key } }
             parts++
             if (got.isEmpty()) break
@@ -627,14 +627,20 @@ object YtMusicApi {
     private class Shelf { val row = kotlinx.coroutines.flow.MutableStateFlow<YtRow?>(null); var job: kotlinx.coroutines.Job? = null; var at = 0L }
     private val shelvesRead = java.util.concurrent.ConcurrentHashMap<String, Shelf>()
     private val reading by lazy { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO) }
-    fun discographyGrows(browseId: String): kotlinx.coroutines.flow.Flow<*> = shelvesRead.getOrPut(browseId) { Shelf() }.row
+    // (albums and singles may be one page asked for in two ways: Singles showed the albums again; critic round 76)
+    private fun shelfOf(browseId: String, params: String?): Shelf = shelvesRead.getOrPut("$browseId|$params") { Shelf() }
+    fun discographyGrows(browseId: String, params: String?): kotlinx.coroutines.flow.Flow<*> = shelfOf(browseId, params).row
 
     suspend fun discographySoFar(title: String, browseId: String, params: String?): YtRow? {
-        val s = shelvesRead.getOrPut(browseId) { Shelf() }
+        val s = shelfOf(browseId, params)
         val job = synchronized(s) {
             val now = System.currentTimeMillis()
             if (s.job?.isActive != true && now - s.at > 10 * 60_000L) s.job = reading.launch {
-                discography(title, browseId, params) { s.row.value = it }?.let { s.at = System.currentTimeMillis(); s.row.value = it }
+                // (what stands is only ever replaced by as much or more of it, and one with a part missing is
+                // asked for again the next time; critic round 76)
+                var cut = false
+                val put = { r: YtRow -> if (r.items.size >= (s.row.value?.items?.size ?: 0)) s.row.value = r }
+                discography(title, browseId, params, part = put, cut = { cut = true })?.let { r -> if (!cut) { s.at = System.currentTimeMillis(); s.row.value = r } else put(r) }
             }
             s.job
         }
