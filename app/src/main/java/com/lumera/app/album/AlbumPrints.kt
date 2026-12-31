@@ -54,11 +54,13 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
     override val ready get() = prints.size >= min(places.size - 1, stage.deck.size)
     override val leading get() = prints.lastOrNull { it.lifting < 0 }?.pic?.photo
 
+    override fun shown(each: (Photo) -> Unit) = prints.forEach { each(it.lie.photo) }
+
     private fun deal(): Print? {
         if (stage.deck.size == 0) return null
         // (the one handed over from the view before lies on top of the first of them)
         val led = lead?.takeIf { dealt >= min(places.size - 1, stage.deck.size) - 1 }
-        val p = led ?: stage.deck.ahead(2).let { l -> l.firstOrNull { it != lead } ?: l.first() }
+        val p = led ?: ahead(2).let { l -> l.firstOrNull { it != lead } ?: l.first() }
         take(p)
         val place = dealt % places.size
         val (px, high) = places[place]

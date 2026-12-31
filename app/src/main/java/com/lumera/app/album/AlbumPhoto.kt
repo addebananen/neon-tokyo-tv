@@ -3,6 +3,7 @@ package com.lumera.app.album
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlin.math.min
 
 /**
  * One picture of your own in the album, kept as the file the phone sent, untouched: [w] x [h] are its
@@ -101,6 +102,13 @@ internal class AlbumDeck(photos: List<Photo>, order: AlbumOrder, now: Long, priv
     fun ahead(n: Int): List<Photo> {
         val free = cards.filter { it.id !in standing }
         return if (free.size >= n) free.take(n) else free + cards.filter { it.id in standing }.take(n - free.size)
+    }
+
+    /** The next [n] for a view on [thread]: those of it that are free and not in [dealt], while at least [least] are left; then the others after them. */
+    fun ahead(n: Int, thread: AlbumThread?, dealt: Set<String>, least: Int): List<Photo> {
+        if (thread == null) return ahead(n)
+        val on = cards.filter { it.id !in standing && it.id !in dealt && it in thread }
+        return if (on.size >= min(n, least)) on.take(n) else (on + ahead(n + on.size).filter { it !in on }).take(n)
     }
 
     fun take(): Photo = take(ahead(1).first())

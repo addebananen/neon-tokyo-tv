@@ -71,6 +71,7 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
 
     override val ready get() = page != null
     override val leading get() = (page ?: ahead)?.lead
+    override fun shown(each: (Photo) -> Unit) { page?.pieces?.forEach { each(it.pic.photo) }; before?.pieces?.forEach { each(it.pic.photo) } }
     override val moving: Boolean
         get() {
             val p = page ?: return true
@@ -120,7 +121,7 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
 
     private fun compose(): Page? {
         if (stage.deck.size == 0) return null
-        val near = nextUp(14)
+        val near = nextUp(14, 3)
         val p = wayBack?.also { wayBack = null } ?: near.first()
         val cover = max(w / p.w, h / p.h)
         val shown = (w * h) / (p.w * cover * p.h * cover)

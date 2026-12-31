@@ -350,6 +350,10 @@ internal class AlbumStage(
         }
     }
 
+    /** The thread of the view being drawn, and how much of its words is there (0..1). */
+    var told: AlbumThread? = null
+    var toldBy = 1f
+
     /** Where in a screen the clock stands. */
     enum class Corner { TopLeft, TopRight, BottomLeft, BottomRight }
 
@@ -359,7 +363,11 @@ internal class AlbumStage(
      */
     fun clock(c: Canvas, corner: Corner, shown: Float, dark: Boolean = false, shade: Float = 0.5f, caption: String? = null, margin: Float = 116f * s) {
         val alpha = shown
-        if (alpha <= 0.01f || (!look.clock && caption == null)) return
+        // (the thread the view is on, and the month beside it where the thread doesn't say when; the years since say more than either)
+        val thread = told?.takeIf { look.dates && caption?.endsWith(AGO) != true }
+        val month = if (thread?.dated == true) null else caption
+        val said = thread != null || caption != null
+        if (alpha <= 0.01f || (!look.clock && !said)) return
         val (time, date) = clockWords()
         val right = corner == Corner.TopRight || corner == Corner.BottomRight
         val top = corner == Corner.TopLeft || corner == Corner.TopRight
@@ -371,7 +379,7 @@ internal class AlbumStage(
         ink.color = colour
         small.color = colour
         val x = (if (right) wf - margin else margin) + nudgeX
-        val lines = (if (look.clock) 1 else 0) + (if (caption != null) 1 else 0)
+        val lines = (if (look.clock) 1 else 0) + (if (said) 1 else 0)
         var y = if (top) margin + (if (look.clock) 118f * s else 30f * s) else hf - margin + 8f * s - (lines - 1) * 68f * s
         y += nudgeY
         if (look.clock) {
@@ -385,7 +393,25 @@ internal class AlbumStage(
             c.drawText(date, x, y, small)
             y += 68f * s
         }
-        if (caption != null) {
+        if (thread != null) {
+            val a = alpha * fine
+            ink.textSize = 52f * s
+            ink.alpha = (a * toldBy * 245).roundToInt()
+            val name = ink.measureText(thread.title)
+            val beside = month?.removePrefix("Taken in ")
+            small.textSize = 46f * s
+            small.alpha = (a * 200).roundToInt()
+            // (the month alone where the thread has run out: it moves in to where the thread stood)
+            val gap = (name + 30f * s) * toldBy
+            if (right) {
+                val wide = if (beside != null) small.measureText(beside) + 30f * s else 0f
+                c.drawText(thread.title, x - wide, y + 4f * s, ink)
+                if (beside != null) c.drawText(beside, x, y + 4f * s, small)
+            } else {
+                c.drawText(thread.title, x, y + 4f * s, ink)
+                if (beside != null) c.drawText(beside, x + gap, y + 4f * s, small)
+            }
+        } else if (caption != null) {
             // (the years since, on the very days: the line worth reading aloud)
             val told = if (caption.endsWith(AGO)) ink else small
             told.textSize = (if (told === ink) 54f else 46f) * s
@@ -479,8 +505,35 @@ internal abstract class AlbumScene(protected val stage: AlbumStage) {
     /** Whether [p] is on the screen here, and how it stands ([out]). */
     open fun stands(p: Photo, now: Double, out: AlbumStage.Stand): Boolean = false
 
-    protected fun nextUp(n: Int): List<Photo> = lead?.let { l -> listOf(l) + stage.deck.ahead(n).filter { it != l } } ?: stage.deck.ahead(n)
-    protected fun take(p: Photo) { if (p == lead) lead = null; stage.deck.take(p) }
+    /** What the pictures here have in common, in the mix: shown before any others, and told for as long as it is true of all there is on the screen. */
+    var thread: AlbumThread? = null
+    private val dealt = HashSet<String>()
+    private var told = -1f
+    /** Every picture on the screen now. */
+    open fun shown(each: (Photo) -> Unit) {}
+
+    /** The words of [thread] on their way in or out; true while they are. */
+    fun tell(dt: Float): Boolean {
+        val t = thread ?: return false
+        var all = true
+        shown { if (it !in t) all = false }
+        val was = told
+        told = if (told < 0f) (if (all) 1f else 0f) else if (all) (told + dt / 1.2f).coerceAtMost(1f) else (told - dt / 1.2f).coerceAtLeast(0f)
+        return was != told
+    }
+
+    /** Drawn with its thread told under the clock. */
+    fun show(c: Canvas, now: Double) {
+        stage.told = thread?.takeIf { told > 0f }
+        stage.toldBy = AlbumStage.ease(told)
+        draw(c, now)
+        stage.told = null
+    }
+
+    /** The next [n] of the album for this view, those of its thread first; with fewer than [least] of them left, others too. */
+    protected fun ahead(n: Int, least: Int = 1): List<Photo> = stage.deck.ahead(n, thread, dealt, least)
+    protected fun nextUp(n: Int, least: Int = 1): List<Photo> = lead?.let { l -> listOf(l) + ahead(n, least).filter { it != l } } ?: ahead(n, least)
+    protected fun take(p: Photo) { if (p == lead) lead = null; dealt.add(p.id); stage.deck.take(p) }
     protected fun AlbumStage.Stand.set(pic: Pic, r: RectF, pan: Float? = null, lean: Float = 0f): Boolean {
         if (pic.bitmap == null) return false
         this.pic = pic
