@@ -8,6 +8,7 @@ import com.lumera.app.ui.theme.themed
 import androidx.compose.animation.core.Spring
 import com.lumera.app.ui.components.NeonType
 import androidx.compose.animation.core.animateFloatAsState
+import com.lumera.app.ui.motion.osNeonRim
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -534,12 +535,13 @@ private fun FilmographyPoster(
                 scaleY = scale
                 if (os) translationX = (scale - 1f) * size.width / 2f
             }
+            // (the one rim of every poster in focus, its glow with it, critic film round 67)
+            .then(if (os) Modifier.osNeonRim(16.dp) { if (isFocused) 1f else 0f } else Modifier)
             .clip(cardShape)
             .background(Color.White.copy(0.06f))
             .border(
-                width = if (isFocused) 2.dp else 0.dp,
-                // (OS: the white ring every other poster wears in focus, not the look's colour)
-                color = if (isFocused) (if (os) com.lumera.app.ui.motion.OsLookLight.ring else accentColor) else Color.Transparent,
+                width = if (isFocused && !os) 2.dp else 0.dp,
+                color = if (isFocused && !os) accentColor else Color.Transparent,
                 shape = cardShape
             )
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }

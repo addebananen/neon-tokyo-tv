@@ -1223,7 +1223,7 @@ private fun warmCrests(context: Context, games: List<HockeyGame>) {
 }
 
 /** The team's own colour, for its mark while no crest is there. */
-private fun teamColour(code: String): Color = when (code.uppercase()) {
+internal fun teamColour(code: String): Color = when (code.uppercase()) {
     "LHF" -> Color(0xFFD9192E)
     "FHC" -> Color(0xFF0B7A3B)
     "FBK" -> Color(0xFF138A44)

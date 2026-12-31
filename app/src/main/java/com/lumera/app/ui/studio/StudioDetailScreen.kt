@@ -264,8 +264,11 @@ private fun HeroSection(entity: TmdbEntityDetail, accentColor: Color, textColor:
                     .height(100.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
+                // (OS: a black mark on the night is lit, as titles' logos are: Syncopy's could not be
+                // read, whole-OS critic round 62)
+                val logoContext = androidx.compose.ui.platform.LocalContext.current
                 AsyncImage(
-                    model = entity.logo,
+                    model = if (com.lumera.app.os.NeonOs.active) remember(entity.logo) { com.lumera.app.ui.components.logoRequest(logoContext, entity.logo) } else entity.logo,
                     contentDescription = entity.name,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize()
@@ -283,7 +286,7 @@ private fun HeroSection(entity: TmdbEntityDetail, accentColor: Color, textColor:
 
         // Info column
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val kindLabel = if (entity.kind == "network") "Network" else "Production Company"
+            val kindLabel = if (entity.kind == "network") "Network" else if (com.lumera.app.os.NeonOs.active) "Studio" else "Production Company"
             Text(
                 text = kindLabel,
                 style = MaterialTheme.typography.bodySmall,
@@ -361,7 +364,11 @@ private fun DiscoverRailSection(
 
     Column {
         Text(
-            text = "$mediaLabel · $typeLabel",
+            // (OS: as the rest of the film app says it, "Popular films", "Top rated series")
+            text = if (com.lumera.app.os.NeonOs.active) {
+                val what = if (rail.mediaType == "tv") "series" else "films"
+                when (rail.railType) { "top_rated" -> "Top rated $what"; "recent" -> "New $what"; else -> "Popular $what" }
+            } else "$mediaLabel · $typeLabel",
             style = NeonType.rowTitle().themed(),
             color = textColor.copy(alpha = 0.9f),
             modifier = Modifier.padding(start = 48.dp)

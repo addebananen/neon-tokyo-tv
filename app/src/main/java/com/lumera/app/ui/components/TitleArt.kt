@@ -108,7 +108,7 @@ fun TitleLogo(
         var loaded by remember(url) { mutableStateOf(false) }
         var fitted by remember(url) { mutableStateOf<androidx.compose.ui.unit.DpSize?>(null) }
         var slow by remember(url) { mutableStateOf(false) }
-        androidx.compose.runtime.LaunchedEffect(url) { kotlinx.coroutines.delay(450); slow = true }
+        androidx.compose.runtime.LaunchedEffect(url) { kotlinx.coroutines.delay(260); slow = true }
         val shown by androidx.compose.animation.core.animateFloatAsState(if (loaded) 1f else 0f, androidx.compose.animation.core.tween(280), label = "logoIn")
         androidx.compose.foundation.layout.Box(contentAlignment = Alignment.BottomStart) {
             if (slow && shown < 1f) androidx.compose.foundation.layout.Box(Modifier.graphicsLayer { alpha = 1f - shown }) { fallback() }
@@ -124,7 +124,7 @@ fun TitleLogo(
                 onError = { failed = true },
                 modifier = (fitted?.let { Modifier.size(it) } ?: modifier).graphicsLayer {
                     // (sized by its look, it shows only once it has its size)
-                    alpha = if (fit != null && fitted == null) 0f else if (slow) shown else 1f
+                    alpha = if (fit != null && fitted == null && !loaded) 0f else if (slow) shown else 1f
                 }
             )
         }

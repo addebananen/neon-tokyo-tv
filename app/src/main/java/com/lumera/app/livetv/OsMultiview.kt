@@ -45,6 +45,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import com.lumera.app.ui.motion.osNeonRim
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -327,6 +328,7 @@ internal fun OsMultiview(
                                 // small picture "… · 3…" lost it, critic film round 39)
                                 score = onNowShow?.let { p -> OsLiveScore.of(p.title, OsLiveScore.seen, t, p.start, p.stop)?.takeIf { !OsLiveScore.hidden }?.let { if (it.live) "\u25CF${it.words}" else it.words } },
                                 framed = i == framed && !onAddTile,
+                                quiet = picking,
                                 bigCard = spot.w >= 400f,
                                 sound = i == soundAt && sound.ours,
                                 onDead = { onDead(i) },
@@ -438,7 +440,8 @@ private fun MultiviewAddTile(focused: Boolean, hint: String, modifier: Modifier)
     Box(
         modifier
             .background(if (focused) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.03f), shape)
-            .border(if (focused) 3.dp else 1.dp, if (focused) Color.White else Color.White.copy(alpha = 0.14f), shape),
+            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+            .osNeonRim(14.dp) { if (focused) 1f else 0f },
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -637,6 +640,8 @@ private fun MultiviewTile(
     channel: IptvChannel,
     onNow: String?,
     framed: Boolean,
+    /** The strip under the pictures has the focus: the framed one keeps a thin line, no light. */
+    quiet: Boolean = false,
     sound: Boolean,
     onDead: () -> Unit,
     onAlive: () -> Unit,
@@ -737,15 +742,22 @@ private fun MultiviewTile(
     // The sound follows the frame, to a channel that plays
     LaunchedEffect(sound) { player.volume = if (sound) 1f else 0f }
     val lit by animateFloatAsState(if (framed) 1f else 0f, tween(180), label = "multiview")
+    val bright by animateFloatAsState(if (quiet) 0f else 1f, tween(160), label = "multiviewBright")
     val picture by animateFloatAsState(if (shown) 1f else 0f, tween(380), label = "multiviewPicture")
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier
             .aspectRatio(ratio)
             .graphicsLayer { alpha = 0.72f + 0.28f * lit }
+            // (one light at a time: beside the strip's white plate it was a second focus, critic
+            // film round 67)
+            .osNeonRim(14.dp) { lit * bright }
             .clip(shape)
             .background(Color(0xFF050B1E))
-            .border(if (framed) 3.dp else 1.dp, Color.White.copy(alpha = 0.14f + 0.8f * lit), shape)
+            .border(
+                if (framed && quiet) 2.dp else 1.dp,
+                if (framed && quiet) com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.14f), shape
+            )
     ) {
         // (no picture: the one card for it, the guide window's, its letters over what is on,
         // critic film round 39)
@@ -854,6 +866,9 @@ private fun MultiviewTile(
                         programme == null -> withLeft to (left != null)
                         left != null && fits(whole, leftPx) -> whole to true
                         fits(whole, 0) -> whole to false
+                        // (a match never loses its other side: where there is a line under it for
+                        // the channel, the match has the first to itself, critic film round 67)
+                        facts != null && OsTeams.teamsOf(programme).size == 2 && fits(programme, 0) -> programme to false
                         nameCut(0) != null -> nameCut(0)!! to false
                         lettersWhole(0) != null -> lettersWhole(0)!! to false
                         lettersCut(0) != null -> lettersCut(0)!! to false
@@ -902,9 +917,11 @@ private fun MultiviewTile(
                 // (on a tile with no picture too: Neon One lost "59 min left · Next 21:22" in the
                 // grid and the column, where the two-up said it under the tile, critic film round 57)
                 if (facts != null && facts.isNotBlank()) {
-                    var short by remember(facts) { mutableStateOf(false) }
+                    val alone = !failed && programme != null && words == programme
+                    var short by remember(facts, alone) { mutableStateOf(false) }
                     Text(
-                        if (short && factsShort != null) factsShort else facts,
+                        if (alone) "${channel.name}  \u00B7  ${facts.substringBefore("  \u00B7  ")}"
+                        else if (short && factsShort != null) factsShort else facts,
                         color = Color.White.copy(alpha = 0.62f),
                         style = leftStyle,
                         maxLines = 1,

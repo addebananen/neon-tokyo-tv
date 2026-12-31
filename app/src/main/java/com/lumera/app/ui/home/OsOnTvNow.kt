@@ -2,6 +2,7 @@ package com.lumera.app.ui.home
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +40,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -56,6 +58,7 @@ import com.lumera.app.livetv.OsTeams
 import com.lumera.app.livetv.Programme
 import com.lumera.app.livetv.hhmm
 import com.lumera.app.ui.components.NeonPalette
+import com.lumera.app.ui.motion.osNeonRim
 import com.lumera.app.ui.theme.GlassFamily
 import com.lumera.app.ui.theme.themed
 import kotlinx.coroutines.Dispatchers
@@ -189,9 +192,13 @@ internal fun OsOnTvNowRow(
     drawerRequester: FocusRequester,
     now: Long,
     onFocused: (OsLiveNow) -> Unit,
-    onTune: (OsLiveNow) -> Unit
+    onTune: (OsLiveNow) -> Unit,
+    /** The page's way in, when this row had the focus last: the tile it was on takes it. */
+    entry: FocusRequester? = null
 ) {
     if (list.isEmpty()) return
+    val entryAt = remember(list, entry) { list.indexOfFirst { it.channel.id == OsOnTvFocus.live?.channel?.id }.coerceAtLeast(0) }
+    val rowState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = if (entry != null) entryAt else 0)
     // (a match on: SHL asked for its score now and then, as the banner does)
     val context = androidx.compose.ui.platform.LocalContext.current
     val anyMatch = remember(list) { list.any { OsTeams.teamsOf(it.show.title).size == 2 } }
@@ -216,6 +223,7 @@ internal fun OsOnTvNowRow(
         val pivot = remember(keylinePx) { FocusPivotSpec(customOffset = keylinePx, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }) }
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot) {
         LazyRow(
+            state = rowState,
             contentPadding = PaddingValues(start = startPadding, end = 160.dp, top = 4.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp)
         ) {
@@ -224,6 +232,7 @@ internal fun OsOnTvNowRow(
                     l, now, first = i == 0,
                     modifier = Modifier
                         .then(if (i == 0) Modifier.focusProperties { left = drawerRequester } else Modifier)
+                        .then(if (entry != null && i == entryAt) Modifier.focusRequester(entry) else Modifier)
                         .onFocusChanged { s ->
                             if (s.isFocused) {
                                 android.util.Log.i("NeonFilm", "on tv now: focus ${l.show.title} on ${l.channel.name}")
@@ -246,6 +255,7 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val lift by animateFloatAsState(if (focused) 1.06f else 1f, label = "onTvLift")
+    val glow by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 180 else 140), label = "onTvGlow")
     val plate by animateColorAsState(if (focused) Color(0xFFEEF3FA) else Color.White.copy(alpha = 0.08f), label = "onTvPlate")
     val ink = if (focused) Color(0xFF0A1426) else Color.White
     val shape = RoundedCornerShape(14.dp)
@@ -264,11 +274,13 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
             // more channels: three whole tiles ending 12 px short of it read as all there was,
             // critic film round 38)
             .width(300.dp)
-            .height(112.dp)
+            .height(138.dp)
             .graphicsLayer {
                 scaleX = lift; scaleY = lift
                 if (first) transformOrigin = TransformOrigin(0f, 0.5f)
             }
+            // (the one soft light every thing in focus has, critic film round 67)
+            .osNeonRim(14.dp, thick = 2.dp) { glow }
             .background(plate, shape)
             .border(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.14f), shape)
             .clickable(interactionSource = source, indication = null) { onClick() }
@@ -330,6 +342,20 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            // (and what is on after it: the tiles were half a line of facts over a hole, and the
+            // next programme was said for the one in focus alone, critic film round 67)
+            l.next?.let { n ->
+                Spacer(Modifier.height(9.dp))
+                Text(
+                    "Next ${hhmm(n.start)}  \u00B7  ${n.title}",
+                    fontFamily = GlassFamily,
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                    color = ink.copy(alpha = if (focused) 0.56f else 0.46f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -341,6 +367,8 @@ private val ON_TV_HERO_TEXT: Dp = 488.dp
 @Composable
 internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) {
     androidx.compose.runtime.LaunchedEffect(l.channel.id) { android.util.Log.i("NeonFilm", "on tv now: hero ${l.show.title}") }
+    // (a film in the corner beside it: smaller, so the name ends clear of it)
+    val beside = com.lumera.app.ui.player.os.OsMini.on
     Column(modifier.padding(top = 28.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).background(com.lumera.app.livetv.OsRecRed, CircleShape))
@@ -353,16 +381,16 @@ internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) 
         Spacer(Modifier.height(8.dp))
         com.lumera.app.ui.components.NeonText(
             text = l.show.title,
-            style = com.lumera.app.ui.components.NeonType.display(48.sp).themed(),
+            style = com.lumera.app.ui.components.NeonType.display(if (beside) 38.sp else 48.sp).themed(),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             // (clear of the live window at the right, OsOnTvBackdrop)
-            modifier = Modifier.widthIn(max = ON_TV_HERO_TEXT)
+            modifier = Modifier.widthIn(max = (if (beside) 448.dp else ON_TV_HERO_TEXT))
         )
         Spacer(Modifier.height(10.dp))
         // (a match on: its score as the banner's chip shows it, at the head of the times line; on
         // a line of its own it pushed the story down onto the row's head, CI run 674)
-        Row(Modifier.widthIn(max = ON_TV_HERO_TEXT), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.widthIn(max = (if (beside) 448.dp else ON_TV_HERO_TEXT)), verticalAlignment = Alignment.CenterVertically) {
             OsOnTvFocus.scoreOf(l, now)?.let { score ->
                 com.lumera.app.livetv.OsScoreChip(score)
                 Spacer(Modifier.width(14.dp))
@@ -371,9 +399,8 @@ internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) 
                 listOfNotNull(
                     // (no range: the tile in focus under it gives it, and with the score the
                     // line ran out at "SHL Stu…", critic film round 40)
-                    osLeftWords(l.show.stop, now),
-                    // ("Next 20:42 · SHL Studio", as the guide and the banner say it, critic film round 39)
-                    l.next?.let { "Next ${hhmm(it.start)}  \u00B7  ${it.title}" }
+                    // (what comes next stands on each channel's own tile, critic film round 67)
+                    osLeftWords(l.show.stop, now)
                 ).joinToString("  \u00B7  "),
                 fontFamily = GlassFamily,
                 fontSize = 16.sp,

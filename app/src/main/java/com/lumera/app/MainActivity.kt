@@ -783,7 +783,9 @@ class MainActivity : ComponentActivity() {
         intent?.removeExtra("nt_search")
         // A tab to open (the CI's OS pass: "watchlist" for its Watched lately row)
         intent?.getStringExtra("nt_tab")?.takeIf { it.isNotBlank() }?.let { NtTab.wanted.value = it }
+        if (intent?.getBooleanExtra("nt_tickets", false) == true) NtTab.tickets = true
         intent?.removeExtra("nt_tab")
+        intent?.removeExtra("nt_tickets")
         // A playlist and guide to open Live TV on (the CI's OS pass serves made-up channels)
         intent?.getStringExtra("nt_iptv")?.takeIf { it.isNotBlank() }?.let { url ->
             val epg = intent.getStringExtra("nt_epg").orEmpty()
@@ -1496,6 +1498,22 @@ class MainActivity : ComponentActivity() {
                                 }
                                 else -> Unit
                             }
+                        }
+
+                        // Neon Tokyo OS: a film gone to the corner lets go of the focus a moment after the
+                        // page came back under it, and it fell to the first thing there, the profile, with
+                        // the menu open: the page takes it back (critic film round 67)
+                        if (com.lumera.app.os.NeonOs.active) LaunchedEffect(osMini.on) {
+                            if (!osMini.on || activeView != "menu") return@LaunchedEffect
+                            repeat(4) { androidx.compose.runtime.withFrameNanos { } }
+                            val got = com.lumera.app.os.OsFocus.whenThere(when (currentNav) {
+                                NavDestination.Search -> searchEntryRequester
+                                NavDestination.Settings -> settingsEntryRequester
+                                NavDestination.Watchlist -> watchlistEntryRequester
+                                NavDestination.LiveTv -> liveTvEntryRequester
+                                else -> homeEntryRequester
+                            })
+                            android.util.Log.i("NeonMoments", if (got) "corner film: the page has the focus" else "corner film: nothing on the page took the focus")
                         }
 
                         // Focus restoration after navPosition change (Crossfade animation)
@@ -3182,4 +3200,6 @@ internal object OsTabAhead {
 /** A tab the CI's OS pass asked for by intent ("nt_tab"), taken by the app's navigation once. */
 internal object NtTab {
     val wanted = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    /** "nt_tickets" with it: the Watchlist puts a few titles in the history first, for its tickets. */
+    @Volatile var tickets = false
 }

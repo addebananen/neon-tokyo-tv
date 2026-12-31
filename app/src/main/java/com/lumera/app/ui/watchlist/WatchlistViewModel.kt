@@ -7,9 +7,12 @@ import com.lumera.app.data.model.WatchlistEntity
 import com.lumera.app.data.model.stremio.MetaItem
 import com.lumera.app.data.repository.AddonRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -81,6 +84,51 @@ class WatchlistViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Neon Tokyo OS: this profile's year (in January the one just ended), for the card in "Watched
+     * lately" and its page; null with little in it.
+     */
+    internal val yearSeen: StateFlow<OsYear?> = dao.getRecentHistory(4000)
+        .map { rows -> osYearOf(rows, System.currentTimeMillis()) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** The year's page is up. */
+    var yearOpen by androidx.compose.runtime.mutableStateOf(false)
+    /** Where in it a title was opened from, and when: Back from that title's page comes back there. */
+    var yearLeft: Triple<Int, Int, Long>? = null
+
+    /** The CI's OS pass ("nt_tickets"): some titles seen on other days, so the row has its tickets. */
+    fun seedTickets() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            fun row(id: String, title: String, tt: String, type: String, hoursAgo: Int, share: Float, min: Int) = com.lumera.app.data.model.WatchHistoryEntity(
+                id = id, title = title, poster = "https://images.metahub.space/poster/medium/$tt/img",
+                position = (min * 60_000L * share).toLong(), duration = min * 60_000L, lastWatched = now - hoursAgo * 3_600_000L,
+                type = type, watched = share > 0.9f
+            )
+            runCatching {
+                dao.upsertHistoryItems(listOf(
+                    row("tt15239678", "Dune: Part Two", "tt15239678", "movie", 27, 0.98f, 166),
+                    row("tt11280740:1:3", "Severance", "tt11280740", "series", 50, 0.4f, 56),
+                    row("tt0099785", "Home Alone", "tt0099785", "movie", 98, 0.97f, 103),
+                    row("tt0816692", "Interstellar", "tt0816692", "movie", 400, 0.55f, 169)
+                ))
+                // (and a year behind them, for "Your 2026")
+                val year = osYearNow(now)
+                val films = listOf("tt1375666" to "Inception", "tt0468569" to "The Dark Knight", "tt0133093" to "The Matrix", "tt0111161" to "The Shawshank Redemption", "tt0110912" to "Pulp Fiction", "tt0137523" to "Fight Club", "tt0109830" to "Forrest Gump", "tt0245429" to "Spirited Away", "tt0482571" to "The Prestige", "tt0172495" to "Gladiator", "tt0407887" to "The Departed", "tt0076759" to "Star Wars", "tt0088763" to "Back to the Future", "tt0103064" to "Terminator 2")
+                val shows = listOf("tt11198330" to "House of the Dragon", "tt2788316" to "Shōgun", "tt14452776" to "The Bear")
+                fun day(month: Int, day: Int, hour: Int, min: Int) = java.time.ZonedDateTime.of(year, month, day, hour, min, 0, 0, java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                dao.upsertHistoryItems(films.mapIndexed { i, (tt, name) ->
+                    row(tt, name, tt, "movie", 0, 1f, 118 + i * 3).copy(lastWatched = day(1 + (i * 5) % 11, 3 + i, 22, 10 + i))
+                } + listOf(1 to 4, 2 to 9, 3 to 13, 4 to 6, 6 to 3, 7 to 2, 9 to 11, 10 to 21, 11 to 16).flatMapIndexed { s, (month, count) ->
+                    val (tt, name) = shows[s % shows.size]
+                    List(count) { e -> row("$tt:${1 + s / 3}:${e + 1}", name, tt, "series", 0, 1f, 48).copy(lastWatched = day(month, 1 + e, if (e == 7) 2 else 21, 41)) }
+                })
+            }
+        }
+    }
+
     /** The title the last hold cleared, while its Undo stands; null once kept or undone. */
     val forgotten = kotlinx.coroutines.flow.MutableStateFlow<OsForgotten?>(null)
 
@@ -136,7 +184,13 @@ private fun WatchlistEntity.toMetaItem(released: String? = null) = MetaItem(
 data class OsForgotten(val id: String, val name: String, val rows: List<com.lumera.app.data.model.WatchHistoryEntity>)
 
 /** A title in the history: [item] as the rows show it, when it was last watched, and its rows' ids. */
-data class OsWatched(val item: MetaItem, val at: Long, val ids: List<String>, val done: Boolean)
+data class OsWatched(
+    val item: MetaItem, val at: Long, val ids: List<String>, val done: Boolean,
+    /** What is left of it, for its ticket's stub ("1 h 12" over "LEFT"); null once seen to the end. */
+    val left: Pair<String, String>? = null,
+    /** The episode last watched, "S2 E5"; null for a film. */
+    val episode: String? = null
+)
 
 /** The history once per title (a series' episodes "tt123:1:3" under "tt123"), newest first, at most [max]. */
 internal fun osWatchedLately(rows: List<com.lumera.app.data.model.WatchHistoryEntity>, max: Int = 20): List<OsWatched> =
@@ -147,7 +201,9 @@ internal fun osWatchedLately(rows: List<com.lumera.app.data.model.WatchHistoryEn
                 item = MetaItem(id = base, type = last.type, name = last.title, poster = all.firstNotNullOfOrNull { it.poster?.takeIf { p -> p.isNotBlank() } }),
                 at = last.lastWatched,
                 ids = all.map { it.id },
-                done = last.watched
+                done = last.watched,
+                left = if (last.watched) null else OsTickets.left(last.position, last.duration, last.isShare),
+                episode = if (last.type == "series") OsTickets.episode(last.id) else null
             )
         }
         .sortedByDescending { it.at }
@@ -186,4 +242,12 @@ internal fun osWatchedWhen(at: Long, now: Long, zone: java.time.ZoneId = java.ti
         day.year == today.year -> "${day.dayOfMonth} ${day.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)}"
         else -> "${day.dayOfMonth} ${day.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)} ${day.year}"
     }
+}
+
+/** A ticket's day and time, "Yesterday  ·  21:49"; one of another year its day alone. */
+internal fun osTicketWhen(at: Long, now: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
+    val then = java.time.Instant.ofEpochMilli(at).atZone(zone)
+    val day = osWatchedWhen(at, now, zone)
+    if (then.year != java.time.Instant.ofEpochMilli(now).atZone(zone).year && day.length > 9) return day
+    return day + "  \u00B7  " + then.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
 }

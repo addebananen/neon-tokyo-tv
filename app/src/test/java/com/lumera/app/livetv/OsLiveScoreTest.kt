@@ -78,6 +78,8 @@ class OsLiveScoreTest {
         val seen = OsLiveScore.newGoals(before, after, now)
         assertEquals(1, seen.size)
         assertEquals(now, seen[0].at)
+        // (whose it was, for its light's colour)
+        assertEquals(lulea, seen[0].by)
         assertTrue(OsLiveScore.newGoals(after, after, now).isEmpty())
         // (nothing known before, the final score, or a box that was away: no telling when)
         assertTrue(OsLiveScore.newGoals(emptyList(), after, now).isEmpty())

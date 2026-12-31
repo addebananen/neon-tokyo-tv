@@ -551,3 +551,43 @@ object OsLookLight {
     var primary by mutableStateOf(Color.White)
     val ring: Color get() = androidx.compose.ui.graphics.lerp(Color.White, primary, 0.28f)
 }
+
+/**
+ * Neon Tokyo OS: the one rim for what has the focus and is no poster (a story, a picture in the
+ * multiview): the posters' tube in the look's own light with its glow outside it. Hard white boxes
+ * stood there beside neon ones (whole-OS critic round 62). Put it before the thing's clip; [lit]
+ * is read as it is drawn.
+ */
+fun Modifier.osNeonRim(
+    corner: androidx.compose.ui.unit.Dp,
+    thick: androidx.compose.ui.unit.Dp = 3.dp,
+    reach: androidx.compose.ui.unit.Dp = OS_RIM_REACH,
+    lit: () -> Float
+): Modifier = drawWithContent {
+    drawContent()
+    osNeonRimAt(Offset.Zero, size, corner.toPx(), thick.toPx(), lit(), reach.toPx())
+}
+
+/** [osNeonRim]'s light round the box at [at] of [box], its tube just inside the edge. */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.osNeonRimAt(at: Offset, box: Size, corner: Float, thick: Float, lit: Float, reach: Float = OS_RIM_REACH.toPx()) {
+    if (lit <= 0f) return
+    val glow = OsLookLight.primary
+    // (one soft fall-off, ring by ring: three wide steps read as three boxes round it, critic film
+    // round 67)
+    val step = reach / OS_RIM_STEPS
+    for (i in 0 until OS_RIM_STEPS) {
+        val out = (i + 0.5f) * step
+        val far = 1f - i / OS_RIM_STEPS.toFloat()
+        drawRoundRect(
+            glow, topLeft = at - Offset(out, out), size = Size(box.width + 2 * out, box.height + 2 * out),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner + out), style = Stroke(step + 0.5f), alpha = 0.5f * far * far * lit
+        )
+    }
+    drawRoundRect(
+        OsLookLight.ring, topLeft = at + Offset(thick / 2f, thick / 2f), size = Size(box.width - thick, box.height - thick),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius((corner - thick / 2f).coerceAtLeast(0f)), style = Stroke(thick), alpha = lit
+    )
+}
+
+private const val OS_RIM_STEPS = 9
+private val OS_RIM_REACH = 13.dp

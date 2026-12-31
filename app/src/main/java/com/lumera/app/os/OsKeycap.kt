@@ -41,7 +41,9 @@ internal fun OsKeycap(
     key: String,
     modifier: Modifier = Modifier,
     minWidth: Dp = 28.dp,
-    shadow: Boolean = false
+    shadow: Boolean = false,
+    /** A size down, 20 dp tall: on a line of its own small type (the guide's time line). */
+    small: Boolean = false
 ) {
     // (the remote's media keys, Rewind and Fast-forward, as their own glyphs: as text their
     // triangles read as Right's "▶" just below, critic film rounds 49 and 50)
@@ -77,25 +79,26 @@ internal fun OsKeycap(
         }
         return
     }
+    val capShape = if (small) RoundedCornerShape(6.dp) else shape
     Box(
         modifier
-            .height(28.dp)
+            .height(if (small) 20.dp else 28.dp)
             .widthIn(min = minWidth)
             .drawBehind {
-                val r = 8.dp.toPx()
+                val r = (if (small) 6 else 8).dp.toPx()
                 drawRoundRect(KEY_LIP, topLeft = Offset(0f, 2.dp.toPx()), size = size, cornerRadius = CornerRadius(r, r))
             }
-            .background(KEY_FILL, shape)
-            .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
-            .padding(horizontal = 8.dp),
+            .background(KEY_FILL, capShape)
+            .border(1.dp, Color.White.copy(alpha = 0.12f), capShape)
+            .padding(horizontal = if (small) 5.dp else 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             key,
             style = LocalTextStyle.current.merge(
                 TextStyle(
-                    fontSize = 14.sp,
-                    lineHeight = 16.sp,
+                    fontSize = if (small) 10.sp else 14.sp,
+                    lineHeight = if (small) 12.sp else 16.sp,
                     fontWeight = FontWeight.Medium,
                     color = Color.White.copy(alpha = 0.92f),
                     shadow = if (shadow) KEY_SHADOW else null
@@ -120,19 +123,20 @@ internal fun OsKeyHint(
     keyWidth: Dp = 28.dp,
     wordColor: Color = Color.White.copy(alpha = 0.72f),
     shadow: Boolean = false,
-    slot: Dp = 0.dp
+    slot: Dp = 0.dp,
+    small: Boolean = false
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         // (in a column, every one-glyph key one width, OK's: right-aligned at 48, 44 and 39 px the
         // column's left edge stepped in, critic film round 56; two-glyph keys grow to the left)
         if (slot > 0.dp) Box(Modifier.width(slot), contentAlignment = Alignment.CenterEnd) {
             OsKeycap(key, minWidth = 36.dp, shadow = shadow)
-        } else OsKeycap(key, minWidth = keyWidth, shadow = shadow)
+        } else OsKeycap(key, minWidth = if (small) 24.dp else keyWidth, shadow = shadow, small = small)
         Spacer(Modifier.width(8.dp))
         Text(
             word,
             style = LocalTextStyle.current.merge(
-                TextStyle(fontSize = 14.sp, color = wordColor, shadow = if (shadow) KEY_SHADOW else null)
+                TextStyle(fontSize = if (small) 13.sp else 14.sp, lineHeight = if (small) 16.sp else androidx.compose.ui.unit.TextUnit.Unspecified, color = wordColor, shadow = if (shadow) KEY_SHADOW else null)
             ),
             maxLines = 1
         )
