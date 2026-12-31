@@ -42,4 +42,14 @@ class OsFilmColoursTest {
         assertEquals(60_000L, OsFilmColours.everyMs(240 * 60_000L))
         assertEquals(1_000L, OsFilmColours.everyMs(60_000L))
     }
+
+    @Test fun `what was jumped over is filled, what is left stays blank`() {
+        val c = IntArray(n)
+        c[2] = 0xFF000000.toInt(); c[6] = 0xFF808080.toInt()
+        val f = OsFilmColours.filled(c)
+        assertEquals(c[2], f[0]); assertEquals(c[2], f[2]); assertEquals(c[6], f[6])
+        assertEquals(0xFF404040.toInt(), f[4])
+        assertTrue(f.drop(7).all { it == 0 })
+        assertEquals(0, c[4])
+    }
 }

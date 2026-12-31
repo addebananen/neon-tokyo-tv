@@ -88,6 +88,25 @@ internal object OsFilmColours {
     /** Between two looks at a film [length] long: a stripe's time, a minute at most. */
     fun everyMs(length: Long): Long = (length / STRIPES).coerceIn(1_000L, 60_000L)
 
+    /**
+     * As it is shown: what was jumped over takes the colour between its neighbours, so a scrub leaves
+     * no holes in the band; from where the viewer left it on, it stays blank.
+     */
+    fun filled(colours: IntArray): IntArray {
+        val out = colours.copyOf()
+        var last = -1
+        for (i in out.indices) if (colours[i] != 0) {
+            if (last < i - 1) for (k in last + 1 until i) {
+                val from = if (last < 0) colours[i] else colours[last]
+                val t = if (last < 0) 1f else (k - last) / (i - last).toFloat()
+                fun mix(at: Int) = (((from shr at) and 255) * (1f - t) + ((colours[i] shr at) and 255) * t).toInt()
+                out[k] = (0xFF shl 24) or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
+            }
+            last = i
+        }
+        return out
+    }
+
     /** One frame as one colour: what carries it, over its own middle, so a dark film stays dark. */
     fun colourOf(frame: Bitmap): Int {
         var r = 0L; var g = 0L; var b = 0L
@@ -116,7 +135,7 @@ internal object OsFilmColours {
     }
 
     /** One texel a stripe, drawn stretched with no smoothing: a shelf of tickets is a few pictures, not a thousand boxes. */
-    fun picture(colours: IntArray): ImageBitmap = Bitmap.createBitmap(colours, STRIPES, 1, Bitmap.Config.ARGB_8888).asImageBitmap()
+    fun picture(colours: IntArray): ImageBitmap = Bitmap.createBitmap(filled(colours), STRIPES, 1, Bitmap.Config.ARGB_8888).asImageBitmap()
 }
 
 /**
@@ -164,7 +183,8 @@ internal fun rememberFilmColours(on: Boolean, profile: Int?, id: String, at: () 
 
 /** The film's colours sliding in, stripe by stripe, from under the picture above them, into one band. */
 @Composable
-internal fun OsFilmBand(colours: IntArray, width: Dp, height: Dp, modifier: Modifier = Modifier) {
+internal fun OsFilmBand(seen: IntArray, width: Dp, height: Dp, modifier: Modifier = Modifier) {
+    val colours = remember(seen) { OsFilmColours.filled(seen) }
     val come = remember { Animatable(if (OsAccess.reduceMotion) 1f else 0f) }
     LaunchedEffect(Unit) {
         delay(900)

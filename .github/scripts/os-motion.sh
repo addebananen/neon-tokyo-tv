@@ -654,16 +654,6 @@ shot page-film-more
 # On to the foot of the page: the trailers and extras, the rows, the Information
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2.5
 shot page-film-info
-# A studio of the film's, in the Information: its page, lit by its own films (a bare cap), and back
-if focus_seek "Legendary" DPAD_DOWN 3 || focus_seek "Legendary" DPAD_UP 4 || focus_seek "Legendary" DPAD_RIGHT 3; then
-  key DPAD_CENTER; sleep 7
-  adb exec-out screencap -p > "$OUT/page-studio.png"
-  key DPAD_RIGHT DPAD_RIGHT; sleep 2
-  adb exec-out screencap -p > "$OUT/page-studio-next.png"
-  key BACK; sleep 2.5
-else
-  echo "::warning::no studio found at the film page's foot"
-fi
 # The page again from its top (Back, then opened anew) for the sources
 key BACK; sleep 2
 open_title movie tt15239678 "Dune: Part Two"
@@ -766,6 +756,13 @@ shot page-series-episode-focus
 # where the page shows them itself)
 key DPAD_DOWN; sleep 2.5
 shot page-series-below
+# One of its networks, under the cast: its page, lit by its own titles (bare caps), and back
+key DPAD_DOWN; sleep 1.2; key DPAD_CENTER; sleep 8
+adb exec-out screencap -p > "$OUT/page-studio.png"
+key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT; sleep 2.5
+adb exec-out screencap -p > "$OUT/page-studio-next.png"
+key BACK; sleep 3
+key DPAD_UP; sleep 1.5
 # Up to the episodes again, OK held on one: its menu (a source, watched, watched up to here);
 # Back closes it only when it came up, so the Back after it still leaves the page
 key DPAD_UP; sleep 2.5

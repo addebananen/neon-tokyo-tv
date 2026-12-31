@@ -506,8 +506,9 @@ fun PlayerScreen(
             filmEndItems = filmEndItems,
             filmEndScene = filmEndScene,
             // (the CI's six-minute film is jumped to its end: a made one there)
-            filmColours = filmColours?.takeIf { com.lumera.app.ui.player.os.OsFilmColours.enough(it) }
-                ?: if (com.lumera.app.os.NeonOs.active && com.lumera.app.os.OsPlayerPreview.testFile != null) remember { com.lumera.app.ui.player.os.OsFilmColours.made(5) } else null,
+            // (the CI's test film is one gradient a few minutes long: a made-up night's colours instead)
+            filmColours = if (com.lumera.app.os.NeonOs.active && com.lumera.app.os.OsPlayerPreview.testFile != null) remember { com.lumera.app.ui.player.os.OsFilmColours.made(5) }
+                else filmColours?.takeIf { com.lumera.app.ui.player.os.OsFilmColours.enough(it) },
             filmRating = filmRating,
             onRateFilm = if (isTrailer) null else { key ->
                 filmRating = key
