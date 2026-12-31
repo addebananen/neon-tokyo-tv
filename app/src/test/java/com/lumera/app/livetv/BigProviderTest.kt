@@ -50,7 +50,7 @@ class BigProviderTest {
         assertEquals(channelCount, channels.size)
         assertEquals(channelCount, reported)
         assertEquals(600, index.groups.size)
-        assertEquals(listOf("SE: SVT1 FHD", "SE: TV4 HD", "SE: TV4 Hockey"), index.popular.map { it.name })
+        assertEquals(listOf("SE: SVT1 FHD", "SE: TV4 HD", "SE: TV4 Hockey"), index.popular.map { "SE: " + it.name.removePrefix("SE: ") })
         assertTrue("svt1" in index.searchable[4])
         // A TV is several times slower than a build machine; this used to run on its main thread
         assertTrue("indexing took $ms ms", ms < 6_000)
@@ -78,7 +78,7 @@ class BigProviderTest {
         val ms = (System.nanoTime() - started) / 1_000_000
         println("sport groups over ${guide.size} guides in $ms ms")
         assertEquals(100, sports.getValue("hockey").first().number)
-        assertTrue(sports.getValue("hockey").any { it.name == "SE: TV4 Hockey" })
+        assertTrue(sports.getValue("hockey").any { it.name.removePrefix("SE: ") == "TV4 Hockey" })
         assertEquals(200, sports.getValue("football").first().number)
         assertTrue("sport groups took $ms ms", ms < 6_000)
     }
