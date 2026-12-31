@@ -1798,6 +1798,13 @@ if [ -n "$rkey" ]; then
     { echo "not drawn: in front $(adb shell dumpsys activity activities 2>/dev/null | grep -m 1 mResumedActivity | tr -d '\r')"; adb logcat -d -s ScreenShare:I | tail -n 8; } >> "$pc"
   }
   key BACK; sleep 2
+  # (a Back given while the emulator's picture stood still went to nobody, and the page then lay
+  # over Home for every picture the phone sent: run 52977254145)
+  for _ in 1 2 3; do
+    adb shell dumpsys activity activities 2>/dev/null | grep -m 1 mResumedActivity | grep -q "neontokyo.*NeonHomeActivity" && break
+    adb shell dumpsys activity activities 2>/dev/null | grep -m 1 mResumedActivity | grep -q "$PKG" || break
+    anr_wait; key BACK; sleep 4
+  done
   # Neon Home back in front as the box has it (the emulator's Home key goes to its own launcher:
   # run 51073638718's room then never opened from the phone)
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 4
