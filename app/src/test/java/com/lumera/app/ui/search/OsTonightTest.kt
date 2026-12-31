@@ -22,7 +22,7 @@ class OsTonightTest {
         assertEquals("New Year\u2019s Eve", OsTonight.head(at(31, 23).plusHours(2)))
         assertEquals("Christmas Eve", OsTonight.head(at(24, 18)))
         assertEquals("Thursday morning", OsTonight.head(at(31, 9)))
-        assertEquals(OsTonightWish("Before midnight", "films under 140 minutes"), OsTonight.wishes(at(31, 21, 30), emptyList()).first())
+        assertEquals(OsTonightWish("By midnight", "films under 140 minutes"), OsTonight.wishes(at(31, 21, 30), emptyList()).first())
         assertNotNull(osMoodOf("films under 140 minutes"))
     }
 

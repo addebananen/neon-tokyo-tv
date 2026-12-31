@@ -184,6 +184,10 @@ class DetailsViewModel @Inject constructor(
         val streamingOn: List<String> = emptyList(),
         /** OS: the add-ons were asked and none had a source for it */
         val sourcesNone: Boolean = false,
+        /** OS: "Look again" was pressed and the add-ons are being asked once more. */
+        val lookingAgain: Boolean = false,
+        /** OS: ...and they still had none. */
+        val lookedAgain: Boolean = false,
     )
 
     private val _state = MutableStateFlow(DetailsState())
@@ -315,6 +319,8 @@ class DetailsViewModel @Inject constructor(
                     bestSource = null,
                     findingBestSource = true,
                     sourcesNone = false,
+                    lookingAgain = false,
+                    lookedAgain = false,
                     tmdbEnabled = isTmdbEnabled,
                     tmdbLoading = isTmdbEnabled
                 ) }
@@ -900,6 +906,30 @@ class DetailsViewModel @Inject constructor(
                 // Prefetch failed silently — loadStreams will fetch fresh
             }
             showBestSource(type, key)
+        }
+    }
+
+    private var lookAgainJob: Job? = null
+
+    /**
+     * Neon Tokyo OS: no add-on had it, and OK on "Look again" asks them all once more, on the page
+     * itself. (It opened the list of sources instead, empty, on the answer from before.)
+     */
+    fun lookAgain() {
+        val key = prefetchedStreamKey ?: return
+        if (_state.value.lookingAgain) return
+        android.util.Log.i("NeonSources", "looking again: $key")
+        _state.update { now -> now.copy(lookingAgain = true, lookedAgain = false) }
+        lookAgainJob?.cancel()
+        lookAgainJob = viewModelScope.launch {
+            prefetchStreams(key.substringBefore(':'), key.substringAfter(':'), prefetchedSelectionId ?: key.substringAfter(':'))
+            val asked = prefetchStreamsJob
+            // (offline they answer in no time: long enough to be seen to look)
+            delay(700)
+            asked?.join()
+            if (prefetchedStreamKey != key) return@launch
+            android.util.Log.i("NeonSources", "looked again: ${if (_state.value.bestSource == null) "still none" else "found"}")
+            _state.update { now -> now.copy(lookingAgain = false, lookedAgain = now.bestSource == null, sourcesNone = now.bestSource == null) }
         }
     }
 

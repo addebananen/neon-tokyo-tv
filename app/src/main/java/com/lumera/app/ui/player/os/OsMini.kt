@@ -204,7 +204,7 @@ internal fun BoxScope.OsMiniShadow(k: Float) {
             scale(1f, 0.88f, pivot = mid) {
                 drawRect(
                     Brush.radialGradient(
-                        0f to night.copy(alpha = 0.78f), 0.7f to night.copy(alpha = 0.72f), 0.86f to night.copy(alpha = 0.34f), 1f to Color.Transparent,
+                        0f to night.copy(alpha = 0.76f), 0.55f to night.copy(alpha = 0.6f), 0.72f to night.copy(alpha = 0.36f), 0.87f to night.copy(alpha = 0.12f), 1f to Color.Transparent,
                         center = mid, radius = r
                     ),
                     topLeft = androidx.compose.ui.geometry.Offset(mid.x - r, mid.y - r), size = androidx.compose.ui.geometry.Size(2 * r, 2 * r)

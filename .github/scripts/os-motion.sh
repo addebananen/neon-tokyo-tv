@@ -1771,10 +1771,11 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   focus_seek "Clear from" DPAD_DOWN 8 || echo "::warning::the ticket's menu has no Clear from Watched lately"
   key DPAD_CENTER; sleep 1
   adb exec-out screencap -p > "$OUT/film-watched-forgot.png"
-  adb logcat -d -s NeonWatched:* | tail -n 3 > "$OUT/watched-log.txt"
+  # ... and OK while its notice stands (6 s) puts it back: Undo (a bare cap, and the log; at once, it
+  # had gone before the log was read, runs 1057 and 1060)
+  adb shell input keyevent DPAD_CENTER; sleep 2
+  adb logcat -d -s NeonWatched:* | tail -n 4 > "$OUT/watched-log.txt"
   grep -q "forgot " "$OUT/watched-log.txt" || echo "::warning::OK held in Watched lately took nothing off the list"
-  # ... and OK while its notice stands (6 s) puts it back: Undo (a bare cap, and the log)
-  key DPAD_CENTER; sleep 2
   adb exec-out screencap -p > "$OUT/film-watched-undo.png"
   adb logcat -d -s NeonWatched:* | grep "undo:" | tail -n 1 >> "$OUT/watched-log.txt"
   grep -q "undo: " "$OUT/watched-log.txt" || echo "::warning::OK on the Watched lately notice undid nothing"
@@ -1891,11 +1892,15 @@ key BACK; sleep 2
 # (a film seen once, its page never open here, with no network: on what the box keeps of it)
 adb shell svc wifi disable; adb shell svc data disable; sleep 4
 open_title movie tt0099785 "Home Alone"
-wait_for "No network right now" 20 || echo "::warning::a film seen before did not say there is no network"
+# (read ahead from its ticket it is there whole, and only its sources are missing: OK asks for them again)
+wait_for "No network right now\\|Look again" 20 || echo "::warning::a film seen before did not say there is no network"
 sleep 1.5
 adb exec-out screencap -p > "$OUT/page-offline-own.png"
 adb shell input keyevent DPAD_CENTER; sleep 0.3
 adb exec-out screencap -p > "$OUT/page-offline-looking.png"
+sleep 2.5
+adb exec-out screencap -p > "$OUT/page-offline-looked.png"
+adb logcat -d -s NeonSources:* | grep "look" | tail -n 4 > "$OUT/look-again.txt"
 adb shell svc wifi enable; adb shell svc data enable; sleep 4
 key BACK; sleep 2
 # The morning after: last night's ticket among Home's widgets (nt_stub: the last one seen, whatever

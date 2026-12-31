@@ -63,7 +63,7 @@ internal object OsTonight {
         // (everyone looks up at twelve that night)
         if (now.monthValue == 12 && now.dayOfMonth == 31) {
             val before = (23 * 60 + 50 - now.hour * 60 - now.minute) / 10 * 10
-            return if (before in 80..170) OsTonightWish("Before midnight", "films under $before minutes") else null
+            return if (before in 80..170) OsTonightWish("By midnight", "films under $before minutes") else null
         }
         val free = now.dayOfWeek == DayOfWeek.FRIDAY || now.dayOfWeek == DayOfWeek.SATURDAY
         val bed = if (free) now.toLocalDate().plusDays(1).atTime(1, 0) else now.toLocalDate().atTime(23, 30)

@@ -974,7 +974,7 @@ private fun DetailsScreenBody(
                         val notOut = com.lumera.app.os.NeonOs.active && remember(currentMovie.id, currentMovie.released) {
                             com.lumera.app.os.OsComingSoon.dayFor(currentMovie.id, currentMovie.released) != null
                         }
-                        if (currentMovie.type == "movie" && it in 20..400 && !notOut && !(com.lumera.app.os.NeonOs.active && state.sourcesNone)) {
+                        if (currentMovie.type == "movie" && it in 20..400 && !notOut && !(com.lumera.app.os.NeonOs.active && (state.sourcesNone || state.lookingAgain))) {
                             // A film already started ends when what is left of it has played
                             // (OS: by what the line under Resume says is left, and not said twice: "Ends at
                             // 00:19" stood over "6 min left" at half past nine, critic film round 70)
@@ -1120,7 +1120,7 @@ private fun DetailsScreenBody(
                     } else {
                         "Play S${firstEpisodeSeason} E${firstEpisodeNumber}"
                     }
-                    val lookAgain = com.lumera.app.os.NeonOs.active && state.sourcesNone && !osNotOut
+                    val lookAgain = com.lumera.app.os.NeonOs.active && (state.sourcesNone || state.lookingAgain) && !osNotOut
                     val playLabel = if (lookAgain) "Look again" else playWord
 
                     Row(
@@ -1173,8 +1173,8 @@ private fun DetailsScreenBody(
                             alwaysLabel = com.lumera.app.os.NeonOs.active,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
                             pinLeft = com.lumera.app.os.NeonOs.active,
-                            onClick = { com.lumera.app.ui.player.os.OsFilmPrints.forget(); playEpisode(choose = false) },
-                            onHold = { playEpisode(choose = true) }
+                            onClick = { if (lookAgain) viewModel.lookAgain() else { com.lumera.app.ui.player.os.OsFilmPrints.forget(); playEpisode(choose = false) } },
+                            onHold = { if (lookAgain) viewModel.lookAgain() else playEpisode(choose = true) }
                         )
 
                         // (the other ways to watch it straight after Play, critic film round 35)
@@ -1343,6 +1343,7 @@ private fun DetailsScreenBody(
                             pendingPlaybackTitle = currentMovie.name
                             viewModel.loadStreams(type, streamId, currentMovie.name, autoSelectSource = autoSelectSource, rememberSourceSelection = rememberSourceSelection)
                         }
+                        val lookAgain = com.lumera.app.os.NeonOs.active && (state.sourcesNone || state.lookingAgain) && !osNotOut
                         if (osComingDay != null) {
                             val waiting = com.lumera.app.os.OsComingSoon.list.any { it.id == currentMovie.id }
                             val osHome = osComing?.second == true
@@ -1385,12 +1386,13 @@ private fun DetailsScreenBody(
                                 }
                             )
                         } else ExpandableIconButton(
-                            label = if (com.lumera.app.os.NeonOs.active && state.sourcesNone) "Look again" else if (resumePlaybackId != null) "Resume" else "Play",
-                            icon = if (com.lumera.app.os.NeonOs.active && state.sourcesNone) Icons.Rounded.Search else Icons.Default.PlayArrow,
+                            label = if (lookAgain) "Look again" else if (resumePlaybackId != null) "Resume" else "Play",
+                            icon = if (lookAgain) Icons.Rounded.Search else Icons.Default.PlayArrow,
                             alwaysLabel = com.lumera.app.os.NeonOs.active,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
                             pinLeft = com.lumera.app.os.NeonOs.active,
-                            onClick = {
+                            onClick = play@{
+                                if (lookAgain) { viewModel.lookAgain(); return@play }
                                 com.lumera.app.ui.player.os.OsFilmPrints.forget()
                                 pendingPlaybackId = streamId
                                 pendingPlaybackType = type
@@ -1398,7 +1400,8 @@ private fun DetailsScreenBody(
                                 viewModel.loadStreams(type, streamId, currentMovie.name, autoSelectSource = autoSelectSource, rememberSourceSelection = rememberSourceSelection)
                             },
                             // Held for a second: the sources to choose from, whatever was used before
-                            onHold = {
+                            onHold = hold@{
+                                if (lookAgain) { viewModel.lookAgain(); return@hold }
                                 pendingPlaybackId = streamId
                                 pendingPlaybackType = type
                                 pendingPlaybackTitle = currentMovie.name
@@ -1494,10 +1497,11 @@ private fun DetailsScreenBody(
                         state.left?.takeIf { resumePlaybackId == it.id && airing == null }?.let { OsLeftAt(it, series = type == "series", ink = textColor) }
                         BestSourceLine(
                             best = state.bestSource,
-                            finding = state.findingBestSource,
+                            finding = state.findingBestSource || state.lookingAgain,
                             textColor = textColor,
                             accent = accentColor,
-                            none = state.sourcesNone && !osNotOut,
+                            none = state.sourcesNone && !state.lookingAgain && !osNotOut,
+                            still = state.lookedAgain,
                             likely = state.likelySource,
                             airing = airing
                         )
@@ -3192,6 +3196,8 @@ private fun BestSourceLine(
     accent: Color,
     /** OS: the add-ons were asked and none had it */
     none: Boolean = false,
+    /** OS: they were asked once more, by "Look again" */
+    still: Boolean = false,
     /** OS: what the best source most likely is, from the last visit or the last title of its kind */
     likely: List<String> = emptyList(),
     /** OS: the On TV button has the focus: its channel and times, in place of Play's source */
@@ -3255,7 +3261,7 @@ private fun BestSourceLine(
                 Box(Modifier.size(8.dp).border(1.5.dp, textColor.copy(alpha = 0.55f), CircleShape))
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = "No source yet",
+                    text = if (still) "Still no source" else "No source yet",
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, shadow = shade),
                     color = textColor.copy(alpha = 0.8f),
                     maxLines = 1

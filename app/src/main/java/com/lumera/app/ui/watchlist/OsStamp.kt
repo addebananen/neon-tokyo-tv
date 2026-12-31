@@ -192,10 +192,10 @@ internal fun OsStampPicker(
                                 scope.launch { held.animateTo(1f, tween(160)); onClose() }
                             } else {
                                 word = w
+                                on = w
                                 onSay(w)
                                 scope.launch {
                                     if (!OsAccess.reduceMotion) held.animateTo(0f, tween(110, easing = FastOutLinearInEasing)) else held.snapTo(0f)
-                                    on = w
                                     OsSounds.play(OsSounds.Kind.On, claim = true)
                                     delay(620)
                                     onClose()
