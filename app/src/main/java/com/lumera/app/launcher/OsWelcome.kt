@@ -801,8 +801,9 @@ private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> 
                 modifier = Modifier.widthIn(max = WordsWide)
             )
             Spacer(Modifier.weight(1f))
-            // (written on the room's TV as it is typed, one's own colour out over the room)
-            AtTheTv(0.7f, faceLight(profile), name.length / 3) { PersonOnTv(profile.copy(name = name.ifBlank { " " }), typing = true) }
+            // (the greeting itself, lit as it is typed: what the box will say. A small room here was half
+            // a screen of show beside the keys, round 64)
+            NeonGreeting(name, faceLight(profile))
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 WelcomeButton("Continue", Modifier.focusRequester(onward), primary = true, onClick = { save() })
@@ -822,6 +823,65 @@ private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> 
             onDone = { runCatching { onward.requestFocus() }.onFailure { save() } },
             modifier = Modifier.padding(top = 4.dp)
         )
+    }
+}
+
+/**
+ * What the box says as it wakes, as the name in it is typed: the hour's greeting in small letters and
+ * the name under it as a neon tube in [light], every new letter stuttering alight; before there is
+ * one, the tube hangs there unlit.
+ */
+@Composable
+private fun NeonGreeting(name: String, light: Color) {
+    val tube = tiltNeon()
+    val hello = remember { com.lumera.app.os.OsGreeting.now().uppercase() }
+    val px = androidx.compose.ui.platform.LocalDensity.current.density
+    val shown = name.trim()
+    val spark = remember { Animatable(1f) }
+    var before by remember { mutableStateOf(shown.length) }
+    LaunchedEffect(shown) {
+        val more = shown.length > before
+        before = shown.length
+        if (!more || com.lumera.app.os.OsAccess.still) { spark.snapTo(1f); return@LaunchedEffect }
+        spark.snapTo(0.2f)
+        spark.animateTo(1f, androidx.compose.animation.core.keyframes { durationMillis = 380; 0.2f at 0; 0.95f at 60; 0.35f at 120; 1f at 200; 0.7f at 250; 1f at 330 })
+    }
+    val words = shown.ifEmpty { "Your name" }
+    // (a long name smaller, so it stays on its line)
+    val tall = (62f * (7.5f / words.length.coerceAtLeast(1))).coerceIn(26f, 62f).sp
+    val lit by animateFloatAsState(if (shown.isEmpty()) 0f else 1f, tween(260), label = "tube")
+    Column(
+        Modifier.width(WordsWide).drawBehind {
+            // its light on the wall behind it, and the fine line it stands over
+            val c = androidx.compose.ui.geometry.Offset(size.width * 0.34f, size.height * 0.6f)
+            drawCircle(Brush.radialGradient(listOf(light.copy(alpha = 0.34f * lit), Color.Transparent), c, size.width * 0.62f), size.width * 0.62f, c)
+        }
+    ) {
+        BasicText(
+            if (shown.isEmpty()) hello else "$hello,",
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, letterSpacing = 3.sp, color = Color.White.copy(alpha = 0.82f))
+        )
+        Spacer(Modifier.height(4.dp))
+        Box(Modifier.height(84.dp), contentAlignment = Alignment.CenterStart) {
+            val base = TextStyle(fontFamily = tube, fontSize = tall, letterSpacing = 1.sp)
+            fun last(c: Color) = androidx.compose.ui.text.buildAnnotatedString {
+                append(words)
+                if (shown.isNotEmpty()) addStyle(androidx.compose.ui.text.SpanStyle(color = c.copy(alpha = c.alpha * spark.value)), words.length - 1, words.length)
+            }
+            // (unlit glass: the tube itself, a breath of the room on it)
+            if (lit < 1f) BasicText(words, style = base.copy(color = Color(0xFF8FA6D6).copy(alpha = 0.42f * (1f - lit))), maxLines = 1)
+            if (lit > 0f) {
+                val halo = androidx.compose.ui.graphics.lerp(light, Color.White, 0.12f)
+                BasicText(last(halo.copy(alpha = 0.4f * lit)), style = base.copy(color = halo.copy(alpha = 0.4f * lit), shadow = androidx.compose.ui.graphics.Shadow(halo.copy(alpha = lit), blurRadius = 44f * px)), maxLines = 1)
+                BasicText(last(halo.copy(alpha = 0.7f * lit)), style = base.copy(color = halo.copy(alpha = 0.7f * lit), shadow = androidx.compose.ui.graphics.Shadow(halo.copy(alpha = lit), blurRadius = 14f * px)), maxLines = 1)
+                val core = androidx.compose.ui.graphics.lerp(light, Color.White, 0.86f).copy(alpha = lit)
+                BasicText(last(core), style = base.copy(color = core), maxLines = 1)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Box(Modifier.fillMaxWidth().height(2.dp).drawBehind {
+            drawRect(Brush.horizontalGradient(listOf(androidx.compose.ui.graphics.lerp(light, Color.White, 0.5f), Color.Transparent)), alpha = 0.25f + 0.65f * lit)
+        })
     }
 }
 

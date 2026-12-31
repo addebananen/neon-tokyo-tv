@@ -231,6 +231,11 @@ internal fun StyleDream(profile: HomeProfile) {
             val media = remember(style, picture, made) { planeMedia(context, style, picture) }
             PlaneSurface(plane, media)
             StyleCover(plane, media, style, picture, wallpaper = null)
+            // (a photo of one's own keeps the night it has on Home: it came up bright in a dark room)
+            if (com.lumera.app.os.NeonOs.box && picture != null && !isVideo(picture)) {
+                remember { PhotoEvening.load(context.applicationContext); 0 }
+                Box(Modifier.fillMaxSize().drawBehind { if (plane.shown != null && plane.shown == media?.uri) drawRect(PhotoEvening.veil()) })
+            }
             // A style's own film plays alone, as it is; a picture gets a quiet clock
             if (style.video == null || picture != null) {
                 // A little darker overall, and a soft shadow pooled under the clock so it reads on busy art

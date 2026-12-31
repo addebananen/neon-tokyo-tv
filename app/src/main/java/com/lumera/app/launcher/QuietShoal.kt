@@ -14,6 +14,8 @@ import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,6 +25,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
@@ -60,24 +66,36 @@ internal object HourShow {
 internal fun BoxScope.HourSchool(time: String, shown: () -> Float) {
     val context = LocalContext.current
     if (com.lumera.app.os.OsAccess.still) return
+    // What the school stands as; what it says under it (the days left to a day waited for); and what comes after
     var hour by remember { mutableStateOf<String?>(null) }
+    var says by remember { mutableStateOf<String?>(null) }
+    var then by remember { mutableStateOf<Countdown?>(null) }
     var stays by remember { mutableStateOf(false) }
     val q = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(time) {
-        if (time.substringAfter(':').take(2) == "00" && HourShow.on(context) && shown() > 0.9f) { stays = false; hour = time.substringBefore(':').trim() }
+        if (time.substringAfter(':').take(2) == "00" && HourShow.on(context) && shown() > 0.9f) {
+            stays = false; says = null
+            // (a day waited for, on this Home's board: the school comes by once more and writes it)
+            then = OwnDays.next(context, 99)
+            hour = time.substringBefore(':').trim()
+        }
     }
     LaunchedEffect(HourShow.ask) {
         val a = HourShow.ask ?: return@LaunchedEffect
         HourShow.ask = null
-        stays = a == "hold"
-        hour = time.substringBefore(':').trim()
+        stays = a == "hold" || a == "days"
+        val day = if (a == "days") OwnDays.next(context, 99) else null
+        says = day?.let { OwnDays.says(it) }; then = null
+        hour = day?.let { OwnDays.figure(it) } ?: time.substringBefore(':').trim()
     }
     val now = hour ?: return
     remember { QuietShoal.ready(context) }
     val school = remember { QuietShoal(260) }
     val kind = remember(now) { QuietShoal.kindFor(runCatching { roomWallpaper(HomeProfiles.get(context).active()) }.getOrDefault("deepblue")) }
-    LaunchedEffect(now) {
-        android.util.Log.i("HourShow", "gathers into $now")
+    LaunchedEffect(now, says) {
+        android.util.Log.i("HourShow", "gathers into $now${says?.let { ": $it" } ?: ""}")
+        val said = says
+        var more: Countdown? = null
         var from = withFrameNanos { it }
         var told = false
         try {
@@ -90,14 +108,34 @@ internal fun BoxScope.HourSchool(time: String, shown: () -> Float) {
                 HourShow.amount.floatValue = QuietShoal.stands(part)
                 if (part >= 1f) break
             }
+            more = then
         } finally {
             HourShow.amount.floatValue = 0f
-            hour = null
+            q.floatValue = 0f
+            then = null
+            // (another asked for meanwhile keeps its place)
+            if (hour == now && says == said) {
+                hour = more?.let { OwnDays.figure(it) }
+                says = more?.let { OwnDays.says(it) }
+            }
         }
     }
     Canvas(Modifier.fillMaxSize()) {
         val a = shown()
         if (a > 0f) drawIntoCanvas { school.draw(it.nativeCanvas, size.width, size.height, q.floatValue, now, kind, 0.525f, 0.44f, 0.5f, a) }
+    }
+    says?.let { words ->
+        androidx.compose.foundation.text.BasicText(
+            words,
+            style = androidx.compose.ui.text.TextStyle(
+                fontFamily = OutfitFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, fontSize = 24.sp, color = Color.White,
+                shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC030A26), blurRadius = 18f)
+            ),
+            maxLines = 1,
+            // (under the figure's middle, a touch right of the screen's as the figure stands)
+            modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).offset(x = 24.dp).padding(top = 392.dp)
+                .graphicsLayer { alpha = shown() * HourShow.amount.floatValue; translationY = (1f - HourShow.amount.floatValue) * 8.dp.toPx() }
+        )
     }
 }
 

@@ -130,6 +130,16 @@ object NeonGlass {
         renderer?.ripple(x, y)
     }
 
+    /** The hour's light on a photo of one's own ([PhotoEvening]): a low sun's gold and the night, 0 to 1. */
+    @Volatile internal var eveGold = 0f
+    @Volatile internal var eveNight = 0f
+    fun evening(gold: Float, night: Float) {
+        if (gold == eveGold && night == eveNight) return
+        eveGold = gold
+        eveNight = night
+        renderer?.relit()
+    }
+
     /** The home screen's lean (in px) and enlargement, which NeonGlass gives the film itself. */
     var lean: (() -> Pair<Offset, Float>)? = null
 

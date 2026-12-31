@@ -9,6 +9,7 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -19,16 +20,21 @@ import com.lumera.app.dream.NeonDreamStyle
 import com.lumera.app.os.NeonOs
 import com.lumera.app.os.OneBack
 import com.lumera.app.os.OsAnswer
+import com.lumera.app.launcher.OsPhotoLooks
 import com.lumera.app.os.OsNote
 import com.lumera.app.os.OsSounds
+
+private val ARROWS = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)
+private val BOX = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_MUTE)
 
 /** Where the album's page is and what the remote does there; the page only draws it. */
 internal class AlbumUi(private val context: Context, val surface: AlbumSurface) {
     enum class Tab(val title: String) { View("View"), Photos("Pictures"), Details("Details") }
     enum class Row { Tabs, Cards, Actions }
     /** What can be done with the picture in focus. */
-    enum class Act(val title: String) { Home("Put on Home"), Move("Move it"), Down("Take down from Home"), Remove("Take out of the album"), PutBack("Put it back") }
+    enum class Act(val title: String) { Home("Put on Home"), Move("Move it"), Down("Take down from Home"), Look("Make a look of it"), Remove("Take out of the album"), PutBack("Put it back") }
 
+    private var dressing = false
     var tab by mutableStateOf(Tab.View)
     var row by mutableStateOf(Row.Cards)
     var viewAt by mutableIntStateOf(AlbumStore.setup.value.view.ordinal)
@@ -55,12 +61,23 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     var removed by mutableStateOf<Photo?>(null)
 
     // ---- What a phone is sending ----
-    val landed: SnapshotStateList<Photo> = mutableStateListOf()
+    val landed: SnapshotStateList<Landing> = mutableStateListOf()
+
+    /** One print on the table: [small], the phone's own little copy, until the [photo] itself is in. */
+    class Landing(val key: String, val small: ImageBitmap?, photo: Photo?) { var photo by mutableStateOf(photo) }
     var arrived by mutableIntStateOf(0)
     /** Those that came this time: the same one sent again is one all the same. */
     val came = HashSet<String>()
     var left by mutableIntStateOf(0)
     var phone by mutableStateOf(false)
+    /** Nothing has come from it for a while, though it had more to send. */
+    var quiet by mutableStateOf(false)
+
+    /** Nobody has pressed anything for a while: the show has taken the whole screen, and the first press gives the page back. */
+    var resting by mutableStateOf(false)
+    var touched by mutableIntStateOf(0)
+    /** So long without a press before that, in seconds (the emulator's walk is slower than anyone's thumb). */
+    var restAfter by mutableIntStateOf(40)
 
     val photos get() = AlbumStore.photos.value
     private var shelved: List<Photo>? = null
@@ -68,7 +85,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     var shelf by mutableStateOf(AlbumShelf(emptyList()))
         private set
     val photo: Photo? get() = shelf.order.getOrNull(photoAt - 1)
-    fun acts(): List<Act> = if (removed != null) listOf(Act.PutBack) else if (photo?.id == worn) listOf(Act.Move, Act.Down, Act.Remove) else listOf(Act.Home, Act.Remove)
+    fun acts(): List<Act> = if (removed != null) listOf(Act.PutBack) else if (photo?.id == worn) listOf(Act.Move, Act.Down, Act.Look, Act.Remove) else listOf(Act.Home, Act.Look, Act.Remove)
 
     /** The shelf laid out for the album as it is now, the focus still on the same picture though others have come before it. */
     fun settle() {
@@ -82,7 +99,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     }
 
     /** Nothing of the page over the show. */
-    val away get() = watching || looking || placing != null
+    val away get() = watching || looking || resting || placing != null
 
     var close: () -> Unit = {}
 
@@ -102,6 +119,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         letGo()
         watching = false
         looking = false
+        resting = false
         if (placing != null) { placing = null; place = null; surface.place(null, null) }
     }
 
@@ -122,7 +140,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     }
 
     /** The one that landed last, wherever its day put it on the shelf. */
-    private fun toLanded() { settle(); photoAt = shelf.placeOf(landed.lastOrNull()?.id).coerceAtLeast(1) }
+    private fun toLanded() { settle(); photoAt = shelf.placeOf(landed.lastOrNull { it.photo != null }?.photo?.id).coerceAtLeast(1) }
 
     /** The page left while the code stood there and nothing was on its way: it is not what the album opens on next. */
     fun leftAdding() {
@@ -164,12 +182,22 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     fun key(code: Int, repeat: Int, long: Boolean): OsSounds.Kind? {
         val ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
         val back = code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE
+        touched++
+        // (louder, softer, silent: the box's own, whatever is on)
+        if (code in BOX) return null
+        if (resting) {
+            resting = false
+            // (Play asks for just what is there: it stays)
+            if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_MEDIA_PLAY) { watch(); return OsSounds.Kind.Select }
+            Log.i(TAG, "shelf")
+            return OsSounds.Kind.Back
+        }
         if (ok && long) { held(); return null }
         if ((ok || back) && repeat > 0) return null
         if (!ok) letGo()
         if (adding) {
             if (ok || back) { stopAdding(); return if (ok) OsSounds.Kind.Select else OsSounds.Kind.Back }
-            return OsSounds.Kind.Edge
+            return if (code in ARROWS) OsSounds.Kind.Edge else null
         }
         if (ok && holds()) { pressed = true; main.postDelayed(hold, HOLD_MS); return OsSounds.Kind.Select }
         val play = code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_MEDIA_PLAY
@@ -318,6 +346,14 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         Log.i(TAG, "watching")
     }
 
+    /** Left alone on a view, the page goes and the view has the screen, as if it had been asked for. */
+    fun rest() {
+        if (away || adding || row != Row.Cards || tab == Tab.Photos) return
+        letGo()
+        resting = true
+        Log.i(TAG, "resting")
+    }
+
     /** The view in focus is the one the box's screensaver shows. */
     fun inUse(v: AlbumView) = saver && AlbumStore.setup.value.view == v
 
@@ -359,6 +395,19 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         when (what) {
             Act.Home, Act.Move -> place(p)
             Act.Down -> { worn = null; row = Row.Cards; AlbumWallpaper.takeDown(context); OsNote.say(context, "Home has its own wallpaper again") }
+            Act.Look -> {
+                // (said at the press: reading its light and dressing the box in it takes a second or two)
+                if (dressing) return
+                dressing = true
+                row = Row.Cards
+                OsNote.say(context, "Dressing the box in its colours")
+                OsPhotoLooks.wear(context, p) { name ->
+                    dressing = false
+                    if (name != null) worn = p.id
+                    Log.i(TAG, "look made: $name")
+                    OsNote.say(context, if (name != null) "Your box wears $name now" else "That picture couldn\u2019t be read")
+                }
+            }
             Act.Remove -> {
                 removed = p
                 actAt = 0
@@ -381,7 +430,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     enum class Detail(val title: String, val blurb: String) {
         Pace("Pace", "How long each picture stays, and how quickly the views drift."),
         Clock("Clock", "The time and the date, in the quietest corner of the picture."),
-        Dates("When it was taken", "The month under the clock, or how many years ago when it was these very days."),
+        Dates("When it was taken", "When a picture was taken, under the clock or on its frame, or how many years ago when it was these very days."),
         Order("Order", "By moment keeps pictures taken together side by side. By date goes from the oldest to the newest."),
         Daily("New on Home each day", "Another picture from the album behind Home every morning, these very days in earlier years first.");
 
@@ -430,6 +479,7 @@ class AlbumActivity : ComponentActivity() {
         surface.home = "Album"
         surface.keeps = false
         surface.quick = true
+        surface.page(true)
         ui = AlbumUi(applicationContext, surface)
         ui.close = { finish() }
         read(intent)
@@ -445,12 +495,15 @@ class AlbumActivity : ComponentActivity() {
     }
 
     private fun read(intent: Intent) {
-        // (the emulator's walk: the first picture there is without the pixels for the whole screen)
-        if (intent.getStringExtra("photo") == "small") {
+        if (intent.hasExtra("rest")) ui.restAfter = intent.getIntExtra("rest", 40).coerceIn(5, 3_600)
+        // (the emulator's walk: the first picture there is without the pixels for the whole screen, or the last that has them)
+        val asked = intent.getStringExtra("photo")
+        if (asked == "small" || asked == "whole") {
             ui.plain()
             ui.settle()
             ui.tab = AlbumUi.Tab.Photos
-            ui.photoAt = ui.shelf.order.indexOfFirst { !AlbumWallpaper.fills(it) && !it.upright }.coerceAtLeast(0) + 1
+            val order = ui.shelf.order
+            ui.photoAt = (if (asked == "small") order.indexOfFirst { !AlbumWallpaper.fills(it) && !it.upright } else order.indexOfLast { AlbumWallpaper.fills(it) && !it.upright && it.id != ui.worn }).coerceAtLeast(0) + 1
             ui.row = AlbumUi.Row.Cards
             return
         }
@@ -501,7 +554,6 @@ class AlbumActivity : ComponentActivity() {
     companion object {
         const val EXTRA_TAB = "tab"
         const val EXTRA_ADD = "add"
-        private val ARROWS = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)
         private val ENDS = setOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 
         /** Opens the album: at how it is shown, or at its pictures ([tab] "photos"). */

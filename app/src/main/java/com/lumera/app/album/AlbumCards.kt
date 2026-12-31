@@ -21,7 +21,11 @@ internal object AlbumCards {
     private val cache = object : LruCache<String, Bitmap>(24 * 1024) { override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024 }
 
     /** What of the album a card shows: with another picture in it, it is another card. */
-    private fun key(view: AlbumView, photos: List<Photo>) = "${view.key}-${photos.size}-${Integer.toHexString(photos.take(40).fold(7) { a, p -> a * 31 + p.id.hashCode() })}"
+    private fun key(view: AlbumView, photos: List<Photo>) = "${view.key}-${photos.size}-${Integer.toHexString(shown(view, photos).fold(7) { a, p -> a * 31 + p.id.hashCode() })}"
+
+    /** The pictures the card is made of: for these days in other years theirs first, so it is another card tomorrow if they are others. */
+    private fun shown(view: AlbumView, photos: List<Photo>) =
+        if (view == AlbumView.Day) AlbumDeck.thisDay(photos, System.currentTimeMillis()).flatMap { it.photos.take(3) }.takeLast(40) else photos.take(40)
 
     fun ready(view: AlbumView, photos: List<Photo>): Bitmap? = cache.get(key(view, photos))
 
@@ -35,7 +39,7 @@ internal object AlbumCards {
         val k = key(view, photos)
         cache.get(k)?.let { return it }
         val folder = File(context.cacheDir, "album_cards").apply { mkdirs() }
-        val file = File(folder, "$k-4.jpg")
+        val file = File(folder, "$k-5.jpg")
         val kept = android.graphics.BitmapFactory.decodeFile(file.path)
         if (kept != null) { cache.put(k, kept); return kept }
         val medium = runCatching { ResourcesCompat.getFont(context, R.font.outfit_medium) }.getOrNull() ?: Typeface.DEFAULT
@@ -43,7 +47,7 @@ internal object AlbumCards {
         val month = SimpleDateFormat("MMMM yyyy", Locale.ENGLISH)
         val made = runCatching {
             // (the album in small: each picture with as many of the card's pixels as it has of the screen's)
-            val small = photos.take(40).map { it.kept(AlbumStore.thumb(context, it), W / 3840f) }
+            val small = shown(view, photos).ifEmpty { photos.take(40) }.map { it.kept(AlbumStore.thumb(context, it), W / 3840f) }
             draw(view, small, medium, regular, osClock(context) to osDate(System.currentTimeMillis())) { month.format(Date(it)) }
         }.onFailure { android.util.Log.w("Album", "no card for ${view.key}", it) }.getOrNull() ?: return null
         folder.listFiles { f -> f.name.startsWith("${view.key}-") }?.forEach { it.delete() }
