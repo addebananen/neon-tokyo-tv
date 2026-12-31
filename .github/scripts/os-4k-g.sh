@@ -81,6 +81,20 @@ shot channel-next
 # Back sinks it into its tile: the tab again, the focus where it was
 c0=$(g_said "closed"); key BACK; g_wait "closed" "$c0" 40; sleep 18
 shot channel-back
+# A game's saves: its channel says when it was left, the list shows each on the game's own screen,
+# and OK starts it there (held halfway: that very picture grows out over everything)
+g_open "Super Mario World" channel-left --ef\ channellift\ 0.42
+m0=$(g_said "moments of"); key DPAD_RIGHT; sleep 2
+shot channel-saves-focus
+key DPAD_CENTER; g_wait "moments of" "$m0" 60 || fail "a game's saves never opened"
+sleep 8
+shot channel-saves
+key DPAD_DOWN; sleep 2; key DPAD_DOWN; sleep 8
+shot channel-saves-other
+s0=$(g_said "lifted"); key DPAD_CENTER; g_wait "lifted" "$s0" 40; sleep 5
+SHOT_NOW=1 shot channel-saves-start
+adb logcat -d -s RetroLibrary:I GameChannel:I | grep -q "at slot\|moment [0-9-]" || fail "OK on a save never started it there"
+sleep 16; key BACK; sleep 3
 g_open "Mario Kart 64" channel-n64; key BACK; sleep 3
 g_open "Tobu Tobu Girl" channel-handheld; key BACK; sleep 3
 g_open "Midnight Expressway" channel-no-art; key BACK; sleep 3
@@ -142,6 +156,7 @@ key DPAD_UP; sleep 2; key DPAD_UP; sleep 2; key DPAD_UP; sleep 4
 v0=$(said HomeCaptures "shown [0-9]+$"); key DPAD_CENTER
 said_after HomeCaptures "shown [0-9]+$" "$v0" 60; sleep 6
 shot capture-view
+n0=$(adb logcat -d -s HomeCaptures:I | grep -oE "open [0-9]+ from the wall" | tail -1 | grep -oE "[0-9]+")
 u0=$(said CaptureUse "on Home"); key DPAD_DOWN; sleep 2; key DPAD_CENTER
 said_after CaptureUse "on Home" "$u0" 60 || fail "a capture was never put on Home"
 u0=$(said CaptureUse "in the album"); key DPAD_DOWN; sleep 2; key DPAD_DOWN; sleep 2; key DPAD_CENTER
@@ -158,6 +173,8 @@ shot capture-on-home
 w0=$(said HomeCaptures "wall of"); v0=$(said HomeCaptures "shown [0-9]+$")
 adb shell am start -n "$HOME_AT" --es tab games --es games demo --es capturewall 1 > /dev/null 2>&1
 said_after HomeCaptures "wall of" "$w0" 80; sleep 6
+# (the same one: the wall opens at its first)
+for _ in $(seq 2 "${n0:-1}"); do key DPAD_RIGHT; sleep 2; done
 key DPAD_CENTER; said_after HomeCaptures "shown [0-9]+$" "$v0" 60; sleep 3
 u0=$(said CaptureUse "off Home"); key DPAD_DOWN; sleep 2; key DPAD_CENTER
 said_after CaptureUse "off Home" "$u0" 60 || fail "a capture never went off Home"

@@ -710,6 +710,9 @@ adb logcat -d -s ClassicGames:I RetroLibrary:I | tail -n 12 > "$OUT/classic-libr
 grep -q "play .*demo" "$OUT/classic-library.txt" || echo "::warning::OK on a classic game never started it"
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo > /dev/null 2>&1
 sleep 6
+# (and Home whole again after the start: shot half unveiled in run 972)
+for _ in $(seq 1 60); do [ "$(adb logcat -d -s NeonHome:I | grep -c "unveiled$")" -ge "$(adb logcat -d -s NeonHome:I | grep -c " veiled$")" ] && break; sleep 0.5; done
+sleep 4
 shot home-games-classic-continue
 # The game view: every game in one place, the PC's (Steam's art found by name), the classic games
 # (libretro's boxes by name, Super Mario World among the stand-ins) and the box's own; the game in

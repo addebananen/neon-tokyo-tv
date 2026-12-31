@@ -110,7 +110,7 @@ internal object PhotoTable {
     /** The most that lie there at once: a collage of more has stamps in it. */
     const val MOST = 9
 
-    private val main = Handler(Looper.getMainLooper())
+    private val main by lazy { Handler(Looper.getMainLooper()) }
 
     /**
      * [photo] from the phone at [seat] on the table. False when the TV shows something else than Home:

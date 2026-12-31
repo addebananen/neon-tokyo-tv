@@ -37,7 +37,8 @@ internal object CaptureUse {
 
     // ---- Asked for, and shown so at the press ----
 
-    enum class Use(val key: String, val word: String) { Home("home", "On Home"), Face("face", "Game\u2019s picture"), Album("album", "In the album") }
+    /** [on]: what is so once it is; [ask]: what OK does before that (the rows beside a capture were nouns among verbs; whole-OS round 64). */
+    enum class Use(val key: String, val on: String, val ask: String) { Home("home", "On Home", "Put on Home"), Face("face", "The game\u2019s picture", "Use for the game"), Album("album", "In the album", "Add to the album") }
 
     /** What was just asked for and is still being done: shown as done (main thread only). */
     private val asked = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
@@ -215,7 +216,10 @@ internal object CaptureUse {
     }
 
     /** Just kept from a game (on the capture's own worker). */
-    fun newOne(context: Context, c: GameCapture.Capture) { if (keepsNew(context)) toAlbum(context, c) }
+    fun newOne(context: Context, c: GameCapture.Capture) {
+        LastKept.newOne(context, c)
+        if (keepsNew(context)) toAlbum(context, c)
+    }
 
     // ---- Its game's picture ----
 
