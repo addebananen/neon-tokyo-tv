@@ -1156,7 +1156,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             val lowTabs = (lowest - homeRowsHeight - inSight).coerceAtLeast(with(density) { (maxHeight * 0.3f).toPx() })
             val dropTo = if (watchDown && tab == HomeTab.Home && homeRowsHeight > 0) (lowTabs - with(density) { tabsTop.toPx() }).let { if (sea) it.coerceAtLeast(0f) else it } else 0f
             // (the album puts one's own picture where Home leaves it free)
-            if (tab == HomeTab.Home && homeRowsHeight > 0) SideEffect { com.lumera.app.album.AlbumWallpaper.homeTabs = with(density) { (tabsTop.toPx() + dropTo) / maxHeight.toPx() } }
+            if (tab == HomeTab.Home && homeRowsHeight > 0) androidx.compose.runtime.SideEffect { com.lumera.app.album.AlbumWallpaper.homeTabs = with(density) { (tabsTop.toPx() + dropTo) / maxHeight.toPx() } }
             LaunchedEffect(dropTo) {
                 // Where the rows open at shows at once; only a move after that is seen
                 if (dropSettled[0]) drop.animateTo(dropTo, spring(dampingRatio = 0.86f, stiffness = 240f))
