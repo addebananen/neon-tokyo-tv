@@ -95,6 +95,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 
 /** Where a card reports that it took focus, so focus can come back to it after the player closes. */
 /** Neon Tokyo OS: the card in focus says what holding OK on it does (the first visits: YtBrowse's HoldHint). */
@@ -184,10 +185,10 @@ object Yt {
  */
 object YtType {
     fun display(size: TextUnit = 40.sp, @Suppress("UNUSED_PARAMETER") glow: Color = Yt.Text) =
-        TextStyle(fontFamily = Yt.Body, fontSize = size, fontWeight = FontWeight.Bold, color = Yt.Text, letterSpacing = (-0.5).sp)
+        TextStyle(fontFamily = Yt.Body, fontSize = size, fontWeight = if (com.lumera.app.os.NeonOs.active) FontWeight.SemiBold else FontWeight.Bold, color = Yt.Text, letterSpacing = (-0.5).sp)
 
     fun headline(size: TextUnit = 26.sp, @Suppress("UNUSED_PARAMETER") glow: Color = Yt.Text) =
-        TextStyle(fontFamily = Yt.Body, fontSize = size, fontWeight = FontWeight.Bold, color = Yt.Text, letterSpacing = (-0.2).sp)
+        TextStyle(fontFamily = Yt.Body, fontSize = size, fontWeight = if (com.lumera.app.os.NeonOs.active) FontWeight.SemiBold else FontWeight.Bold, color = Yt.Text, letterSpacing = (-0.2).sp)
 
     fun rowTitle(size: TextUnit = 16.sp) =
         TextStyle(fontFamily = Yt.Body, fontSize = size, fontWeight = FontWeight.Medium, color = Yt.Text)
@@ -454,6 +455,7 @@ fun YtCard(
     val rowTypeNow = LocalYtRowType.current
     val listPageNow = LocalYtListPage.current
     val accountRowNow = LocalYtAccountRow.current
+    val rowSpotNow = LocalYtRowSpot.current
     val lift by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "lift")
     // (Neon Tokyo OS: the ring is there and gone faster than the card grows: the row had moved on and a
     // sliver of it stood at the row's start with nothing lit; looks critic round 74)
@@ -520,7 +522,7 @@ fun YtCard(
             }
             // Neon Tokyo OS: OK held opens what you can do with the card (YtCardMenu)
             // (with the TV's own playlist the card is shown in, when it is: function critic round 21)
-            .then(if (com.lumera.app.os.NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(video, list = com.lumera.app.youtube.YtLocalLists.keyOfType(rowTypeNow), listPage = listPageNow, later = rowTypeNow == com.lumera.app.youtube.YtLocalLists.LATER_TYPE, account = accountRowNow, plays = onClick.takeIf { video.playable }) } else Modifier)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(video, list = com.lumera.app.youtube.YtLocalLists.keyOfType(rowTypeNow), listPage = listPageNow, later = rowTypeNow == com.lumera.app.youtube.YtLocalLists.LATER_TYPE, account = accountRowNow, plays = onClick.takeIf { video.playable }, row = rowSpotNow) } else Modifier)
             // Neon Tokyo OS: the corner video steps out of the way of the card in focus
             .ytFocusSpot(focused)
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
@@ -1019,7 +1021,12 @@ fun YtRowView(
                 .distinctUntilChanged()
                 .collectLatest { near ->
                     var tries = 0
-                    while (near && tries++ < 6) { onNeedMore(rowNow); delay(6_000L * tries) }
+                    while (near) {
+                        onNeedMore(rowNow)
+                        // (for as long as one stands there, slower and slower, and at once as the network is back:
+                        // after six tries the row stood still until the focus went back up it; critic round 75)
+                        kotlinx.coroutines.withTimeoutOrNull((4_000L * ++tries).coerceAtMost(60_000L)) { com.lumera.app.youtube.YtNet.back.first() }
+                    }
                 }
             return@LaunchedEffect
         }
@@ -1082,7 +1089,8 @@ fun YtRowView(
             // (Neon Tokyo OS: Right at the row's end stays there, as on YouTube's TV app: run 636's
             // walk left the row for the header's search pill, where OK opened the search; function
             // critic round 23)
-            val seeAllShown = onSeeAll != null && row.items.size > 1
+            // (in the OS where there is more than the row shows without a step: two lists had a tile for "all" of them; looks critic round 75)
+            val seeAllShown = onSeeAll != null && row.items.size > (if (!com.lumera.app.os.NeonOs.active || row.canGrow) 1 else if (square) 5 else 3)
             itemsIndexed(cards, key = { i, v -> cardKeys?.getOrNull(i) ?: "${v.key}#$i" }) { i, v ->
                 val m = (if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
                     .then(if (com.lumera.app.os.NeonOs.active && i == cards.lastIndex && !seeAllShown) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)

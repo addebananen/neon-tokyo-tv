@@ -12,6 +12,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /**
  * Neon Tokyo OS: YouTube Music itself (music.youtube.com's web client) for what the TV client
@@ -389,6 +392,7 @@ object YtMusicApi {
         // (Neon Tokyo OS: a playlist longer than its first hundred songs comes whole, up to five
         // hundred: Play and Shuffle used to stop at the hundredth; function critic round 6)
         val more = mutableListOf<YtMusicParse.Item>()
+        var cut = false
         if (com.lumera.app.os.NeonOs.active && first != null && type == YtMusicParse.Type.Playlist && songs.size >= 90 && YtMusicParse.songsContinuation(root) != null) first(
             MusicPage(browseId, type, page.title, page.subtitle, page.artist, page.thumb, page.description, page.shelves[songsAt].title,
                 songs.mapNotNull { videoOf(it) }.distinctBy { it.id }, emptyList(), shuffleId = page.shuffleId, radioId = page.radioId, artistId = page.artistId?.takeIf { it != browseId }, comes = true)
@@ -399,14 +403,16 @@ object YtMusicApi {
             while (key != null && parts < 4) {
                 val k: String = key
                 val part = post("browse?ctoken=$k&continuation=$k&type=next", null)?.takeIf { YtMusicParse.continuationSongs(it).isNotEmpty() }
-                    ?: post("browse", "\"continuation\":${quote(k)}") ?: break
+                    ?: post("browse", "\"continuation\":${quote(k)}")
+                // (no answer is not the end of the list: critic round 75)
+                if (part == null) { cut = true; break }
                 val got = YtMusicParse.continuationSongs(part)
                 if (got.isEmpty()) break
                 more += got.map { it.copy(thumb = it.thumb ?: page.thumb) }
                 parts++
                 key = YtMusicParse.songsContinuation(part)?.takeIf { it != k }
             }
-            if (more.isNotEmpty()) Log.i(TAG, "page $browseId: ${more.size} more songs in $parts parts")
+            if (more.isNotEmpty()) Log.i(TAG, "page $browseId: ${more.size} more songs in $parts parts${if (cut) ", cut short" else ""}")
         }
         val tracks = (songs + more).mapNotNull { videoOf(it) }.distinctBy { it.id }
         val rest = rowsOf(page.shelves.filterIndexed { i, _ -> i != songsAt || type == YtMusicParse.Type.Artist })
@@ -425,7 +431,7 @@ object YtMusicApi {
                 id.startsWith("MPAD") || id.startsWith("VL") ||
                     (id.startsWith("UC") && sh.moreParams != null && !sh.title.contains("episode", true) && !sh.title.contains("podcast", true))
             }.associate { it.title to (it.moreId!! to it.moreParams) } else emptyMap(),
-            banner = page.banner?.takeIf { com.lumera.app.os.NeonOs.active && type == YtMusicParse.Type.Artist })
+            banner = page.banner?.takeIf { com.lumera.app.os.NeonOs.active && type == YtMusicParse.Type.Artist }, cut = cut)
     }
 
     /** Neon Tokyo OS: the artists most listened to now, as the Charts page lists them, each with their picture ([YtTastes]). */
@@ -582,7 +588,9 @@ object YtMusicApi {
         /** Neon Tokyo OS: an artist's wide picture, across the top of their page (null: none, or not a wide one). */
         val banner: String? = null,
         /** Neon Tokyo OS: only its first songs, the rest are on their way */
-        val comes: Boolean = false
+        val comes: Boolean = false,
+        /** Neon Tokyo OS: a part of a long playlist didn't come: there is more of it than this */
+        val cut: Boolean = false
     )
 
     /**
@@ -590,13 +598,14 @@ object YtMusicApi {
      * page, MPAD… with its params), as one row of album cards (function critic round 23: an
      * artist's shelves stopped at their first ten).
      */
-    suspend fun discography(title: String, browseId: String, params: String?): YtRow? = withContext(Dispatchers.IO) {
+    private suspend fun discography(title: String, browseId: String, params: String?, /** told of each part as it comes */ part: (YtRow) -> Unit): YtRow? = withContext(Dispatchers.IO) {
         val root = post("browse", "\"browseId\":${quote(browseId)}" + (params?.let { ",\"params\":${quote(it)}" } ?: "")) ?: return@withContext null
         val items = YtMusicParse.shelves(root).flatMap { it.items }.mapNotNull { videoOf(it) }.distinctBy { it.key }.toMutableList()
         // (and its further parts, where a long discography has them, up to some 200 sleeves:
         // function critic round 24 found only the first part)
         var next = YtMusicParse.continuation(root)
         var parts = 0
+        if (next != null && items.isNotEmpty()) part(YtRow(title, items.toList(), null, 0))
         while (parts < 4 && items.size < 200) {
             val key = next ?: break
             val more = post("browse?ctoken=$key&continuation=$key&type=next", null)
@@ -608,9 +617,35 @@ object YtMusicApi {
             if (got.isEmpty()) break
             items += got
             next = YtMusicParse.continuation(more)?.takeIf { it != key }
+            if (next != null) part(YtRow(title, items.toList(), null, 0))
         }
         Log.i(TAG, "discography $browseId: ${items.size} for '$title' in ${parts + 1} parts")
         if (items.isEmpty()) null else YtRow(title, items, null, 0)
+    }
+
+    /** A discography being read: the page opens on its first part and grows, where it stood empty until the last (critic round 75). */
+    private class Shelf { val row = kotlinx.coroutines.flow.MutableStateFlow<YtRow?>(null); var job: kotlinx.coroutines.Job? = null; var at = 0L }
+    private val shelvesRead = java.util.concurrent.ConcurrentHashMap<String, Shelf>()
+    private val reading by lazy { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO) }
+    fun discographyGrows(browseId: String): kotlinx.coroutines.flow.Flow<*> = shelvesRead.getOrPut(browseId) { Shelf() }.row
+
+    suspend fun discographySoFar(title: String, browseId: String, params: String?): YtRow? {
+        val s = shelvesRead.getOrPut(browseId) { Shelf() }
+        val job = synchronized(s) {
+            val now = System.currentTimeMillis()
+            if (s.job?.isActive != true && now - s.at > 10 * 60_000L) s.job = reading.launch {
+                discography(title, browseId, params) { s.row.value = it }?.let { s.at = System.currentTimeMillis(); s.row.value = it }
+            }
+            s.job
+        }
+        // (the first part, or the end of it with none)
+        if (s.row.value == null && job != null) coroutineScope {
+            val end = launch { job.join() }
+            val first = launch { s.row.first { it != null } }
+            kotlinx.coroutines.selects.select<Unit> { end.onJoin {}; first.onJoin {} }
+            end.cancel(); first.cancel()
+        }
+        return s.row.value?.copy(title = title)
     }
 
     // ── Reading into the app's cards ──────────────────────────────────────────────────

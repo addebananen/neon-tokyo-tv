@@ -67,6 +67,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.text.withStyle
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.layout.aspectRatio
 
 /**
  * Neon Tokyo OS: what a key shows beside a Short, in place of the long video's deck: Like,
@@ -98,6 +100,27 @@ private object ShortsLight : coil.transform.Transformation {
             b = android.graphics.Bitmap.createScaledBitmap(b, w, h, true)
         }
         return b
+    }
+}
+
+/** Neon Tokyo OS: a Short on its way, in the frame it will stand in, before YouTube has said which it is; or that none came ([problem]). */
+@Composable
+internal fun ShortComing(problem: String?) {
+    val breath = com.lumera.app.os.rememberOsBreath()
+    Box(
+        Modifier.fillMaxHeight().aspectRatio(9f / 16f).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Yt.Raised, Yt.Night))),
+        contentAlignment = Alignment.Center
+    ) {
+        if (problem == null) Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 26.dp)) {
+            com.lumera.app.os.OsGhostLine(breath, 150.dp, 12.dp)
+            Spacer(Modifier.height(10.dp))
+            com.lumera.app.os.OsGhostLine(breath, 96.dp, 10.dp)
+        } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val again = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(Unit) { com.lumera.app.os.OsFocus.whenThere(again) }
+            Text(problem, style = Yt.body(17.sp, Yt.Text, androidx.compose.ui.text.font.FontWeight.Medium))
+            TextChip("Try again", lit = true, modifier = Modifier.padding(top = 16.dp).focusRequester(again)) { com.lumera.app.youtube.YtPlayback.shortsAgain?.invoke() }
+        }
     }
 }
 

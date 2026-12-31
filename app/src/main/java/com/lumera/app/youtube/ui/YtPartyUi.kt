@@ -593,7 +593,7 @@ private fun SleeveWall(covers: List<String>, come: () -> Float, modifier: Modifi
                         val t = ((come() - i * 0.6f / (across * down)) / 0.4f).coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) * (1f - it) }
                         alpha = t * 0.92f
                         translationY = (1f - t) * 26.dp.toPx()
-                    }.clip(RoundedCornerShape(12.dp)).background(Yt.Raised)) {
+                    }.clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(url), Yt.Raised, 0.72f))) {
                         coil.compose.AsyncImage(url, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { val z = barsZoom(url); scaleX = z; scaleY = z })
                     }
                 }

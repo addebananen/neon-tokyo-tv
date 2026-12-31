@@ -75,6 +75,8 @@ import com.lumera.app.youtube.YtPlaylistSlot
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import androidx.compose.animation.core.tween
 
 /*
  * Neon Tokyo OS: the player's "More" panels, as YouTube's TV player has them: the video's chapters,
@@ -476,6 +478,8 @@ private fun RepliesPanel(parent: YtComment, key: String, active: Boolean) {
         }
     }
     LaunchedEffect(key) { more() }
+    val list = rememberLazyListState()
+    if (com.lumera.app.os.NeonOs.active) ReadsOn(list, key, size = { replies.size }, more = { next != null }, busy = { loading }) { more() }
     val first = remember { FocusRequester() }
     var inside by remember { mutableStateOf(false) }
     LaunchedEffect(active, replies.isNotEmpty()) { while (active && replies.isNotEmpty()) { delay(if (inside) 400 else 80); if (!inside) runCatching { first.requestFocus() } } }
@@ -498,12 +502,14 @@ private fun RepliesPanel(parent: YtComment, key: String, active: Boolean) {
             replies.isEmpty() && (loading || next != null) -> Text("Finding the replies…", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             replies.isEmpty() -> Text("No replies to show here.", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             else -> LazyColumn(
+                state = list,
                 modifier = Modifier.onFocusChanged { inside = it.hasFocus }.padding(start = 28.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 itemsIndexed(replies, key = { i, _ -> "r$i" }) { i, c ->
                     CommentRow(c, if (i == 0) Modifier.focusRequester(first) else Modifier, onOpen = null) { if (i >= replies.size - 3) more() }
                 }
+                if (com.lumera.app.os.NeonOs.active && next != null) item(key = "coming") { CommentsComing(shown = true, tall = 116.dp, lines = 2) }
             }
         }
     }
@@ -568,6 +574,7 @@ private fun CommentsList(key: String, active: Boolean, back: Boolean) {
             comments.isEmpty() -> Text("No comments to show here.", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             else -> {
                 val list = rememberLazyListState(initialFirstVisibleItemIndex = (backAt - 1).coerceAtLeast(0))
+                if (com.lumera.app.os.NeonOs.active) ReadsOn(list, key, size = { comments.size }, more = { next != null }, busy = { loading }) { more() }
                 // (Neon Tokyo OS: the rows past the panel's foot melt away, as the description's do,
                 // never a half row cut through: looks critic round 18, m-84)
                 LazyColumn(state = list, modifier = Modifier.onFocusChanged { inside = it.hasFocus }.then(if (com.lumera.app.os.NeonOs.active) Modifier.osBottomFade(56.dp) { list.canScrollForward } else Modifier), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = if (com.lumera.app.os.NeonOs.active) 24.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -581,6 +588,7 @@ private fun CommentsList(key: String, active: Boolean, back: Boolean) {
                             }) else null
                         ) { if (i >= comments.size - 3) more() }
                     }
+                    if (com.lumera.app.os.NeonOs.active && next != null) item(key = "coming") { CommentsComing(shown = true, tall = 116.dp, lines = 2) }
                 }
             }
         }
@@ -628,6 +636,27 @@ private fun CommentsComing(shown: Boolean, tall: androidx.compose.ui.unit.Dp = C
 }
 private val COMMENTS_TALL = 402.dp
 
+/**
+ * Neon Tokyo OS: a list read a part at a time goes on ten rows before its end, and by itself after a part
+ * that didn't come, slower and slower and at once as the network is back: Down stood dead at the twentieth
+ * comment until one went up and down again (critic round 75).
+ */
+@Composable
+internal fun ReadsOn(list: androidx.compose.foundation.lazy.LazyListState, key: Any?, size: () -> Int, more: () -> Boolean, busy: () -> Boolean, ask: () -> Unit) {
+    val askNow by androidx.compose.runtime.rememberUpdatedState(ask)
+    LaunchedEffect(list, key) {
+        var tries = 0
+        while (true) {
+            androidx.compose.runtime.snapshotFlow { more() && !busy() && (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= size() - 10 }.first { it }
+            val had = size()
+            askNow()
+            androidx.compose.runtime.snapshotFlow { busy() }.first { !it }
+            if (size() > had || !more()) { tries = 0; continue }
+            kotlinx.coroutines.withTimeoutOrNull((4_000L * ++tries).coerceAtMost(60_000L)) { com.lumera.app.youtube.YtNet.back.first() }
+        }
+    }
+}
+
 /** Neon Tokyo OS: a video's comments read so far and the one whose replies were opened. */
 private class KeptComments(val key: String, val comments: List<YtComment>, val next: String?, val at: Int)
 private var keptComments: KeptComments? = null
@@ -635,8 +664,11 @@ private var keptComments: KeptComments? = null
 @Composable
 private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? = null, onFocused: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "comment")
     val os = com.lumera.app.os.NeonOs.active
+    // (the ring comes in the draw alone: three comments of many lines were laid out again for every frame of
+    // a held arrow; critic round 75)
+    val ring = animateFloatAsState(if (focused) 1f else 0f, if (os) tween(if (focused) 50 else 80) else Yt.focusSpring, label = "comment")
+    val f = if (os) (if (focused) 1f else 0f) else ring.value
     // (Neon Tokyo OS: a comment of many lines is lit by a light plate and a bright rim, its words
     // staying white: a solid white block of a whole comment glared on a TV; looks critic round 19, m-84)
     val ink = Yt.Text
@@ -645,6 +677,7 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? =
         modifier
             .fillMaxWidth()
             .drawBehind {
+                val f = ring.value
                 // (Neon Tokyo OS: the white focus plate every other list has, dark words on it: a
                 // 10 % lift read as no focus at all; looks critic round 15, m-84)
                 if (f > 0.01f) {

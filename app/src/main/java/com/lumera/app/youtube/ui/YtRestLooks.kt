@@ -99,7 +99,8 @@ internal object YtRestLook {
     }
     /** So many covers of one's own are known now. */
     fun filled(covers: Int) {
-        if (!unchosen || covers < WALL_OWN || read == RestLook.Wall) return
+        // (or a few hung there by hand: someone who does that wants to see them)
+        if (!unchosen || (covers < WALL_OWN && com.lumera.app.youtube.YtMine.wall().size < WALL_HUNG) || read == RestLook.Wall) return
         read = RestLook.Wall
         android.util.Log.i("NeonYouTube", "rest look: the wall by itself, $covers covers of one's own")
     }
@@ -234,8 +235,9 @@ internal fun RestRecord(cover: String?, size: Dp, turns: Boolean, modifier: Modi
         Box(Modifier.size(size * 0.36f).graphicsLayer { rotationZ = angle.floatValue; shape = CircleShape; clip = true }.background(Yt.Raised)) {
             AsyncImage(cover, null, contentScale = ContentScale.Crop, colorFilter = light, modifier = Modifier.fillMaxSize())
             // (the side's letter, printed on the label where a pressing has it)
+            // (at both ends of it, as it turns half behind the sleeve: one of them always shows; whole-OS critic round 64, m-216)
             onB?.let { b ->
-                Box(Modifier.align(Alignment.CenterEnd).padding(end = 6.dp).size(20.dp).background(Color.Black.copy(alpha = 0.62f), CircleShape), contentAlignment = Alignment.Center) {
+                for (end in listOf(true, false)) Box(Modifier.align(if (end) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 6.dp).size(20.dp).graphicsLayer { rotationZ = if (end) 0f else 180f }.background(Color.Black.copy(alpha = 0.62f), CircleShape), contentAlignment = Alignment.Center) {
                     Text(if (b) "B" else "A", style = Yt.body(12.sp, Color.White.copy(alpha = 0.92f), FontWeight.Bold).copy(lineHeight = 14.sp), maxLines = 1)
                 }
             }
@@ -298,8 +300,11 @@ internal fun lateLight(): androidx.compose.ui.graphics.ColorFilter? {
     return if (f == 0f) null else remember(f) { androidx.compose.ui.graphics.ColorFilter.tint(lerp(Color.White, Color(0xFFD8CBB8), f), androidx.compose.ui.graphics.BlendMode.Modulate) }
 }
 
-/** So many covers of one's own and the wall hangs by itself. */
-internal const val WALL_OWN = 30
+/** So many covers of one's own and the wall hangs by itself: as many as stand clear of the words, each once. */
+// (thirty before: few have heard that many records here, and what is the page's own never came; whole-OS critic round 64)
+internal const val WALL_OWN = 18
+/** ... or so many hung by hand ([com.lumera.app.youtube.YtMine]). */
+internal const val WALL_HUNG = 3
 
 /** Once round; a real one takes 1.8 s, which in a dark room is all one sees. */
 private const val TURN_MS = 14_000f
@@ -310,16 +315,24 @@ internal suspend fun wallCovers(upNext: List<YtVideo>): List<String> = withConte
     val key = HomeRows.accountKey()
     val liked = runCatching { MusicListens.liked() + (if (key != null) HomeRows.likedSongsFor(key).ifEmpty { MusicListens.accountSeeds(key) } else emptyList()) }.getOrDefault(emptyList())
     val heard = runCatching { MusicDiary.plays().takeLast(600).filter { it.weight > 0 }.map { it.song }.asReversed() }.getOrDefault(emptyList())
-    wallOf(liked, heard, upNext) { CoverArt.known(it) }
+    wallOf(liked, heard, upNext, com.lumera.app.youtube.YtMine.wall().map { it.cover }) { CoverArt.known(it) }
 }
 
-/** The wall's pictures, each once: the liked and the heard in turns, the queue's after them; a video's still only where there are few. */
-internal fun wallOf(liked: List<YtVideo>, heard: List<YtVideo>, upNext: List<YtVideo>, known: (YtVideo) -> String?): List<String> {
+/** The wall's pictures, each once: those hung there by hand first ([hung]), the liked and the heard in turns, the queue's after them; a video's still only where there are few. */
+internal fun wallOf(liked: List<YtVideo>, heard: List<YtVideo>, upNext: List<YtVideo>, hung: List<String> = emptyList(), known: (YtVideo) -> String?): List<String> {
     val turns = (0 until maxOf(liked.size, heard.size)).flatMap { listOfNotNull(liked.getOrNull(it), heard.getOrNull(it)) } + upNext
     // (one picture asked for at two sizes is one cover)
-    val all = turns.mapNotNull { v -> (known(v) ?: v.thumb)?.takeIf { it.isNotBlank() } }.distinctBy(::coverOf)
+    val all = (hung + turns.mapNotNull { v -> (known(v) ?: v.thumb)?.takeIf { it.isNotBlank() } }).distinctBy(::coverOf)
     val (stills, covers) = all.partition { it.contains("ytimg") }
     return (if (covers.size >= WALL_FEW) covers else covers + stills).take(WALL_MOST)
+}
+
+/** Which of [covers] hangs in each of [spots] places: the first ones in the places of those that [stays], the others spread over the rest. */
+internal fun wallHung(spots: Int, covers: Int, stays: List<Int>): List<Int> {
+    val rest = (covers - stays.size).coerceAtLeast(1)
+    val by = if (rest % 7 == 0) 5 else 7
+    var n = 0
+    return (0 until spots).map { i -> stays.indexOf(i).takeIf { it >= 0 } ?: (if (covers > stays.size) stays.size + (n++ * by) % rest else n++ % covers) }
 }
 
 /** Which picture [url] is, whatever size it is asked for at. */
@@ -340,7 +353,10 @@ internal fun RestWall(covers: List<String>, /** the one playing: large in the mi
     val tile = (side - gap * 2) / 3
     val spots = remember { (-1..3).flatMap { row -> (-1..7).map { col -> col to row } }.filterNot { (c, r) -> c in 0..2 && r in 0..2 } }
     // (which cover hangs where: each once while there are enough of them, never the same beside itself)
-    val hung = remember(covers) { androidx.compose.runtime.mutableStateListOf<Int>().apply { spots.indices.forEach { add((it * (if (covers.size % 7 == 0) 5 else 7)) % covers.size) } } }
+    // (those hung by hand, the first of them, in the places nearest the sleeve, and there they stay)
+    val mine = remember(covers) { com.lumera.app.youtube.YtMine.wall().count { h -> covers.any { coverOf(it) == coverOf(h.cover) } }.coerceAtMost(spots.count { it.first <= 2 }) }
+    val stays = remember(mine) { spots.indices.sortedBy { i -> spots[i].let { (c, r) -> kotlin.math.hypot(c - 1.0, r - 1.0) + (if (c > 2) 10 else 0) } }.take(mine) }
+    val hung = remember(covers) { androidx.compose.runtime.mutableStateListOf<Int>().apply { addAll(wallHung(spots.size, covers.size, stays)) } }
     LaunchedEffect(covers) {
         if (OsAccess.still || covers.size < 3) return@LaunchedEffect
         var next = spots.size
@@ -348,9 +364,9 @@ internal fun RestWall(covers: List<String>, /** the one playing: large in the mi
         while (true) {
             com.lumera.app.youtube.delayInFront(6_000)
             // (seen ones only: not those under the words)
-            val at = spots.indices.filter { spots[it].first <= 3 }.random(r)
+            val at = spots.indices.filter { spots[it].first <= 3 && it !in stays }.randomOrNull(r) ?: return@LaunchedEffect
             var pick = next++ % covers.size
-            if (pick in hung) pick = covers.indices.firstOrNull { it !in hung } ?: pick
+            if (pick in hung) pick = covers.indices.firstOrNull { it !in hung } ?: (stays.size until covers.size).randomOrNull(r) ?: pick
             hung[at] = pick
         }
     }

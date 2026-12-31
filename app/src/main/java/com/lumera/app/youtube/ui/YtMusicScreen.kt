@@ -2215,7 +2215,9 @@ private fun QueueList(
     // are not listed under "Then YouTube plays"; function critic round 18, m-123)
     val looping = NeonOs.active && !round && now.repeat == com.lumera.app.youtube.YtRepeat.All && now.queued > 0
     val ends = round && now.queued > 0
-    val shown = (if (looping || ends) now.upNext.take(now.queued) else now.upNext).take(60).distinctBy { it.id }
+    // (a long playlist is listed as far as it goes: Down stopped dead at the sixtieth; critic round 75)
+    val shown = (if (looping || ends) now.upNext.take(now.queued) else now.upNext).take(if (NeonOs.active) maxOf(60, now.queued + 40) else 60).distinctBy { it.id }
+    val came = remember { QueueCame() }.also { it.now(shown) }
     val has by YtPlayback.awayHas.collectAsState()
     // Neon Tokyo OS: while a record plays, its songs stand here as on the back of its sleeve, each by
     // its number, not five times over under the same small cover (both critics, 26 Dec)
@@ -2305,7 +2307,7 @@ private fun QueueList(
                     Text(then, style = YtType.eyebrow(if (NeonOs.active) 11.sp else 10.sp, Yt.Muted), modifier = Modifier.padding(start = if (NeonOs.active) 8.dp else 0.dp, top = 12.dp, bottom = 4.dp)) // (on the covers' line, as Related's headings: looks critic round 17, m-121)
                 }
                 // (the network away: the songs not on this TV's disk stand dimmed)
-                QueueRow(v, now.addedBy[v.id], i, if (i == 0) first else null, dim = away != null && v.id !in has, moves = NeonOs.active && i < now.queued, nr = if (now.addedBy[v.id] != null || i >= now.queued) 0 else numbers[v.id] ?: 0, unheard = i >= now.queued && now.addedBy[v.id] == null && heardOnce?.let { v.id !in it } == true, artist = record?.page?.artist.orEmpty(), onPick = onPick)
+                QueueRow(v, now.addedBy[v.id], i, if (i == 0) first else null, enters = !NeonOs.active || came.enters(v.id), dim = away != null && v.id !in has, moves = NeonOs.active && i < now.queued, nr = if (now.addedBy[v.id] != null || i >= now.queued) 0 else numbers[v.id] ?: 0, unheard = i >= now.queued && now.addedBy[v.id] == null && heardOnce?.let { v.id !in it } == true, artist = record?.page?.artist.orEmpty(), onPick = onPick)
             }
         }
         // (Neon Tokyo OS: with nothing yet after the queue, what will come after it said under it,
@@ -2345,6 +2347,14 @@ private fun QueueList(
  * Neon Tokyo OS: the song of the queue being carried: taken up from its menu ("Move it"), the arrows
  * take it up and down with the list opening round it, OK puts it down and Back puts it where it was.
  */
+/** Which songs of the queue come in from the side: those there as its pane opens, for a moment, and any queued after. */
+private class QueueCame {
+    private val opened = android.os.SystemClock.uptimeMillis()
+    private val since = HashMap<String, Long>()
+    fun now(songs: List<YtVideo>) { val t = android.os.SystemClock.uptimeMillis(); songs.forEach { since.putIfAbsent(it.id, t) } }
+    fun enters(id: String): Boolean { val t = android.os.SystemClock.uptimeMillis(); return t - opened < 500L || t - (since[id] ?: 0L) < 300L }
+}
+
 internal object QueueCarry {
     var id by mutableStateOf<String?>(null)
         private set
@@ -2389,12 +2399,16 @@ private fun QueueRow(
     nr: Int = 0, on: Boolean = false, artist: String = "",
     /** Neon Tokyo OS: a song the radio dealt that was never heard on this TV: said so beside who sings it. */
     unheard: Boolean = false,
-    place: YtCardMenu.Place = YtCardMenu.Place.Queue, onPick: (YtVideo) -> Unit
+    place: YtCardMenu.Place = YtCardMenu.Place.Queue,
+    /** Neon Tokyo OS: it comes in from the side: as the pane opens, or as it is queued */ enters: Boolean = true, onPick: (YtVideo) -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (dim && !focused) dimTo else 1f, tween(300), label = "qDim")
-    val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "q")
-    val enter = rememberQueueEntrance(index)
+    // (Neon Tokyo OS: the words turn dark with the press and the plate comes under them in the draw alone: two
+    // or three rows were made again for every frame of a held arrow; critic round 75)
+    val plate = animateFloatAsState(if (focused) 1f else 0f, if (NeonOs.active) tween(if (focused) 50 else 80) else Yt.focusSpring, label = "q")
+    val f = if (NeonOs.active) (if (focused) 1f else 0f) else plate.value
+    val enter = rememberQueueEntrance(index, enters)
     val carried = moves && QueueCarry.id == v.id
     val lift by animateFloatAsState(if (carried) 1f else 0f, Yt.focusSpring, label = "qLift")
     val seen = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
@@ -2415,7 +2429,7 @@ private fun QueueRow(
             // critic round 41 found 68 dp rows here beside Related's 76)
             // (a record's songs closer, as they are printed on its sleeve)
             .then(if (NeonOs.active) Modifier.height(if (nr > 0) 52.dp else 76.dp) else Modifier)
-            .graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) * lit; translationX = 28.dp.toPx() * (1 - enter.value); val s = 1f + 0.03f * f * (1f - lift.coerceIn(0f, 1f)); scaleX = s; scaleY = s }
+            .graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) * lit; translationX = 28.dp.toPx() * (1 - enter.value); val s = 1f + 0.03f * plate.value * (1f - lift.coerceIn(0f, 1f)); scaleX = s; scaleY = s }
             .then(if (moves) Modifier.bringIntoViewRequester(seen).onPreviewKeyEvent { e ->
                 val down = e.type == KeyEventType.KeyDown
                 if (!carried) false
@@ -2430,6 +2444,7 @@ private fun QueueRow(
             } else Modifier)
             // In focus the row lights up like the buttons: a bright glass plate in a neon rim
             .drawBehind {
+                val f = plate.value
                 if (f > 0.01f) {
                     val r = CornerRadius(12.dp.toPx())
                     // (Neon Tokyo OS: the white plate with dark words of the album's rows and the

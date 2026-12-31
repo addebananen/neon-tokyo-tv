@@ -72,6 +72,8 @@ import kotlinx.coroutines.isActive
 import com.lumera.app.youtube.YtPagesKept
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.PlayArrow
+import kotlinx.coroutines.flow.first
+import androidx.compose.animation.core.tween
 
 /**
  * Neon Tokyo OS: a YouTube Music page. An album or a playlist as a music app shows one: its
@@ -101,8 +103,16 @@ fun YtMusicPageScreen(
         if (value.second == null) value = true to null
         val got = runCatching { if (os) YtPagesKept.read(screen.id) { part -> if (value.second == null) value = false to part } else YtMusicApi.page(screen.id) }.getOrNull()
         if (!isActive) return@produceState
-        // (a page that can't be read afresh stays as it was)
-        if (got != null || value.second == null) value = false to got
+        // (a page that can't be read afresh stays as it was, and so does one longer than what came before a
+        // part of it failed: the song in focus went with the end of the list; critic round 75)
+        val less = got?.cut == true && (value.second?.songs?.size ?: 0) > got.songs.size
+        if ((got != null && !less) || value.second == null) value = false to got else if (less) value = false to value.second?.copy(comes = false, cut = true)
+    }
+    // (a part of the list that didn't come is asked for again, and at once as the network is back)
+    if (os) LaunchedEffect(screen.id, attempt, state.second?.cut) {
+        if (state.second?.cut != true || attempt > 12) return@LaunchedEffect
+        kotlinx.coroutines.withTimeoutOrNull((6_000L * (attempt + 1)).coerceAtMost(60_000L)) { model.networkBack.first() }
+        attempt++
     }
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(screen.id) {
         model.networkBack.collect { if (!state.first && state.second == null) attempt++ }
@@ -116,6 +126,8 @@ fun YtMusicPageScreen(
     // (Neon Tokyo OS: its buttons stand from the first frame, so the first of them has the focus then)
     LaunchedEffect(came != null, stub != null && loading) { if (came != null || (stub != null && loading && place?.back != true)) place.settle(first) }
     val artist = (page?.type ?: YtMusicApi.pageTypeOf(screen.id)) == YtMusicParse.Type.Artist
+    // (its shapes only once there is a wait to speak of: on a fast line they were a flash; critic round 75)
+    val shapes = com.lumera.app.os.rememberOsWait(loading && page == null)
     Box(Modifier.fillMaxSize()) {
         YtBackground()
         // (Neon Tokyo OS: an album's or playlist's own colours wash in from the top, the cover
@@ -145,7 +157,7 @@ fun YtMusicPageScreen(
         // (Neon Tokyo OS: on Home's keyline, a page of its own)
         androidx.compose.runtime.CompositionLocalProvider(LocalYtGutter provides if (com.lumera.app.os.NeonOs.active) YtPageGutter else Yt.Gutter) {
         when {
-            loading && page == null && com.lumera.app.os.NeonOs.active && eyebrowOf(screen.id, null) != "ARTIST" -> AlbumWaiting(screen.title, eyebrowOf(screen.id, null))
+            loading && page == null && com.lumera.app.os.NeonOs.active && eyebrowOf(screen.id, null) != "ARTIST" -> if (shapes) AlbumWaiting(screen.title, eyebrowOf(screen.id, null))
             loading && page == null -> Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
                 SectionTitle(screen.title, eyebrowOf(screen.id, null), Modifier.padding(start = LocalYtGutter.current, bottom = 18.dp))
                 YtSkeletonRows(square = true)
@@ -157,7 +169,8 @@ fun YtMusicPageScreen(
             }
             artist -> ArtistPage(model, page, first, open, onPlay, onRadio, onRadioList, waiting = came == null)
             // (an album or playlist played from its page is kept for Listen again: function critic round 14)
-            else -> AlbumPage(model, page, first, { v, r, music -> open(v, r, music); if (r?.items === page.songs) goOn(page) }, { songs, shuffle ->
+            // (the rest goes behind a song picked once that plays, not into what played before it: critic round 75)
+            else -> AlbumPage(model, page, first, { v, r, music -> if (r?.items === page.songs) com.lumera.app.youtube.YtPlayback.restOf = if (page.comes) page.songs to restOf(page) else null; open(v, r, music) }, { songs, shuffle ->
                 if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.MusicListens.addPage(page)
                 onPlay(songs, shuffle)
                 goOn(page)
@@ -169,7 +182,11 @@ fun YtMusicPageScreen(
 
 /** Neon Tokyo OS: played while only its first hundred were here: the rest come behind them once they are. */
 private fun goOn(page: YtMusicApi.MusicPage) {
-    if (page.comes) com.lumera.app.youtube.YtPlayback.goOnWith(page.songs) { YtPagesKept.read(page.id)?.songs.orEmpty() }
+    if (page.comes) com.lumera.app.youtube.YtPlayback.goOnWith(page.songs, restOf(page))
+}
+/** All the songs of [page], as kept once they are here, else as they come. */
+private fun restOf(page: YtMusicApi.MusicPage): suspend () -> List<YtVideo> = {
+    ((YtPagesKept.musicPage(page.id)?.page as? YtMusicApi.MusicPage)?.takeIf { !it.comes && !it.cut } ?: YtPagesKept.read(page.id))?.songs.orEmpty()
 }
 
 /**
@@ -344,8 +361,11 @@ private fun AlbumPage(
     val goalRow = remember { FocusRequester() }
     // Neon Tokyo OS: one's own story with it, a line under its facts, and its songs' grooves worn by how
     // often they were heard here. (Red rings by the never heard read as faults: looks critic round 74)
+    val notesOf = remember { arrayOfNulls<String>(1) }
     val notesHere by produceState<com.lumera.app.youtube.MusicDiary.Notes?>(null, page.id, page.songs.size) {
-        value = null
+        // (the rest of a long playlist landing leaves them as they stand until they are counted again; critic round 75)
+        if (notesOf[0] != page.id) value = null
+        notesOf[0] = page.id
         if (!osPage || page.songs.size < 3) return@produceState
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lumera.app.youtube.MusicDiary.notesOf(page.songs, System.currentTimeMillis()) }
         value?.let { android.util.Log.i("NeonYouTube", "page ${page.id}: its own notes, ${it.plays} plays since ${it.since}") }
@@ -552,7 +572,7 @@ private fun AlbumPage(
                     open(v, songsRow, true)
                 }
             }
-            if (page.comes) item(key = "comes") { WaitingTracks(3, covers = true) }
+            if (page.comes || page.cut) item(key = "comes") { WaitingTracks(3, covers = true) }
             itemsIndexed(page.shelves, key = { i, r -> "row:${r.title}#$i" }) { _, row ->
                 YtRowView(
                     row,
@@ -887,7 +907,7 @@ private fun ArtistPage(
                     // function critic round 24)
                     onSeeAll = page.more[row.title]?.takeIf { com.lumera.app.os.NeonOs.active }?.let { (id, params) ->
                         if (id.startsWith("VL")) ({ model.push(com.lumera.app.youtube.YtScreen.MusicPage(id, "${page.title}: ${row.title}")) })
-                        else ({ model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, page.title.uppercase()) { com.lumera.app.youtube.YtMusicApi.discography(row.title, id, params) }) })
+                        else ({ model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, page.title.uppercase(), grows = com.lumera.app.youtube.YtMusicApi.discographyGrows(id)) { com.lumera.app.youtube.YtMusicApi.discographySoFar(row.title, id, params) }) })
                     },
                     seeAllNote = if (page.more[row.title] == null) null else when {
                         row.title.startsWith("Album", true) -> "Every album"
@@ -1028,7 +1048,9 @@ private fun TrackRow(
     PlaysOnPlay(focused)
     // (rested on, its streams are asked for: OK is heard at once)
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(focused, v.id) { if (focused) restThenWarm(v) }
-    val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "track")
+    // (Neon Tokyo OS: the words turn dark with the press, the plate comes in the draw alone; critic round 75)
+    val plate = animateFloatAsState(if (focused) 1f else 0f, if (com.lumera.app.os.NeonOs.active) tween(if (focused) 50 else 80) else Yt.focusSpring, label = "track")
+    val f = if (com.lumera.app.os.NeonOs.active) (if (focused) 1f else 0f) else plate.value
     // (Neon Tokyo OS: a numbered list with no lengths, the artist's top songs, as wide as its words
     // need, not the page's whole width: looks critic round 14 found a white plate to the screen's
     // edge round words that end mid-screen, m-119)
@@ -1050,6 +1072,7 @@ private fun TrackRow(
             }
             // in focus a bright glass plate in a neon rim, as Up next's rows
             .drawBehind {
+                val f = plate.value
                 if (f > 0.01f) {
                     val r = CornerRadius(12.dp.toPx())
                     // (Neon Tokyo OS: the white plate with dark words of the menus and chips: a
