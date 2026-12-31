@@ -127,6 +127,8 @@ class NeonHomeActivity : ComponentActivity() {
         // screen-sharing and Cast receivers (the TCL is the screen itself, and Google TV's own
         // Chromecast takes the phone's Cast)
         if (com.lumera.app.os.NeonOs.box) {
+            // Another picture of the album on Home for a new day, where that was asked for
+            com.lumera.app.album.AlbumWallpaper.daily(this)
             // (the bass mode's chord card stays off Home: the Today card says the chord there)
             com.lumera.app.jam.JamSongHud.homeInFront = true
             com.lumera.app.os.HdmiModeOwner.home(this)
@@ -496,6 +498,8 @@ class NeonHomeActivity : ComponentActivity() {
             com.lumera.app.os.OsAccess.set(this, reduceMotion = a == "still" || a == "both", moreContrast = a == "contrast" || a == "both")
             return
         }
+        // The CI has the OS say a word in passing (no other change)
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("say")) { com.lumera.app.os.OsNote.held = 12_000L; com.lumera.app.os.OsNote.say(this, intent.getStringExtra("say").orEmpty(), long = true); return }
         // The CI's hooks for Bold text, the profiles and how the box wakes (Neon Tokyo OS; no other change)
         if (com.lumera.app.os.OsCiHooks.take(this, intent)) return
         if (shareAsk(intent)) return

@@ -1,0 +1,159 @@
+# Neon Tokyo OS 4K pass, part o: one's own pictures (com.lumera.app.album). The empty album with its
+# code, pictures landing as a phone sends them, the page's three tabs, each of the views alone, a
+# picture put on Home, the picker's cards, and the screensaver itself. Sourced by os-4k.sh after its
+# setup (its helpers: shot, key, fail, wait_for). The pictures come from Pexels as it runs.
+step=700
+o_page() { adb shell am start -n "$PKG/com.lumera.app.album.AlbumActivity" "$@" > /dev/null 2>&1; }
+o_count() { adb logcat -d -s "$1:I" 2>/dev/null | grep -c "$2" || true; }
+# o_wait TAG PATTERN BEFORE SECONDS
+o_wait() { local i; for i in $(seq 1 $(($4 * 2))); do [ "$(o_count "$1" "$2")" -gt "$3" ] && return 0; sleep 0.5; done; echo "::warning::never said: $2"; return 1; }
+adb logcat -G 8M > /dev/null 2>&1
+
+photos=$(mktemp -d)
+python3 -c 'import PIL' 2> /dev/null || timeout 120 pip install -q --break-system-packages pillow || true
+timeout 300 python3 "$(dirname "$0")/album-photos.py" "$photos" > "$OUT/album-photos.txt" 2>&1
+echo "$(ls "$photos" | wc -l) pictures"
+[ "$(ls "$photos" | wc -l)" -ge 12 ] || fail "the album's test pictures couldn't be fetched: $(tail -n 2 "$OUT/album-photos.txt" | tr '\n' ' ')"
+
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+sleep 12
+
+# ---- Nothing in it yet: the page opens on its code ----
+o_page
+o_wait AlbumPage "adding" 0 25
+sleep 5
+shot album-empty
+address=""
+for _ in $(seq 1 15); do
+  ui_dump /sdcard/ui.xml > /dev/null 2>&1
+  address=$(adb shell cat /sdcard/ui.xml 2>/dev/null | grep -oE '[0-9.]+:80[89][0-9]/[A-Za-z0-9]+' | head -n 1)
+  [ -n "$address" ] && break; sleep 2
+done
+echo "address: ${address:-none}"
+if [ -z "$address" ]; then
+  # (nothing after this could work: the log is kept and the machine is given back)
+  fail "the album's page never showed its address"
+  adb logcat -d -s Album:I AlbumPage:I AlbumUpload:W AndroidRuntime:E > "$OUT/album-log.txt" 2>&1
+  return 0
+fi
+port=$(echo "$address" | sed -E 's/.*:([0-9]+)\/.*/\1/'); token=${address##*/}
+adb forward tcp:18090 tcp:"${port:-8080}" > /dev/null
+curl -s -m 20 "http://127.0.0.1:18090/$token" | grep -q "Your album" || fail "the phone's page wasn't served"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -m 10 "http://127.0.0.1:18090/wrong/photo" --data-binary x)" = 404 ] || fail "a picture without the code's address was let in"
+o_send() { curl -s -m 90 -H "Expect:" -H "Content-Type: application/octet-stream" -H "X-Name: $(basename "$1")" -H "X-Left: $2" --data-binary @"$1" "http://127.0.0.1:18090/$token/photo"; echo; }
+n=0; all=$(ls "$photos" | wc -l)
+for f in "$photos"/*.jpg; do
+  n=$((n + 1)); o_send "$f" $((all - n)) >> "$OUT/album-sent.txt"
+  if [ "$n" = 1 ] && ! grep -q '"ok":true' "$OUT/album-sent.txt"; then
+    # (without pictures the rest would be an hour of empty pages)
+    fail "the box didn't take the first picture: $(cat "$OUT/album-sent.txt")"
+    adb logcat -d -s Album:I AlbumPage:I AlbumUpload:W AndroidRuntime:E > "$OUT/album-log.txt" 2>&1
+    return 0
+  fi
+  if [ "$n" = 6 ]; then sleep 3; shot album-landing; fi
+done
+grep -c '"ok":true' "$OUT/album-sent.txt" | grep -qx "$all" || fail "not every picture was taken: $(grep -v '"ok":true' "$OUT/album-sent.txt" | head -n 2 | tr '\n' ' ')"
+# (the same one again isn't kept twice, and what is no picture is refused)
+o_send "$(ls "$photos"/*.jpg | head -n 1)" 0 | grep -q twice || fail "the same picture was kept twice"
+echo "not a picture" > "$photos/no.txt"; o_send "$photos/no.txt" 0 | grep -q "can't read" || fail "a text file was taken for a picture"
+sleep 4
+shot album-landed
+# The very bytes the phone sent, on the box
+first=$(ls "$photos"/*.jpg | head -n 1)
+adb shell run-as "$PKG" ls files/album 2>/dev/null | grep -q "$(md5sum "$first" | cut -c1-32)" && echo "kept byte for byte" || echo "::warning::the box's own file couldn't be compared"
+
+# ---- The page: how it is shown ----
+key DPAD_CENTER
+sleep 25
+shot album-view-mix
+for v in full mosaic gallery prints rivers lanterns; do
+  p0=$(o_count Album "now $v")
+  key DPAD_RIGHT
+  o_wait Album "now $v" "$p0" 30
+  sleep 14
+  shot "album-view-$v"
+  [ "$v" = prints ] && sleep 40
+  key MEDIA_PLAY_PAUSE
+  sleep 6
+  shot "album-$v"
+  key BACK
+  sleep 3
+done
+key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT
+s0=$(o_count AlbumPage "screensaver mosaic")
+key DPAD_CENTER
+o_wait AlbumPage "screensaver mosaic" "$s0" 15 || fail "OK on a view didn't make it the screensaver"
+sleep 14
+shot album-view-chosen
+
+# ---- Its pictures ----
+o_page --es tab photos
+sleep 16
+shot album-pictures
+for _ in 1 2 3 4 5 6 7 8 9; do quick DPAD_RIGHT; done
+sleep 12
+shot album-pictures-small
+quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+sleep 12
+shot album-pictures-further
+key DPAD_CENTER
+sleep 3
+shot album-picture-asked
+w0=$(o_count Album "on Home:")
+key DPAD_CENTER
+o_wait Album "on Home:" "$w0" 60 || fail "the picture was never put on Home"
+sleep 3
+shot album-picture-worn
+key DPAD_CENTER DPAD_RIGHT DPAD_CENTER
+sleep 4
+shot album-picture-out
+key DPAD_CENTER
+sleep 6
+shot album-picture-back
+o_page --es tab details
+sleep 10
+key DPAD_CENTER
+sleep 4
+shot album-details
+key BACK
+sleep 14
+shot home-own-photo
+adb logcat -d -s PictureStill:I Album:I AlbumPage:I > "$OUT/album-log.txt" 2>&1
+
+# One too small for the screen behind Home, at its real size
+o_page --es tab photos --es photo small
+sleep 12
+key DPAD_CENTER
+w0=$(o_count Album "on Home:")
+key DPAD_CENTER
+o_wait Album "on Home:" "$w0" 60 || true
+key BACK
+sleep 20
+shot home-own-photo-small
+
+# ---- The picker's own cards ----
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel themes:wallpaper > /dev/null 2>&1
+sleep 14
+shot themes-your-photo
+key BACK
+sleep 3
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel themes:screensaver > /dev/null 2>&1
+sleep 14
+shot themes-your-album
+key BACK
+sleep 3
+
+# ---- The screensaver, and the arrows on it ----
+adb shell am start -n "$PKG/com.lumera.app.dream.NeonDreamPreviewActivity" --es dream album > /dev/null 2>&1
+sleep 25
+shot album-saver
+key DPAD_UP
+SHOT_NOW=1 shot album-saver-view
+sleep 15
+shot album-saver-other
+key DPAD_CENTER
+sleep 6
+adb logcat -d -s Album:I AlbumPage:I AlbumUpload:W AndroidRuntime:E > "$OUT/album-log.txt" 2>&1
+grep -q "FATAL" "$OUT/album-log.txt" && fail "the album crashed: $(grep -A3 FATAL "$OUT/album-log.txt" | head -n 4 | tr '\n' ' ')"
+adb forward --remove tcp:18090 > /dev/null 2>&1
+rm -rf "$photos"

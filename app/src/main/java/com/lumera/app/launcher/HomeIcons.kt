@@ -195,6 +195,15 @@ private fun rememberAppSign(packages: List<String>): Art {
     return art
 }
 
+/** What is drawn here through the icon set's [filter]: an icon the OS draws itself is one of the set too. */
+private fun Modifier.remixed(filter: androidx.compose.ui.graphics.ColorFilter?): Modifier = if (filter == null) this else drawWithContent {
+    drawIntoCanvas { c ->
+        c.saveLayer(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height), androidx.compose.ui.graphics.Paint().apply { colorFilter = filter })
+        drawContent()
+        c.restore()
+    }
+}
+
 /**
  * An app on a glass tile, in the middle of it. Liquid glass, and the icon packs of the apps' own
  * icons, show the app's own sign; Frost and Soft with the neon pack show [glyph], a white sign that
@@ -229,9 +238,9 @@ internal fun BoxScope.GlassFace(
     HomeExtraApps.of(packages.singleOrNull())?.let { extra ->
         if (osGlassIcon) {
             val big = size * 1.45f
-            Box(Modifier.align(Alignment.Center).size(big).osIconGlass(big, lit)) { ExtraIcon(extra, big) }
+            Box(Modifier.align(Alignment.Center).size(big).osIconGlass(big, lit).remixed(filter)) { ExtraIcon(extra, big) }
         } else {
-            ExtraIcon(extra, size, Modifier.align(Alignment.Center).graphicsLayer { translationY = -1.5f * density * lit() })
+            ExtraIcon(extra, size, Modifier.align(Alignment.Center).remixed(filter).graphicsLayer { translationY = -1.5f * density * lit() })
         }
         return
     }
@@ -257,6 +266,15 @@ internal fun BoxScope.GlassFace(
                     .graphicsLayer { translationY = -1.5f * density * lit() }
                     .clip(RoundedCornerShape(size * 0.22f))
             )
+            // (Neon Tokyo OS: an app with no icon on the box, as the box's own YouTube, as a painted icon
+            // like the rest of the row: round 62 read a neon sign beside full-colour icons as two sets)
+            art.done && osGlassIcon && pack != IconPack.Neon -> {
+                val big = size * 1.45f
+                Box(
+                    Modifier.align(Alignment.Center).size(big).osIconGlass(big, lit).remixed(filter)
+                        .background(Brush.verticalGradient(listOf(lerp(brand, Color.White, 0.12f), brand, lerp(brand, Color.Black, 0.34f))))
+                ) { glyph { Color.White } }
+            }
             art.done -> glyph(ink)
             // (Neon Tokyo OS: the icon still being read: its place on the glass, so a tile never
             // stands as a bare pane: 4k-181's third app)
@@ -365,7 +383,7 @@ internal fun BoxScope.AppArtFace(
     val face = IconFace(filter, glow, motion)
     // (Neon Tokyo OS: an app inside Neon Tokyo, its own icon whatever the pack)
     HomeExtraApps.of(packages.singleOrNull())?.let { extra ->
-        ExtraIcon(extra, if (big) 56.dp else 36.dp, Modifier.align(Alignment.Center))
+        ExtraIcon(extra, if (big) 56.dp else 36.dp, Modifier.align(Alignment.Center).remixed(filter))
         return
     }
     when (pack) {

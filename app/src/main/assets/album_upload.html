@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b18">
+<link rel="icon" href="data:,">
+<title>Neon Tokyo · Your album</title>
+<style>
+@font-face { font-family: "Kanit"; font-style: italic; font-weight: 600; src: url("{{BASE}}/kanit-semibold-italic.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Kanit"; font-style: normal; font-weight: 500; src: url("{{BASE}}/kanit-medium.ttf") format("truetype"); font-display: swap; }
+:root { --night: #070b18; --text: #f3f1ff; --dim: #9aa3c4; --magenta: #ff3d9a; --cyan: #3ef0ff; --sun: #ffc46b; }
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html { background: var(--night); }
+body {
+  min-height: 100vh; min-height: 100dvh; color: var(--text);
+  font-family: "Kanit", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-weight: 500;
+  padding: max(28px, env(safe-area-inset-top)) 20px calc(130px + env(safe-area-inset-bottom));
+  background: radial-gradient(120% 60% at 80% -10%, rgba(255, 61, 154, 0.20), transparent 60%), radial-gradient(100% 50% at 0% 10%, rgba(62, 240, 255, 0.12), transparent 60%), var(--night);
+  background-attachment: fixed;
+}
+main { max-width: 620px; margin: 0 auto; }
+[hidden] { display: none !important; }
+.eyebrow { font-size: 12px; letter-spacing: 5px; color: var(--cyan); }
+h1 { font-style: italic; font-weight: 600; font-size: 34px; line-height: 1.1; margin-top: 6px; }
+p { color: var(--dim); font-size: 16px; line-height: 1.45; margin-top: 10px; }
+
+/* Three prints on the table, until there are pictures of one's own */
+.prints { position: relative; height: 230px; margin: 34px auto 6px; max-width: 320px; }
+.prints i { position: absolute; left: 50%; top: 20px; width: 132px; height: 160px; margin-left: -66px; background: #f4f1ea; border-radius: 3px; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5); }
+.prints i::before { content: ""; position: absolute; inset: 9px 9px 34px; border-radius: 1px; }
+.prints i:nth-child(1) { transform: translateX(-84px) rotate(-11deg); } .prints i:nth-child(1)::before { background: linear-gradient(180deg, #14264f, #6d3b7d 60%, #ff8a6b); }
+.prints i:nth-child(2) { transform: translateX(84px) translateY(8px) rotate(9deg); } .prints i:nth-child(2)::before { background: linear-gradient(180deg, #0b2a3d, #1c8a96 70%, #bff3e6); }
+.prints i:nth-child(3) { transform: translateY(-6px) rotate(-1.5deg); } .prints i:nth-child(3)::before { background: radial-gradient(circle at 50% 62%, #ffc46b 0 20%, transparent 21%), linear-gradient(180deg, #2a0f4f, #ff3d9a); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 22px; }
+.cell { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: #121a30; }
+.cell canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.45; transition: opacity 0.4s; }
+.cell.in canvas { opacity: 1; }
+.cell svg { position: absolute; right: 7px; bottom: 7px; width: 28px; height: 28px; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.6)); }
+.cell .ring { fill: rgba(7, 11, 24, 0.55); stroke: rgba(255, 255, 255, 0.25); stroke-width: 3; }
+.cell .go { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 69.1; stroke-dashoffset: 69.1; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset 0.25s linear; }
+.cell .tick { fill: none; stroke: #0a1530; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.cell.in .ring { fill: #fff; stroke: #fff; } .cell.in .go { opacity: 0; } .cell.in .tick { opacity: 1; }
+.cell.bad { outline: 2px solid #ff8aa8; outline-offset: -2px; }
+.cell.bad::after { content: attr(data-why); position: absolute; inset: auto 0 0; padding: 6px 8px; font-size: 11px; line-height: 1.25; background: rgba(40, 6, 20, 0.88); color: #ffd0dc; }
+.cell.bad svg { display: none; }
+
+.foot { position: fixed; left: 0; right: 0; bottom: 0; padding: 40px 20px calc(18px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(7, 11, 24, 0), rgb(7, 11, 24) 24%); }
+.foot > div { max-width: 620px; margin: 0 auto; }
+.said { display: flex; justify-content: space-between; font-size: 14px; color: var(--dim); margin-bottom: 10px; font-variant-numeric: tabular-nums; }
+.said b { color: var(--text); font-weight: 500; }
+.btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; border-radius: 28px; font: inherit; font-size: 18px; cursor: pointer; border: none; color: #0a1530; background: #fff; transition: transform 0.12s ease; }
+.btn:active { transform: scale(0.97); }
+.btn.quiet { color: var(--text); background: rgba(255, 255, 255, 0.12); }
+.btn input { display: none; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">NEON TOKYO</div>
+  <h1 id="title">Your album</h1>
+  <p id="words">Pick as many as you like. They arrive exactly as you took them, in full resolution, and stay on the box.</p>
+  <div class="prints" id="prints"><i></i><i></i><i></i></div>
+  <div class="grid" id="grid"></div>
+</main>
+<div class="foot"><div>
+  <div class="said" id="said" hidden><span id="left"></span><b id="count"></b></div>
+  <label class="btn" id="pickLabel"><input type="file" accept="image/*" multiple id="pick"><span id="pickWords">Choose pictures</span></label>
+</div></div>
+<!-- (a page from the box's own address may not take the wake lock, which needs https: a phone stays awake while a film plays on the page) -->
+<video id="awake" src="{{BASE}}/awake.mp4" muted loop playsinline preload="auto" aria-hidden="true" style="position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.01;pointer-events:none"></video>
+<script>
+(function () {
+  "use strict";
+  var BASE = "{{BASE}}", AT_ONCE = 2, STALL = 30000;
+  var $ = function (id) { return document.getElementById(id); };
+  var queue = [], going = 0, sent = 0, failed = 0, total = 0, seen = {};
+  var awake = $("awake"), lock = null, down = 0, closed = false;
+
+  $("pick").addEventListener("change", function (e) {
+    var files = Array.prototype.slice.call(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+    $("prints").hidden = true;
+    keepAwake();
+    files.forEach(function (f) {
+      var key = f.name + ":" + f.size + ":" + f.lastModified;
+      if (seen[key]) return;
+      var cell = document.createElement("div");
+      cell.className = "cell";
+      cell.innerHTML = '<canvas width="180" height="180"></canvas><svg viewBox="0 0 28 28"><circle class="ring" cx="14" cy="14" r="11"/><circle class="go" cx="14" cy="14" r="11"/><path class="tick" d="M9 14.5l3.4 3.3L19 11"/></svg>';
+      $("grid").appendChild(cell);
+      var item = { file: f, cell: cell, tries: 0, key: key };
+      seen[key] = item;
+      total++;
+      queue.push(item);
+      small.push(item);
+    });
+    tell(); draw(); next();
+  });
+
+  // Their small pictures, one at a time: twenty large ones read at once is more than a phone holds
+  var small = [], drawing = false;
+  function draw() {
+    if (drawing || !small.length) return;
+    drawing = true;
+    var item = small.shift(), url = URL.createObjectURL(item.file), img = new Image();
+    var done = function () { URL.revokeObjectURL(url); img.src = ""; drawing = false; setTimeout(draw, 0); };
+    img.onload = function () {
+      try {
+        var k = Math.max(180 / img.naturalWidth, 180 / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;
+        item.cell.firstChild.getContext("2d").drawImage(img, (180 - w) / 2, (180 - h) * 0.4, w, h);
+      } catch (e) {}
+      done();
+    };
+    img.onerror = done;
+    img.src = url;
+  }
+
+  function next() {
+    while (going < AT_ONCE && queue.length && !closed) send(queue.shift());
+    if (!going && !queue.length) finish();
+  }
+
+  function send(item) {
+    going++;
+    // Read into memory first: an iPhone sending straight from its library can stop after the first bytes
+    var f = item.file;
+    var body = f.arrayBuffer ? f.arrayBuffer() : new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = no; r.readAsArrayBuffer(f); });
+    body.then(function (bytes) { post(item, bytes); }, function () { over(item, "Your phone couldn't read this one."); });
+  }
+
+  function post(item, bytes) {
+    var xhr = new XMLHttpRequest(), moved = Date.now(), watch;
+    var go = item.cell.querySelector(".go");
+    var end = function () { clearInterval(watch); };
+    xhr.open("POST", BASE + "/photo");
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.setRequestHeader("X-Name", encodeURIComponent(item.file.name || "photo.jpg").slice(0, 300));
+    xhr.setRequestHeader("X-Left", String(queue.length + going - 1));
+    xhr.upload.onprogress = function (e) { moved = Date.now(); if (e.lengthComputable) go.style.strokeDashoffset = String(69.1 * (1 - e.loaded / e.total)); };
+    xhr.onload = function () {
+      end();
+      down = 0;
+      if (xhr.status === 200) { item.cell.className = "cell in"; sent++; going--; tell(); next(); }
+      else if (xhr.status >= 500) again(item);
+      else over(item, xhr.responseText && xhr.responseText.length < 200 ? xhr.responseText : "The box couldn't take this one.");
+    };
+    xhr.onerror = xhr.onabort = function () { end(); again(item); };
+    watch = setInterval(function () { if (Date.now() - moved > STALL && document.visibilityState === "visible") xhr.abort(); }, 2000);
+    xhr.send(bytes);
+  }
+
+  function again(item) {
+    item.cell.querySelector(".go").style.strokeDashoffset = "69.1";
+    going--;
+    item.tries++;
+    down++;
+    // (the box closed the page's address when its album page was left: the rest wait until it is open again)
+    if (down > 6) { queue.unshift(item); closed = true; letSleep(); tell(); return; }
+    setTimeout(function () { queue.unshift(item); next(); }, Math.min(6000, 600 * item.tries));
+  }
+
+  function over(item, why) { item.cell.className = "cell bad"; item.cell.setAttribute("data-why", why); failed++; going--; tell(); next(); }
+
+  function finish() { letSleep(); tell(); if (total) fetch(BASE + "/status?done=1", { cache: "no-store" }).catch(function () {}); }
+
+  function tell() {
+    var left = total - sent - failed;
+    $("said").hidden = !total;
+    $("count").textContent = sent + " of " + total;
+    $("pickWords").textContent = total ? "Choose more" : "Choose pictures";
+    $("pickLabel").className = left && !closed ? "btn quiet" : "btn";
+    if (closed) { $("left").textContent = "The box stopped answering"; $("title").textContent = "Open it again"; $("words").textContent = "Open Add from phone on the box again and scan its new code. What has arrived is safe in the album."; }
+    else if (left) { $("left").textContent = left === 1 ? "1 picture to go" : left + " pictures to go"; $("title").textContent = "On their way"; $("words").textContent = "Keep this page open. They land on the TV as they arrive, in full resolution."; }
+    else if (total) { $("left").textContent = failed ? failed + " couldn't be sent" : "All there"; $("title").textContent = sent ? "In your album" : "Your album"; $("words").textContent = sent ? "Look up: they are on the TV now." : "Pick others and try again."; }
+  }
+
+  function play(v) { try { var p = v.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+  function keepAwake() {
+    play(awake);
+    try { if (navigator.wakeLock && !lock) navigator.wakeLock.request("screen").then(function (l) { lock = l; l.addEventListener("release", function () { lock = null; }); }).catch(function () {}); } catch (e) {}
+  }
+  function letSleep() { try { if (lock) lock.release(); } catch (e) {} lock = null; try { awake.pause(); } catch (e) {} }
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && (going || queue.length) && !closed) { keepAwake(); next(); } });
+})();
+</script>
+</body>
+</html>

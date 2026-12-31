@@ -1,0 +1,42 @@
+"""Pictures for the album's walk (os-4k-o.sh): free ones from Pexels, fetched as it runs, never kept in
+the repo. Each is made what a phone would send: its own size (some too small for the screen), a day it
+was taken, and every sixth lying on its side with only the EXIF to say so.
+  python3 album-photos.py <folder> [how many]"""
+import concurrent.futures, datetime, io, os, sys, urllib.request
+from PIL import Image, ImageOps
+
+IDS = ("1123199 11665168 13436079:1600x1200 14131034:1920x1080 14140163 1510610 18257204 18867525:3000x1688 "
+       "20880448:1200x1800 27278689:3500x1969 2816903 30307073 3048538:3000x1561 31118383:3024x3780 31667360 "
+       "32012810 34411249 3532924 36835756 4621374 4763005 5018989 5019002:1080x1920 5276057 6288743 6305645 "
+       "6530615 6555016 6955659 7328324 7328327:1920x1280 8043181:3024x3024").split()
+
+
+def one(at):
+    k, (name, _, size) = at, IDS[at].partition(":")
+    url = f"https://images.pexels.com/photos/{name}/pexels-photo-{name}.jpeg?auto=compress&cs=srgb&w=4032&h=4032&fit=max"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(urllib.request.urlopen(req, timeout=40).read()))).convert("RGB")
+    except Exception as e:
+        print(f"::warning::{name}: {e}")
+        return None
+    if size:
+        im = ImageOps.fit(im, tuple(int(v) for v in size.split("x")), Image.LANCZOS)
+    else:
+        im.thumbnail((4032, 4032), Image.LANCZOS)
+    day = datetime.datetime(2023 + k % 3, 1 + (k * 5) % 12, 1 + (k * 7) % 27, 9 + k % 11, (k * 13) % 60)
+    ex = Image.Exif()
+    ex[306] = day.strftime("%Y:%m:%d %H:%M:%S")
+    ex[0x8769] = {0x9003: ex[306]}
+    shown = im.size
+    if k % 6 == 2:
+        im = im.rotate(90, expand=True)
+        ex[0x112] = 6
+    im.save(os.path.join(sys.argv[1], f"{k:02d}-{name}.jpg"), quality=90, exif=ex)
+    return f"{name} {shown[0]}x{shown[1]}"
+
+
+os.makedirs(sys.argv[1], exist_ok=True)
+most = int(sys.argv[2]) if len(sys.argv) > 2 else len(IDS)
+with concurrent.futures.ThreadPoolExecutor(6) as pool:
+    print("\n".join(x for x in pool.map(one, range(min(most, len(IDS)))) if x))

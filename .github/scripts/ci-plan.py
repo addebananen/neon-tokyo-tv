@@ -81,13 +81,15 @@ RULES = [
     ([J + "launcher/OsThemes*", J + "launcher/OsMyLooks*", J + "launcher/OsAppLook*", J + "launcher/HomeStyle*",
       J + "launcher/HomeIcons*", J + "launcher/IconRemix*", J + "launcher/NeonAura*", J + "launcher/TileScenes*",
       J + "launcher/HomeBackground*", J + "launcher/PictureStill*", J + "os/OsAppLooks*", J + "launcher/PhotoSpots*"], "k:a2,t1"),
+    ([J + "album/*", J + "remote_input/Album*", "app/src/main/assets/album*",
+      ".github/scripts/os-4k-o.sh", ".github/scripts/album-photos.py"], "k:o"),
     ([J + "launcher/*Wake*", J + "intro/*", J + "launcher/Quiet*", J + "launcher/HomeDream*", J + "dream/*",
       J + "launcher/OsWelcome*", J + "os/OsProfilesWake*", J + "os/OsAccess*", J + "os/OsRest*", J + "os/SleepQuiet*",
       J + "os/OsGreeting*", J + "launcher/CinemaLights*"], "k:t2"),
     # going back to an earlier version (the way itself is walked by the versions job, with the module)
     ([J + "os/OsVersions*", J + "os/OsDowngrade*", J + "launcher/OsVersions*"], "k:u"),
     # the OS's Settings
-    ([J + "launcher/OsSettings*", J + "launcher/OsRoom*", J + "os/OsSwitch*", J + "launcher/OsBackup*", J + "launcher/OsName*", J + "os/OsBackup*",
+    ([J + "launcher/OsSettings*", J + "launcher/OsRoom*", J + "os/OsSwitch*", J + "os/OsNote.kt", J + "launcher/OsBackup*", J + "launcher/OsName*", J + "os/OsBackup*",
       J + "launcher/HomeProfiles*", J + "os/OsPrefs*", J + "os/OsShortcuts*", J + "os/OsNet*", J + "launcher/HomeUpdates*"], "k:u"),
     # sharing, the phone, one search, watch match
     ([J + "os/share/*", J + "os/WatchMatch*", J + "launcher/WatchMatch*", J + "launcher/PhoneConnect*", J + "launcher/ScreenShare*",
@@ -122,7 +124,7 @@ PIECES = {"k": {"a": ["a1", "a2", "a3"], "b": ["b1", "b2"], "c": ["c1", "c2"], "
           "m": {"b": ["b1", "b2", "b3", "b4"], "c": ["c1", "c2", "c3"], "m": ["m1", "m2"]}}
 # (b1 walks what t2 and u walk on the SK3, so the OS's full set leaves it out)
 # (l times every press on every screen: with the blocks each button is made of, and in the full set)
-FULL = {"os": {"k": "a,b2,c,g,t,u,h,j", "m": "a,b,c,l,m"}, "tv": {"k": "a,b,c", "m": "a,b,c,l"}}
+FULL = {"os": {"k": "a,b2,c,g,t,u,h,j,o", "m": "a,b,c,l,m"}, "tv": {"k": "a,b,c", "m": "a,b,c,l"}}
 # The Google TV app's walks have no sound system, themes, settings or notices parts of their own
 # (what those show is in these of its own)
 TV_PARTS = {"k": {"a1", "a2", "a3", "b1", "b2", "c1", "c2"}, "m": {"a", "b1", "b2", "b3", "b4", "c1", "c2", "c3", "l"}}

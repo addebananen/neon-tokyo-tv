@@ -15,10 +15,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -29,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -77,7 +80,7 @@ internal enum class RoomAct(
     val lift: Boolean = false
 ) {
     Home, Text(rest = 2.9f), Bold(rest = 2.6f), Contrast(rest = 2.6f), Still(rest = 0f),
-    Looks(0xFFFF7AC0.toInt(), rest = 2.4f), Glass, Icons(rest = 0.6f), Tiles, Undo(rest = 2.6f), Star,
+    Looks(0xFFFF7AC0.toInt(), rest = 0f, plays = 12.6f), Glass, Icons(rest = 0.6f), Tiles, Undo(rest = 2.6f), Star,
     Quiet(rest = 3f), Saver(0xFFFF7D73.toInt(), rest = 2f, dark = 0.4f, asleep = true),
     Sleep(rest = 4.4f, dark = 0.9f, asleep = true, hour = 1f), Clocks(rest = 2.2f),
     Banner(rest = 1.2f), People(0xFF3F78F0.toInt(), rest = 0.2f), Greet(0xFF3EF0FF.toInt(), rest = 2.6f),
@@ -97,7 +100,11 @@ internal enum class RoomAct(
 }
 
 /** What the room acts: [on] a switch's side (its picture as it is once turned), [value] a list's value. */
-internal data class RoomScene(val act: RoomAct, val on: Boolean = true, val value: String? = null, val label: String? = null)
+internal data class RoomScene(
+    val act: RoomAct, val on: Boolean = true, val value: String? = null, val label: String? = null,
+    /** How dark the room is and whether the cat sleeps, where that isn't the act's own (the welcome lights it step by step). */
+    val dim: Float? = null, val nap: Boolean? = null
+)
 
 /** The act of a row of Settings by its key; null: a row with a picture of its own. */
 internal fun roomOf(key: String, on: Boolean, value: String? = null): RoomScene {
@@ -105,6 +112,7 @@ internal fun roomOf(key: String, on: Boolean, value: String? = null): RoomScene 
     val at = key.substringAfter(':')
     return when (key.substringBefore(':')) {
         "page" -> s(when (OsSetPage.of(at)) {
+            OsSetPage.DayNight -> RoomAct.Turn
             OsSetPage.General -> RoomAct.Home
             OsSetPage.Profiles, OsSetPage.Profile -> RoomAct.People
             OsSetPage.Look -> RoomAct.Looks
@@ -131,7 +139,7 @@ internal fun roomOf(key: String, on: Boolean, value: String? = null): RoomScene 
         })
         "look" -> s(when (at) {
             "day", "tonight" -> if (at == "day" || on) RoomAct.Sun else RoomAct.Night
-            "night" -> RoomAct.Night; "turn" -> RoomAct.Turn; "save" -> RoomAct.Star
+            "night" -> RoomAct.Night; "turn", "daynight" -> RoomAct.Turn; "save" -> RoomAct.Star
             "glass" -> RoomAct.Glass; "icons" -> RoomAct.Icons; "focus", "motion" -> RoomAct.Tiles; "clock" -> RoomAct.Quiet
             "saver" -> RoomAct.Saver; "wake" -> RoomAct.Greet; "wakelate" -> RoomAct.Late; "sounds" -> RoomAct.Notes
             "youtube" -> RoomAct.Tube; "films" -> RoomAct.Films; "reset", "forget" -> RoomAct.Undo
@@ -167,7 +175,7 @@ internal fun roomOf(key: String, on: Boolean, value: String? = null): RoomScene 
 internal val ROOM_HEIGHT = 302.dp
 
 @Composable
-internal fun OsRoom(scene: RoomScene, profile: HomeProfile?) {
+internal fun OsRoom(scene: RoomScene, profile: HomeProfile?, scale: Float = 1f) {
     val context = LocalContext.current
     val still = OsAccess.still
     val key = profile?.let { roomWallpaper(it) } ?: "deepblue"
@@ -176,6 +184,19 @@ internal fun OsRoom(scene: RoomScene, profile: HomeProfile?) {
     val others by produceState<List<android.graphics.Bitmap>>(emptyList(), scene.act == RoomAct.Looks) {
         if (scene.act == RoomAct.Looks && value.isEmpty()) value = RoomPictures.others(key).mapNotNull { RoomPictures.load(context, it) }
     }
+    // Whoever has a Home on this box, for the acts with people in them
+    val faces by HomeProfiles.get(context).profiles.collectAsState()
+    val people by produceState(roomPeople(faces, profile, emptyMap()), faces, profile?.id) {
+        value = roomPeople(faces, profile, emptyMap())
+        val photos = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            faces.take(4).mapNotNull { who -> who.photo?.let { path ->
+                decodeSampled(java.io.File(path), 96)?.asAndroidBitmap()?.let { b -> who.id to (if (b.config == android.graphics.Bitmap.Config.HARDWARE) b.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else b) }
+            } }.toMap()
+        }
+        if (photos.isNotEmpty()) value = roomPeople(faces, profile, photos)
+    }
+    // The weather outside is the weather outside: what the box last heard of it, at the window
+    val sky = remember(scene) { runCatching { HomeWeather.last(context)?.takeIf { System.currentTimeMillis() - it.at < 6 * 3_600_000L }?.kind }.getOrNull() }
     val now = remember { mutableStateOf(RoomHour.now()) }
     LaunchedEffect(scene) { now.value = RoomHour.now() }
     val spec = tween<Float>(if (still) 160 else 620, easing = FastOutSlowInEasing)
@@ -186,8 +207,8 @@ internal fun OsRoom(scene: RoomScene, profile: HomeProfile?) {
     // (what the act changes in the room itself comes in steps, so the room is painted again only then)
     val outside by remember(scene) { derivedStateOf { scene.outside(time.floatValue) } }
     val hour = animateFloatAsState(outside ?: now.value, spec, label = "roomHour")
-    val dark = animateFloatAsState(act.dark, spec, label = "roomDark")
-    val asleep = animateFloatAsState(if (act.asleep) 1f else 0f, spec, label = "roomCat")
+    val dark = animateFloatAsState(scene.dim ?: act.dark, spec, label = "roomDark")
+    val asleep = animateFloatAsState(if (scene.nap ?: act.asleep) 1f else 0f, spec, label = "roomCat")
     val pad = animateFloatAsState(if (act.pad && !off) 1f else 0f, spec, label = "roomPad")
     val phone = animateFloatAsState(if (act.phone && !off) 1f else 0f, spec, label = "roomPhone")
     val lift = animateFloatAsState(if (act.lift) 1f else 0f, spec, label = "roomLift")
@@ -208,7 +229,7 @@ internal fun OsRoom(scene: RoomScene, profile: HomeProfile?) {
         val t0 = withFrameNanos { it }
         while (true) {
             val t = (withFrameNanos { it } - t0) / 1e9f
-            turned.floatValue = (t / 0.26f).coerceAtMost(1f)
+            turned.floatValue = (t / 0.18f).coerceAtMost(1f)
             // (played out: it melts into its telling moment and the room rests, nothing drawn any more)
             if (t >= act.plays) { from[0] = scene; before[0] = time.floatValue; turned.floatValue = 0f; time.floatValue = act.rest; break }
             time.floatValue = t
@@ -217,21 +238,86 @@ internal fun OsRoom(scene: RoomScene, profile: HomeProfile?) {
         while (turned.floatValue < 1f) turned.floatValue = ((withFrameNanos { it } - t1) / 0.5e9f).coerceAtMost(1f)
     }
     val pen = remember { RoomPen(context) }
-    Box(Modifier.size(width = 324.dp, height = ROOM_HEIGHT)) {
+    Box(Modifier.size(width = 324.dp * scale, height = ROOM_HEIGHT * scale)) {
         // What stands still: walls, floor, window, shelf, table, kept as one picture and made again
         // only while the hour, the dark or the TV's light is on its way
         // (larger than the room all round, so its shadow melts out before the layer ends)
-        Canvas(Modifier.align(androidx.compose.ui.Alignment.Center).requiredSize(width = 420.dp, height = ROOM_HEIGHT + 52.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+        Canvas(Modifier.align(androidx.compose.ui.Alignment.Center).requiredSize(width = 420.dp * scale, height = (ROOM_HEIGHT + 52.dp) * scale).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             val h = hour.value; val d = dark.value; val g = glow.value
-            drawIntoCanvas { pen.on(it.nativeCanvas, size.width, density, top = 26f).room(h, d, argb(g)) }
+            drawIntoCanvas { pen.on(it.nativeCanvas, size.width, density * scale, top = 26f).room(h, d, argb(g), sky) }
         }
         Canvas(Modifier.fillMaxSize()) {
             val t = time.floatValue
             val k = turned.floatValue
-            val s = RoomState(hour.value, dark.value, asleep.value, pad.value, phone.value, lift.value, worn, others, argb(glow.value))
-            drawIntoCanvas { pen.on(it.nativeCanvas, size.width, density).live(from[0], from[1], before[0], t, k, s) }
+            val s = RoomState(hour.value, dark.value, asleep.value, pad.value, phone.value, lift.value, worn, others, argb(glow.value), people)
+            drawIntoCanvas { pen.on(it.nativeCanvas, size.width, density * scale).live(from[0], from[1], before[0], t, k, s) }
         }
     }
+}
+
+/**
+ * The same room from the cushion, straight at its TV: what Settings walks up to when a row is
+ * something to look at (a value of a list, a person, a colour filter, an earlier version). The TV
+ * holds [content] at 300 x 168.75 dp; its light, [glow], falls on the wall, the floor and the cat.
+ * [key] is what is shown: the cat's ear turns as it changes, and for a few seconds the tail and
+ * the leaves move; then nothing is drawn again.
+ */
+@Composable
+internal fun RoomFront(glow: androidx.compose.ui.graphics.Color, key: Any?, dark: Float = 0f, content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val still = OsAccess.still
+    val spec = tween<Float>(if (still) 160 else 520, easing = FastOutSlowInEasing)
+    val dim = animateFloatAsState(dark, spec, label = "frontDark")
+    val light = androidx.compose.animation.animateColorAsState(glow, tween(if (still) 160 else 420), label = "frontGlow")
+    val time = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(key, still) {
+        if (still) { time.floatValue = 1f; return@LaunchedEffect }
+        // (on from where it stood, but for the ear that turns to what is new)
+        val from = ceil(time.floatValue / 3.1f) * 3.1f
+        val t0 = withFrameNanos { it }
+        while (true) {
+            val t = (withFrameNanos { it } - t0) / 1e9f
+            time.floatValue = from + t
+            if (t > 6f) break
+        }
+    }
+    val pen = remember { RoomPen(context) }
+    Box(Modifier.size(width = 324.dp, height = ROOM_HEIGHT)) {
+        Canvas(Modifier.align(androidx.compose.ui.Alignment.Center).requiredSize(width = 420.dp, height = ROOM_HEIGHT + 52.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+            val d = dim.value; val g = light.value
+            drawIntoCanvas { pen.on(it.nativeCanvas, size.width, density).front(d, argb(g)) }
+        }
+        Box(
+            Modifier
+                .offset(x = FrontTv.x.dp, y = FrontTv.y.dp)
+                .size(width = 300.dp, height = 168.75.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(5.dp))
+        ) { content() }
+        Canvas(Modifier.fillMaxSize()) {
+            val t = time.floatValue
+            drawIntoCanvas { pen.on(it.nativeCanvas, size.width, density).frontLive(t, argb(light.value), dim.value) }
+        }
+    }
+}
+
+/** The TV's screen in [RoomFront]'s frame, in dp. */
+private object FrontTv { const val x = 12f; const val y = 30f }
+
+/** The light the wallpaper [key] throws from the room's TV, for [RoomFront]. */
+@Composable
+internal fun rememberPictureGlow(key: String): androidx.compose.ui.graphics.Color {
+    val context = LocalContext.current
+    val picture by produceState(RoomPictures.cached(key), key) { value = RoomPictures.cached(key) ?: RoomPictures.load(context, key) }
+    return remember(picture) { androidx.compose.ui.graphics.Color(picture?.let { tintOf(it) } ?: RoomAct.Home.glow) }
+}
+
+/** The light a wallpaper throws from the room's TV, and the picture itself (small), for [RoomFront]. */
+@Composable
+internal fun rememberRoomLight(profile: HomeProfile?): androidx.compose.ui.graphics.Color {
+    val context = LocalContext.current
+    val key = profile?.let { roomWallpaper(it) } ?: "deepblue"
+    val worn by produceState(RoomPictures.cached(key), key) { value = RoomPictures.cached(key) ?: RoomPictures.load(context, key) }
+    return remember(worn) { androidx.compose.ui.graphics.Color(worn?.let { tintOf(it) } ?: RoomAct.Home.glow) }
 }
 
 private fun argb(c: androidx.compose.ui.graphics.Color): Int =
@@ -245,11 +331,14 @@ private fun RoomScene.outside(t: Float): Float? = when {
     else -> { val q = (t / 6f) % 1f; if (q < 0.3f) 0.12f else if (q < 0.62f) 0.5f else 0.95f }
 }
 
+/** Which look the TV is on, [t] seconds in: the one worn for three seconds first, then the others in turn, and back to it. */
+private fun looksAt(t: Float): Float = if (t < 3f) 0.999f * (t / 3f) else 1f + (t - 3f) * 0.42f
+
 /** The light the TV throws into the room: the wallpaper's own colour, unless the act has a light of its own. */
 private fun RoomScene.light(t: Float, tints: List<Int>): Int = when {
     act == RoomAct.Saver && value == "Night Drive" -> 0xFFB04CE8.toInt()
     tints.isEmpty() -> act.glow
-    act == RoomAct.Looks -> tints[(t * 0.62f).toInt() % tints.size]
+    act == RoomAct.Looks -> tints[looksAt(t).toInt() % tints.size]
     act.glow == RoomAct.Home.glow || (act == RoomAct.Saver && value != null && value != "Neon Skyline") || (act == RoomAct.Late && value != "same") -> tints[0]
     else -> act.glow
 }
@@ -295,8 +384,15 @@ private object RoomPictures {
 /** What moves in the room, as it stands this frame. */
 private class RoomState(
     val hour: Float, val dark: Float, val asleep: Float, val pad: Float, val phone: Float, val lift: Float,
-    val worn: android.graphics.Bitmap?, val others: List<android.graphics.Bitmap>, val glow: Int
+    val worn: android.graphics.Bitmap?, val others: List<android.graphics.Bitmap>, val glow: Int, val people: List<RoomPerson>
 )
+
+private fun roomPeople(faces: List<HomeProfile>, here: HomeProfile?, photos: Map<String, android.graphics.Bitmap>): List<RoomPerson> = faces.take(4).mapIndexed { i, p ->
+    RoomPerson(p.name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "\u2022", argb(faceColours(i).first), p.id == here?.id, photos[p.id])
+}
+
+/** Someone with a Home on the box, as the room's TV shows them. */
+private class RoomPerson(val letter: String, val color: Int, val here: Boolean, val photo: android.graphics.Bitmap?)
 
 // ---- colours and curves ----
 
@@ -321,6 +417,8 @@ private const val COS = 0.8660254f
 /** The TV's screen in its own units, inside the frame. */
 private const val TV_W = 302f
 private const val TV_H = 165.5f
+/** The set against those units: as large as its wall takes (round 62 found it small from the sofa). */
+private const val TV_K = 1.12f
 
 /**
  * The room's pen: Android's own canvas, with the room's oblique space on it ([px]: a place in the
@@ -430,8 +528,10 @@ private class RoomPen(context: android.content.Context) {
 
     // ---- what stands still ----
 
-    fun room(hour: Float, dark: Float, glow: Int) {
-        val day = 1f - ease(hour * 1.5f)
+    fun room(hour: Float, dark: Float, glow: Int, sky: WeatherKind?) {
+        // (no sun on the floor and less day in the room under rain, snow or fog)
+        val shut = !open(sky)
+        val day = (1f - ease(hour * 1.5f)) * (if (shut) 0.45f else 1f)
         val l = 1f - dark * 0.6f
         fun wall(deep: Int, lit: Int) = mixC(mixC(rgb(deep), rgb(lit), l), rgb(0x9FC4FF), day * 0.22f)
         // its shadow on the sea under it
@@ -462,7 +562,7 @@ private class RoomPen(context: android.content.Context) {
             c.drawRect(0f, 0f, 90f, H * 100, lin(0f, 0f, 90f, 0f, 0x61030618, 0x00030618))
             c.drawRect(0f, 14f, W * 100, 125f, lin3(0f, 14f, 0f, 125f, a(NEON, wash), a(NEON, wash * 0.35f), a(NEON, 0f), 0.4f))
         }
-        onRight(0f, 1.05f, 2.3f) { window(235f, 135f, hour) }
+        onRight(0f, 1.05f, 2.3f) { window(235f, 135f, hour, sky) }
         // the neon tube under the ceiling
         path.rewind()
         path.moveTo(x(0.02f, D - 0.12f), y(0.02f, D - 0.12f, H - 0.14f)); path.lineTo(x(0.02f, 0.02f), y(0.02f, 0.02f, H - 0.14f)); path.lineTo(x(W - 0.12f, 0.02f), y(W - 0.12f, 0.02f, H - 0.14f))
@@ -527,6 +627,86 @@ private class RoomPen(context: android.content.Context) {
         }
     }
 
+    // ---- the same room, straight at the TV, in points of a 420 x 354 sheet (the room's own frame 48, 26 in it) ----
+
+    fun front(dark: Float, glow: Int) {
+        val l = 1f - dark * 0.6f
+        fun wall(deep: Int, lit: Int) = mixC(rgb(deep), rgb(lit), l)
+        val foot = 247f; val x0 = -48f; val x1 = 372f; val y0 = -26f; val y1 = 328f
+        c.save()
+        c.scale(u, u); c.translate(48f, 26f)
+        c.drawRect(x0, y0, x1, foot, lin(0f, y0, 0f, foot, wall(0x080B26, 0x2A3390), wall(0x050818, 0x141E5A)))
+        c.drawRect(x0, foot, x1, y1, lin(0f, foot, 0f, y1, wall(0x050918, 0x1A2869), wall(0x04081A, 0x0E1746)))
+        // the floor's boards, run towards the wall
+        for (i in -7..7) c.drawLine(162f + i * 32f, foot, 162f + i * 66f, y1, line(0x10FFFFFF, 1f))
+        c.drawRect(x0, foot - 14f, x1, foot, lin(0f, foot - 14f, 0f, foot, 0x00030618, 0x5C030618))
+        // the neon tube under the ceiling, and its wash down the wall
+        val wash = 0.3f * (1f - dark * 0.8f); val lit = 1f - dark * 0.86f
+        c.drawRect(x0, 6f, x1, 112f, lin3(0f, 6f, 0f, 112f, a(NEON, wash), a(NEON, wash * 0.35f), a(NEON, 0f), 0.4f))
+        for ((w, al) in listOf(15f to 0.07f, 9f to 0.13f, 5f to 0.28f, 2.2f to 0.95f)) c.drawLine(x0, 6f, x1, 6f, line(a(if (w < 3f) mixC(NEON, WHITE, 0.25f) else NEON, al * lit), w))
+        // the TV's light on the wall behind it and over the floor before it
+        val shine = 1f - ease((dark - 0.5f) * 2f) * 0.94f
+        c.save(); c.clipRect(x0, y0, x1, foot)
+        c.drawCircle(162f, 116f, 236f, rad(162f, 116f, 236f, a(glow, 0.62f * shine), a(glow, 0f)))
+        c.restore()
+        c.save(); c.clipRect(x0, foot, x1, y1); c.translate(162f, foot + 8f); c.scale(1f, 0.32f)
+        c.drawCircle(0f, 0f, 224f, rad(0f, 0f, 224f, a(glow, 0.6f * shine), a(glow, 0f)))
+        c.restore()
+        // the shelf, the box on it with its light
+        fun wood(cc: Int) = mixC(rgb(cc), rgb(0x080C26), dark * 0.45f)
+        oval(162f, 250f, 150f, 7f, plain(0x66020514))
+        for (q in floatArrayOf(44f, 272f)) c.drawRect(q, 226f, q + 7f, 249f, plain(wood(0x1B2563)))
+        rr(26f, 213f, 272f, 16f, 3f, lin(0f, 213f, 0f, 229f, wood(0x34449E), wood(0x1D2A6E)))
+        c.drawRect(28f, 213f, 296f, 214.4f, plain(a(mixC(glow, WHITE, 0.4f), 0.5f * shine)))
+        rr(132f, 203.5f, 60f, 9.5f, 2.4f, plain(rgb(0x0B1030))); c.drawRect(134f, 203.5f, 190f, 204.6f, plain(a(WHITE, 0.16f)))
+        c.drawCircle(184f, 208.6f, 7f, rad(184f, 208.6f, 7f, a(CYAN, 0.8f), a(CYAN, 0f))); c.drawCircle(184f, 208.6f, 1.6f, plain(rgb(0x8FF7FF)))
+        // its edges melt into the night: no frame round it, one is standing in it
+        for (side in 0..3) {
+            val sh = when (side) {
+                0 -> LinearGradient(x0, 0f, 22f, 0f, 0, WHITE, Shader.TileMode.CLAMP)
+                1 -> LinearGradient(296f, 0f, 350f, 0f, WHITE, 0, Shader.TileMode.CLAMP)
+                2 -> LinearGradient(0f, y0, 0f, 4f, 0, WHITE, Shader.TileMode.CLAMP)
+                else -> LinearGradient(0f, 268f, 0f, y1, WHITE, 0, Shader.TileMode.CLAMP)
+            }
+            mask.shader = sh
+            c.drawRect(x0, y0, x1, y1, mask)
+        }
+        // the TV's frame, whole
+        rr(8f, 26f, 308f, 176.75f, 8f, plain(rgb(0x04071A)))
+        c.restore()
+    }
+
+    private val mask = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
+
+    /** What stands before the TV and moves a little: the plant at the left, the cat on its cushion at the right. */
+    fun frontLive(t: Float, glow: Int, dark: Float) {
+        c.save()
+        c.scale(u, u)
+        // a breath of the room in the glass, and its rim
+        c.save(); c.clipRect(12f, 30f, 312f, 198.75f)
+        path.rewind(); path.moveTo(62f, 30f); path.lineTo(120f, 30f); path.lineTo(48f, 199f); path.lineTo(-10f, 199f); path.close()
+        c.drawPath(path, plain(0x08FFFFFF)); c.restore()
+        rr(8.7f, 26.7f, 306.6f, 175.35f, 7.6f, line(0x38FFFFFF, 1.2f))
+        val dim = dark * 0.45f
+        c.save(); c.translate(34f, 296f)
+        oval(2f, 1f, 26f, 6f, plain(0x59020414)); c.scale(1.36f, 1.36f)
+        path.rewind(); path.moveTo(-9f, -20f); path.lineTo(9f, -20f); path.lineTo(6.5f, -1f); path.quadTo(0f, 3f, -6.5f, -1f); path.close()
+        c.drawPath(path, plain(mixC(rgb(0xB9567F), rgb(0x080C26), dim))); oval(0f, -20f, 9.4f, 2.6f, plain(mixC(rgb(0xD9789F), rgb(0x080C26), dim)))
+        foliage(t)
+        c.restore()
+        c.save(); c.translate(250f, 293f)
+        oval(2f, 5f, 54f, 10f, plain(0x59020414))
+        oval(0f, 1f, 46f, 11f, plain(mixC(rgb(0x8E3F86), rgb(0x0A0C26), dim))); oval(0f, -3f, 46f, 10f, plain(mixC(rgb(0xC25FA8), rgb(0x0A0C26), dim)))
+        oval(0f, -3f, 38f, 7.4f, line(0x59FFBEE6, 1.2f))
+        c.translate(0f, -8f); c.scale(1.5f, 1.5f)
+        // (lit from before it: the TV's light all along its back's edge)
+        val edge = mixC(mixC(glow, WHITE, 0.4f), rgb(0x0B0F2A), dark * 0.8f)
+        for ((dx, dy) in listOf(-0.75f to -0.5f, 0.75f to -0.5f, 0f to -1.1f)) { c.save(); c.translate(dx, dy); catBody(0f, t, false, edge, 0); c.restore() }
+        catBody(0f, t, false, rgb(0x0B0F2A), 0)
+        c.restore()
+        c.restore()
+    }
+
     private fun shadow(px: Float, py: Float, r: Float, al: Float) {
         c.save()
         c.translate(x(px, py), y(px, py, 0f)); c.scale(1f, 0.577f)
@@ -551,17 +731,18 @@ private class RoomPen(context: android.content.Context) {
     private fun byHour(day: Int, dusk: Int, night: Int, h: Float) = if (h < 0.5f) mixC(day, dusk, h * 2f) else mixC(dusk, night, (h - 0.5f) * 2f)
 
     /** The city outside, at [h]; a tower, three rows of houses, their windows lit as the sun goes. */
-    private fun window(w: Float, h: Float, hour: Float) {
+    private fun window(w: Float, h: Float, hour: Float, now: WeatherKind?) {
         rr(-6f, -6f, w + 12f, h + 12f, 5f, plain(rgb(0x0A1030)))
         c.save()
         c.clipRect(0f, 0f, w, h)
         c.drawRect(0f, 0f, w, h, lin3(0f, 0f, 0f, h, byHour(sky[0][0], sky[1][0], sky[2][0], hour), byHour(sky[0][1], sky[1][1], sky[2][1], hour), byHour(sky[0][2], sky[1][2], sky[2][2], hour), 0.6f))
-        if (hour < 0.85f) {
+        val open = open(now)
+        if (hour < 0.85f && open) {
             val sx = w * 0.66f; val sy = mix(h * 0.18f, h * 1.15f, ease(hour * 1.35f))
             c.drawCircle(sx, sy, 60f, rad(sx, sy, 60f, 0x8CFFF0C8.toInt(), 0x00FFC878)); c.drawCircle(sx, sy, 15f, plain(rgb(0xFFF1C9)))
         }
         val moon = ease((hour - 0.55f) / 0.45f)
-        if (moon > 0f) {
+        if (moon > 0f && open) {
             val mx = w * 0.24f; val my = mix(h * 0.8f, h * 0.24f, moon)
             c.drawCircle(mx, my, 40f, rad(mx, my, 40f, a(rgb(0xDCE6FF), 0.35f * moon), 0x00DCE6FF)); c.drawCircle(mx, my, 10f, plain(a(rgb(0xF2F5FF), moon)))
             for (i in 0 until 16) c.drawRect((i * 53 + 17) % w, (i * 29 + 5) % (h * 0.5f), (i * 53 + 17) % w + 1.4f, (i * 29 + 5) % (h * 0.5f) + 1.4f, plain(a(WHITE, (0.3f + 0.05f * (i * 37 % 10)) * moon)))
@@ -596,12 +777,48 @@ private class RoomPen(context: android.content.Context) {
                 hx += ww; i++
             }
         }
+        weather(w, h, hour, now)
         path.rewind(); path.moveTo(w * 0.1f, 0f); path.lineTo(w * 0.24f, 0f); path.lineTo(w * 0.08f, h); path.lineTo(-w * 0.06f, h); path.close()
         c.drawPath(path, plain(0x12FFFFFF))
         c.restore()
         c.drawRect(w / 2 - 2.5f, 0f, w / 2 + 2.5f, h, plain(rgb(0x4452AC)))
         box.set(-2.5f, -2.5f, w + 2.5f, h + 2.5f); c.drawRect(box, line(rgb(0x5564C4), 5f))
         c.drawRect(-9f, h + 3f, w + 9f, h + 9f, plain(rgb(0x6675D6)))
+    }
+
+    /** Whether the sun and the moon get through. */
+    private fun open(now: WeatherKind?) = now == null || now == WeatherKind.Clear || now == WeatherKind.Clouds
+
+    /** What the weather does outside, over the city: a lid of cloud, rain down the glass, snow, fog. */
+    private fun weather(w: Float, h: Float, hour: Float, now: WeatherKind?) {
+        if (now == null || now == WeatherKind.Clear) return
+        val lid = byHour(if (open(now)) 0xFF9FB4CC.toInt() else 0xFF7288A8.toInt(), 0xFF5A4478.toInt(), 0xFF1C2350.toInt(), hour)
+        val deep = when (now) { WeatherKind.Clouds -> 0.62f; WeatherKind.Fog -> 0.5f; WeatherKind.Storm -> 0.92f; else -> 0.8f }
+        c.drawRect(0f, 0f, w, h, lin3(0f, 0f, 0f, h, a(lid, deep), a(lid, deep * 0.55f), a(lid, if (now == WeatherKind.Fog) 0.75f else 0.08f), 0.45f))
+        // (its clouds: soft ovals in two rows, a little lighter at their backs)
+        for (i in 0..6) {
+            val cx = (i * 47 + 12) % (w + 30f); val cy = h * (0.07f + 0.05f * (i * 5 % 4)); val r = 26f + (i * 13 % 15)
+            c.save(); c.translate(cx, cy); c.scale(1f, 0.36f)
+            c.drawCircle(0f, 0f, r, rad(0f, 0f, r, a(mixC(lid, WHITE, 0.22f), 0.6f), a(lid, 0f))); c.restore()
+        }
+        when (now) {
+            WeatherKind.Drizzle, WeatherKind.Rain, WeatherKind.Storm -> {
+                val many = if (now == WeatherKind.Drizzle) 34 else 74
+                for (i in 0 until many) {
+                    val rx = (i * 67 + 9) % (w + 20f); val ry = (i * 41 + 3) % h; val len = 7f + (i * 7 % 9)
+                    c.drawLine(rx, ry, rx - len * 0.28f, ry + len, line(a(0xE8F2FF, 0.32f + 0.07f * (i % 4)), 1.1f))
+                }
+                if (now == WeatherKind.Storm) { path.rewind(); path.moveTo(w * 0.8f, 0f); path.lineTo(w * 0.765f, h * 0.17f); path.lineTo(w * 0.79f, h * 0.18f); path.lineTo(w * 0.745f, h * 0.4f); c.drawPath(path, line(0xE6F2F4FF.toInt(), 1.8f)) }
+            }
+            WeatherKind.Snow -> {
+                for (i in 0 until 60) { val r = 0.8f + (i * 7 % 5) * 0.32f; c.drawCircle((i * 71 + 5) % w, (i * 37 + 11) % h, r, plain(a(WHITE, 0.5f + 0.1f * (i % 5)))) }
+                // (and lying on the sill)
+                path.rewind(); path.moveTo(0f, h); path.lineTo(0f, h - 5f)
+                for (i in 0..8) path.quadTo(w * (i + 0.5f) / 9f, h - 5f - (i * 5 % 4) * 1.4f - 2f, w * (i + 1f) / 9f, h - 5f)
+                path.lineTo(w, h); path.close(); c.drawPath(path, plain(a(rgb(0xF3F7FF), 0.92f)))
+            }
+            else -> {}
+        }
     }
 
     private fun tower(w: Float, h: Float, hour: Float) {
@@ -619,7 +836,8 @@ private class RoomPen(context: android.content.Context) {
 
     fun live(from: RoomScene, now: RoomScene, before: Float, t: Float, k: Float, st: RoomState) {
         // the TV: the act before melting into this one
-        onLeft(0.1f, 3.56f, 2.5f) {
+        onLeft(0.1f, 3.74f, 2.53f) {
+            c.scale(TV_K, TV_K)
             rr(0f, 0f, 312f, 175.5f, 7f, plain(rgb(0x04071A)))
             c.save()
             c.translate(5f, 5f)
@@ -651,7 +869,9 @@ private class RoomPen(context: android.content.Context) {
         c.restore()
     }
 
-    private fun leaves(t: Float) = at(3.62f, 0.38f, 0f) {
+    private fun leaves(t: Float) = at(3.62f, 0.38f, 0f) { foliage(t) }
+
+    private fun foliage(t: Float) {
         fun leaf(turn: Float, l: Float, color: Int) {
             c.save(); c.translate(0f, -20f); c.rotate((turn + sin(t * 0.9f + turn * 3f) * 0.03f) * 57.3f)
             path.rewind(); path.moveTo(0f, 0f); path.quadTo(l * 0.26f, -l * 0.5f, 0f, -l); path.quadTo(-l * 0.26f, -l * 0.5f, 0f, 0f)
@@ -707,8 +927,10 @@ private class RoomPen(context: android.content.Context) {
         }
     }
 
-    private fun cat(asleep: Float, t: Float, now: RoomScene) = at(3.05f, 2.95f, 0.3f) {
-        val ink = rgb(0x0B0F2A); val rim = 0xBF82BEFF.toInt()
+    private fun cat(asleep: Float, t: Float, now: RoomScene) = at(3.05f, 2.95f, 0.3f) { catBody(asleep, t, now.act.phone || now.act.sound) }
+
+    /** The cat, seen from behind, its feet at the pen's place; [follows]: its head goes with what moves on the TV. */
+    private fun catBody(asleep: Float, t: Float, follows: Boolean, ink: Int = rgb(0x0B0F2A), rim: Int = 0xBF82BEFF.toInt()) {
         // (down onto the cushion and curled, or up again: a squash between the two)
         val squash = 1f - 0.42f * (1f - abs(asleep * 2f - 1f))
         c.scale(1f + (1f - squash) * 0.4f, squash, 0f, 4f)
@@ -723,7 +945,7 @@ private class RoomPen(context: android.content.Context) {
             path.rewind(); path.moveTo(-11f, 3f); path.cubicTo(-14f, -10f, -8f, -19f, -3f, -20f); path.lineTo(3f, -20f); path.cubicTo(9f, -18f, 14f, -8f, 12f, 3f); path.quadTo(0f, 8f, -11f, 3f); path.close()
             c.drawPath(path, plain(ink))
             // (its head follows what moves: a phone's sparks, the notes)
-            val hx = -2f + (if (now.act.phone || now.act.sound) sin(t * 1.6f) * 1.6f else 0f)
+            val hx = -2f + (if (follows) sin(t * 1.6f) * 1.6f else 0f)
             oval(hx, -26f, 8.4f, 7.4f, plain(ink))
             val flick = if (t % 3.1f < 0.18f) 2f else 0f
             path.rewind(); path.moveTo(hx - 8f, -27f); path.lineTo(hx - 7.5f, -37f); path.lineTo(hx - 1.5f, -31.5f); path.lineTo(hx + 2.5f, -31.5f); path.lineTo(hx + 7.5f + flick, -36.5f + flick); path.lineTo(hx + 8f, -26f); path.close()
@@ -811,7 +1033,7 @@ private class RoomPen(context: android.content.Context) {
             RoomAct.Looks -> {
                 val all = listOfNotNull(st.worn) + st.others
                 if (all.size < 2) home(st, focus = 0) else {
-                    val at = t * 0.62f; val i = at.toInt(); val q = ease((at % 1f) * 3.2f)
+                    val at = looksAt(t); val i = at.toInt(); val q = if (i == 0) 1f else ease((at % 1f) * 3.2f)
                     home(st, focus = 0, behind = all[(i + all.size - 1) % all.size])
                     c.save(); path.rewind(); path.addCircle(w * 0.5f, h * 0.5f, q * w * 0.66f, Path.Direction.CW); c.clipPath(path)
                     home(st, focus = 0, behind = all[i % all.size]); c.restore()
@@ -849,8 +1071,23 @@ private class RoomPen(context: android.content.Context) {
             RoomAct.Banner -> { home(st, focus = 1); val q = tick(t, 4f); val y = -34f + 44f * ease(q * 6f) * (1f - ease(q * 6f - 4.6f)); if (sc.on) { rr(w - 156f, y, 144f, 32f, 10f, plain(0xE6101A48.toInt())); rr(w - 156f, y, 144f, 32f, 10f, line(0x8CFFFFFF.toInt(), 1f)); c.drawCircle(w - 139f, y + 16f, 7f, plain(NEON)); rr(w - 124f, y + 9f, 74f, 5f, 2.5f, plain(WHITE)); rr(w - 124f, y + 19f, 96f, 4f, 2f, plain(0x99FFFFFF.toInt())) } }
             RoomAct.People -> {
                 c.drawRect(0f, 0f, w, h, lin(0f, 0f, 0f, h, rgb(0x1B3C96), rgb(0x0A1648))); words("Who\u2019s watching?", w / 2, 40f, 19f, WHITE, centred = true)
-                val f = (t * 0.8f).toInt() % 3
-                for (i in 0..2) { val fx = w / 2 + (i - 1) * 84f; val r = if (i == f) 31f else 26f; c.drawCircle(fx, 100f, r, plain(intArrayOf(rgb(0x3FA0F0), rgb(0xEF6A6A), rgb(0x9B6CF2))[i])); if (i == f) c.drawCircle(fx, 100f, r + 4f, line(WHITE, 3f)); c.drawCircle(fx, 94f, 8f, plain(0xEBFFFFFF.toInt())); box.set(fx - 14f, 103f, fx + 14f, 131f); c.drawArc(box, 180f, 180f, true, plain(0xEBFFFFFF.toInt())) }
+                // (the box's own people, by their letter or their photo, the one whose Home it is first
+                // in focus: critic t11 read three strangers here)
+                val all = st.people
+                val n = all.size.coerceAtLeast(1); val gap = if (n > 3) 66f else 84f
+                val start = all.indexOfFirst { it.here }.coerceAtLeast(0)
+                val f = (start + (t * 0.5f).toInt()) % n
+                all.forEachIndexed { i, who ->
+                    val fx = w / 2 + (i - (n - 1) / 2f) * gap; val r = if (i == f) 31f else 26f
+                    c.drawCircle(fx, 100f, r, plain(who.color))
+                    if (who.photo != null) {
+                        val b = who.photo; val side = minOf(b.width, b.height)
+                        c.save(); path.rewind(); path.addCircle(fx, 100f, r, Path.Direction.CW); c.clipPath(path)
+                        box.set(fx - r, 100f - r, fx + r, 100f + r)
+                        c.drawBitmap(b, android.graphics.Rect((b.width - side) / 2, (b.height - side) / 2, (b.width + side) / 2, (b.height + side) / 2), box, p.apply { shader = null; style = Paint.Style.FILL; color = WHITE }); c.restore()
+                    } else words(who.letter, fx, 100f + r * 0.36f, r, WHITE, centred = true)
+                    if (i == f) c.drawCircle(fx, 100f, r + 4f, line(WHITE, 3f))
+                }
             }
             // (the box comes on: the neon sign lights over its line of light)
             RoomAct.Greet -> { night(); val q = ease(tick(t, 4f) * 3.4f); if (sc.on) { words("NEON TOKYO", w / 2, h * 0.48f, 33f, rgb(0xE9FEFF), centred = true, glow = CYAN, alpha = q); words(com.lumera.app.os.OsGreeting.now(), w / 2, h * 0.48f + 31f, 16f, rgb(0xFFD9EC), centred = true, glow = NEON, alpha = q) } else words("NEON TOKYO", w / 2, h * 0.54f, 33f, rgb(0xE9FEFF), centred = true, glow = CYAN, alpha = q); c.drawRect(w / 2 - w / 2 * q, h * 0.78f, w / 2 + w / 2 * q, h * 0.78f + 2f, plain(a(CYAN, 0.9f))) }

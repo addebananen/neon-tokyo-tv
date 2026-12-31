@@ -244,13 +244,22 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
             Offset(0f, top),
             Size(w, tall)
         ) }
-        val r = h * 0.11f
+    }
+    // The set round the tube: solid to the curve with a hair of light on its inner edge, for as long
+    // as the set speaks; then the curve opens out past the screen's corners and the picture is Home's
+    // (critic t11: the corners thinned as the set warmed, the wallpaper showing outside its glass)
+    val away = smooth(span(t, 0.7f, 0.84f))
+    if (away < 1f) {
+        val r = h * 0.11f * (1f - away)
         val tube = Path().apply {
             fillType = PathFillType.EvenOdd
             addRect(Rect(0f, top, w, top + tall))
             addRoundRect(RoundRect(0f, 0f, w, h, CornerRadius(r * 1.5f, r)))
         }
-        clipRect(0f, top, w, top + tall) { drawPath(tube, night.copy(alpha = corners)) }
+        clipRect(0f, top, w, top + tall) {
+            drawPath(tube, Color(0xFF05070C))
+            drawRoundRect(Color(0xFFBFD8FF).copy(alpha = 0.22f * open * (1f - away)), Offset(unit * 0.5f, unit * 0.5f), Size(w - unit, h - unit), CornerRadius(r * 1.5f, r), style = androidx.compose.ui.graphics.drawscope.Stroke(unit))
+        }
     }
     // The greeting in the corner, as an old set says its channel: in as the picture opens, out at the end
     val said = span(t, 0.3f, 0.36f) * (1f - span(t, 0.7f, 0.8f))

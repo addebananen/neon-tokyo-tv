@@ -95,6 +95,8 @@ object HomeDream {
 object DreamWidgetsView {
     fun wrap(context: Context, scene: View): View {
         if (scene is StyleDreamView) return scene
+        // (the album has its own clock, in the quiet corner of each picture)
+        if (scene is com.lumera.app.album.AlbumSurface) return scene
         val profile = HomeProfiles.get(context).active()
         val setup = HomeWidgets.get(context, profile.id)
         if (!setup.onDream || setup.shown.none { it != WidgetKind.Shortcuts }) return scene

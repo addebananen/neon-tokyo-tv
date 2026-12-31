@@ -115,6 +115,8 @@ fun HomeProfilesDialog(
     // Neon Tokyo OS: Home blurs into light behind the picker, as behind Settings (round 27: Home
     // dimmed to near black here read as the grey-black wash every other sheet has left behind)
     if (OsPicker) VeilsHome()
+    // (whose face has the focus: the light behind is their own Home's)
+    var facing by remember { mutableStateOf<HomeProfile?>(null) }
     // (for the CI, which waits for the sheet to go before it shoots Home again)
     if (OsPicker) DisposableEffect(Unit) {
         android.util.Log.i("HomeProfiles", "open${if (direct) " editing" else ""}")
@@ -122,6 +124,13 @@ fun HomeProfilesDialog(
     }
     Dialog(onDismissRequest = { if (editing != null) doneEditing() else onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         if (OsPicker) PickerBlur()
+        // Neon Tokyo OS: the room takes the light of the Home of whoever's face is in focus, their
+        // wallpaper gone soft behind the faces (critic t11: nothing here told whose Home was whose)
+        if (OsPicker && editing == null) facing?.let { who ->
+            androidx.compose.animation.Crossfade(
+                OsThemes.firstOrNull { it.key == roomWallpaper(who) }, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 200 else 480), label = "WhoLight"
+            ) { theme -> if (theme != null) LookLight(theme) { 1f } }
+        }
         // Neon Tokyo OS: the picker takes the whole screen over that light, a night deepest under
         // the faces in the middle and open at the edges
         Box(
@@ -152,6 +161,7 @@ fun HomeProfilesDialog(
                         list = list,
                         activeId = profiles.active(list, activeId).id,
                         look = look,
+                        onFace = { facing = it },
                         onPick = {
                             profiles.select(it.id)
                             OsDayNight.follow(context)
@@ -189,6 +199,7 @@ private fun ProfileList(
     list: List<HomeProfile>,
     activeId: String,
     look: HomeLook,
+    onFace: (HomeProfile) -> Unit,
     onPick: (HomeProfile) -> Unit,
     onEdit: (HomeProfile) -> Unit,
     onAdd: () -> Unit
@@ -236,6 +247,7 @@ private fun ProfileList(
                     look = look,
                     onClick = { onPick(profile) },
                     onLongClick = { onEdit(profile) },
+                    onFace = { onFace(profile) },
                     modifier = if (profile.id == activeId) Modifier.focusRequester(first).onFocusChanged { if (it.isFocused) landed = true } else Modifier
                 )
             }
@@ -318,7 +330,8 @@ private fun ProfileCard(
     look: HomeLook,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onFace: () -> Unit = {}
 ) {
     var focusedHere by remember { mutableStateOf(false) }
     // (the Surface's own word on its focus as well: round t3's shot had the face focused in the
@@ -326,6 +339,7 @@ private fun ProfileCard(
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focusedSurface by interaction.collectIsFocusedAsState()
     val focused = focusedHere || focusedSurface
+    LaunchedEffect(focused) { if (focused) onFace() }
     // (for the CI: which face is lifted, and when it lets go)
     if (OsPicker) LaunchedEffect(focused) { android.util.Log.i("HomeProfiles", "face ${profile.name}: ${if (focused) "lifted" else "not lifted"}") }
     val osLift by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 220 else 150), label = "FaceLift")
@@ -827,10 +841,10 @@ private val OsDotRun = Regex(" {2,}\u00B7 {2,}")
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun PanelButton(text: String, look: HomeLook, primary: Boolean = false, modifier: Modifier = Modifier, waiting: Boolean = false, onClick: () -> Unit) {
+internal fun PanelButton(text: String, look: HomeLook, primary: Boolean = false, modifier: Modifier = Modifier, waiting: Boolean = false, /** A sheet's own button, as tall as its Done. */ sheet: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     if (look.glassy) {
-        GlassButton(text, look, primary, modifier, waiting, onClick)
+        GlassButton(text, look, primary, modifier, waiting, sheet, onClick)
         return
     }
     Surface(
@@ -862,9 +876,12 @@ internal fun PanelButton(text: String, look: HomeLook, primary: Boolean = false,
  * A menu's button in the look's glass: a quiet pane at rest, white with dark writing in focus (or
  * brighter glass for liquid glass), and a dot in the accent before the choice that is made.
  */
+/** Whether the buttons here are held by another setting (Reduce motion over how Home moves). */
+internal val LocalPanelHeld = androidx.compose.runtime.compositionLocalOf { false }
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier: Modifier, waiting: Boolean, onClick: () -> Unit) {
+private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier: Modifier, waiting: Boolean, sheet: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     var focused by remember { mutableStateOf(false) }
     // ([waiting]: the button the focus is on its way to, drawn lit before the panel's window has
@@ -873,9 +890,11 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
     // Neon Tokyo OS: the choice in use is a clear white pill with its tick, at rest (round 33:
     // a tick in an unfilled pill read as less chosen than the pill beside it)
     val chosenOs = primary && com.lumera.app.os.NeonOs.active && text != "Done"
+    // (held back by something else: the choice keeps its tick and an outline, no light of its own)
+    val held = LocalPanelHeld.current
     // Neon Tokyo OS: a panel's Done is the one size every sheet's Done is (36 dp, 13 sp), never a
     // choice chip's (round 47: Done 32, 35 and 50 px tall across the panels and sheets)
-    val sheetDone = com.lumera.app.os.NeonOs.active && text == "Done"
+    val sheetDone = com.lumera.app.os.NeonOs.active && (sheet || text == "Done")
     // Neon Tokyo OS: every button turns into a white plate in focus, liquid glass too (tvOS 26)
     val turnsWhite = look.glassMode != HomeGlass.Liquid || com.lumera.app.os.NeonOs.active
     Surface(
@@ -906,7 +925,7 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
                             // the focus's alone, so the two never read as one: round t9 couldn't
                             // find the focus among the panel's white pills. "Off" chosen says what is
                             // off, not on: it keeps the clear pill, round 43)
-                            val off = text == "Off"
+                            val off = text == "Off" || held
                             if (off) drawRoundRect(Color.White.copy(alpha = 0.16f * rest), cornerRadius = r)
                             else drawRoundRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(com.lumera.app.os.OsOn.from, com.lumera.app.os.OsOn.to)), cornerRadius = r, alpha = 0.92f * rest)
                             val w = 1.dp.toPx()
