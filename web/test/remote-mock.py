@@ -21,6 +21,8 @@ def push(state, after=0.0):
 SIGNIN=dict(name="Neon Tokyo",appLabel="Disney+",app="com.disney.disneyplus",dpad=True,own=False,field=dict(text="",hint="Email",password=False,app="Disney+"))
 PASSWORD=dict(SIGNIN,field=dict(text="",hint="Password",password=True,app="Disney+"))
 GRID=dict(name="Neon Tokyo",appLabel="Netflix",app="com.netflix.ninja",dpad=True,own=False)
+# ("lit": another Home on the TV with each POST to /mock/look, its light as PhoneLook.kt says it)
+HOME=dict(name="Neon Tokyo",own=True,volume=dict(level=9,max=15,muted=False),playing=dict(title="Plastic Love",artist="Mariya Takeuchi",app="YouTube Music",playing=True,pos=74000,length=291000))
 DOWN=[1 if KIND=="down" else 0]
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self,*a): pass
@@ -36,11 +38,11 @@ class H(http.server.BaseHTTPRequestHandler):
             qr=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"invite-qr.svg")).read()
             return self.send(200,"application/json",json.dumps(dict(url="http://192.168.1.57:8765/#k=Zq3x9VbN2pLr7TfK",qr=qr)).encode())
         if p=="/api/state": return self.send(200,"application/json",b'{"name":"Neon Tokyo","app":"Home"}')
-        if p=="/api/events" and KIND in ("signin","grid"):
+        if p=="/api/events" and KIND in ("signin","grid","lit"):
             self.send_response(200); self.send_header("Content-Type","text/event-stream"); self.end_headers()
             seen=len(QUEUE)
             try:
-                self.wfile.write(("event: state\ndata: "+json.dumps(SIGNIN if KIND=="signin" else GRID)+"\n\n").encode()); self.wfile.flush()
+                self.wfile.write(("event: state\ndata: "+json.dumps(SIGNIN if KIND=="signin" else HOME if KIND=="lit" else GRID)+"\n\n").encode()); self.wfile.flush()
                 while True:
                     with PUSH:
                         PUSH.wait(timeout=1.0)
@@ -83,6 +85,9 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.send(200,ct,open(f,"rb").read())
         self.send(404,"text/plain",b"no")
     def do_POST(self):
+        if self.path=="/mock/look":
+            push(dict(HOME,look=json.loads(self.rfile.read(int(self.headers.get("Content-Length",0) or 0)) or b"{}")))
+            return self.send(200,"application/json",b"{}")
         if self.path.split("?")[0]=="/api/text":
             n=int(self.headers.get("Content-Length",0) or 0); raw=self.rfile.read(n) if n else b"{}"
             try: b=json.loads(raw or b"{}")

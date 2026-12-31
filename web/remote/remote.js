@@ -22,8 +22,37 @@
   const OS_LOOK = 'nt.remote.os';
   try { if (localStorage.getItem(OS_LOOK) === '1') document.documentElement.classList.add('os'); } catch { /* private mode */ }
   const isOs = () => document.documentElement.classList.contains('os');
+  /**
+   * Neon Tokyo OS: the page is lit by the Home that is on the TV. The box says its light (three
+   * numbers a colour) with its state; none is the Deep Blue the page is made in. Kept, so the next
+   * opening wears it from the first frame; another Home's light comes on under the old one.
+   */
+  const LIGHT = 'nt.remote.light';
+  const LIGHTS = { lit: '--lit', other: '--lit2', night: '--night', deep: '--deep' };
+  let worn = '';
+  const wears = (look, first) => {
+    const three = (v) => /^\d{1,3},\d{1,3},\d{1,3}$/.test(v || '');
+    const good = look && Object.keys(LIGHTS).every((k) => three(look[k])) ? look : null;
+    const now = good ? Object.keys(LIGHTS).map((k) => good[k]).join(';') : '';
+    if (now === worn) return;
+    worn = now;
+    const root = document.documentElement;
+    const glow = document.querySelector('.glow');
+    if (!first && glow) {
+      const old = glow.cloneNode();
+      for (const v of Object.values(LIGHTS)) old.style.setProperty(v, getComputedStyle(root).getPropertyValue(v));
+      old.classList.add('leaving');
+      old.addEventListener('animationend', () => old.remove());
+      glow.after(old);
+    }
+    for (const [k, v] of Object.entries(LIGHTS)) good ? root.style.setProperty(v, good[k]) : root.style.removeProperty(v);
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', `rgb(${good ? good.night : '5,10,26'})`);
+    try { good ? localStorage.setItem(LIGHT, JSON.stringify(good)) : localStorage.removeItem(LIGHT); } catch { /* private mode */ }
+  };
+  if (isOs()) try { wears(JSON.parse(localStorage.getItem(LIGHT) || 'null'), true); } catch { /* private mode */ }
   const osLook = (on) => {
     document.documentElement.classList.toggle('os', on);
+    if (on && !worn) document.querySelector('meta[name=theme-color]')?.setAttribute('content', 'rgb(5,10,26)');
     try { localStorage.setItem(OS_LOOK, on ? '1' : '0'); } catch { /* private mode */ }
   };
   const store = {
@@ -623,6 +652,7 @@
         state = s;
         if (s.playing) s.playing.got = Date.now();
         told = s;
+        if (hello.os) wears(s.look);
         settle(s);
         paint(seen());
         // (not where the box's bridge steers every app without the overlay service: an OS box)

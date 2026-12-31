@@ -353,6 +353,41 @@ async function typing(browser, port, kind, phone) {
       box.kill();
     }
   }
+  // The Home on the TV lights the page; the page keeps it to its next opening, and a Deep Blue Home gives the page its own blue back
+  {
+    const box = await serve(++port, 'lit');
+    try {
+      const context = await browser.newContext({ ...devices['iPhone 13'] });
+      const page = await context.newPage();
+      const at = `http://127.0.0.1:${port}`;
+      const wear = (look) => page.evaluate((l) => fetch('/mock/look', { method: 'POST', body: JSON.stringify(l) }), look);
+      const lit = () => page.evaluate(() => [getComputedStyle(document.querySelector('.tab.on') || document.body).getPropertyValue('--lit').trim().replace(/ /g, ''), document.querySelector('meta[name=theme-color]').content.replace(/ /g, ''), document.querySelectorAll('.glow').length].join(' '));
+      await page.goto(`${at}/#k=test`);
+      await page.waitForSelector('#pad');
+      const before = await lit();
+      await wear({ lit: '250,157,46', other: '232,240,117', night: '22,14,6', deep: '48,32,16' });
+      await page.waitForTimeout(400);
+      const during = await lit();
+      await page.waitForTimeout(1200);
+      const after = await lit();
+      if (before !== '57,196,255 rgb(5,10,26) 1' || during !== '250,157,46 rgb(22,14,6) 2' || after !== '250,157,46 rgb(22,14,6) 1') fail(`lit box: the page's light went ${before} > ${during} > ${after}`);
+      else ok('lit box: another Home on the TV lights the page, the old light goes out over it');
+      await wear({ lit: 'url(x)', other: '1,2,3', night: '1,2,3', deep: '1,2,3' });
+      await page.waitForTimeout(1500);
+      const odd = await lit();
+      if (odd !== before) fail(`lit box: a light that is none left the page at ${odd}`); else ok('lit box: no light, or none it knows, is its own blue');
+      await wear({ lit: '250,157,46', other: '232,240,117', night: '22,14,6', deep: '48,32,16' });
+      await page.waitForTimeout(300);
+      await page.route('**/api/events*', () => {});
+      await page.reload();
+      await page.waitForTimeout(300);
+      const again = await lit();
+      if (again !== '250,157,46 rgb(22,14,6) 1') fail(`lit box: opened again the page is ${again}`); else ok('lit box: the next opening is lit from the first frame');
+      await context.close();
+    } finally {
+      box.kill();
+    }
+  }
   await browser.close();
   if (failures.length) {
     console.log(`\n${failures.length} problem(s) with the phone page`);

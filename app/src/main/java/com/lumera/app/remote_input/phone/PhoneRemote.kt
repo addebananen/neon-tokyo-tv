@@ -275,6 +275,7 @@ object PhoneRemote {
             playing?.stop(); playing = null
         }
         watchSharing(on)
+        PhoneLook.watch(app, on) { fieldChanged() }
     }
 
     // ── Screen sharing, for the phone's Share tab (Neon Tokyo OS) ──
@@ -355,6 +356,8 @@ object PhoneRemote {
         // (Neon's own screens in front, or another app: on an OS box Talk types into an app's
         // letter grid when it is another app's)
         if (com.lumera.app.os.NeonOs.active) addProperty("own", neonInFront)
+        // (the Home on the TV lights the page: PhoneLook)
+        if (com.lumera.app.os.NeonOs.active) PhoneLook.worn?.let { add("look", it) }
         appInFront?.let { pkg ->
             addProperty("app", pkg)
             appLabel(pkg)?.let { addProperty("appLabel", it) }
