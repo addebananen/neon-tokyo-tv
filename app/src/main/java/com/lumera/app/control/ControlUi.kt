@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
@@ -101,10 +102,10 @@ private val Soft get() = Color.White.copy(alpha = if (Os) 0.7f else 0.62f)
 private val Calm = Color(0xFF9B8CFF)
 /** Neon Tokyo OS: the Control Center in tvOS 26's own terms (plain ticks, On/Off), in the OS's cyan. */
 private val Os get() = com.lumera.app.os.NeonOs.active
-// (the OS's own cyan, as Games, the welcome and the chosen pills: round 33 found Apple's blue
-// here beside it everywhere else; a dark mark on it, white on a light cyan fades)
-private val SystemBlue = Color(0xFF39C4FF)
-private val OnSystemBlue = Color(0xFF07142B)
+private val OnSystemBlue = Color.White
+/** What is on, in the blue every switch of the OS has (h13: cyan discs beside royal-blue switches). */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.osOnBlue() =
+    Brush.linearGradient(listOf(com.lumera.app.os.OsOn.from, com.lumera.app.os.OsOn.to), Offset(0f, size.height), Offset(size.width, 0f))
 /** Inside each pane: just enough shade for white text over a bright film, the glass stays clear. */
 private val Clear = Color(0x2E05060A)
 
@@ -141,7 +142,8 @@ private fun shade(lit: Float) = Shadow(Color.Black.copy(alpha = 0.5f * (1f - lit
  * buttons turn.
  */
 internal fun Modifier.ccPane(shape: Shape, lit: () -> Float): Modifier =
-    drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), Clear) }
+    if (Os && !com.lumera.app.os.OsAccess.contrast) osPane(shape, lit)
+    else drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), Clear) }
         .glassPane(HomeGlass.Liquid, shape, lit).drawBehind {
         val l = lit()
         if (l > 0f) drawOutline(shape.createOutline(size, layoutDirection, this), Color.White.copy(alpha = 0.94f), alpha = l)
@@ -402,7 +404,7 @@ private fun Button(model: CcModel, item: CcItem) {
             Box(
                 Modifier.size(30.dp).then(
                     // On: the sound corner's drop of blue glass (violet for Do Not Disturb, sun for the timer)
-                    if (on && Os) Modifier.drawBehind { drawCircle(SystemBlue) }
+                    if (on && Os) Modifier.drawBehind { drawCircle(osOnBlue()) }
                     else if (on) Modifier.blueDisc(tint = tint)
                     else Modifier.drawBehind { drawCircle(Color.White.copy(alpha = 0.12f + 0.06f * lit)) }
                 ),
@@ -470,7 +472,7 @@ private fun SoundTile(model: CcModel, lit: Float, modifier: Modifier) {
         val on by animateFloatAsState(if (asked == null && device != null || model.soundAsk?.let { !it.failed && it.key.startsWith("bt:") } == true) 1f else 0f, tween(160), label = "CcSoundOn")
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(36.dp).drawBehind { drawCircle(lerp(lerp(Color.White.copy(alpha = 0.14f), Ink.copy(alpha = 0.08f), lit), SystemBlue, on)) },
+                Modifier.size(36.dp).drawBehind { drawCircle(lerp(Color.White.copy(alpha = 0.14f), Ink.copy(alpha = 0.08f), lit)); if (on > 0f) drawCircle(osOnBlue(), alpha = on) },
                 contentAlignment = Alignment.Center
             ) { NeonGlyph(soundGlyph(model), { lerp(lerp(Color.White, Ink, lit), OnSystemBlue, on) }, Modifier.size(20.dp), plain = true) }
             Spacer(Modifier.weight(1f))
@@ -747,7 +749,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                 if (appRow) Modifier.animateContentSize(tween(200)).heightIn(min = 56.dp)
                 else Modifier.height(if ((row.detail != null && !(Os && row.key in OsValueRows)) || row.battery != null) 48.dp else 42.dp)
             )
-            .then(if (empty) Modifier else if (Os) Modifier.osRow(shape) { lit } else Modifier.ccPane(shape) { lit })
+            .then(if (empty) Modifier else if (Os) Modifier.osPane(shape) { lit } else Modifier.ccPane(shape) { lit })
             // (Neon Tokyo OS: only the plate grows: the words keep their size and place, round 61 saw
             // them step to the left with the focus)
             .then(if (Os) Modifier.graphicsLayer { scaleX = 1f / scale; scaleY = 1f / scale } else Modifier)
@@ -971,12 +973,23 @@ private fun AppIconDisc(pkg: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** A list row in Neon Tokyo OS: a breath of white at rest with no outline, a white plate in focus. */
-private fun Modifier.osRow(shape: Shape, lit: () -> Float): Modifier = drawBehind {
-    val l = lit()
+/**
+ * The one material of Neon Tokyo OS's Control Center, its tiles, buttons and rows alike (h13 saw two,
+ * outlined glass with a sheen across it on the front page and flat rows in the lists): a breath of
+ * white with the light along its upper edge, a white plate in focus.
+ */
+private fun Modifier.osPane(shape: Shape, lit: () -> Float): Modifier = drawWithCache {
     val outline = shape.createOutline(size, layoutDirection, this)
-    drawOutline(outline, Color.White.copy(alpha = 0.10f * (1f - l)))
-    if (l > 0f) drawOutline(outline, Color.White.copy(alpha = 0.95f), alpha = l)
+    val rim = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.26f), 0.5f to Color.White.copy(alpha = 0.09f), 1f to Color.White.copy(alpha = 0.07f))
+    val hair = Stroke(1.dp.toPx())
+    onDrawBehind {
+        val l = lit()
+        if (l < 1f) {
+            drawOutline(outline, Color.White.copy(alpha = 0.10f), alpha = 1f - l)
+            drawOutline(outline, rim, alpha = 1f - l, style = hair)
+        }
+        if (l > 0f) drawOutline(outline, Color.White.copy(alpha = 0.95f), alpha = l)
+    }
 }
 
 private val OsMarkedSettings = setOf("bt-settings", "wifi-settings", "allow-names", "eth")
