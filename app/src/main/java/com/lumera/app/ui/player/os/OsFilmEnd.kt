@@ -196,7 +196,7 @@ internal fun OsFilmEnd(
                 Spacer(Modifier.height(16.dp))
                 Text(
                     "WATCH NEXT",
-                    color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f),
+                    color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.9f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 1.4.sp

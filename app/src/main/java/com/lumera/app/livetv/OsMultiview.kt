@@ -613,7 +613,7 @@ private fun MultiviewStrip(
                             // left", as everywhere, round 44)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.weight(1f).height(2.dp).background(if (on) Color(0x220A1530) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(1.dp))) {
-                                    Box(Modifier.fillMaxWidth(show.progress(now)).height(2.dp).background(if (on) Color(0xFF0B8FB8) else com.lumera.app.ui.components.NeonPalette.Cyan, RoundedCornerShape(1.dp)))
+                                    Box(Modifier.fillMaxWidth(show.progress(now)).height(2.dp).background(if (on) com.lumera.app.os.OsOn.ink else com.lumera.app.os.OsOn.lit, RoundedCornerShape(1.dp)))
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Text(leftOf(show.stop - now), color = grey, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false)
@@ -756,7 +756,7 @@ private fun MultiviewTile(
             .background(Color(0xFF050B1E))
             .border(
                 if (framed && quiet) 2.dp else 1.dp,
-                if (framed && quiet) com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.14f), shape
+                if (framed && quiet) com.lumera.app.os.OsOn.lit.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.14f), shape
             )
     ) {
         // (no picture: the one card for it, the guide window's, its letters over what is on,
@@ -774,7 +774,7 @@ private fun MultiviewTile(
         )
         // The channel's name while its picture comes
         else Column(Modifier.fillMaxSize().padding(24.dp).graphicsLayer { alpha = 1f - picture }, verticalArrangement = Arrangement.Center) {
-            Box(Modifier.size(width = 22.dp, height = 2.dp).background(com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f), RoundedCornerShape(1.dp)))
+            Box(Modifier.size(width = 22.dp, height = 2.dp).background(com.lumera.app.os.OsOn.lit.copy(alpha = 0.9f), RoundedCornerShape(1.dp)))
             Spacer(Modifier.size(8.dp))
             // (what is on, when the guide knows: the foot names the channel already, and "Neon One"
             // stood twice in one tile, critic film round 28)
@@ -940,7 +940,7 @@ private fun MultiviewTile(
                 Icon(
                     Icons.AutoMirrored.Rounded.VolumeUp,
                     contentDescription = "Sound",
-                    tint = com.lumera.app.ui.components.NeonPalette.Cyan,
+                    tint = com.lumera.app.os.OsOn.lit,
                     modifier = Modifier.size(16.dp)
                 )
             } else if (framed && failed) Box(Modifier.height(lineH), contentAlignment = Alignment.Center) {
@@ -972,7 +972,7 @@ private fun MultiviewTile(
             // (cyan as every other live progress line, white on the framed one alone: white and
             // grey here stood apart from the guide's, the strip's and On TV now's, critic film
             // round 61)
-            Box(Modifier.fillMaxWidth(share).height(2.dp).background(com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f)))
+            Box(Modifier.fillMaxWidth(share).height(2.dp).background(com.lumera.app.os.OsOn.lit.copy(alpha = 0.9f)))
         }
     }
 }
@@ -999,7 +999,7 @@ private fun MultiviewInfo(programmes: List<Programme>?, framed: Boolean, hidden:
             .background(Color.White.copy(alpha = 0.2f))
     ) {
         val share = if (on.stop > on.start) ((now - on.start).toFloat() / (on.stop - on.start)).coerceIn(0f, 1f) else 0f
-        Box(Modifier.fillMaxWidth(share).height(2.dp).background(if (framed) Color.White.copy(alpha = 0.92f) else com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f)))
+        Box(Modifier.fillMaxWidth(share).height(2.dp).background(if (framed) Color.White.copy(alpha = 0.92f) else com.lumera.app.os.OsOn.lit.copy(alpha = 0.9f)))
     }
     Spacer(Modifier.size(8.dp))
     Text(

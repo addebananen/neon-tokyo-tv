@@ -893,7 +893,7 @@ private fun DetailsScreenBody(
                             Text(
                                 text = com.lumera.app.os.OsComingSoon.outLine(it.first, cinema = it.second),
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium, shadow = Shadow(Color.Black.copy(alpha = 0.7f), blurRadius = 14f)),
-                                color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f),
+                                color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.95f),
                                 maxLines = 1
                             )
                         }
@@ -933,7 +933,7 @@ private fun DetailsScreenBody(
                             Text(
                                 text = it.line,
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium, shadow = Shadow(Color.Black.copy(alpha = 0.7f), blurRadius = 14f)),
-                                color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f),
+                                color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.95f),
                                 maxLines = 1
                             )
                         }
@@ -1004,7 +1004,7 @@ private fun DetailsScreenBody(
                             text = words,
                             style = MaterialTheme.typography.bodyLarge.copy(shadow = Shadow(Color.Black.copy(alpha = 0.7f), blurRadius = 14f), fontWeight = FontWeight.Medium),
                             // (a wait in the guide's cyan, as its "Starts in 39 min", critic film round 64)
-                            color = if (words.startsWith("Starts in")) com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.84f),
+                            color = if (words.startsWith("Starts in")) com.lumera.app.os.OsOn.lit.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.84f),
                             maxLines = 1,
                             modifier = Modifier.padding(start = 2.dp)
                         )
@@ -1892,7 +1892,7 @@ private fun OsHoldOkMark() {
                 drawCircle(Color.White.copy(alpha = 0.3f), radius = (size.minDimension - ring) / 2f, style = androidx.compose.ui.graphics.drawscope.Stroke(ring))
                 val held = osHoldShown.floatValue
                 if (held > 0f) drawArc(
-                    com.lumera.app.ui.components.NeonPalette.Cyan, startAngle = -90f, sweepAngle = 360f * held, useCenter = false,
+                    com.lumera.app.os.OsOn.lit, startAngle = -90f, sweepAngle = 360f * held, useCenter = false,
                     topLeft = inset, size = box,
                     style = androidx.compose.ui.graphics.drawscope.Stroke(ring * 1.4f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                 )
@@ -2953,7 +2953,7 @@ private fun RecommendationRow(
                             val capYear = item.releaseInfo?.let { r -> Regex("\\d{4}").find(r)?.value }
                             Text(
                                 if (self && !cardFocused) "This film" else item.name,
-                                color = if (self && !cardFocused) com.lumera.app.ui.components.NeonPalette.Cyan else Color.White,
+                                color = if (self && !cardFocused) com.lumera.app.os.OsOn.lit else Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,

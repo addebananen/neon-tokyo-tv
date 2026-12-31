@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.lumera.app.livetv.IptvChannel
+import com.lumera.app.livetv.OsMyTeam
 import com.lumera.app.livetv.OsTeams
 import com.lumera.app.livetv.Programme
 import com.lumera.app.livetv.hhmm
@@ -66,7 +67,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** A programme on now on one of the household's channels, and the one after it. */
-internal data class OsLiveNow(val channel: IptvChannel, val show: Programme, val next: Programme?)
+internal data class OsLiveNow(val channel: IptvChannel, val show: Programme, val next: Programme?, /** The household's own team plays. */ val mine: Boolean = false)
 
 /** Not for a film home: an adult channel or one with nothing named on. */
 private val osHiddenGroups = Regex("(?i)adult|xxx|18\\+|porn")
@@ -74,13 +75,15 @@ private val osHiddenGroups = Regex("(?i)adult|xxx|18\\+|porn")
 /**
  * Neon Tokyo OS: what is on now across the household's channels, for the film home's "On TV now"
  * row (Google TV and YouTube TV put live programmes beside the catalog, critic film round 36):
- * matches first (a programme naming two sides, "SHL: Luleå – Frölunda"), then by channel number.
+ * the household's own team first ([OsMyTeam]), then other matches (a programme naming two sides,
+ * "SHL: Luleå – Frölunda"), then by channel number.
  */
 internal fun osOnTvNow(
     channels: List<IptvChannel>,
     guide: Map<String, List<Programme>>,
     now: Long,
-    max: Int = 10
+    max: Int = 10,
+    mine: OsMyTeam.Mine = OsMyTeam.Mine()
 ): List<OsLiveNow> {
     val on = ArrayList<OsLiveNow>()
     for (c in channels.sortedBy { it.number }) {
@@ -90,10 +93,10 @@ internal fun osOnTvNow(
         if (at < 0) continue
         val show = shows[at]
         if (show.title.isBlank() || show.title.length < 2) continue
-        on += OsLiveNow(c, show, shows.getOrNull(at + 1))
+        on += OsLiveNow(c, show, shows.getOrNull(at + 1), mine = mine.any && mine.plays(show.title))
     }
     val (matches, rest) = on.partition { OsTeams.teamsOf(it.show.title).isNotEmpty() }
-    return (matches + rest).take(max)
+    return (matches.sortedByDescending { it.mine } + rest).take(max)
 }
 
 /**
@@ -123,7 +126,7 @@ internal fun rememberOnTvNow(minute: Long): List<OsLiveNow> {
         // (the guide let go of behind Home, on its way back: the row stays as it stood)
         if (guide.isEmpty() && live.guideLetGo) return@produceState
         value = if (channels.isEmpty() || guide.isEmpty()) emptyList()
-        else withContext(Dispatchers.Default) { osOnTvNow(channels, guide, System.currentTimeMillis()) }
+        else withContext(Dispatchers.Default) { osOnTvNow(channels, guide, System.currentTimeMillis(), mine = OsMyTeam.mine(context)) }
         lastOnTv = minute to value
     }
     return on
@@ -292,7 +295,7 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
                 val y = size.height - 10.dp.toPx()
                 val w = (size.width - inset * 2f).coerceAtLeast(0f)
                 drawLine(ink.copy(alpha = 0.16f), Offset(inset, y), Offset(inset + w, y), 3.dp.toPx(), StrokeCap.Round)
-                drawLine(if (focused) Color(0xFF0A1426) else NeonPalette.Cyan, Offset(inset, y), Offset(inset + w * run, y), 3.dp.toPx(), StrokeCap.Round)
+                drawLine(if (focused) Color(0xFF0A1426) else com.lumera.app.os.OsOn.lit, Offset(inset, y), Offset(inset + w * run, y), 3.dp.toPx(), StrokeCap.Round)
             }
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp)
     ) {
@@ -301,7 +304,7 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
                 Box(Modifier.size(7.dp).background(com.lumera.app.livetv.OsRecRed, CircleShape))
                 Spacer(Modifier.width(7.dp))
                 Text(
-                    "${l.channel.number}  \u00B7  ${l.channel.name.uppercase()}",
+                    (if (l.mine) "YOUR TEAM  \u00B7  " else "") + "${l.channel.number}  \u00B7  ${l.channel.name.uppercase()}",
                     fontFamily = GlassFamily,
                     fontSize = 11.sp,
                     lineHeight = 14.sp,
@@ -374,7 +377,7 @@ internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) 
             Box(Modifier.size(8.dp).background(com.lumera.app.livetv.OsRecRed, CircleShape))
             Spacer(Modifier.width(9.dp))
             com.lumera.app.ui.components.NeonText(
-                "ON TV NOW  \u00B7  ${l.channel.number}  \u00B7  ${l.channel.name.uppercase()}",
+                (if (l.mine) "YOUR TEAM IS ON" else "ON TV NOW") + "  \u00B7  ${l.channel.number}  \u00B7  ${l.channel.name.uppercase()}",
                 style = com.lumera.app.ui.components.NeonType.eyebrow(13.sp).themed()
             )
         }

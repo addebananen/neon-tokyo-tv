@@ -952,6 +952,27 @@ fi
 key BACK; sleep 2
 adb logcat -d -s OsSearch:I | grep "back to Home" | tail -n 1 >> "$OUT/search-home.txt"
 grep -q "back to Home" "$OUT/search-home.txt" || echo "::warning::Back in a search from Home didn't go back to Home"
+# An empty watchlist begins itself: titles out of the person's own rows, OK saves one on the spot (the
+# bookmark's jump slowed down), the next beside it too, then the list they made ("See your list"),
+# which they stay on: the last step of its part (bare caps, logged)
+adb logcat -c
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab watchlist > /dev/null 2>&1
+sleep 5
+key DPAD_RIGHT; sleep 2
+adb exec-out screencap -p > "$OUT/watchlist-start.png"
+adb shell settings put global animator_duration_scale 8; sleep 0.5
+adb shell input keyevent DPAD_CENTER; slow_caps slow-keep 3
+adb shell settings put global animator_duration_scale 0; sleep 1
+key DPAD_RIGHT; sleep 1
+key DPAD_CENTER; sleep 1.5
+adb exec-out screencap -p > "$OUT/watchlist-start-two.png"
+key DPAD_CENTER; sleep 0.6
+key DPAD_CENTER; sleep 0.6
+key DPAD_UP; sleep 1
+key DPAD_CENTER; sleep 2.5
+adb exec-out screencap -p > "$OUT/watchlist-start-list.png"
+adb logcat -d -s NeonFilm:* TitleMenu:* | grep "watchlist start\|my list" | tail -n 12 > "$OUT/watchlist-start-log.txt"
+grep -q "watchlist start: keep" "$OUT/watchlist-start-log.txt" || echo "::warning::an empty watchlist saved nothing out of its own row"
 
 fi
 
@@ -979,9 +1000,9 @@ adb logcat -d -s NeonGuide:* | grep "page " | tail -n 2 > "$OUT/guide-page-log.t
 grep -q "page down: " "$OUT/guide-page-log.txt" && grep -q "page up: " "$OUT/guide-page-log.txt" \
   || echo "::warning::The guide never turned a page on channel up/down"
 quick DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 1
-# Down to the hockey channel; resting there, its picture starts live and silent in the window
+# The hockey channel leads, the household's team (Luleå) being on (OsMyTeam); resting there, its picture starts live and silent in the window
 # beside the guide's hero
-key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 5
+sleep 5
 lshot live-guide-hockey
 adb logcat -d -s NeonLive:* | grep "preview" | tail -n 3 > "$OUT/live-preview-log.txt"
 # Right moves the guide's time line on: two hours later, then Left twice back to now
@@ -1109,11 +1130,11 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb exec-out screencap -p > "$OUT/live-guide-playing-on.png"
   adb logcat -d -s NeonLive:* | grep "preview: \|back in the guide" | tail -n 4 > "$OUT/live-playing-on-log.txt"
   grep -q "preview: playing .* with sound" "$OUT/live-playing-on-log.txt" || echo "::warning::Back in the guide, the channel watched never played on in its window"
-  # Back in the guide: the top row, then down to the hockey channel; OK held opens its menu, where
+  # Back in the guide: the top row, the hockey channel (your team leads); OK held opens its menu, where
   # "Earlier on Hockey Live" (under "Watch from the start") lists what it showed before off its
   # archive; OK plays the latest of them from its start (logged, no shot), Back leaves it
   quick DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 1
-  key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
+  sleep 2
   adb logcat -c
   hold_keys 23 1.4; sleep 1.5
   key DPAD_DOWN; sleep 0.5
@@ -1157,14 +1178,14 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   fi
   adb logcat -d -s NeonLive:* | grep "score: scores" | tail -n 2 > "$OUT/live-score-hidden-log.txt"
   # Multiview (the box): OK held on Hockey Live, "Add to multiview" (tapped by its words, as its
-  # place in the menu moves with the programme's lines); Up to the channel above, OK held,
+  # place in the menu moves with the programme's lines); down to Nordic Sport (3), OK held,
   # "Open multiview · 2 channels": the two side by side, the sound from the framed one; Right moves the
   # frame and the sound (bare caps, logged); Back leaves
   adb logcat -c
   hold_keys 23 1.4; sleep 1.5
   if tap_seek "Add to multiview"; then
     sleep 1.2
-    key DPAD_UP; sleep 1.5
+    key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 1.5
     hold_keys 23 1.4; sleep 1.5
     tap_seek "Open multiview" || echo "::warning::the channel menu had no Open multiview"
     sleep 7
@@ -1265,13 +1286,13 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     elif [ "$(ended)" -lt 2 ]; then echo "::warning::a live channel whose stream ended was not asked for again twice ($(ended))"; fi
     key BACK; sleep 2
   fi
-  # A team followed: up to the top row and down to the hockey channel (its match on now, "SHL:
+  # A team followed: up to the top row, the hockey channel (its match on now, "SHL:
   # Luleå – Frölunda"), OK held, "Remind me of every Luleå match" (tapped by its words): every
   # match of theirs in the guide gets a reminder (logged); the menu again, the focus on the line
   # now "Stop reminding me of every Luleå match" (a bare cap), which OK takes back with its reminders
   # (so none comes up over the walk's later steps)
   quick DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 1
-  key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
+  sleep 2
   adb logcat -c
   hold_keys 23 1.4; sleep 1.5
   if tap_seek "Remind me of every Lule"; then
@@ -1471,8 +1492,20 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   sleep 3
   # Paused and left alone for ten seconds: the pause screen over the dimmed frame; then the
   # Picture and sound panel (Up out of it, Up to the buttons, along to the last but one)
-  adb shell input keyevent DPAD_CENTER; sleep 12
+  adb logcat -c
+  adb shell input keyevent DPAD_CENTER; sleep 6
+  # (the frame it stopped on shrinks to a print, slowed down to be caught on its way)
+  adb shell settings put global animator_duration_scale 9
+  for i in $(seq 1 40); do adb logcat -d -s NeonFilm:* | grep -q "pause print: [0-9]" && break; sleep 0.25; done
+  slow_caps slow-print 5
+  adb shell settings put global animator_duration_scale 0; sleep 3
   pshot player-pause-info
+  # Up keeps the print in the album and the pause screen stays (a bare cap, logged); Up again is the
+  # controls, as ever
+  adb shell input keyevent DPAD_UP; sleep 2.5
+  adb exec-out screencap -p > "$OUT/player-pause-kept.png"
+  adb logcat -d -s NeonFilm:* | grep "pause print" | tail -n 3 > "$OUT/pause-print-log.txt"
+  grep -q "pause print: kept in the album, YES" "$OUT/pause-print-log.txt" || echo "::warning::Up on the pause screen kept no print in the album"
   adb shell input keyevent DPAD_UP; sleep 2
   adb shell input keyevent DPAD_UP; sleep 1.2
   for k in 1 2 3; do adb shell input keyevent DPAD_RIGHT; sleep 0.8; done
@@ -1795,6 +1828,16 @@ shot watchlist-ticket-stub
 key DPAD_CENTER; sleep 9
 adb exec-out screencap -p > "$OUT/page-resume-colours.png"
 key BACK; sleep 2
+# The morning after: last night's ticket among Home's widgets (nt_stub: the last one seen, whatever
+# the hour), then with the focus on it (two bare caps, logged)
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --ez nt_stub true > /dev/null 2>&1
+sleep 2
+key HOME; sleep 6
+adb exec-out screencap -p > "$OUT/home-morning-stub.png"
+key DPAD_DOWN; sleep 2.5
+adb exec-out screencap -p > "$OUT/home-morning-stub-focus.png"
+adb logcat -d -s NeonFilm:* | grep "morning stub" | tail -n 3 > "$OUT/morning-stub-log.txt"
+grep -q "morning stub: " "$OUT/morning-stub-log.txt" || echo "::warning::last night's ticket never came to Home"
 fi
 [ -n "${SRV:-}" ] && { adb reverse --remove tcp:8090 > /dev/null 2>&1; kill "$SRV" 2> /dev/null; }
 key HOME; sleep 2

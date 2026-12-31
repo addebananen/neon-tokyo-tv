@@ -465,7 +465,11 @@ fun LiveTvScreen(
                 pick != SEARCH -> index.byGroup[pick].orEmpty()
                 else -> null
             }
-            val made by produceState(remember(profileId) { quick(shown)?.let { shown to it } ?: ("" to emptyList()) }, shown, index, favouriteChannels, lists, query, sports, hidden) {
+            // (OS: the household's own team leads All channels and Favourites while it plays, OsMyTeam.
+            // Third: the same channels by their numbers, which channel up and down go by)
+            fun led(pick: String) = osGuide && (pick == ALL || pick == FAVOURITES)
+            fun ledBy(pick: String, all: List<IptvChannel>, first: List<String>) = Triple(pick, if (led(pick)) OsMyTeam.lead(all, first) else all, all)
+            val made by produceState(remember(profileId) { quick(shown)?.let { ledBy(shown, it, OsMyTeam.led) } ?: Triple("", emptyList<IptvChannel>(), emptyList<IptvChannel>()) }, shown, index, favouriteChannels, lists, query, sports, hidden, OsTeams.followed) {
                 val pick = shown
                 val ready = quick(pick) ?: withContext(Dispatchers.Default) {
                     if (pick == ALL) channels.filter { it.group !in hidden }
@@ -475,9 +479,23 @@ fun LiveTvScreen(
                         else channels.filterIndexed { i, _ -> words.all { it in searchable[i] } }.take(400)
                     }
                 }
-                value = pick to ready
+                if (!led(pick)) {
+                    value = ledBy(pick, ready, emptyList())
+                    return@produceState
+                }
+                if (value.first != pick) value = ledBy(pick, ready, OsMyTeam.led)
+                // (from the whole list, so a match is found whichever group is open)
+                if (guide.isEmpty()) return@produceState
+                val first = withContext(Dispatchers.Default) {
+                    OsMyTeam.on(ready, guide, System.currentTimeMillis(), OsMyTeam.mine(context)).take(OsMyTeam.MOST).map { it.id }
+                }
+                if (first != OsMyTeam.led) android.util.Log.i("NeonGuide", "your team leads: ${first.mapNotNull { byId[it]?.name }}")
+                OsMyTeam.led = first
+                value = ledBy(pick, ready, first)
             }
             val list = made.second
+            val byNumber = made.third
+            val teamRows = remember(list, byNumber) { if (list === byNumber) emptySet() else OsMyTeam.led.toHashSet() }
             // "No channels" only once the list for the group shown has been worked out
             val listReady = made.first == shown
             // OS: the screen never opens on an empty page. With no favourites (or the guide asked
@@ -768,6 +786,10 @@ fun LiveTvScreen(
                     val listState = rememberLazyListState()
                     val firstRow = remember { FocusRequester() }
                     LaunchedEffect(made.first) { if (list.isNotEmpty()) listState.scrollToItem(0) }
+                    // (your team's row came to the top as the guide opened: it is seen, not above the edge)
+                    LaunchedEffect(teamRows) {
+                        if (teamRows.isNotEmpty() && listState.firstVisibleItemIndex in 1..teamRows.size) listState.scrollToItem(0)
+                    }
                     LaunchedEffect(guideEnter, made.first, list.size) {
                         if (!guideEnter || made.first != ALL || list.isEmpty()) return@LaunchedEffect
                         // After the menu's own focus on the screen (200 ms after it opens, on All
@@ -939,7 +961,7 @@ fun LiveTvScreen(
                                 if (osGuide) OsGuideRow(
                                     modifier = (if (index == 0) Modifier.focusRequester(firstRow) else Modifier).focusRequester(pageRequester(channel.id)),
                                     channel = channel,
-                                    name = if (plainNames) OsChannelNames.plain(channel.name) else channel.name,
+                                    country = channel.country.takeUnless { plainNames },
                                     programmes = guide[channel.epgId],
                                     now = now,
                                     favourite = channel.id in favouriteSet,
@@ -951,8 +973,9 @@ fun LiveTvScreen(
                                         guideFocus = channel
                                         if (playedOn != null && channel.id != playedOn && System.currentTimeMillis() - playedAt > 700L) playedOn = null
                                     },
-                                    onClick = { playing = list to list.indexOf(channel) },
-                                    onHold = { channelMenu = channel; menuList = list }
+                                    team = channel.id in teamRows,
+                                    onClick = { playing = byNumber to byNumber.indexOf(channel) },
+                                    onHold = { channelMenu = channel; menuList = byNumber }
                                 ) else ChannelRow(
                                     modifier = if (index == 0) Modifier.focusRequester(firstRow) else Modifier,
                                     channel = channel,
@@ -1821,7 +1844,7 @@ private fun GroupItem(
             modifier = Modifier.weight(1f)
         )
         if (count != null) {
-            Text("$count", color = if (os) (if (focused) Color(0xFF0A1530).copy(alpha = 0.6f) else Color.White.copy(alpha = 0.45f)) else if (focused) NeonPalette.Cyan else NeonPalette.Lilac.copy(alpha = 0.6f), fontSize = 13.sp)
+            Text("$count", color = if (os) (if (focused) Color(0xFF0A1530).copy(alpha = 0.6f) else Color.White.copy(alpha = 0.45f)) else if (focused) com.lumera.app.os.OsOn.lit else NeonPalette.Lilac.copy(alpha = 0.6f), fontSize = 13.sp)
         }
     }
 }
@@ -1868,7 +1891,7 @@ private fun ChannelRow(
     ) {
         Text(
             "${channel.number}",
-            color = if (focused) NeonPalette.Cyan else NeonPalette.Lilac.copy(alpha = 0.7f),
+            color = if (focused) com.lumera.app.os.OsOn.lit else NeonPalette.Lilac.copy(alpha = 0.7f),
             fontSize = 15.sp,
             textAlign = TextAlign.End,
             modifier = Modifier.width(40.dp)
@@ -1905,7 +1928,7 @@ private fun ChannelRow(
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 if (favourite) Text("  ★", color = NeonPalette.Sun, fontSize = 15.sp)
-                if (last) Text("  · last watched", color = NeonPalette.Cyan.copy(alpha = 0.8f), fontSize = 12.sp)
+                if (last) Text("  · last watched", color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.8f), fontSize = 12.sp)
             }
             val on = nowNext?.now
             val next = nowNext?.next
@@ -1929,7 +1952,7 @@ private fun ChannelRow(
                     if (next != null) {
                         Text(
                             "NEXT ${hhmm(next.start)}  ${next.title}",
-                            color = NeonPalette.Cyan.copy(alpha = 0.75f),
+                            color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.75f),
                             fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1950,7 +1973,7 @@ internal fun Progress(value: Float, modifier: Modifier = Modifier, track: Float 
                 .fillMaxWidth(value.coerceIn(0f, 1f))
                 // Neon Tokyo OS: cyan as the guide's own bars beside it (round 22: pink to cyan here,
                 // cyan in the cells)
-                .background(if (com.lumera.app.os.NeonOs.active) SolidColor(NeonPalette.Cyan) else Brush.horizontalGradient(listOf(NeonPalette.Magenta, NeonPalette.Cyan)))
+                .background(if (com.lumera.app.os.NeonOs.active) SolidColor(com.lumera.app.os.OsOn.lit) else Brush.horizontalGradient(listOf(NeonPalette.Magenta, com.lumera.app.os.OsOn.lit)))
         )
     }
 }
@@ -2715,14 +2738,14 @@ private fun TextDialog(title: String, initial: String, onChange: (String) -> Uni
                 onValueChange = { text = it; onChange(it) },
                 singleLine = true,
                 textStyle = androidx.compose.ui.text.TextStyle(color = NeonPalette.Text, fontSize = 20.sp),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(NeonPalette.Cyan),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(com.lumera.app.os.OsOn.lit),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { keyboard?.hide(); onDone(text) }),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color.Black.copy(alpha = 0.35f))
-                    .border(1.5.dp, NeonPalette.Cyan.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                    .border(1.5.dp, com.lumera.app.os.OsOn.lit.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
                     .padding(horizontal = 16.dp, vertical = 14.dp)
                     .focusRequester(field)
                     .semantics { contentDescription = title }

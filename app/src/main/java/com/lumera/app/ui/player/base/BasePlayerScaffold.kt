@@ -376,6 +376,9 @@ fun BasePlayerScaffold(
         numberJump = null
     }
     var showPauseOverlay by remember { mutableStateOf(false) }
+    // Neon Tokyo OS: the frame the film was left on, as a print Up keeps in the album
+    val pausePrint = remember { com.lumera.app.ui.player.os.OsPausePrint() }
+    var printUp by remember { mutableStateOf(false) }
     var showSubtitleOffsetBar by remember { mutableStateOf(false) }
     var showSubtitleSizeBar by remember { mutableStateOf(false) }
     var showSubtitleDelayBar by remember { mutableStateOf(false) }
@@ -1009,6 +1012,20 @@ fun BasePlayerScaffold(
                     return@onPreviewKeyEvent true
                 }
 
+                // (the pause print: the first Up keeps it in the album and the screen stays; Up
+                // again, and every other key, is the player's as before)
+                if (keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                    val down = keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN
+                    if (down && keyEvent.nativeKeyEvent.repeatCount == 0) {
+                        printUp = showPauseOverlay && pausePrint.offers
+                        if (printUp) pausePrint.keep(context, pauseInfo?.title.orEmpty())
+                    }
+                    if (printUp) {
+                        if (!down) printUp = false
+                        return@onPreviewKeyEvent true
+                    }
+                }
+
                 // (a slow start: OK, whatever has the focus, opens the other sources, as the line
                 // under the ring says)
                 if (osOfferOthers && !panelOpen && (keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_ENTER)) {
@@ -1318,7 +1335,14 @@ fun BasePlayerScaffold(
                     info = pauseInfo,
                     positionMs = liveUiState.value.positionMs,
                     durationMs = uiState.durationMs,
-                    accent = accent
+                    accent = accent,
+                    print = if (!com.lumera.app.os.NeonOs.box || !com.lumera.app.os.NeonOs.osPlayer || isTrailer) null else ({
+                        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { pausePrint.letGo() } }
+                        com.lumera.app.ui.player.os.OsPausePrintLayer(
+                            pausePrint, title = pauseInfo.title, at = remember { formatTime(liveUiState.value.positionMs) },
+                            shrunk = 1f - OS_RECEDE, edge = PlayerEdge, tint = { filmSample?.color }
+                        )
+                    })
                 )
             } else {
                 PauseBrandOverlay(
@@ -3094,7 +3118,7 @@ private fun BoxScope.OsScenesStrip(
                                 // (full up to where the film is, the rest of the scene at a third: all
                                 // of it full, it ran past the white mark as if watched, critic film
                                 // round 65)
-                                val cyan = com.lumera.app.ui.components.NeonPalette.Cyan
+                                val cyan = com.lumera.app.os.OsOn.lit
                                 val spanX = size.width * spanFrom
                                 val spanW = (size.width * (spanTo - spanFrom) - 2.dp.toPx()).coerceAtLeast(2f)
                                 val sr = androidx.compose.ui.geometry.CornerRadius(sh / 2f)
@@ -3209,7 +3233,7 @@ private fun OsSceneTile(number: Int, startMs: Long, frame: androidx.compose.ui.g
                     .background(Color(0xC7081120), RoundedCornerShape(999.dp))
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             ) {
-                Text("Now", color = Color(0xFF0AB4CF), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
+                Text("Now", color = com.lumera.app.os.OsOn.lit, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -3318,7 +3342,7 @@ private fun BoxScope.OsTrackPopover(
                     // (in the search's words and order: what the phone is for, then how, critic film round 22)
                     if (phoneJoined) "Phone connected" else "Send subtitles from your phone",
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-                    color = if (phoneJoined) Color(0xFF0AB4CF) else Color.White.copy(alpha = 0.92f)
+                    color = if (phoneJoined) com.lumera.app.os.OsOn.lit else Color.White.copy(alpha = 0.92f)
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
@@ -3512,7 +3536,7 @@ private fun ControlButton(
                         layout(0, 0) { p.place(-p.width / 2, buttonSize.roundToPx() - (if (lit) 11.dp else 9.dp).roundToPx()) }
                     }
                     .then(if (lit) Modifier.background(Color(0xFF0A1530), CircleShape).padding(2.dp) else Modifier)
-                    .background(com.lumera.app.ui.components.NeonPalette.Cyan, CircleShape)
+                    .background(com.lumera.app.os.OsOn.lit, CircleShape)
             )
         }
         // Neon Tokyo OS: the button in focus says what it does under it, as YouTube's players do

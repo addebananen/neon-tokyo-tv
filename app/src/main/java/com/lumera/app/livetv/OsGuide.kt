@@ -228,7 +228,7 @@ internal fun OsGuideRuler(
             // tonight's, critic film round 29)
             if (shift > 0L) Text(
                 "${osGuideDayWord(start, now) ?: "Later"}  ·  from ${hhmm(start)}",
-                color = NeonPalette.Cyan,
+                color = com.lumera.app.os.OsOn.lit,
                 // (the ruler's own size and line, so it stands on the marks' baseline: at 12 sp
                 // on its own line it sat 8 px under "11:30", critic film round 63)
                 fontSize = 13.sp,
@@ -239,7 +239,7 @@ internal fun OsGuideRuler(
                 Modifier
                     .offset(x = xNow - 22.dp, y = (-1).dp)
                     .clip(RoundedCornerShape(50))
-                    .background(NeonPalette.Cyan)
+                    .background(com.lumera.app.os.OsOn.lit)
                     .padding(horizontal = 7.dp, vertical = 2.dp)
             ) {
                 // (a line of its own height, on the marks' baseline: on the style's taller line the
@@ -319,8 +319,8 @@ internal fun OsGuideHero(
         Row(Modifier.height(21.dp), verticalAlignment = Alignment.CenterVertically) {
             if (channel != null) {
                 Text(
-                    "${channel.number}  \u00B7  ${channel.name}".uppercase(),
-                    color = NeonPalette.Cyan.copy(alpha = 0.9f),
+                    "${channel.number}  \u00B7  ${channel.said}".uppercase(),
+                    color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.9f),
                     fontSize = 13.sp,
                     lineHeight = 19.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -338,7 +338,7 @@ internal fun OsGuideHero(
                 Spacer(Modifier.width(12.dp))
                 val wait = ((on.start - now + 59_999L) / 60_000L).coerceAtLeast(1)
                 // (in the cyan the banner and the reminder say it in, critic film round 19)
-                Text(if (wait >= 60) "Starts in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "Starts in $wait min", color = NeonPalette.Cyan.copy(alpha = 0.92f), fontSize = 15.sp, lineHeight = 19.sp)
+                Text(if (wait >= 60) "Starts in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "Starts in $wait min", color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.92f), fontSize = 15.sp, lineHeight = 19.sp)
             } else if (on != null) {
                 Text("${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, lineHeight = 19.sp)
                 Spacer(Modifier.width(12.dp))
@@ -389,12 +389,14 @@ internal fun OsGuideHero(
 internal fun OsGuideRow(
     modifier: Modifier = Modifier,
     channel: IptvChannel,
-    /** Its name as this list says it ([OsChannelNames]). */
-    name: String = channel.name,
+    /** The country it is from, where this list has more than one ([OsChannelNames]). */
+    country: String? = channel.country,
     programmes: List<Programme>?,
     now: Long,
     favourite: Boolean,
     last: Boolean,
+    /** The household's own team plays on it ([OsMyTeam]): it stands first and says why. */
+    team: Boolean = false,
     /** Still playing on in the guide's window, with sound: "WATCHING", as the channel list says it. */
     playingOn: Boolean = false,
     onFocus: () -> Unit,
@@ -472,7 +474,7 @@ internal fun OsGuideRow(
             }
             .okPress(onClick, onHold)
             .focusable()
-            .semantics { contentDescription = name },
+            .semantics { contentDescription = channel.said },
         verticalAlignment = Alignment.CenterVertically
     ) {
         // The channel: a lighter glass in focus with white writing; the one ice-white plate in the
@@ -492,14 +494,23 @@ internal fun OsGuideRow(
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LitText(
-                "${channel.number}",
-                color = { lerp(Color.White.copy(alpha = 0.55f), if (solid) Ink.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.8f), lit) },
-                fontSize = 13.sp,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.widthIn(min = 24.dp)
-            )
+            Column(Modifier.widthIn(min = 24.dp)) {
+                LitText(
+                    "${channel.number}",
+                    color = { lerp(Color.White.copy(alpha = 0.55f), if (solid) Ink.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.8f), lit) },
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                // (from where, under its number: before the name it was all one read of the row,
+                // whole-OS critic rounds 63 and 64)
+                if (country != null) LitText(
+                    country,
+                    color = { lerp(Color.White.copy(alpha = 0.4f), if (solid) Ink.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.66f), lit) },
+                    fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, maxLines = 1, softWrap = false
+                )
+            }
             Spacer(Modifier.width(6.dp))
             // (no logo, no box of initials: its room goes to the name, which takes two lines there,
             // whole-OS critic round 63: "SE: Channel …" beside a box saying "SCH")
@@ -523,12 +534,12 @@ internal fun OsGuideRow(
             } else Spacer(Modifier.width(4.dp))
             Column(Modifier.weight(1f)) {
                 LitText(
-                    name + (if (favourite) "  ★" else ""),
+                    channel.name + (if (favourite) "  ★" else ""),
                     color = { lerp(Color.White.copy(alpha = 0.92f), if (solid) Ink else Color.White, lit) },
                     fontSize = 14.sp,
                     lineHeight = 17.sp,
                     fontWeight = FontWeight.Medium,
-                    maxLines = if (playingOn || last) 1 else 2,
+                    maxLines = if (playingOn || last || team) 1 else 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 // (the channel watched last says so in a word under its name: a bare cyan dot said
@@ -543,7 +554,7 @@ internal fun OsGuideRow(
                     Modifier
                         .padding(top = 2.dp)
                         .height(14.dp)
-                        .drawBehind { drawRoundRect(lerp(NeonPalette.Cyan, if (solid) Color(0xFF0A1F3A) else NeonPalette.Cyan, lit), cornerRadius = CornerRadius(3.dp.toPx())) }
+                        .drawBehind { drawRoundRect(lerp(com.lumera.app.os.OsOn.lit, if (solid) Color(0xFF0A1F3A) else com.lumera.app.os.OsOn.lit, lit), cornerRadius = CornerRadius(3.dp.toPx())) }
                         .padding(horizontal = 5.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -552,7 +563,11 @@ internal fun OsGuideRow(
                         color = { lerp(Color(0xFF06223A), if (solid) Color.White else Color(0xFF06223A), lit) },
                         fontSize = 8.5.sp, lineHeight = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1, softWrap = false
                     )
-                } else if (last) LitText(
+                } else if (team) LitText(
+                    "YOUR TEAM",
+                    color = { lerp(Color(0xFF7CC4FF), if (solid) com.lumera.app.os.OsOn.ink else Color(0xFFA9D8FF), lit) },
+                    fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, maxLines = 1, softWrap = false
+                ) else if (last) LitText(
                     "LAST WATCHED",
                     color = { lerp(Color.White.copy(alpha = 0.55f), if (solid) Ink.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.8f), lit) },
                     // (a hair tighter: in the narrow column it read "LAST WA…", critic film round 32)
@@ -647,7 +662,7 @@ internal fun OsGuideRow(
                                 // the programme's share across a cell cut at the guide's start, the
                                 // fills stopped short of the line, critic film round 4)
                                 val fill = (x(now) - left).coerceIn(0f, right - left)
-                                if (fill > 0f) drawRoundRect(lerp(NeonPalette.Cyan.copy(alpha = 0.75f), Ink.copy(alpha = 0.55f), plate), topLeft = Offset(left, y), size = Size(fill, bar), cornerRadius = CornerRadius(bar / 2))
+                                if (fill > 0f) drawRoundRect(lerp(com.lumera.app.os.OsOn.lit.copy(alpha = 0.75f), Ink.copy(alpha = 0.55f), plate), topLeft = Offset(left, y), size = Size(fill, bar), cornerRadius = CornerRadius(bar / 2))
                             }
                         }
                     }
@@ -655,7 +670,7 @@ internal fun OsGuideRow(
                     // trace over the programmes, so it never cuts through their titles
                     val xn = x(now) - 1f
                     if (xn < 0f || xn > w) return@drawBehind
-                    val line = NeonPalette.Cyan.copy(alpha = 0.85f)
+                    val line = com.lumera.app.os.OsOn.lit.copy(alpha = 0.85f)
                     drawRect(line, topLeft = Offset(xn, -6.dp.toPx()), size = Size(2f, 6.dp.toPx()))
                     drawRect(line, topLeft = Offset(xn, h), size = Size(2f, 6.dp.toPx()))
                     // and on into the row above and below its words, so now reads as one line down
@@ -852,7 +867,7 @@ internal fun OsGuideRow(
                                 androidx.compose.material3.Icon(
                                     Icons.Filled.Notifications,
                                     contentDescription = "Reminder set",
-                                    tint = if (onAt && litMostly) Color(0xFF0A7F95) else NeonPalette.Cyan,
+                                    tint = if (onAt && litMostly) com.lumera.app.os.OsOn.ink else com.lumera.app.os.OsOn.lit,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Spacer(Modifier.width(3.dp))
@@ -927,7 +942,7 @@ internal fun OsGuideRow(
                                 androidx.compose.material3.Icon(
                                     Icons.Filled.Notifications,
                                     contentDescription = "Reminder set",
-                                    tint = Color(0xFF0A7F95),
+                                    tint = com.lumera.app.os.OsOn.ink,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Spacer(Modifier.width(3.dp))
@@ -1008,7 +1023,7 @@ internal fun OsGuideRow(
                         if (laterBell) androidx.compose.material3.Icon(
                             Icons.Filled.Notifications,
                             contentDescription = "Reminder later",
-                            tint = NeonPalette.Cyan,
+                            tint = com.lumera.app.os.OsOn.lit,
                             modifier = Modifier.size(11.dp)
                         )
                     }

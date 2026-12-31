@@ -275,7 +275,9 @@ internal fun CinematicPauseOverlay(
     info: PauseInfo,
     positionMs: Long,
     durationMs: Long,
-    accent: Color
+    accent: Color,
+    /** OS: the film's frame as a print, over the veil and under the words ([com.lumera.app.ui.player.os.OsPausePrintLayer]). */
+    print: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
     val remaining = (durationMs - positionMs).coerceAtLeast(0L)
@@ -321,6 +323,7 @@ internal fun CinematicPauseOverlay(
                 )
             )
     ) {
+        print?.invoke()
         Text(
             text = nowClock,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -892,7 +895,7 @@ internal fun NextUpCard(
                 text = "UP NEXT  ·  S${info.seasonNumber} E${info.episodeNumber}",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp),
                 // (the OS's one cyan, as every eyebrow of the player and the guide)
-                color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.92f)
+                color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.92f)
             ) else {
                 Text(
                     text = "Up next",
@@ -947,7 +950,7 @@ internal fun NextUpCard(
                     // (the white pill with dark words that Skip intro, Start over and Keep watching
                     // are in focus: a grey one round a dark keycap read as switched off, critic
                     // film round 65)
-                    val fill = Color(0xFF0AB4CF)
+                    val fill = (if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsOn.ink else Color(0xFF0AB4CF))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -1012,7 +1015,7 @@ internal fun NextUpCard(
                         )
                         drawArc(Color.White.copy(alpha = if (osCard) 0.22f else 0.18f), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
                         drawArc(
-                            if (osCard) com.lumera.app.ui.components.NeonPalette.Cyan else Color.White,
+                            if (osCard) com.lumera.app.os.OsOn.lit else Color.White,
                             -90f, 360f * ring, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round)
                         )
                     }
@@ -1187,7 +1190,7 @@ internal fun StartCurtain(
     // 25 s; the TV opens films on the quiet curtain below, which lifts on the first picture)
     if (com.lumera.app.os.NeonOs.box && !com.lumera.app.os.OsAccess.still) {
         // Neon Tokyo OS: the neon film start (a Tokyo street lit by a tube that tears open on the film)
-        com.lumera.app.ui.player.os.NeonFilmStart(title = title, lifted = lifted, onDone = onDone, modifier = modifier, skip = skip, mood = mood)
+        com.lumera.app.ui.player.os.NeonFilmStart(title = title, lifted = lifted, onDone = onDone, modifier = modifier, skip = skip, mood = mood, film = true)
         return
     }
     val lift by animateFloatAsState(
@@ -1364,14 +1367,14 @@ internal fun PlayerPillButton(
                             val y = size.height - 6.dp.toPx()
                             val run = (size.width - 2 * inset).coerceAtLeast(0f)
                             drawLine(
-                                Color(0xFF0AB4CF).copy(alpha = 0.22f),
+                                (if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsOn.ink else Color(0xFF0AB4CF)).copy(alpha = 0.22f),
                                 androidx.compose.ui.geometry.Offset(inset, y),
                                 androidx.compose.ui.geometry.Offset(inset + run, y),
                                 strokeWidth = 3.dp.toPx(),
                                 cap = androidx.compose.ui.graphics.StrokeCap.Round
                             )
                             drawLine(
-                                Color(0xFF0AB4CF),
+                                (if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsOn.ink else Color(0xFF0AB4CF)),
                                 androidx.compose.ui.geometry.Offset(inset, y),
                                 androidx.compose.ui.geometry.Offset(inset + run * p, y),
                                 strokeWidth = 3.dp.toPx(),
