@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.lumera.app.launcher.glass.panesAt
 import com.lumera.app.os.OsAccess
 import com.lumera.app.os.OsSounds
 import kotlinx.coroutines.delay
@@ -408,7 +409,7 @@ private fun BoxScope.BoardTile(
     val width by animateDpAsState(w, spring(dampingRatio = 0.86f, stiffness = 380f), label = "BoardWidth")
     val height by animateDpAsState(h, spring(dampingRatio = 0.86f, stiffness = 380f), label = "BoardHeight")
     // (the one in the hand passes over the others)
-    val place0 = Modifier.zIndex(if (mine) 1f else 0f).offset { at() }.graphicsLayer { this.alpha = alpha() }
+    val place0 = Modifier.zIndex(if (mine) 1f else 0f).offset { at() }.panesAt(alpha).graphicsLayer { this.alpha = alpha() }
     if (item.kind == BoardKind.Extra) {
         val card = TodayExtra.cards.firstOrNull { it.key == item.opts["key"] } ?: return
         Box(
@@ -460,7 +461,7 @@ private fun PlusTile(place: BoardPlace, ui: BoardUi, shape: RoundedCornerShape, 
     val edit = ui.edit
     NeonTile(
         width = w, height = h, shape = shape, color = Color(0xFF9FC4FF),
-        modifier = Modifier.offset { at() }.graphicsLayer { this.alpha = alpha() * (if (ui.focused == BoardRules.PLUS) 1f else 0.62f) },
+        modifier = Modifier.offset { at() }.panesAt(alpha).graphicsLayer { this.alpha = alpha() * (if (ui.focused == BoardRules.PLUS) 1f else 0.62f) },
         onClick = { if (ui.edit == null) onAdd() },
         onLongClick = onHold,
         focusRequester = ui.requester(BoardRules.PLUS),

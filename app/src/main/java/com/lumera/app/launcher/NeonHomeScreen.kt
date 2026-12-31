@@ -1,6 +1,7 @@
 package com.lumera.app.launcher
 
 import android.app.ActivityOptions
+import com.lumera.app.launcher.glass.panesAt
 import com.lumera.app.os.osEn
 import android.app.SearchManager
 import android.content.BroadcastReceiver
@@ -1226,7 +1227,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     verticalAlignment = Alignment.Top
                 ) {
                     // (quiet, the small clock gives way to the large one at the foot)
-                    Column(Modifier.graphicsLayer { alpha = (1f - maxOf(hush, clockHush)) * underTabs() }) {
+                    Column(Modifier.panesAt { underTabs() }.graphicsLayer { alpha = (1f - maxOf(hush, clockHush)) * underTabs() }) {
                         HomeClock({ resumes }, light = { clockLight.value }, ignite = { topShown() }, pool = { sheetHush })
                         // The profile's own widgets, if it picked any: none of the styles has them
                         val widgetsVersion by HomeWidgets.version.collectAsState()
@@ -1253,7 +1254,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = topShown() * (1f - maxOf(ccOver, clockHush)) * underTabs() }
+                        modifier = Modifier.padding(top = 6.dp).panesAt { underTabs() }.graphicsLayer { alpha = topShown() * (1f - maxOf(ccOver, clockHush)) * underTabs() }
                     ) {
                         fun up(paper: NeonWallpaper) {
                             focusMoved()
@@ -1331,6 +1332,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     modifier = Modifier
                         .padding(start = Side, top = tabsTop)
                         .offset { IntOffset(0, (drop.value - rise.value).roundToInt()) }
+                        .panesAt { tabsLeft() }
                         .graphicsLayer {
                             alpha = shown() * (1f - maxOf(0.72f * ccHush, SwitchHush * switchBack)) * tabsLeft()
                             translationY = (1f - shown()) * 14.dp.toPx()
@@ -1915,7 +1917,7 @@ private fun HomeRows(
         // (Neon Tokyo OS: one order on every wallpaper, Watch & listen first and Today under it, the
         // rows as a block down at the foot: round 60 found the two swapped from one film to the next)
         Column(
-            modifier = Modifier.onSizeChanged { onHeight(it.height) }.then(if (board != null) Modifier.graphicsLayer { alpha = rowsLeft(); compositingStrategy = CompositingStrategy.ModulateAlpha } else Modifier),
+            modifier = Modifier.onSizeChanged { onHeight(it.height) }.then(if (board != null) Modifier.panesAt(rowsLeft).graphicsLayer { alpha = rowsLeft(); compositingStrategy = CompositingStrategy.ModulateAlpha } else Modifier),
             verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 11.dp else 17.dp)
         ) {
             (if (down && !com.lumera.app.os.NeonOs.active) rows.asReversed() else rows).forEach { row -> row() }
@@ -2704,6 +2706,7 @@ internal fun NeonTile(
             .zIndex(if (focused) 1f else 0f)
             .onPlaced { placed[0] = it }
             .then(if (onFocusRect != null) Modifier.onGloballyPositioned { if (focused) tellWhere(always = false) } else Modifier)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.panesAt { faded } else Modifier)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
