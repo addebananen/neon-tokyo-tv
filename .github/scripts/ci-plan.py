@@ -83,12 +83,12 @@ RULES = [
     # (the viewer of a capture is walked after one is taken over a game)
     ([J + "launcher/HomeCaptures*"], "k:g,c1"),
     # looks: the theme picker, waking, the quiet Home, the screensaver, the welcome
-    ([J + "launcher/OsThemes*", J + "launcher/OsMyLooks*", J + "launcher/OsDayPass*", J + "launcher/OsAppLook*", J + "launcher/HomeStyle*",
+    ([J + "launcher/OsThemes*", J + "launcher/OsMyLooks*", J + "launcher/OsPhotoLooks*", J + "launcher/PhotoEvening*", J + "launcher/OsDayPass*", J + "launcher/OsAppLook*", J + "launcher/HomeStyle*",
       J + "launcher/HomeIcons*", J + "launcher/IconRemix*", J + "launcher/NeonAura*", J + "launcher/TileScenes*",
       J + "launcher/HomeBackground*", J + "launcher/PictureStill*", J + "os/OsAppLooks*", J + "launcher/PhotoSpots*"], "k:a2,t1"),
     ([J + "album/*", J + "remote_input/Album*", "app/src/main/assets/album*",
       ".github/scripts/os-4k-o.sh", ".github/scripts/album-photos.py"], "k:o"),
-    ([J + "launcher/*Wake*", J + "intro/*", J + "launcher/Quiet*", J + "launcher/HomeDream*", J + "dream/*",
+    ([J + "launcher/*Wake*", J + "intro/*", J + "launcher/Quiet*", J + "launcher/OwnDays*", J + "launcher/HomeDream*", J + "dream/*",
       J + "launcher/OsWelcome*", J + "os/OsProfilesWake*", J + "os/OsAccess*", J + "os/OsRest*", J + "os/SleepQuiet*",
       J + "os/OsGreeting*", J + "launcher/CinemaLights*"], "k:t2"),
     # going back to an earlier version (the way itself is walked by the versions job, with the module)

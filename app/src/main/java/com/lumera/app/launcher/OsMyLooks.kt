@@ -145,7 +145,7 @@ internal object OsMyLooks {
     private fun tidy(context: Context) {
         val app = context.applicationContext
         val worn = HomeProfiles.get(app).profiles.value.mapNotNull { it.background }
-        val kept = (list.mapNotNull { it.photo } + worn).toSet()
+        val kept = (list.mapNotNull { it.photo } + worn + OsPhotoLooks.files(app)).toSet()
         com.lumera.app.album.AlbumWallpaper.making {
             pictures(app).listFiles()?.filter { f -> kept.none { f.path.startsWith(it) } && System.currentTimeMillis() - f.lastModified() > 60_000L }?.forEach { it.delete() }
         }
@@ -193,6 +193,32 @@ internal object OsMyLooks {
  */
 internal object OsLookMix {
     private class Tone(val icons: List<String>, val yt: List<String>, val film: List<String>, val names: List<String>, val clocks: List<String>, val sounds: List<String>, val wakes: List<String>)
+
+    /** One of the words a look of [light] is named by. */
+    fun word(light: String, random: kotlin.random.Random): String = (tones[light] ?: tones.getValue("blue")).names.random(random)
+
+    /**
+     * A look round a photo of one's own in [light]: the picture [photo] (the album's [album]) behind
+     * Home, and everything else of the tone that goes with it. [resting]: the album is its
+     * screensaver, else the photo alone. The same [random] gives the same look.
+     */
+    fun round(light: String, name: String, photo: String, album: String, resting: Boolean, random: kotlin.random.Random): OsMyLooks.Saved {
+        val tone = tones[light] ?: tones.getValue("blue")
+        // (never neon signs or the icons as drawn: the photo's own colour is to be seen in them)
+        val icons = tone.icons.filter { it != "Neon" && it != "Own" }.random(random)
+        val glass = listOf("Liquid", "Liquid", "Soft", "Frost").random(random)
+        return OsMyLooks.Saved(
+            key = OsPhotoLooks.KEY + album, name = name,
+            // (what lies under it should the photo go)
+            theme = lights.entries.first { it.value.first == light && it.key !in setOf("deepblue:holiday", "deepblue:newyear") }.key,
+            glass = glass,
+            motion = if (glass == "Liquid") GlassFocus.choices.random(random).name else null,
+            icons = "Original", tint = icons, clock = tone.clocks.random(random),
+            dream = if (resting) com.lumera.app.dream.NeonDreamStyle.ALBUM else com.lumera.app.dream.NeonDreamStyle.HOME,
+            wake = tone.wakes.random(random), sound = tone.sounds.random(random), yt = tone.yt.random(random), film = tone.film.random(random),
+            photo = photo, album = album
+        )
+    }
 
     private val Quiet = listOf("classic", "centre", "dial", "stacked", "flip")
     private val tones = mapOf(

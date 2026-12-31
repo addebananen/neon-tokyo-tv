@@ -4211,6 +4211,12 @@ private fun HomeBackdrop(style: HomeStyle, picture: String?, wallpaper: NeonWall
     // Neon Tokyo OS: a photo of one's own stands pixel for pixel, just where it was put, and so it neither
     // leans nor is a touch larger than the screen (every one was enlarged by 3.5 %, album round 2)
     val still = com.lumera.app.os.NeonOs.active && picture != null && !isVideo(picture)
+    if (com.lumera.app.os.NeonOs.box) {
+        // (the light stays on a photo until something else has its place: it came up bright for a moment as another wallpaper was tried)
+        val photo = remember { arrayOfNulls<android.net.Uri>(1) }
+        if (still && media != null) photo[0] = media.uri
+        PhotoEvening.Follow(context, shown = plane.shown?.let { it == photo[0] } ?: still)
+    }
     val larger by animateFloatAsState(if (still) 1f else LEAN_SCALE, tween(650), label = "homeLean")
     fun leans(): Offset = if (larger <= 1f) Offset.Zero else lean() * ((larger - 1f) / (LEAN_SCALE - 1f))
     if (glass) {
@@ -4671,6 +4677,7 @@ internal fun PictureBackdrop(path: String, shown: Boolean, alpha: () -> Float, d
                     it,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    colorFilter = PhotoEvening.filter(),
                     modifier = Modifier.fillMaxSize().graphicsLayer {
                         scaleX = zoom.value
                         scaleY = zoom.value

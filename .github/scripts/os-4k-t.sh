@@ -214,6 +214,9 @@ shot themes-looks-daynight
 # Looks of one's own: Mix me a look deals (OK), the card beside it is what it dealt; that card's own
 # menu (Hold OK) keeps one half and deals the other, or names it (it goes on); then the kept look's menu
 t_open_tab looks
+# (left of the looks: the way to one made of a photo, what was dealt, and the card that deals)
+key DPAD_LEFT; sleep 5
+shot themes-look-photo-none
 key DPAD_LEFT; sleep 5
 key DPAD_LEFT; sleep 5
 shot themes-look-mix
@@ -243,9 +246,63 @@ adb shell input keyevent --longpress DPAD_CENTER; sleep 9
 shot themes-look-own-menu
 key BACK; sleep 2
 t_open_tab looks
-t_walk look:neontokyo 4; key DPAD_CENTER; sleep 6
+t_walk look:neontokyo 6; key DPAD_CENTER; sleep 6
 key BACK
 sleep 4
+# Looks made of one's own photos: a few sent to the album as a phone sends them, then the Looks tab
+# has a look of each light; one press puts it on, and the photo has its evening by the hour
+t_photos() {
+  local pd address port token f n
+  python3 -c 'import PIL' 2> /dev/null || timeout 120 pip install -q --break-system-packages pillow || true
+  pd=$(mktemp -d); timeout 200 python3 "$(dirname "$0")/album-photos.py" "$pd" 9 > "$OUT/themes-photos.txt" 2>&1
+  n0=$(t_count AlbumPage "adding")
+  adb shell am start -n "$PKG/com.lumera.app.album.AlbumActivity" > /dev/null 2>&1
+  t_wait AlbumPage "adding" "$n0" 120 || true
+  for _ in $(seq 1 30); do
+    ui_dump /sdcard/ui.xml > /dev/null 2>&1
+    address=$(adb shell cat /sdcard/ui.xml 2>/dev/null | grep -oE '[0-9.]+:80[89][0-9]/[A-Za-z0-9]+' | head -n 1)
+    [ -n "$address" ] && break; sleep 2
+  done
+  [ -n "$address" ] || { echo "::warning::the album never showed its address, no looks of photos"; return 1; }
+  port=$(echo "$address" | sed -E 's/.*:([0-9]+)\/.*/\1/'); token=${address##*/}
+  adb forward tcp:18091 tcp:"$port" > /dev/null
+  n=$(ls "$pd"/*.jpg | wc -l)
+  for f in "$pd"/*.jpg; do n=$((n - 1)); curl -s -m 90 -H "Expect:" -H "Content-Type: application/octet-stream" -H "X-Name: $(basename "$f")" -H "X-Left: $n" --data-binary @"$f" "http://127.0.0.1:18091/$token/photo" >> "$OUT/themes-photos.txt"; echo >> "$OUT/themes-photos.txt"; done
+  sleep 8; key BACK; sleep 3; key BACK; sleep 3
+}
+if t_photos; then
+  n0=$(t_count OsPhotoLooks "made ")
+  t_open_tab looks
+  for _ in $(seq 1 60); do [ "$(t_count OsPhotoLooks "made ")" -ge $((n0 + 3)) ] && break; sleep 1; done
+  adb logcat -d -s OsPhotoLooks:I > "$OUT/photo-looks.txt" 2>&1
+  t_open_tab looks
+  key DPAD_LEFT; sleep 14
+  shot themes-look-photo-3
+  key DPAD_LEFT; sleep 14
+  shot themes-look-photo-2
+  key DPAD_LEFT; sleep 14
+  shot themes-look-photo-1
+  adb shell input keyevent --longpress DPAD_CENTER; sleep 9
+  shot themes-look-photo-menu
+  key BACK; sleep 3
+  n0=$(t_count OsThemes "chose photo:")
+  key DPAD_CENTER
+  t_wait OsThemes "chose photo:" "$n0" 15 || echo "::warning::the look made of a photo was never put on"
+  sleep 16
+  shot home-photo-look
+  # Its evening: midday, as the sun goes down, after dark, and late at night, on a day in May
+  for at in 12@140 21.0@140 23.9@140; do
+    n0=$(t_count PhotoEvening "gold"); t_home --es tide "$at"; sleep 9
+    shot "home-photo-at-${at%%@*}"
+  done
+  adb logcat -d -s PhotoEvening:I >> "$OUT/photo-looks.txt" 2>&1
+  t_home --es tide clock; sleep 2
+  t_open_tab looks
+  shot themes-look-photo-worn
+  t_open_tab looks
+  t_walk look:neontokyo 8; key DPAD_CENTER; sleep 6
+  key BACK; sleep 4
+fi
 # Opened on a tab of its own, as Settings' Look & feel rows open it (the CI's themes:wake)
 n0=$(t_count OsThemes "shown")
 t_home --es panel themes:wake
@@ -286,6 +343,14 @@ sleep 1
 shot home-quiet-hour-coming
 t_wait HourShow "stands" "$h1" 40 || echo "::warning::the hour's figure never stood"
 shot home-quiet-hour
+sleep 12
+# (and the school that comes after it, writing the days left to the day waited for on Home's board)
+h0=$(t_count HourShow "gathers"); h1=$(t_count HourShow "stands")
+t_home --es ambient now --es clock classic; sleep 6
+t_home --es hourshow days
+t_wait HourShow "stands" "$h1" 50 || echo "::warning::the days left were never written"
+shot home-quiet-days
+adb logcat -d -s HourShow:I > "$OUT/hourshow.txt" 2>&1
 sleep 12
 t_home --es ambient now --es clock chosen
 sleep 3
@@ -390,6 +455,9 @@ shot welcome-phone
 # numbers stay the steps they were before it came)
 t_welcome you you; sleep 4
 shot welcome-you
+# (two letters more, each a new piece of the tube)
+key DPAD_CENTER; sleep 1; key DPAD_DOWN DPAD_CENTER; sleep 3
+shot welcome-you-typed
 t_welcome 3 look; sleep 7
 shot welcome-look
 key DPAD_RIGHT; sleep 7
@@ -756,8 +824,10 @@ t_close
 sleep 3
 # (in the overlay service's own window, as on the box)
 adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
-sleep 6
-t_note() { local n0; n0=$(t_count OsNote "stands"); t_home --es say "$1"; t_wait OsNote "stands" "$n0" 15 || echo "::warning::no note stood: $1"; sleep 2; SHOT_NOW=1 shot "$2"; }
+# (the service is there when Android says so: asked before that the word went the plain way and none stood, run 991)
+for _ in $(seq 1 40); do adb shell dumpsys accessibility 2>/dev/null | grep -A3 -i "bound services" | grep -q "Neon" && break; sleep 1; done
+sleep 3
+t_note() { local n0 a; n0=$(t_count OsNote "stands"); for a in 1 2; do t_home --es say "$1"; t_wait OsNote "stands" "$n0" 15 && break; done; [ "$(t_count OsNote "stands")" -gt "$n0" ] || echo "::warning::no note stood: $1"; sleep 2; SHOT_NOW=1 shot "$2"; }
 t_note "'Do Not Disturb on'" note
 sleep 8
 sleep 6

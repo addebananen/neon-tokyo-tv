@@ -1066,6 +1066,7 @@ private fun rowsOf(
             // (read again here: a look just kept or forgotten changes the name before Home hears of it)
             val nowLook = pr?.let { wornLookName(context, it) }
             val mine = OsMyLooks.list.firstOrNull { !dayNight && it.name == nowLook }
+            remember { PhotoEvening.load(context); 0 }
             var forgetting by remember(mine?.key) { mutableStateOf(false) }
             LaunchedEffect(forgetting) { if (forgetting) { kotlinx.coroutines.delay(4000); forgetting = false } }
             var resetting by remember { mutableStateOf(false) }
@@ -1081,6 +1082,11 @@ private fun rowsOf(
                     note = OsSetPage.DayNight.blurb + (if (dayNight) OsDayNight.nextTurn()?.let { ". $it" } ?: "" else "")) { open(OsSetPage.DayNight) },
                 OsSetRow("look:wallpaper", "Wallpaper", worn("Wallpaper"), glyph = Glyph.Picture,
                     note = part("Deep Blue’s living sea in its lights of the day, the films, the paintings, the neon city")) { themes("Wallpaper") },
+                // (a photo of one's own on Home: it warms and darkens with the evening, or stays as it was taken)
+                if (com.lumera.app.os.NeonOs.box && pr?.background?.let { !isVideo(it) } == true) {
+                    OsSetRow("look:evening", "Evening on your photo", null, kind = RowKind.Toggle, on = PhotoEvening.on, glyph = Glyph.Sunset,
+                        note = "Your photo on Home warms as the sun sets and rests lower at night; off, it stays as it was taken") { PhotoEvening.set(context, !PhotoEvening.on); changed() }
+                } else null,
                 OsSetRow("look:glass", "Glass", worn("Glass"), glyph = Glyph.Layers, note = part("What Home’s tiles and the menus are made of")) { themes("Glass") },
                 OsSetRow("look:icons", "Icons", worn("Icons"), glyph = Glyph.Grid, note = part("Every app’s own icon, remixed into one set of colours, or Neon Tokyo’s line signs")) { themes("Icons") },
                 OsSetRow("look:focus", "Motion", worn("Motion"), glyph = Glyph.Pulse, note = part("What a tile of liquid glass plays as the focus lands on it")) { themes("Motion") },
@@ -1830,9 +1836,9 @@ internal fun faceLight(person: HomeProfile): Color {
     return faceColours(list.indexOfFirst { it.id == person.id }.coerceAtLeast(0)).first
 }
 
-/** A person on the room's TV: their face over their own Home's wallpaper, their name under it (as it is typed, too). */
+/** A person on the room's TV: their face over their own Home's wallpaper, their name under it . */
 @Composable
-internal fun PersonOnTv(person: HomeProfile, /** Its name is being typed here: larger, a caret after it. */ typing: Boolean = false) {
+internal fun PersonOnTv(person: HomeProfile) {
     val context = LocalContext.current
     val key = remember(person) { roomWallpaper(person) }
     val wallpaper by androidx.compose.runtime.produceState(roomPicture(null, key), key) {
@@ -1848,10 +1854,9 @@ internal fun PersonOnTv(person: HomeProfile, /** Its name is being typed here: l
             drawCircle(Brush.radialGradient(listOf(light.copy(alpha = 0.75f), light.copy(alpha = 0f)), center = c, radius = size.height * 0.66f), radius = size.height * 0.66f, center = c)
         })
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 6.dp)) {
-            ProfileFace(person, Modifier.size(if (typing) 80.dp else 92.dp).border(2.dp, Color.White.copy(alpha = 0.92f), androidx.compose.foundation.shape.CircleShape), letterSize = 40.sp)
+            ProfileFace(person, Modifier.size(92.dp).border(2.dp, Color.White.copy(alpha = 0.92f), androidx.compose.foundation.shape.CircleShape), letterSize = 40.sp)
             Spacer(Modifier.height(9.dp))
-            if (typing) NameLine(person.name.trimStart(), Modifier.width(250.dp), centred = true)
-            else BasicText(
+            BasicText(
                 person.name.ifBlank { " " },
                 style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 21.sp, color = Color.White, shadow = androidx.compose.ui.graphics.Shadow(Color(0x99020820), blurRadius = 10f)),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp)

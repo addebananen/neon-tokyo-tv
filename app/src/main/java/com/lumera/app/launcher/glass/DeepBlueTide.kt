@@ -459,7 +459,10 @@ object DeepBlueTide {
     }
 
     /** The two looks the hour lies between, how far from the first to the second, and the day's own look. */
-    data class Turn(val from: String, val to: String, val f: Double, val dayLook: String, val rise: Double, val set: Double)
+    data class Turn(val from: String, val to: String, val f: Double, val dayLook: String, val rise: Double, val set: Double) {
+        /** The look the sea is nearest to: a small picture of it shows this one (it showed the violet before dawn through all of dawn, round 64). */
+        val nearest: String get() = if (f < 0.5) from else to
+    }
 
     /** Where in the day's looks [millis] falls (or the look [test] names, held). */
     fun turn(millis: Long = clock(), look: String = if (passing) held() else visited() ?: held()): Turn {

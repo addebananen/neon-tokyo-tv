@@ -821,7 +821,7 @@ private fun myLookPicks(): List<ThemePick> = OsMyLooks.list.reversed().mapNotNul
 private const val YOURS = "Yours"
 
 /** A look put together from its pieces' keys as a card: one kept, what is worn now, or a mix just dealt. */
-private fun savedPick(s: OsMyLooks.Saved, opens: String, vararg tags: String): ThemePick? = runCatching {
+private fun savedPick(s: OsMyLooks.Saved, opens: String, vararg tags: String, group: String = YOURS): ThemePick? = runCatching {
     // (a look kept on a wallpaper since taken off the box wears Deep Blue in its place)
     val theme = OsThemes.firstOrNull { it.key == s.theme } ?: OsThemes.first { it.key == "deepblue" }
     // (its own picture, or, where the file is gone, the wallpaper that lay under it)
@@ -844,13 +844,33 @@ private fun savedPick(s: OsMyLooks.Saved, opens: String, vararg tags: String): T
     ThemePick(
         s.key, s.name, if (s.key == OsMyLooks.MIX) "Mix me a look" else s.name,
         "$opens ${if (photo != null) "a picture of your own" else theme.name} $on, $wake and ${voice.title.lowercase()} sounds.",
-        tags.toList().ifEmpty { listOf("Yours") } + if (photo != null) "Your photo" else theme.name.removePrefix("Deep Blue ").ifBlank { theme.name }, YOURS,
+        tags.toList().ifEmpty { listOf("Yours") } + if (photo != null) "Your photo" else theme.name.removePrefix("Deep Blue ").ifBlank { theme.name }, group,
         theme = theme, glass = glass, motion = s.motion?.let { GlassFocus.valueOf(it) }, clock = s.clock, dream = s.dream,
         icons = IconPack.valueOf(s.icons), tint = IconTint.valueOf(s.tint), sound = voice, wake = s.wake,
         yt = s.yt, film = s.film, look = true,
         photo = photo, album = s.album, photoFrom = s.from
     )
 }.getOrNull()
+
+/** The Looks tab's second group on the box: whole looks made from the album's photos. */
+private const val FROM_PHOTOS = "From your photos"
+
+/** The looks made of the person's own photos ([OsPhotoLooks]), or, with no photo to make one of, the way to send some. */
+private fun photoLookPicks(made: List<OsPhotoLooks.Made>, any: Boolean): List<ThemePick> = if (!com.lumera.app.os.NeonOs.box) emptyList() else
+    made.mapNotNull { m -> savedPick(m.look, "Its own colours all through the box:", *listOfNotNull("Made of its light", m.day).toTypedArray(), group = FROM_PHOTOS) }.ifEmpty {
+        listOf(ThemePick(
+            OWN_PHOTO, "A look from your photo", "A look from your photo",
+            if (any) "The box is reading the light in your pictures: in a moment there are looks made of them here."
+            else "Send a picture from your phone, and the box dresses itself in its colours: the glass, the icons, the clock, the sounds and the apps.",
+            listOf("Your own", "One press"), FROM_PHOTOS
+        ))
+    }
+
+/** [look] put on the profile that is home, whole, from outside the picker (the album's own page). */
+internal fun putOnLook(context: Context, look: OsMyLooks.Saved) {
+    val profiles = HomeProfiles.get(context)
+    savedPick(look, "")?.let { putOn(context.applicationContext, profiles, profiles.active(), it) }
+}
 
 /** The wallpaper card [profile] wears now, by its key, for a look kept from it. */
 internal fun wornThemeKey(profile: HomeProfile): String = inUseOf(profile).key
@@ -957,12 +977,12 @@ private fun inUseOf(profile: HomeProfile): OsTheme =
 internal fun roomWallpaper(profile: HomeProfile): String =
     profile.background?.takeIf { !isVideo(it) }?.let { OWN_FILE + it } ?: inUseOf(profile).key
 internal fun roomPicture(context: Context?, key: String): ImageBitmap? {
-    ThemeThumbs.cached(key)?.let { return it }
+    ThemeThumbs.cached(ThemeThumbs.nowKey(key))?.let { return it }
     if (key.startsWith(OWN_FILE)) return if (context == null) null else ThemeThumbs.file(key, key.removePrefix(OWN_FILE))
     val theme = OsThemes.firstOrNull { it.key == key } ?: return null
     if (context == null) return null
-    val look = if (theme.style != HomeStyle.DeepBlue) null else if (theme.light.isNullOrEmpty()) DeepBlueTide.turn().from else theme.light
-    return ThemeThumbs.load(context, key, theme.style, look)
+    val look = if (theme.style != HomeStyle.DeepBlue) null else if (theme.light.isNullOrEmpty()) DeepBlueTide.turn().nearest else theme.light
+    return ThemeThumbs.load(context, ThemeThumbs.nowKey(key), theme.style, look)
 }
 
 /** A picture of one's own behind Home, small, by its key from [roomWallpaper]. */
@@ -1148,7 +1168,13 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
     var mix by remember { mutableStateOf(deal()) }
     // (back from the album, opened from its card: what it wears there may be another)
     var fromAlbum by remember { mutableStateOf(0) }
-    val picks = remember(tab, profile, mix, OsMyLooks.list, fromAlbum) {
+    // Looks made of the album's photos. Those that come while the row stands wait until they push no
+    // card in focus away: taken up on another tab, or with the focus on what stands before them
+    remember { OsPhotoLooks.load(context.applicationContext) }
+    LaunchedEffect(fromAlbum) { OsPhotoLooks.refresh(context.applicationContext) }
+    var photoLooks by remember { mutableStateOf(OsPhotoLooks.list) }
+    val anyPhoto = remember(fromAlbum) { com.lumera.app.os.NeonOs.box && com.lumera.app.album.AlbumStore.any(context) }
+    val picks = remember(tab, profile, mix, OsMyLooks.list, fromAlbum, photoLooks) {
         val all = picksOf(context, tab, profile, inUse)
         if (tab != ThemeTab.Looks) all else {
             val (own, rest) = all.partition { it.group == YOURS }
@@ -1160,7 +1186,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             val dealtNow = "Dealt for you, its parts chosen to go together:"
             listOfNotNull(now) + own + listOfNotNull(
                 savedPick(mix, dealtNow, "New each time"), savedPick(mix.called(OsMyLooks.DEALT, mix.name), dealtNow, "Just mixed")
-            ) + rest
+            ) + photoLookPicks(photoLooks, anyPhoto) + rest
         }
     }
     // The card the focus was on last on this tab, found again as the cards are dealt or renamed
@@ -1176,6 +1202,9 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
     val lookWorn = remember(picks) { tab != ThemeTab.Looks || picks.any { wearing(it) } }
     val inUsePick = remember(picks) { inUseOn(context, profile, inUse, tab, picks) }
     var focused by remember(picks) { mutableStateOf(picks.firstOrNull { it.key == lastOn[0] } ?: inUsePick) }
+    LaunchedEffect(OsPhotoLooks.list, tab, focused.group) {
+        if (tab != ThemeTab.Looks || focused.group == YOURS || focused.group == FROM_PHOTOS) photoLooks = OsPhotoLooks.list
+    }
     fun clear() = clearTried()
     fun leave() {
         clear()
@@ -1521,8 +1550,8 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                                 // (a wake played full screen, as the box will wake)
                                                 onHold = pick.wake?.takeIf { tab == ThemeTab.Wake && it != "off" }?.let { w -> { previewWake = w } }
                                                     ?: pick.dream?.takeIf { tab == ThemeTab.Screensaver }?.let { d -> { watchDream(context, d) } }
-                                                    ?: (if (pick.key == OsMyLooks.DEALT || pick.key.startsWith("mine:")) ({ menuOf = pick }) else null)
-                                                    ?: (if (passesDay(tab, pick)) ({ dayPasses = true }) else null)
+                                                    ?: (if (pick.key == OsMyLooks.DEALT || pick.key.startsWith("mine:") || pick.key.startsWith(OsPhotoLooks.KEY)) ({ menuOf = pick }) else null)
+                                                    ?: (if (passesDay(tab, pick, ownPicture(profile))) ({ dayPasses = true }) else null)
                                             ) { k ->
                                                 OnHomePicture(profile) { CardPicture(pick, inUse, k, worn = here && lookWorn) }
                                             }
@@ -1553,7 +1582,8 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     SheetHint("Back", if (onWorn) "Close" else if (lookWorn) "Keep \u2018${inUsePick.label}\u2019$whose" else "Keep yours")
                     if (focused.key == OsMyLooks.DEALT) SheetHint("Hold OK", "Keep a part, or name it")
                     if (mine) SheetHint("Hold OK", "Rename or remove")
-                    if (passesDay(tab, focused)) SheetHint("Hold OK", "Watch a day go by")
+                    if (focused.key.startsWith(OsPhotoLooks.KEY)) SheetHint("Hold OK", "Another photo, or name it")
+                    if (passesDay(tab, focused, ownPicture(profile))) SheetHint("Hold OK", "Watch a day go by")
                     if (tab == ThemeTab.Wake && focused.wake != "off") SheetHint("Hold OK", "Play it full screen")
                     if (tab == ThemeTab.Screensaver && focused.dream != null) SheetHint("Hold OK", "Play it full screen")
                 }
@@ -1577,6 +1607,19 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             // (dealt again under the open menu, Home behind trying it at once: press on until it is right)
             onDeal = { keepWallpaper -> mix = dealAgain(mix, keepWallpaper); savedPick(mix, "")?.let { tryOn(it) }; android.util.Log.i("OsThemes", "dealt again ${mix.name}: ${mix.theme}") },
             onClose = { menuOf = null }
+        ) else if (pick.key.startsWith(OsPhotoLooks.KEY)) PhotoLookMenu(
+            pick.name, OsPhotoLooks.list.firstOrNull { it.look.key == pick.key }?.day,
+            onName = { menuOf = null; naming = pick },
+            onColours = {
+                OsPhotoLooks.recolour(context, pick.key)?.let { l -> photoLooks = OsPhotoLooks.list; savedPick(l, "", group = FROM_PHOTOS)?.let { menuOf = it; tryOn(it) } }
+            },
+            onPhoto = { said ->
+                OsPhotoLooks.another(context, pick.key) { l ->
+                    said(l != null)
+                    if (l != null) { photoLooks = OsPhotoLooks.list; lastOn[0] = l.key; savedPick(l, "", group = FROM_PHOTOS)?.let { if (menuOf != null) { menuOf = it; tryOn(it) } } }
+                }
+            },
+            onClose = { menuOf = null }
         ) else OwnLookMenu(
             pick.name,
             onRename = { menuOf = null; naming = pick },
@@ -1597,6 +1640,10 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     pick.key.startsWith("mine:") -> OsMyLooks.rename(context, pick.key, n)
                     pick.key == OsMyLooks.WORN -> OsMyLooks.save(context, n, profile, inUse.key)
                     // (a mix kept is a mix worn: it goes on as it gets its name)
+                    pick.key.startsWith(OsPhotoLooks.KEY) -> {
+                        OsPhotoLooks.list.firstOrNull { it.look.key == pick.key }?.let { OsMyLooks.keep(context, it.look, n) }
+                        choose(pick)
+                    }
                     else -> {
                         OsMyLooks.keep(context, mix, n)
                         choose(pick.worn())
@@ -1616,6 +1663,22 @@ private fun OwnLookMenu(name: String, onRename: () -> Unit, onRemove: () -> Unit
     LookMenu(name, "A look of yours", onClose) { look, first ->
         PanelButton("Rename", look, sheet = true, modifier = first, onClick = onRename)
         PanelButton(if (asked) "OK again to remove it" else "Remove", look, sheet = true) { if (asked) onRemove() else asked = true }
+        PanelButton("Done", look, primary = true, onClick = onClose)
+    }
+}
+
+/** What can be done with a look made of a photo: another photo in its place, the rest chosen anew round this one, or a name to keep it by. */
+@Composable
+private fun PhotoLookMenu(name: String, day: String?, onName: () -> Unit, onColours: () -> Unit, onPhoto: (said: (Boolean) -> Unit) -> Unit, onClose: () -> Unit) {
+    // (a photo made ready takes a second or two: the button says so at the press)
+    var busy by remember { mutableStateOf(false) }
+    var none by remember { mutableStateOf(false) }
+    LookMenu(name, if (day != null) "Made of your photo from $day" else "Made of your photo", onClose) { look, first ->
+        PanelButton(if (none) "No more photos" else if (busy) "One moment\u2026" else "Another photo", look, sheet = true, modifier = first) {
+            if (!busy) { busy = true; none = false; onPhoto { found -> busy = false; none = !found } }
+        }
+        PanelButton("New colours", look, sheet = true, onClick = onColours)
+        PanelButton("Name and wear it", look, sheet = true, onClick = onName)
         PanelButton("Done", look, primary = true, onClick = onClose)
     }
 }
@@ -1777,7 +1840,11 @@ private fun CardPicture(pick: ThemePick, inUse: OsTheme, k: Float, /** The star 
             if (mark && pick.key.startsWith("mine:")) OwnLookMark(Glyph.Star)
             else if (mark && pick.key == OsMyLooks.DEALT) OwnLookMark(Glyph.Palette)
         }
-        pick.theme != null -> ThemePicture(pick.theme)
+        pick.theme != null -> {
+            ThemePicture(pick.theme)
+            // (by night the card that follows the sun was the Night card to the pixel: it carries its day)
+            if (pick.theme.style == HomeStyle.DeepBlue && pick.theme.light.isNullOrEmpty()) SunLine()
+        }
         pick.glass != null -> {
             WornPicture(inUse)
             GlassSample(pick.glass)
@@ -2034,8 +2101,8 @@ private fun HintWords(what: String) {
 private val HintCap = 20.dp
 
 /** Deep Blue as it follows the sun: the one wallpaper with a day to watch go by. */
-private fun passesDay(tab: ThemeTab, pick: ThemePick): Boolean =
-    tab == ThemeTab.Wallpaper && com.lumera.app.os.NeonOs.box && pick.theme?.let { it.style == HomeStyle.DeepBlue && it.light.isNullOrEmpty() } == true
+private fun passesDay(tab: ThemeTab, pick: ThemePick, /** A photo of one's own is on Home: it has its evening too. */ own: Boolean = false): Boolean =
+    tab == ThemeTab.Wallpaper && com.lumera.app.os.NeonOs.box && (pick.key == OWN_PHOTO && own && PhotoEvening.on) || tab == ThemeTab.Wallpaper && com.lumera.app.os.NeonOs.box && pick.theme?.let { it.style == HomeStyle.DeepBlue && it.light.isNullOrEmpty() } == true
 
 /** A card: its picture at 16:9, lifted, ringed in white and lit in focus, its name under it. */
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -2857,12 +2924,12 @@ internal fun ThemePicture(theme: OsTheme, /** Under a little Home: the neon city
     // Follow the sun shows the light of the hour now
     val look = when {
         theme.style != HomeStyle.DeepBlue -> null
-        theme.light.isNullOrEmpty() -> DeepBlueTide.turn().from
+        theme.light.isNullOrEmpty() -> DeepBlueTide.turn().nearest
         else -> theme.light
     }
     // (the neon city takes its light from the app in focus: a violet card of it stood beside a wine
     // red Home, critic t11)
-    val key = if (home && theme.style == HomeStyle.Neon) theme.key + ThemeThumbs.LIT else theme.key
+    val key = if (home && theme.style == HomeStyle.Neon) theme.key + ThemeThumbs.LIT else ThemeThumbs.nowKey(theme.key)
     val picture by produceState(ThemeThumbs.cached(key), key) {
         // (read again for the new key: the state outlives a change of it, and a mix just dealt kept the
         // picture of the one before, run 947)
@@ -2872,6 +2939,37 @@ internal fun ThemePicture(theme: OsTheme, /** Under a little Home: the neon city
     // Sakura's own petals on its card, sinking through the light as on Home (round t3: its still
     // read as Golden Dusk's violet-pink)
     if (look == "sakura") SakuraPetals()
+}
+
+/** The day's own line low over the card that follows the sun: the sun's way over the horizon, and where it is on it now. */
+@Composable
+private fun SunLine() {
+    val now = remember { DeepBlueTide.clock() }
+    val cal = remember { java.util.Calendar.getInstance().apply { timeInMillis = now } }
+    val (rise, set) = remember { DeepBlueTide.sunTimes(cal.get(java.util.Calendar.DAY_OF_YEAR), cal.timeZone.getOffset(now) / 3_600_000.0) }
+    Canvas(Modifier.fillMaxSize()) {
+        drawRect(Brush.verticalGradient(0.52f to Color.Transparent, 1f to Color(0xA6040914)))
+        val u = size.height / 100f
+        val left = 10f * u; val right = size.width - 10f * u; val sea = 84f * u; val high = 17f * u
+        fun x(h: Float) = left + h / 24f * (right - left)
+        val noon = ((rise + set) / 2).toFloat(); val half = ((set - rise) / 2).toFloat()
+        // (over the horizon by day, a shallower dip under it by night)
+        fun y(h: Float): Float {
+            val d = kotlin.math.abs(h - noon).let { if (it > 12f) 24f - it else it }
+            return if (d <= half) sea - high * kotlin.math.cos(Math.PI.toFloat() / 2f * d / half)
+            else sea + 7f * u * kotlin.math.sin(Math.PI.toFloat() * (d - half) / (12f - half).coerceAtLeast(1f) / 2f)
+        }
+        drawLine(Color.White.copy(alpha = 0.28f), Offset(left, sea), Offset(right, sea), 0.9f * u)
+        val path = androidx.compose.ui.graphics.Path()
+        for (i in 0..72) (i / 3f).let { h -> if (i == 0) path.moveTo(x(h), y(h)) else path.lineTo(x(h), y(h)) }
+        drawPath(path, Color.White.copy(alpha = 0.7f), style = Stroke(1.5f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        val h = cal.get(java.util.Calendar.HOUR_OF_DAY) + cal.get(java.util.Calendar.MINUTE) / 60f
+        val up = h > rise && h < set
+        val at = Offset(x(h), y(h))
+        val glow = if (up) Color(0xFFFFD79A) else Color(0xFFBFD4FF)
+        drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = 0.75f), Color.Transparent), at, 11f * u), 11f * u, at)
+        drawCircle(if (up) Color(0xFFFFEBC8) else Color(0xFFEAF1FF), 4.2f * u, at)
+    }
 }
 
 /** A scatter of cherry petals over a card, fixed in place (a card at rest holds still). */
@@ -2947,6 +3045,9 @@ private object ThemeThumbs {
 
     @Synchronized
     fun cached(key: String): ImageBitmap? = pictures[key]
+
+    /** [key] with the light of this hour, for the sea that follows the sun: its picture was kept from the hour it was first read (round 64). */
+    fun nowKey(key: String): String = if (key == "deepblue") "$key:now:${DeepBlueTide.turn().nearest}" else key
 
     /** A picture of one's own, from its [path]. */
     fun file(key: String, path: String): ImageBitmap? {

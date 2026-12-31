@@ -430,12 +430,10 @@ private fun MotionRow(title: String, note: String, paused: Boolean = false, butt
                 style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 11.sp, color = look.dim)
             )
         }
-        // (held: an outline and the tick, no light of their own, their words still read; critic t11
-        // measured 4:1 here with Increase contrast on)
+        // (held: as they are, further back, their words still read; critic t11 measured 4:1 here with
+        // Increase contrast on)
         val back = if (!paused) 1f else if (com.lumera.app.os.OsAccess.contrast) 0.86f else 0.56f
-        androidx.compose.runtime.CompositionLocalProvider(LocalPanelHeld provides paused) {
-            Row(Modifier.graphicsLayer { alpha = back }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { buttons() }
-        }
+        Row(Modifier.graphicsLayer { alpha = back }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { buttons() }
     }
 }
 

@@ -139,6 +139,7 @@ internal fun roomOf(key: String, on: Boolean, value: String? = null): RoomScene 
             else -> RoomAct.People
         })
         "look" -> s(when (at) {
+            "evening" -> if (on) RoomAct.Night else RoomAct.Sun
             "day", "tonight" -> if (at == "day" || on) RoomAct.Sun else RoomAct.Night
             "night" -> RoomAct.Night; "turn", "daynight" -> RoomAct.Turn; "save" -> RoomAct.Star
             "glass" -> RoomAct.Glass; "icons" -> RoomAct.Icons; "focus", "motion" -> RoomAct.Tiles; "clock" -> RoomAct.Quiet

@@ -218,6 +218,7 @@ private fun ProfileList(
     // seconds, and the faces then stood with none in focus; so the OS asks whenever the window
     // has the focus and no face does yet, for as long as the sheet is up, at most half a minute)
     val window = androidx.compose.ui.platform.LocalWindowInfo.current
+    var onFaceNow by remember { mutableStateOf(activeId) }
     // (for the CI, which shoots the sheet once a face has the focus)
     if (OsPicker) LaunchedEffect(landed) { if (landed) android.util.Log.i("HomeProfiles", "face in focus") }
     if (OsPicker) LaunchedEffect(Unit) {
@@ -250,7 +251,7 @@ private fun ProfileList(
                     look = look,
                     onClick = { onPick(profile) },
                     onLongClick = { onEdit(profile) },
-                    onFace = { onFace(profile) },
+                    onFace = { onFaceNow = profile.id; onFace(profile) },
                     modifier = if (profile.id == activeId) Modifier.focusRequester(first).onFocusChanged { if (it.isFocused) landed = true } else Modifier
                 )
             }
@@ -258,7 +259,8 @@ private fun ProfileList(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             // The look and layout of the profile that is home: style, glass, rows and icons
-            list.firstOrNull { it.id == activeId }?.let { active ->
+            // (Neon Tokyo OS: of the face the focus was on last, so Down from anyone's face is theirs)
+            list.firstOrNull { it.id == (if (OsPicker) onFaceNow else activeId) }?.let { active ->
                 if (OsPicker) OsPlateButton("Customise ${active.name}", look) { onEdit(active) } else PanelButton("Customize", look) { onEdit(active) }
             }
             if (!OsPicker) PanelNote("OK switches  ·  hold OK to change a profile", look)
@@ -879,9 +881,6 @@ internal fun PanelButton(text: String, look: HomeLook, primary: Boolean = false,
  * A menu's button in the look's glass: a quiet pane at rest, white with dark writing in focus (or
  * brighter glass for liquid glass), and a dot in the accent before the choice that is made.
  */
-/** Whether the buttons here are held by another setting (Reduce motion over how Home moves). */
-internal val LocalPanelHeld = androidx.compose.runtime.compositionLocalOf { false }
-
 /** Whether the buttons here are a size larger: the accessibility panel's own (round 63: its chips were small). */
 internal val LocalPanelLarge = androidx.compose.runtime.compositionLocalOf { false }
 
@@ -896,8 +895,6 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
     // Neon Tokyo OS: the choice in use is a clear white pill with its tick, at rest (round 33:
     // a tick in an unfilled pill read as less chosen than the pill beside it)
     val chosenOs = primary && com.lumera.app.os.NeonOs.active && text != "Done"
-    // (held back by something else: the choice keeps its tick and an outline, no light of its own)
-    val held = LocalPanelHeld.current
     val large = LocalPanelLarge.current
     // Neon Tokyo OS: a panel's Done is the one size every sheet's Done is (36 dp, 13 sp), never a
     // choice chip's (round 47: Done 32, 35 and 50 px tall across the panels and sheets)
@@ -932,7 +929,9 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
                             // the focus's alone, so the two never read as one: round t9 couldn't
                             // find the focus among the panel's white pills. "Off" chosen says what is
                             // off, not on: it keeps the clear pill, round 43)
-                            val off = text == "Off" || held
+                            // (held by something else, it is still the choice made: the same blue, further back; two
+                            // looks of "chosen" stood in one panel, round 64)
+                            val off = text == "Off"
                             if (off) drawRoundRect(Color.White.copy(alpha = 0.16f * rest), cornerRadius = r)
                             else drawRoundRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(com.lumera.app.os.OsOn.from, com.lumera.app.os.OsOn.to)), cornerRadius = r, alpha = 0.92f * rest)
                             val w = 1.dp.toPx()
