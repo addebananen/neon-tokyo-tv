@@ -1674,7 +1674,7 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.sheetNight(a: Floa
 @Composable
 internal fun rememberSheetRise(): androidx.compose.runtime.State<Float> {
     val rise = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 260 else 480, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(Unit) { rise.animateTo(1f, tween(240, easing = FastOutSlowInEasing)) }
     return rise.asState()
 }
 

@@ -35,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -328,6 +327,8 @@ internal fun CaptureViewer(
             val small = CaptureThumbs.small[uri]
             if (small != null) pictures[uri] = small else pictures.remove(uri)
         }
+        // (browsed on: read whole once the arrow rests; the first one opened, at once)
+        if (whole.isNotEmpty() && now.uri !in whole) delay(CAPTURE_REST_MS)
         for (i in listOf(at, at + 1, at - 1)) {
             val c = captures.getOrNull(i) ?: continue
             // (one already read as a neighbour says so too: the CI waits for the word)
@@ -341,7 +342,7 @@ internal fun CaptureViewer(
                 if (i == at) android.util.Log.i("HomeCaptures", "shown ${i + 1} (clip)")
                 continue
             }
-            val pic = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decodeCapture(context, c.uri) }
+            val pic = kotlinx.coroutines.withContext(CaptureLane) { decodeCapture(context, c.uri) }
             if (pic == null) {
                 android.util.Log.w("HomeCaptures", "couldn't read ${i + 1}")
                 if (c.uri !in unread) unread += c.uri
@@ -472,17 +473,9 @@ internal fun CaptureViewer(
             // the room above the keys, its words beside it from its top line to its foot)
             // The picture's own light behind it all, soft and low, as a photo viewer lets the photo
             // colour the room (round 51: the column of words stood on a flat navy field)
-            Crossfade(targetState = captures.getOrNull(at)?.uri, animationSpec = tween(420), label = "captureGlow") { u ->
-                // (its small copy is enough to be blurred into light, never the whole 4K one)
-                val pic = u?.let { CaptureThumbs.small[it] ?: pictures[it] }
-                if (pic != null) Image(
-                    pic, contentDescription = null, contentScale = ContentScale.Crop,
-                    // (round 52: still a flat field: the picture spread 1.3 times over the whole
-                    // screen, so its colours reach the edges and the words' column, softer and a
-                    // touch brighter, the night over it lighter but for a pool behind the words)
-                    modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.3f; scaleY = 1.3f; alpha = 0.62f * (1f - fullShown) }.blur(80.dp)
-                )
-            }
+            // (round 52: its colours reach the edges and the words' column, softer and a touch brighter,
+            // the night over it lighter but for a pool behind the words)
+            CaptureLight(captures.getOrNull(at)) { 0.62f * (1f - fullShown) }
             // (games critic round 2: the room still read nearly flat, about a fifth of the picture's
             // light; now about a third, the night deeper only behind the words)
             // (games visual critic 5: the words' column at 2.5-3.4:1 over a bright capture's glow: a

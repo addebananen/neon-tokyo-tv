@@ -181,6 +181,27 @@ private class PlayerState {
     var episodeSwitchName by mutableStateOf<String?>(null)
     // Looking up the sources of the next episode; stopped when the player closes or another switch starts
     var episodeSwitchJob: Job? = null
+
+    /** Neon Tokyo OS: the film pressed on begins under the signs going out, its screen takes it over. */
+    fun beginAhead(
+        activity: android.app.Activity,
+        scope: kotlinx.coroutines.CoroutineScope,
+        id: String,
+        settings: PlaybackSettings,
+        url: String,
+        title: String,
+        tracks: PlaybackTrackSelectionStore.Selection?
+    ) = com.lumera.app.ui.player.os.FilmAhead.begin(
+        activity, scope, id, settings,
+        com.lumera.app.ui.player.base.PlayerLoadRequest(
+            mediaUrl = url,
+            title = title,
+            sources = selectedPlayerSources,
+            subtitles = playerSubtitlesOf(selectedPlayerSubtitles),
+            preferredAudioTrackId = tracks?.audioTrackId,
+            preferredSubtitleTrackId = tracks?.subtitleTrackId
+        )
+    )
 }
 
 private fun resolveSubtitleUrl(rawUrl: String, addonTransportUrl: String?): String? {
@@ -267,6 +288,31 @@ private fun sourceDisplayLabel(stream: Stream): String {
         ?: "Source"
     return primary.replace('\n', ' ')
 }
+
+/** How [currentProfile] plays its films: one place, as the player begun at the press on Play and its screen must agree. */
+private fun playbackSettingsOf(currentProfile: com.lumera.app.data.model.ProfileEntity?) = PlaybackSettings(
+    tunnelingEnabled = currentProfile?.tunnelingEnabled ?: false,
+    mapDV7ToHevc = currentProfile?.mapDV7ToHevc ?: false,
+    decoderPriority = currentProfile?.decoderPriority ?: 1,
+    frameRateMatching = currentProfile?.frameRateMatching ?: false,
+    autoplayNextEpisode = currentProfile?.autoplayNextEpisode ?: false,
+    autoSelectSource = currentProfile?.autoSelectSource ?: false,
+    autoplayThresholdMode = currentProfile?.autoplayThresholdMode ?: "percentage",
+    autoplayThresholdPercent = currentProfile?.autoplayThresholdPercent ?: 95,
+    autoplayThresholdSeconds = currentProfile?.autoplayThresholdSeconds ?: 30,
+    preferredAudioLanguage = currentProfile?.preferredAudioLanguage ?: "",
+    preferredAudioLanguageSecondary = currentProfile?.preferredAudioLanguageSecondary ?: "",
+    preferredSubtitleLanguage = currentProfile?.preferredSubtitleLanguage ?: "",
+    preferredSubtitleLanguageSecondary = currentProfile?.preferredSubtitleLanguageSecondary ?: "",
+    subtitleSize = currentProfile?.subtitleSize ?: 100,
+    subtitleOffset = currentProfile?.subtitleOffset ?: 0,
+    subtitleTextColor = currentProfile?.subtitleTextColor?.toInt() ?: 0xFFFFFFFF.toInt(),
+    subtitleBackgroundColor = currentProfile?.subtitleBackgroundColor?.toInt() ?: 0x00000000,
+    assRendererEnabled = currentProfile?.assRendererEnabled ?: false
+)
+
+/** The subtitles of a source as the player takes them. */
+private fun playerSubtitlesOf(from: List<PlayerSubtitlePayload>) = from.map { PlayerSubtitleSource(id = it.id, url = it.url, label = it.name, language = it.language) }
 
 private fun launchExternalPlayer(context: android.content.Context, url: String) {
     try {
@@ -2202,7 +2248,8 @@ class MainActivity : ComponentActivity() {
                                             "external" -> launchExternalPlayer(this@MainActivity, url)
                                             "ask" -> playerState.showPlayerChoiceDialog = true
                                             else -> {
-                                                com.lumera.app.data.player.PlaybackWarmup.knock(url)
+                                                // (Neon Tokyo OS: the film begins here, under the signs going out)
+                                                playerState.beginAhead(this@MainActivity, uiScope, playbackId, playbackSettingsOf(currentProfile), url, resolvedPlaybackTitle.ifBlank { selectedMovieTitle }, playbackTrackSelectionStore.getSelection(playbackId))
                                                 com.lumera.app.ui.motion.NeonMotion.lightsOut { activeView = "player" }
                                             }
                                         }
@@ -2371,14 +2418,7 @@ class MainActivity : ComponentActivity() {
                             }
                             val playerSources = remember(playerState.selectedPlayerSources) { playerState.selectedPlayerSources }
                             val playerSubtitles = remember(playerState.selectedPlayerSubtitles) {
-                                playerState.selectedPlayerSubtitles.map { subtitle ->
-                                    PlayerSubtitleSource(
-                                        id = subtitle.id,
-                                        url = subtitle.url,
-                                        label = subtitle.name,
-                                        language = subtitle.language
-                                    )
-                                }
+                                playerSubtitlesOf(playerState.selectedPlayerSubtitles)
                             }
 
                             // Compute next episode
@@ -2444,26 +2484,7 @@ class MainActivity : ComponentActivity() {
                                 preferredAudioTrackId = rememberedTrackSelection?.audioTrackId,
                                 preferredSubtitleTrackId = rememberedTrackSelection?.subtitleTrackId,
                                 initialSubtitleDelayMs = rememberedTrackSelection?.subtitleDelayMs ?: 0L,
-                                playbackSettings = PlaybackSettings(
-                                    tunnelingEnabled = currentProfile?.tunnelingEnabled ?: false,
-                                    mapDV7ToHevc = currentProfile?.mapDV7ToHevc ?: false,
-                                    decoderPriority = currentProfile?.decoderPriority ?: 1,
-                                    frameRateMatching = currentProfile?.frameRateMatching ?: false,
-                                    autoplayNextEpisode = currentProfile?.autoplayNextEpisode ?: false,
-                                    autoSelectSource = currentProfile?.autoSelectSource ?: false,
-                                    autoplayThresholdMode = currentProfile?.autoplayThresholdMode ?: "percentage",
-                                    autoplayThresholdPercent = currentProfile?.autoplayThresholdPercent ?: 95,
-                                    autoplayThresholdSeconds = currentProfile?.autoplayThresholdSeconds ?: 30,
-                                    preferredAudioLanguage = currentProfile?.preferredAudioLanguage ?: "",
-                                    preferredAudioLanguageSecondary = currentProfile?.preferredAudioLanguageSecondary ?: "",
-                                    preferredSubtitleLanguage = currentProfile?.preferredSubtitleLanguage ?: "",
-                                    preferredSubtitleLanguageSecondary = currentProfile?.preferredSubtitleLanguageSecondary ?: "",
-                                    subtitleSize = currentProfile?.subtitleSize ?: 100,
-                                    subtitleOffset = currentProfile?.subtitleOffset ?: 0,
-                                    subtitleTextColor = currentProfile?.subtitleTextColor?.toInt() ?: 0xFFFFFFFF.toInt(),
-                                    subtitleBackgroundColor = currentProfile?.subtitleBackgroundColor?.toInt() ?: 0x00000000,
-                                    assRendererEnabled = currentProfile?.assRendererEnabled ?: false
-                                ),
+                                playbackSettings = playbackSettingsOf(currentProfile),
                                 skipSegmentInfo = skipSegmentInfo,
                                 nextEpisodeInfo = if (nextEpisode != null) nextEpisodeInfo else null,
                                 onAutoplayNextEpisode = if (nextEpisode != null) {
@@ -2992,6 +3013,7 @@ class MainActivity : ComponentActivity() {
                         PlayerChoiceDialog(
                             onInternal = {
                                 playerState.showPlayerChoiceDialog = false
+                                playerState.beginAhead(this@MainActivity, updateScope, selectedPlaybackId, playbackSettingsOf(currentProfile), selectedVideoUrl, selectedPlaybackTitle.ifBlank { selectedMovieTitle }, playbackTrackSelectionStore.getSelection(selectedPlaybackId))
                                 com.lumera.app.ui.motion.NeonMotion.lightsOut { activeView = "player" }
                             },
                             onExternal = {

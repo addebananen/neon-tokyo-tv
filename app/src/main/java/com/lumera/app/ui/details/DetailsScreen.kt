@@ -332,6 +332,10 @@ private fun DetailsScreenBody(
     }
 
     val firstButtonFocusRequester = remember { FocusRequester() }
+    /** Neon Tokyo OS: Play, or an arrow, pressed on the page's name alone: it counts as the page comes. */
+    val osEarlyPlay = remember(type, id) { mutableStateOf(false) }
+    val osEarlyTurn = remember(type, id) { arrayOfNulls<androidx.compose.ui.input.key.Key>(1) }
+    val osFocus = androidx.compose.ui.platform.LocalFocusManager.current
     val episodesButtonFocusRequester = remember { FocusRequester() }
     val restoreFocusRequester = remember { FocusRequester() }
 
@@ -428,7 +432,22 @@ private fun DetailsScreenBody(
             } else {
                 // First load: focus hero button
                 // (the OS: from the stand-in's Play, which has it until this one is there)
-                if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsFocus.whenThere(firstButtonFocusRequester)
+                if (com.lumera.app.os.NeonOs.active) {
+                    com.lumera.app.os.OsFocus.whenThere(firstButtonFocusRequester)
+                    // (the last arrow pressed while it was on its way counts from here)
+                    val turn = osEarlyTurn[0]
+                    osEarlyTurn[0] = null
+                    val way = when (turn) {
+                        androidx.compose.ui.input.key.Key.DirectionRight -> androidx.compose.ui.focus.FocusDirection.Right
+                        androidx.compose.ui.input.key.Key.DirectionDown -> androidx.compose.ui.focus.FocusDirection.Down
+                        else -> null
+                    }
+                    if (way != null && !osEarlyPlay.value) {
+                        androidx.compose.runtime.withFrameNanos { }
+                        runCatching { osFocus.moveFocus(way) }
+                        android.util.Log.i("NeonFilm", "an arrow pressed before the page was there")
+                    }
+                }
                 else runCatching { firstButtonFocusRequester.requestFocus() }
             }
         }
@@ -472,8 +491,6 @@ private fun DetailsScreenBody(
         else com.lumera.app.ui.components.DetailsHint.card("$type:$id")
             ?: com.lumera.app.ui.components.DetailsHint.name("$type:$id")?.let { com.lumera.app.data.model.stremio.MetaItem(id = id, type = type, name = it) }
     }
-    // (OK pressed on the stand-in's Play: the film starts as the page is there to start it)
-    val osEarlyPlay = remember(type, id) { mutableStateOf(false) }
     val heroPlayed = remember(type, id) { mutableStateOf(osCard?.description?.isNotBlank() == true) }
     var pageSaidUp by remember(type, id) { mutableStateOf(false) }
     LaunchedEffect(contentReady) {
@@ -559,7 +576,8 @@ private fun DetailsScreenBody(
                 osCard,
                 resume = resumePlaybackHint?.takeIf { type != "series" || playbackIdBelongsToSeries(id, it) },
                 waits = !contentReady,
-                early = osEarlyPlay
+                early = osEarlyPlay,
+                turned = osEarlyTurn
             ) { contentAlpha }
         } else if (!contentReady && !osFailed) {
             com.lumera.app.ui.components.DetailsLoadingSweep()

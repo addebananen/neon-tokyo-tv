@@ -48,7 +48,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -183,7 +182,11 @@ internal fun rememberHung(c: GameCapture.Capture, wide: Int): ImageBitmap? {
     return produceState(large.get(c.uri) ?: CaptureThumbs.small[c.uri], c.uri, wide) {
         value = large.get(c.uri) ?: CaptureThumbs.small[c.uri]
         if (value == null) value = withContext(Dispatchers.IO) { smallCopy(context, c) }
-        if (wide > 640 && !c.clip && large.get(c.uri) == null) withContext(Dispatchers.IO) { atWidth(context, c.uri, wide.coerceAtMost(2560)) }?.let { large.put(c.uri, it); value = it }
+        if (wide > 640 && !c.clip && large.get(c.uri) == null) {
+            // (not for one the arrow only passes, and one at a time)
+            delay(CAPTURE_REST_MS)
+            withContext(CaptureLane) { atWidth(context, c.uri, wide.coerceAtMost(2560)) }?.let { large.put(c.uri, it); value = it }
+        }
     }.value
 }
 
@@ -335,7 +338,7 @@ internal fun CaptureWall(all: List<GameCapture.Capture>, onDeleted: (GameCapture
         }
         val rise = remember { Animatable(0f) }
         LaunchedEffect(Unit) {
-            rise.animateTo(1f, tween(if (OsAccess.still) 200 else 420, easing = FastOutSlowInEasing))
+            rise.animateTo(1f, tween(if (OsAccess.still) 200 else 240, easing = FastOutSlowInEasing))
             Log.i("HomeCaptures", "wall of ${captures.size}")
         }
         viewing?.let { i ->
@@ -347,13 +350,7 @@ internal fun CaptureWall(all: List<GameCapture.Capture>, onDeleted: (GameCapture
         FocusOnceShown(first) { landed }
         Box(Modifier.fillMaxSize().drawBehind { sheetNight(rise.value); drawRect(WallNight.copy(alpha = 0.34f * rise.value)) }) {
             // The one in focus lights the room, softly, from where it hangs
-            Crossfade(now.uri, animationSpec = tween(if (OsAccess.still) 0 else 520), label = "wallLight") { u ->
-                val pic = captures.firstOrNull { it.uri == u }?.let { rememberHung(it, 480) }
-                if (pic != null) Image(
-                    pic, null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.3f; scaleY = 1.3f; alpha = 0.34f * rise.value }.blur(80.dp)
-                )
-            }
+            CaptureLight(now) { 0.34f * rise.value }
             Column(
                 Modifier.fillMaxSize().graphicsLayer { alpha = rise.value; if (!OsAccess.still) translationY = (1f - rise.value) * 18.dp.toPx() }
             ) {

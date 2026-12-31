@@ -29,7 +29,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,7 +61,7 @@ import kotlinx.coroutines.delay
  * the very same words ([page], 0 to 1).
  */
 @Composable
-internal fun OsPageLoading(card: MetaItem, resume: String?, waits: Boolean, early: MutableState<Boolean>, page: () -> Float) {
+internal fun OsPageLoading(card: MetaItem, resume: String?, waits: Boolean, early: MutableState<Boolean>, /** An arrow pressed before there was anywhere to go: the page takes it as it stands. */ turned: Array<Key?>, page: () -> Float) {
     val ghosts = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         delay(OsSteady.AFTER)
@@ -138,7 +140,12 @@ internal fun OsPageLoading(card: MetaItem, resume: String?, waits: Boolean, earl
         if (coming) Spacer(Modifier.height(42.dp))
         else Box(
             // (nowhere else to go yet: an arrow must not carry the focus off to the menu)
-            Modifier.onPreviewKeyEvent { waits && (it.key == Key.DirectionRight || it.key == Key.DirectionUp || it.key == Key.DirectionDown) }
+            Modifier.onPreviewKeyEvent { e ->
+                if (!waits) return@onPreviewKeyEvent false
+                val arrow = e.key == Key.DirectionRight || e.key == Key.DirectionUp || e.key == Key.DirectionDown
+                if (arrow && e.type == KeyEventType.KeyDown) turned[0] = e.key
+                arrow
+            }
         ) {
             val at = remember(resume) { resume?.let { parseSeasonEpisodeFromPlaybackId(it) } }
             val word = if (resume != null || card.progress > 0f) "Resume" else "Play"

@@ -18,6 +18,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.flow.firstOrNull
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -47,6 +49,7 @@ class AddonRepository @Inject constructor(
     private fun MetaItem?.sanitize(): MetaItem? =
         this?.takeIf { it.id != null && it.name != null && it.type != null }
     private val CATALOG_TIMEOUT_MS = 10_000L // 10 seconds per catalog request
+    private val FIRST_PART_MS = 1_200L
     private val STREAM_TIMEOUT_MS = 20_000L  // 20 seconds per stream request (torrent addons need more time)
 
     /**
@@ -65,8 +68,12 @@ class AddonRepository @Inject constructor(
      * Searches Cinemeta plus every enabled addon catalog that supports search
      * (AIOMetadata, anime catalogs, ...). Cinemeta answers first in the list so its
      * IMDb ids win when two addons return the same title.
+     *
+     * With [onPart], what has answered so far is handed over as it comes: Cinemeta's two lists
+     * first (or whatever is there after [FIRST_PART_MS]), then each addon's. One slow addon held
+     * every title back until it answered or timed out, up to ten seconds (speed critic, round 28).
      */
-    suspend fun searchMovies(query: String): List<MetaItem> = withContext(Dispatchers.IO) {
+    suspend fun searchMovies(query: String, onPart: (suspend (List<MetaItem>) -> Unit)? = null): List<MetaItem> = withContext(Dispatchers.IO) {
         if (query.trim().length < 3) return@withContext emptyList()
         val searchExtra = "search=" + java.net.URLEncoder.encode(query.trim(), "UTF-8").replace("+", "%20")
 
@@ -97,9 +104,26 @@ class AddonRepository @Inject constructor(
             }
         }
 
+        if (onPart != null) {
+            withTimeoutOrNull(FIRST_PART_MS) { jobs.take(2).awaitAll() }
+            var had = -1
+            while (jobs.any { it.isActive }) {
+                val there = jobs.filter { it.isCompleted }
+                if (there.size != had) {
+                    had = there.size
+                    onlyOnce(there.awaitAll().flatten()).takeIf { it.isNotEmpty() }?.let { onPart(it) }
+                }
+                select<Unit> { jobs.filter { it.isActive }.forEach { job -> job.onJoin { } } }
+            }
+        }
+        onlyOnce(jobs.awaitAll().flatten())
+    }
+
+    /** Two addons with the same title count once, the first one's. */
+    private fun onlyOnce(found: List<MetaItem>): List<MetaItem> {
         val seenIds = HashSet<String>()
         val seenTitles = HashSet<String>()
-        jobs.awaitAll().flatten().filter { item ->
+        return found.filter { item ->
             // Two addons with the same title: same type, name and year. Without a year the
             // name alone says too little, so then only the id counts.
             val year = item.releaseInfo?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }

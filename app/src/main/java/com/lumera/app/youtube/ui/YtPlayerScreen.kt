@@ -300,6 +300,8 @@ fun YtPlayerScreen(
     var seekBubble by remember { mutableStateOf<Long?>(null) }
     var seekAt by remember { mutableLongStateOf(0L) }
     val root = remember { FocusRequester() }
+    /** The focus is on the picture itself, on no button over it. */
+    val atRoot = remember { booleanArrayOf(false) }
     // Neon Tokyo OS: a Short's own few buttons beside it (Like, Dislike, Comments, Channel), shown
     // by a key in place of the long video's deck; they go on the next Short and after a quiet while
     var shortsActs by remember { mutableStateOf(false) }
@@ -757,9 +759,19 @@ fun YtPlayerScreen(
                             Key.DirectionRight -> { seekBy(if (repeat > 8) 30_000L else 10_000L); show(onBar = true); true }
                             else -> { show(); true }
                         }
-                    } else false
+                    }
+                    // (Neon Tokyo OS: the bar is called up and hasn't got the focus yet, a frame or two:
+                    // a second Right fell through to nobody and was lost; speed critic round 28)
+                    else if (os && controls && !deckFocus && !sheet && atRoot[0]) when (e.key) {
+                        Key.DirectionLeft -> { seekBy(-(if (repeat > 8) 30_000L else 10_000L)); true }
+                        Key.DirectionRight -> { seekBy(if (repeat > 8) 30_000L else 10_000L); true }
+                        Key.DirectionCenter, Key.Enter -> { runCatching { playButton.requestFocus() }; true }
+                        else -> false
+                    }
+                    else false
                 }
             }
+            .onFocusChanged { atRoot[0] = it.isFocused }
             .focusable()
     ) {
         // Neon Tokyo OS: a subtitle too long for one line breaks near its middle, two even lines,

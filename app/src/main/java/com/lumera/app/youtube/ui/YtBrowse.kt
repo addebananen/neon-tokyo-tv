@@ -2308,7 +2308,8 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                             onOpen = { v, r -> open(v, r, false) },
                             onFocused = { inRows = true; model.focused.value = it },
                             heading = if (!headed) null else ({ sortHead(row.title.substringBefore("  \u00B7  ")) }),
-                            // (the sorted row grows on its own: it is not in the channel's feed)
+                            // (the sorted row grows on its own: it is not in the channel's feed. One that
+                            // didn't get its page is asked for again by the row itself)
                             onNeedMore = { r -> if (r === sorted) scope.launch {
                                 // (a page that doesn't come leaves the row able to grow: asked for again in a moment, once at a time; critic round 74)
                                 val key = r.raw?.nextPageKey ?: return@launch
@@ -2316,7 +2317,6 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                                 sortedAsks = key
                                 val more = try { runCatching { com.lumera.app.youtube.YtEngine.more(r) }.getOrNull() } finally { sortedAsks = null }
                                 if (more != null || !com.lumera.app.os.NeonOs.active) { if (sorted === r) sorted = r.grownBy(more) }
-                                else { delay(4_000); if (sorted === r) sorted = r.copy() }
                             } else scope.launch { model.more(feed, r) } },
                             // (the channel's Shorts upright, as on Home: critic round 4 found them cropped wide)
                             vertical = com.lumera.app.youtube.HomeRows.isShorts(row)

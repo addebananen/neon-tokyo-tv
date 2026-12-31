@@ -723,10 +723,12 @@ private fun ChannelFace(g: AnyGame, first: Boolean, lift: () -> Float, leave: ()
             // mixed with it: a yellow stood grey there, or olive; games critic 13)
             Image(
                 hero, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
-                modifier = Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+                modifier = Modifier.fillMaxSize().drawWithContent {
                     drawContent()
                     val k = (1f - lift() / 0.43f).coerceIn(0f, 1f)
-                    if (k > 0f) intoNight(k, 0.36f, 0.64f)
+                    // (the night laid over it, as it stands on the night: cut out of the picture, it was a
+                    // whole screen's layer more in every frame of its drift; speed critic round 28)
+                    if (k > 0f) intoNight(k, 0.36f, 0.64f, over = Night)
                 }.graphicsLayer {
                     val s = 1.05f + 0.03f * sin(clock() / 9f) + 0.1f * lift()
                     scaleX = s; scaleY = s
@@ -851,17 +853,17 @@ private fun ChannelFace(g: AnyGame, first: Boolean, lift: () -> Float, leave: ()
  * of the way. Its colours go first, close to where it is all but dark, so none of them is ever seen
  * mixed with the blue of the night.
  */
-internal fun DrawScope.intoNight(k: Float, from: Float, to: Float) {
+internal fun DrawScope.intoNight(k: Float, from: Float, to: Float, /** What the picture stands on, laid over it; null cuts the picture itself (it needs a layer of its own). */ over: Color? = null) {
     val span = to - from
     fun at(x: Float) = from + span * x
     drawRect(
         Brush.horizontalGradient(0f to NightBlue.copy(alpha = k), at(0.42f) to NightBlue.copy(alpha = k), at(0.7f) to NightBlue.copy(alpha = 0f)),
         blendMode = androidx.compose.ui.graphics.BlendMode.Color
     )
-    fun left(a: Float) = Color.Black.copy(alpha = a + (1f - a) * (1f - k))
+    fun left(a: Float) = (a + (1f - a) * (1f - k)).let { over?.copy(alpha = 1f - it) ?: Color.Black.copy(alpha = it) }
     drawRect(
         Brush.horizontalGradient(0f to left(0f), from to left(0f), at(0.36f) to left(0.04f), at(0.6f) to left(0.26f), at(0.82f) to left(0.8f), to to left(1f)),
-        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+        blendMode = if (over != null) androidx.compose.ui.graphics.BlendMode.SrcOver else androidx.compose.ui.graphics.BlendMode.DstIn
     )
 }
 

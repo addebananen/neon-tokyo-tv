@@ -30,6 +30,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      # (with the project's own memory the largest screens ran Kotlin out of it after half an hour: run 473)
+      - name: Gradle settings for the runner
+        run: bash .github/scripts/ci-gradle.sh
       - name: Install NDK
         run: |
           for i in 1 2 3 4; do

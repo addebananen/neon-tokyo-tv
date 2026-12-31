@@ -81,6 +81,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 
 
@@ -257,6 +258,8 @@ class ExoPlayerBackend(
         private const val MAX_SUBTITLE_SIZE_PERCENT = 200
         private const val MIN_SUBTITLE_DELAY_MS = -10_000L
         private const val MAX_SUBTITLE_DELAY_MS = 10_000L
+        /** A begun film waits this long at most for the surface of its screen. */
+        private const val SURFACE_MS = 800L
     }
 
     private data class TrackLocator(
@@ -271,8 +274,8 @@ class ExoPlayerBackend(
         override fun onPlaybackStateChanged(playbackState: Int) {
             _uiState.update {
                 it.copy(
-                    isBuffering = playbackState == Player.STATE_BUFFERING,
-                    isReady = playbackState == Player.STATE_READY,
+                    isBuffering = playbackState == Player.STATE_BUFFERING || held,
+                    isReady = playbackState == Player.STATE_READY && !held,
                     isEnded = playbackState == Player.STATE_ENDED
                 )
             }
@@ -312,13 +315,17 @@ class ExoPlayerBackend(
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            _uiState.update { it.copy(playWhenReady = playWhenReady) }
+            _uiState.update { it.copy(playWhenReady = playWhenReady || held) }
             updateProgressLoopState()
             updateProgressState()
         }
 
         override fun onRenderedFirstFrame() {
             _uiState.update { it.copy(hasRenderedFirstFrame = true) }
+            if (pressedAt > 0L) {
+                android.util.Log.i("NeonMotion", "film: its first picture ${SystemClock.elapsedRealtime() - pressedAt} ms after Play")
+                pressedAt = 0L
+            }
         }
 
         override fun onTracksChanged(tracks: Tracks) {
@@ -616,8 +623,73 @@ class ExoPlayerBackend(
         }
     }
 
+    /** Asked for before its screen was there ([begin]), and what that screen has asked since ([join]). */
+    private var begun: PlayerLoadRequest? = null
+    private var joined: PlayerLoadRequest? = null
+    /** The [loadToken] whose source the player has been given. */
+    private var givenToken = -1L
+    /** Begun and not yet let play: to its screen it is a film still loading, never a paused one. */
+    private var held = false
+    /** When Play was pressed, for the log's one line on how long the film took. */
+    private var pressedAt = 0L
+
+    /**
+     * Neon Tokyo OS, at the press on Play: the player is made and the source opened with no picture
+     * and no sound, for the screen that [load]s the same film a moment later (FilmAhead).
+     */
+    fun begin(request: PlayerLoadRequest, at: Long) {
+        pressedAt = at
+        held = true
+        load(request.copy(autoPlay = false, startPositionMs = 0L))
+        begun = request
+    }
+
+    /** The screen of a film that was begun: only where it starts, and its sound and picture, are left to say. */
+    private fun join(request: PlayerLoadRequest): Boolean {
+        val first = begun ?: return false
+        begun = null
+        fun letGo() {
+            held = false
+            updateProgressState()
+        }
+        val same = first.mediaUrl == request.mediaUrl && first.separateAudioUrl == request.separateAudioUrl &&
+            first.subtitles == request.subtitles && first.preferredAudioTrackId == request.preferredAudioTrackId &&
+            first.preferredSubtitleTrackId == request.preferredSubtitleTrackId
+        if (!same || _uiState.value.errorMessage != null) { held = false; return false }
+        val player = exoPlayer
+        if (player == null || givenToken != loadToken) {
+            held = false
+            // (still on its way: it is given with these when it is)
+            joined = request
+            return true
+        }
+        if (request.startPositionMs > 0L) {
+            if (player.playbackState == Player.STATE_READY) {
+                player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+                player.seekTo(request.startPositionMs)
+            } else {
+                pendingStartPositionMs = request.startPositionMs
+            }
+        }
+        if (!request.autoPlay) { letGo(); return true }
+        val token = loadToken
+        // Its picture first: a film already read would run on in sound alone while its surface is made
+        scope.launch {
+            withTimeoutOrNull(SURFACE_MS) {
+                while (player.surfaceSize.width <= 0) delay(8)
+            }
+            if (released || loadToken != token) return@launch
+            held = false
+            player.playWhenReady = true
+            updateProgressState()
+        }
+        return true
+    }
+
     override fun load(request: PlayerLoadRequest) {
         if (released) return
+        if (join(request)) return
+        joined = null
         loadToken++
         networkCut.back()
 
@@ -1323,9 +1395,12 @@ class ExoPlayerBackend(
             // Seeking before prepare() on large MKV forces Cues parsing before any
             // data can flow. Preparing from position 0 is fast; the seek on READY
             // is near-instant because metadata is already parsed.
-            pendingStartPositionMs = startPositionMs.coerceAtLeast(0L)
+            val screen = joined
+            joined = null
+            pendingStartPositionMs = (screen?.startPositionMs ?: startPositionMs).coerceAtLeast(0L)
+            givenToken = token
 
-            player.playWhenReady = autoPlay
+            player.playWhenReady = autoPlay || screen?.autoPlay == true
             player.prepare()
             updateProgressLoopState()
         }
@@ -1605,9 +1680,9 @@ class ExoPlayerBackend(
                 positionMs = position,
                 bufferedPositionMs = if (player.isPlaying) buffered else it.bufferedPositionMs,
                 isPlaying = player.isPlaying,
-                playWhenReady = player.playWhenReady,
-                isBuffering = player.playbackState == Player.STATE_BUFFERING,
-                isReady = player.playbackState == Player.STATE_READY,
+                playWhenReady = player.playWhenReady || held,
+                isBuffering = player.playbackState == Player.STATE_BUFFERING || held,
+                isReady = player.playbackState == Player.STATE_READY && !held,
                 playbackSpeed = speed,
                 currentSourceId = currentSourceId ?: it.currentSourceId
             )

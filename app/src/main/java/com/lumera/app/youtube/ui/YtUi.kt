@@ -91,6 +91,7 @@ import com.lumera.app.R
 import com.lumera.app.youtube.YtRow
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
@@ -1006,7 +1007,22 @@ fun YtRowView(
     val most = if (onSeeAll != null && com.lumera.app.os.NeonOs.active) (if (row.items.firstOrNull()?.kind == YtVideo.Kind.Channel) SEE_ALL_DISCS else SEE_ALL_CARDS) else Int.MAX_VALUE
     val cards = remember(row.items, most) { if (row.items.size > most + 2) row.items.take(most) else row.items }
     // (and a page that held only what stands on the page already leaves the row as long as it was: the next is asked for all the same)
+    // (Neon Tokyo OS: from fifteen cards before the end, about a second of a held arrow, and again by
+    // itself while a page that didn't come is waited for: at the last card no arrow moves the focus
+    // any more, so nobody asked and the row stood still for good; speed critic round 28)
+    val rowNow by androidx.compose.runtime.rememberUpdatedState(row)
     LaunchedEffect(row.items.size, row.canGrow, if (com.lumera.app.os.NeonOs.active) row.raw?.nextPageKey else null) {
+        if (com.lumera.app.os.NeonOs.active) {
+            if (!row.canGrow || cards.size != row.items.size) return@LaunchedEffect
+            val last = row.items.size
+            snapshotFlow { focusedIndex >= last - 6 || (focusedIndex >= last - 15 && (mine || focusedIndex > 0)) }
+                .distinctUntilChanged()
+                .collectLatest { near ->
+                    var tries = 0
+                    while (near && tries++ < 6) { onNeedMore(rowNow); delay(6_000L * tries) }
+                }
+            return@LaunchedEffect
+        }
         snapshotFlow { focusedIndex }
             .distinctUntilChanged()
             .filter { row.canGrow && cards.size == row.items.size && it >= row.items.size - 6 }
@@ -1078,6 +1094,13 @@ fun YtRowView(
                     vertical = vertical,
                     modifier = if (i == heir.at) m.focusRequester(heir.spot) else m
                 )
+            }
+            // (Neon Tokyo OS: more are on their way: the row's end is not where it stops)
+            if (com.lumera.app.os.NeonOs.active && row.canGrow && !seeAllShown && row.items.size > 4) item(key = "coming") {
+                val wide = LocalYtCardWidth.current ?: if (vertical) Yt.ShortCard else if (square) Yt.SquareCard else Yt.CardWidth
+                Row(horizontalArrangement = Arrangement.spacedBy(if (vertical) 12.dp else Yt.CardGap)) {
+                    repeat(2) { n -> Box(Modifier.width(wide).aspectRatio(if (vertical) 9f / 16f else if (square) 1f else 16f / 9f).background(Color.White.copy(alpha = 0.08f - 0.03f * n), RoundedCornerShape(Yt.CardCorner))) }
+                }
             }
             if (seeAllShown) item(key = "see-all") {
                 val noun = remember(row.items) {

@@ -126,6 +126,23 @@ internal class BoardUi {
     fun requester(id: String) = requesters.getOrPut(id) { FocusRequester() }
 }
 
+/** Widgets that wait out of sight show as their own small map at the foot, [on] while they do; [lit] is Home's own light. */
+@Composable
+internal fun BoardMapHint(places: List<BoardPlace>, on: Boolean, lit: () -> Float, modifier: Modifier) {
+    // (read as it is drawn: in Home's own scope each step of its fade composed Home again as every
+    // pane was on its way up; speed critic round 28)
+    val hint = animateFloatAsState(if (on) 1f else 0f, tween(220), label = "BoardMap")
+    val there by remember { androidx.compose.runtime.derivedStateOf { hint.value > 0.01f } }
+    if (there) Column(modifier.graphicsLayer { alpha = 0.6f * hint.value * lit() }, horizontalAlignment = Alignment.CenterHorizontally) {
+        BoardMap(places, cell = 14.dp, tall = 6.dp)
+        // (and which way it is: h14 read the map alone as a stray pill)
+        Canvas(Modifier.padding(top = 6.dp).size(13.dp, 6.dp)) {
+            val p = Path().apply { moveTo(0f, 0f); lineTo(size.width / 2, size.height); lineTo(size.width, 0f) }
+            drawPath(p, Color.White, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+    }
+}
+
 /** The tools of [item] (null: the plus), in their order. */
 internal fun toolsOf(item: BoardItem?, items: List<BoardItem>, undo: Boolean, lamps: Int): List<BoardTool> = buildList {
     if (undo) add(BoardTool.Undo)

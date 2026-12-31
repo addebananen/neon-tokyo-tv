@@ -148,7 +148,7 @@ internal fun GamePictures(g: AnyGame, onDone: () -> Unit) {
             onDispose { }
         }
         val rise = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 200 else 420, easing = FastOutSlowInEasing)); Log.i("GamePictures", "open ${g.title}") }
+        LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 200 else 240, easing = FastOutSlowInEasing)); Log.i("GamePictures", "open ${g.title}") }
         val first = remember { FocusRequester() }
         var landed by remember { mutableStateOf(false) }
         FocusOnceShown(first) { landed }
