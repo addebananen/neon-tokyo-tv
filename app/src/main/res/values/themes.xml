@@ -20,6 +20,11 @@
         <item name="android:windowDisablePreview">@bool/nt_home_no_preview</item>
     </style>
 
+    <!-- Bass Dojo: it grows out of Home's tile already in its own night, not in the intro's black -->
+    <style name="Theme.NeonDojo" parent="Theme.Lumera">
+        <item name="android:windowBackground">@drawable/nt_dojo_night</item>
+    </style>
+
     <!-- Voice search with the Siri Remote: drawn over whatever is on screen -->
     <style name="Theme.NeonVoice" parent="Theme.Lumera">
         <item name="android:windowIsTranslucent">true</item>

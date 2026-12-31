@@ -53,7 +53,7 @@ internal object JamDebug {
                 v.getOrNull(3)?.toIntOrNull()?.takeIf { it in MyAxe.counts(g) } ?: was.strings,
             ))
         }
-        intent.getIntExtra("played", -1).takeIf { it >= 0 }?.let { MyAxe.debugPlayed(false, it.toLong(), System.currentTimeMillis() - 23L * 86_400_000L) }
+        intent.getIntExtra("played", -1).takeIf { it >= 0 }?.let { MyAxe.debugPlayed(false, it.toLong(), System.currentTimeMillis() - 23L * 86_400_000L); if (it > 0) MyAxe.debugWorn(false) }
         // Bass Dojo's progress for the CI's pictures: `--es dojo "fresh;xp:240;stars:notes:0:3,...;saves"`
         intent.getStringExtra("dojo")?.let { com.lumera.app.dojo.DojoProgress.debug(c, it) }
         when (intent.getStringExtra("jam")) {

@@ -52,8 +52,7 @@ private class HeadPlace(p: AxePlan, w: Float, h: Float, dp: Float) {
 
 /**
  * The strings to tune, on the player's own head as it stands in their hands: each peg named, the one
- * to turn lit from its post over the nut, and in mint for good once it is in tune. Beside each
- * string, along the neck, its pitch.
+ * to turn lit from its post over the nut, and in mint for good once it is in tune.
  */
 @Composable
 internal fun TunerHead(t: Tuner, ask: Int, now: () -> Long, modifier: Modifier) {
@@ -117,26 +116,9 @@ internal fun TunerHead(t: Tuner, ask: Int, now: () -> Long, modifier: Modifier) 
                 val tl = say(t.name(i), if (r < 17.dp.toPx()) 16f else 20f, if (done > 0.5f) Ink else Color.White)
                 drawText(tl, topLeft = Offset(c.x - tl.size.width / 2f, c.y - tl.size.height / 2f))
             }
-            // and past the neck, its pitch (in the strings' own order, the low one at the foot)
-            val tall = 24.dp.toPx()
-            for (i in 0 until plan.n) {
-                val y = g.y + AxePlan.MID * g.k + ((plan.n - 1) / 2f - i) * tall
-                val c = if (t.tuned[i]) Mint else if (i == on || i == ask) Color.White else Soft
-                val nm = say(t.name(i), 15f, c)
-                val hz = say("%.1f Hz".format(java.util.Locale.US, Theory.hz(t.strings[i].toFloat())), 15f, c, heavy = false)
-                val x = g.end + 18.dp.toPx()
-                drawText(nm, topLeft = Offset(x, y - nm.size.height / 2f))
-                drawText(hz, topLeft = Offset(x + 24.dp.toPx(), y - hz.size.height / 2f))
-                if (t.tuned[i]) tick(Offset(x + 96.dp.toPx(), y), 5.dp.toPx(), Mint)
-            }
         }
     }
 }
 
 /** A lit string: its light, then itself. */
 private val STRANDS = listOf(4f to 0.22f, 1f to 1f)
-
-private fun DrawScope.tick(c: Offset, r: Float, color: Color) {
-    drawLine(color, c + Offset(-r, 0f), c + Offset(-r * 0.25f, r * 0.75f), 2.2.dp.toPx(), StrokeCap.Round)
-    drawLine(color, c + Offset(-r * 0.25f, r * 0.75f), c + Offset(r, -r * 0.8f), 2.2.dp.toPx(), StrokeCap.Round)
-}

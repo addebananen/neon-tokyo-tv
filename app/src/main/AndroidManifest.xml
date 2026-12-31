@@ -298,7 +298,7 @@
             android:launchMode="singleTask"
             android:taskAffinity="com.neontokyo.os.dojo"
             android:configChanges="keyboard|keyboardHidden|navigation|uiMode|screenSize|smallestScreenSize|screenLayout|orientation|density"
-            android:theme="@style/Theme.Lumera" />
+            android:theme="@style/Theme.NeonDojo" />
 
         <!-- Opened by the Siri Remote bridge (shell) when Siri is held -->
         <activity

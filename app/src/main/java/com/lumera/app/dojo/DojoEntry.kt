@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.lumera.app.jam.BassMark
 import com.lumera.app.launcher.ExtraApp
+import com.lumera.app.launcher.HomeApps
 import com.lumera.app.launcher.HomeExtraApps
 import com.lumera.app.launcher.TodayExtra
 
@@ -24,7 +25,8 @@ internal object DojoEntry {
             label = "Bass Dojo",
             color = COLOR,
             icon = { ink -> BassMark(ink, Modifier.fillMaxSize()) },
-            open = { ctx -> ctx.startActivity(Intent(ctx, DojoActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+            // (it grows out of the tile pressed, as every other app does)
+            open = { ctx -> ctx.startActivity(Intent(ctx, DojoActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), runCatching { HomeApps.growFrom?.invoke() }.getOrNull()) },
             activity = "com.lumera.app.dojo.DojoActivity",
         )
         // (made here, on the main thread: its progress is read by a worker first, see OsStates)

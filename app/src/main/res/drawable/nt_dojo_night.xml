@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bass Dojo's sky as it stands before its first frame (DojoUi.kt, DojoBackdrop) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <gradient android:angle="270" android:startColor="@color/nt_dojo_night" android:centerColor="@color/nt_dojo_deep" android:endColor="#FF0E1230" />
+        </shape>
+    </item>
+    <item>
+        <shape>
+            <gradient android:type="radial" android:centerX="0.2" android:centerY="0.25" android:gradientRadius="45%p" android:startColor="#3839C4FF" android:endColor="#0039C4FF" />
+        </shape>
+    </item>
+</layer-list>

@@ -271,6 +271,8 @@ internal object DojoProgress {
 
     fun beltIndex(x: Int = xp) = DojoData.BELTS.indexOfLast { x >= it.from }.coerceAtLeast(0)
     fun belt() = DojoData.BELTS[beltIndex()]
+    /** The belt's colour as the bass's neck carries it, from yellow on (the black belt's in gold); null before. */
+    fun beltMark(): Color? = if (!ready) null else beltIndex().let { i -> if (i == 0) null else if (i == DojoData.BELTS.lastIndex) Gold else DojoData.BELTS[i].color }
     fun nextBelt() = DojoData.BELTS.getOrNull(beltIndex() + 1)
 
     /** A lesson finished: its stars (kept if better), the XP, today's count and the streak. */
@@ -333,6 +335,15 @@ internal object DojoProgress {
         val first = before == 0 && stars > 0
         return Result(stars, gainOf(stars, before, first, bestCombo), first, false, stars > before, was = before, xpFrom = xp)
     }
+
+    /** Practice after a run: a little XP for the work, no stars (they are the level's), not one of the day's lessons. */
+    fun drilled(stars: Int, keep: Boolean): Result {
+        val from = xp
+        val belt = beltIndex()
+        if (keep) { xp += DRILL_XP; prefs()?.edit()?.putInt("xp", xp)?.apply(); lastBelt = beltIndex(); version++ }
+        return Result(stars, DRILL_XP, false, beltIndex() > belt, false, xpFrom = from)
+    }
+    private const val DRILL_XP = 15
 
     private fun gainOf(stars: Int, before: Int, first: Boolean, bestCombo: Int) =
         if (stars == 0) 10 else 20 + 30 * stars + 2 * bestCombo + (if (first) 50 else 0) + (if (stars > before && !first) 25 else 0)
