@@ -1772,16 +1772,24 @@ vec3 moonBeam(vec2 uv) {
 // and the whole picture of it wavering as the surface moves. Off when every age is 0.
 vec3 fireworks(vec2 uv) {
     vec3 acc = vec3(0.0);
+    vec2 wave = 0.0035 * vec2(sin(uv.y * 64.0 + uTime * 2.3), sin(uv.x * 52.0 + uTime * 1.9));
     for (int i = 0; i < 3; i++) {
         vec4 b = uBurst[i];
         if (b.z <= 0.0 || b.z >= 3.2) continue;
         float age = b.z;
-        vec2 d = (uv - b.xy) * vec2(uAspect, 1.0);
-        d += 0.0035 * vec2(sin(uv.y * 64.0 + uTime * 2.3), sin(uv.x * 52.0 + uTime * 1.9));
+        vec2 d = (uv - b.xy) * vec2(uAspect, 1.0) + wave;
         // (the sparks fall as they burn out, and the ring stays clear of the top of the screen)
         d.y -= 0.018 * age * age;
         float r = length(d);
         float ring = 0.15 * (1.0 - exp(-age * 2.8));
+        float w = 0.0036 + 0.0025 * age;
+        float ci = floor(b.w);
+        vec3 col = ci < 0.5 ? vec3(1.0, 0.78, 0.36) : ci < 1.5 ? vec3(1.0, 0.3, 0.72) : ci < 2.5 ? vec3(0.32, 0.88, 1.0) : vec3(0.86, 0.9, 1.0);
+        // the flash in the water round it, gone from sight in under two seconds
+        if (age < 1.9) acc += col * (exp(-r * r * 22.0) * 0.5 + exp(-r * r * 2.5) * 0.08) * exp(-age * 3.2);
+        // No spark flies further than this: the nine tenths of the screen outside a burst skip the
+        // work (every pixel of a 4K screen paid for three whole bursts from dusk on New Year's Eve)
+        if (r > max(ring * 1.15 + 5.0 * w, 0.17)) continue;
         float seed = fract(b.w) * 61.0;
         // (more sparks with shorter trails, gold at the heart turning to the colour at the tips:
         // a few long-tailed sparks read as tadpoles among the fish, round 18; round 19 found
@@ -1795,7 +1803,6 @@ vec3 fireworks(vec2 uv) {
         float h3 = fract(h * 3.97 + 0.61);
         float rk = ring * (0.3 + 0.85 * h);
         float da = (a - ai + (h2 - 0.5) * 0.5) / k * 6.2831853 * max(r, 0.001);
-        float w = 0.0036 + 0.0025 * age;
         float dr = r - rk;
         float head = exp(-(dr * dr / (w * w * 3.2) + da * da / (w * w)));
         float len = rk * (0.35 + 0.35 * h3) * (0.6 + 0.4 * min(age * 1.6, 1.0));
@@ -1804,15 +1811,11 @@ vec3 fireworks(vec2 uv) {
         float fade = exp(-age * 1.35) * smoothstep(0.0, 0.05, age);
         // late on the sparks crackle: each blinks on its own beat
         float blink = 1.0 - smoothstep(1.0, 1.6, age) * step(0.55, fract(sin(ai * 7.13 + seed + floor(uTime * 15.0)) * 43758.5453));
-        float ci = floor(b.w);
-        vec3 col = ci < 0.5 ? vec3(1.0, 0.78, 0.36) : ci < 1.5 ? vec3(1.0, 0.3, 0.72) : ci < 2.5 ? vec3(0.32, 0.88, 1.0) : vec3(0.86, 0.9, 1.0);
         vec3 hot = mix(vec3(1.0, 0.84, 0.5), col, smoothstep(0.2, 0.9, r / max(ring, 0.001)));
         acc += mix(hot, vec3(1.0), head * 0.35) * (head * 1.5 + tail) * bright * fade * blink;
         // the gold heart: a short hot flash where it bursts
         // (round 20: the 80 ms flash fell between frames; a warm heart lingers a little longer)
         acc += vec3(1.0, 0.86, 0.55) * (exp(-r * r * 1400.0) * exp(-age * 5.0) * 1.5 + exp(-r * r * 260.0) * exp(-age * 2.4) * 0.3);
-        // the flash in the water round it
-        acc += col * (exp(-r * r * 22.0) * 0.5 + exp(-r * r * 2.5) * 0.08) * exp(-age * 3.2);
     }
     return acc;
 }
