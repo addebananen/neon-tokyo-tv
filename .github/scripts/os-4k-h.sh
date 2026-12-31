@@ -414,6 +414,11 @@ key DPAD_RIGHT; sleep 2; n=$(b_said "added countdown"); key DPAD_CENTER; b_until
 h_shot board-new-with-countdown
 adb logcat -d -s HomeBoard:I | tail -n 12 >> "$h_log"
 grep -q "added countdown" "$h_log" || fail "widgets: a countdown could not be added from the gallery"
+# (OK held on an app's tile: another app in its place; Home is blurred light behind it, no word of it to read)
+b_home default
+adb shell input keyevent --longpress DPAD_CENTER; sleep 14
+h_shot home-change-tile
+key BACK; sleep 3
 
 fi
 

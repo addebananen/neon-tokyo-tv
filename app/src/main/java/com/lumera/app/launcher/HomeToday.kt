@@ -1877,6 +1877,28 @@ internal fun HuePairPanel(ip: String, onDone: () -> Unit) {
 @Composable
 private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, gap: Dp = 16.dp, content: @Composable () -> Unit) {
     val look = LocalHomeLook.current
+    val os = com.lumera.app.os.NeonOs.active
+    HomePanelDialog(onDismiss) {
+        Column(
+            Modifier
+                .widthIn(max = width)
+                .fillMaxWidth()
+                .panelIn()
+                // (deep enough that Home's tabs and tiles, kept dim behind, don't read through
+                // the panel's own words: round 30, "Home / All apps / Games" over the sky's arc)
+                .homePanelGround()
+                .homePanel(look, RoundedCornerShape(18.dp))
+                // (Neon Tokyo OS: a little less air top and foot, so the tallest, the hockey
+                // panel, stays clear of Home's date: round 55)
+                .padding(horizontal = 30.dp, vertical = if (os) 20.dp else 24.dp),
+            verticalArrangement = Arrangement.spacedBy(gap)
+        ) { content() }
+    }
+}
+
+/** A panel over Home, in the middle of the screen; on the box Home is blurred light behind it. */
+@Composable
+internal fun HomePanelDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     // Neon Tokyo OS: Home blurs into light behind the panel, as behind Settings (round 26: a
     // panel over Home dimmed to near black read as a different, heavier way of opening something)
     if (com.lumera.app.os.NeonOs.active) VeilsHome()
@@ -1884,8 +1906,7 @@ private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, gap: Dp = 16.
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             // Neon Tokyo OS: a dialog is a window of its own, which NeonGlass doesn't draw under,
             // so it brings its own night: the blurred home behind steps back and the panel is dark smoked glass
-            val os = com.lumera.app.os.NeonOs.active
-            if (os) {
+            if (com.lumera.app.os.NeonOs.active) {
                 val view = androidx.compose.ui.platform.LocalView.current
                 androidx.compose.runtime.DisposableEffect(view) {
                     (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { window ->
@@ -1907,23 +1928,13 @@ private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, gap: Dp = 16.
                 }
                 Box(Modifier.fillMaxSize().background(Color(0xFF050B1E).copy(alpha = if (com.lumera.app.os.OsAccess.contrast) 0.66f else 0.46f)))
             }
-            Column(
-                Modifier
-                    .widthIn(max = width)
-                    .fillMaxWidth()
-                    .panelIn()
-                    // (deep enough that Home's tabs and tiles, kept dim behind, don't read through
-                    // the panel's own words: round 30, "Home / All apps / Games" over the sky's arc)
-                    .then(if (os) Modifier.background(Color(0xEB0B1A33), RoundedCornerShape(18.dp)) else Modifier)
-                    .homePanel(look, RoundedCornerShape(18.dp))
-                    // (Neon Tokyo OS: a little less air top and foot, so the tallest, the hockey
-                    // panel, stays clear of Home's date: round 55)
-                    .padding(horizontal = 30.dp, vertical = if (os) 20.dp else 24.dp),
-                verticalArrangement = Arrangement.spacedBy(gap)
-            ) { content() }
+            content()
         }
     }
 }
+
+/** What lies under a panel's glass on the box: deep enough that nothing behind reads through its words. */
+internal fun Modifier.homePanelGround(): Modifier = if (com.lumera.app.os.NeonOs.active) background(Color(0xEB0B1A33), RoundedCornerShape(18.dp)) else this
 
 // ---- The profile menu's Today page ----
 
