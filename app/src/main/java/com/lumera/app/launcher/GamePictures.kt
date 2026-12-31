@@ -114,7 +114,8 @@ internal fun GamePictures(g: AnyGame, onDone: () -> Unit) {
         val k = kept ?: return@remember listOf<Wear>(Wear.Found)
         val twice = k.mapNotNull { CaptureUse.photoOf(context, it) }.toSet()
         // (large enough to stand there as sharp as it is: nothing of one's own is blown up)
-        listOf<Wear>(Wear.Found) + k.map { Wear.Kept(it) } + album.filter { it.id !in twice && if (slot == GameFaces.Slot.Cover) it.w >= 480 && it.h >= 640 else it.aspect > 1.15f && it.w >= 1280 }.take(200).map { Wear.Mine(it) } + Wear.Phone
+        // (a phone's way in right after the one it came with: last, it stood alone on a row of its own)
+        listOf<Wear>(Wear.Found, Wear.Phone) + k.map { Wear.Kept(it) } + album.filter { it.id !in twice && if (slot == GameFaces.Slot.Cover) it.w >= 480 && it.h >= 640 else it.aspect > 1.15f && it.w >= 1280 }.take(200).map { Wear.Mine(it) }
     }
     // What it wears, as last asked for (the work goes on behind)
     val asked = remember { mutableStateMapOf<GameFaces.Slot, String>() }
@@ -314,23 +315,35 @@ private fun Preview(g: AnyGame, slot: GameFaces.Slot, w: Wear?) {
                 ) {
                     if (pic != null) GameScreen(pic, light, { 0.5f }, { 1f }, shapeOf(pic, g), Modifier.align(Alignment.TopEnd).padding(end = Side, top = ScreenTop))
                     if (cover != null) GameBox(cover, light, { -26f }, { 0.5f }, Modifier.align(Alignment.TopStart).offset(x = if (pic != null) 404.dp else 500.dp, y = if (pic != null) 176.dp else 84.dp).size(230.dp, 214.dp))
-                    ChannelButtons(light, Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 58.dp))
-                    BasicText(
-                        g.title, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 40.sp, lineHeight = 43.sp, color = Color.White),
-                        maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 132.dp).width(338.dp)
-                    )
+                    ChannelButtons(g, light, Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 86.dp))
+                    Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 160.dp).width(338.dp)) {
+                        BasicText(
+                            g.classic.console.name.uppercase(),
+                            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 1.4.sp, color = androidx.compose.ui.graphics.lerp(g.color, Color.White, 0.45f)), maxLines = 1
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        val size = when { g.title.length <= 18 -> 42.sp; g.title.length <= 34 -> 35.sp; else -> 28.sp }
+                        BasicText(
+                            keepLastWord(g.title), style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = size, lineHeight = size * 1.06f, color = Color.White),
+                            maxLines = 3, overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** The channel's buttons as they stand there, drawn alone: Start lit, the others at rest. */
+/** The channel's buttons as they stand there now, drawn alone: Start (or Continue) lit, the others at rest. */
 @Composable
-private fun ChannelButtons(light: Color, modifier: Modifier) {
+private fun ChannelButtons(g: AnyGame, light: Color, modifier: Modifier) {
+    com.lumera.app.os.RetroLeft.came
+    val moments = g.classic?.let(com.lumera.app.os.RetroLeft::knownMoments).orEmpty()
+    val goesOn = moments.any { it.slot == com.lumera.app.os.RetroSaveFiles.AUTO }
+    val marks = listOfNotNull(Glyph.Play, Glyph.Replay.takeIf { moments.any { it.slot != com.lumera.app.os.RetroSaveFiles.AUTO } }, Glyph.Sliders, Glyph.Note, Glyph.Grid)
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        for ((i, mark) in listOf(Glyph.Play, Glyph.Sliders, Glyph.Note, Glyph.Grid).withIndex()) Row(
-            Modifier.height(48.dp).width(if (i == 0) 142.dp else 48.dp)
+        for ((i, mark) in marks.withIndex()) Row(
+            Modifier.height(48.dp).width(if (i > 0) 48.dp else if (goesOn) 158.dp else 142.dp)
                 .drawBehind {
                     val c = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
                     if (i == 0) drawRoundRect(light.copy(alpha = 0.3f), topLeft = androidx.compose.ui.geometry.Offset(-8.dp.toPx(), -8.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width + 16.dp.toPx(), size.height + 16.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f + 8.dp.toPx()))
@@ -338,8 +351,12 @@ private fun ChannelButtons(light: Color, modifier: Modifier) {
                 },
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
         ) {
-            NeonGlyph(mark, if (i == 0) Color(0xFF0A1222) else Color.White, Modifier.size(22.dp), plain = true)
-            if (i == 0) BasicText("Start", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 17.sp, color = Color(0xFF0A1222)), modifier = Modifier.padding(start = 9.dp))
+            if (i == 0) androidx.compose.foundation.Canvas(Modifier.size(22.dp)) {
+                val p = androidx.compose.ui.graphics.Path().apply { moveTo(size.width * 0.27f, size.height * 0.17f); lineTo(size.width * 0.84f, size.height * 0.5f); lineTo(size.width * 0.27f, size.height * 0.83f); close() }
+                drawPath(p, Color(0xFF0A1222))
+                drawPath(p, Color(0xFF0A1222), style = androidx.compose.ui.graphics.drawscope.Stroke(size.width * 0.1f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            } else NeonGlyph(mark, Color.White, Modifier.size(22.dp), plain = true)
+            if (i == 0) BasicText(if (goesOn) "Continue" else "Start", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 17.sp, color = Color(0xFF0A1222)), modifier = Modifier.padding(start = 9.dp))
         }
     }
 }

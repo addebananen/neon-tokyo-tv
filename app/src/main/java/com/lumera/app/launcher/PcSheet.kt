@@ -133,15 +133,11 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                 Spacer(Modifier.height(24.dp))
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     Column(Modifier.width(400.dp)) {
-                        // (one paired already: what is done isn't told again, only what is left to know)
-                        val ready = finder.found.firstOrNull { it.name in known }?.name
-                        BasicText(if (ready == null) "SET UP ONCE" else "SET UP WITH ${ready.uppercase()}", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
+                        // (the same three steps with one paired already: they are for another then)
+                        val ready = finder.found.any { it.name in known }
+                        BasicText(if (ready) "ADD ANOTHER PC" else "SET UP ONCE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
                         Spacer(Modifier.height(10.dp))
-                        if (ready != null) BasicText(
-                            "Another PC: install Apollo on it and choose it here. The TV shows a PIN to type on that PC.\n\n" +
-                                "Playnite with its Apollo add-on on the PC brings every Steam game here by itself.",
-                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, lineHeight = 20.sp, color = Color.White.copy(alpha = 0.86f))
-                        ) else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             // (Apollo's own screen for the stream, so the PC draws at the TV's 4K 60 and
                             // HDR, not its monitor's; function critic 7)
                             // (three steps, each a thing to do, and what a browser and an address are for on

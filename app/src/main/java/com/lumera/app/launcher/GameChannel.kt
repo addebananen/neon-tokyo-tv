@@ -688,7 +688,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                 drawRect(Night.copy(alpha = ((l - 0.8f) / 0.2f).coerceIn(0f, 1f) * 0.96f))
             }
             val word by animateFloatAsState(if (slow) 1f else 0f, tween(if (slow) 220 else 120), label = "ChannelStarting")
-            if (word > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = word }, contentAlignment = Alignment.Center) { StartingWord(if (game.pc != null && !awake[0]) "Waking ${game.pc.pcName}" else "Starting ${game.title}", color, cancel = slow) { clock.floatValue } }
+            // (never over the channel come back: the reason stands there then; visual critic 15)
+            if (starting && word > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = word }, contentAlignment = Alignment.Center) { StartingWord(if (game.pc != null && !awake[0]) "Waking ${game.pc.pcName}" else "Starting ${game.title}", color, cancel = slow) { clock.floatValue } }
         }
     }
 }
@@ -774,7 +775,7 @@ private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not
                     val k = (1f - lift() / 0.43f).coerceIn(0f, 1f)
                     // (the night laid over it, as it stands on the night: cut out of the picture, it was a
                     // whole screen's layer more in every frame of its drift; speed critic round 28)
-                    if (k > 0f) intoNight(k, 0.44f, 0.6f, over = Night)
+                    if (k > 0f) intoNight(k, 0.44f, 0.62f, lean = 0.2f, over = Night)
                 }.graphicsLayer {
                     val s = 1.05f + 0.03f * sin(clock() / 9f) + 0.1f * lift()
                     scaleX = s; scaleY = s
@@ -794,7 +795,9 @@ private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not
             // colours, a console's colour and two nights over each other fought; whole-OS round 61)
             Box(Modifier.fillMaxSize().drawBehind {
                 val b = beat()
-                val from = Offset(size.width * 0.74f, size.height * 0.4f)
+                // (it goes with the screen as that steps aside for a list: left behind, the list's own
+                // shade cut it into a pillar; visual critic 15)
+                val from = Offset(size.width * 0.74f - 330.dp.toPx() * aside(), size.height * 0.4f)
                 drawRect(
                     Brush.radialGradient(
                         0f to lerp(NightBlue, color, 0.62f + 0.2f * b), 0.34f to lerp(NightBlue, color, 0.34f + 0.12f * b).copy(alpha = 0.86f),
@@ -852,7 +855,8 @@ private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not
         }
         val context = LocalContext.current
         // (not where the line under the buttons says when it was left: said twice, and the name stood higher for it)
-        val facts = remember(g.key) { if (g.classic?.let(RetroLeft::known) != null) "" else factsOf(context, g, saves = false) }
+        // (nor for any other whose saves are looked for: the name moved as they were found; visual critic 15)
+        val facts = remember(g.key) { if (g.classic?.let(RetroLeft::keeps) == true) "" else factsOf(context, g, saves = false) }
         Column(
             Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = ButtonsFoot + 74.dp).width(if (hero != null || scene == null) 420.dp else 338.dp).graphicsLayer { alpha = 1f - max(aside(), leave()); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
         ) {
@@ -901,16 +905,19 @@ private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not
  * of the way. Its colours go first, close to where it is all but dark, so none of them is ever seen
  * mixed with the blue of the night.
  */
-internal fun DrawScope.intoNight(k: Float, from: Float, to: Float, /** What the picture stands on, laid over it; null cuts the picture itself (it needs a layer of its own). */ over: Color? = null) {
+internal fun DrawScope.intoNight(k: Float, from: Float, to: Float, /** How far its edge leans, as a light's does (0: upright, a wall). */ lean: Float = 0f, /** What the picture stands on, laid over it; null cuts the picture itself (it needs a layer of its own). */ over: Color? = null) {
     val span = to - from
     fun at(x: Float) = from + span * x
+    // (across the picture, turned a little so that it reaches further in at the top than at the foot)
+    val start = Offset(0f, size.height / 2f)
+    val end = Offset(size.width, size.height / 2f + size.width * lean)
     drawRect(
-        Brush.horizontalGradient(0f to NightBlue.copy(alpha = k), at(0.3f) to NightBlue.copy(alpha = k), at(0.5f) to NightBlue.copy(alpha = 0f)),
+        Brush.linearGradient(0f to NightBlue.copy(alpha = k), at(0.3f) to NightBlue.copy(alpha = k), at(if (lean > 0f) 0.72f else 0.5f) to NightBlue.copy(alpha = 0f), start = start, end = end),
         blendMode = androidx.compose.ui.graphics.BlendMode.Color
     )
     fun left(a: Float) = (a + (1f - a) * (1f - k)).let { over?.copy(alpha = 1f - it) ?: Color.Black.copy(alpha = it) }
     drawRect(
-        Brush.horizontalGradient(0f to left(0f), from to left(0f), at(0.36f) to left(0.04f), at(0.6f) to left(0.26f), at(0.82f) to left(0.8f), to to left(1f)),
+        Brush.linearGradient(0f to left(0f), from to left(0f), at(0.36f) to left(0.04f), at(0.6f) to left(0.26f), at(0.82f) to left(0.8f), to to left(1f), start = start, end = end),
         blendMode = if (over != null) androidx.compose.ui.graphics.BlendMode.SrcOver else androidx.compose.ui.graphics.BlendMode.DstIn
     )
 }
@@ -947,8 +954,35 @@ private fun lightNow(g: AnyGame): Color {
 internal fun lightIn(picture: ImageBitmap): Color? = runCatching {
     val b = picture.asAndroidBitmap()
     val soft = if (b.config == android.graphics.Bitmap.Config.HARDWARE) b.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else b
-    com.lumera.app.ui.player.os.strongest(android.graphics.Bitmap.createScaledBitmap(soft, 40, 22, true))
+    val small = android.graphics.Bitmap.createScaledBitmap(soft, 40, 22, true)
+    strongestHue(IntArray(40 * 22).also { small.getPixels(it, 0, 40, 0, 0, 40, 22) })?.let { Color(android.graphics.Color.HSVToColor(floatArrayOf(it[0], 0.72f, it[1]))) }
 }.getOrNull()
+
+/**
+ * The hue (and how bright) of the colour there is most of in [pixels], vivid and bright ones weighing
+ * most; null for a grey picture. One that is there: the mean of an orange and a blue was a magenta
+ * neither had (visual critic 15).
+ */
+internal fun strongestHue(pixels: IntArray): FloatArray? {
+    val n = 24
+    val weight = FloatArray(n); val x = FloatArray(n); val y = FloatArray(n); val bright = FloatArray(n)
+    for (p in pixels) {
+        val r = (p shr 16 and 255) / 255f; val g = (p shr 8 and 255) / 255f; val b = (p and 255) / 255f
+        val v = max(r, max(g, b)); val d = v - minOf(r, g, b)
+        val s = if (v > 0f) d / v else 0f
+        val w = s * s * v * v
+        if (w <= 0.01f) continue
+        val h = (60f * (if (v == r) (g - b) / d else if (v == g) 2f + (b - r) / d else 4f + (r - g) / d) + 360f) % 360f
+        val i = (h / (360f / n)).toInt().coerceIn(0, n - 1)
+        val a = Math.toRadians(h.toDouble())
+        weight[i] += w; x[i] += (cos(a) * w).toFloat(); y[i] += (sin(a) * w).toFloat(); bright[i] += v * w
+    }
+    if (weight.sum() < 0.25f) return null
+    fun near(of: FloatArray, i: Int) = of[(i + n - 1) % n] + of[i] + of[(i + 1) % n]
+    val i = (0 until n).maxByOrNull { near(weight, it) } ?: return null
+    val h = ((Math.toDegrees(kotlin.math.atan2(near(y, i), near(x, i)).toDouble()) + 360.0) % 360.0).toFloat()
+    return floatArrayOf(h, (near(bright, i) / near(weight, i)).coerceIn(0.75f, 0.92f))
+}
 
 private fun handheld(g: AnyGame) = g.classic?.let { consoleGlyph(it.console) == Glyph.Handheld } == true
 
@@ -1362,7 +1396,7 @@ private fun Peek(g: AnyGame, left: Boolean) {
     val art = cover ?: rememberOwnBox(context, g) ?: return
     GameBox(
         art, glowOf(g.color, PcBlue), angle = { if (left) -62f else 62f }, beat = { 0f },
-        modifier = Modifier.offset(x = if (left) (-90).dp else 90.dp, y = 200.dp).size(width = 150.dp, height = 190.dp)
+        modifier = Modifier.offset(x = if (left) (-64).dp else 64.dp, y = 200.dp).size(width = 150.dp, height = 190.dp)
             // (each thing drawn thinner, not a cut-out of them all: that ended the box's light on the floor in a square)
             .graphicsLayer { alpha = 0.72f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
     )
@@ -1457,7 +1491,7 @@ private fun MusicPicker(g: AnyGame, player: GameThemePlayer, color: Color, yours
         player.choose(t, g.title)
     }
     Box(Modifier.fillMaxSize().drawBehind {
-        drawRect(Brush.horizontalGradient(0.57f to Color.Transparent, 0.64f to Night.copy(alpha = 0.9f * rise), 1f to Night.copy(alpha = 0.97f * rise)))
+        drawRect(Brush.horizontalGradient(0.55f to Color.Transparent, 0.63f to Night.copy(alpha = 0.4f * rise), 0.74f to Night.copy(alpha = 0.8f * rise), 1f to Night.copy(alpha = 0.94f * rise)))
     }) {
         Column(
             Modifier
@@ -1470,7 +1504,7 @@ private fun MusicPicker(g: AnyGame, player: GameThemePlayer, color: Color, yours
                 .focusProperties { exit = { d -> if (d == FocusDirection.Left || d == FocusDirection.Right || d == FocusDirection.Up || d == FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default } }
                 .focusGroup()
         ) {
-            BasicText("Music", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 26.sp, color = Color.White), modifier = Modifier.padding(start = 14.dp))
+            BasicText("Music", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 26.sp, color = Color.White), modifier = Modifier.padding(start = 17.dp))
             BasicText(
                 when {
                     others.isNotEmpty() -> "For ${g.title}"
@@ -1479,7 +1513,7 @@ private fun MusicPicker(g: AnyGame, player: GameThemePlayer, color: Color, yours
                     else -> "Nothing found is surely this game\u2019s theme, so none plays"
                 },
                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.66f)),
-                maxLines = if (others.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 12.dp)
+                maxLines = if (others.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 17.dp, top = 4.dp, bottom = 12.dp)
             )
             val silent = !on || (found?.chosen == true && found.now == null)
             // (all but the keys' own line, so the finds have the whole height there is)
@@ -1527,7 +1561,7 @@ private fun MusicPicker(g: AnyGame, player: GameThemePlayer, color: Color, yours
             }
             }
             }
-            Row(Modifier.padding(start = 14.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+            Row(Modifier.padding(start = 17.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                 SheetHint("OK", "Choose")
                 SheetHint("Back", "Close")
             }
@@ -1582,7 +1616,7 @@ private fun MomentPicker(g: RetroLibrary.Game, known: List<com.lumera.app.os.Ret
     }
     val rise by animateFloatAsState(if (has) 1f else 0f, tween(260, easing = FastOutSlowInEasing), label = "MomentsRise")
     Box(Modifier.fillMaxSize().drawBehind {
-        drawRect(Brush.horizontalGradient(0.57f to Color.Transparent, 0.64f to Night.copy(alpha = 0.9f * rise), 1f to Night.copy(alpha = 0.97f * rise)))
+        drawRect(Brush.horizontalGradient(0.55f to Color.Transparent, 0.63f to Night.copy(alpha = 0.4f * rise), 0.74f to Night.copy(alpha = 0.8f * rise), 1f to Night.copy(alpha = 0.94f * rise)))
     }) {
         Column(
             Modifier
@@ -1595,11 +1629,12 @@ private fun MomentPicker(g: RetroLibrary.Game, known: List<com.lumera.app.os.Ret
                 .focusProperties { exit = { d -> if (d == FocusDirection.Left || d == FocusDirection.Right || d == FocusDirection.Up || d == FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default } }
                 .focusGroup()
         ) {
-            BasicText("Saves", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 26.sp, color = Color.White), modifier = Modifier.padding(start = 14.dp))
+            BasicText("Saves", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 26.sp, color = Color.White), modifier = Modifier.padding(start = 17.dp))
             BasicText(
-                "Going back keeps where you left it",
+                // (somebody else's alone: there is no place of one's own yet to be kept)
+                rows.mapNotNull { it.whose }.firstOrNull()?.takeIf { rows.none { it.slot == RetroSaveFiles.AUTO } }?.let { "$it\u2019s place stays as it is" } ?: "Going back keeps where you left it",
                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.66f)),
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 12.dp)
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 17.dp, top = 4.dp, bottom = 12.dp)
             )
             val along = rememberScrollState()
             Column(
@@ -1619,7 +1654,7 @@ private fun MomentPicker(g: RetroLibrary.Game, known: List<com.lumera.app.os.Ret
                     shows = { opening }, tall = 64.dp
                 ) { Log.i(TAG, "from the beginning"); onFresh() }
             }
-            Row(Modifier.padding(start = 14.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+            Row(Modifier.padding(start = 17.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                 SheetHint("OK", "Start there")
                 SheetHint("Back", "Close")
             }
@@ -1663,7 +1698,7 @@ private fun OptionPicker(g: AnyGame, color: Color, onDone: () -> Unit, onFresh: 
     LaunchedEffect(Unit) { Log.i(TAG, "options of ${g.title}: ${rows.size}") }
     val rise by animateFloatAsState(if (has) 1f else 0f, tween(260, easing = FastOutSlowInEasing), label = "OptionsRise")
     Box(Modifier.fillMaxSize().drawBehind {
-        drawRect(Brush.horizontalGradient(0.57f to Color.Transparent, 0.64f to Night.copy(alpha = 0.9f * rise), 1f to Night.copy(alpha = 0.97f * rise)))
+        drawRect(Brush.horizontalGradient(0.55f to Color.Transparent, 0.63f to Night.copy(alpha = 0.4f * rise), 0.74f to Night.copy(alpha = 0.8f * rise), 1f to Night.copy(alpha = 0.94f * rise)))
     }) {
         Column(
             Modifier
@@ -1676,11 +1711,11 @@ private fun OptionPicker(g: AnyGame, color: Color, onDone: () -> Unit, onFresh: 
                 .focusProperties { exit = { d -> if (d == FocusDirection.Left || d == FocusDirection.Right || d == FocusDirection.Up || d == FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default } }
                 .focusGroup()
         ) {
-            BasicText("Options", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 26.sp, color = Color.White), modifier = Modifier.padding(start = 14.dp))
+            BasicText("Options", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 26.sp, color = Color.White), modifier = Modifier.padding(start = 17.dp))
             BasicText(
                 "For ${g.title}",
                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.66f)),
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 12.dp)
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 17.dp, top = 4.dp, bottom = 12.dp)
             )
             val along = rememberScrollState()
             Column(
@@ -1703,9 +1738,9 @@ private fun OptionPicker(g: AnyGame, color: Color, onDone: () -> Unit, onFresh: 
             BasicText(
                 rows.firstOrNull { it.key == on }?.note.orEmpty(),
                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.76f)),
-                maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp).height(56.dp)
+                maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 17.dp, end = 14.dp, top = 12.dp).height(56.dp)
             )
-            Row(Modifier.padding(start = 14.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+            Row(Modifier.padding(start = 17.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                 SheetHint("OK", "Choose")
                 SheetHint("Back", "Close")
             }
@@ -1746,7 +1781,7 @@ private fun MusicRow(
         ) {
             if (shows != null) {
                 Box(Modifier.size(width = 68.dp, height = 50.dp).clip(RoundedCornerShape(9.dp)).background(Night.copy(alpha = 0.55f))) {
-                    shows()?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                    shows()?.let { Image(it, null, contentScale = if (it.width / it.height.toFloat() in 1.05f..1.45f) ContentScale.FillBounds else ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                 }
                 Spacer(Modifier.width(13.dp))
             }

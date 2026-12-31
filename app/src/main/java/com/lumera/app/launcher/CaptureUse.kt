@@ -283,7 +283,7 @@ internal object CaptureUse {
     private const val FILLS_FROM = 720
 
     /** Where on Home (3840 x 2160) such a picture hangs: right of the clock, over the rows. */
-    private val HANGS = android.graphics.RectF(1920f, 330f, 3618f, 1110f)
+    private val HANGS = android.graphics.RectF(1920f, 342f, 3618f, 1074f)
 
     /**
      * Where a picture of [w] x [h] hangs there, and how many times its own size: whole pixels only,
@@ -313,9 +313,14 @@ internal object CaptureUse {
         val at = hangs(pic.width, pic.height)
         val r = android.graphics.RectF(at[0], at[1], at[2], at[3])
         val glow = lightIn(pic.asImageBitmap())?.let { com.lumera.app.os.glowOf(it, it) }?.toArgb() ?: 0xFF6FA8FF.toInt()
+        // The room it lights: widest and faintest far off, so that no edge of it is seen
+        fun lit(a: Float) = glow and 0xFFFFFF or ((a * 255).toInt() shl 24)
+        paint.shader = android.graphics.RadialGradient(r.centerX(), r.centerY(), 2600f, intArrayOf(lit(0.34f), lit(0.12f), lit(0f)), floatArrayOf(0f, 0.5f, 1f), android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, 3840f, 2160f, paint)
         paint.shader = null
         paint.style = android.graphics.Paint.Style.STROKE
-        for (i in 14 downTo 1) { paint.strokeWidth = i * 14f; paint.color = glow; paint.alpha = 7 + (15 - i) / 2; c.drawRoundRect(r, 26f, 26f, paint) }
+        // (and close about it, falling off by the square as the OS's neon does, 60 px out at the most)
+        for (i in 12 downTo 1) { paint.strokeWidth = i * 10f; paint.color = lit(0.36f * (25 - 2 * i) / 144f); c.drawRoundRect(r, 26f, 26f, paint) }
         paint.style = android.graphics.Paint.Style.FILL
         val kept = c.save()
         c.clipPath(android.graphics.Path().apply { addRoundRect(r, 26f, 26f, android.graphics.Path.Direction.CW) })

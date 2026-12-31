@@ -221,10 +221,10 @@ private class ByName(val classic: RetroLibrary.Library, val pc: PcLibrary.Librar
 
 /** The way to the wall: a few of its pictures hung small, and how many there are. */
 @Composable
-internal fun WallCard(captures: List<GameCapture.Capture>, shape: RoundedCornerShape, onFocusColor: (String?, String, Color) -> Unit, onSpot: (Spot) -> Unit, onClick: () -> Unit) {
+internal fun WallCard(captures: List<GameCapture.Capture>, /** As wide as what is left of the row, so it ends where every row does. */ width: androidx.compose.ui.unit.Dp, shape: RoundedCornerShape, onFocusColor: (String?, String, Color) -> Unit, onSpot: (Spot) -> Unit, onClick: () -> Unit) {
     val brand = Color(0xFF39C6FF)
     NeonTile(
-        width = CaptureTile.first, height = CaptureTile.second, shape = shape, color = Color(0xFF0B1228),
+        width = width, height = CaptureTile.second, shape = shape, color = Color(0xFF0B1228),
         onClick = onClick,
         onFocus = { onFocusColor(null, "Capture wall", brand) },
         onFocusRect = { onSpot(Spot(it, brand)) },
@@ -523,6 +523,8 @@ private fun Frame(c: GameCapture.Capture, lit: Boolean, /** Where the one in foc
             if (pic != null) HungPicture(pic, own, Modifier.fillMaxSize(), said = "${c.game}, ${captureWhen(LocalContext.current, c.at)}")
             Box(Modifier.fillMaxSize().drawBehind { drawRect(WallNight.copy(alpha = 0.3f * (1f - k))) })
             if (c.clip) ClipMark(c.videoMs, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp))
+            // (a dark picture has an edge on the dark wall)
+            Box(Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 0.1f), shape))
             // (the rim inside the frame: outside it, it touched the next one)
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = k }.border(2.5.dp, Color.White, shape))
         }

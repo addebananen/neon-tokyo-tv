@@ -206,7 +206,7 @@ object RetroSaves {
         val scene = if (pictures) RetroLibrary.scene(context, game) else null
         fun one(slot: Int, ago: Long, n: Int) = Slot(slot, now - ago, scene?.let { com.lumera.app.launcher.CaptureDemo.graded(it, n) })
         // (somebody else had it last: their place, and none of one's own yet)
-        if (!RetroPeople.mine(context, game)) return listOf(one(RetroSaveFiles.by(RetroPeople.DEMO_OTHER), 41 * 60_000L, 1).copy(whose = "Emma"), one(0, 3 * 3_600_000L, 2))
+        if (!RetroPeople.mine(context, game)) return listOf(one(RetroSaveFiles.by(RetroPeople.DEMO_OTHER), 41 * 60_000L, 1).copy(whose = "Emma"))
         return listOf(one(RetroSaveFiles.AUTO, 12 * 60_000L, 1), one(0, 3 * 3_600_000L, 2), one(1, 26 * 3_600_000L, 3), one(RetroSaveFiles.WAS, 50 * 3_600_000L, 5))
     }
 

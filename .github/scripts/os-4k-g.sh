@@ -220,7 +220,7 @@ o0=$(said GamePictures "open ")
 adb shell am start -n "$HOME_AT" --es tab games --es games demo --es gamepictures "'Super Mario World'" > /dev/null 2>&1
 said_after GamePictures "open " "$o0" 80; sleep 10
 shot game-picture
-key DPAD_RIGHT; sleep 6
+key DPAD_RIGHT; sleep 2; key DPAD_RIGHT; sleep 6
 shot game-picture-try
 key DPAD_CENTER; sleep 6
 key DPAD_UP; sleep 2; key DPAD_RIGHT; sleep 8
