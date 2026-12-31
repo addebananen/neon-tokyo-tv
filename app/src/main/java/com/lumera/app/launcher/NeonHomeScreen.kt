@@ -708,6 +708,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         if (fullSheet) 1f else 0f,
         tween(if (fullSheet) 280 else 420, easing = FastOutSlowInEasing), label = "fullHush"
     )
+    LaunchedEffect(Unit) { snapshotFlow { fullHush > 0.5f }.collect { HomeSheets.hushed = it } }
     LaunchedEffect(fullSheet) {
         HomeSheets.veiled = fullSheet
         // (the glass draws again the moment a sheet starts to go)
@@ -2828,7 +2829,8 @@ internal fun NeonTile(
                             when (motion) {
                                 // The icon lifts off the glass
                                 GlassFocus.Layers -> {
-                                    val l = tube
+                                    // (a wide card's words fill it: they rise, and stay the card's own size)
+                                    val l = tube * (if (com.lumera.app.os.NeonOs.active && width > 200.dp) 0.15f else 1f)
                                     scaleX = 1f + 0.1f * l
                                     scaleY = 1f + 0.1f * l
                                     translationY = -4.dp.toPx() * l
@@ -2839,7 +2841,7 @@ internal fun NeonTile(
                                 GlassFocus.Depth -> {
                                     val a = depth()
                                     val l = tube
-                                    scaleX = 1f + 0.04f * l
+                                    scaleX = 1f + 0.04f * l * (if (com.lumera.app.os.NeonOs.active && width > 200.dp) 0.2f else 1f)
                                     scaleY = scaleX
                                     translationX = a.x * 0.8.dp.toPx()
                                     translationY = -a.y * 0.8.dp.toPx() - 2.dp.toPx() * l

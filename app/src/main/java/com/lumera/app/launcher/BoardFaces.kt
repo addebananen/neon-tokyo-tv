@@ -86,6 +86,8 @@ internal fun BoardWords(
         style = TextStyle(
             fontFamily = look.font, fontWeight = if (bold) FontWeight.SemiBold else look.weight, fontSize = size.sp,
             lineHeight = if (lines > 1) (size * 1.24f).sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+            // (lines of like length: never one word alone on the last)
+            lineBreak = if (lines > 1) androidx.compose.ui.text.style.LineBreak.Heading else androidx.compose.ui.text.style.LineBreak.Unspecified,
             textAlign = if (end) TextAlign.End else TextAlign.Unspecified,
             color = (color ?: look.text).copy(alpha = seen),
             shadow = if (shade) Shadow(Color(0xB3040818), blurRadius = 10f) else look.shade?.let { Shadow(it, blurRadius = 8f) }

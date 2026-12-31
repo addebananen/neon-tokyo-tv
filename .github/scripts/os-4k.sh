@@ -275,8 +275,9 @@ sleep 10
 if piece a1; then
 shot home
 adb shell dumpsys gfxinfo "$PKG" reset > /dev/null 2>&1
-key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
-sleep 1.5
+# (the box starts with the focus on the first app, and Down from there is the widgets)
+key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+sleep 3
 shot home-row
 sleep 2
 adb logcat -d -s NeonGlassPanes:D | tail -n 3 > "$OUT/panes-home-row.txt"

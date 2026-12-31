@@ -120,7 +120,7 @@ private fun tonightFact(room: BoardRoom): BoardFact {
     val minute = rememberMinute()
     val hockey = if (HomeToday.demo) null else rememberHockey(room.hockey)
     val real = room.watching?.entries.orEmpty()
-    val demo = TopShelfDemo.on || (room.sample && real.isEmpty())
+    val demo = TopShelfDemo.on || HomeBoard.demo || (room.sample && real.isEmpty())
     val entries = if (demo) BoardSamples.evening else real
     val evening = remember(entries, minute, hockey) {
         val match = hockey?.let { h -> HomeHockey.pick(h.games, h.team, minute) }?.game?.takeIf { it.coming }
@@ -182,12 +182,31 @@ private fun photoFact(item: BoardItem, room: BoardRoom): BoardFact {
     val photo = remember(photos, turn, item.opts["photo"], item.id) {
         photos.firstOrNull { it.id == item.opts["photo"] } ?: photoOf(photos.map { it.id }, item.id, turn)?.let { id -> photos.first { it.id == id } }
     }
+    // (the gallery shows what it will be, also before the first picture is sent)
+    val example = photo == null && (room.sample || HomeBoard.demo)
     return BoardFact(
         photo?.let { Color(it.tone) } ?: Color(0xFF8FD0FF), "Photo",
         act = { AlbumActivity.open(context, "photos", add = photo == null) },
-        under = photo?.let { p -> { size -> BoardPicture(size, words = false) { m -> PhotoView(p, size, m) } } }
+        under = if (photo != null) ({ size -> BoardPicture(size, words = false) { m -> PhotoView(photo, size, m) } })
+        else if (example) ({ size -> BoardPicture(size, words = false) { m -> ExamplePhoto(m) } }) else null
     ) { size, _ ->
-        if (photo == null) BoardHush(Glyph.Picture, "Your own pictures", if (size == BoardSize.Small) "OK to send some" else "OK, and send some from the phone. Another one every day", size)
+        if (photo == null && !example) BoardHush(Glyph.Picture, "Your own pictures", if (size == BoardSize.Small) "OK to send some" else "OK, and send some from the phone. Another one every day", size)
+    }
+}
+
+/** A picture of the OS's own in a photo's place, where the gallery shows what one looks like on Home. */
+@Composable
+private fun ExamplePhoto(modifier: Modifier) {
+    val context = LocalContext.current.applicationContext
+    val picture by produceState<Bitmap?>(null) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                android.graphics.BitmapFactory.decodeResource(context.resources, com.lumera.app.R.drawable.home_style_nature, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2; inScaled = false })
+            }.getOrNull()
+        }
+    }
+    Box(modifier.background(Color(0xFF2A4A5E))) {
+        picture?.let { Image(it.asImageBitmap(), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
     }
 }
 

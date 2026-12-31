@@ -313,22 +313,25 @@ h_shot music-shelf
 b_home() { # <board>: that board (stand-ins for a family's own), the focus on the apps
   adb shell am force-stop "$PKG"; sleep 1
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 12
-  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es os_board "$1" > /dev/null 2>&1; sleep 8
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es os_board "$1" > /dev/null 2>&1
+  local _; for _ in $(seq 1 60); do adb logcat -d -s OsCiHooks:I | grep -q "board $1:" && break; sleep 0.5; done
+  # (run 962 shot each board before the emulator had drawn it: it is a dozen seconds behind here)
+  sleep 14
 }
 b_said() { adb logcat -d -s HomeBoard:I | grep -c "$1"; }
 b_until() { local _; for _ in $(seq 1 40); do [ "$(b_said "$1")" -gt "$2" ] && return 0; sleep 0.5; done; echo "::warning::the widgets never said \"$1\""; return 1; }
-b_up() { local n; n=$(b_said "up, "); key DPAD_DOWN; b_until "up, " "$n"; sleep 6; }
+b_up() { local n; n=$(b_said "up, "); key DPAD_DOWN; b_until "up, " "$n"; sleep 12; }
 b_home family
 h_shot board-family-rest
 b_up
 h_shot board-family
-n=$(b_said "tools for"); adb shell input keyevent --longpress DPAD_CENTER; b_until "tools for" "$n"; sleep 4
+n=$(b_said "tools for"); adb shell input keyevent --longpress DPAD_CENTER; b_until "tools for" "$n"; sleep 9
 h_shot board-tools
-key DPAD_CENTER; sleep 2; key DPAD_RIGHT; sleep 4
+key DPAD_CENTER; sleep 3; key DPAD_RIGHT; sleep 9
 h_shot board-moving
-key DPAD_CENTER; sleep 2; key DPAD_RIGHT; sleep 1; key DPAD_DOWN; sleep 4
+key DPAD_CENTER; sleep 2; key DPAD_RIGHT; sleep 3; key DPAD_DOWN; sleep 9
 h_shot board-sized
-key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 1; key DPAD_CENTER; sleep 4
+key DPAD_RIGHT; sleep 2; key DPAD_RIGHT; sleep 3; key DPAD_CENTER; sleep 9
 h_shot board-removed
 key DPAD_CENTER; sleep 3; key BACK; sleep 3
 adb logcat -d -s HomeBoard:I | tail -n 12 >> "$h_log"
@@ -344,18 +347,18 @@ b_home default
 h_shot board-new-rest
 b_up
 h_shot board-new
-n=$(b_said "gallery,"); key DPAD_RIGHT DPAD_RIGHT; sleep 2; key DPAD_CENTER; b_until "gallery," "$n"; sleep 7
+n=$(b_said "gallery,"); key DPAD_RIGHT DPAD_RIGHT; sleep 2; key DPAD_CENTER; b_until "gallery," "$n"; sleep 14
 h_shot board-gallery
-key DPAD_RIGHT; sleep 5
+key DPAD_RIGHT; sleep 9
 h_shot board-gallery-photo
 key DPAD_RIGHT DPAD_RIGHT; sleep 5
 h_shot board-gallery-next
 key DPAD_LEFT DPAD_LEFT DPAD_LEFT; sleep 4
-n=$(b_said "added countdown"); key DPAD_CENTER; b_until "added countdown" "$n"; sleep 6
+n=$(b_said "added countdown"); key DPAD_CENTER; b_until "added countdown" "$n"; sleep 12
 h_shot board-countdown-name
-key BACK; sleep 5
+key BACK; sleep 9
 h_shot board-countdown
-key BACK; sleep 5
+key BACK; sleep 16
 h_shot board-new-with-countdown
 adb logcat -d -s HomeBoard:I | tail -n 12 >> "$h_log"
 grep -q "added countdown" "$h_log" || fail "widgets: a countdown could not be added from the gallery"

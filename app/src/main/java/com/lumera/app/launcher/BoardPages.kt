@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +59,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.lumera.app.os.OsAccess
 import com.lumera.app.os.OsSounds
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 
 // The pages Home's widgets open: the gallery one is chosen from, a countdown's dials, the note's
@@ -111,7 +114,7 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
 
 /** A full page over Home blurred to light, its keys all taken by [onKey] (down and up, true when used). */
 @Composable
-private fun BoardPage(label: String, onClose: () -> Unit, onKey: (KeyEvent, Boolean) -> Boolean, content: @Composable BoxScope.() -> Unit) {
+private fun BoardPage(label: String, onClose: () -> Unit, covered: Boolean = false, onKey: (KeyEvent, Boolean) -> Boolean, content: @Composable BoxScope.() -> Unit) {
     VeilsHome()
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
         val view = LocalView.current
@@ -125,7 +128,13 @@ private fun BoardPage(label: String, onClose: () -> Unit, onKey: (KeyEvent, Bool
             onDispose { }
         }
         val rise = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 160 else 240, easing = FastOutSlowInEasing)) }
+        LaunchedEffect(Unit) {
+            // (its words once Home's own have stepped back, about a tenth of a second: never two texts in one place)
+            withTimeoutOrNull(600L) { snapshotFlow { HomeSheets.hushed }.first { it } }
+            rise.animateTo(1f, tween(if (OsAccess.still) 120 else 200, easing = FastOutSlowInEasing))
+        }
+        // (under the keys of a name being written the page is put out: they are a page of their own)
+        val out by animateFloatAsState(if (covered) 0f else 1f, tween(160), label = "PageOut")
         val first = remember { FocusRequester() }
         var landed by remember { mutableStateOf(false) }
         FocusOnceShown(first) { landed }
@@ -133,7 +142,7 @@ private fun BoardPage(label: String, onClose: () -> Unit, onKey: (KeyEvent, Bool
             Modifier
                 .fillMaxSize()
                 .background(Color(0xFF050B1E).copy(alpha = if (OsAccess.contrast) 0.66f else 0.5f))
-                .graphicsLayer { alpha = rise.value; if (!OsAccess.still) { scaleX = 0.96f + 0.04f * rise.value; scaleY = scaleX } }
+                .graphicsLayer { alpha = rise.value * out; if (!OsAccess.still) { scaleX = 0.96f + 0.04f * rise.value; scaleY = scaleX } }
                 .onPreviewKeyEvent { onKey(it.nativeKeyEvent, it.type == KeyEventType.KeyDown) }
                 .focusRequester(first)
                 .onFocusChanged { landed = it.isFocused }
@@ -331,7 +340,7 @@ private fun CountdownSetUp(item: BoardItem, room: BoardRoom, onChange: (BoardIte
         onChange(item.copy(opts = dayTurned(item.opts + ("name" to (item.opts["name"] ?: c.name)), dial.name, step, today, photos.map { it.id })))
         OsSounds.play(OsSounds.Kind.Move)
     }
-    BoardPage("Set up the countdown", onClose, onKey = { e, down ->
+    BoardPage("Set up the countdown", onClose, covered = naming, onKey = { e, down ->
         val code = e.keyCode
         when {
             code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT -> {
