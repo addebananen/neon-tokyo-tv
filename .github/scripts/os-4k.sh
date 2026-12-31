@@ -2005,7 +2005,7 @@ adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" > "$OUT/journ
 # pass: run 768 told of 16.7 s "in Compose" with main on a core for 1 % of it)
 own_stalls=$(awk '
   function out() { if (own && !draw && !starved) print head }
-  /^[0-9-]+ [0-9:]+ .* STALL / { if (head != "") out(); head = $2 " " $5 " ms"; n = 0; draw = 0; own = 0; starved = 0
+  /^[0-9-]+ [0-9:]+ .* STALL / { if (head != "") out(); head = $2 " " $5 " ms"; n = 0; draw = 0; own = 0; starved = 0; where = ""
     core = 100; if (match($0, /on a core [0-9]+/)) core = substr($0, RSTART + 10, RLENGTH - 10) + 0
     next }
   /^[0-9-]+ [0-9:]+ / { if (head != "") out(); head = ""; next }
@@ -2013,7 +2013,11 @@ own_stalls=$(awk '
     n++
     if (n <= 2 && $0 ~ /HardwareRenderer[.]n|RenderProxy|ThreadedRenderer|nativePollOnce|dequeueBuffer|eglSwapBuffers|DrawFrameTask/) draw = 1
     if (n == 1 && core < 35 && $0 !~ /Native Method|:-2|[.]wait\(|[.]park/) starved = 1
+    # (in a native call that does not wait for anything, a font measured or a view drawn, and hardly
+    # on a core: the machine stood still there too; run 1017 told of 14.3 s so)
+    if (n == 1 && core < 35 && $0 ~ /Native Method|:-2/ && $0 !~ /Object[.]wait|[.]park|BinderProxy|sqlite|FileInputStream|FileOutputStream|[Ss]ocket|Unix[.]|Linux[.]|nativePollOnce/) starved = 1
     if ($0 ~ /at com[.]lumera[.]|at androidx[.]compose[.]/) own = 1
+    if (where == "" && $0 ~ /at com[.]lumera[.]/) { where = $0; sub(/^ +at /, "", where); head = head " (" where ")" }
   }
   END { if (head != "") out() }' "$OUT/journal.txt" 2>/dev/null)
 [ -n "$own_stalls" ] && echo "::warning::the main thread froze in the app or Compose (not on the draw) $(echo "$own_stalls" | grep -c .) time(s): $(echo "$own_stalls" | tr '\n' ',' | sed 's/,$//') (journal.txt)"

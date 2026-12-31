@@ -1225,7 +1225,8 @@ class ExoPlayerBackend(
         thumbnailerUrl = null
         nightAudio.release()
         frameRateManager?.restoreOriginalMode()
-        assHandler?.release()
+        // (after the player: its own thread may be drawing with it until then)
+        val ass = assHandler
         assHandler = null
 
         scopeJob.cancel()
@@ -1236,8 +1237,8 @@ class ExoPlayerBackend(
             com.lumera.app.ui.player.os.FilmSession.close(player)
             player.removeListener(playerListener)
             player.removeAnalyticsListener(analyticsListener)
-            player.release()
-        }
+            player.letGo { ass?.release() }
+        } ?: ass?.release()
         exoPlayer = null
         _playerReady.value = null
         playerView = null
@@ -1707,7 +1708,8 @@ class ExoPlayerBackend(
 
         val source = _sourceOptions.value.firstOrNull { option -> option.id == sourceId } ?: return false
         val resumePosition = placeIn(player)
-        val shouldAutoPlay = player.playWhenReady
+        // (one its screen has asked to play waits a moment for its picture: it is to play all the same)
+        val shouldAutoPlay = player.playWhenReady || (held && begun == null)
 
         ioAutoRetryCountForCurrentSource += 1
         val tokenAtRetry = loadToken

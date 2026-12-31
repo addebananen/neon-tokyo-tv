@@ -948,10 +948,11 @@ private fun rowsOf(
             )
         }
         OsSetPage.Profiles -> profileList.map { pr ->
+            val look = wornLookName(context, pr) ?: osThemeName(pr.style)
             OsSetRow(
                 // (one meaning in the value column, the look; who is in use said after it, round t3)
-                "profile:${pr.id}", pr.name, (wornLookName(context, pr) ?: osThemeName(pr.style)) + if (pr.id == active?.id) " \u00b7 In use" else "", face = pr,
-                note = (if (pr.id == active?.id) "Your name, photo and own Home" else "Their name, photo and own Home") + " \u00b7 ${wornLookName(context, pr) ?: osThemeName(pr.style)}"
+                "profile:${pr.id}", pr.name, look + if (pr.id == active?.id) " \u00b7 In use" else "", face = pr,
+                note = (if (pr.id == active?.id) "Your name, photo and own Home" else "Their name, photo and own Home") + " \u00b7 $look"
             ) { editProfile(pr.id) }
         } + listOfNotNull(
             // (six at most, as "Who's watching?" has room for)

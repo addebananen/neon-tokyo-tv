@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -279,13 +280,19 @@ private fun Table(onQuiet: () -> Unit) {
         val seats = laid.map { it.seat % SeatColours.size }.distinct()
         Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(listOf(Night, NightEdge), center, size.width * 0.62f)) })
         for (seat in SeatColours.indices) key(seat) {
-            val on by animateFloatAsState(if (seat in seats) 1f else 0f, tween(900), label = "seat")
-            if (on > 0f || seat in seats) Box(
-                Modifier.fillMaxSize().graphicsLayer { alpha = on * (1f - order.value * 0.85f) }.drawBehind {
+            val on = animateFloatAsState(if (seat in seats) 1f else 0f, tween(900), label = "seat")
+            // (its strength in the light itself: each as a layer of its own was up to six screens of
+            // 4K laid on one another in every frame of a move; speed critic, round 29)
+            Box(
+                Modifier.fillMaxSize().drawWithCache {
                     val s = PhotoTable.side(seat)
                     val middle = Offset(size.width * (0.5f + s.x * 0.52f), size.height * (0.5f + s.y * 0.56f))
                     val c = SeatColours[seat]
-                    drawRect(Brush.radialGradient(0f to c.copy(alpha = 0.34f), 0.35f to c.copy(alpha = 0.13f), 1f to Color.Transparent, center = middle, radius = size.width * 0.36f))
+                    val light = Brush.radialGradient(0f to c.copy(alpha = 0.34f), 0.35f to c.copy(alpha = 0.13f), 1f to Color.Transparent, center = middle, radius = size.width * 0.36f)
+                    onDrawBehind {
+                        val lit = on.value * (1f - order.value * 0.85f)
+                        if (lit > 0f) drawRect(light, alpha = lit)
+                    }
                 }
             )
         }

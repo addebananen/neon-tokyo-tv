@@ -1,5 +1,6 @@
 package com.lumera.app.ui.details
 
+import com.lumera.app.ui.player.base.letGo
 import android.view.TextureView
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -106,7 +107,7 @@ internal fun OsHeroMotion(youtubeKey: String?, active: Boolean, keys: androidx.c
         onDispose {
             lifecycle.removeObserver(stops)
             player.removeListener(listener)
-            player.release()
+            player.letGo()
         }
     }
     val playing = active && resumed && !OsPlayerOnScreen.up && !unplayable
