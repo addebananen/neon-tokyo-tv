@@ -21,7 +21,7 @@ sleep 12
 # ---- Nothing in it yet: the page opens on its code ----
 # (Home's own first frame is still being made on a slow runner: in run 991 the page came after 100 s,
 # and the walk had given up on it)
-o_page
+o_page --ei rest 3000
 o_wait AlbumPage "adding" 0 200
 address=""
 for _ in $(seq 1 30); do
@@ -103,6 +103,7 @@ sleep 14
 shot album-view-chosen
 # Left alone the view takes the whole screen, and the first press gives the page back
 r0=$(o_count AlbumPage "resting")
+o_page --es tab view --ei rest 12
 o_wait AlbumPage "resting" "$r0" 60 || fail "left alone, the view never took the screen"
 sleep 4
 shot album-resting
@@ -111,7 +112,7 @@ key DPAD_LEFT
 o_wait AlbumPage "shelf" "$r0" 10 || fail "a press didn't bring the page back"
 
 # ---- Its pictures ----
-o_page --es tab photos
+o_page --es tab photos --ei rest 3000
 sleep 16
 shot album-pictures
 quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_DOWN

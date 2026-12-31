@@ -117,7 +117,7 @@ internal class AlbumStage(
         val to = if (paged) 1f else 0f
         if (page < 0f) page = to
         val was = page
-        page = if (to > page) (page + dt / 0.46f).coerceAtMost(1f) else (page - dt / 0.46f).coerceAtLeast(0f)
+        page = if (to > page) (page + dt / 0.46f).coerceAtMost(to) else (page - dt / 0.46f).coerceAtLeast(to)
         if (page <= 0f) { light = 0; return was != page }
         val next = tone ?: light
         if (light == 0) { light = next; return true }

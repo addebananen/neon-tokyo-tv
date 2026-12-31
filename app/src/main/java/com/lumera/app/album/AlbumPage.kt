@@ -120,7 +120,7 @@ internal fun AlbumPage(ui: AlbumUi) {
         val up = !ui.away && !ui.adding && (photos.isNotEmpty() || ui.removed != null)
         LaunchedEffect(up) { rise.animateTo(if (up) 1f else 0f, tween(if (up) 240 else 200, easing = LinearOutSlowInEasing)) }
         LaunchedEffect(ui.away) { ui.surface.page(!ui.away) }
-        LaunchedEffect(ui.touched, ui.away, ui.tab, ui.row) { if (!ui.away) { delay(REST_MS); ui.rest() } }
+        LaunchedEffect(ui.touched, ui.away, ui.tab, ui.row, ui.adding, ui.restAfter) { if (!ui.away && !ui.adding) { delay(ui.restAfter * 1000L); ui.rest() } }
         if (rise.value > 0.001f || up) Shelf(ui, photos, setup) { rise.value }
         HomeOver(ui)
         if (ui.adding) Adding(ui, photos.size)
@@ -435,8 +435,6 @@ private fun Pictures(ui: AlbumUi) {
 }
 
 private const val EDGE = 56f
-/** So long without a press, and the show takes the whole screen. */
-private const val REST_MS = 40_000L
 private const val TOP = 24f
 
 /** Home itself over the picture being put there: where its clock, its rows and its buttons will lie. */

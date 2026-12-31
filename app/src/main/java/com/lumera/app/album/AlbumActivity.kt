@@ -69,6 +69,8 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     /** Nobody has pressed anything for a while: the show has taken the whole screen, and the first press gives the page back. */
     var resting by mutableStateOf(false)
     var touched by mutableIntStateOf(0)
+    /** So long without a press before that, in seconds (the emulator's walk is slower than anyone's thumb). */
+    var restAfter by mutableIntStateOf(40)
 
     val photos get() = AlbumStore.photos.value
     private var shelved: List<Photo>? = null
@@ -174,7 +176,13 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         val ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
         val back = code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE
         touched++
-        if (resting) { resting = false; Log.i(TAG, "shelf"); return OsSounds.Kind.Back }
+        if (resting) {
+            resting = false
+            // (Play asks for just what is there: it stays)
+            if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_MEDIA_PLAY) { watch(); return OsSounds.Kind.Select }
+            Log.i(TAG, "shelf")
+            return OsSounds.Kind.Back
+        }
         if (ok && long) { held(); return null }
         if ((ok || back) && repeat > 0) return null
         if (!ok) letGo()
@@ -465,6 +473,7 @@ class AlbumActivity : ComponentActivity() {
     }
 
     private fun read(intent: Intent) {
+        if (intent.hasExtra("rest")) ui.restAfter = intent.getIntExtra("rest", 40).coerceIn(5, 3_600)
         // (the emulator's walk: the first picture there is without the pixels for the whole screen)
         if (intent.getStringExtra("photo") == "small") {
             ui.plain()
