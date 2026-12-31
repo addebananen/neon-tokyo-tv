@@ -2202,7 +2202,7 @@ object YtParty {
         val now = System.currentTimeMillis()
         val seen = asks.getOrPut(g) { ArrayDeque() }
         while (seen.isNotEmpty() && now - seen.first() > 600_000) seen.removeFirst()
-        if (seen.size >= 40 || (seen.isNotEmpty() && now - seen.last() < 1_500)) return@synchronized false
+        if (seen.size >= 40 || (seen.isNotEmpty() && now - seen.last() < 400)) return@synchronized false
         seen.addLast(now)
         true
     }

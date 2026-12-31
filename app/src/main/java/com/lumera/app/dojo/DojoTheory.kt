@@ -90,11 +90,13 @@ internal object Theory {
 
     // ---------------------------------------------------------------- the neck
 
-    /** A four-string bass in standard tuning, the low E first. */
+    /** A four-string bass in standard tuning, the low E first. A five-string's low B is string -1 ([openOf], [stringOf]). */
     val STRING_NAMES = arrayOf("E", "A", "D", "G")
     val STRING_MIDI = intArrayOf(28, 33, 38, 43)
     const val FRETS = 12
-    fun fretMidi(s: Int, f: Int) = STRING_MIDI[s] + f
+    fun openOf(s: Int) = if (s < 0) 23 else STRING_MIDI[s]
+    fun stringOf(s: Int) = if (s < 0) "B" else STRING_NAMES[s]
+    fun fretMidi(s: Int, f: Int) = openOf(s) + f
 
     data class Spot(val s: Int, val f: Int) {
         val midi get() = fretMidi(s, f)
@@ -166,7 +168,7 @@ internal object Theory {
             name = (if (naturals) NATURAL_NAMES else ALL_NAMES).random(r)
             spots = spotsOf(parse(name + "4").midi, frets, strings)
         } while (spots.isEmpty() || (last != null && pc(parse(name + "4").midi) == last))
-        val where = if (strings.size == 1) " on the ${STRING_NAMES[strings[0]]} string" else ""
+        val where = if (strings.size == 1) " on the ${stringOf(strings[0])} string" else ""
         val pc = pc(parse(name + "4").midi)
         return Question("Find the note", "Play $name$where", listOf(Target(pc, name, spots.first().midi, spots.first())), strings, frets, answerMap(spots))
     }
@@ -177,11 +179,11 @@ internal object Theory {
      * The whole neck by playing: [learn] in order with the map, then [test] shuffled without it;
      * no two notes in a row share a name, so a ringing string never counts for the next one.
      */
-    fun neckTargets(r: Random, strings: List<Int>, all: Boolean, across: Boolean, count: Int?): Pair<List<Spot>, List<Spot>> {
+    fun neckTargets(r: Random, strings: List<Int>, all: Boolean, across: Boolean, count: Int?, low: Int = 0): Pair<List<Spot>, List<Spot>> {
         if (across) {
             val picks = listOf("A", "C", "D", "E", "F", "G", "B").shuffled(r).take(count ?: 4).map { pc(parse(it + "4").midi) }
             val test = ArrayList<Spot>()
-            for (s in 0 until 4) for (p in picks) test += Spot(s, Math.floorMod(p - STRING_MIDI[s], 12))
+            for (s in low until 4) for (p in picks) test += Spot(s, Math.floorMod(p - openOf(s), 12))
             return emptyList<Spot>() to test
         }
         val naturals = setOf(0, 2, 4, 5, 7, 9, 11)

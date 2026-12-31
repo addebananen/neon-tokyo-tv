@@ -30,4 +30,10 @@ internal object HomeEdge {
         hit = Hit(dx, dy, SystemClock.uptimeMillis())
         com.lumera.app.os.OsSounds.play(com.lumera.app.os.OsSounds.Kind.Edge)
     }
+
+    /** What has the focus is bumped this way ([dx], [dy]) by a part of Home that takes its own keys. */
+    fun nudge(dx: Int, dy: Int) {
+        hit = Hit(dx, dy, SystemClock.uptimeMillis())
+        com.lumera.app.os.OsSounds.play(com.lumera.app.os.OsSounds.Kind.Edge)
+    }
 }

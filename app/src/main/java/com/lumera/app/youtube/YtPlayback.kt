@@ -303,6 +303,8 @@ object YtPlayback {
     private const val WARM_KEPT = 6
     /** The video whose streams were asked for ahead because it comes next, ten seconds into the one that plays. */
     private var nextWarmed: String? = null
+    private var nextTried: Pair<String?, Int> = null to 0
+    private var channelWarmedFor: String? = null
     private var warmJob: Job? = null
     private var warmFor: String? = null
     private val warmTimes = ArrayDeque<Long>()
@@ -323,7 +325,7 @@ object YtPlayback {
         val song = video.kind == YtVideo.Kind.Music
         if (song && YtAhead.ready(video.id)) return true
         if (warmFor == video.id && warmJob?.isActive == true || warmed[video.id]?.let { System.currentTimeMillis() - it.at < 20 * 60_000L } == true) return true
-        if (loadJob?.isActive == true && s.loading || recoverJob?.isActive == true || prefetchJob?.isActive == true) return true
+        if (loadJob?.isActive == true && s.loading || recoverJob?.isActive == true || prefetchJob?.isActive == true) return false // (the line is busy: asked again in a moment; critic round 74)
         val watching = player != null && player.isPlaying && !s.songMode
         if (watching && com.lumera.app.os.NeonOs.lite) return true
         val now = android.os.SystemClock.uptimeMillis()
@@ -341,7 +343,9 @@ object YtPlayback {
             if (!good) return@launch
             warmed.remove(video.id)
             warmed[video.id] = Prefetched(video.id, f!!, System.currentTimeMillis())
-            while (warmed.size > WARM_KEPT) warmed.remove(warmed.keys.first())
+            // (never what comes next: six cards rested on pushed it out, and Next was cold)
+            val next = _state.value.upNext.firstOrNull()?.id
+            while (warmed.size > WARM_KEPT) warmed.remove(warmed.keys.firstOrNull { it != next } ?: break)
             // (not beside the video that plays: the line is its own)
             if (!watching) withContext(Dispatchers.IO) { knock(f) }
         }
@@ -2289,10 +2293,17 @@ object YtPlayback {
         } else {
             // (Neon Tokyo OS: Next in the middle of a video began from nothing: what comes next is asked
             // for ten seconds in, once; critic round 73)
-            if (com.lumera.app.os.NeonOs.active && !com.lumera.app.os.NeonOs.lite && !s.songMode && nextWarmed != next.id && player.isPlaying && player.currentPosition > 10_000 && warm(next)) {
-                nextWarmed = next.id
-                // (and the channel's page beside it: the rows under the video have it at once)
-                s.channelId?.let { YtPagesKept.warmChannel(it) }
+            if (com.lumera.app.os.NeonOs.active && !com.lumera.app.os.NeonOs.lite && !s.songMode && nextWarmed != next.id && player.isPlaying && player.currentPosition > 10_000 && warmJob?.isActive != true) {
+                // (done once they are here, not once they are asked for: a card rested on meanwhile ends that ask;
+                // twice at most for one YouTube doesn't give; critic round 74)
+                if (warmed.containsKey(next.id)) nextWarmed = next.id
+                else {
+                    if (nextTried.first != next.id) nextTried = next.id to 0
+                    if (nextTried.second >= 2) nextWarmed = next.id
+                    else if (warm(next)) nextTried = next.id to nextTried.second + 1
+                }
+                // (and the channel's page beside it, once: the rows under the video have it at once)
+                if (channelWarmedFor != s.video?.id) { channelWarmedFor = s.video?.id; s.channelId?.let { YtPagesKept.warmChannel(it) } }
             }
             val duration = player.duration
             if (duration == C.TIME_UNSET || duration <= 0 || duration - player.currentPosition > 25_000) return

@@ -96,17 +96,19 @@ internal object YtFlight {
     fun land(f: Flight) { if (flight === f) flight = null }
 }
 
-private const val GROW_MS = 320
+// (the house's own opening, 240 ms, a little more for a picture crossing the whole screen; answers critic round 74)
+private const val GROW_MS = 260
 
 /** The red thread: how thick, how wide under a card and how far under its picture, and how high over the screen's foot it lands. */
 // (2 dp and 26 dp wide it was not seen across a room; whole-OS critic round 62)
 internal val THREAD = 3.dp
 private val THREAD_SHORT = 44.dp
 // (clear of the name under the card: at 9 dp it lay on its letters)
-private val THREAD_UNDER = 6.dp
+private val THREAD_UNDER = 5.dp
 internal val THREAD_FOOT = 46.dp
 /** How strong it stands along the foot while the video waits. */
-private const val THREAD_REST = 0.55f
+// (a full red line read as a video seen to its end: dim, the light that runs in it says it waits; whole-OS critic round 63)
+private const val THREAD_REST = 0.26f
 
 /** Neon Tokyo OS: the short red line under a video's card in focus, drawn out from its middle as the focus comes: YouTube's one mark in a calm page. */
 internal fun Modifier.ytThread(lit: () -> Float): Modifier = if (!NeonOs.active) this else drawBehind {
@@ -181,17 +183,27 @@ internal fun YtFlightLayer() {
  * memory, and the large still over it as it comes. The same in flight and in the waiting player,
  * so one gives way to the other unseen.
  */
+/** The waiting video has no picture yet: its words stand on plain night and need no shade of their own. */
+internal val OpeningBare = mutableStateOf(false)
+
 @Composable
 internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null, /** whose it is: the night it waits in is faintly theirs */ who: String? = null) {
     val context = LocalContext.current
     val card = YtFlight.last?.takeIf { it.id == id }
     // (a Short that came with no picture: the upright middle of the still every video has)
     val small = card?.url ?: thumb?.takeIf { it.isNotBlank() } ?: if (upright) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else null
+    val pictured = remember(id) { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(id, pictured.value) {
+        val before = OpeningBare.value
+        OpeningBare.value = !pictured.value
+        if (before != OpeningBare.value) Log.i("NeonYouTube", "opening: $id ${if (pictured.value) "has its picture" else "waits on plain night"}")
+        onDispose { OpeningBare.value = false }
+    }
     Box(Modifier.fillMaxSize()) {
         // (under everything a night lit faintly in the channel's own colour: a picture known but not here
         // yet stood black, two seconds on a slow line; looks critic round 73)
         val night = remember(who) {
-            val c = who?.trim()?.takeIf { it.isNotEmpty() }?.let { androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(it), Yt.Raised, 0.8f) } ?: Yt.Raised
+            val c = who?.trim()?.takeIf { it.isNotEmpty() }?.let { androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(it), Yt.Night, 0.76f) } ?: Yt.Raised
             Brush.verticalGradient(listOf(c, Yt.Night))
         }
         Box(Modifier.fillMaxSize().background(night))
@@ -200,12 +212,14 @@ internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null, /
             // where the band turned through black; run 766's m-115)
             var none by remember(id, small) { mutableStateOf(false) }
             val request = remember(id, small, none) {
-                ImageRequest.Builder(context).data(if (none) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else small).apply { card?.key?.let { placeholderMemoryCacheKey(it) } ?: crossfade(160) }.build()
+                ImageRequest.Builder(context).data(if (none) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else small)
+                    // (the wide still a Short falls back on carries its own black bars into the band)
+                    .apply { if (upright && (none || "/hqdefault" in small)) noBars() }.apply { card?.key?.let { placeholderMemoryCacheKey(it) } ?: crossfade(160) }.build()
             }
             AsyncImage(
                 request, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                 onError = { if (upright) none = true },
-                onSuccess = { s -> if (upright && s.result.drawable.intrinsicWidth == 120) none = true }
+                onSuccess = { s -> if (upright && s.result.drawable.intrinsicWidth == 120) none = true else pictured.value = true }
             )
         }
         if (!upright) {
@@ -218,7 +232,7 @@ internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null, /
                 request, null, contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (plate) 0f else 1f },
                 onError = { if (tried < stills.lastIndex) tried++ else plate = true },
-                onSuccess = { s -> if (s.result.drawable.intrinsicWidth == 120) { if (tried < stills.lastIndex) tried++ else plate = true } }
+                onSuccess = { s -> if (s.result.drawable.intrinsicWidth == 120) { if (tried < stills.lastIndex) tried++ else plate = true } else pictured.value = true }
             )
         }
     }
@@ -302,7 +316,7 @@ internal fun YtDoorLayer() {
         }
     )
 }
-private const val DOOR_MS = 320
+private const val DOOR_MS = 260
 private val DOOR = 300.dp
 
 /**

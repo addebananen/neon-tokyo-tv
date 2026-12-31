@@ -1153,6 +1153,20 @@ object RetroLibrary {
         android.os.Handler(android.os.Looper.getMainLooper()).post { artCame++ }
     }
 
+    /** [name]'s pictures changed ([GameFaces]): read again here, so those shown change once, straight to the new ones. */
+    internal fun faceChanged(context: Context, name: String) {
+        for (g in now.games.filter { it.name.equals(name, ignoreCase = true) }) {
+            scenes.remove(g.path); arts.remove(g.path)
+            scene(context, g); art(context, g)
+        }
+    }
+
+    internal fun artAgain() { artCame++ }
+
+    /** What was found for [game], whatever it wears now: its scene ([wide]) or its box. Never on the main thread. */
+    internal fun found(context: Context, game: Game, wide: Boolean): ImageBitmap? =
+        (if (wide) sceneFile(context, game) else artFile(context, game)).takeIf { it.exists() }?.let { f -> runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull()?.asImageBitmap() }
+
     /** What [game] plays in, as a person says it: "Dolphin", else "RetroArch · Snes9x". */
     fun engineName(game: Game): String {
         if (ownEngine(game.console.short) != null) return "Dolphin"
@@ -1172,6 +1186,8 @@ object RetroLibrary {
     /** A moment of [game] as kept by [fetchArt], or null. Never on the main thread. */
     fun scene(context: Context, game: Game): ImageBitmap? {
         scenes.get(game.path)?.let { return it }
+        // (one chosen for it stands before the one that was found)
+        GameFaces.read(context, game.name, GameFaces.Slot.Picture)?.let { scenes.put(game.path, it); return it }
         val f = sceneFile(context, game)
         if (!f.exists()) return null
         // (a file no picture comes out of, cut by a power cut: fetched again)
@@ -1186,6 +1202,7 @@ object RetroLibrary {
      */
     fun art(context: Context, game: Game): ImageBitmap? {
         arts.get(game.path)?.let { return it }
+        GameFaces.read(context, game.name, GameFaces.Slot.Cover)?.let { arts.put(game.path, it); return it }
         val own = artFile(context, game)
         if (!own.exists()) return null
         val image = runCatching { BitmapFactory.decodeFile(own.path) }.onSuccess { if (it == null) own.delete() }.getOrNull()?.asImageBitmap() ?: return null
@@ -1200,7 +1217,7 @@ object RetroLibrary {
      */
     fun isWide(context: Context, game: Game): Boolean? {
         arts.get(game.path)?.let { return it.width > it.height * 1.1f }
-        val own = artFile(context, game)
+        val own = GameFaces.file(context, game.name, GameFaces.Slot.Cover) ?: artFile(context, game)
         if (!own.exists()) return null
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         runCatching { BitmapFactory.decodeFile(own.path, o) }

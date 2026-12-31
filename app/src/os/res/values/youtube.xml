@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- YouTube opened from Home: its own night from the first moment, not the intro's violet (whole-OS critic round 63) -->
+    <color name="nt_youtube_night">#FF07101D</color>
+    <style name="Theme.NeonYouTube" parent="Theme.Lumera">
+        <item name="android:windowBackground">@color/nt_youtube_night</item>
+    </style>
+</resources>

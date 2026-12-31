@@ -542,7 +542,7 @@ internal fun TopShelf(
 
 /** The remote's play/pause key, drawn as a small key with its mark, then what it does here. */
 @Composable
-internal fun PlayKeyHint(modifier: Modifier, label: String = "Play") {
+internal fun PlayKeyHint(modifier: Modifier, label: String? = "Play") {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(30.dp, 20.dp)
@@ -563,6 +563,7 @@ internal fun PlayKeyHint(modifier: Modifier, label: String = "Play") {
                     drawRect(Color.White, Offset(bx + bw * 1.8f, cy - h / 2f), Size(bw, h))
                 }
         )
+        if (label == null) return@Row
         Spacer(Modifier.width(8.dp))
         BasicText(
             label,

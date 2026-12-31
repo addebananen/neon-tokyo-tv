@@ -99,6 +99,7 @@ class YouTubeActivity : ComponentActivity() {
         val created = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
         com.lumera.app.os.NeonOs.fullScreen(this)
+        openOnPicture(savedInstanceState != null)
         // (opened again by Android after its process was put away: the intent is still the one that
         // first started it, and an old video or a phone's cast began by itself, waking the TV; the
         // speed critic, round 18. Only the tab it stood on is taken from it then)
@@ -256,6 +257,8 @@ class YouTubeActivity : ComponentActivity() {
                 if (lostSaid == who.key || YtGuest.on.value) return@LaunchedEffect
                 delay(3_000)
                 lostSaid = who.key
+                // (a tab says it by its own name, with the way back in: said here only over a page or a video; whole-OS critic round 63)
+                if (model.stack.value.isEmpty()) return@LaunchedEffect
                 model.toast("${who.name.ifBlank { who.email }.take(40)} is signed out. Sign in again under Account")
             }
 
@@ -319,8 +322,8 @@ class YouTubeActivity : ComponentActivity() {
                                 // (and the page the corner video grew over goes at once: the picture covers it already)
                                 // (the player comes in once the picture has grown over most of the page, not before)
                                 val flies = com.lumera.app.youtube.ui.YtFlight.flight != null
-                                fadeIn(if (flies) tween(130, delayMillis = 220) else tween(180)) togetherWith
-                                    fadeOut(if (NeonOs.active && miniLanded.value) androidx.compose.animation.core.snap() else if (flies) tween(110, delayMillis = 250) else tween(140)) using (if (NeonOs.active) null else androidx.compose.animation.SizeTransform())
+                                fadeIn(if (flies) tween(110, delayMillis = 160) else tween(180)) togetherWith
+                                    fadeOut(if (NeonOs.active && miniLanded.value) androidx.compose.animation.core.snap() else if (flies) tween(100, delayMillis = 190) else tween(140)) using (if (NeonOs.active) null else androidx.compose.animation.SizeTransform())
                             } else if (NeonOs.active) {
                                 // (the old page out of the way first, and the new one in its own place from the
                                 // start: with the change's own sizing it was wiped open from the corner, and two
@@ -557,13 +560,29 @@ class YouTubeActivity : ComponentActivity() {
                     val upper = NeonOs.active && !overFilm && !overSong && !partyOpen
                     QueueToast(
                         toast,
-                        if (upper) Modifier.align(Alignment.TopCenter).padding(top = 12.dp)
-                        else Modifier.align(Alignment.TopCenter).padding(top = if (overFilm) 112.dp else 28.dp, end = if (overSong) 340.dp else 0.dp)
+                        // (where every note of the OS stands: [OsNote.TOP]; from the themes thread, 31 Dec)
+                        if (upper) Modifier.align(Alignment.TopCenter).padding(top = com.lumera.app.os.OsNote.TOP.dp)
+                        else Modifier.align(Alignment.TopCenter).padding(top = if (overFilm) 112.dp else if (NeonOs.active) com.lumera.app.os.OsNote.TOP.dp else 28.dp, end = if (overSong) 340.dp else 0.dp)
                     )
                 }
             }
         }}
         android.util.Log.i("NeonLag", "onCreate took ${android.os.SystemClock.uptimeMillis() - created} ms")
+    }
+
+    /**
+     * Neon Tokyo OS: opened with a video whose picture Home has on the screen: the window wears that very
+     * picture from its first frame, before anything is composed in it (Play on Home's shelf opened an empty
+     * violet screen; whole-OS critic round 63).
+     */
+    private fun openOnPicture(again: Boolean) {
+        if (!NeonOs.active || again || intent?.hasExtra(EXTRA_VIDEO) != true) return
+        val url = intent?.getStringExtra("thumb")?.takeIf { it.isNotBlank() } ?: return
+        val memory = coil.Coil.imageLoader(this).memoryCache ?: return
+        val still = memory.keys.firstOrNull { it.key == url }?.let { memory[it] }?.bitmap ?: return
+        android.util.Log.i("NeonYouTube", "opening: the window wears Home's picture, ${still.width}x${still.height}")
+        window.setBackgroundDrawable(android.graphics.drawable.BitmapDrawable(resources, still).apply { gravity = android.view.Gravity.FILL; isFilterBitmap = true })
+        lifecycleScope.launch { delay(1_500); window.setBackgroundDrawableResource(com.lumera.app.R.color.nt_night) }
     }
 
     /** Neon Tokyo OS: when the hidden feed last said it swallowed a key (said once in a while). */
@@ -788,7 +807,7 @@ class YouTubeActivity : ComponentActivity() {
                 if (NeonOs.active && video.raw == null && video.kind == YtVideo.Kind.Music) model.push(YtScreen.MusicPage(id, name))
                 else model.push(YtScreen.Channel(id, name))
             }
-            com.lumera.app.youtube.ui.CardAction.Album -> YtMusicApi.albumOf(video.id)?.let { model.push(YtScreen.MusicPage(it, "")) }
+            com.lumera.app.youtube.ui.CardAction.Album -> YtMusicApi.albumDoor(video)?.let { model.push(it) }
             com.lumera.app.youtube.ui.CardAction.MoreFrom -> {
                 val who = com.lumera.app.youtube.ui.channelName(video)
                 fun bySearch() {
@@ -1968,7 +1987,8 @@ class YouTubeActivity : ComponentActivity() {
         }
         // Neon Tokyo OS: a channel's link sent from a phone opens its page ("UC…|name")
         if (com.lumera.app.os.NeonOs.active && intent?.hasExtra("open_channel") == true) intent.getStringExtra("open_channel")?.split('|', limit = 2)?.takeIf { it.size == 2 && it[0].startsWith("UC") }?.let { (id, name) ->
-            model.push(YtScreen.Channel(id, name))
+            // (a link by its id alone comes as "the channel": the page finds the name, a ghost in its place until then)
+            model.push(YtScreen.Channel(id, name.takeUnless { it == "the channel" }.orEmpty()))
             intent.removeExtra("open_channel")
         }
         if (intent?.getBooleanExtra("party_heard", false) == true && ciBox) { YtParty.heardForTest(); intent.removeExtra("party_heard") }
@@ -2133,6 +2153,8 @@ class YouTubeActivity : ComponentActivity() {
             if (model.stack.value.lastOrNull() != YtScreen.NowPlaying && YtPlayback.state.value.video != null) model.push(YtScreen.NowPlaying)
             lifecycleScope.launch { delay(700); com.lumera.app.youtube.ui.restLookAsked.tryEmit(Unit) }
         }
+        // Neon Tokyo OS test hook: the record at rest on side A or B (it turns over from A to B)
+        if (intent?.hasExtra("rest_side") == true && ciBox) { com.lumera.app.youtube.ui.restSideB = intent.getStringExtra("rest_side") == "b"; intent.removeExtra("rest_side") }
         // Neon Tokyo OS test hook: Now Playing at rest (the CI's shot of it)
         if (intent?.getBooleanExtra("rest", false) == true && ciBox) {
             intent.removeExtra("rest")

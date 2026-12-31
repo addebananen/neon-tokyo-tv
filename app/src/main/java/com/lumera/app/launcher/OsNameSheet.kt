@@ -77,11 +77,13 @@ internal fun OsNameSheet(
     mark: Glyph = Glyph.Tag,
     /** Over Home itself rather than over Settings (the theme picker): the night over Home is drawn here. */
     night: Boolean = false,
+    /** Words rather than a name: a capital only where a sentence starts. */
+    words: Boolean = false,
     onDone: (String) -> Unit,
     onClose: () -> Unit
 ) {
     var name by remember { mutableStateOf(initial) }
-    fun type(c: Char) { name = typed(name, c, maxLength) }
+    fun type(c: Char) { name = if (words) written(name, c, maxLength) else typed(name, c, maxLength) }
     fun space() { name = spaced(name, maxLength) }
     fun delete() { if (name.isNotEmpty()) name = name.dropLast(1) }
     fun done() {
@@ -135,7 +137,7 @@ internal fun OsNameSheet(
                 }
                 Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                     SheetHint("OK", "Type")
-                    SheetHint("Back", if (initial.isBlank()) "Cancel" else "Keep \u2018$initial\u2019")
+                    SheetHint("Back", if (initial.isBlank()) "Cancel" else if (words) "Keep it" else "Keep \u2018$initial\u2019")
                 }
             }
             Spacer(Modifier.width(40.dp))
@@ -143,7 +145,7 @@ internal fun OsNameSheet(
                 OsSheetTitle(title, Modifier.padding(start = 18.dp))
                 Spacer(Modifier.height(18.dp))
                 // (as wide as the keys under it, round t2: the line ran on past the grid)
-                NameLine(name, Modifier.padding(start = 18.dp).width(KeysWide))
+                NameLine(if (words && name.length > 26) "\u2026" + name.takeLast(25) else name, Modifier.padding(start = 18.dp).width(KeysWide))
                 Spacer(Modifier.height(22.dp))
                 Keys(
                     keys = Letters + extra.toList(),
@@ -158,6 +160,14 @@ internal fun OsNameSheet(
             }
         }
     }
+}
+
+/** [text] with [c] typed after it: a capital only where a sentence starts. */
+internal fun written(text: String, c: Char, max: Int): String {
+    if (text.length >= max) return text
+    val said = text.trimEnd()
+    val starts = said.isEmpty() || (said.last() in ".!?" && said.length < text.length)
+    return text + if (starts) c.uppercaseChar() else c
 }
 
 /** [name] with [c] typed after it: each word starting in a capital, no longer than [max]. */

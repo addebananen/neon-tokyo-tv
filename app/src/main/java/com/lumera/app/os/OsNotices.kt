@@ -60,9 +60,14 @@ object OsNotices {
         val again = list.any { it.title == title && it.glyph == glyph && now - it.at < SAME_MS }
         list = merge(list, Notice(now, glyph, title, detail, key = key), now)
         // (one that took an earlier one's place is not one more to read)
-        if (!again || unread == 0) unread = (unread + 1).coerceAtMost(list.size)
+        // (nor is one's own headphones or controller coming on: it was seen as it happened, h14)
+        if (counts(glyph, unread) && (!again || unread == 0)) unread = (unread + 1).coerceAtMost(list.size)
         save(context)
     }
+
+    /** Whether one with [glyph] is something to read: a device that came on never lights the bell by itself (with others waiting it stands among them). */
+    internal fun counts(glyph: Glyph, unread: Int): Boolean = unread > 0 || glyph !in DEVICES
+    private val DEVICES = setOf(Glyph.Headphones, Glyph.Earbuds, Glyph.Speaker, Glyph.Gamepad)
 
     /**
      * Another app's notification ([OsAppNotices] filters them): kept as the box's own are. One the

@@ -554,6 +554,8 @@ dependencies {
 
     // 8. Testing & Debugging
     testImplementation("junit:junit:4.13.2")
+    // (what Home keeps as JSON, written and read by the real thing: android.jar's own is empty in unit tests)
+    testImplementation("org.json:json:20240303")
     // (the database handed to an older version, written and read by a real SQLite)
     testImplementation("org.xerial:sqlite-jdbc:3.46.1.3")
     debugImplementation(libs.androidx.compose.ui.tooling)

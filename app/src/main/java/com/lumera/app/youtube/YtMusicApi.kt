@@ -59,6 +59,20 @@ object YtMusicApi {
     /** ... and that album's name and year, as Now Playing says them after the artist. */
     private val albumLines = kept<String>(6_000)
     fun albumLine(videoId: String): String? = albumLines[videoId]
+
+    /** Neon Tokyo OS: the page of the record [song] is on, by its name and with its sleeve from the first frame (critic round 74: a page with no name). */
+    internal fun albumDoor(song: YtVideo): YtScreen.MusicPage? {
+        val id = albumOf(song.id) ?: return null
+        val name = albumLine(song.id)?.substringBeforeLast(" \u00B7 ")?.trim().orEmpty()
+        if (name.isNotEmpty()) YtPagesKept.saw(albumCard(song, id, name))
+        return YtScreen.MusicPage(id, name)
+    }
+
+    /** [song]'s record as a card would have it: its page can be read ahead ([YtPagesKept.warm]). */
+    internal fun albumCard(song: YtVideo, id: String, name: String) = song.copy(
+        id = id, title = name, subtitle = "Album", thumb = CoverArt.known(song) ?: song.thumb, durationMs = 0L, badge = null, watchedPercent = 0,
+        kind = YtVideo.Kind.Playlist, playlistId = null, raw = null
+    )
     /** Counts up as records become known, for what shows one to look again. */
     val albumNews = kotlinx.coroutines.flow.MutableStateFlow(0)
     private val albumAsked = java.util.Collections.synchronizedSet(HashSet<String>())
@@ -307,6 +321,8 @@ object YtMusicApi {
     }
 
     private val relatedIds = kept<String>(500)
+    /** Neon Tokyo OS: [related] has [videoId]'s already. */
+    fun relatedKnown(videoId: String): Boolean = relatedRows[videoId] != null
     private val relatedRows = com.lumera.app.data.RecentCache<String, List<YtRow>>(most = 24, forMs = 6 * com.lumera.app.data.RecentCache.HOUR_MS)
 
     /**
@@ -353,7 +369,7 @@ object YtMusicApi {
     }
 
     /** An album, a playlist or an artist, whole: its header and its shelves. */
-    suspend fun page(browseId: String): MusicPage? = withContext(Dispatchers.IO) {
+    suspend fun page(browseId: String, /** Neon Tokyo OS: a long playlist's first hundred, as soon as they are here */ first: ((MusicPage) -> Unit)? = null): MusicPage? = withContext(Dispatchers.IO) {
         val root = post("browse", "\"browseId\":${quote(browseId)}") ?: return@withContext null
         val page = YtMusicParse.page(root)
         val type = pageTypeOf(browseId)
@@ -373,6 +389,10 @@ object YtMusicApi {
         // (Neon Tokyo OS: a playlist longer than its first hundred songs comes whole, up to five
         // hundred: Play and Shuffle used to stop at the hundredth; function critic round 6)
         val more = mutableListOf<YtMusicParse.Item>()
+        if (com.lumera.app.os.NeonOs.active && first != null && type == YtMusicParse.Type.Playlist && songs.size >= 90 && YtMusicParse.songsContinuation(root) != null) first(
+            MusicPage(browseId, type, page.title, page.subtitle, page.artist, page.thumb, page.description, page.shelves[songsAt].title,
+                songs.mapNotNull { videoOf(it) }.distinctBy { it.id }, emptyList(), shuffleId = page.shuffleId, radioId = page.radioId, artistId = page.artistId?.takeIf { it != browseId }, comes = true)
+        )
         if (com.lumera.app.os.NeonOs.active && type == YtMusicParse.Type.Playlist && songs.size >= 90) {
             var key = YtMusicParse.songsContinuation(root)
             var parts = 0
@@ -560,7 +580,9 @@ object YtMusicApi {
         /** Neon Tokyo OS: an artist's shelves that have a whole page of their own (Albums, Singles & EPs): title to browse id and params. */
         val more: Map<String, Pair<String, String?>> = emptyMap(),
         /** Neon Tokyo OS: an artist's wide picture, across the top of their page (null: none, or not a wide one). */
-        val banner: String? = null
+        val banner: String? = null,
+        /** Neon Tokyo OS: only its first songs, the rest are on their way */
+        val comes: Boolean = false
     )
 
     /**

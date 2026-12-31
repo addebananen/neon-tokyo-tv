@@ -32,7 +32,7 @@ class H(http.server.BaseHTTPRequestHandler):
         p=self.path.split("?")[0]
         if p=="/api/hello" and DOWN[0] and self.headers.get("X-Neon-Key"):
             DOWN[0]-=1; return self.send(503,"text/plain",b"away")
-        if p=="/api/hello": return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=True,pairing=False,version="x",links=True,watch=True,share=True,os=True,find=True,invite=True,**(dict(local=f"neontokyo.local:{os.environ.get('NAME_PORT') or PORT}") if KIND=="os" else {})) if KIND!="tv" else dict(name="Living room TV",paired=True,pairing=False,version="x")).encode())
+        if p=="/api/hello": return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=True,pairing=False,version="x",links=True,watch=True,share=True,os=True,find=True,photos=True,invite=True,**(dict(local=f"neontokyo.local:{os.environ.get('NAME_PORT') or PORT}") if KIND=="os" else {})) if KIND!="tv" else dict(name="Living room TV",paired=True,pairing=False,version="x")).encode())
         if p=="/api/invite":
             # (a real code, made by QrSvg for a made-up address, so a test can read it back)
             qr=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"invite-qr.svg")).read()
@@ -101,6 +101,14 @@ class H(http.server.BaseHTTPRequestHandler):
             except Exception: b={}
             if os.environ.get("SHARE_OFF") and not b.get("turnOn"): return self.send(200,"application/json",json.dumps(dict(result="off",name="Neon Tokyo",how="Screen sharing is off on the TV. Tap again to turn it on")).encode())
             return self.send(200,"application/json",json.dumps(dict(result="ok",name="Neon Tokyo",how="Open Control Center, tap Screen Mirroring and pick Neon Tokyo")).encode())
+        if self.path.split("?")[0]=="/api/photo":
+            left=int(self.headers.get("Content-Length",0) or 0); got=left
+            while left>0:
+                b=self.rfile.read(min(left,65536))
+                if not b: break
+                left-=len(b)
+            return self.send(200,"application/json",json.dumps(dict(result="ok",id="0"*32) if got>100 else dict(result="none",why="The box can't read this kind of picture")).encode())
+        if self.path.split("?")[0]=="/api/wall": time.sleep(0.4); return self.send(200,"application/json",b'{"result":"ok"}')
         if self.path.split("?")[0]=="/api/remind": return self.send(200,"application/json",b'{"result":"on"}')
         self.send(200,"application/json",b'{"result":"ok"}')
 http.server.ThreadingHTTPServer(("127.0.0.1",PORT),H).serve_forever()

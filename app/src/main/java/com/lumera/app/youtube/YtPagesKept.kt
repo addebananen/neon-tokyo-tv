@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.launch
 
 /**
  * Neon Tokyo OS: the pages opened last, as they stood, and what the cards that open pages know of
@@ -57,17 +58,22 @@ internal object YtPagesKept {
     private var turn = 0
     private var clearedAt = 0L
 
+    /** The first hundred songs of a long playlist still being read. */
+    private val firsts = HashMap<String, kotlinx.coroutines.flow.MutableStateFlow<YtMusicApi.MusicPage?>>()
+
     @Synchronized private fun ask(id: String): Deferred<YtMusicApi.MusicPage?> = going[id] ?: run {
         val mine = turn
+        val first = kotlinx.coroutines.flow.MutableStateFlow<YtMusicApi.MusicPage?>(null)
+        firsts[id] = first
         scope.async {
             try {
                 val until = android.os.SystemClock.elapsedRealtime() + holdForTest
                 while (holdForTest > 0L && android.os.SystemClock.elapsedRealtime() < until) kotlinx.coroutines.delay(50)
-                runCatching { YtMusicApi.page(id) }.getOrNull()?.also { p ->
+                runCatching { YtMusicApi.page(id) { first.value = it } }.getOrNull()?.also { p ->
                     synchronized(this@YtPagesKept) { if (mine == turn) music[id] = Kept(System.currentTimeMillis(), p) }
                 }
             } finally {
-                synchronized(this@YtPagesKept) { if (mine == turn) going.remove(id) }
+                synchronized(this@YtPagesKept) { if (mine == turn) { going.remove(id); firsts.remove(id) } }
             }
         }.also { going[id] = it }
     }
@@ -173,6 +179,13 @@ internal object YtPagesKept {
     /** An album's, a playlist's or an artist's page, kept once it comes. */
     suspend fun read(id: String): YtMusicApi.MusicPage? = ask(id).await()
 
+    /** [read], with a long playlist's first hundred songs given to [first] as soon as they are here: the page stood empty until the last of five parts (critic round 74). */
+    suspend fun read(id: String, first: (YtMusicApi.MusicPage) -> Unit): YtMusicApi.MusicPage? = kotlinx.coroutines.coroutineScope {
+        val (whole, part) = synchronized(this@YtPagesKept) { ask(id) to firsts[id] }
+        val watch = part?.let { launch { it.collect { p -> if (p != null) first(p) } } }
+        try { whole.await() } finally { watch?.cancel() }
+    }
+
     /** A card that opens a page of YouTube Music's is rested on: its page read ahead, ten a minute at most (false: that many, ask again). */
     @Synchronized fun warm(card: YtVideo): Boolean {
         if (!com.lumera.app.os.NeonOs.active || card.playable || !YtPlayback.onlineNow()) return true
@@ -214,7 +227,7 @@ internal object YtPagesKept {
     @Synchronized fun saw(card: YtVideo) { cards[card.id] = card.copy(raw = null) }
     @Synchronized fun card(id: String): YtVideo? = cards[id]
 
-    @Synchronized fun clear() { turn++; clearedAt = System.currentTimeMillis(); going.clear(); channelsGoing.clear(); listsGoing.clear(); music.clear(); channels.clear(); lists.clear(); cards.clear() }
+    @Synchronized fun clear() { turn++; clearedAt = System.currentTimeMillis(); going.clear(); firsts.clear(); channelsGoing.clear(); listsGoing.clear(); music.clear(); channels.clear(); lists.clear(); cards.clear() }
 }
 
 /**

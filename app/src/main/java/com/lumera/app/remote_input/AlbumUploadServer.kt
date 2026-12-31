@@ -51,11 +51,58 @@ internal class AlbumUploadServer(port: Int, private val context: Context, privat
     }
 
     private fun take(session: IHTTPSession): Response {
-        val size = session.headers["content-length"]?.toLongOrNull() ?: 0L
-        if (size <= 0L) return refuse(Response.Status.BAD_REQUEST, "Nothing arrived. Try again.")
-        if (size > MOST_BYTES) return refuse(Response.Status.BAD_REQUEST, "Over 80 MB, too big for the album.")
-        if (!AlbumStore.roomFor(context, size)) return refuse(Response.Status.BAD_REQUEST, "The box is out of space.")
         session.headers["x-left"]?.toIntOrNull()?.let { listener.onLeft(it.coerceIn(0, 9_999)) }
+        return when (val r = PhotoIntake.take(context, session)) {
+            is PhotoIntake.Got.In -> {
+                listener.onPicture(r.photo, r.twice)
+                json(if (r.twice) "{\"ok\":true,\"twice\":true}" else "{\"ok\":true,\"w\":${r.photo.w},\"h\":${r.photo.h}}")
+            }
+            is PhotoIntake.Got.No -> refuse(if (r.again) Response.Status.INTERNAL_ERROR else Response.Status.BAD_REQUEST, r.why)
+        }
+    }
+
+    private fun json(text: String) = newFixedLengthResponse(Response.Status.OK, "application/json", text).apply { addHeader("Cache-Control", "no-store") }
+    // (with its length told: a phone won't play a film that comes without one)
+    private fun stream(input: java.io.InputStream, type: String): Response {
+        val bytes = input.use { it.readBytes() }
+        return newFixedLengthResponse(Response.Status.OK, type, bytes.inputStream(), bytes.size.toLong()).apply { addHeader("Cache-Control", "max-age=86400") }
+    }
+    // (a body that wasn't read to its end leaves the rest on the connection, so it is closed)
+    private fun refuse(status: Response.Status, why: String) = newFixedLengthResponse(status, MIME_PLAINTEXT, why).apply { addHeader("Connection", "close") }
+
+    companion object {
+        /** Up on the first free port, and where the phone finds it; null without a network. */
+        suspend fun open(context: Context, listener: Listener): Pair<AlbumUploadServer, ServerInfo>? = withContext(Dispatchers.IO) {
+            val ip = NetworkUtils.getLocalIpAddress() ?: return@withContext null
+            val token = AvatarServerManager.newToken()
+            for (port in 8080..8090) {
+                val server = AlbumUploadServer(port, context.applicationContext, token, listener)
+                if (runCatching { server.start(20_000) }.isSuccess) return@withContext server to ServerInfo(ip, port, "/$token")
+            }
+            null
+        }
+    }
+}
+
+/**
+ * One picture off a phone into the album, whichever page sends it (the album's own, or the phone's
+ * remote): the request's body is the file itself, its name in X-Name.
+ */
+internal object PhotoIntake {
+    private const val MOST_BYTES = 80L * 1024 * 1024
+
+    sealed class Got {
+        /** In the album ([twice]: it already was). */
+        class In(val photo: Photo, val twice: Boolean) : Got()
+        /** [again]: it broke off, so the same one may well arrive the next time. */
+        class No(val why: String, val again: Boolean = false) : Got()
+    }
+
+    fun take(context: Context, session: NanoHTTPD.IHTTPSession): Got {
+        val size = session.headers["content-length"]?.toLongOrNull() ?: 0L
+        if (size <= 0L) return Got.No("Nothing arrived. Try again.")
+        if (size > MOST_BYTES) return Got.No("Over 80 MB, too big for the album.")
+        if (!AlbumStore.roomFor(context, size)) return Got.No("The box is out of space.")
         val name = runCatching { java.net.URLDecoder.decode(session.headers["x-name"].orEmpty(), "UTF-8") }.getOrDefault("").take(200)
         val file = AlbumStore.partial(context)
         try {
@@ -73,37 +120,13 @@ internal class AlbumUploadServer(port: Int, private val context: Context, privat
         } catch (e: Exception) {
             android.util.Log.w("AlbumUpload", "a picture broke off: ${e.message}")
             file.delete()
-            return refuse(Response.Status.INTERNAL_ERROR, "It stopped halfway.")
+            return Got.No("It stopped halfway.", again = true)
         }
         return when (val r = AlbumStore.add(context, file, name)) {
-            is AlbumStore.Added.In -> { listener.onPicture(r.photo, false); json("{\"ok\":true,\"w\":${r.photo.w},\"h\":${r.photo.h}}") }
-            is AlbumStore.Added.Twice -> { listener.onPicture(r.photo, true); json("{\"ok\":true,\"twice\":true}") }
-            AlbumStore.Added.NotAPicture -> refuse(Response.Status.BAD_REQUEST, "The box can't read this kind of picture.")
-            AlbumStore.Added.Full -> refuse(Response.Status.BAD_REQUEST, "The album is full (${AlbumStore.MOST} pictures).")
-        }
-    }
-
-    private fun json(text: String) = newFixedLengthResponse(Response.Status.OK, "application/json", text).apply { addHeader("Cache-Control", "no-store") }
-    // (with its length told: a phone won't play a film that comes without one)
-    private fun stream(input: java.io.InputStream, type: String): Response {
-        val bytes = input.use { it.readBytes() }
-        return newFixedLengthResponse(Response.Status.OK, type, bytes.inputStream(), bytes.size.toLong()).apply { addHeader("Cache-Control", "max-age=86400") }
-    }
-    // (a body that wasn't read to its end leaves the rest on the connection, so it is closed)
-    private fun refuse(status: Response.Status, why: String) = newFixedLengthResponse(status, MIME_PLAINTEXT, why).apply { addHeader("Connection", "close") }
-
-    companion object {
-        private const val MOST_BYTES = 80L * 1024 * 1024
-
-        /** Up on the first free port, and where the phone finds it; null without a network. */
-        suspend fun open(context: Context, listener: Listener): Pair<AlbumUploadServer, ServerInfo>? = withContext(Dispatchers.IO) {
-            val ip = NetworkUtils.getLocalIpAddress() ?: return@withContext null
-            val token = AvatarServerManager.newToken()
-            for (port in 8080..8090) {
-                val server = AlbumUploadServer(port, context.applicationContext, token, listener)
-                if (runCatching { server.start(20_000) }.isSuccess) return@withContext server to ServerInfo(ip, port, "/$token")
-            }
-            null
+            is AlbumStore.Added.In -> Got.In(r.photo, false)
+            is AlbumStore.Added.Twice -> Got.In(r.photo, true)
+            AlbumStore.Added.NotAPicture -> Got.No("The box can't read this kind of picture.")
+            AlbumStore.Added.Full -> Got.No("The album is full (${AlbumStore.MOST} pictures).")
         }
     }
 }

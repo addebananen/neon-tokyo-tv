@@ -238,6 +238,7 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
                 OsGames.lightAll(context.applicationContext)
             }
         }
+        val rise = rememberSheetRise()
         Box(
             Modifier
                 .fillMaxSize()
@@ -254,9 +255,9 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
                         // box still busy blurring Home showed its titles through the sticks' lines;
                         // whole-OS rounds 58 and 61)
                         Brush.horizontalGradient(
-                            0f to night.copy(alpha = (0.9f + more).coerceAtMost(0.98f)),
-                            0.5f to night.copy(alpha = (0.94f + more).coerceAtMost(0.98f)),
-                            1f to night.copy(alpha = (0.88f + more).coerceAtMost(0.98f))
+                            0f to night.copy(alpha = rise.value * (0.9f + more).coerceAtMost(0.98f)),
+                            0.5f to night.copy(alpha = rise.value * (0.94f + more).coerceAtMost(0.98f)),
+                            1f to night.copy(alpha = rise.value * (0.88f + more).coerceAtMost(0.98f))
                         )
                     )
                 }
@@ -301,7 +302,7 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
         ) {
             val ps = pad?.kind == OsGames.PadKind.PlayStation
             val nintendo = pad?.kind == OsGames.PadKind.Switch
-            Column(Modifier.fillMaxSize().padding(horizontal = 80.dp, vertical = 34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxSize().sheetWords(rise).padding(horizontal = 80.dp, vertical = 34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 BasicText("Controller test", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 val p = pad

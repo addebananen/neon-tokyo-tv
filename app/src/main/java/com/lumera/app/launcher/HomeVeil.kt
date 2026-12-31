@@ -71,6 +71,10 @@ internal object HomeSheets {
      */
     var veiled by mutableStateOf(false)
         internal set
+
+    /** Home's own words have stepped half back or more: a sheet's can come without the two being read at once. */
+    var hushed by mutableStateOf(false)
+        internal set
 }
 
 /** How far Home's own tiles and words step back under a full sheet (what is left is blurred into light). */

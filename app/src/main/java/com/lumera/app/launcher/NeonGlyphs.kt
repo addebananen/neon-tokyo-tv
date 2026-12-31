@@ -168,6 +168,8 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     Ethernet(rect(22, 20, 56, 50, 6) + "M36 70 V84 H64 V70 M34 34 V46 M44 34 V46 M56 34 V46 M66 34 V46"),
     Offline("M12 40 A54 54 0 0 1 88 40 M24 54 A36 36 0 0 1 76 54 M36 67 A18 18 0 0 1 64 67 M18 18 L82 82"),
     Note("M40 72 V22 L78 14 V64" + circle(30, 72, 10) + circle(68, 64, 10) + "M40 34 L78 26"),
+    // A pencil, for the note on Home's board
+    Pencil("M22 78 L28 56 L66 18 A5 5 0 0 1 73 18 L82 27 A5 5 0 0 1 82 34 L44 72 Z M57 27 L73 43 M28 56 L44 72"),
     Calendar(rect(16, 22, 68, 62, 8) + "M16 40 H84 M34 14 V28 M66 14 V28 M30 54 H38 M46 54 H54 M62 54 H70 M30 68 H38 M46 68 H54"),
 
     // The Today cards on Neon Home

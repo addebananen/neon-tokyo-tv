@@ -63,11 +63,20 @@ class MusicDiaryTest {
     }
 
     @Test
-    fun aPagesSongsHeardHereAreKnownByIdOrByName() {
-        val all = sitting(at(2026, 12, 11, 20), 3)
+    fun aRecordsNotesCountItsSongsByIdOrByName() {
+        val all = sitting(at(2026, 3, 11, 20), 3) + (1..2).flatMap { sitting(at(2026, 12, 11 + it, 20), 2) }
         // (the second under another id, by the same artist; the same name by another is another song)
         val page = listOf(song(0), song(1).copy(id = "otherupload"), song(2).copy(id = "elsewhere00", channel = "Ola Berg"), song(9))
-        assertEquals(setOf(0, 1), MusicDiary.heardOf(page, all))
+        val now = at(2026, 12, 26, 21)
+        val n = MusicDiary.notesOf(page, now, all, zone)!!
+        assertEquals(listOf(3, 3, 0, 0), n.counts.toList())
+        assertEquals("March", n.since)
+        // (two heard as often: neither stands out)
+        assertEquals(-1, n.most)
+        assertEquals(1, MusicDiary.notesOf(page, now, all + MusicDiary.Play(song(1), now - hour, 1), zone)!!.most)
+        // (no story under three plays, nor of what only a party or a sleeping room heard)
+        assertNull(MusicDiary.notesOf(listOf(song(2)), now, all, zone))
+        assertNull(MusicDiary.notesOf(page, now, all.map { it.copy(weight = 0) }, zone))
     }
 
     @Test

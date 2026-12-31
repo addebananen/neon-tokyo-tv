@@ -44,4 +44,26 @@ class RestLookTest {
         assertEquals(listOf("https://a/b.jpg"), wallOf(listOf(still(2)), emptyList(), emptyList()) { "https://a/b.jpg" })
         assertEquals(90, wallOf((1..200).map { song(it) }, emptyList(), emptyList()) { null }.size)
     }
+
+    @Test
+    fun aRecordIsTurnedOverBetweenTheTwoSongsNearestItsMiddle() {
+        // ten minutes in all: the fourth song begins at 5:20, the third at 3:20
+        val songs = listOf(100_000L, 100_000L, 120_000L, 90_000L, 100_000L, 90_000L)
+        assertEquals(listOf(false, false, false, true, true, true), (1..6).map { DiscSide.of(songs, it)!!.b })
+        assertEquals(0f, DiscSide.of(songs, 4)!!.from, 0.001f)
+        assertEquals(1f, DiscSide.of(songs, 3)!!.to, 0.001f)
+        assertEquals(1f, DiscSide.of(songs, 6)!!.to, 0.001f)
+        // (lengths not known: by the songs alone; two or three songs have one side)
+        assertEquals(listOf(false, false, true, true), (1..4).map { DiscSide.of(listOf(0L, 0L, 0L, 0L), it)!!.b })
+        assertFalse(DiscSide.of(listOf(1L, 1L, 1L), 3)!!.b)
+        assertEquals(null, DiscSide.of(songs, 0))
+    }
+
+    @Test
+    fun theArmGoesInOverTheRecordAsItPlays() {
+        val way = (0..10).map { armAngle(it / 10f) }
+        assertEquals(way.sorted(), way)
+        assertEquals(95f, way.first(), 1.5f)
+        assertEquals(119.5f, way.last(), 1.5f)
+    }
 }

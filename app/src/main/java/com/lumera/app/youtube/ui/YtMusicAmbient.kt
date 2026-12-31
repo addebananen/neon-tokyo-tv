@@ -64,13 +64,19 @@ import kotlin.math.sin
  * fine line for where it is. The first key brings the screen back and does nothing else.
  */
 @Composable
-internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, tone: () -> Color, pos: () -> Long, dur: () -> Long) {
+internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, tone: () -> Color, pos: () -> Long, dur: () -> Long, playing: Boolean = true) {
     // (their picture was asked for by Now Playing itself: [ArtistBehind])
     val artist = (now.video?.channelId ?: now.channelId)?.takeIf { now.music }
     // (its look is one's own choice: [RestLook]; a party's wall is the room's, always the same)
     val os = com.lumera.app.os.NeonOs.active
     val contextHere = androidx.compose.ui.platform.LocalContext.current
     if (os) remember { YtRestLook.init(contextHere) }
+    // (nothing chosen by hand: once thirty covers of one's own are known, they are what hangs here)
+    if (os) androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (!YtRestLook.unchosen) return@LaunchedEffect
+        kotlinx.coroutines.delay(2_500)
+        YtRestLook.filled(wallCovers(emptyList()).count { "ytimg" !in it })
+    }
     val partyNow = if (os) com.lumera.app.youtube.YtParty.info.collectAsState().value else null
     // The night and the words fade in round the sleeve, which travels here from Now Playing's own
     // place and back again when a key wakes the screen ([RestSleeve])
@@ -110,11 +116,26 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
             value = video?.let { runCatching { LyricsFinder.find(it, now.title, now.channel) }.getOrNull() }
         }
         val by0 = if (now.music) now.channel.ifBlank { now.video?.channel.orEmpty() } else ""
+        // (the look stands while the next artist's is asked for; only one who has none gives way to the sleeve)
+        var asking by remember { androidx.compose.runtime.mutableStateOf(false) }
         val picture by produceState<String?>(com.lumera.app.youtube.ArtistPictures.known(artist, by0), artist, by0) {
-            value = com.lumera.app.youtube.ArtistPictures.known(artist, by0) ?: if (!os) null else runCatching { com.lumera.app.youtube.ArtistPictures.of(artist, by0) }.getOrNull()
+            val known = com.lumera.app.youtube.ArtistPictures.known(artist, by0)
+            asking = os && known == null
+            value = known
+            if (asking) try { value = runCatching { com.lumera.app.youtube.ArtistPictures.of(artist, by0) }.getOrNull() } finally { asking = false }
         }
-        val covers by produceState(emptyList<String>(), YtRestLook.now == RestLook.Wall) {
-            if (os && YtRestLook.now == RestLook.Wall && value.isEmpty()) {
+        // (and the next one's fetched while this song plays, so it is there as theirs begins)
+        val after = now.upNext.firstOrNull()
+        val far = os && partyNow == null && YtRestLook.now == RestLook.Artist
+        androidx.compose.runtime.LaunchedEffect(after?.id, far) {
+            if (!far || after == null) return@LaunchedEffect
+            kotlinx.coroutines.delay(6_000)
+            val url = runCatching { com.lumera.app.youtube.ArtistPictures.of(after.channelId, after.channel) }.getOrNull() ?: return@LaunchedEffect
+            coil.Coil.imageLoader(contextHere).enqueue(coil.request.ImageRequest.Builder(contextHere).data(url).size(1440, 600).precision(coil.size.Precision.INEXACT).build())
+        }
+        val hang = YtRestLook.now == RestLook.Wall || YtRestLook.choosing
+        val covers by produceState(emptyList<String>(), hang) {
+            if (os && hang && value.isEmpty()) {
                 value = wallCovers(now.upNext)
                 android.util.Log.i("NeonYouTube", "rest look: a wall of ${value.size} covers")
             }
@@ -122,10 +143,13 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
         // (an artist with no picture has their sleeve)
         val look = when {
             !os || partyNow != null -> RestLook.Sleeve
-            YtRestLook.now == RestLook.Artist && picture == null -> RestLook.Sleeve
+            YtRestLook.now == RestLook.Artist && picture == null && !asking -> RestLook.Sleeve
             else -> YtRestLook.now
         }
         val choosing = os && YtRestLook.choosing
+        val light = if (os) lateLight() else null
+        // (the names of the looks stand at the foot while one is chosen: what they are about goes up from under them)
+        val lift by androidx.compose.animation.core.animateDpAsState(if (choosing && look != RestLook.Artist) 32.dp else 0.dp, tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "restLift")
         val move = tween<androidx.compose.ui.unit.Dp>(420, easing = androidx.compose.animation.core.FastOutSlowInEasing)
         val side by androidx.compose.animation.core.animateDpAsState(when (look) { RestLook.Record -> 256.dp; RestLook.Artist -> 132.dp; else -> 320.dp }, move, label = "restSide")
         val wideSide by androidx.compose.animation.core.animateDpAsState(if (look.square) side else 400.dp, move, label = "restWide")
@@ -157,9 +181,9 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
         ) {
             // (Neon Tokyo OS: the artist's own wide picture far behind the words, dim, on the same slow
             // drift: the cover stood on a wash of one colour, however long the music played)
-            if (com.lumera.app.os.NeonOs.active) RestPicture(picture, { whole.value }, { 1f - wall.value }) { t }
+            if (com.lumera.app.os.NeonOs.active) RestPicture(picture, light, { whole.value }, { 1f - wall.value }) { t }
             val walled by remember { derivedStateOf { wall.value > 0f } }
-            if (walled) RestWall(remember(covers, cover) { covers.filterNot { cover != null && coverOf(it) == coverOf(cover) } }, 96.dp, 110.dp, 320.dp, { wall.value }) { translationX = driftX(t).toPx(); translationY = driftY(t).toPx() }
+            if (walled) RestWall(covers, cover?.let(::coverOf), light, 96.dp, 110.dp, 320.dp, { wall.value }) { translationX = driftX(t).toPx(); translationY = driftY(t).toPx() - lift.toPx() }
         }
             val wide = cover?.contains("ytimg") == true && !look.square
             val step = songStep(56.dp)
@@ -218,7 +242,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                             .crossfade(240)
                             .build()
                     }
-                    AsyncImage(restCover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { if (wide && com.lumera.app.os.NeonOs.active) { scaleX = 1.02f; scaleY = 1.02f } })
+                    AsyncImage(restCover, null, colorFilter = light, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { if (wide && com.lumera.app.os.NeonOs.active) { scaleX = 1.02f; scaleY = 1.02f } })
                 }
                 }
             }
@@ -226,14 +250,25 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
             // comes next and the way in, all to be read from across the room; party critic, 26 Dec)
             val party = partyNow
             if (party != null) PartyWall(party, now, words, { night.value }, pos, dur, sleeve) { translationX = driftX(t).toPx(); translationY = driftY(t).toPx() }
-            else Box(Modifier.fillMaxSize().padding(horizontal = 96.dp).then(if (look == RestLook.Artist) Modifier.padding(bottom = if (choosing) 124.dp else 64.dp) else Modifier), contentAlignment = if (look == RestLook.Artist) Alignment.BottomStart else Alignment.CenterStart) {
+            else Box(Modifier.fillMaxSize().graphicsLayer { translationY = -lift.toPx() }.padding(horizontal = 96.dp).then(if (look == RestLook.Artist) Modifier.padding(bottom = if (choosing) 124.dp else 64.dp) else Modifier), contentAlignment = if (look == RestLook.Artist) Alignment.BottomStart else Alignment.CenterStart) {
+            // (the album it is heard from, where one is: its songs on the sleeve's back, its sides on the record)
+            val albumNews by com.lumera.app.youtube.YtMusicApi.albumNews.collectAsState()
+            val disc by produceState<com.lumera.app.youtube.YtRecord.Of?>(null, video?.id, now.upNext.firstOrNull()?.id, albumNews) {
+                val v = video?.takeIf { com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtRecord.playing(now) }
+                value = if (v == null) null else com.lumera.app.youtube.YtRecord.find(v)?.takeIf { it.at > 0 && it.songs > 2 }
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // (beside a square cover closer, so two rows of a name and two of each line stand within it)
                 val gap = if (com.lumera.app.os.NeonOs.active && !wide) 16.dp else 28.dp
                 if (os) Box {
                     // (the record comes out from behind the sleeve once that is in its place)
                     val spun by remember { derivedStateOf { record.value > 0f } }
-                    if (spun) RestRecord(cover, 248.dp, turns = shown && look == RestLook.Record && com.lumera.app.youtube.YtPlayback.isPlaying(), modifier = Modifier.align(Alignment.CenterStart).graphicsLayer {
+                    val face = remember(disc) { disc?.let { d -> DiscSide.of(d.page.songs.map { it.durationMs }, d.at) } }
+                    val sideB = restSideB ?: face?.b?.takeIf { (disc?.songs ?: 0) >= 4 }
+                    if (spun) RestRecord(cover, 248.dp, turns = shown && look == RestLook.Record && playing, sideB = sideB, light = light, into = {
+                        val at = dur().let { d -> if (d > 0) (pos().toFloat() / d).coerceIn(0f, 1f) else 0f }
+                        if (face == null) at else androidx.compose.ui.util.lerp(face.from, face.to, at)
+                    }, modifier = Modifier.align(Alignment.CenterStart).graphicsLayer {
                         val at = ((way.value - 0.6f) / 0.4f).coerceIn(0f, 1f) * record.value
                         alpha = (at * 3f).coerceAtMost(1f)
                         translationX = (256.dp - 248.dp + RECORD_OUT).toPx() * androidx.compose.animation.core.FastOutSlowInEasing.transform(at) + driftX(t).toPx()
@@ -275,12 +310,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     val sing = com.lumera.app.os.NeonOs.active && timed != null && settled && look != RestLook.Artist
                     // (no words to sing and a record playing: the back of its sleeve, its songs with this
                     // one lit; critic of an evening with music, round 2: half the screen stood empty)
-                    val albumNews by com.lumera.app.youtube.YtMusicApi.albumNews.collectAsState()
-                    val record by produceState<com.lumera.app.youtube.YtRecord.Of?>(null, video?.id, now.upNext.firstOrNull()?.id, albumNews) {
-                        val v = video?.takeIf { com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtRecord.playing(now) }
-                        value = if (v == null) null else com.lumera.app.youtube.YtRecord.find(v)?.takeIf { it.at > 0 && it.songs > 2 }
-                    }
-                    val back = record?.takeIf { settled && tall && words?.synced != true && !choosing }
+                    val back = disc?.takeIf { settled && tall && words?.synced != true && !choosing }
                     androidx.compose.runtime.LaunchedEffect(sing) { if (sing) android.util.Log.i("NeonYouTube", "rest: the words large") }
                     val name: @Composable (SongFace) -> Unit = { face ->
                         val small = face.small
@@ -397,6 +427,9 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
             }
     }
 }
+
+/** (the CI turns the record over by hand: no run plays half an album) */
+internal var restSideB by androidx.compose.runtime.mutableStateOf<Boolean?>(null)
 
 /** How far the record stands out of its sleeve. */
 private val RECORD_OUT = 138.dp
@@ -623,7 +656,7 @@ internal fun ArtistBehind(artist: String?, name: String, active: Boolean, shown:
 
 /** Neon Tokyo OS: [artist]'s wide picture over the whole resting screen, dim; [t] 0 to 2π is where its slow drift is. */
 @Composable
-private fun RestPicture(url: String?, /** 1: it is the look itself, bright, dark only at its foot */ whole: () -> Float, /** behind the wall of covers it is not there */ there: () -> Float, t: () -> Float) {
+private fun RestPicture(url: String?, light: androidx.compose.ui.graphics.ColorFilter?, /** 1: it is the look itself, bright, dark only at its foot */ whole: () -> Float, /** behind the wall of covers it is not there */ there: () -> Float, t: () -> Float) {
     val context = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.animation.Crossfade(url, animationSpec = tween(1_600), label = "restPicture") { u ->
         if (u != null) {
@@ -643,7 +676,7 @@ private fun RestPicture(url: String?, /** 1: it is the look itself, bright, dark
             ) {
                 AsyncImage(
                     remember(u) { coil.request.ImageRequest.Builder(context).data(u).size(1440, 600).precision(coil.size.Precision.INEXACT).build() },
-                    null, contentScale = ContentScale.Crop, alignment = androidx.compose.ui.BiasAlignment(0f, -0.6f), onSuccess = { came = true },
+                    null, contentScale = ContentScale.Crop, colorFilter = light, alignment = androidx.compose.ui.BiasAlignment(0f, -0.6f), onSuccess = { came = true },
                     modifier = Modifier.fillMaxSize().graphicsLayer {
                         val s = 1.1f + 0.04f * sin(t())
                         scaleX = s; scaleY = s

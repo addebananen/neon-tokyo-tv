@@ -26,7 +26,19 @@ internal sealed class Game {
     data class Roots(val key: String, val degs: List<String>, val bpm: Float, val perBar: List<String> = listOf("1"), val hits: List<Float> = listOf(0f)) : Game()
 }
 
-internal class Level(val name: String, val goal: String, val game: Game, val tip: String? = null)
+internal class Level(private val said: String, val goal: String, val game: Game, val tip: String? = null) {
+    /** (a five-string's player tunes and learns five) */
+    val name: String get() = if (Neck.low < 0) said.replace("four strings", "five strings") else said
+}
+
+/** The strings of the player's own bass, low to high: a five-string's B is -1. */
+internal object Neck {
+    val low: Int get() = if (com.lumera.app.jam.MyAxe.bass.strings == 5) -1 else 0
+    val all: IntRange get() = low..3
+    val count: Int get() = 4 - low
+    /** What a level asks of [strings]: where it is every string, the player's fifth with them. */
+    fun of(strings: List<Int>): List<Int> = if (low < 0 && strings.size == 4) all.toList() else strings
+}
 
 internal class Skill(
     val id: String,
@@ -271,7 +283,46 @@ internal object DojoProgress {
         /** Today's lessons and the days in a row after it; -1 when nothing was kept (a demo). */
         val today: Int = -1,
         val streak: Int = -1,
-    )
+    ) {
+        /** Against the player's best run before it: whether it won, in words; null for a first run. */
+        var run: Pair<Boolean, String>? = null
+    }
+
+    /**
+     * The best run of a level, to play against: how accurate, and its steps. A note lesson's are the
+     * times its notes were found, in ms of playing; a groove's the points after each note, with [errs]
+     * how far each landed from the beat (ms, [MISSED] where none came).
+     */
+    class Best(val acc: Float, val steps: IntArray, val errs: IntArray = IntArray(0)) {
+        /** When it had come [share] (0..1) of the way, ms. */
+        fun at(share: Float): Float {
+            val k = share.coerceIn(0f, 1f) * steps.size
+            val i = k.toInt()
+            val from = if (i == 0) 0f else steps[i - 1].toFloat()
+            return if (i >= steps.size) steps.last().toFloat() else from + (steps[i] - from) * (k - i)
+        }
+        /** How much of the way (0..1) it had come after [ms]. */
+        fun where(ms: Float): Float {
+            val i = steps.indexOfFirst { it > ms }
+            if (i < 0) return 1f
+            val from = if (i == 0) 0f else steps[i - 1].toFloat()
+            // (from note to note as the player goes, in the last quarter second before each: gliding
+            // evenly it stood ahead of a player who was in fact ahead of it)
+            val k = ((ms - (steps[i] - 250f).coerceAtLeast(from)) / 250f).coerceIn(0f, 1f)
+            return (i + k * k * (3f - 2f * k)) / steps.size
+        }
+        companion object { const val MISSED = 9999 }
+    }
+
+    fun best(skill: String, level: Int): Best? {
+        val v = prefs()?.getString("run_${skill}_$level", null)?.split('|') ?: return null
+        fun list(i: Int) = v.getOrNull(i).orEmpty().split(',').mapNotNull { it.toIntOrNull() }.toIntArray()
+        return Best(v[0].toFloatOrNull() ?: return null, list(1).takeIf { it.isNotEmpty() } ?: return null, list(2))
+    }
+
+    fun keepRun(skill: String, level: Int, b: Best) {
+        prefs()?.edit()?.putString("run_${skill}_$level", "${b.acc}|${b.steps.joinToString(",")}|${b.errs.joinToString(",")}")?.apply()
+    }
 
     /** The CI's pictures keep demo results (set by its debug broadcast only). */
     @Volatile var demoSaves = false
@@ -288,7 +339,7 @@ internal object DojoProgress {
 
     /**
      * For the CI (through the bass mode's DUMP-protected debug broadcast, never an intent any app
-     * can send): `fresh`, `xp:N`, `stars:skill:level:n,...`, `saves` (demo results kept), by `;`.
+     * can send): `fresh`, `xp:N`, `stars:skill:level:n,...`, `best:...`, `saves` (demo results kept), by `;`.
      */
     fun debug(context: Context, spec: String) {
         val sp = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -300,9 +351,17 @@ internal object DojoProgress {
                 // (a neck in use, for the pictures: the low strings known, the fifth fret quick, one place weak)
                 k == "neck" -> {
                     val ed = sp.edit()
-                    for (st in 0..1) for (f in 0..12) ed.putString("n_${st}_$f", if (f == 0 || f == 3 || f == 5) "6,5,0" else if (f < 8) "4,1,0" else "1,0,0")
+                    for (st in -1..1) for (f in 0..12) ed.putString("n_${st}_$f", if (f == 0 || f == 3 || f == 5) "6,5,0" else if (f < 8) "4,1,0" else "1,0,0")
                     ed.putString("n_1_10", "1,0,3")
                     ed.putString("n_2_0", "4,4,0").putString("n_2_2", "2,0,0").commit()
+                }
+                // (a best run to play against: `best:skill:level:accuracy:step:notes`, a groove's with `:err`)
+                k.startsWith("best:") -> {
+                    val f = k.split(':')
+                    val n = f.getOrNull(5)?.toIntOrNull() ?: 8
+                    val step = f.getOrNull(4)?.toIntOrNull() ?: 600
+                    val err = f.getOrNull(6)?.toIntOrNull()
+                    if (f.size > 2) sp.edit().putString("run_${f[1]}_${f[2]}", "${f.getOrNull(3) ?: "0.8"}|${(1..n).joinToString(",") { "${it * step}" }}|${if (err == null) "" else (0 until n).joinToString(",") { "${if (it % 2 == 0) err else -err}" }}").commit()
                 }
                 k.startsWith("xp:") -> sp.edit().putInt("xp", k.removePrefix("xp:").toIntOrNull() ?: 0).commit()
                 k.startsWith("stars:") -> {

@@ -87,7 +87,7 @@ import com.lumera.app.os.OsSwitch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-internal enum class JamPage { Main, Board, Amp, Output }
+internal enum class JamPage { Main, Board, Amp, Output, Axe }
 
 /** The main page's lines, top to bottom, in the order the remote walks them. */
 internal enum class JamRow { Instrument, Song, Modes, Board, Music, Bottom }
@@ -117,8 +117,6 @@ internal sealed class JLine(val key: String) {
 
 internal val Numbers = FontFamily(Font(R.font.oswald_medium, FontWeight.Medium))
 internal val Body = FontFamily(Font(R.font.outfit_medium, FontWeight.Medium))
-internal val BassBlue = Color(0xFF39C4FF)
-internal val GuitarPink = Color(0xFFFF5FA2)
 internal val LiveGreen = Color(0xFF4CD07D)
 internal val WarnAmber = Color(0xFFFFB340)
 internal val StopRed = Color(0xFFC8102E)
@@ -129,7 +127,8 @@ private val Smoke = Color(0xF00B1A33)
 private val Sheet = RoundedCornerShape(28.dp)
 private const val W = 336
 
-internal fun accentOf(guitar: Boolean) = if (guitar) GuitarPink else BassBlue
+/** The light the mode gives: the player's own instrument's ([MyAxe]). */
+internal fun accentOf(guitar: Boolean) = MyAxe.of(guitar).finish.glow
 
 internal fun pedalsOf(guitar: Boolean): List<JamPedal> = if (guitar) listOf(
     JamPedal("Gate", JamP.GATE_ON, Color(0xFFC3E05B), "silences the hum between notes", listOf(JamKnob("Opens at", JamP.GATE_THR_DB, -80f, -35f, 1f) { dbText(it.roundToInt().toFloat(), off = false) })),
@@ -202,6 +201,9 @@ internal object JamPanel {
     /** The pedalboard's own remote: a pedal stomped on, its knob held. */
     val board = JamBoard({ snd(it) }, { r, ms -> main.postDelayed(r, ms) }, { main.removeCallbacks(it) })
 
+    /** The instrument's own page: the colours, bodies, necks and strings it can wear. */
+    val axe = AxeEditor { snd(it) }
+
     fun open(context: Context) {
         if (!com.lumera.app.os.NeonOs.box) return
         Jam.init(context)
@@ -248,6 +250,7 @@ internal object JamPanel {
         page = p
         board.leave()
         if (p == JamPage.Board) board.at = focus.coerceIn(0, 5)
+        else if (p == JamPage.Axe) { axe.begin(); repeat(focus) { axe.move(0, 1, Jam.guitar) } }
         else if (p == JamPage.Main) {
             row = JamRow.values().getOrElse(focus) { JamRow.Modes }
             col = if (row == JamRow.Modes) Jam.mode else 0
@@ -321,14 +324,14 @@ internal object JamPanel {
                 page != JamPage.Main -> back()
                 else -> close()
             }
-            KeyEvent.KEYCODE_DPAD_UP -> when (page) { JamPage.Main -> mainMove(0, -1); JamPage.Board -> boardMove(0, -1, repeat); else -> listMove(-1) }
-            KeyEvent.KEYCODE_DPAD_DOWN -> when (page) { JamPage.Main -> mainMove(0, 1); JamPage.Board -> boardMove(0, 1, repeat); else -> listMove(1) }
-            KeyEvent.KEYCODE_DPAD_LEFT -> when (page) { JamPage.Main -> mainMove(-1, 0, repeat); JamPage.Board -> boardMove(-1, 0, repeat); else -> listSide(-1, repeat) }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> when (page) { JamPage.Main -> mainMove(1, 0, repeat); JamPage.Board -> boardMove(1, 0, repeat); else -> listSide(1, repeat) }
+            KeyEvent.KEYCODE_DPAD_UP -> when (page) { JamPage.Main -> mainMove(0, -1); JamPage.Board -> boardMove(0, -1, repeat); JamPage.Axe -> axe.move(0, -1, Jam.guitar); else -> listMove(-1) }
+            KeyEvent.KEYCODE_DPAD_DOWN -> when (page) { JamPage.Main -> mainMove(0, 1); JamPage.Board -> boardMove(0, 1, repeat); JamPage.Axe -> axe.move(0, 1, Jam.guitar); else -> listMove(1) }
+            KeyEvent.KEYCODE_DPAD_LEFT -> when (page) { JamPage.Main -> mainMove(-1, 0, repeat); JamPage.Board -> boardMove(-1, 0, repeat); JamPage.Axe -> axe.move(-1, 0, Jam.guitar); else -> listSide(-1, repeat) }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> when (page) { JamPage.Main -> mainMove(1, 0, repeat); JamPage.Board -> boardMove(1, 0, repeat); JamPage.Axe -> axe.move(1, 0, Jam.guitar); else -> listSide(1, repeat) }
             in okKeys -> if (repeat == 0) {
                 val from = page
                 give.press()
-                when (page) { JamPage.Main -> mainOk(); JamPage.Board -> board.down(); else -> listOk() }
+                when (page) { JamPage.Main -> mainOk(); JamPage.Board -> board.down(); JamPage.Axe -> back(); else -> listOk() }
                 if (page != from) give.drop()
             }
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> if (page == JamPage.Main) go(JamPage.Amp)
@@ -339,8 +342,8 @@ internal object JamPanel {
         val from = page
         board.leave()
         page = JamPage.Main
-        row = if (from == JamPage.Board) JamRow.Board else JamRow.Bottom
-        col = if (from == JamPage.Output) 1 else 0
+        row = when (from) { JamPage.Board -> JamRow.Board; JamPage.Axe -> JamRow.Instrument; else -> JamRow.Bottom }
+        col = when (from) { JamPage.Output -> 1; JamPage.Axe -> if (Jam.guitar) 1 else 0; else -> 0 }
         snd(OsSounds.Kind.Back)
     }
 
@@ -350,6 +353,7 @@ internal object JamPanel {
 
     private fun go(p: JamPage) {
         page = p
+        if (p == JamPage.Axe) axe.begin()
         line = firstFocusable(linesOf(p), 0)
         snd(OsSounds.Kind.Select)
     }
@@ -409,7 +413,8 @@ internal object JamPanel {
     private fun mainOk() {
         val ctx = NeonOverlayService.current ?: return
         when (row) {
-            JamRow.Instrument -> Jam.pickInstrument(col == 1).also { snd(OsSounds.Kind.Select) }
+            // (the one it already plays: OK again opens it up)
+            JamRow.Instrument -> if ((col == 1) == Jam.guitar) go(JamPage.Axe) else { Jam.pickInstrument(col == 1); snd(OsSounds.Kind.Select) }
             JamRow.Song -> { JamSong.setChords(!JamSong.enabled); snd(if (JamSong.enabled) OsSounds.Kind.On else OsSounds.Kind.Off) }
             JamRow.Modes -> { Jam.pickMode(col); snd(OsSounds.Kind.Select) }
             JamRow.Board -> go(JamPage.Board)
@@ -460,7 +465,7 @@ internal object JamPanel {
     // ---------------------------------------------------------------- the list pages' lines
 
     fun linesOf(p: JamPage): List<JLine> = when (p) {
-        JamPage.Main, JamPage.Board -> emptyList()
+        JamPage.Main, JamPage.Board, JamPage.Axe -> emptyList()
         JamPage.Amp -> ampLines()
         JamPage.Output -> outputLines()
     }
@@ -607,6 +612,7 @@ internal fun JamPanelUi(shown: Boolean) {
                 when (p) {
                     JamPage.Main -> MainPage()
                     JamPage.Board -> BoardPage(accentOf(Jam.guitar), JamPanel.board, JamPanel.give, W.dp, with(LocalDensity.current) { JamPanel.mainHeight.toDp() }.takeIf { it > 200.dp })
+                    JamPage.Axe -> AxePage(JamPanel.axe, W.dp, with(LocalDensity.current) { JamPanel.mainHeight.toDp() }.takeIf { it > 200.dp })
                     else -> ListPage(p)
                 }
             }
@@ -652,6 +658,7 @@ private fun MainPage() {
         val words = when {
             main && JamPanel.row == JamRow.Song -> if (JamSong.enabled) "Song chords on · the music's chord and key · OK turns them off" else "Song chords off · OK turns them on"
             main && JamPanel.row == JamRow.Board -> pedalsOf(guitar).filter { Jam.on(it.on) }.map { it.name }.let { on -> if (on.isEmpty()) "No pedals on · OK opens the board" else "${on.joinToString(", ")} · OK opens the board" }
+            main && JamPanel.row == JamRow.Instrument -> { val g = JamPanel.col == 1; val a = MyAxe.of(g); if (g == guitar) "${a.finish.label} · ${a.strings} strings · OK ${if (MyAxe.own(g)) "changes it" else "makes it yours"}" else "OK plays the ${if (g) "guitar" else "bass"}" }
             else -> focusMode?.what ?: ""
         }
         Words(words, 12.sp, Soft, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
@@ -687,7 +694,8 @@ private fun Header(accent: Color) {
         }
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
-            Words(if (Jam.guitar) "Guitar" else "Bass", 19.sp)
+            // (theirs by name, where it fits beside the two chips)
+            Words(ownerOf(Jam.guitar).takeIf { it.length <= 13 } ?: if (Jam.guitar) "Guitar" else "Bass", 19.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val p = Jam.problem
                 val dot = when {
@@ -819,7 +827,8 @@ private fun Meter(accent: Color) {
                             }
                         }
                     } else if (w > 0f) drawRoundRect(
-                        Brush.horizontalGradient(0f to accent.copy(alpha = 0.75f), 0.82f to accent, 1f to Color.White, endX = size.width),
+                        // (a cool white whatever the instrument wears: a sunburst's own was the warning's amber, critic round 19)
+                        Brush.horizontalGradient(0f to MeterCool.copy(alpha = 0.7f), 0.82f to MeterCool, 1f to Color.White, endX = size.width),
                         size = Size(w, size.height), cornerRadius = r
                     )
                     // (no scale under it: unlabelled ticks said nothing; the amber end and the
@@ -897,8 +906,12 @@ private fun SongLine(accent: Color, focused: Boolean) {
             if (chord != null) SongNow(chord, accent, plate) else SongIdle(plate)
         }
         Spacer(Modifier.width(8.dp))
-        // (the OS's one switch, as Settings and the Control Center have it)
-        OsSwitch(JamSong.enabled, { lit })
+        // (the OS's one switch, as Settings and the Control Center have it; named, once a chord
+        // stands where "Song chords" stood)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (chord != null) { Words("Chords", 9.5.sp, if (plate) Ink.copy(alpha = 0.7f) else Soft, shade = !plate); Spacer(Modifier.height(2.dp)) }
+            OsSwitch(JamSong.enabled, { lit })
+        }
     }
 }
 
@@ -1117,6 +1130,17 @@ internal fun DrawScope.pedalGlyph(name: String, c: Color) {
     }
 }
 
+/** Left and right change it: two small arrows, drawn (as letters some fonts made them orange tiles). */
+@Composable
+private fun SideArrows() = Spacer(Modifier.width(30.dp).height(9.dp).drawBehind {
+    val h = size.height
+    val w = h * 0.55f
+    for ((x, d) in listOf(0f to 1f, w + 8.dp.toPx() + w to -1f)) {
+        val p = Path().apply { moveTo(x + d * w, h * 0.06f); lineTo(x, h / 2f); lineTo(x + d * w, h * 0.94f) }
+        drawPath(p, Ink.copy(alpha = 0.6f), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    }
+})
+
 @Composable
 private fun LevelLine(label: String, value: String, fill: Float, focused: Boolean, color: Color, mark: Float? = null) {
     val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 1f, stiffness = 700f), label = "JamLine")
@@ -1129,7 +1153,7 @@ private fun LevelLine(label: String, value: String, fill: Float, focused: Boolea
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Words(label, 12.5.sp, if (lit > 0.5f) Ink else Color.White, Modifier.weight(1f), shade = lit < 0.5f)
-            if (focused) Words("◀ ▶  ", 9.sp, Ink.copy(alpha = 0.5f), shade = false)
+            if (focused) SideArrows()
             Words(value, 12.5.sp, if (lit > 0.5f) Ink else Soft, numbers = true, shade = lit < 0.5f)
         }
         Spacer(Modifier.height(5.dp))
@@ -1329,7 +1353,7 @@ private fun LineUi(l: JLine, focused: Boolean) {
                 val v = l.value()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Words(l.label, 12.5.sp, ink, Modifier.weight(1f), shade = lit < 0.5f)
-                    if (focused) Words("◀ ▶  ", 9.sp, Ink.copy(alpha = 0.5f), shade = false)
+                    if (focused) SideArrows()
                     Words(l.text(v), 12.5.sp, soft, numbers = true, shade = lit < 0.5f)
                 }
                 Spacer(Modifier.height(5.dp))
@@ -1377,7 +1401,7 @@ private fun LineUi(l: JLine, focused: Boolean) {
                     Words(l.label, 12.5.sp, ink, shade = lit < 0.5f)
                     l.detail?.let { Words(it, 10.5.sp, if (l.warn && lit < 0.5f) WarnAmber else soft, shade = lit < 0.5f) }
                 }
-                if (l.selected()) Words("✓", 14.sp, if (lit > 0.5f) Ink else BassBlue, shade = false)
+                if (l.selected()) Words("✓", 14.sp, if (lit > 0.5f) Ink else accentOf(Jam.guitar), shade = false)
             }
             is JLine.Action -> Column {
                 Words(l.label, 12.5.sp, ink, shade = lit < 0.5f)
@@ -1387,3 +1411,5 @@ private fun LineUi(l: JLine, focused: Boolean) {
         }
     }
 }
+
+private val MeterCool = Color(0xFFA9C6F2)

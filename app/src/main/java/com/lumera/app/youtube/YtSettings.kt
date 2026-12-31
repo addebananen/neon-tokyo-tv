@@ -163,6 +163,7 @@ class YtSettings private constructor(private val own: SharedPreferences, private
         set(value) = prefs.edit().putInt("song_fade", value).apply()
 
     /** Neon Tokyo OS: what the screen looks like while the music has it ([com.lumera.app.youtube.ui.RestLook]'s key). */
+    val restLookChosen: Boolean get() = prefs.contains("rest_look")
     var restLook: String
         get() = prefs.getString("rest_look", null) ?: "sleeve"
         set(value) = prefs.edit().putString("rest_look", value).apply()

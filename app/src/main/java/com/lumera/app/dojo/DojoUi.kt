@@ -47,7 +47,8 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-internal val Display = FontFamily(Font(R.font.kanit_semibold_italic, FontWeight.SemiBold))
+// (the OS's own upright face: the leaning arcade letters were the least grown-up thing in it, round 63)
+internal val Display = FontFamily(Font(R.font.outfit_semibold, FontWeight.SemiBold))
 internal val Heavy = FontFamily(Font(R.font.outfit_semibold, FontWeight.SemiBold))
 internal val Text = FontFamily(Font(R.font.outfit_medium, FontWeight.Medium))
 internal val Digits = FontFamily(Font(R.font.oswald_medium, FontWeight.Medium))
@@ -65,12 +66,12 @@ internal val Faint = Color.White.copy(alpha = 0.42f)
 
 /** How a hit was judged, its word and colour. */
 internal enum class Judge(val word: String, val color: Color, val points: Int) {
-    Perfect("PERFECT", Color(0xFF7DF9FF), 100),
-    Great("GREAT", Color(0xFF63E6BE), 80),
-    Good("GOOD", Color(0xFFFFD43B), 50),
-    Nice("NICE", Color(0xFF63E6BE), 80),
-    Miss("MISS", Color(0xFFFF6B8B), 0),
-    Wrong("WRONG NOTE", Color(0xFFFF6B8B), 25),
+    Perfect("Spot on", Color(0xFF7DF9FF), 100),
+    Great("Tight", Color(0xFF63E6BE), 80),
+    Good("Close", Color(0xFFFFD43B), 50),
+    Nice("Right", Color(0xFF63E6BE), 80),
+    Miss("Missed", Color(0xFFFF6B8B), 0),
+    Wrong("Wrong note", Color(0xFFFF6B8B), 25),
 }
 
 @Composable
@@ -89,8 +90,8 @@ internal fun Say(
     val dark = glow == null && (color.red + color.green + color.blue) / 3f < 0.45f && color.alpha > 0.5f
     BasicText(
         text, modifier, maxLines = lines,
-        // (the italic display words lean and glow past their own measure: clipped to it, a big C
-        // ended in a straight cut, round 16)
+        // (the display words glow past their own measure: clipped to it, a big C ended in a
+        // straight cut, round 16)
         overflow = if (font === Display) TextOverflow.Visible else TextOverflow.Ellipsis,
         style = TextStyle(
             color = color, fontSize = size, fontFamily = font, textAlign = align, letterSpacing = spacing,

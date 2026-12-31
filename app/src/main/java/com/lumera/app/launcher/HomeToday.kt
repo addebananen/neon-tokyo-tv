@@ -146,6 +146,10 @@ object HomeToday {
         TodayCard.entries.toSet() - off.toSet()
     }.getOrDefault(defaults())
 
+    /** The cards [profileId] chose itself, or null when it never has (Home's board starts from them: [HomeBoard]). */
+    internal fun chosen(context: Context, profileId: String): Set<TodayCard>? =
+        if (context.prefsOf(PREFS).getString(profileId, null) == null) null else cards(context, profileId)
+
     /** Back to what a new profile shows ([defaults]). */
     fun reset(context: Context, profileId: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(profileId).apply()
@@ -174,7 +178,7 @@ object HomeToday {
 }
 
 /** What the demo row shows: the same every run, so the test can look for it. */
-private object TodayDemo {
+internal object TodayDemo {
     private const val H = 3_600_000L
     fun forecast(now: Long): Forecast {
         val hour = now - now % H
@@ -217,9 +221,9 @@ private val TodayRoom = 24.dp
 /** Neon Tokyo OS: the gap between Today's cards, the tiles' own over them (GlassGap). */
 private val TodayGap = 15.dp
 private val LiveRed = Color(0xFFFF3B4E)
-private val LuleaRed = Color(0xFFE5243B)
+internal val LuleaRed = Color(0xFFE5243B)
 
-private fun weatherColor(kind: WeatherKind, day: Boolean): Color = when (kind) {
+internal fun weatherColor(kind: WeatherKind, day: Boolean): Color = when (kind) {
     WeatherKind.Clear -> if (day) Color(0xFFFFC857) else Color(0xFF9AA8FF)
     WeatherKind.Clouds -> Color(0xFFB8C6E6)
     WeatherKind.Fog -> Color(0xFFC9CED6)
@@ -228,7 +232,7 @@ private fun weatherColor(kind: WeatherKind, day: Boolean): Color = when (kind) {
     WeatherKind.Storm -> Color(0xFFB48CFF)
 }
 
-private fun appColor(pkg: String?, fallback: Color): Color = when (pkg) {
+internal fun appColor(pkg: String?, fallback: Color): Color = when (pkg) {
     in HomeCatalog.Spotify.packages -> HomeCatalog.Spotify.color
     in HomeCatalog.YtMusic.packages -> HomeCatalog.YtMusic.color
     in HomeCatalog.YouTube.packages -> HomeCatalog.YouTube.color
@@ -254,7 +258,7 @@ private fun clock(context: Context, time: Long): String =
 
 /** A clock that ticks each minute, for "Tonight 19:00" and the like to roll over. */
 @Composable
-private fun rememberMinute(): Long {
+internal fun rememberMinute(): Long {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -266,7 +270,7 @@ private fun rememberMinute(): Long {
 }
 
 @Composable
-private fun rememberForecast(on: Boolean): Forecast? {
+internal fun rememberForecast(on: Boolean): Forecast? {
     val context = LocalContext.current
     var forecast by remember { mutableStateOf(HomeWeather.keptForecast(context)) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -294,10 +298,10 @@ private fun rememberForecast(on: Boolean): Forecast? {
     return forecast
 }
 
-private class HockeyState(val games: List<HockeyGame>, val team: String)
+internal class HockeyState(val games: List<HockeyGame>, val team: String)
 
 @Composable
-private fun rememberHockey(on: Boolean): HockeyState? {
+internal fun rememberHockey(on: Boolean): HockeyState? {
     val context = LocalContext.current
     var state by remember { mutableStateOf(HomeHockey.kept(context)?.let { HockeyState(it.first, HomeHockey.team(context)) }) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -334,7 +338,7 @@ private fun rememberHockey(on: Boolean): HockeyState? {
 }
 
 @Composable
-private fun rememberMusic(on: Boolean): Pair<NowPlaying, Track?> {
+internal fun rememberMusic(on: Boolean): Pair<NowPlaying, Track?> {
     val context = LocalContext.current
     val now = remember { NowPlaying(context.applicationContext) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -356,10 +360,10 @@ private fun rememberMusic(on: Boolean): Pair<NowPlaying, Track?> {
     return now to track
 }
 
-private data class LightsState(val lights: List<HomeLight>, val linked: Boolean, val bridge: String?)
+internal data class LightsState(val lights: List<HomeLight>, val linked: Boolean, val bridge: String?)
 
 @Composable
-private fun rememberLights(on: Boolean, bump: Int): LightsState {
+internal fun rememberLights(on: Boolean, bump: Int): LightsState {
     val context = LocalContext.current
     var state by remember { mutableStateOf(LightsState(emptyList(), HomeLights.linked(context), null)) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -801,7 +805,7 @@ private fun BoxScope.SkyCard(sky: SkyDay, color: Color, focused: Boolean, wide: 
 
 /** The day's lights in a line, the one now ringed, with sunrise, sunset and the daylight's length. */
 @Composable
-private fun SkyPanel(sky: SkyDay, onDismiss: () -> Unit) {
+internal fun SkyPanel(sky: SkyDay, onDismiss: () -> Unit) {
     val look = LocalHomeLook.current
     val first = remember { FocusRequester() }
     TodayDialog(onDismiss) {
@@ -970,7 +974,7 @@ private fun BoxScope.Sky(kind: WeatherKind, day: Boolean, color: Color) {
 }
 
 @Composable
-private fun WeatherPanel(forecast: Forecast, onDismiss: () -> Unit) {
+internal fun WeatherPanel(forecast: Forecast, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
     val now = forecast.now
@@ -1265,7 +1269,7 @@ private fun TeamMark(team: HockeyTeam, modifier: Modifier, alpha: Float = 1f) {
 }
 
 @Composable
-private fun TeamBadge(team: HockeyTeam, modifier: Modifier) {
+internal fun TeamBadge(team: HockeyTeam, modifier: Modifier) {
     val context = LocalContext.current
     var failed by remember(team.icon) { mutableStateOf(team.icon == null) }
     // (Neon Tokyo OS: a crest that failed is asked for again, after 3, 10 and 30 s: h10 found
@@ -1328,7 +1332,7 @@ private fun TeamBadge(team: HockeyTeam, modifier: Modifier) {
 }
 
 @Composable
-private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> Unit) {
+internal fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
     val now = System.currentTimeMillis()
@@ -1392,7 +1396,7 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
         val coming = games.filter { (it.live(now) || (it.coming && it.start > now)) && !(os && it == upNext) }.take(rows)
         val played = games.filter { it.played }.takeLast(rows).asReversed()
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (os) 10.dp else 6.dp)) {
                 PanelNote("COMING", look)
                 if (coming.isEmpty()) Words("No games left this season", 12.sp, alpha = 0.6f)
                 coming.forEach { game ->
@@ -1405,13 +1409,14 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
                             if (os) "LIVE  $mine\u2013$theirs" else "LIVE  $mine – $theirs"
                         } else if (live) "LIVE" else HomeHockey.whenText(game.start, now)
                         Words(score, 12.sp, Modifier.width(118.dp), color = if (live) LiveRed else null, alpha = 0.85f, bold = live)
-                        TeamBadge(game.other(team), Modifier.size(20.dp))
-                        Spacer(Modifier.width(7.dp))
+                        // (Neon Tokyo OS: on its plate of light 25 dp across, clear of the one over it: round 63)
+                        TeamBadge(game.other(team), Modifier.size(if (os) 17.dp else 20.dp))
+                        Spacer(Modifier.width(if (os) 11.dp else 7.dp))
                         Words((if (home) "vs " else "@ ") + game.other(team).short, 13.sp, Modifier.weight(1f))
                     }
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (os) 10.dp else 6.dp)) {
                 PanelNote("PLAYED", look)
                 played.forEach { game ->
                     val won = game.won(team)
@@ -1427,8 +1432,8 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
                         Words(if (os) "$mineScore\u2013$theirs" else "$mineScore – $theirs", 13.sp, Modifier.width(54.dp), bold = true)
                         // Neon Tokyo OS: the crest beside the name, as the games coming have it
                         if (os) {
-                            TeamBadge(game.other(team), Modifier.size(20.dp))
-                            Spacer(Modifier.width(7.dp))
+                            TeamBadge(game.other(team), Modifier.size(17.dp))
+                            Spacer(Modifier.width(11.dp))
                         }
                         Words(
                             (if (game.home.code == team) "vs " else "@ ") + game.other(team).short +
@@ -1518,7 +1523,7 @@ private fun BoxScope.MusicCard(context: Context, track: Track?, allowed: Boolean
 }
 
 @Composable
-private fun ArtImage(art: Bitmap, modifier: Modifier) {
+internal fun ArtImage(art: Bitmap, modifier: Modifier) {
     val image = remember(art) { art.asImageBitmap() }
     Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
 }
@@ -1609,7 +1614,7 @@ private fun MusicPanel(player: NowPlaying, track: Track?, onDismiss: () -> Unit)
 
 /** Turning on what plays: a press when the TV lets Neon Tokyo, else the TV's page, else the PC line. */
 @Composable
-private fun ListenPanel(onDismiss: () -> Unit) {
+internal fun ListenPanel(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
     val first = remember { FocusRequester() }
@@ -1824,7 +1829,7 @@ private fun ToneDot(tone: LightTone, onClick: () -> Unit) {
 
 /** Linking the Hue bridge: press its round button; the TV keeps asking for half a minute. */
 @Composable
-private fun HuePairPanel(ip: String, onDone: () -> Unit) {
+internal fun HuePairPanel(ip: String, onDone: () -> Unit) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
     val first = remember { FocusRequester() }
@@ -1973,9 +1978,11 @@ internal fun HomeTodayDialog(profile: HomeProfile, onDismiss: () -> Unit) {
                     .padding(horizontal = 30.dp, vertical = 22.dp),
                 verticalArrangement = Arrangement.spacedBy(13.dp)
             ) {
-                PanelTitle("Today for ${profile.name}", look)
-                PanelNote("Everyday cards under the apps on Home. A card with nothing to say keeps out of the way.", look)
-                TodayOption("CARDS", look) {
+                // (the box has its widgets instead, chosen on Home itself: here is what they are told)
+                val board = com.lumera.app.os.NeonOs.box
+                PanelTitle(if (board) "What the widgets show" else "Today for ${profile.name}", look)
+                PanelNote(if (board) "The town, the team and the lamps. Hold OK on a widget on Home to move it, change its size or add another." else "Everyday cards under the apps on Home. A card with nothing to say keeps out of the way.", look)
+                if (!board) TodayOption("CARDS", look) {
                     TodayCard.entries.forEachIndexed { i, card ->
                         PanelButton((if (card in cards) "✓ " else "") + card.title, look, primary = card in cards, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier) {
                             cards = if (card in cards) cards - card else cards + card
@@ -1991,7 +1998,7 @@ internal fun HomeTodayDialog(profile: HomeProfile, onDismiss: () -> Unit) {
                     }
                 }
                 TodayOption("WEATHER IN", look) {
-                    PanelButton("TV's time zone", look, primary = place == null) {
+                    PanelButton("TV's time zone", look, primary = place == null, modifier = if (board) Modifier.focusRequester(first) else Modifier) {
                         HomeWeather.setPlace(context, null); place = null; HomeToday.changed()
                     }
                     WeatherTowns.forEach { town ->

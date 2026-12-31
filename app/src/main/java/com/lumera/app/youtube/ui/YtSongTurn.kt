@@ -56,6 +56,9 @@ internal fun AnimatedContentTransitionScope<*>.songTurn(step: Int, behind: Int =
         fadeOut(tween(160, behind + 120)) + slideOutHorizontally(tween(420, behind, Settle)) { -way * step / 2 },
         targetContentZIndex = 1f, sizeTransform = SizeTransform(clip = false) { _, _ -> tween(420, 0, Settle) }
     )
+    // (the name is read, not watched: in from 90 ms, a short way; motion critic round 74)
+    if (com.lumera.app.os.NeonOs.active) return (fadeIn(tween(160, behind + 10)) + slideInHorizontally(tween(360, behind, Settle)) { way * step / 2 }) togetherWith
+        fadeOut(tween(80)) using SizeTransform(clip = false) { _, _ -> tween(360, 0, Settle) }
     // (words never over words: the old name is gone before the new one shows; the sleeves may cross;
     // looks critic round 46, m-178)
     val come = fadeIn(if (deep || !com.lumera.app.os.NeonOs.active) tween(SONG_TURN_MS * 2 / 3, behind + 90) else tween(SONG_TURN_MS / 2, behind + 150)) + slideInHorizontally(tween(SONG_TURN_MS, behind, Settle)) { way * step }
