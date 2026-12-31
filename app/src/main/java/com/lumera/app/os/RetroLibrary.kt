@@ -95,7 +95,11 @@ object RetroLibrary {
     )
 
     /** The console of a playlist named [db] ("Nintendo - Game Boy.lpl"), by its well-known name. */
-    fun consoleOf(db: String): Console {
+    fun consoleOf(db: String): Console = consoles.getOrPut(db) { consoleNamed(db) }
+    // (asked for each game of a list, many times over: thirty names looked through each time)
+    private val consoles = java.util.concurrent.ConcurrentHashMap<String, Console>()
+
+    private fun consoleNamed(db: String): Console {
         val name = db.removeSuffix(".lpl")
         SYSTEMS.firstOrNull { (key, _) -> name.contains(key, ignoreCase = true) }?.let { return it.second }
         val tail = name.substringAfterLast(" - ").ifBlank { "Classic" }
@@ -519,9 +523,13 @@ object RetroLibrary {
         val app = context.applicationContext
         // (one start like any other: counted as under way while the save is taken off, and called off with it)
         starting {
-            val clean = RetroSaves.setAside(app, game)
-            Log.i(TAG, "play ${game.name} from its beginning (${if (clean) "where it was left stands by" else "started over once it runs"})")
-            play(app, game)
+            var clean = true
+            justBefore.set {
+                clean = RetroSaves.setAside(app, game)
+                Log.i(TAG, "play ${game.name} from its beginning (${if (clean) "where it was left stands by" else "started over once it runs"})")
+                true
+            }
+            try { play(app, game) } finally { justBefore.remove() }
             if (!clean && opened) kotlin.concurrent.thread(name = "retro-from-start") {
                 repeat(50) {
                     Thread.sleep(500L)
@@ -545,9 +553,17 @@ object RetroLibrary {
     fun playAt(context: Context, game: Game, slot: Int) {
         val app = context.applicationContext
         starting {
-            val set = RetroSaves.startAt(app, game, slot)
-            Log.i(TAG, "play ${game.name} at slot $slot (${if (set) "it opens there" else "taken there once it runs"})")
-            play(app, game)
+            Log.i(TAG, "play ${game.name} at slot $slot")
+            var set = true
+            justBefore.set {
+                set = RetroSaves.startAt(app, game, slot)
+                // (as root it can only be a full box: never started somewhere else than was asked for)
+                if (!set && (RootShell.possible || slot < 0)) {
+                    gettingReady(app, game, "Couldn't go back to that save", "The box may be out of room \u00B7 free some and try again", holdMs = 7_000L, glyph = com.lumera.app.launcher.Glyph.Bin)
+                    false
+                } else true
+            }
+            try { play(app, game) } finally { justBefore.remove() }
             if (!set && opened && slot >= 0) kotlin.concurrent.thread(name = "retro-play-at") {
                 repeat(50) {
                     Thread.sleep(500L)
@@ -562,6 +578,12 @@ object RetroLibrary {
             opened
         }
     }
+
+    /**
+     * What is left to do the very moment before a game opens (its saves set as asked for): not sooner,
+     * or a start called off while a disc was copied had already moved where it was left. False: it doesn't open.
+     */
+    private val justBefore = ThreadLocal<() -> Boolean>()
 
     private fun has(context: Context, pkg: String): Boolean =
         runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess
@@ -873,6 +895,7 @@ object RetroLibrary {
             return false
         }
         if (calledOff()) { Log.i(TAG, "play ${game.name}: called off"); return false }
+        if (justBefore.get()?.invoke() == false) return false
         launched = true
         val started = runCatching { context.startActivity(intent) }.isSuccess
         Log.i(TAG, "play ${game.name} (${game.console.short}) core=${core.substringAfterLast('/')} staged=${staged != null} started=$started")

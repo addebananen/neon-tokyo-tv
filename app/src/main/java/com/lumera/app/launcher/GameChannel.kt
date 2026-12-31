@@ -159,6 +159,8 @@ internal class ChannelAsk(
 
     /** OK pressed again before the channel had taken the keys: it starts the game. */
     var again by mutableStateOf(false)
+    /** and from its beginning, where that was what was asked for. */
+    var fresh = false
 }
 
 /** Whether [g] opens as a channel: every game does; a PC's desktop, Big Picture and the apps that only hold games open at once. */
@@ -179,7 +181,8 @@ internal val AnyGame.own get() = key.removePrefix("lately:").removePrefix("fav:"
 @Composable
 internal fun GameAhead(focused: Boolean, title: String?, console: String?, classic: RetroLibrary.Game? = null) {
     val context = LocalContext.current
-    LaunchedEffect(focused, title) {
+    // (and read again as a game has just been left with its card still in focus)
+    LaunchedEffect(focused, title, RetroLeft.due) {
         if (!focused || title == null) return@LaunchedEffect
         delay(420)
         // (where it was left, for its screen to show from the first frame; root only where it has been
@@ -282,6 +285,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         for (d in intArrayOf(1, -1)) games.getOrNull(at + d)?.let {
             GameThemes.ahead(context, it.title, it.classic?.console?.short)
             if (it.pc != null) steamFace(context, it.title)
+            // (its saves too, so its buttons stand where they will stay)
+            it.classic?.let { c -> if (com.lumera.app.os.RootShell.granted || OsGames.demo) withContext(Dispatchers.IO) { runCatching { RetroLeft.look(context, c) } } }
         }
     }
     // (and its own tile is brought up behind, for the channel to sink into; not each one run past)
@@ -299,12 +304,14 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     val left = remember(game.own) { game.classic != null && RetroLibrary.lastGame(context)?.path == game.classic.path }
     // (and so does every one RetroArch kept the moment of: it opens there, so the button says so)
     RetroLeft.came
-    val moments = androidx.compose.runtime.produceState(game.classic?.let(RetroLeft::knownMoments), game.own) {
-        value = game.classic?.let(RetroLeft::knownMoments)
-        val c = game.classic?.takeIf(RetroLeft::keeps) ?: return@produceState
+    val moments = game.classic?.let(RetroLeft::knownMoments).orEmpty()
+    // (as it opens, and again once its options have closed: its saves may have been deleted there)
+    LaunchedEffect(game.own, options) {
+        val c = game.classic?.takeIf(RetroLeft::keeps) ?: return@LaunchedEffect
+        if (options) return@LaunchedEffect
         delay(120)
-        value = com.lumera.app.os.OsHealth.behind("a game's kept moments", value) { RetroLeft.look(context, c) }
-    }.value.orEmpty()
+        com.lumera.app.os.OsHealth.behind("a game's kept moments", Unit) { RetroLeft.look(context, c) }
+    }
     val kept = moments.firstOrNull { it.slot == RetroSaveFiles.AUTO }
     val continues = (left || kept != null) && game.classic != null && RetroLibrary.ownEngine(game.classic.console.short) == null
 
@@ -374,7 +381,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
             lift.animateTo(1f, tween(if (still) 200 else 560, easing = Fill))
         }
     }
-    LaunchedEffect(ask.again) { if (ask.again) start() }
+    LaunchedEffect(ask.again) { if (ask.again) start(fresh = ask.fresh) }
 
     LaunchedEffect(starting) {
         if (!starting) return@LaunchedEffect
@@ -1508,6 +1515,10 @@ internal fun momentSaid(at: Long): String {
         .let { if (it.startsWith("Today") || it.startsWith("Yesterday") || it.startsWith("Just")) it.replaceFirstChar { c -> c.lowercase() } else it }
 }
 
+private val DarkScreen by lazy {
+    android.graphics.Bitmap.createBitmap(64, 48, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF0A1124.toInt()) }.asImageBitmap()
+}
+
 /**
  * A classic game's saved moments: where it was left, its quick save and slots, and where it stood
  * before one of them was gone back to. The one in focus is on the game's own screen beside the list;
@@ -1517,17 +1528,22 @@ internal fun momentSaid(at: Long): String {
 @Composable
 private fun MomentPicker(g: RetroLibrary.Game, known: List<com.lumera.app.os.RetroSaves.Slot>, color: Color, onLook: (RetroLeft.Moment?) -> Unit, onFresh: () -> Unit, onStart: (Int) -> Unit) {
     val context = LocalContext.current
-    // (the list at once from what is known of it, the pictures as they are read)
-    val pictures = androidx.compose.runtime.produceState(emptyMap<Int, RetroLeft.Moment>(), g.path) {
-        value = withContext(Dispatchers.IO) { runCatching { RetroLeft.all(context, g) }.getOrDefault(emptyList()) }.associateBy { it.slot }
-        Log.i(TAG, "moments of ${g.name}: ${value.size}")
-    }.value
+    // (the list at once from what is known of it; the pictures one by one as they are read, the one looked at first)
+    val pictures = remember(g.path) { androidx.compose.runtime.mutableStateMapOf<Int, RetroLeft.Moment>() }
     val rows = remember(known) { known.sortedWith(compareBy({ it.slot != RetroSaveFiles.AUTO }, { -it.at })) }
     val first = remember { FocusRequester() }
     var has by remember { mutableStateOf(false) }
     var on by remember { mutableIntStateOf(RetroSaveFiles.AUTO) }
     FocusOnceShown(first) { has }
-    LaunchedEffect(on, pictures) { onLook(pictures[on]?.takeIf { it.picture != null }) }
+    LaunchedEffect(on, rows) {
+        for (s in rows.sortedBy { it.slot != on }) if (pictures[s.slot]?.at != s.at) withContext(Dispatchers.IO) { runCatching { RetroLeft.shot(context, g, s) }.getOrNull() }?.let { pictures[s.slot] = it }
+        Log.i(TAG, "moments of ${g.name}: ${pictures.size}")
+    }
+    // (a dark screen for one whose picture isn't there: never another save's under this one's name)
+    LaunchedEffect(on, pictures[on]) {
+        val s = rows.firstOrNull { it.slot == on }
+        onLook(if (s == null) null else RetroLeft.Moment(s.slot, s.at, pictures[on]?.picture ?: DarkScreen))
+    }
     val rise by animateFloatAsState(if (has) 1f else 0f, tween(260, easing = FastOutSlowInEasing), label = "MomentsRise")
     Box(Modifier.fillMaxSize().drawBehind {
         drawRect(Brush.horizontalGradient(0.4f to Color.Transparent, 0.62f to Night.copy(alpha = 0.9f * rise), 1f to Night.copy(alpha = 0.97f * rise)))

@@ -270,7 +270,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
             else { play(context, h); onDone() }
         }
         when {
-            h.classic != null -> ClassicOptions(h.classic, onPlay = playIt, onDone = close)
+            h.classic != null -> ClassicOptions(h.classic, onPlay = playIt, onDone = close, onFresh = { held = null; channel = ChannelAsk(h, listOf(h), null, cover = true).also { it.fresh = true; it.again = true } })
             h.pc != null -> PcGameOptions(h.pc, onPlay = playIt, onDone = close)
             h.app != null -> GameOptions(h.app, onDone = close)
         }

@@ -73,7 +73,7 @@ object RetroSaves {
     fun startAt(context: Context, game: RetroLibrary.Game, slot: Int): Boolean {
         if (OsGames.demo) return true
         if (!RootShell.possible) return false
-        val out = RootShell.run(RetroSaveFiles.startAtScript(RetroStage.lower(RetroLibrary.savesFolder(context, game)), RetroSaveFiles.base(game.path), slot, game.pkg.takeIf { it.isNotEmpty() }), 8_000)
+        val out = RootShell.run(RetroSaveFiles.startAtScript(RetroStage.lower(RetroLibrary.savesFolder(context, game)), RetroSaveFiles.base(game.path), slot, game.pkg.takeIf { it.isNotEmpty() }, listOf(RetroStage.lower(RetroLibrary.savesCopy(game)))), 12_000)
         return (out?.lineSequence()?.lastOrNull { it.isNotBlank() }?.trim() == "set").also { Log.i(TAG, "${game.name}: opens at slot $slot=$it") }
     }
 
@@ -83,11 +83,20 @@ object RetroSaves {
         if (RootShell.possible) {
             // (the copy underneath, where root sees the shared storage whatever view it was given)
             val out = RootShell.run(
-                RetroSaveFiles.asideScript(RetroStage.lower(RetroLibrary.savesFolder(context, game)), listOf(RetroStage.lower(RetroLibrary.savesCopy(game))), RetroSaveFiles.base(game.path), game.pkg.takeIf { it.isNotEmpty() }), 8_000
+                RetroSaveFiles.asideScript(RetroStage.lower(RetroLibrary.savesFolder(context, game)), listOf(RetroStage.lower(RetroLibrary.savesCopy(game))), RetroSaveFiles.base(game.path), game.pkg.takeIf { it.isNotEmpty() }), 12_000
             )
-            if (out?.lineSequence()?.lastOrNull { it.isNotBlank() }?.trim() == "aside") return true
+            // (never taken off instead: then the game is started over once it runs, and where it was left stands)
+            return (out?.lineSequence()?.lastOrNull { it.isNotBlank() }?.trim() == "aside").also { Log.i(TAG, "${game.name}: set aside=$it") }
         }
-        return forget(context, game, listOf(RetroSaveFiles.AUTO), stop = true)
+        // (without root: only where the box may move them itself)
+        return listOf(RetroLibrary.savesFolder(context, game), RetroLibrary.savesCopy(game)).distinct().all { dir ->
+            fun f(slot: Int, end: String = "") = java.io.File(dir, RetroSaveFiles.stateName(RetroSaveFiles.base(game.path), slot) + end)
+            if (java.io.File(dir).list() == null) return@all false
+            if (!f(RetroSaveFiles.AUTO).exists()) return@all true
+            for ((to, from) in RetroSaveFiles.PLACES.reversed().zipWithNext()) for (end in listOf("", ".png", ".srm")) if (f(from, end).exists()) f(from, end).renameTo(f(to, end))
+            f(RetroSaveFiles.AUTO, ".png").renameTo(f(RetroSaveFiles.WAS, ".png"))
+            f(RetroSaveFiles.AUTO).renameTo(f(RetroSaveFiles.WAS))
+        }
     }
 
     /** Every slot of [game] (empty ones too), in the menu's order; null where the box can't look. */

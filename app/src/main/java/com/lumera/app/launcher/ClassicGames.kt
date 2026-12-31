@@ -275,7 +275,8 @@ internal fun ClassicLibrary(startAt: String? = null, onDone: () -> Unit) {
     var channel by remember { mutableStateOf<ChannelAsk?>(null) }
     held?.let { g ->
         // (started from here its channel opens and starts at once, round 27)
-        ClassicOptions(g, onPlay = { held = null; channel = ChannelAsk(anyGameOf(g), listOf(anyGameOf(g)), null, cover = true).also { it.again = true } }, onDone = { held = null })
+        ClassicOptions(g, onPlay = { held = null; channel = ChannelAsk(anyGameOf(g), listOf(anyGameOf(g)), null, cover = true).also { it.again = true } }, onDone = { held = null },
+            onFresh = { held = null; channel = ChannelAsk(anyGameOf(g), listOf(anyGameOf(g)), null, cover = true).also { it.fresh = true; it.again = true } })
     }
     channel?.let { c -> GameChannel(c, onStarted = { channel = null; onDone() }, onDone = { channel = null }) }
 

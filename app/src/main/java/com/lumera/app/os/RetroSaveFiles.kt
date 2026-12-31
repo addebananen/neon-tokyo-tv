@@ -16,8 +16,11 @@ object RetroSaveFiles {
     /** Where the game stood before another of its moments was gone back to ([startAtScript]): nothing is lost by going back. */
     const val WAS = -2
 
+    /** The three places it was left at before that, the latest first: trying one save after another never costs the real one. */
+    val PLACES = listOf(WAS, WAS - 1, WAS - 2)
+
     /** Every moment of a game its channel can start it at. */
-    val MOMENTS = SLOTS + WAS
+    val MOMENTS = SLOTS + PLACES
 
     /** One save state found: its [slot], when it was made (ms) and its picture, as base64 PNG (or null). */
     data class Found(val slot: Int, val at: Long, val picture: String?)
@@ -29,6 +32,7 @@ object RetroSaveFiles {
     fun stateName(base: String, slot: Int): String = when (slot) {
         AUTO -> "$base.state.auto"
         WAS -> "$base.state.was"
+        in PLACES -> "$base.state.was${WAS - slot + 1}"
         0 -> "$base.state"
         else -> "$base.state$slot"
     }
@@ -37,6 +41,7 @@ object RetroSaveFiles {
     fun slotName(slot: Int): String = when (slot) {
         AUTO -> "Where you left it"
         WAS -> "Where you were before"
+        in PLACES -> "Further back"
         0 -> "Quick save"
         else -> "Slot $slot"
     }
@@ -50,14 +55,15 @@ object RetroSaveFiles {
         for (slot in slots) {
             val f = "\"\$d\"/${quote(stateName(base, slot))}"
             append("if [ -f $f ]; then t=\$(stat -c %Y $f); p=''; ")
-            if (pictures) append("[ -f $f.png ] && p=\$(base64 -w 0 $f.png 2>/dev/null || base64 $f.png | tr -d '\\n'); ")
+            // (a picture much older than where it was left is of another time)
+            if (pictures) append("[ -f $f.png ] ${if (slot == AUTO) "&& [ \$((t - \$(stat -c %Y $f.png))) -lt 60 ] " else ""}&& p=\$(base64 -w 0 $f.png 2>/dev/null || base64 $f.png | tr -d '\\n'); ")
             append("echo \"slot|$slot|\$t|\$p\"; fi; ")
         }
         append("echo done")
     }
 
-    /** Every slot RetroArch may have written for a game: the menu's and those its own menu adds. */
-    val ALL_SLOTS = (AUTO..9).toList()
+    /** Every slot there may be for a game: the menu's, those RetroArch's own menu adds and the places before. */
+    val ALL_SLOTS = (AUTO..9).toList() + PLACES
 
     /**
      * The shell script that takes [slots]' save states of [base], with their pictures, out of each
@@ -69,50 +75,82 @@ object RetroSaveFiles {
         if (stop != null) append("am force-stop ${quote(stop)}; sleep 0.3; ")
         for (dir in dirs.distinct()) for (slot in slots) {
             val f = "${quote(dir)}/${quote(stateName(base, slot))}"
-            append("rm -f $f $f.png; [ ! -e $f ] || left=1; ")
+            append("rm -f $f $f.png${if (slot in PLACES) " $f.srm" else ""}; [ ! -e $f ] || left=1; ")
         }
         append("[ -z \"\$left\" ] && echo forgotten || echo left")
     }
 
+    /** Its RetroArch [pkg] ended, once the moment it writes as it is left ([auto]) has stopped growing. */
+    private fun ended(pkg: String?, auto: String): String = if (pkg == null) "" else
+        "if pidof ${quote(pkg)} >/dev/null 2>&1; then s=; for i in 1 2 3 4 5 6 7 8; do n=\$(stat -c %s-%Y $auto 2>/dev/null); [ \"\$n\" = \"\$s\" ] && break; s=\$n; sleep 0.3; done; fi; " +
+            "am force-stop ${quote(pkg)}; sleep 0.3; "
+
+    /**
+     * What stands as [AUTO] in the folder the shell is in goes to [WAS], and what stood there one place
+     * further back ([PLACES]), each with its picture and the game's own save as it was then. Not where
+     * it is a copy of another save, or only a look at one (under two minutes since [startAtScript] put
+     * it there): then it goes, and the places before stay.
+     */
+    private fun placed(base: String): String = buildString {
+        fun f(slot: Int) = quote("./" + stateName(base, slot))
+        val auto = f(AUTO)
+        val mark = quote("./$base.state.from")
+        // (a copy made as root is root's: it takes its owner, its mode and its label from the one it is of)
+        append("like() { chown \$(stat -c %u:%g \"\$1\") \"\$2\"; chmod \$(stat -c %a \"\$1\") \"\$2\"; chcon \"\$(ls -Z \"\$1\" | awk '{print \$1}')\" \"\$2\" 2>/dev/null; true; }; ")
+        append("aside() { [ -s $auto ] || return 0; k=1; for o in ${((0..9) + PLACES).joinToString(" ") { f(it) }}; do cmp -s \"\$o\" $auto && k=; done; ")
+        append("if [ -f $mark ]; then d=\$((\$(stat -c %Y $auto) - \$(stat -c %Y $mark))); [ \$d -ge 0 ] && [ \$d -lt 120 ] && k=; fi; ")
+        append("if [ -n \"\$k\" ]; then ")
+        for ((to, from) in PLACES.reversed().zipWithNext()) for (end in listOf("", ".png", ".srm"))
+            append("rm -f ${f(to)}$end; [ -f ${f(from)}$end ] && mv ${f(from)}$end ${f(to)}$end; ")
+        append("mv $auto ${f(WAS)} || return 1; [ -f $auto.png ] && mv $auto.png ${f(WAS)}.png; ")
+        append("if [ -f ${quote("./$base.srm")} ]; then cp ${quote("./$base.srm")} ${f(WAS)}.srm && like ${quote("./$base.srm")} ${f(WAS)}.srm; fi; fi; ")
+        append("rm -f $auto $auto.png; return 0; }; ")
+    }
+
     /**
      * The shell script that makes [slot]'s moment of [base] in [dir] the one the game opens at: what
-     * stood there goes to [WAS] (and [WAS] itself trades places with it), each with its picture, as
-     * files RetroArch still owns. [stop]: that RetroArch ended first, as it would write its own moment
-     * over this one as it closed. Says "set" once it is there, else "not".
+     * stood there goes to [WAS] ([placed]), as files RetroArch still owns. A place from before brings
+     * the game's own save as it was then. [stop]: that RetroArch ended first, as it would write its own
+     * moment over this one as it closed. [copies]: where the box keeps the saves too, whose old picture
+     * would come back beside this moment. Says "set" once it is there, else "not", with all as it was.
      */
-    fun startAtScript(dir: String, base: String, slot: Int, stop: String? = null): String = buildString {
+    fun startAtScript(dir: String, base: String, slot: Int, stop: String? = null, copies: List<String> = emptyList()): String = buildString {
         val from = quote("./" + stateName(base, slot))
         val auto = quote("./" + stateName(base, AUTO))
-        val was = quote("./" + stateName(base, WAS))
-        if (stop != null) append("am force-stop ${quote(stop)}; sleep 0.3; ")
+        val mark = quote("./$base.state.from")
         append("cd ${quote(dir)} 2>/dev/null && [ -s $from ] || { echo not; exit; }; ")
-        // (a copy made as root is root's: it takes its owner, its mode and its label from the one it is of)
-        append("like() { chown \$(stat -c %u:%g \"\$1\") \"\$2\"; chmod \$(stat -c %a \"\$1\") \"\$2\"; chcon \"\$(ls -Z \"\$1\" | awk '{print \$1}')\" \"\$2\" 2>/dev/null; }; ")
-        // (whole and aside first, so a full box leaves both as they were)
-        append("rm -f .going .going.png; cp $from .going && like $from .going || { rm -f .going; echo not; exit; }; ")
+        append(ended(stop, auto))
+        append(placed(base))
+        // (whole and aside first, on the disk itself, so a full box or a power cut leaves both as they were)
+        append("rm -f .going .going.png .going.srm; cp $from .going && cmp -s $from .going && like $from .going || { rm -f .going; echo not; exit; }; ")
         append("[ -f $from.png ] && cp $from.png .going.png && like $from.png .going.png; ")
-        append("if [ -f $auto ]; then rm -f $was $was.png; mv $auto $was; [ -f $auto.png ] && mv $auto.png $was.png; fi; ")
-        append("mv .going $auto; rm -f $auto.png; [ -f .going.png ] && mv .going.png $auto.png; touch $auto; ")
-        append("[ -s $auto ] && echo set || echo not")
+        if (slot in PLACES) append("[ -f $from.srm ] && cp $from.srm .going.srm && like $from.srm .going.srm; ")
+        append("fsync .going 2>/dev/null; aside || { rm -f .going .going.png .going.srm; echo not; exit; }; ")
+        append("mv .going $auto; [ -f .going.png ] && mv .going.png $auto.png && touch $auto.png; ")
+        // (the save it takes the place of is kept beside it: it may be newer than any place)
+        val srm = quote("./$base.srm")
+        if (slot in PLACES) append("if [ -f .going.srm ]; then [ -f $srm ] && ! cmp -s .going.srm $srm && mv $srm $srm.before; mv .going.srm $srm; fi; ")
+        for (c in copies.distinct()) if (c != dir) append("rm -f ${quote(c + "/" + stateName(base, AUTO) + ".png")}; ")
+        append("touch $auto $mark; [ -s $auto ] && echo set || echo not")
     }
 
     /**
      * The shell script that has [base] in [dir] open from its beginning: where it was left is set
-     * aside as [WAS], in its [copies] too (else it comes back from there as the game is next made
-     * ready). Says "aside" once nothing is left to open at, else "left".
+     * aside ([placed]), and taken out of its [copies] (else it comes back from there as the game is
+     * next made ready; one that is only there is set aside there). Says "aside" once nothing is left
+     * to open at, else "left".
      */
     fun asideScript(dir: String, copies: List<String>, base: String, stop: String? = null): String = buildString {
         val auto = quote("./" + stateName(base, AUTO))
-        val was = quote("./" + stateName(base, WAS))
-        if (stop != null) append("am force-stop ${quote(stop)}; sleep 0.3; ")
+        append("cd ${quote(dir)} 2>/dev/null || { echo left; exit; }; ")
+        append(ended(stop, auto))
+        append(placed(base))
         for (c in copies.distinct()) if (c != dir) {
             val a = quote(c + "/" + stateName(base, AUTO))
             val w = quote(c + "/" + stateName(base, WAS))
-            append("if [ -f $a ]; then mv -f $a $w; [ -f $a.png ] && mv -f $a.png $w.png; fi; ")
+            append("if [ -s $auto ]; then rm -f $a $a.png; elif [ -s $a ]; then mv -f $a $w; [ -f $a.png ] && mv -f $a.png $w.png; fi; ")
         }
-        append("cd ${quote(dir)} 2>/dev/null || { echo aside; exit; }; ")
-        append("if [ -s $auto ]; then rm -f $was $was.png; mv $auto $was; [ -f $auto.png ] && mv $auto.png $was.png; fi; ")
-        append("[ -e $auto ] && echo left || echo aside")
+        append("aside; touch ${quote("./$base.state.from")}; [ -e $auto ] && echo left || echo aside")
     }
 
     /** Whether the script behind [output] came to its end (cut off, it says nothing of the slots left). */

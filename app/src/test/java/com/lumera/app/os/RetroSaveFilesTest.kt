@@ -118,10 +118,45 @@ class RetroSaveFilesTest {
         assertEquals("left picture", d.says("$n.state.was.png"))
         // (the slot itself is as it was)
         assertEquals("one", d.says("$n.state1"))
-        // and back again: the two trade places
+        // and back again: where it was is kept still, as the save was only looked at
         assertEquals("set", sh(RetroSaveFiles.startAtScript(d.path, n, RetroSaveFiles.WAS)).lines().last())
         assertEquals("left", d.says("$n.state.auto"))
-        assertEquals("one", d.says("$n.state.was"))
+        assertEquals("left", d.says("$n.state.was"))
+        assertNull(d.says("$n.state.was2"))
+        d.deleteRecursively()
+    }
+
+    @Test
+    fun oneSaveTriedAfterAnotherNeverCostsTheRealPlace() {
+        val d = saves("G.state.auto" to "real", "G.state.auto.png" to "real picture", "G.srm" to "real battery", "G.state" to "quick", "G.state1" to "one", "G.state2" to "two")
+        for (slot in listOf(1, 2, 0, 1, 2, 0)) {
+            assertEquals("set", sh(RetroSaveFiles.startAtScript(d.path, "G", slot)))
+            // (looked at for a while, and left: RetroArch writes where that was)
+            java.io.File(d, "G.state.auto").writeText("a look at $slot")
+            java.io.File(d, "G.srm").writeText("rolled back")
+        }
+        assertEquals("real", d.says("G.state.was"))
+        assertEquals("real battery", d.says("G.state.was.srm"))
+        assertNull(d.says("G.state.was2"))
+        // back to it: its picture and the game's own save as they were
+        assertEquals("set", sh(RetroSaveFiles.startAtScript(d.path, "G", RetroSaveFiles.WAS)))
+        assertEquals(listOf("real", "real picture", "real battery"), listOf("G.state.auto", "G.state.auto.png", "G.srm").map { d.says(it) })
+        // (the game's own save it took the place of stands beside it)
+        assertEquals("rolled back", d.says("G.srm.before"))
+        assertEquals(emptyList<String>(), d.list()!!.filter { it.startsWith(".going") })
+        d.deleteRecursively()
+    }
+
+    @Test
+    fun thePlacesReallyPlayedFromMoveOneStepBackEach() {
+        val d = saves("G.state" to "quick", "G.state.auto" to "place 0")
+        for (k in 1..5) {
+            assertEquals("set", sh(RetroSaveFiles.startAtScript(d.path, "G", 0)))
+            java.io.File(d, "G.state.from").setLastModified(System.currentTimeMillis() - 4_000_000)
+            java.io.File(d, "G.state.auto").writeText("place $k")
+        }
+        assertEquals("set", sh(RetroSaveFiles.startAtScript(d.path, "G", 0)))
+        assertEquals(listOf("place 5", "place 4", "place 3"), RetroSaveFiles.PLACES.map { d.says(RetroSaveFiles.stateName("G", it)) })
         d.deleteRecursively()
     }
 
@@ -146,6 +181,15 @@ class RetroSaveFilesTest {
         assertNull(copy.says("G.state.auto"))
         assertEquals("aside", sh(RetroSaveFiles.asideScript(d.path, emptyList(), "G")))
         assertEquals("left", d.says("G.state.was"))
-        d.deleteRecursively(); copy.deleteRecursively()
+        // twice from the beginning, the second after a minute of it: the real place stands
+        java.io.File(d, "G.state.auto").writeText("a minute in")
+        assertEquals("aside", sh(RetroSaveFiles.asideScript(d.path, emptyList(), "G")))
+        assertEquals("left", d.says("G.state.was"))
+        // one that is only in the copy is set aside there
+        val only = saves("G.state.auto" to "in the copy")
+        assertEquals("aside", sh(RetroSaveFiles.asideScript(d.path, listOf(only.path), "G")))
+        assertEquals("in the copy", only.says("G.state.was"))
+        assertEquals("left", sh(RetroSaveFiles.asideScript("/no/such/place", emptyList(), "G")))
+        d.deleteRecursively(); copy.deleteRecursively(); only.deleteRecursively()
     }
 }

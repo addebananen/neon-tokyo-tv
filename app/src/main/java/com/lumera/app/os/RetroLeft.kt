@@ -28,6 +28,11 @@ internal object RetroLeft {
     /** Bumped as one is read, for what shows it. */
     var came by mutableIntStateOf(0)
         private set
+
+    /** Bumped once a classic game has been left and has written where it was: what is in focus reads it again. */
+    var due by mutableIntStateOf(0)
+        private set
+    fun left() { main.postDelayed({ due++ }, 1_200L) }
     private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
 
     private val lefts = object : LruCache<String, Moment>(20 shl 20) {
@@ -73,7 +78,9 @@ internal object RetroLeft {
         }
         if (before == null || (before.at != left.at && !OsGames.demo)) {
             // (no larger than its screen in the channel is on a 4K TV)
-            val pic = RetroSaves.found(context, game, listOf(RetroSaveFiles.AUTO), pictures = true, wide = 1280)?.firstOrNull()?.picture?.let(::trimmed)
+            // (it couldn't be read this time: the one before stands, and it is asked for again)
+            val read = RetroSaves.found(context, game, listOf(RetroSaveFiles.AUTO), pictures = true, wide = 1280) ?: return now.also { tell() }
+            val pic = read.firstOrNull()?.picture?.let(::trimmed)
             lefts.put(game.path, Moment(RetroSaveFiles.AUTO, left.at, pic))
             if (pic != null) runCatching {
                 val old = kept(context, game)
@@ -89,9 +96,17 @@ internal object RetroLeft {
         return now
     }
 
-    /** Every moment of [game] with its picture, for choosing among them. Not for the main thread. */
-    fun all(context: Context, game: RetroLibrary.Game): List<Moment> =
-        RetroSaves.found(context, game, RetroSaveFiles.MOMENTS, pictures = true, wide = 960).orEmpty().map { Moment(it.slot, it.at, it.picture?.let(::trimmed)) }
+    private val shots = object : LruCache<String, Moment>(20 shl 20) {
+        override fun sizeOf(key: String, value: Moment) = value.picture?.let { it.width * it.height * 4 } ?: 64
+    }.also { OsMemory.keep(it) }
+
+    /** [s] of [game] with its picture, kept while it is the same one (each by itself: megabytes through root). Not for the main thread. */
+    fun shot(context: Context, game: RetroLibrary.Game, s: RetroSaves.Slot): Moment? {
+        val key = "${game.path}|${s.slot}|${if (OsGames.demo) 0L else s.at}"
+        shots.get(key)?.let { return it }
+        val f = RetroSaves.found(context, game, listOf(s.slot), pictures = true, wide = 960)?.firstOrNull() ?: return null
+        return Moment(f.slot, f.at, f.picture?.let(::trimmed)).also { shots.put(key, it) }
+    }
 
     private fun trimmed(p: ImageBitmap): ImageBitmap = runCatching { com.lumera.app.launcher.CaptureUse.trimmed(p.asAndroidBitmap()).asImageBitmap() }.getOrDefault(p)
 

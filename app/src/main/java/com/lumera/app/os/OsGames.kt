@@ -208,7 +208,12 @@ object OsGames {
         val before = if (prefs.getLong("week:$pkg", 0L) == week) prefs.getLong("time:$pkg", 0L) else 0L
         val today = java.time.LocalDate.now().toEpochDay()
         prefs.edit().putString("days:$pkg", daysWith(prefs.getString("days:$pkg", null), today, (ms / 60_000L).toInt().coerceAtLeast(1))).putLong("week:$pkg", week).putLong("time:$pkg", before + ms).putLong("at:$pkg", System.currentTimeMillis()).apply()
+        android.os.Handler(android.os.Looper.getMainLooper()).post { played++ }
     }
+
+    /** Bumped as play time is added, for what shows it. */
+    var played by mutableStateOf(0)
+        private set
 
     /** Minutes played by day ("20453:35,20454:12", days since 1970), [minutes] more on [today]; two months of them are kept. */
     internal fun daysWith(kept: String?, today: Long, minutes: Int): String {

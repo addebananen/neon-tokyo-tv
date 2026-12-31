@@ -379,9 +379,12 @@ internal fun CaptureWall(all: List<GameCapture.Capture>, onDeleted: (GameCapture
                         }
                         val still = remember { object : BringIntoViewSpec { override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = 0f } }
                         // (browsed on in the viewer: the focus is on that one when it closes)
+                        // (and where one was deleted there, the wall hung anew under it: the frame that had the focus may be another's)
+                        val hung = remember { arrayOf(captures) }
                         LaunchedEffect(viewing, landOn) {
                             val u = landOn ?: return@LaunchedEffect
-                            if (viewing != null || u == at) return@LaunchedEffect
+                            if (viewing != null || (u == at && hung[0] === captures)) return@LaunchedEffect
+                            hung[0] = captures
                             val i = bands.indexOfFirst { (b, _) -> captures.subList(b.from, b.from + b.count).any { it.uri == u } }
                             if (i >= 0) { list.scrollToItem(i); com.lumera.app.os.OsFocus.whenThere(landing) }
                         }

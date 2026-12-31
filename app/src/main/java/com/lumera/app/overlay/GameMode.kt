@@ -120,7 +120,7 @@ internal class GameMode(private val context: Context, private val banner: (Banne
     fun release() {
         GameBar.wentAway()
         // (a classic game left: its saves copied out of RetroArch's own data, beside the games)
-        game?.takeIf { OsGames.serviceOf(it)?.name == "RetroArch" }?.let { com.lumera.app.os.RetroLibrary.backupSaves(context, it) }
+        game?.takeIf { OsGames.serviceOf(it)?.name == "RetroArch" }?.let { com.lumera.app.os.RetroLibrary.backupSaves(context, it); com.lumera.app.os.RetroLeft.left() }
         hear(false)
         clock.removeCallbacks(ask)
         game?.let { addTime(it) }

@@ -295,7 +295,7 @@ internal fun GamesTab(
     // (function critic 14: held here it did nothing)
     var classicHeld by remember { mutableStateOf<com.lumera.app.os.RetroLibrary.Game?>(null) }
     classicHeld?.let { g ->
-        ClassicOptions(g, onPlay = { classicHeld = null; startShown(anyGameOf(g)) }, onDone = { classicHeld = null })
+        ClassicOptions(g, onPlay = { classicHeld = null; startShown(anyGameOf(g)) }, onFresh = { classicHeld = null; show(ChannelAsk(anyGameOf(g), listOf(anyGameOf(g)), spot[0]).also { it.fresh = true; it.again = true }) }, onDone = { classicHeld = null })
     }
     var pcHeld by remember { mutableStateOf<com.lumera.app.os.PcLibrary.Game?>(null) }
     pcHeld?.let { g ->
@@ -314,12 +314,14 @@ internal fun GamesTab(
     val density = androidx.compose.ui.platform.LocalDensity.current
     val rowTop = remember(density) { RowTopSpec(with(density) { RowTileTop.toPx() }) }
     val sideways = remember(density) { with(density) { PitchSpec(Side.toPx(), (BigTile.first + Gap).toPx()) } }
-    // (as bright as each has been played this month: read again as the tab is come back to)
-    val signs = remember(classics, looked) {
-        val month = if (demo) mapOf("NES" to 420, "SNES" to 95, "GBA" to 25)
-        else classics.games.groupBy { it.console.short }.mapValues { (_, l) -> OsGames.monthMinutes(context, l.map { OsGames.classicKey(it.path) }) }
-        signsOf(classics, com.lumera.app.os.RetroLibrary.lastGame(context)?.console?.short, month)
-    }
+    // (as bright as each has been played this month: read again as a game's time is added, behind)
+    val month = androidx.compose.runtime.produceState(emptyMap<String, Int>(), classics, OsGames.played, looked) {
+        value = if (demo) mapOf("NES" to 420, "SNES" to 95, "GBA" to 25)
+        else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            classics.games.groupBy { it.console.short }.mapValues { (_, l) -> OsGames.monthMinutes(context, l.map { OsGames.classicKey(it.path) }) }
+        }
+    }.value
+    val signs = remember(classics, month) { signsOf(classics, com.lumera.app.os.RetroLibrary.lastGame(context)?.console?.short, month) }
     // The newest still from each console, behind its sign's glass
     val lastSeen = remember(captures, classics) {
         HashMap<String, com.lumera.app.overlay.GameCapture.Capture>().apply {
