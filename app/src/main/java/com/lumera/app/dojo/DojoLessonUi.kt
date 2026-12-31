@@ -145,7 +145,7 @@ private fun LessonHeader(lesson: Lesson) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Say(lesson.skill.name.uppercase(), 11.sp, color = accent, font = Heavy, spacing = 2.sp)
-            Say("${lesson.index + 1} · ${lesson.level.name}", 22.sp, font = Heavy)
+            Say(if (lesson.drill != null) lesson.name else "${lesson.index + 1} · ${lesson.level.name}", 22.sp, font = Heavy)
         }
         if (lesson.demo) {
             Box(Modifier.drawBehind { drawRoundRect(Amber.copy(alpha = 0.18f), cornerRadius = CornerRadius(size.height / 2)) }.padding(horizontal = 12.dp, vertical = 5.dp)) {
@@ -180,6 +180,16 @@ private fun LessonHeader(lesson: Lesson) {
     }
     val p by animateFloatAsState(progress, tween(500, easing = FastOutSlowInEasing), label = "DojoProgress")
     val groove = lesson as? GrooveLesson
+    // (the moment the player goes by their best run's light: it rings once as they pass)
+    val note = lesson as? NoteLesson
+    val led by androidx.compose.runtime.rememberUpdatedState(progress)
+    val behind by remember(lesson) { derivedStateOf { note != null && note.ghost > led && note.phase != NoteLesson.Phase.Ready } }
+    val pass = remember(lesson) { Animatable(1f) }
+    val was = remember(lesson) { booleanArrayOf(false) }
+    LaunchedEffect(behind) {
+        if (was[0] && !behind && !com.lumera.app.os.OsAccess.still) { pass.snapTo(0f); pass.animateTo(1f, tween(650, easing = FastOutSlowInEasing)) }
+        was[0] = behind
+    }
     Box(Modifier.fillMaxWidth().height(5.dp).drawBehind {
         if (groove == null) {
             bar(p, accent)
@@ -191,6 +201,8 @@ private fun LessonHeader(lesson: Lesson) {
                 drawLine(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = if (ahead) 0.45f else 0.2f)), c.x - 46.dp.toPx(), c.x), Offset((c.x - 46.dp.toPx()).coerceAtLeast(0f), c.y), c, 2.5.dp.toPx(), StrokeCap.Round)
                 drawCircle(Color.White.copy(alpha = if (ahead) 0.2f else 0.08f), 9.dp.toPx(), c)
                 drawCircle(Color.White.copy(alpha = if (ahead) 0.95f else 0.45f), 4.5.dp.toPx(), c)
+                val k = pass.value
+                if (k < 1f) drawCircle(Mint.copy(alpha = 0.9f * (1f - k)), (6f + 20f * k).dp.toPx(), c, style = Stroke((3f - 2f * k).dp.toPx()))
             }
         }
         else {
@@ -208,6 +220,15 @@ private fun LessonHeader(lesson: Lesson) {
     // against the player's own best run, once there is one: how far ahead or behind, at each note
     lesson.lead?.let { (ahead, words) ->
         Box(Modifier.fillMaxWidth().height(0.dp)) {
+            // (a groove: each bar's own duel under its piece of the way, as it is won or lost. The time is
+            // the click's, so there is no light to race: the points are what differs)
+            if (groove != null && groove.bars <= 6) Row(Modifier.align(Alignment.TopStart).wrapContentHeight(Alignment.Top, unbounded = true).offset(y = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (i in 0 until groove.bars) Box(Modifier.weight(1f)) {
+                    // (the last bar's place is the sum's)
+                    val won = if (i < groove.bars - 1) groove.barWon(i) else null
+                    if (won != null) Say(if (won > 0) "+$won" else if (won == 0) "level" else "−${-won}", 13.sp, color = if (won > 0) Mint else Soft, font = Digits)
+                }
+            }
             // (the best run's own light before the words: what the pale lights over the notes are)
             Row(Modifier.align(Alignment.TopEnd).wrapContentHeight(Alignment.Top, unbounded = true).offset(y = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 BestBead()
@@ -1099,7 +1120,7 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
         Column(
             Modifier
                 .graphicsLayer { alpha = enter.value.coerceIn(0f, 1f); val s = 0.85f + 0.15f * enter.value; scaleX = s; scaleY = s }
-                .width(560.dp)
+                .width(600.dp)
                 .drawBehind {
                     drawRoundRect(Brush.verticalGradient(listOf(Deep, Night)), cornerRadius = CornerRadius(28.dp.toPx()))
                     // (three stars: the card's rim turns gold, its own moment, not the same card as one star)
@@ -1108,7 +1129,7 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                         drawRoundRect(Gold, cornerRadius = CornerRadius(28.dp.toPx()), style = Stroke(2.5.dp.toPx()))
                     } else drawRoundRect(accent.copy(alpha = 0.6f), cornerRadius = CornerRadius(28.dp.toPx()), style = Stroke(2.dp.toPx()))
                 }
-                .padding(horizontal = 36.dp, vertical = if (r.beltUp) 16.dp else 20.dp),
+                .padding(horizontal = 30.dp, vertical = if (r.beltUp) 18.dp else 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Say(
@@ -1125,10 +1146,11 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                 },
                 30.sp, font = Display, glow = if (r.stars > 0) Gold else accent
             )
-            Say(lesson.level.name, 15.sp, color = Soft)
-            Spacer(Modifier.height(10.dp))
+            Say(if (lesson.drill != null) "${lesson.name} · ${lesson.level.name}" else lesson.name, 15.sp, color = Soft)
+            Spacer(Modifier.height(12.dp))
             // three big stars (the card kept inside the TV's safe area, a new belt and all)
-            Box(Modifier.width(260.dp).height(if (r.beltUp) 60.dp else 70.dp).drawBehind {
+            // (practice has none: they are the level's)
+            if (lesson.drill == null) Box(Modifier.width(260.dp).height(if (r.beltUp) 60.dp else 74.dp).drawBehind {
                 val rr = size.height * 0.42f
                 for (i in 0 until 3) {
                     val c = Offset(size.width / 2f + (i - 1) * size.width * 0.33f, size.height / 2f + if (i == 1) -6.dp.toPx() else 4.dp.toPx())
@@ -1147,10 +1169,10 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                 }
             })
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                Stat("SCORE", "${lesson.points}")
-                // (what it counts: 7 of 8 right and 89 % side by side looked like a sum gone wrong)
-                Stat("ACCURACY", "${(lesson.accuracy * 100).roundToInt()}%", sub = if (lesson is GrooveLesson) "by timing" else (lesson as? NoteLesson)?.misses?.takeIf { it > 0 }?.let { if (it == 1) "1 slip" else "$it slips" })
+            // (what the stars were given for, and little else: the score is on the lesson's own page, the
+            // XP stands by the belt it fills. Nine rows of figures were one card, critic round 19)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Stat("ACCURACY", "${(lesson.accuracy * 100).roundToInt()}%", sub = (lesson as? NoteLesson)?.misses?.takeIf { it > 0 }?.let { if (it == 1) "1 slip" else "$it slips" })
                 Stat("IN A ROW", "${lesson.bestCombo}")
                 // (said in words: late or early, not a sign to decode)
                 if (lesson is GrooveLesson) {
@@ -1160,13 +1182,12 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                     val sd = lesson.spreadMs.roundToInt()
                     Stat(if (ms < 10) "TIMING" else if (lesson.meanMs > 0) "LATE BY" else "EARLY BY", if (ms < 10) "On time" else "$ms ms", sub = if (sd > 0) "±$sd ms spread" else null)
                 }
-                Stat("XP", "+${xpShown.value.roundToInt()}", Gold)
             }
             // the run note by note, drawn from the left as the XP counts up: where it went well
             val marks = remember(r) { lesson.marks }
             if (marks.size > 1) {
-                Spacer(Modifier.height(10.dp))
-                RunStrip(marks, (lesson as? GrooveLesson)?.let { marks.size / it.bars } ?: 0, r, (lesson as? GrooveLesson)?.let { g -> g.hits.map { (it.beat - 4f) / (4f * g.bars) } }, (lesson as? GrooveLesson)?.let { g -> { i: Int -> g.bestErr(i) } })
+                Spacer(Modifier.height(14.dp))
+                RunStrip(marks, (lesson as? GrooveLesson)?.let { marks.size / it.bars } ?: 0, r, (lesson as? GrooveLesson)?.let { g -> g.hits.map { (it.beat - 4f) / (4f * g.bars) } }, (lesson as? GrooveLesson)?.let { g -> { i: Int -> g.bestErr(i) } }, (lesson as? GrooveLesson)?.let { g -> { i: Int -> g.barWon(i) } })
             }
             // (a new belt's moment is a little taller than the bar's row it takes over)
             // (shorter than it was: with a tip under it the card ran past the TV's safe area, round 13)
@@ -1183,14 +1204,15 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                     Spacer(Modifier.width(10.dp))
                     Say(belt.name, 14.sp, font = Heavy)
                     Spacer(Modifier.width(12.dp))
+                    Say("+${xpShown.value.roundToInt()} XP", 16.sp, color = Gold, font = Digits, modifier = Modifier.width(66.dp))
                     // (from the XP before the run to after it, in step with the XP counting up; a
                     // demo keeps nothing, so its bar shows where the run would have taken it)
                     val xpTo = r.xpFrom + r.xp
                     fun frac(x: Int) = if (next == null) 1f else ((x - belt.from).toFloat() / (next.from - belt.from)).coerceIn(0f, 1f)
                     val k = if (r.xp > 0) (xpShown.value / r.xp).coerceIn(0f, 1f) else 1f
                     val p = frac(r.xpFrom) + (frac(xpTo) - frac(r.xpFrom)) * k
-                    Box(Modifier.width(200.dp).height(8.dp).drawBehind { bar(p, belt.color.takeIf { it.luminanceOk() } ?: Cyan) })
-                    next?.let { Spacer(Modifier.width(10.dp)); Say("${(it.from - xpTo).coerceAtLeast(0)} XP to ${it.name.substringBefore(" ")}", 13.sp, color = Soft, font = Heavy) }
+                    Box(Modifier.width(150.dp).height(8.dp).drawBehind { bar(p, belt.color.takeIf { it.luminanceOk() } ?: Cyan) })
+                    next?.let { Spacer(Modifier.width(10.dp)); Say("${(it.from - xpTo).coerceAtLeast(0)} to ${it.name.substringBefore(" ")}", 13.sp, color = Soft, font = Heavy) }
                 }
                 if (b > 0f) {
                     Row(
@@ -1229,11 +1251,12 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
             val run = r.run
             val goal = r.today == DojoProgress.DAILY_GOAL
             val first = when {
+                lesson.drill != null -> if (r.stars >= 2) "It sits · take it back to the level" else "Once more, slowly"
                 run != null -> run.second
                 r.newBest && r.stars > 0 -> if (r.was == 0) "First clear" else "New best · was ${"★".repeat(r.was)}"
                 else -> null
             }
-            val good = run?.first ?: true
+            val good = if (lesson.drill != null) r.stars >= 2 else run?.first ?: true
             Spacer(Modifier.height(if (r.beltUp) 18.dp else 10.dp))
             Box(Modifier.height(20.dp), contentAlignment = Alignment.Center) {
                 if (first != null) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1247,14 +1270,15 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                 } else if (goal) Say("Today’s goal done", 14.sp, color = Mint, font = Heavy)
                 else if (r.today > 0) Say("Today ${r.today.coerceAtMost(DojoProgress.DAILY_GOAL)} of ${DojoProgress.DAILY_GOAL}", 14.sp, color = Color.White.copy(alpha = 0.7f), font = Heavy)
             }
-            val practise = remember(r) { lesson.practise }
-            val nextAt = if (r.stars < 3 && !r.beltUp) (0..100).firstOrNull { lesson.starsFor(it / 100f) > r.stars } else null
+            // (the notes missed are a button now; a groove's tip says which bar, and how far off)
+            val practise = remember(r) { if (lesson is GrooveLesson) lesson.practise else null }
+            val nextAt = if (r.stars < 3 && !r.beltUp && lesson.drill == null) (0..100).firstOrNull { lesson.starsFor(it / 100f) > r.stars } else null
             val second = practise ?: nextAt?.let { "${listOf("First", "Second", "Third").getOrElse(r.stars) { "Next" }} star at $it% accuracy" }
             if (second != null) {
                 Spacer(Modifier.height(4.dp))
                 Say(second, 13.sp, color = Color.White, font = Heavy)
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(18.dp))
             ResultButtons(lesson, r)
         }
     }
@@ -1278,7 +1302,7 @@ private fun Stat(label: String, value: String, color: Color = Color.White, sub: 
  * numbered ([perBar] hits each). A note lesson: a dot for each note, the slips named under it.
  */
 @Composable
-private fun RunStrip(marks: List<Lesson.Mark>, perBar: Int, r: DojoProgress.Result, at: List<Float>? = null, best: ((Int) -> Float?)? = null) {
+private fun RunStrip(marks: List<Lesson.Mark>, perBar: Int, r: DojoProgress.Result, at: List<Float>? = null, best: ((Int) -> Float?)? = null, won: ((Int) -> Int?)? = null) {
     val words = androidx.compose.ui.text.rememberTextMeasurer()
     val laid = remember { HashMap<String, androidx.compose.ui.text.TextLayoutResult>() }
     val drawn = remember { Animatable(0f) }
@@ -1307,7 +1331,10 @@ private fun RunStrip(marks: List<Lesson.Mark>, perBar: Int, r: DojoProgress.Resu
             for (b in 0 until marks.size / perBar) {
                 val x0 = from + b * perBar * step
                 if (b > 0) drawLine(Color.White.copy(alpha = 0.22f), Offset(x0, 0f), Offset(x0, cy * 2f), 1.dp.toPx())
-                word("bar ${b + 1}", 10, Soft, x0 + perBar * step / 2f, foot)
+                // (what the bar won on the best run's own, once the strip has come to it)
+                val w = won?.invoke(b)?.takeIf { drawn.value * marks.size >= (b + 1) * perBar }
+                if (w == null || w == 0) word("bar ${b + 1}", 11, Soft, x0 + perBar * step / 2f, foot)
+                else { word("bar ${b + 1}", 11, Soft, x0 + perBar * step / 2f - 16.dp.toPx(), foot); word(if (w > 0) "+$w" else "−${-w}", 11, if (w > 0) Mint else Soft, x0 + perBar * step / 2f + 16.dp.toPx(), foot) }
             }
         }
         val n = drawn.value * marks.size
@@ -1350,7 +1377,7 @@ private fun RunStrip(marks: List<Lesson.Mark>, perBar: Int, r: DojoProgress.Resu
 private fun ResultButtons(lesson: Lesson, r: DojoProgress.Result) {
     val choices = DojoNav.resultChoices(lesson, r)
     // (the gaps wide enough that the one in focus, a touch larger, leaves the same air as the rest)
-    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(if (choices.size > 3) 11.dp else 18.dp)) {
         choices.forEachIndexed { i, (label, _) ->
             val focused = DojoNav.resultFocus == i
             val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 1f, stiffness = 700f), label = "DojoBtn")
@@ -1361,7 +1388,7 @@ private fun ResultButtons(lesson: Lesson, r: DojoProgress.Result) {
                     .drawBehind {
                         drawRoundRect(lerp(Color.White.copy(alpha = 0.1f), Color.White, lit), cornerRadius = CornerRadius(size.height / 2))
                     }
-                    .padding(horizontal = 22.dp, vertical = 10.dp)
+                    .padding(horizontal = if (choices.size > 3) 17.dp else 22.dp, vertical = 10.dp)
             ) {
                 Say(label, 15.sp, color = lerp(Color.White, Ink, lit), font = Heavy)
             }

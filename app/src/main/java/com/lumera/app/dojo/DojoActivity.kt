@@ -59,10 +59,21 @@ internal object DojoNav {
     /** The result's buttons: the next level when this one is cleared, again, the levels. */
     fun resultChoices(lesson: Lesson, r: DojoProgress.Result): List<Pair<String, () -> Unit>> {
         val out = ArrayList<Pair<String, () -> Unit>>()
+        val again = { DojoActivity.current?.play(lesson.skill, lesson.index); Unit }
+        val levels = "Levels" to { levelFocus = lesson.index; screen = Screen.Levels(lesson.skill) }
+        // after practice: the level itself once it sat, else the same practice again
+        lesson.drill?.let { d ->
+            val level = "Play the level" to again
+            val more = (lesson.nextDrill?.takeIf { lesson is GrooveLesson } ?: d).let { n -> (if (n === d) "Once more" else n.name) to { DojoActivity.current?.practise(lesson, n); Unit } }
+            return (if (r.stars >= 2) listOf(level, more) else listOf(more, level)) + levels
+        }
+        val practise = lesson.nextDrill?.let { d -> d.name to { DojoActivity.current?.practise(lesson, d); Unit } }
         val nextOpen = lesson.index + 1 < lesson.skill.levels.size && DojoProgress.levelOpen(lesson.skill, lesson.index + 1)
         if (r.stars > 0 && nextOpen) out += "Next: ${lesson.skill.levels[lesson.index + 1].name}" to { DojoActivity.current?.play(lesson.skill, lesson.index + 1) }
-        out += "Play again" to { DojoActivity.current?.play(lesson.skill, lesson.index) }
-        out += "Levels" to { levelFocus = lesson.index; screen = Screen.Levels(lesson.skill) }
+        // (what went wrong, a press away: a line of words said it, and left the player to it)
+        if (practise != null) out += practise
+        out += (if (out.size == 2) "Again" else "Play again") to again
+        out += levels
         return out
     }
 }
@@ -184,19 +195,22 @@ class DojoActivity : ComponentActivity() {
     }
 
     /** Starts a level: on the bass if a sound card plays, else as a demo on the engine's own clock. */
-    internal fun play(skill: Skill, level: Int) {
+    internal fun play(skill: Skill, level: Int, drill: Lesson.Drill? = null) {
         (DojoNav.screen as? DojoNav.Screen.Play)?.lesson?.stop()
         // (the demo of a lesson left part way would play on into this one: judged as wrong notes)
         Jam.testClear()
         val demo = demoInput()
         val lesson: Lesson = when (skill.levels[level].game) {
-            is Game.Groove, is Game.Roots -> GrooveLesson(skill, level, demo)
-            else -> NoteLesson(skill, level, demo)
+            is Game.Groove, is Game.Roots -> GrooveLesson(skill, level, demo, drill)
+            else -> NoteLesson(skill, level, demo, drill)
         }
         DojoNav.resultFocus = 0
         DojoNav.screen = DojoNav.Screen.Play(lesson)
-        Log.i(TAG, "play ${skill.id} ${level + 1}${if (demo) " (demo)" else ""}")
+        Log.i(TAG, "play ${skill.id} ${level + 1}${drill?.let { ": ${it.name}" } ?: ""}${if (demo) " (demo)" else ""}")
     }
+
+    /** What a run said to practise, played. */
+    internal fun practise(after: Lesson, drill: Lesson.Drill) = play(after.skill, after.index, drill)
 
     fun tune() {
         (DojoNav.screen as? DojoNav.Screen.Sync)?.test?.stop()
@@ -443,7 +457,7 @@ private fun LessonLoop(lesson: Lesson) {
             // the lesson starts again, for real
             if ((lesson.demo || (lesson as? GrooveLesson)?.lost == true) && Jam.live && !Jam.simulated) {
                 lesson.stop()
-                DojoActivity.current?.play(lesson.skill, lesson.index)
+                DojoActivity.current?.play(lesson.skill, lesson.index, lesson.drill)
                 break
             }
             onsets.clear(); notes.clear()

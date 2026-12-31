@@ -661,7 +661,8 @@ private fun MainPage() {
             main && JamPanel.row == JamRow.Instrument -> { val g = JamPanel.col == 1; val a = MyAxe.of(g); if (g == guitar) "${a.finish.label} · ${a.strings} strings · OK ${if (MyAxe.own(g)) "changes it" else "makes it yours"}" else "OK plays the ${if (g) "guitar" else "bass"}" }
             else -> focusMode?.what ?: ""
         }
-        Words(words, 12.sp, Soft, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+        if (main && JamPanel.row == JamRow.Instrument && (JamPanel.col == 1) == guitar) AxeLine(guitar)
+        else Words(words, 12.sp, Soft, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
         Spacer(Modifier.height(8.dp))
         ChainLine(accent, main && JamPanel.row == JamRow.Board, JamPanel.give)
         Spacer(Modifier.height(6.dp))

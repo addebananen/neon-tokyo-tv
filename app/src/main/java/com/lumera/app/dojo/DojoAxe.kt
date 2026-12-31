@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -46,16 +47,17 @@ internal fun AxeScreen() {
                 Column {
                     Say(ownerOf(false), 28.sp, font = Display)
                     Spacer(Modifier.height(2.dp))
-                    Say("Left and right try one on · every page wears it", 13.sp, color = Soft)
+                    Say(MyAxe.wornMost(false) ?: "Left and right try one on · every page wears it", 13.sp, color = Soft)
                 }
                 Column(Modifier.align(Alignment.TopEnd).padding(top = 10.dp), horizontalAlignment = Alignment.End) {
                     Say(if (axe.strings == 5) "B E A D G" else "E A D G", 14.sp, color = Soft, font = Heavy, spacing = 3.sp)
                     MyAxe.story(false)?.let { Spacer(Modifier.height(5.dp)); Say(it, 13.sp, color = Soft) }
                 }
-                LiveAxe(false, Modifier.align(Alignment.TopCenter).padding(top = 42.dp).width(764.dp).aspectRatio(AxePlan.WIDE / AxePlan.HIGH), DojoNav.axe.moved)
+                // (its head under the first letter of its name, the choices under its head: one line down the page)
+                LiveAxe(false, Modifier.padding(top = 40.dp).offset(x = (-6).dp).width(800.dp).aspectRatio(AxePlan.WIDE / AxePlan.HIGH), DojoNav.axe.moved)
             }
             Spacer(Modifier.weight(1f))
-            AxeRows(DojoNav.axe, false, big = true, modifier = Modifier.padding(start = 52.dp))
+            AxeRows(DojoNav.axe, false, big = true)
         }
     }
 }

@@ -18,8 +18,18 @@ import kotlin.random.Random
  * One lesson being played: the questions, what was heard, the combo and the score. The screen
  * draws its state; [tick] runs every frame with what the ear heard.
  */
-internal abstract class Lesson(val skill: Skill, val index: Int, val demo: Boolean) {
+internal abstract class Lesson(val skill: Skill, val index: Int, val demo: Boolean, val drill: Drill? = null) {
+    /**
+     * What a run showed needs work, as something to play: the notes missed (or the scale, the phrase)
+     * a few times over, or the groove slower. It has no stars and no best run: those are the level's.
+     */
+    class Drill(val name: String, val questions: List<Theory.Question> = emptyList(), val shown: Int = 0, val bpm: Float = 0f)
+
     val level: Level get() = skill.levels[index]
+    val name: String get() = drill?.name ?: level.name
+    /** What this run says to practise next, once it is over; null when nothing does. */
+    val nextDrill: Drill? by lazy(LazyThreadSafetyMode.NONE) { toPractise() }
+    protected open fun toPractise(): Drill? = null
     protected val r = Random(SystemClock.uptimeMillis())
 
     var combo by mutableIntStateOf(0)
@@ -58,7 +68,7 @@ internal abstract class Lesson(val skill: Skill, val index: Int, val demo: Boole
     open fun stop() { stopped = true }
 
     /** The player's best run of this level before this one, or null. */
-    val best: DojoProgress.Best? = DojoProgress.best(skill.id, index)
+    val best: DojoProgress.Best? = if (drill != null) null else DojoProgress.best(skill.id, index)
     /** This run, step by step, as [DojoProgress.Best] keeps it. */
     protected val steps = ArrayList<Int>()
     /** Ahead of the best run or not, and by how much in words; null before the first note or with no run to beat. */
@@ -96,7 +106,8 @@ internal abstract class Lesson(val skill: Skill, val index: Int, val demo: Boole
         val s = starsFor(a)
         val run = best?.let { against(it) }
         // (a demo, the Dojo playing itself with no sound card, earns nothing: it shows what it would)
-        result = if (demo && !DojoProgress.demoSaves) DojoProgress.preview(skill.id, index, s, bestCombo)
+        result = if (drill != null) DojoProgress.drilled(s, keep = !demo || DojoProgress.demoSaves)
+        else if (demo && !DojoProgress.demoSaves) DojoProgress.preview(skill.id, index, s, bestCombo)
         else {
             if (steps.isNotEmpty() && (best == null || run?.first == true)) DojoProgress.keepRun(skill.id, index, DojoProgress.Best(a, steps.toIntArray(), errs.toIntArray()))
             DojoProgress.finish(skill.id, index, s, a, bestCombo)
@@ -114,7 +125,7 @@ internal abstract class Lesson(val skill: Skill, val index: Int, val demo: Boole
  * The note lessons: find a note, the whole neck, scales and arpeggios, play by ear, echo. Each
  * question is a few notes to play in order; a wrong note is shown and the same note asked again.
  */
-internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skill, index, demo) {
+internal class NoteLesson(skill: Skill, index: Int, demo: Boolean, drill: Drill? = null) : Lesson(skill, index, demo, drill) {
     enum class Phase { Ready, Listen, Play, Between }
 
     val questions = ArrayList<Theory.Question>()
@@ -216,7 +227,8 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
     init {
         val g = game
         var last: Int? = null
-        when (g) {
+        if (drill != null) questions += drill.questions
+        else when (g) {
             is Game.Fret -> repeat(8) {
                 val qq = Theory.fretQuestion(r, Neck.of(g.strings), g.frets, g.naturals, last)
                 last = qq.targets.first().pc
@@ -241,7 +253,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
             is Game.Echo -> repeat(4) { questions += Theory.echoQuestion(r, g.pool, g.len, g.minor, g.anyStart, g.step) }
             else -> {}
         }
-        learnCount = when (g) {
+        learnCount = if (drill != null) drill.shown else when (g) {
             is Game.Neck -> questions.count { it.map != null }
             is Game.Pattern -> 1
             else -> 0
@@ -265,11 +277,38 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
 
     override val accuracy: Float get() = if (hits + misses == 0) 0f else hits.toFloat() / (hits + misses)
 
+    /** The questions with a slip in them. */
+    private val slips = LinkedHashSet<Int>()
+
+    override fun toPractise(): Drill? {
+        val at = slips.map { questions[it] }
+        if (at.isEmpty()) return null
+        fun Theory.Question.with(map: List<Theory.Spot?>?) = Theory.Question(title, prompt, targets, strings, frets, map, play, gaps, key, about, 0f)
+        if (at.first().targets.size > 1) {
+            // a scale or an arpeggio: once with its map, twice from memory; a phrase or a row of
+            // chords: the same one again
+            val q = at.first()
+            return if (game is Game.Pattern) Drill("Practise ${q.title}", listOf(q, q, q), shown = 1) else Drill("Practise that one", listOf(q, q))
+        }
+        // one note, or two: each shown once, then found again between others, never the same twice in
+        // a row (a string still ringing would answer for it)
+        fun pc(q: Theory.Question) = q.targets[0].pc
+        val miss = at.sortedByDescending { q -> missed.entries.firstOrNull { it.key.startsWith(q.targets[0].name) }?.value ?: 0 }.distinctBy { pc(it) }.take(2)
+        val others = questions.filter { q -> miss.none { pc(it) == pc(q) } }.distinctBy { pc(it) }
+        if (others.isEmpty()) return null
+        val out = ArrayList<Theory.Question>()
+        for (q in miss) out += q.with(q.map ?: q.targets[0].spot?.let { listOf(it) })
+        repeat(3) { i -> out += others[i % others.size].with(null); for (q in miss) if (miss.size == 1 || i < 2) out += q.with(null) }
+        if (miss.size == 2) out.removeAt(out.lastIndex)
+        return Drill("Practise " + miss.joinToString(" and ") { it.targets[0].name }, out, shown = miss.size)
+    }
+
     /** Each note missed, said with its place where the lesson knows it, and how often. */
     private val missed = LinkedHashMap<String, Int>()
 
     private fun missedNow() {
         val tg = target ?: return
+        slips += q
         val sp = tg.spot
         // (the place only where the level asks for one string, and then with its fret: "A on the E
         // string, fret 5"; where any string counts, the note alone, or the tip named a string the
@@ -402,7 +441,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
         if (demoQueued == q * 100 + t) return
         demoQueued = q * 100 + t
         val tg = target ?: return
-        val slip = q == 2 && t == 0
+        val slip = q == 2 && t == 0 && drill == null
         val gap = if ((question?.targets?.size ?: 1) > 1) 520f else 1_100f
         if (slip) Jam.testNote((tg.midi + 2).toFloat(), framesIn(gap))
         // (after the slip, a moment to see what a wrong note does before the right one comes)
@@ -437,7 +476,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
  * click to the millisecond (the sound card's round trip taken out). In Root grooves each hit
  * must also be the chord's root (or fifth).
  */
-internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skill, index, demo) {
+internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean, drill: Drill? = null) : Lesson(skill, index, demo, drill) {
     class Hit(val beat: Float, val pc: Int?, val label: String?, val chord: String?) {
         var judge by mutableStateOf<Judge?>(null)
         var errMs by mutableFloatStateOf(0f)
@@ -481,13 +520,13 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
         when (val g = level.game) {
             is Game.Groove -> {
                 // (slow for the CI's picture of the count-in: at 90 it was over before the emulator showed it)
-                bpm = if (com.lumera.app.jam.JamWidgets.ciHoldMs > 0L) 40f else g.bpm; bars = g.bars; chart = null
+                bpm = if (com.lumera.app.jam.JamWidgets.ciHoldMs > 0L) 40f else drill?.bpm ?: g.bpm; bars = g.bars; chart = null
                 val pat = Theory.RHYTHMS.getValue(g.pattern)
                 for (b in 0 until bars) for (h in pat) hits += Hit(4f + b * 4 + h, null, null, null)
             }
             is Game.Roots -> {
                 val ch = Theory.chartOf(g.key, g.degs + g.degs, g.perBar)
-                bpm = g.bpm; bars = g.degs.size * 2; chart = ch
+                bpm = drill?.bpm ?: g.bpm; bars = g.degs.size * 2; chart = ch
                 for (b in 0 until bars) {
                     val bar = ch[b]
                     g.hits.forEachIndexed { i, h ->
@@ -510,6 +549,22 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
         val was = b.steps[(steps.size - 1).coerceIn(0, b.steps.lastIndex)]
         lead = (points >= was) to if (points == was) "Level with your best" else "${abs(points - was)} points ${if (points > was) "ahead of" else "behind"} your best"
     }
+    /** What bar [i] (from nought) won on the best run's same bar, in points; null until it is over, or with no run to beat. */
+    fun barWon(i: Int): Int? {
+        val b = best?.takeIf { it.steps.size == hits.size } ?: return null
+        val per = hits.size / bars
+        val end = per * (i + 1) - 1
+        if (steps.size <= end) return null
+        fun got(at: (Int) -> Int) = at(end) - if (i == 0) 0 else at(per * i - 1)
+        return got { steps[it] } - got { b.steps[it] }
+    }
+    /** Slower, until it sits: a groove is learnt under its tempo, then brought back up to it. */
+    override fun toPractise(): Drill? {
+        if (starsFor(accuracy) >= 3) return null
+        val to = ((bpm * 0.85f) / 2f).roundToInt() * 2f
+        return if (to < 50f) null else Drill("Slower · ${to.roundToInt()} BPM", bpm = to)
+    }
+
     /** How far off the beat the best run's note [i] was, ms; null where it missed it or there is none. */
     fun bestErr(i: Int): Float? = best?.errs?.takeIf { it.size == hits.size }?.getOrNull(i)?.takeIf { it != DojoProgress.Best.MISSED }?.toFloat()
     override val errs: List<Int> get() = hits.map { if (it.onset >= 0 && it.judge != Judge.Miss && it.judge != Judge.Wrong) it.errMs.roundToInt() else DojoProgress.Best.MISSED }

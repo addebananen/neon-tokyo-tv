@@ -29,10 +29,14 @@ internal enum class AxeFinish(
 }
 
 /** The neck's board, wherever a neck is drawn: its wood lit and in shade, its inlays. */
-internal enum class AxeBoard(val id: String, val label: String, val top: Color, val foot: Color, val real: Color, val inlay: Color) {
-    Ebony("ebony", "Ebony", Color(0xFF141B2E), Color(0xFF0D1324), Color(0xFF20222B), Color(0xFFDCE6F7)),
-    Rosewood("rosewood", "Rosewood", Color(0xFF38221B), Color(0xFF22130F), Color(0xFF4F2F22), Color(0xFFF0E3CC)),
-    Maple("maple", "Maple", Color(0xFF5B4329), Color(0xFF3B2A18), Color(0xFFDDAF6E), Color(0xFF1B130B)),
+internal enum class AxeBoard(
+    val id: String, val label: String, val top: Color, val foot: Color, val real: Color, val inlay: Color,
+    /** Where years of fingers have been: ebony polished, rosewood dry and pale, maple through its lacquer. */
+    val worn: Color,
+) {
+    Ebony("ebony", "Ebony", Color(0xFF141B2E), Color(0xFF0D1324), Color(0xFF20222B), Color(0xFFDCE6F7), Color(0xFF7D879E)),
+    Rosewood("rosewood", "Rosewood", Color(0xFF38221B), Color(0xFF22130F), Color(0xFF4F2F22), Color(0xFFF0E3CC), Color(0xFFB98A64)),
+    Maple("maple", "Maple", Color(0xFF5B4329), Color(0xFF3B2A18), Color(0xFFDDAF6E), Color(0xFF1B130B), Color(0xFF8B7455)),
 }
 
 /** The player's own bass or guitar, as they have made it: every place it is drawn follows. */
@@ -66,6 +70,11 @@ internal object MyAxe {
         guitar = read(sp, "g", GUITAR, counts(true))
         ms[0] = sp.getLong("axe_ms_b", 0L); ms[1] = sp.getLong("axe_ms_g", 0L)
         since[0] = sp.getLong("axe_since_b", 0L); since[1] = sp.getLong("axe_since_g", 0L)
+        for ((i, k) in listOf("axe_wear_b", "axe_wear_g").withIndex()) {
+            wear[i].fill(0)
+            sp.getString(k, null)?.split(',')?.forEachIndexed { at, v -> if (at < wear[i].size) wear[i][at] = v.toIntOrNull() ?: 0 }
+        }
+        worn++
     }
 
     private fun read(sp: SharedPreferences, k: String, own: Axe, counts: List<Int>): Axe {
@@ -96,7 +105,58 @@ internal object MyAxe {
     fun keepPlayed() {
         if (unsaved <= 0L) return
         unsaved = 0L
-        kept?.edit()?.putLong("axe_ms_b", ms[0])?.putLong("axe_ms_g", ms[1])?.putLong("axe_since_b", since[0])?.putLong("axe_since_g", since[1])?.apply()
+        kept?.edit()?.putLong("axe_ms_b", ms[0])?.putLong("axe_ms_g", ms[1])?.putLong("axe_since_b", since[0])?.putLong("axe_since_g", since[1])
+            ?.putString("axe_wear_b", wear[0].joinToString(","))?.putString("axe_wear_g", wear[1].joinToString(","))?.apply()
+        worn++
+    }
+
+    // ---------------------------------------------------------------- where it has been played
+
+    /** How often each place on the neck has been played: a string's frets after another's, the bass's B first. */
+    private val wear = arrayOf(IntArray(5 * WEAR_FRETS), IntArray(6 * WEAR_FRETS))
+    /** Bumped as the wear is kept (every half minute of playing): the drawing takes it then, never in the middle of a note. */
+    var worn by mutableStateOf(0)
+        private set
+    /** Where the hand is on the neck (a fret): a pitch has several places, and it is played where the hand already is. */
+    private val hand = floatArrayOf(3f, 3f)
+
+    private fun rowOf(guitar: Boolean, s: Int) = if (guitar || bass.strings == 5) s else s + 1
+
+    /** A note was played: the neck wears a little there. Its place is the one nearest the hand. */
+    fun touched(guitar: Boolean, midi: Int) {
+        val i = if (guitar) 1 else 0
+        val open = open(guitar)
+        val h = hand[i]
+        // (an open string costs the hand nothing while it is low on the neck)
+        val s = open.indices.filter { midi - open[it] in 0 until WEAR_FRETS }.minByOrNull { val f = midi - open[it]; if (f == 0) (h - 4f).coerceAtLeast(0f) else kotlin.math.abs(f - h) } ?: return
+        val f = midi - open[s]
+        if (f > 0) hand[i] = h + (f - h) * 0.4f
+        wear[i][rowOf(guitar, s) * WEAR_FRETS + f]++
+    }
+
+    /** How worn string [s] is at fret [f], 0..1: the first marks come in an evening, the last take years. */
+    fun wornAt(guitar: Boolean, s: Int, f: Int): Float {
+        if (f !in 0 until WEAR_FRETS) return 0f
+        val n = wear[if (guitar) 1 else 0].getOrElse(rowOf(guitar, s) * WEAR_FRETS + f) { 0 }
+        return if (n < 12) 0f else (kotlin.math.ln(n / 12f) / kotlin.math.ln(4_000f / 12f)).coerceIn(0.08f, 1f)
+    }
+
+    /** "Worn most at A, fret 5 on the E string", or null while the neck is as new. */
+    fun wornMost(guitar: Boolean): String? {
+        worn
+        val open = open(guitar)
+        val (s, f) = open.indices.flatMap { s -> (1 until WEAR_FRETS).map { s to it } }.maxByOrNull { (s, f) -> wornAt(guitar, s, f) }?.takeIf { (s, f) -> wornAt(guitar, s, f) > 0.2f } ?: return null
+        val note = arrayOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")[Math.floorMod(open[s] + f, 12)]
+        return "The neck is worn most at $note, fret $f on the ${names(guitar)[s]} string"
+    }
+
+    /** For the CI's pictures alone: a neck played for months, low on the E and the A. */
+    fun debugWorn(guitar: Boolean) {
+        val w = wear[if (guitar) 1 else 0]
+        w.fill(0)
+        for ((s, frets) in listOf(0 to intArrayOf(0, 90, 15, 900, 25, 3_600, 18, 700, 200, 0, 60), 1 to intArrayOf(0, 40, 700, 2_400, 20, 1_500, 15, 800), 2 to intArrayOf(0, 0, 900, 60, 0, 700, 0, 240), 3 to intArrayOf(0, 0, 160, 0, 90)))
+            for ((f, n) in frets.withIndex()) w[(if (guitar) s else s + 1) * WEAR_FRETS + f] = n
+        worn++
     }
 
     /** "Yours since 31 December · 14 h played", or null until it has been played a few minutes. */
@@ -119,6 +179,7 @@ internal object MyAxe {
 
     // ---------------------------------------------------------------- its strings
 
+    private const val WEAR_FRETS = 21
     private val BASS_MIDI = intArrayOf(23, 28, 33, 38, 43)
     private val BASS_NAMES = arrayOf("B", "E", "A", "D", "G")
     private val GUITAR_MIDI = intArrayOf(40, 45, 50, 55, 59, 64)

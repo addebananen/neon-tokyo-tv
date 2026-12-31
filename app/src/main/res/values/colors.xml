@@ -2,4 +2,7 @@
 <resources>
     <!-- Neon Tokyo night violet, shown before the first frame and behind the intro -->
     <color name="nt_night">#FF0D0721</color>
+    <!-- Bass Dojo's night (DojoUi.kt: Night, Deep) -->
+    <color name="nt_dojo_night">#FF050B18</color>
+    <color name="nt_dojo_deep">#FF0B1A33</color>
 </resources>

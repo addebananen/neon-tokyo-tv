@@ -747,6 +747,7 @@ internal object Jam {
     /** When a note was last heard (or the playing began), and how many there were. */
     private var playedAt = 0L
     private var seenOnsets = -1L
+    private var wearDue = false
     private const val REST_AFTER_MS = 30 * 60_000L
 
     /** Someone plays: a note within the last [ms] (Home's quiet clock waits for that, not for a card left in). */
@@ -815,7 +816,10 @@ internal object Jam {
             // (the time between plucks while it is being played: what the instrument remembers)
             if (!simulated && seenOnsets >= 0L) MyAxe.played(guitar, (now - playedAt).coerceIn(0L, 6_000L))
             seenOnsets = plucks; playedAt = now
+            wearDue = !simulated
         }
+        // (the neck wears where it is played: the pluck's note once the tuner has settled on it)
+        if (wearDue && now - playedAt > 110L) { wearDue = false; note?.let { MyAxe.touched(guitar, it.midi.roundToInt()) } }
         if (!simulated && now - playedAt > REST_AFTER_MS) {
             stop("no note for half an hour")
             JamWidgets.banner("${if (guitar) "Guitar" else "Bass"} rests", "No note for half an hour · play again in Control Center", holdMs = 6_000L)

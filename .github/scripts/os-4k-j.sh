@@ -262,6 +262,11 @@ sleep 8
 for _ in 1 2 3 4 5 6 7; do adb shell input keyevent 22; sleep 2; done
 sleep 9
 j_shot dojo-home-tile
+# (OK: it grows out of its tile, in its own night from the first frame)
+adb shell input keyevent 23; sleep 0.4
+j_now dojo-opening
+sleep 6
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 4
 dojo() { adb shell am start -n "$PKG/com.lumera.app.dojo.DojoActivity" "$@" > /dev/null 2>&1; }
 # a Dojo in use: some stars, 240 XP (the first lesson's XP takes it to the yellow belt)
 # (through the DUMP-protected debug broadcast; "saves": the demo's results are kept for these pictures)
@@ -327,6 +332,14 @@ for _ in $(seq 1 40); do adb logcat -d -s BassDojo:I | grep -q "result" && break
 for _ in $(seq 1 30); do adb logcat -d -s BassDojo:I | grep -q "stars landed" && break; sleep 0.5; done
 sleep 3
 j_shot dojo-note-result
+# (what went wrong, a press away: Right to "Practise ..", OK, the note shown on the neck)
+adb shell input keyevent 22; sleep 3
+j_shot dojo-note-practise
+p0=$(d_count "play notes 3: Practise")
+adb shell input keyevent 23
+d_wait "play notes 3: Practise" 15 "$p0" || fail "Bass Dojo: Practise after a run started nothing"
+sleep 4
+j_shot dojo-practise-shown
 # Groove, the rock groove at 90: the count-in, the highway mid-bar, the result
 # (first at a slow click, for the count-in's picture: at 90 it was over before the screen showed it)
 c2=$(d_count "groove count 2"); jam --ei bannerhold 1000

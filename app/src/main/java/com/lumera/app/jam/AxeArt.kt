@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -30,10 +31,14 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import com.lumera.app.os.OsAccess
 import kotlinx.coroutines.flow.first
 import kotlin.math.PI
@@ -138,7 +143,7 @@ internal class AxePlan(val guitar: Boolean, val axe: Axe) {
 }
 
 /** The instrument, still, over the whole of the scope (1000 to 320), with its own light under it. */
-internal fun DrawScope.axe(p: AxePlan, glow: Float = 1f) {
+internal fun DrawScope.axe(p: AxePlan, glow: Float = 1f, wornAt: (Int, Int) -> Float = { _, _ -> 0f }) {
     val k = size.width / AxePlan.WIDE
     val f = p.axe.finish
     val board = p.axe.board
@@ -151,10 +156,11 @@ internal fun DrawScope.axe(p: AxePlan, glow: Float = 1f) {
     val round = StrokeJoin.Round
     val neon = f.kind == AxeFinish.Kind.Neon
     // the light it stands in
-    if (glow > 0f) drawCircle(Brush.radialGradient(listOf(f.glow.copy(alpha = 0.30f * glow), Color.Transparent), at(770f, mid), 330f * k), 330f * k, at(770f, mid))
+    if (glow > 0f) axeLight(p, glow)
     // ---- the body
     fun coat(path: Path, small: Boolean) {
-        if (neon) for ((w, a) in listOf(26f to 0.10f, 14f to 0.18f)) drawPath(path, f.glow.copy(alpha = a), style = Stroke(w * k * if (small) 0.6f else 1f, join = round))
+        // (one halo, dying away: laid in many thin coats, two wide ones showed as outlines of their own)
+        if (neon) for (i in 0 until HALO) { val t = i / (HALO - 1f); drawPath(path, f.glow.copy(alpha = 0.014f + 0.030f * t * t), style = Stroke((38f - 34f * t) * k * if (small) 0.6f else 1f, join = round)) }
         drawPath(path, Brush.linearGradient(listOf(f.top, f.body, lerp(f.body, f.edge, 0.55f)), at(740f, 20f), at(800f, 310f)))
         clipPath(path) {
             when (f.kind) {
@@ -260,15 +266,32 @@ internal fun DrawScope.axe(p: AxePlan, glow: Float = 1f) {
         val b = p.boardHalf(end) + grow
         moveTo(p.nut * k, (mid - a) * k); lineTo(end * k, (mid - b) * k); lineTo(end * k, (mid + b) * k); lineTo(p.nut * k, (mid + a) * k); close()
     }
-    if (neon) drawPath(plank(3f), f.glow.copy(alpha = 0.22f), style = Stroke(9f * k, join = round))
+    if (neon) for (i in 0 until 8) drawPath(plank(2.6f), f.glow.copy(alpha = 0.05f), style = Stroke((20f - 2.4f * i) * k, join = round))
     drawPath(plank(2.6f), if (neon) lerp(f.body, f.glow, 0.25f) else Color(0xFFB98A50))
     val wood = plank(0f)
     drawPath(wood, Brush.verticalGradient(listOf(lerp(board.real, Color.White, 0.14f), board.real, lerp(board.real, Color.Black, 0.30f)), 132f * k, 188f * k))
     if (neon) drawPath(plank(2.6f), f.glow.copy(alpha = 0.9f), style = Stroke(1.6f * k, join = round))
+    // where it has been played, the wood shows it: under the strings, just behind each fret
+    clipPath(wood) {
+        for (s in 0 until p.n) for (i in 1..p.frets) {
+            val a = wornAt(s, i)
+            if (a <= 0f) continue
+            val x0 = p.fretX(i - 1f)
+            val x1 = p.fretX(i.toFloat())
+            val c = at(x0 + (x1 - x0) * 0.62f, p.stringY(s, (x0 + x1) / 2f))
+            val rx = (x1 - x0) * 0.46f * k
+            val ry = (5f + 3.6f * a) * k
+            withTransform({ translate(c.x, c.y); scale(rx / ry, 1f, Offset.Zero) }) {
+                drawCircle(Brush.radialGradient(0f to board.worn.copy(alpha = 0.95f * a), 0.6f to board.worn.copy(alpha = 0.80f * a), 1f to board.worn.copy(alpha = 0f), center = Offset.Zero, radius = ry), ry, Offset.Zero)
+            }
+        }
+    }
     for (i in 1..p.frets) {
         val x = p.fretX(i.toFloat())
         val h = p.boardHalf(x)
         drawLine(Color(0xFFD9E0EB).copy(alpha = 0.85f), at(x, mid - h), at(x, mid + h), 1.9f * k)
+        // (the wire rubbed bright where the string is pressed on it)
+        for (s in 0 until p.n) { val a = wornAt(s, i); if (a > 0.3f) drawLine(Color.White.copy(alpha = 0.9f * a), at(x, p.stringY(s, x) - 5f), at(x, p.stringY(s, x) + 5f), 2.3f * k) }
     }
     for (i in intArrayOf(3, 5, 7, 9, 12, 15, 17, 19, 21)) {
         if (i > p.frets) continue
@@ -295,6 +318,16 @@ internal fun DrawScope.axe(p: AxePlan, glow: Float = 1f) {
     for (s in 0 until p.n) drawRoundRect(Color(0xFFF7FAFF), at(bx - 3f, p.stringY(s, bx) - 3.6f), Size(11f * k, 7.2f * k), CornerRadius(2f * k))
 }
 
+/** The light the instrument stands in, over the whole of the scope as [axe] is (and past it). */
+internal fun DrawScope.axeLight(p: AxePlan, glow: Float) {
+    val k = size.width / AxePlan.WIDE
+    val c = Offset(770f * k, AxePlan.MID * k)
+    drawCircle(Brush.radialGradient(listOf(p.axe.finish.glow.copy(alpha = 0.30f * glow), Color.Transparent), c, 330f * k), 330f * k, c)
+}
+
+/** The coats a neon body's light is laid of. */
+private const val HALO = 16
+
 /** The rings a burst is laid of (fewer show as steps across a wall). */
 private const val BURST = 26
 
@@ -316,8 +349,22 @@ internal fun LiveAxe(guitar: Boolean, modifier: Modifier = Modifier, moved: Int 
     val still = OsAccess.still
     val run = remember { Animatable(1f) }
     LaunchedEffect(moved) { if (moved > 0 && !still) { run.snapTo(0f); run.animateTo(1f, tween(620, easing = FastOutSlowInEasing)) } }
+    // (the wear as it was last kept: read here, so a kept half minute draws it anew)
+    val worn = MyAxe.worn
     Box(modifier) {
-        Spacer(Modifier.fillMaxSize().graphicsLayer().drawWithCache { onDrawBehind { axe(plan, glow) } })
+        if (glow > 0f) Spacer(Modifier.fillMaxSize().drawBehind { axeLight(plan, glow) })
+        // (the instrument in a picture of its own: a hundred paths were drawn again for every frame
+        // a string swung over them)
+        // (the picture a little larger than the instrument, or its light ended in a straight cut)
+        Spacer(Modifier.fillMaxSize().layout { m, c ->
+            val pad = (c.maxWidth * 0.03f).roundToInt()
+            val p = m.measure(Constraints.fixed(c.maxWidth + 2 * pad, c.maxHeight + 2 * pad))
+            layout(c.maxWidth, c.maxHeight) { p.place(-pad, -pad) }
+        }.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithCache {
+            val at = { s: Int, f: Int -> if (worn >= 0) MyAxe.wornAt(guitar, s, f) else 0f }
+            val pad = (size.width / 1.06f * 0.03f).roundToInt().toFloat()
+            onDrawBehind { inset(pad) { axe(plan, 0f, at) } }
+        })
         PlayedStrings(plan, Modifier.fillMaxSize())
         // (a band of light across body and neck, once, as the new coat goes on)
         val at = run.value

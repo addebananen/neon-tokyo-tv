@@ -1,7 +1,9 @@
 package com.lumera.app.jam
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -23,6 +26,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -39,6 +43,31 @@ internal fun ownerOf(guitar: Boolean): String {
     val name = remember { runCatching { com.lumera.app.launcher.HomeProfiles.get(c).active().name.trim() }.getOrDefault("") }
     val what = if (guitar) "guitar" else "bass"
     return if (name.isEmpty() || name.length > 14) "Your $what" else "$name’s $what"
+}
+
+/**
+ * On the panel's front page, in the line under the modes, while the instrument is in focus: it, small,
+ * what it is, and that OK opens it. (Grey words alone said so before.) As high as the line it stands
+ * in, the drawing a little past it.
+ */
+@Composable
+internal fun AxeLine(guitar: Boolean) {
+    val a = MyAxe.of(guitar)
+    val lead = accentOf(guitar)
+    Row(Modifier.fillMaxWidth().height(17.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        LiveAxe(guitar, Modifier.wrapContentHeight(unbounded = true).width(98.dp).aspectRatio(AxePlan.WIDE / AxePlan.HIGH), glow = 0.7f)
+        Spacer(Modifier.width(9.dp))
+        PanelWords(a.finish.label, 12.5.sp, Color.White)
+        PanelWords(" · ${a.strings} strings", 12.5.sp, Color.White.copy(alpha = 0.72f))
+        Spacer(Modifier.weight(1f))
+        PanelWords(if (MyAxe.own(guitar)) "OK changes it" else "OK makes it yours", 12.sp, Color.White.copy(alpha = 0.85f))
+        Spacer(Modifier.width(7.dp))
+        Box(Modifier.width(6.dp).height(10.dp).drawBehind {
+            val w = 1.8.dp.toPx()
+            drawLine(lead, Offset(0f, 0f), Offset(size.width, size.height / 2f), w, StrokeCap.Round)
+            drawLine(lead, Offset(size.width, size.height / 2f), Offset(0f, size.height), w, StrokeCap.Round)
+        })
+    }
 }
 
 /** The panel's page for the instrument itself: it large, and under it what can be changed. */
@@ -75,7 +104,7 @@ internal fun AxeRows(editor: AxeEditor, guitar: Boolean, big: Boolean, modifier:
                 PanelWords(row.label, if (big) 15.sp else 12.sp, Color.White.copy(alpha = 0.62f + 0.38f * lit), Modifier.width(if (big) 92.dp else 54.dp))
                 if (row == AxeRow.Finish) {
                     AxeFinish.values().forEachIndexed { i, f ->
-                        val on by animateFloatAsState(if (i == now) 1f else 0f, spring(dampingRatio = 0.75f, stiffness = 900f), label = "AxeFinish")
+                        val on = chosen(i == now)
                         Box(
                             Modifier.width(if (big) 44.dp else 22.5.dp).height(if (big) 38.dp else 28.dp).drawBehind {
                                 val r = (if (big) 13f else 8f).dp.toPx() * (1f + 0.12f * on * lit)
@@ -92,7 +121,7 @@ internal fun AxeRows(editor: AxeEditor, guitar: Boolean, big: Boolean, modifier:
                         PanelWords(all[now], 15.sp, Color.White.copy(alpha = 0.7f + 0.3f * lit))
                     }
                 } else all.forEachIndexed { i, label ->
-                    val on by animateFloatAsState(if (i == now) 1f else 0f, spring(dampingRatio = 1f, stiffness = 900f), label = "AxeChoice")
+                    val on = chosen(i == now)
                     val plate = on * lit
                     Box(
                         Modifier.height(if (big) 34.dp else 26.dp).graphicsLayer { val s = 1f + 0.05f * plate; scaleX = s; scaleY = s }.drawBehind {
@@ -112,6 +141,16 @@ internal fun AxeRows(editor: AxeEditor, guitar: Boolean, big: Boolean, modifier:
             }
         }
     }
+}
+
+/**
+ * Whether it is the one worn, 1 or 0: there in the very frame of the press, as the instrument over it
+ * changes; only the one it left fades. (Sprung both ways, the ring came after the bass had changed.)
+ */
+@Composable
+private fun chosen(on: Boolean): Float {
+    val left by animateFloatAsState(if (on) 1f else 0f, if (on) snap() else tween(140), label = "AxeChosen")
+    return if (on) 1f else left
 }
 
 /** A finish as a drop of it: lit from above, a burst dark at its edge, a neon one a lit ring. */
