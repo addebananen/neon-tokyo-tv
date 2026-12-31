@@ -8,6 +8,8 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import com.lumera.app.album.AlbumRead
 import com.lumera.app.album.AlbumStore
 import com.lumera.app.album.AlbumWallpaper
@@ -100,7 +102,13 @@ internal object CaptureUse {
         val profiles = HomeProfiles.get(context)
         val before = profiles.active()
         val file = File(dir(context), "home.jpg")
-        if (!make(context, c, file, wholePixels = isClassic(c.game))) return false
+        val classic = isClassic(c.game)
+        val small = picture(context, c)?.takeIf { classic || it.height < FILLS_FROM }
+        // (an old console's few hundred lines behind all of Home were letters as tall as its tiles:
+        // whole and sharp on the wall beside the clock instead; whole-OS round 65)
+        val made = if (small == null) make(context, c, file, wholePixels = false)
+        else runCatching { file.outputStream().use { onWall(small).compress(Bitmap.CompressFormat.JPEG, 95, it) } && file.length() > 0L }.onFailure { Log.w(TAG, "not hung: ${it.message}") }.getOrDefault(false)
+        if (!made) return false
         // (already one of ours there: what was before the first of them is what comes back)
         val ours = prefs(context).getString("home:${before.id}", null)?.substringAfter('|') == before.background && before.background != null
         // (no room to keep what stands there: then it stays, rather than being lost)
@@ -270,6 +278,78 @@ internal object CaptureUse {
         val out = if (times > 1) Bitmap.createScaledBitmap(pic, pic.width * times, pic.height * times, false) else pic
         to.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 95, it) } && to.length() > 0L
     }.onFailure { Log.w(TAG, "not made: ${it.message}") }.getOrDefault(false)
+
+    /** The lines a picture has at the least to fill Home; one with fewer hangs there whole ([onWall]). */
+    private const val FILLS_FROM = 720
+
+    /** Where on Home (3840 x 2160) such a picture hangs: right of the clock, over the rows. */
+    private val HANGS = android.graphics.RectF(1920f, 330f, 3618f, 1110f)
+
+    /**
+     * Where a picture of [w] x [h] hangs there, and how many times its own size: whole pixels only,
+     * or shrunk to fit where it is larger than the place (an old game kept from the TV's own 4K).
+     */
+    internal fun hangs(w: Int, h: Int, left: Float = HANGS.left, top: Float = HANGS.top, right: Float = HANGS.right, foot: Float = HANGS.bottom): FloatArray {
+        val fits = min((right - left) / w.coerceAtLeast(1), (foot - top) / h.coerceAtLeast(1))
+        val n = if (fits >= 1f) fits.toInt().toFloat() else fits
+        val y = ((top + foot - h * n) / 2f).toInt().toFloat()
+        // (on Home's own right margin)
+        return floatArrayOf(right - w * n, y, right, y + h * n, n)
+    }
+
+    /**
+     * Home's picture of [pic], a small one: itself, whole and in whole pixels, a screen lit in the dark
+     * at the right, over the light it throws: its own colours, melted and dimmed.
+     */
+    private fun onWall(pic: Bitmap): Bitmap {
+        val out = Bitmap.createBitmap(3840, 2160, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(out)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.DITHER_FLAG)
+        c.drawBitmap(melted(pic), null, android.graphics.RectF(0f, 0f, 3840f, 2160f), paint)
+        c.drawColor(0x8C050A1A.toInt())
+        // (the clock and the rows stand in the darker part)
+        paint.shader = android.graphics.LinearGradient(0f, 0f, 2500f, 0f, 0x8C050A1A.toInt(), 0x00050A1A, android.graphics.Shader.TileMode.CLAMP); c.drawRect(0f, 0f, 3840f, 2160f, paint)
+        paint.shader = android.graphics.LinearGradient(0f, 1100f, 0f, 2160f, 0x00050A1A, 0xB3050A1A.toInt(), android.graphics.Shader.TileMode.CLAMP); c.drawRect(0f, 0f, 3840f, 2160f, paint)
+        val at = hangs(pic.width, pic.height)
+        val r = android.graphics.RectF(at[0], at[1], at[2], at[3])
+        val glow = lightIn(pic.asImageBitmap())?.let { com.lumera.app.os.glowOf(it, it) }?.toArgb() ?: 0xFF6FA8FF.toInt()
+        paint.shader = null
+        paint.style = android.graphics.Paint.Style.STROKE
+        for (i in 14 downTo 1) { paint.strokeWidth = i * 14f; paint.color = glow; paint.alpha = 7 + (15 - i) / 2; c.drawRoundRect(r, 26f, 26f, paint) }
+        paint.style = android.graphics.Paint.Style.FILL
+        val kept = c.save()
+        c.clipPath(android.graphics.Path().apply { addRoundRect(r, 26f, 26f, android.graphics.Path.Direction.CW) })
+        paint.alpha = 255
+        paint.isFilterBitmap = at[4] < 1f
+        c.drawBitmap(pic, null, r, paint)
+        c.restoreToCount(kept)
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = 4f
+        paint.color = 0x66FFFFFF
+        c.drawRoundRect(r, 26f, 26f, paint)
+        return out
+    }
+
+    /** [pic]'s colours alone, no shape of it left: small, blurred three times over. */
+    private fun melted(pic: Bitmap): Bitmap {
+        val w = 96; val h = 54; val by = 9
+        val small = Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(pic, w * 2, h * 2, true), w, h, true)
+        var a = IntArray(w * h).also { small.getPixels(it, 0, w, 0, 0, w, h) }
+        repeat(3) { for (across in listOf(true, false)) {
+            val to = IntArray(w * h)
+            for (y in 0 until h) for (x in 0 until w) {
+                var red = 0; var green = 0; var blue = 0
+                for (d in -by..by) {
+                    val p = a[if (across) y * w + (x + d).coerceIn(0, w - 1) else (y + d).coerceIn(0, h - 1) * w + x]
+                    red += p shr 16 and 255; green += p shr 8 and 255; blue += p and 255
+                }
+                val n = by * 2 + 1
+                to[y * w + x] = (255 shl 24) or (red / n shl 16) or (green / n shl 8) or (blue / n)
+            }
+            a = to
+        } }
+        return Bitmap.createBitmap(a, w, h, Bitmap.Config.ARGB_8888)
+    }
 
     /** How many times larger a picture of [w] x [h] can stand on a 4K screen in whole pixels. */
     internal fun wholeTimes(w: Int, h: Int): Int = min(3840 / w.coerceAtLeast(1), 2160 / h.coerceAtLeast(1)).coerceIn(1, 8)

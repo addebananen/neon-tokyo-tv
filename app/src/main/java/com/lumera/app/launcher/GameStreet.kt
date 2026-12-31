@@ -128,11 +128,11 @@ internal fun NeonSign(s: GameSign, last: com.lumera.app.overlay.GameCapture.Capt
                 // (in the right half, gone before the words: under all of it at a tenth it was not seen at all; whole-OS round 64)
                 if (pic != null) HungPicture(
                     pic, CaptureShapes.of(last),
-                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.5f)
+                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.38f)
                         .graphicsLayer { alpha = 0.46f + 0.4f * power.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                         .drawWithContent {
                             drawContent()
-                            drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.45f to Color.Black.copy(alpha = 0.5f), 0.85f to Color.Black, 1f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                            drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.3f to Color.Black.copy(alpha = 0.36f), 0.62f to Color.Black, 1f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                         }
                 )
                 Box(Modifier.fillMaxSize().drawBehind {

@@ -117,19 +117,34 @@ internal fun PcGameOptions(game: com.lumera.app.os.PcLibrary.Game, onPlay: () ->
     var pictures by remember { mutableStateOf(false) }
     if (pictures) GamePictures(anyGameOf(game)) { pictures = false }
     OptionsSheet(game.title, Glyph.Pc, "open pc game ${game.title}", onDone, cover, face, restLine = "On ${game.pcName}  \u00B7  ${if (game.hdr) "HDR" else "SDR"}") { _, changed ->
+        pcRows(context, game, onPlay, changed) { pictures = true }
+    }
+}
+
+/**
+ * The options of [g] for the list in its own channel ([GameChannel]), beside its screen: the same rows
+ * as its sheet has, but for the start, which is the button they were opened beside.
+ */
+internal fun channelRows(context: Context, g: AnyGame, tick: Int, changed: () -> Unit, onDone: () -> Unit, onFresh: () -> Unit, onPictures: () -> Unit): List<OsSetRow> = when {
+    g.classic != null -> classicRows(context, g.classic, {}, changed, onDone, onFresh, onPictures)
+    g.pc != null -> pcRows(context, g.pc, {}, changed, onPictures)
+    g.app != null -> gameRows(context, g.app, tick, changed)
+    else -> emptyList()
+}.filterNot { it.key.endsWith(":play") }
+
+/** A PC game's rows. */
+private fun pcRows(context: Context, game: com.lumera.app.os.PcLibrary.Game, onPlay: () -> Unit, changed: () -> Unit, onPictures: () -> Unit): List<OsSetRow> =
         listOfNotNull(
             OsSetRow("pcgame:play", "Start", null, kind = RowKind.Act, glyph = Glyph.Play,
                 note = "Starts it on ${game.pcName} and plays it here; a sleeping PC is woken first") { onPlay() },
             // (the PC's desktop and Big Picture are ways in, not games to keep)
             favouriteRow(context, "pc:${game.key}", changed).takeUnless { game.isFrontEnd },
-            picturesRow(context, game.title) { pictures = true }.takeUnless { game.isFrontEnd },
+            picturesRow(context, game.title, onPictures).takeUnless { game.isFrontEnd },
             OsSetRow("pcgame:where", "Plays on", game.pcName, kind = RowKind.Info, glyph = Glyph.Pc,
                 note = "Streamed from ${game.pcName} by Moonlight"),
             OsSetRow("pcgame:picture", "Picture", if (game.hdr) "HDR" else "SDR", kind = RowKind.Info, glyph = Glyph.Sparkle,
                 note = if (game.hdr) "The PC sends it in HDR, and the TV shows it so" else "The PC sends it in SDR")
         )
-    }
-}
 
 /** A classic game's rows. */
 private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.Game, onPlay: () -> Unit, changed: () -> Unit, done: () -> Unit, onFresh: (() -> Unit)? = null, onPictures: () -> Unit): List<OsSetRow> {
@@ -159,7 +174,7 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
         }
     }
     return listOfNotNull(
-        OsSetRow("classic:play", if (!dolphin && (com.lumera.app.os.RetroLibrary.lastGame(context)?.path == game.path || com.lumera.app.os.RetroLeft.knownMoments(game)?.any { it.slot == com.lumera.app.os.RetroSaveFiles.AUTO } == true)) "Continue" else "Start", null, kind = RowKind.Act, glyph = Glyph.Play,
+        OsSetRow("classic:play", if (!dolphin && (com.lumera.app.os.RetroLibrary.lastGame(context)?.path == game.path && com.lumera.app.os.RetroPeople.mine(context, game) || com.lumera.app.os.RetroLeft.knownMoments(game)?.any { it.slot == com.lumera.app.os.RetroSaveFiles.AUTO } == true)) "Continue" else "Start", null, kind = RowKind.Act, glyph = Glyph.Play,
             note = if (dolphin) "Starts it in Dolphin, set for your controller" else "Picks up where you left it, set for your controller") { onPlay() },
         // (the game over from its title, and its save slots cleared: a save manager's two jobs,
         // each asked once as Remove is; function critic 13)
@@ -180,6 +195,15 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
         // memory card or the Wii's memory; function critic 3. RetroArch's: Play's own line says it)
         if (!dolphin) null else OsSetRow("classic:resume", "Saves", "The game's own", kind = RowKind.Info, glyph = Glyph.Replay,
             note = "Save in the game as you would on the console; Dolphin keeps them"),
+        // (a light game has room for more than its console drew; asked about first for Mario Kart Wii)
+        if (!dolphin) null else com.lumera.app.os.DolphinTune.sharper(context, game.path).let { on ->
+            OsSetRow("classic:sharper", "Sharper picture", if (on) "On" else "Off", kind = RowKind.Toggle, on = on, glyph = Glyph.Sparkle,
+                note = if (on) "Drawn at twice the ${game.console.short}\u2019s own resolution from its next start. Turn it off should the game stutter"
+                else "Drawn at the ${game.console.short}\u2019s own resolution. A light game has room for twice as much") {
+                com.lumera.app.os.DolphinTune.setSharper(context, game.path, !on)
+                changed()
+            }
+        },
         // (how the game is drawn: its own pixels, an old TV's lines, a handheld's grid; OK steps
         // through them, from the next start; function critic 7's flagship ask. The 2D consoles
         // only: a 3D one's picture six times over (an N64's 640x480 at 3840x2880) is more than the
@@ -285,7 +309,7 @@ private fun picturesRow(context: Context, name: String, open: () -> Unit): OsSet
     val own = com.lumera.app.os.GameFaces.Slot.entries.filter { com.lumera.app.os.GameFaces.has(context, name, it) }
     return OsSetRow(
         "game:pictures", "Picture and cover", if (own.isEmpty()) "Original" else "Yours", kind = RowKind.Act, glyph = Glyph.Picture,
-        note = "A screenshot of yours or a photo from the album, everywhere the game stands"
+        note = "A screenshot of yours or a photo from the album, everywhere the game stands, for everyone on this box"
     ) { open() }
 }
 

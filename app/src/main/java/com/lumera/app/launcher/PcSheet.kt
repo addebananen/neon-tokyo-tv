@@ -34,6 +34,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -69,6 +70,18 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
         finder.start()
         android.util.Log.i("PcSheet", "open")
         onDispose { finder.stop(); android.util.Log.i("PcSheet", "closed") }
+    }
+    // The guide the phone and the PC open, at the box's own address while this is up
+    var guide by remember { mutableStateOf<String?>(null) }
+    var guideOpened by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        var page: com.lumera.app.os.PcGuidePage? = null
+        try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.lumera.app.os.PcGuidePage.open { guideOpened = true }?.let { page = it.first; guide = it.second }
+            }
+            kotlinx.coroutines.awaitCancellation()
+        } finally { page?.stop() }
     }
     val moonlight = remember { com.lumera.app.os.OsGames.demo || PcFinder.moonlight(context) != null }
     // The box on a cable or on Wi-Fi: what the box sets in Moonlight follows it
@@ -125,20 +138,37 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                         BasicText(if (ready == null) "SET UP ONCE" else "SET UP WITH ${ready.uppercase()}", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
                         Spacer(Modifier.height(10.dp))
                         if (ready != null) BasicText(
-                            "Another PC: install Apollo on it, choose it here, and type the PIN from the TV at localhost:47990/pin in its browser.\n\n" +
+                            "Another PC: install Apollo on it and choose it here. The TV shows a PIN to type on that PC.\n\n" +
                                 "Playnite with its Apollo add-on on the PC brings every Steam game here by itself.",
                             style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, lineHeight = 20.sp, color = Color.White.copy(alpha = 0.86f))
                         ) else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             // (Apollo's own screen for the stream, so the PC draws at the TV's 4K 60 and
                             // HDR, not its monitor's; function critic 7)
-                            Step(1, "On the PC, install Apollo (free). Say yes to its controller driver and its virtual display")
-                            // (its page, by its address: Moonlight shows a PIN and says no more, and nobody
-                            // finds the page, or gets past the browser's warning, alone; function critic 14)
-                            Step(2, "Open localhost:47990/pin in the PC's browser, past its warning, and pick a name and password")
-                            Step(3, "Choose the PC here. Type the PIN from the TV on that page")
-                            // (Apollo lists only what it is given: Playnite with ApolloSync gives it every
-                            // Steam game on its own; function critic 7)
-                            Step(4, "Every Steam game here by itself: add Playnite on the PC, with its Apollo add-on")
+                            // (three steps, each a thing to do, and what a browser and an address are for on
+                            // the page the phone opens, not on the TV; whole-OS round 65)
+                            Step(1, "On the PC, install Apollo. It is free")
+                            Step(2, "Choose the PC here. The TV shows a PIN")
+                            Step(3, "Type the PIN in Apollo on the PC")
+                            Spacer(Modifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val at = guide
+                                val qr = remember(at) { at?.let { com.lumera.app.ui.profiles.qrCode("http://$it", 296)?.asImageBitmap() } }
+                                // (its place stands from the first frame: nothing moves as the page comes up)
+                                Box(Modifier.size(104.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = if (qr == null) 0.07f else 1f)).padding(4.dp)) {
+                                    if (qr != null) androidx.compose.foundation.Image(qr, "The steps on your phone", filterQuality = androidx.compose.ui.graphics.FilterQuality.None, modifier = Modifier.fillMaxSize())
+                                }
+                                Spacer(Modifier.width(16.dp))
+                                Column {
+                                    BasicText(if (guideOpened) "The guide is open" else "Every step, on your phone", style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.92f)))
+                                    Spacer(Modifier.height(4.dp))
+                                    // (opened on the PC, that page's buttons do the steps, the PIN's own page among them:
+                                    // nobody finds it alone; function critic 14)
+                                    BasicText(
+                                        if (at != null) "Or open $at on the PC. Its buttons take you there." else "The PIN goes on localhost:47990/pin on the PC.",
+                                        style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, lineHeight = 16.sp, color = Color.White.copy(alpha = 0.7f))
+                                    )
+                                }
+                            }
                         }
                         Spacer(Modifier.height(18.dp))
                         BasicText(if (reach) "SET UP BY THE BOX" else "SET THIS IN MOONLIGHT", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))

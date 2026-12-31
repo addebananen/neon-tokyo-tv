@@ -192,4 +192,65 @@ class RetroSaveFilesTest {
         assertEquals("left", sh(RetroSaveFiles.asideScript("/no/such/place", emptyList(), "G")))
         d.deleteRecursively(); copy.deleteRecursively(); only.deleteRecursively()
     }
+
+    private fun java.io.File.turn(from: Int, to: Int, copies: List<String> = emptyList()) = sh(RetroSaveFiles.handOverScript(path, "Kirby's G", from, to, copies = copies)).lines().last()
+
+    @Test
+    fun everyoneComesBackToTheirOwnPlace() {
+        val n = "Kirby's G"
+        val d = saves("$n.state.auto" to "one's", "$n.state.auto.png" to "one's picture", "$n.srm" to "one's battery", "$n.state1" to "slot")
+        // (the second one has never played it: from its title, with the battery as it stands)
+        assertEquals("yours", d.turn(1, 2))
+        assertNull(d.says("$n.state.auto"))
+        assertNull(d.says("$n.state.auto.png"))
+        assertEquals("one's battery", d.says("$n.srm"))
+        assertEquals(listOf("one's", "one's picture", "one's battery"), listOf("", ".png", ".srm").map { d.says("$n.state.by1$it") })
+        java.io.File(d, "$n.state.auto").writeText("two's"); java.io.File(d, "$n.state.auto.png").writeText("two's picture"); java.io.File(d, "$n.srm").writeText("two's battery")
+        // back to the first, and to the second again
+        assertEquals("yours", d.turn(2, 1))
+        assertEquals(listOf("one's", "one's picture", "one's battery"), listOf("$n.state.auto", "$n.state.auto.png", "$n.srm").map { d.says(it) })
+        assertNull(d.says("$n.state.by1"))
+        assertEquals("yours", d.turn(1, 2))
+        assertEquals(listOf("two's", "two's picture", "two's battery"), listOf("$n.state.auto", "$n.state.auto.png", "$n.srm").map { d.says(it) })
+        assertEquals("one's", d.says("$n.state.by1"))
+        assertEquals("slot", d.says("$n.state1"))
+        assertEquals(emptyList<String>(), d.list()!!.filter { it.startsWith(".") })
+        d.deleteRecursively()
+    }
+
+    @Test
+    fun goingOnFromAnothersPlaceLeavesItTheirs() {
+        val n = "Kirby's G"
+        val d = saves("$n.state.auto" to "one's", "$n.srm" to "one's battery", "$n.state.by2" to "two's", "$n.state.by2.srm" to "two's battery")
+        assertEquals("yours", d.turn(1, 2))
+        assertEquals("set", sh(RetroSaveFiles.startAtScript(d.path, n, RetroSaveFiles.by(1))).lines().last())
+        assertEquals(listOf("one's", "one's battery"), listOf("$n.state.auto", "$n.srm").map { d.says(it) })
+        assertEquals(listOf("one's", "one's battery"), listOf("$n.state.by1", "$n.state.by1.srm").map { d.says(it) })
+        // (and one's own stands by)
+        assertEquals("two's", d.says("$n.state.was"))
+        assertEquals("two's battery", d.says("$n.state.was.srm"))
+        d.deleteRecursively()
+    }
+
+    @Test
+    fun aTurnTakesTheCopiesOfWhatMovedAlong() {
+        val n = "Kirby's G"
+        val d = saves("$n.state.auto" to "one's")
+        val c = saves("$n.state.auto" to "one's", "$n.state.auto.png" to "p", "$n.state.by2" to "old", "$n.state2" to "slot")
+        assertEquals("yours", d.turn(1, 2, listOf(c.path, d.path)))
+        assertEquals(listOf("$n.state2"), c.list()!!.toList())
+        assertEquals(listOf("$n.state.by1"), d.list()!!.toList())
+        // (nobody has played it: no folder yet)
+        assertEquals("yours", sh(RetroSaveFiles.handOverScript(d.path + "/none", n, 1, 2)))
+        d.deleteRecursively(); c.deleteRecursively()
+    }
+
+    @Test
+    fun aPersonsPlaceHasAFileOfItsOwn() {
+        assertEquals("G.state.by1", RetroSaveFiles.stateName("G", RetroSaveFiles.by(1)))
+        assertEquals("G.state.by98", RetroSaveFiles.stateName("G", RetroSaveFiles.by(98)))
+        assertEquals(98, RetroSaveFiles.personOf(RetroSaveFiles.by(98)))
+        for (s in RetroSaveFiles.ALL_SLOTS) assertNull(RetroSaveFiles.personOf(s))
+        assertEquals(RetroSaveFiles.by(3), RetroSaveFiles.parse("slot|${RetroSaveFiles.by(3)}|1700000000|\ndone").single().slot)
+    }
 }

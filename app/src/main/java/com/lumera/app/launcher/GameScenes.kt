@@ -33,7 +33,9 @@ internal fun rememberGameScene(g: RetroLibrary.Game): ImageBitmap? {
     GameFaces.changed
     if (GameFaces.has(context, g.name, GameFaces.Slot.Picture)) return found
     val came = RetroLeft.came
-    val left = produceState(RetroLeft.known(g)?.picture, g.path, came) {
+    // (the one at the TV's own: another of the household has theirs, [com.lumera.app.os.RetroPeople])
+    val me = com.lumera.app.os.RetroPeople.me(context)
+    val left = produceState(RetroLeft.known(g)?.picture, g.path, came, me) {
         value = RetroLeft.known(g)?.picture
         if (value == null) value = withContext(Dispatchers.IO) { runCatching { RetroLeft.fromBox(context, g) }.getOrNull() }?.picture
     }.value

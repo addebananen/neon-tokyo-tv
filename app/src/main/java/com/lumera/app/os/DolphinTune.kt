@@ -57,6 +57,24 @@ object DolphinTune {
         return !out.contains("no dolphin folder")
     }
 
+    // ── How finely one game is drawn ([DolphinLook]) ──
+
+    /** Whether [path]'s game is drawn at twice its console's resolution, as asked for in its options. */
+    fun sharper(context: Context, path: String): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("sharper:$path", false)
+    fun setSharper(context: Context, path: String, on: Boolean) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("sharper:$path", on).apply()
+
+    /** Dolphin's own settings for this one game brought in line with that, before it starts. Never on the main thread. */
+    fun look(context: Context, pkg: String, path: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val on = sharper(context, path)
+        // (never written: a line made in Dolphin itself is left as it is)
+        if (!RootShell.possible || (!on && !prefs.getBoolean("sharped:$path", false))) return
+        val id = DolphinLook.idOf(java.io.File(path)) ?: run { Log.w(TAG, "whose disc $path is can't be read"); return }
+        val ok = RootShell.run(DolphinLook.script(DolphinPads.configDir(pkg).substringBeforeLast('/'), id, if (on) 2 else 1), 6_000)?.contains("look") == true
+        if (ok) prefs.edit().putBoolean("sharped:$path", on).apply()
+        Log.i(TAG, "$id drawn ${if (on) "twice as finely" else "as its console did"}: $ok")
+    }
+
     /**
      * Whether Dolphin [pkg]'s first run has finished writing its own folder, as root: its
      * Dolphin.ini there and no file in the folder changed for [quietS] seconds (function critic 9:

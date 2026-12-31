@@ -21,9 +21,9 @@ object RetroSaves {
      * [known] false: the box couldn't look, so it may hold a save (function critic 13: a read that
      * failed showed four empty slots, and Save wrote over one without asking).
      */
-    data class Slot(val slot: Int, val at: Long, val picture: ImageBitmap?, val known: Boolean = true) {
+    data class Slot(val slot: Int, val at: Long, val picture: ImageBitmap?, val known: Boolean = true, /** Whose place it is, where it is another's ([RetroPeople]). */ val whose: String? = null) {
         val empty: Boolean get() = known && at == 0L
-        val name: String get() = RetroSaveFiles.slotName(slot)
+        val name: String get() = if (whose != null) "Where $whose left it" else RetroSaveFiles.slotName(slot)
     }
 
     /** The menu's slots with nothing known of them. */
@@ -51,19 +51,21 @@ object RetroSaves {
      * before one of them was gone back to), only those there are, with when and no pictures. Null where
      * the box can't look.
      */
-    fun moments(context: Context, game: RetroLibrary.Game): List<Slot>? = found(context, game, RetroSaveFiles.MOMENTS, pictures = false)
+    fun moments(context: Context, game: RetroLibrary.Game): List<Slot>? = found(context, game, RetroSaveFiles.MOMENTS + RetroPeople.others(context), pictures = false)
 
     /** [slots] of [game] that hold one, their pictures up to [wide] across. */
     fun found(context: Context, game: RetroLibrary.Game, slots: List<Int>, pictures: Boolean, wide: Int = SLOT_PICTURE_MIN_WIDE): List<Slot>? {
         if (OsGames.demo) return demoMoments(context, game, pictures).filter { it.slot in slots }
+        // (each asked for in the file it is in now: where it was left may be another's)
+        val file = slots.associateWith { RetroPeople.fileOf(context, game, it) }
         val base = RetroSaveFiles.base(game.path)
         val folder = RetroLibrary.savesFolder(context, game)
-        val out = if (RootShell.possible) RootShell.run(RetroSaveFiles.script(folder, base, pictures, slots), if (pictures) 8_000 else 3_000) else null
+        val out = if (RootShell.possible) RootShell.run(RetroSaveFiles.script(folder, base, pictures, file.values.toList()), if (pictures) 8_000 else 3_000) else null
         val found = when {
             out != null && RetroSaveFiles.whole(out) -> RetroSaveFiles.parse(out)
-            else -> readPlain(folder, base, pictures, slots)
+            else -> readPlain(folder, base, pictures, file.values.toList())
         } ?: return null
-        return slots.mapNotNull { s -> found.firstOrNull { it.slot == s && it.at > 0L }?.let { f -> Slot(s, f.at, f.picture?.let { decode(it, wide) }) } }
+        return slots.mapNotNull { s -> found.firstOrNull { it.slot == file[s] && it.at > 0L }?.let { f -> Slot(s, f.at, f.picture?.let { decode(it, wide) }, whose = RetroPeople.nameOf(context, s)) } }
     }
 
     /**
@@ -127,6 +129,8 @@ object RetroSaves {
         if (OsGames.demo) return true
         val base = RetroSaveFiles.base(game.path)
         val folders = listOf(RetroLibrary.savesFolder(context, game), RetroLibrary.savesCopy(game)).distinct()
+        // (one's own place, never another's)
+        @Suppress("NAME_SHADOWING") val slots = slots.map { RetroPeople.fileOf(context, game, it) }
         if (RootShell.possible) {
             // (underneath, where root sees the shared storage whatever view it was given: a copy
             // left there came back at the next start; function critic 14)
@@ -201,6 +205,8 @@ object RetroSaves {
         if (RetroLibrary.now.recent.none { it.path == game.path } && RetroLibrary.lastGame(context)?.path != game.path) return emptyList()
         val scene = if (pictures) RetroLibrary.scene(context, game) else null
         fun one(slot: Int, ago: Long, n: Int) = Slot(slot, now - ago, scene?.let { com.lumera.app.launcher.CaptureDemo.graded(it, n) })
+        // (somebody else had it last: their place, and none of one's own yet)
+        if (!RetroPeople.mine(context, game)) return listOf(one(RetroSaveFiles.by(RetroPeople.DEMO_OTHER), 41 * 60_000L, 1).copy(whose = "Emma"), one(0, 3 * 3_600_000L, 2))
         return listOf(one(RetroSaveFiles.AUTO, 12 * 60_000L, 1), one(0, 3 * 3_600_000L, 2), one(1, 26 * 3_600_000L, 3), one(RetroSaveFiles.WAS, 50 * 3_600_000L, 5))
     }
 

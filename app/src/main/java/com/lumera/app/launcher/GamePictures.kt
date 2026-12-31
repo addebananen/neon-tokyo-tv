@@ -314,12 +314,32 @@ private fun Preview(g: AnyGame, slot: GameFaces.Slot, w: Wear?) {
                 ) {
                     if (pic != null) GameScreen(pic, light, { 0.5f }, { 1f }, shapeOf(pic, g), Modifier.align(Alignment.TopEnd).padding(end = Side, top = ScreenTop))
                     if (cover != null) GameBox(cover, light, { -26f }, { 0.5f }, Modifier.align(Alignment.TopStart).offset(x = if (pic != null) 404.dp else 500.dp, y = if (pic != null) 176.dp else 84.dp).size(230.dp, 214.dp))
+                    ChannelButtons(light, Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 58.dp))
                     BasicText(
                         g.title, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 40.sp, lineHeight = 43.sp, color = Color.White),
-                        maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 96.dp).width(338.dp)
+                        maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 132.dp).width(338.dp)
                     )
                 }
             }
+        }
+    }
+}
+
+/** The channel's buttons as they stand there, drawn alone: Start lit, the others at rest. */
+@Composable
+private fun ChannelButtons(light: Color, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        for ((i, mark) in listOf(Glyph.Play, Glyph.Sliders, Glyph.Note, Glyph.Grid).withIndex()) Row(
+            Modifier.height(48.dp).width(if (i == 0) 142.dp else 48.dp)
+                .drawBehind {
+                    val c = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                    if (i == 0) drawRoundRect(light.copy(alpha = 0.3f), topLeft = androidx.compose.ui.geometry.Offset(-8.dp.toPx(), -8.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width + 16.dp.toPx(), size.height + 16.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f + 8.dp.toPx()))
+                    drawRoundRect(if (i == 0) Color.White else Color(0xFF16233F).copy(alpha = 0.72f), cornerRadius = c)
+                },
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+        ) {
+            NeonGlyph(mark, if (i == 0) Color(0xFF0A1222) else Color.White, Modifier.size(22.dp), plain = true)
+            if (i == 0) BasicText("Start", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 17.sp, color = Color(0xFF0A1222)), modifier = Modifier.padding(start = 9.dp))
         }
     }
 }
