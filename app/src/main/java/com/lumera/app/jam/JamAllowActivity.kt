@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lumera.app.os.NeonOs
 import com.lumera.app.os.OsSounds
 
 /**
@@ -62,6 +63,8 @@ class JamAllowActivity : ComponentActivity() {
             done(true)
             return
         }
+        // (no status bar over it: Android's clock and battery stood on the OS's own sheet, round 17)
+        NeonOs.fullScreen(this)
         setContent { Sheet() }
     }
 
@@ -101,7 +104,7 @@ class JamAllowActivity : ComponentActivity() {
         LaunchedEffect(Unit) { come.animateTo(1f, tween(220, easing = FastOutSlowInEasing)) }
         Box(Modifier.fillMaxSize().drawBehind { drawRect(Color(0xFF03060F).copy(alpha = 0.72f * come.value)) }, contentAlignment = Alignment.Center) {
             Column(
-                Modifier.width(440.dp)
+                Modifier.width(470.dp)
                     .graphicsLayer { alpha = come.value; val k = 0.96f + 0.04f * come.value; scaleX = k; scaleY = k }
                     .drawBehind {
                         val r = CornerRadius(28.dp.toPx())
@@ -116,7 +119,7 @@ class JamAllowActivity : ComponentActivity() {
                 Spacer(Modifier.height(16.dp))
                 T("Let your $name in", 26, Color.White)
                 Spacer(Modifier.height(8.dp))
-                T("Android calls every sound card a microphone, so it asks about recording. Pick “While using the app”. You are heard, never recorded.", 14, Color.White.copy(alpha = 0.78f))
+                T("To Android a sound card is a microphone, so it asks first.\nPick “While using the app”. You are heard, never recorded.", 14, Color.White.copy(alpha = 0.78f))
                 Spacer(Modifier.height(22.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     for (yes in listOf(true, false)) {

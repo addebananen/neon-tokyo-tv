@@ -330,7 +330,7 @@ private fun SkillCard(s: Skill, focused: Boolean, col: Int = 2) {
                 // (a padlock: locked said at a glance, not only in words)
                 Padlock(Soft)
                 Spacer(Modifier.width(6.dp))
-                Say("Locked · after " + s.needs.joinToString(" and ") { (id, _) -> DojoData.skill(id).name }, 12.sp, color = Soft)
+                Say("After " + s.needs.joinToString(" and ") { (id, _) -> DojoData.skill(id).name }, 12.sp, color = Soft)
             }
             else Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(12.dp).drawBehind { star(center, size.minDimension / 2f, if (stars > 0) Gold else null, if (stars > 0) Gold else Faint, 1.dp.toPx()) })

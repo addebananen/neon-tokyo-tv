@@ -161,14 +161,26 @@ fi
 sleep 2; glass_caught_up 20 > /dev/null || true
 sleep 8
 j_shot jam-panel-bass-fuzz
-# (the first pedal in focus: until it has turned into the plate)
-p0=$(adb logcat -d -s JamPanel:I | grep -c "drawn pedal")
-jam --es page main --ei focus 3
-for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn pedal")" -gt "$p0" ] && break; sleep 0.5; done
-sleep 2; glass_caught_up 20 > /dev/null || true
-# (run 822 caught the plate still on Fuzz with focus on Comp: a longer settle, as for Fuzz)
+# (the line of pedals in focus, then the board it opens: a pedal in focus, one switched on under
+# the foot, and a knob in hand, the others stepped back)
+p_drawn() { adb logcat -d -s JamPanel:I | grep -c "drawn pedal"; }
+p_wait() { for _ in $(seq 1 40); do [ "$(p_drawn)" -gt "$1" ] && break; sleep 0.5; done; sleep 2; glass_caught_up 20 > /dev/null || true; sleep 8; }
+jam --es mode bass:2
+j_show --es page main --ei focus 3
 sleep 8
 j_shot jam-panel-pedals
+p0=$(p_drawn); jam --es page board --ei focus 0; p_wait "$p0"
+j_shot jam-board
+p0=$(p_drawn); jam --es key DPAD_RIGHT; sleep 1; jam --es key DPAD_CENTER; p_wait "$p0"
+j_shot jam-board-on
+jam --es key DPAD_CENTER; sleep 1
+jam --es page board --ei focus 5; sleep 2
+p0=$(p_drawn); jam --es key DPAD_CENTER; sleep 1; jam --es keydown DPAD_CENTER; sleep 2; jam --es keyup DPAD_CENTER
+jam --es key DPAD_RIGHT; jam --es key DPAD_UP; p_wait "$p0"
+j_shot jam-board-knob
+# (OK lets go of the knob, OK again switches the echo off as it was)
+jam --es key DPAD_CENTER; sleep 1; jam --es key DPAD_CENTER; sleep 1
+adb logcat -d -s JamPanel:I | grep -q "drawn pedal Echo knob" || echo "::warning::the pedalboard never said a knob is in hand"
 j_page Amp --es page amp --ei focus 1
 j_shot jam-panel-amp
 j_page Output --es page output --ei focus 1
@@ -177,11 +189,15 @@ j_shot jam-panel-output
 j_page Main --es page main --ei focus 2 --es problem feedback
 j_shot jam-panel-feedback
 j_show --es problem off
-# The remote on it: along the modes, a mode, a pedal off and on, the chords, the level, both pages
+# The remote on it: along the modes, a mode, the board (a pedal on and off), the music, the tone page
 # and back; then OK held down on a mode (it gives under the thumb), let go
 j_page Main --es page main --ei focus 2
 j_answers_from
-j_keys DPAD_LEFT DPAD_CENTER DPAD_RIGHT DPAD_CENTER DPAD_DOWN DPAD_CENTER DPAD_CENTER DPAD_RIGHT DPAD_DOWN DPAD_RIGHT DPAD_LEFT DPAD_DOWN DPAD_DOWN DPAD_LEFT DPAD_LEFT DPAD_CENTER
+j_keys DPAD_LEFT DPAD_CENTER DPAD_RIGHT DPAD_CENTER DPAD_DOWN DPAD_CENTER DPAD_DOWN DPAD_CENTER
+sleep 2
+j_keys DPAD_RIGHT DPAD_CENTER DPAD_CENTER DPAD_DOWN DPAD_UP BACK
+sleep 2
+j_keys DPAD_DOWN DPAD_RIGHT DPAD_LEFT DPAD_DOWN DPAD_LEFT DPAD_LEFT DPAD_CENTER
 sleep 2
 j_keys DPAD_DOWN DPAD_DOWN BACK
 sleep 2
@@ -201,6 +217,8 @@ j_open
 # (run 895 shot Home here, the panel drawn by the log but not on the screen yet)
 sleep 14; glass_caught_up 20 > /dev/null || true
 j_shot jam-panel-guitar
+p0=$(p_drawn); jam --es page board --ei focus 2; p_wait "$p0"
+j_shot jam-board-guitar
 j_close
 
 # Stopped: the card and the tile say it is ready, not live (and the song's ear stops listening)
