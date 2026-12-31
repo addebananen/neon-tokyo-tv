@@ -210,7 +210,7 @@ internal object OsLookMix {
         return OsMyLooks.Saved(
             key = OsPhotoLooks.KEY + album, name = name,
             // (what lies under it should the photo go)
-            theme = lights.entries.first { it.value.first == light && it.key !in setOf("deepblue:holiday", "deepblue:newyear") }.key,
+            theme = lights.entries.firstOrNull { it.value.first == light && it.key !in setOf("deepblue:holiday", "deepblue:newyear") }?.key ?: "neon",
             glass = glass,
             motion = if (glass == "Liquid") GlassFocus.choices.random(random).name else null,
             icons = "Original", tint = icons, clock = tone.clocks.random(random),
@@ -226,6 +226,8 @@ internal object OsLookMix {
         "ice" to Tone(listOf("Ice", "Mono", "Night"), listOf("oled", "deep_blue"), listOf("glass_ice"), listOf("Frosted", "Cold", "Clear"), Quiet, listOf("Light", "Whisper"), listOf("tide", "day")),
         "warm" to Tone(listOf("Sunset", "Own", "Vivid"), listOf("theatre", "tokyo_red"), listOf("glass_ember"), listOf("Amber", "Golden", "Lantern"), Quiet, listOf("Warm", "Wood"), listOf("neon", "tide", "day")),
         "violet" to Tone(listOf("Synthwave", "Neon", "Vivid"), listOf("synthwave"), listOf("glass_ultraviolet", "glass_neon_night"), listOf("Violet", "Neon", "Electric"), listOf("neon", "stacked", "flip"), listOf("Light", "Soft"), listOf("neon", "crt")),
+        "magenta" to Tone(listOf("Synthwave", "Vivid"), listOf("synthwave"), listOf("glass_neon_night", "glass_ultraviolet"), listOf("Magenta", "Neon", "Electric"), listOf("neon", "stacked", "flip"), listOf("Light", "Soft"), listOf("neon", "day")),
+        "red" to Tone(listOf("Sunset", "Vivid"), listOf("tokyo_red", "theatre"), listOf("glass_ember", "glass_neon_night"), listOf("Crimson", "Ruby", "Scarlet"), Quiet, listOf("Warm", "Wood"), listOf("neon", "day")),
         "pink" to Tone(listOf("Sakura", "Own"), listOf("classic", "synthwave"), listOf("glass_sakura"), listOf("Rose", "Blossom", "Petal"), Quiet, listOf("Light", "Wood"), listOf("tide", "day")),
         "green" to Tone(listOf("Ice", "Own", "Night"), listOf("deep_blue", "oled"), listOf("glass_aurora"), listOf("Emerald", "Northern", "Jade"), Quiet, listOf("Soft", "Wood"), listOf("tide", "day")),
         "silver" to Tone(listOf("Mono", "Night"), listOf("oled", "classic"), listOf("glass_midnight"), listOf("Silver", "Quiet", "Pale"), Quiet, listOf("Whisper", "Soft"), listOf("tide", "off"))

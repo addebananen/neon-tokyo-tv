@@ -161,6 +161,7 @@ internal fun OsNameSheet(
                     onSpace = { space() },
                     onDelete = { delete() },
                     onDone = { done() },
+                    capital = if (words) written(name, 'a', maxLength + 1).last() == 'A' else name.isEmpty() || name.last() == ' ' || name.last() == '-',
                     modifier = Modifier.padding(start = 18.dp)
                 )
             }
@@ -245,7 +246,9 @@ internal fun Keys(
     onSpace: () -> Unit,
     onDelete: () -> Unit,
     onDone: () -> Unit,
-    modifier: Modifier
+    modifier: Modifier,
+    /** The next letter is a capital: the keys say what they type, as the OS's search keys do (round 66 counted three keyboards). */
+    capital: Boolean = true
 ) {
     val gap = 6.dp
     // (shorter keys when there are more rows of them, so the grid still ends above the foot)
@@ -255,7 +258,7 @@ internal fun Keys(
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                 row.forEachIndexed { i, c ->
                     Key(
-                        c.uppercase(),
+                        if (capital) c.uppercase() else c.toString(),
                         Modifier.width(KeyW).height(tall).then(if (r == 0 && i == 0) Modifier.focusRequester(first) else Modifier),
                         onFocus = onLanded
                     ) { onKey(c) }

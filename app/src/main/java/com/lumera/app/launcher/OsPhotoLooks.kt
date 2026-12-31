@@ -28,6 +28,8 @@ import org.json.JSONObject
  */
 internal object OsPhotoLooks {
     private const val PREFS = "neon_os_photo_looks"
+    /** (made anew since red and magenta light have names of their own: a magenta street was "December Gold", round 66) */
+    private const val MADE = "made2"
     /** What a look's key starts with, the album's photo after it. */
     const val KEY = "photo:"
     const val MOST = 3
@@ -57,7 +59,7 @@ internal object OsPhotoLooks {
         if (loaded) return
         loaded = true
         list = runCatching {
-            val a = JSONArray(prefs(context).getString("made", "[]"))
+            val a = JSONArray(prefs(context).getString(MADE, "[]"))
             (0 until a.length()).mapNotNull { i ->
                 val o = a.getJSONObject(i)
                 val id = o.getString("id")
@@ -75,7 +77,7 @@ internal object OsPhotoLooks {
                     .put("album", it.look.dream == com.lumera.app.dream.NeonDreamStyle.ALBUM)
             )
         }
-        prefs(context).edit().putString("made", a.toString()).apply()
+        prefs(context).edit().putString(MADE, a.toString()).apply()
     }
 
     private fun made(id: String, light: String, turn: Int, name: String, day: String?, file: String, album: Boolean) =
@@ -154,7 +156,7 @@ internal object OsPhotoLooks {
      * and how much light it has, so a grey street in an evening sun is "warm" and a snowfield "ice".
      */
     internal fun light(px: IntArray): String {
-        var warm = 0f; var green = 0f; var blue = 0f; var violet = 0f; var pink = 0f; var all = 0f; var bright = 0f
+        var warm = 0f; var red = 0f; var magenta = 0f; var green = 0f; var blue = 0f; var violet = 0f; var pink = 0f; var all = 0f; var bright = 0f
         for (c in px) {
             val r = (c shr 16 and 255) / 255f; val g = (c shr 8 and 255) / 255f; val b = (c and 255) / 255f
             val hi = maxOf(r, g, b); val lo = minOf(r, g, b); val d = hi - lo
@@ -166,32 +168,37 @@ internal object OsPhotoLooks {
             if (d <= 0.02f) continue
             val hue = (when (hi) { r -> ((g - b) / d + 6f) % 6f; g -> (b - r) / d + 2f; else -> (r - g) / d + 4f }) * 60f
             when {
-                // (a pale red is a blossom or a sky after sunset; a deep one a lamp)
-                hue >= 325f || hue < 8f -> if (s < 0.5f && hi > 0.55f) pink += w else warm += w
+                // (a pale red is a blossom or a sky after sunset; a deep one a lamp or a sign)
+                (hue >= 292f || hue < 12f) && s < 0.5f && hi > 0.55f -> pink += w
+                hue >= 292f && hue < 350f -> magenta += w
+                hue >= 350f || hue < 12f -> red += w
                 hue < 62f -> warm += w
                 hue < 168f -> green += w
                 hue < 248f -> blue += w
-                hue < 292f -> violet += w
-                else -> pink += w
+                else -> violet += w
             }
         }
         val n = px.size.coerceAtLeast(1)
         val strong = all / n; bright /= n
         if (strong < 0.012f) return if (bright > 0.62f) "ice" else "silver"
-        val top = maxOf(warm, green, blue, violet, pink)
+        // (red is the one between: with a street of magenta signs it is theirs, beside lamplight or a low sun its own warmth)
+        if (red < magenta) { magenta += red; red = 0f } else if (red < warm) { warm += red; red = 0f }
+        val top = maxOf(warm, red, magenta, maxOf(green, blue, violet, pink))
         return when (top) {
             // (a cold pale sky over snow or fog)
             blue -> if (strong < 0.075f && bright > 0.5f) "ice" else "blue"
             green -> "green"
             violet -> "violet"
             pink -> "pink"
+            magenta -> "magenta"
+            red -> "red"
             else -> "warm"
         }
     }
 
     /** The neon a photo's [light] is written in. */
     fun tubeOf(light: String): androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(when (light) {
-        "warm" -> 0xFFFFB65C; "ice" -> 0xFF9CE8FF; "violet" -> 0xFFB08CFF; "pink" -> 0xFFFF8FC4; "green" -> 0xFF7BF0A8; "silver" -> 0xFFD6E2F5; else -> 0xFF62B4FF
+        "warm" -> 0xFFFFB65C; "ice" -> 0xFF9CE8FF; "violet" -> 0xFFB08CFF; "pink" -> 0xFFFF8FC4; "magenta" -> 0xFFFF4FC0; "red" -> 0xFFFF5A54; "green" -> 0xFF7BF0A8; "silver" -> 0xFFD6E2F5; else -> 0xFF62B4FF
     })
 
     /** What the look of a photo is called: the month it was taken in, or its light's own words, and its colour. */
@@ -199,7 +206,8 @@ internal object OsPhotoLooks {
         // (three words for each: a second photo of the same month was "December Gold 2")
         val colours = when (light) {
             "warm" -> listOf("Gold", "Amber", "Honey"); "ice" -> listOf("Frost", "Ice", "Mist"); "violet" -> listOf("Violet", "Dusk", "Lilac")
-            "pink" -> listOf("Rose", "Blush", "Blossom"); "green" -> listOf("Green", "Moss", "Fern"); "silver" -> listOf("Silver", "Pearl", "Ash")
+            "pink" -> listOf("Rose", "Blush", "Blossom"); "magenta" -> listOf("Magenta", "Fuchsia", "Neon"); "red" -> listOf("Crimson", "Ruby", "Scarlet")
+            "green" -> listOf("Green", "Moss", "Fern"); "silver" -> listOf("Silver", "Pearl", "Ash")
             else -> listOf("Blue", "Tide", "Indigo")
         }
         val month = if (taken <= 0L) null else java.text.SimpleDateFormat("MMMM", Locale.ENGLISH).format(taken)

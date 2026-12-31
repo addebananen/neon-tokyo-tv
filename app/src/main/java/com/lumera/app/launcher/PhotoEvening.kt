@@ -23,8 +23,8 @@ import kotlinx.coroutines.launch
  * Neon Tokyo OS: a photo of one's own behind Home has its evening, as Deep Blue has. As the sun goes
  * down where the box stands it warms, its shadows turning blue; after sunset it rests a little lower,
  * and late at night lower still, so a bright beach never lights up a dark room. The photo itself is
- * never touched: the light is laid on it as it is drawn. A switch in Settings › Look & feel keeps it
- * as it was taken.
+ * never touched: the light is laid on it as it is drawn. The film wallpapers rest with it too, a
+ * little less. A switch in Settings › Look & feel keeps them all as they were taken.
  */
 internal object PhotoEvening {
     private const val PREFS = "neon_os_photo_evening"
@@ -84,15 +84,18 @@ internal object PhotoEvening {
         return at(hour, rise, set)
     }
 
-    /** Keeps [light] with the hour while Home is in sight ([shown]: a photo of one's own is what it shows), and tells the glass. */
+    /** A wallpaper that is a film of its own light rests with the evening too, but keeps more of it: it was dark already. */
+    const val FILM = 0.62f
+
+    /** Keeps [light] with the hour while Home is in sight, and tells the glass. */
     @Composable
-    fun Follow(context: Context, shown: Boolean) {
+    fun Follow(context: Context, /** How much of the evening what Home shows takes: a photo all of it, a film [FILM], the sea none (it has its own). */ much: Float) {
         val life = LocalLifecycleOwner.current.lifecycle
-        LaunchedEffect(shown, on) {
+        LaunchedEffect(much, on) {
             load(context.applicationContext)
-            if (!shown) { NeonGlass.evening(0f, 0f); return@LaunchedEffect }
+            if (much <= 0f) { NeonGlass.evening(0f, 0f); return@LaunchedEffect }
             fun turn() {
-                val next = now()
+                val next = now().let { Light(it.gold * much, it.night * much) }
                 if (kotlin.math.abs(next.gold - light.gold) >= 0.004f || kotlin.math.abs(next.night - light.night) >= 0.004f || next.none != light.none) light = next
                 NeonGlass.evening(light.gold, light.night)
             }
@@ -124,8 +127,9 @@ internal object PhotoEvening {
     /** A veil with about the night's own weight, for where the photo plays on a surface of its own (the screensaver). */
     fun veil(): Color = if (!on) Color.Transparent else Color(0xFF060D26).copy(alpha = 0.46f * light.night)
 
-    // How much of each colour the deepest night leaves (the glass's shader says the same)
-    const val NIGHT_R = 0.46f
-    const val NIGHT_G = 0.54f
-    const val NIGHT_B = 0.72f
+    // How much of each colour the deepest night leaves (the glass's shader tells the shadows, which
+    // go cold, from what is lit, which keeps its hue; one matrix can't, so it stays all but neutral)
+    const val NIGHT_R = 0.51f
+    const val NIGHT_G = 0.53f
+    const val NIGHT_B = 0.57f
 }

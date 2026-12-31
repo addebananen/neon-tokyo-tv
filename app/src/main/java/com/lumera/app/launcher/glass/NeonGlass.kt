@@ -140,6 +140,9 @@ object NeonGlass {
         renderer?.relit()
     }
 
+    /** Something the glass shows has changed ([GlassWeather]): it is drawn again. */
+    fun changed() { renderer?.relit() }
+
     /** The home screen's lean (in px) and enlargement, which NeonGlass gives the film itself. */
     var lean: (() -> Pair<Offset, Float>)? = null
 

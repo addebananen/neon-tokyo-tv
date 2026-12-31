@@ -471,6 +471,8 @@ class NeonHomeActivity : ComponentActivity() {
     }
 
     private fun tideTest(intent: Intent): Boolean {
+        // ("rain", "snow", or "off" for the weather there is)
+        intent.getStringExtra("glassweather")?.let { if (com.lumera.app.os.NeonOs.active) com.lumera.app.launcher.glass.GlassWeather.test(this, it) }
         val v = intent.getStringExtra("tide") ?: return false
         if (!com.lumera.app.os.NeonOs.active) return false
         val tide = com.lumera.app.launcher.glass.DeepBlueTide

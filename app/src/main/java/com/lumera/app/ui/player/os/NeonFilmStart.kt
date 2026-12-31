@@ -390,6 +390,9 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
     // (the tag line's placing said once, for the CI)
     private var tagTold = false
     private var tagInk: List<android.graphics.RectF>? = null
+    // (48: at 40 the greeting under the sign was still very small from the sofa, round 66)
+    private var tagSize = 48f
+    private val TAG_WIDE = 1560f
     private val tagY: Float
     private val titleTop: Float
     private val titleBottom: Float
@@ -489,7 +492,8 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
             lines.add(Triple(l, CX - total / 2f + shift, y))
         }
         titleHalf = half
-        tagY = lines.last().third + 64f
+        // (a greeting is set larger than the film start's tag: a little further down)
+        tagY = lines.last().third + if (tag == "NEON TOKYO") 64f else 72f
         titleTop = y0 - size * .8f
         titleBottom = tagY + 10f
         val order = glyphs.indices.sortedBy { rnd(it * 7.3 + 3) }
@@ -919,7 +923,7 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
         // the sofa: larger, its Latin white; the film start keeps its small tag (themes thread's
         // critic: 13 px capitals under a 100 px sign)
         val greeting = tag != "NEON TOKYO"
-        reset(true); p.typeface = jp; p.textSize = if (greeting) 40f else 24f
+        reset(true); p.typeface = jp; p.textSize = if (greeting) tagSize else 24f
         // Each part set whole with the font's own spacing and tracking, placed by its ink, and the
         // dot exactly halfway between them (round 31: set a letter at a time, the narrow I left
         // "MORN ING", and the dot sat 22 px from the Japanese but 15 from the Latin)
@@ -932,11 +936,16 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
         // the Latin over the last kanji with widths from measureText, so neither Android's ink
         // bounds nor its advance can be taken for where the letters really fall here)
         // (laid out once: the line never changes while the sign burns)
-        val ink = tagInk ?: parts.map { (str, em) ->
+        fun inks() = parts.map { (str, em) ->
             p.letterSpacing = em
             val path = android.graphics.Path()
             p.getTextPath(str, 0, str.length, 0f, 0f, path)
             android.graphics.RectF().also { path.computeBounds(it, true) }
+        }
+        val ink = tagInk ?: inks().let { first ->
+            // (a long name draws the whole line in, never out over the sign's ends)
+            val wide = first.sumOf { it.width().toDouble() }.toFloat() + gap * (parts.size - 1)
+            if (greeting && wide > TAG_WIDE) { tagSize *= TAG_WIDE / wide; p.textSize = tagSize; inks() } else first
         }.also { tagInk = it }
         val tw = ink.sumOf { it.width().toDouble() }.toFloat() + gap * (parts.size - 1)
         if (!tagTold) {
@@ -981,7 +990,7 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
         // the title's own reflection, mirrored about the water's edge as far lights are, so only the
         // feet of the letters reach the foot of the frame, broken into the wet street's bands
         // (critic round 17: mirrored about a line above the water, it floated as a second title)
-        val feet = 2f * HY - (tagY - 64f)
+        val feet = 2f * HY - (tagY - if (tag == "NEON TOKYO") 64f else 72f)
         if (feet - 60f < H) {
             val add = Paint().apply { if (Build.VERSION.SDK_INT >= 29) blendMode = BlendMode.PLUS else xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
             val top = max(HY, feet - 60f)

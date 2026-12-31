@@ -33,11 +33,11 @@ import androidx.compose.ui.unit.sp
 internal fun NeonWord(words: String, light: Color, size: TextUnit, modifier: Modifier = Modifier, glow: Float = 1f) {
     val px = LocalDensity.current.density
     val base = TextStyle(fontFamily = tiltNeon(), fontSize = size, letterSpacing = 1.sp)
-    val halo = lerp(light, Color.White, 0.12f)
+    val halo = lerp(light, Color.White, 0.08f)
     Box(modifier) {
-        BasicText(words, style = base.copy(color = halo.copy(alpha = 0.4f), shadow = Shadow(halo.copy(alpha = glow), blurRadius = 44f * px)), maxLines = 1)
-        BasicText(words, style = base.copy(color = halo.copy(alpha = 0.7f), shadow = Shadow(halo.copy(alpha = glow), blurRadius = 14f * px)), maxLines = 1)
-        BasicText(words, style = base.copy(color = lerp(light, Color.White, 0.74f)), maxLines = 1)
+        BasicText(words, style = base.copy(color = halo.copy(alpha = 0.5f), shadow = Shadow(halo.copy(alpha = glow), blurRadius = 30f * px)), maxLines = 1)
+        BasicText(words, style = base.copy(color = halo, shadow = Shadow(halo.copy(alpha = glow), blurRadius = 11f * px)), maxLines = 1)
+        BasicText(words, style = base.copy(color = lerp(light, Color.White, 0.82f), shadow = Shadow(halo.copy(alpha = glow), blurRadius = 3f * px)), maxLines = 1)
     }
 }
 
@@ -76,7 +76,7 @@ internal fun BoxScope.LookSignOver(/** Home itself is what is seen: no sheet, pa
             lit.animateTo(1f, keyframes { durationMillis = 620; 0f at 0; 0.8f at 70; 0.15f at 140; 0.95f at 230; 0.5f at 300; 1f at 400; 0.8f at 460; 1f at 560 })
         }
         // (an animation's own time, so the CI can hold it for its shot; with no animations a plain wait)
-        if (com.lumera.app.os.OsAccess.still) kotlinx.coroutines.delay(1_700) else Animatable(0f).animateTo(1f, tween(1_700, easing = androidx.compose.animation.core.LinearEasing))
+        if (com.lumera.app.os.OsAccess.still) kotlinx.coroutines.delay(2_400) else Animatable(0f).animateTo(1f, tween(2_400, easing = androidx.compose.animation.core.LinearEasing))
         lit.animateTo(0f, tween(520))
         LookSign.out(now)
     }
@@ -98,8 +98,8 @@ internal fun BoxScope.LookSignOver(/** Home itself is what is seen: no sheet, pa
                     drawCircle(Brush.radialGradient(0f to color.copy(alpha = k), 0.42f to color.copy(alpha = k * 0.82f), 0.74f to color.copy(alpha = k * 0.28f), 1f to color.copy(alpha = 0f), center = c, radius = r), r, c)
                     restore()
                 }
-                pool(Color(0xFF050B22), 0.72f)
-                pool(now.light, 0.16f)
+                pool(Color(0xFF04081A), 0.8f)
+                pool(now.light, 0.2f)
             }
     )
 }

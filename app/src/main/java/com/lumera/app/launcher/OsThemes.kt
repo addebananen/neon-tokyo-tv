@@ -90,6 +90,7 @@ import androidx.tv.material3.Surface
 import com.lumera.app.R
 import com.lumera.app.launcher.glass.DeepBlueTide
 import com.lumera.app.ui.components.NeonPalette
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -1071,6 +1072,28 @@ private fun putOn(context: Context, profiles: HomeProfiles, profile: HomeProfile
     if (pick.look && !scheduled) LookSign.light(pick.name, signLight(pick))
 }
 
+/**
+ * The turn of Day & night shown on Home at any hour (Settings › Day & night › See the evening
+ * come): the day's look, then the evening's, each signing its name. Nothing is kept: when it is
+ * over, or a press ends it, Home is as it was.
+ */
+internal suspend fun playDayTurn(context: Context) {
+    OsDayNight.load(context)
+    val looks = lookPicks() + madeOfPhotos()
+    try {
+        for (evening in listOf(false, true)) {
+            val pick = looks.firstOrNull { it.key == if (evening) OsDayNight.night else OsDayNight.day } ?: continue
+            tryOn(pick)
+            // (a sea that follows the sun stands in the hour that is told of, not in this one)
+            if (pick.theme?.style == HomeStyle.DeepBlue && pick.theme.light.isNullOrEmpty()) DeepBlueTide.trying = if (evening) "night" else "day"
+            delay(900)
+            LookSign.light(pick.name, signLight(pick))
+            android.util.Log.i("OsDayNight", "shows the ${if (evening) "evening" else "day"} (${pick.key})")
+            delay(if (evening) 6_500 else 4_200)
+        }
+    } finally { clearTried() }
+}
+
 /** The light a look signs itself in: its photo's, its icons' where they are remixed, or its wallpaper's. */
 private fun signLight(pick: ThemePick): Color {
     OsPhotoLooks.list.firstOrNull { it.look.key == pick.key || (pick.album != null && it.id == pick.album) }?.let { return OsPhotoLooks.tubeOf(it.light) }
@@ -1087,8 +1110,8 @@ internal fun putOnFirstLook(context: Context, profiles: HomeProfiles, profile: H
     putOn(context.applicationContext, profiles, profile, pick)
 }
 
-/** The whole looks the first-run welcome offers: the OS as made, and the three most unlike it. */
-private val WELCOME_LOOKS = listOf("look:neontokyo", "look:aurora", "look:midnight", "look:sakura")
+/** The whole looks the first-run welcome offers: the OS as made, two most unlike it, and beside them one made of the person's own photo. */
+private val WELCOME_LOOKS = listOf("look:neontokyo", "look:aurora", "look:sakura")
 
 /**
  * The first-run welcome's look step: four whole looks as the picker's cards, each tried on Home
@@ -1109,10 +1132,19 @@ internal fun WelcomeLooks(
     remember { QuietClock.load(context.applicationContext) }
     remember { com.lumera.app.os.OsAppLooks.load(context.applicationContext) }
     remember { OsMyLooks.load(context.applicationContext) }
-    val picks = remember { lookPicks().filter { it.key in WELCOME_LOOKS }.sortedBy { WELCOME_LOOKS.indexOf(it.key) } }
+    remember { OsPhotoLooks.load(context.applicationContext) }
+    // (the box can be one's own from its very first evening: OK sends a photo from the phone, and
+    // back here its card is the look made of it)
+    val lives = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lives) { lives.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { OsPhotoLooks.refresh(context.applicationContext) } }
+    val made = OsPhotoLooks.list
+    val offered = remember { lookPicks().filter { it.key in WELCOME_LOOKS }.sortedBy { WELCOME_LOOKS.indexOf(it.key) } }
+    val picks = remember(made) { offered + photoLookPicks(made, false).take(1) }
     val worn = remember(profile) { inUseOf(profile).let { inUse -> picks.firstOrNull { wears(context, profile, inUse, it) } } }
     val start = worn ?: picks.first()
     var focused by remember { mutableStateOf<ThemePick?>(null) }
+    // (the photo's look has come while its card had the focus: it is the one tried now)
+    LaunchedEffect(picks) { if (focused != null && focused !in picks) focused = picks.last() }
     LaunchedEffect(focused) {
         val pick = focused ?: return@LaunchedEffect
         onFocused(pick.name, pick.blurb.typeset())
@@ -1133,14 +1165,14 @@ internal fun WelcomeLooks(
                 waiting = pick === start && focused == null,
                 onFocus = { focused = pick },
                 onPick = {
-                    putOn(context, profiles, profile, pick)
-                    clearTried()
-                    onChosen(pick.name)
+                    if (pick.key == OWN_PHOTO) com.lumera.app.album.AlbumActivity.open(context, "photos", add = true)
+                    else {
+                        putOn(context, profiles, profile, pick)
+                        clearTried()
+                        onChosen(pick.name)
+                    }
                 }
-            ) { _ ->
-                pick.theme?.let { ThemePicture(it, home = true) }
-                LookHome(pick.glass ?: HomeGlass.Liquid, pick.icons ?: IconPack.Original, pick.tint ?: IconTint.Own)
-            }
+            ) { k -> CardPicture(pick, inUseOf(profile), k, mark = false) }
         }
     }
 }
@@ -2962,10 +2994,23 @@ internal fun ThemePicture(theme: OsTheme, /** Under a little Home: the neon city
         // picture of the one before, run 947)
         value = ThemeThumbs.cached(key) ?: withContext(Dispatchers.IO) { ThemeThumbs.load(context, key, theme.style, look) }
     }
-    picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+    // (until its picture is read the card has the theme's own light, never an empty dark card: round 66)
+    val there = picture
+    if (there == null) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(groundOf(theme.style, look))))
+    else Image(there, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     // Sakura's own petals on its card, sinking through the light as on Home (round t3: its still
     // read as Golden Dusk's violet-pink)
     if (look == "sakura") SakuraPetals()
+}
+
+/** The sky and the ground of a theme, two colours of its own picture. */
+private fun groundOf(style: HomeStyle, light: String?): List<Color> = when {
+    style == HomeStyle.Neon -> listOf(Color(0xFF3A1450), Color(0xFF0B0A20))
+    style != HomeStyle.DeepBlue -> listOf(androidx.compose.ui.graphics.lerp(style.look.accent, Color(0xFF0A1424), 0.62f), Color(0xFF0A1424))
+    light == "dawn" || light == "dusk" || light == "sunset" || light == "golden" -> listOf(Color(0xFF7A4A50), Color(0xFF15182C))
+    light == "sakura" -> listOf(Color(0xFF8A5C78), Color(0xFF1C1830))
+    light == "night" || light == "midnight" -> listOf(Color(0xFF12264A), Color(0xFF050B1C))
+    else -> listOf(Color(0xFF1C5C88), Color(0xFF071C38))
 }
 
 /** The day's own line low over the card that follows the sun: the sun's way over the horizon, and where it is on it now. */
@@ -3056,7 +3101,8 @@ internal fun warmThemeThumbs(context: Context) {
             theme.light.isNullOrEmpty() -> DeepBlueTide.turn().from
             else -> theme.light
         }
-        ThemeThumbs.load(context, theme.key, theme.style, look)
+        // (under the key the card asks for: Deep Blue's was read ahead under another, and its card stood empty)
+        ThemeThumbs.load(context, ThemeThumbs.nowKey(theme.key), theme.style, if (theme.style == HomeStyle.DeepBlue && theme.light.isNullOrEmpty()) DeepBlueTide.turn(look = DeepBlueTide.test).nearest else look)
         if (theme.style == HomeStyle.Neon) ThemeThumbs.load(context, theme.key + ThemeThumbs.LIT, theme.style, look)
     }
 }
