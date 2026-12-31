@@ -260,8 +260,10 @@ fun PlayerScreen(
     LaunchedEffect(movieId, videoUrl, backendType) {
         if (videoUrl.isBlank()) return@LaunchedEffect // Wait for torrent stream URL
         val (savedPosition, rewound) = viewModel.getResumePoint(movieId)
+        val printAt = if (com.lumera.app.os.NeonOs.box) com.lumera.app.ui.player.os.OsFilmPrints.take(movieId) else null
         // (Neon Tokyo OS test hook: the CI's test file picked up again at a given spot)
-        val resumePosition = com.lumera.app.os.OsPlayerPreview.resumeAtMs
+        // (first a print of it kept in the album, pressed on its page)
+        val resumePosition = printAt ?: com.lumera.app.os.OsPlayerPreview.resumeAtMs
             .takeIf { com.lumera.app.os.NeonOs.active && it > 0L && videoUrl == com.lumera.app.os.OsPlayerPreview.testFile }
             // (a kept Live TV recording picks up where it was left, critic film round 27)
             ?: (if (com.lumera.app.BuildConfig.NEON_OS && videoUrl.startsWith("file:")) com.lumera.app.livetv.LiveRecordings.resumeOf(videoUrl).takeIf { it > 0L } else null)
@@ -283,7 +285,8 @@ fun PlayerScreen(
             )
         }
         // Only the share watched is known (Trakt, another device): go there once the length is
-        val resumeFraction = viewModel.getResumeFraction(movieId)
+        // (a print's minute goes before it)
+        val resumeFraction = if (printAt != null) 0f else viewModel.getResumeFraction(movieId)
         if (resumeFraction > 0f && !isTrailer) resumedAtMs = 1L
         playbackController.load(
             PlayerLoadRequest(
@@ -510,6 +513,10 @@ fun PlayerScreen(
             // in for Dune: Part Two, TMDB 693134, so the row has something to show)
             filmEndItems = filmEndItems,
             filmEndScene = filmEndScene,
+            // (and the CI's test film stands in for Dune: Part Two there too)
+            onPrintKept = { photo, at ->
+                com.lumera.app.ui.player.os.OsFilmPrints.note(context.applicationContext, profileId, if (com.lumera.app.os.OsPlayerPreview.testFile != null) "tt15239678" else movieId, photo, at)
+            },
             // (the CI's six-minute film is jumped to its end: a made one there)
             // (the CI's test film is one gradient a few minutes long: a made-up night's colours instead)
             filmColours = if (com.lumera.app.os.NeonOs.active && com.lumera.app.os.OsPlayerPreview.testFile != null) remember { com.lumera.app.ui.player.os.OsFilmColours.made(5) }

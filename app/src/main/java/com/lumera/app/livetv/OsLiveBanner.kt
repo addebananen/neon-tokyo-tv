@@ -132,7 +132,7 @@ internal fun OsLiveBanner(
             Column(Modifier.weight(1f)) {
                 Text(
                     buildString {
-                        append("${channel.number}  ·  ${channel.name}".uppercase())
+                        append("${channel.number}  ·  ${channel.said}".uppercase())
                         if (favourite) append("  ·  ★")
                         if (later != null) append(if (ahead == 1) "  ·  NEXT" else "  ·  LATER")
                         if (later != null && reminded(later)) append("  ·  REMINDER SET")
@@ -141,7 +141,7 @@ internal fun OsLiveBanner(
                         // "behind", batch 83 shots)
                         if (later == null && fromStart != 0L) append(if (catchUp == 2) "  ·  CATCHING UP AT 1.25\u00D7" else if (replay) "  ·  REPLAY" else if (earlier) "  ·  FROM EARLIER" else "  ·  FROM THE START")
                     },
-                    style = words(13.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold).copy(letterSpacing = 1.4.sp),
+                    style = words(13.sp, com.lumera.app.os.OsOn.lit.copy(alpha = 0.92f), FontWeight.SemiBold).copy(letterSpacing = 1.4.sp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -193,7 +193,7 @@ internal fun OsLiveBanner(
                             val dayWord = osDayWord(later.start, now, java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH))
                             Text("$dayWord ${hhmm(later.start)} – ${hhmm(later.stop)}", style = words(15.sp, Color.White.copy(alpha = 0.8f)))
                             Spacer(Modifier.width(14.dp))
-                            Text(startsIn(later.start - now), style = words(15.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.Medium))
+                            Text(startsIn(later.start - now), style = words(15.sp, com.lumera.app.os.OsOn.lit.copy(alpha = 0.92f), FontWeight.Medium))
                         }
                         later.description.takeIf { it.isNotBlank() }?.let {
                             Spacer(Modifier.height(8.dp))
@@ -247,7 +247,7 @@ internal fun OsLiveBanner(
                                         Modifier
                                             .offset(x = barW * live - 1.dp)
                                             .size(width = 2.dp, height = 10.dp)
-                                            .background(NeonPalette.Cyan, RoundedCornerShape(1.dp))
+                                            .background(com.lumera.app.os.OsOn.lit, RoundedCornerShape(1.dp))
                                     )
                                     Box(
                                         Modifier
@@ -270,7 +270,7 @@ internal fun OsLiveBanner(
                                 val far = if (catchUp == 2) "${osBehindShort(behindMs)} behind live" else "${behindOf(behindMs)} behind live"
                                 // (never a time before the programme began: a stream's own start is a little early)
                                 val placed = if (catchUp == 2) null else hhmm(now - behindMs).takeIf { now - behindMs >= on.start + 60_000L && it != hhmm(on.start) }?.let { "At $it  \u00B7  $far" }
-                                val style = words(15.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.Medium)
+                                val style = words(15.sp, com.lumera.app.os.OsOn.lit.copy(alpha = 0.92f), FontWeight.Medium)
                                 val measurer = androidx.compose.ui.text.rememberTextMeasurer()
                                 // (the time first to go where both don't fit: "57 min behind liv" was cut,
                                 // critic film round 68)
@@ -580,7 +580,7 @@ internal fun OsLiveReminder(
             // (as the guide writes it, "Starts in 1 h 19 min", not "1 H 19 MIN", critic film round 6;
             // in the guide's window the channel joins this line, so the keys fit under it whole)
             if (inSlot) "$when_  ·  ${reminder.channelName}" else when_,
-            style = words(if (inSlot) 13.sp else 15.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold),
+            style = words(if (inSlot) 13.sp else 15.sp, com.lumera.app.os.OsOn.lit.copy(alpha = 0.92f), FontWeight.SemiBold),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -623,7 +623,7 @@ internal fun OsLiveReminderLine(reminder: LiveReminders.Reminder, now: Long, mod
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(when_, style = words(13.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold), maxLines = 1)
+        Text(when_, style = words(13.sp, com.lumera.app.os.OsOn.lit.copy(alpha = 0.92f), FontWeight.SemiBold), maxLines = 1)
         Spacer(Modifier.width(10.dp))
         // (the programme, its channel on a grey line under it: on one line the channel was the
         // part that gave way, "Overtime · Hocke…", critic film round 31)
@@ -949,12 +949,21 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    channel.name + if (favourite) "  ★" else "",
+                    channel.said + if (favourite) "  ★" else "",
                     style = words(17.sp, ink, FontWeight.SemiBold).copy(shadow = null),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
+                // (the household's own team on it, as the guide says it, critic film round 69)
+                if (channel.id in OsMyTeam.led) {
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "YOUR TEAM",
+                        style = words(10.sp, if (chosen) com.lumera.app.os.OsOn.ink else Color(0xFF7CC4FF), FontWeight.Bold).copy(letterSpacing = 1.sp, lineHeight = 10.sp, shadow = null),
+                        maxLines = 1, softWrap = false
+                    )
+                }
                 // the one on screen says so in a word (critic round 3: a bare cyan dot said nothing)
                 if (playing) {
                     Spacer(Modifier.width(10.dp))
@@ -965,7 +974,7 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
                     Box(
                         Modifier
                             .height(18.dp)
-                            .background(if (chosen) Color(0xFF0A1F3A) else NeonPalette.Cyan, RoundedCornerShape(4.dp))
+                            .background(if (chosen) Color(0xFF0A1F3A) else com.lumera.app.os.OsOn.lit, RoundedCornerShape(4.dp))
                             .padding(horizontal = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1026,7 +1035,7 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
                     )
                     Spacer(Modifier.width(10.dp))
                     Box(Modifier.width(48.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(ink.copy(alpha = 0.16f))) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(on.progress(now)).background(if (chosen) Color(0xFF0B8FB8) else NeonPalette.Cyan))
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(on.progress(now)).background(if (chosen) com.lumera.app.os.OsOn.ink else com.lumera.app.os.OsOn.lit))
                     }
                 }
             }
@@ -1063,7 +1072,7 @@ private fun OsGoalMarks(on: Programme, upTo: Long, modifier: Modifier = Modifier
                 val x = (size.width * (goal.at - on.start) / (on.stop - on.start)).coerceIn(r, size.width - r)
                 // (clear of the line's own knob and its tick at live, whichever stands there)
                 val at = androidx.compose.ui.geometry.Offset(x, size.height / 2f - 9.dp.toPx())
-                val c = goal.by?.let { goalColour(it.short) } ?: NeonPalette.Cyan
+                val c = goal.by?.let { goalColour(it.short) } ?: com.lumera.app.os.OsOn.lit
                 drawCircle(c.copy(alpha = 0.28f * k), r * 2f, at)
                 drawCircle(c, r * k, at)
             }

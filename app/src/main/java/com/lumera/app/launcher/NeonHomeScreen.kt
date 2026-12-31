@@ -310,6 +310,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val bt = remember { HomeBluetooth(appContext) }
     // What the Neon Tokyo profile of the same name has left to watch, for the row under the apps
     val watching = rememberHomeWatching(appContext, profile.name)
+    // (last night's ticket among the widgets, the morning after a film)
+    com.lumera.app.ui.watchlist.OsMorningStub.Watch(profile)
     val updateState by updates.state.collectAsState()
     var showUpdates by remember { mutableStateOf(false) }
     var showMotion by remember { mutableStateOf(false) }

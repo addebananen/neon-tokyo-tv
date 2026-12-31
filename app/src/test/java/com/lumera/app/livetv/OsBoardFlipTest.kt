@@ -1,7 +1,6 @@
 package com.lumera.app.livetv
 
 import androidx.compose.ui.graphics.Color
-import com.lumera.app.ui.components.NeonPalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -37,10 +36,10 @@ class OsBoardFlipTest {
         assertTrue(!goalLights(match, "Frölunda", mine = { it == "Luleå" }))
     }
 
-    @Test fun `a goal is lit in its side's colour, and in cyan for a side with none known`() {
-        assertEquals(NeonPalette.Cyan, goalColour("Somewhere Else"))
+    @Test fun `a goal is lit in its side's colour, and in the OS's blue for a side with none known`() {
+        assertEquals(com.lumera.app.os.OsOn.lit, goalColour("Somewhere Else"))
         val lulea = goalColour("Luleå")
-        assertNotEquals(NeonPalette.Cyan, lulea)
+        assertNotEquals(com.lumera.app.os.OsOn.lit, lulea)
         // (a tube, never a club's dark navy)
         for (c: Color in listOf(lulea, goalColour("Frölunda"))) assertTrue(maxOf(c.red, c.green, c.blue) > 0.98f)
     }

@@ -1,6 +1,8 @@
 package com.lumera.app.ui.home
 
+import com.lumera.app.launcher.HockeyTeam
 import com.lumera.app.livetv.IptvChannel
+import com.lumera.app.livetv.OsMyTeam
 import com.lumera.app.livetv.Programme
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -24,6 +26,27 @@ class OsOnTvNowTest {
         val list = osOnTvNow(channels, guide, now)
         assertEquals(listOf("SHL: Luleå – Frölunda", "Night Kitchen", "Dune: Part Two"), list.map { it.show.title })
         assertEquals("Late News", list[2].next?.title)
+    }
+
+    @Test
+    fun theHouseholdsOwnTeamLeads() {
+        val channels = listOf(ch(1, "Neon One"), ch(2, "Football"), ch(4, "Hockey Live"))
+        val guide = mapOf(
+            "e1" to listOf(Programme(now - 10 * min, now + 20 * min, "Night Kitchen")),
+            "e2" to listOf(Programme(now - 30 * min, now + 90 * min, "Allsvenskan: Luleå – AIK")),
+            "e4" to listOf(Programme(now - 5 * min, now + 60 * min, "SHL: Luleå – Frölunda"))
+        )
+        val mine = OsMyTeam.Mine(hockey = HockeyTeam("LHF", "Luleå", "Luleå Hockey", null))
+        // (Home's hockey team: the football match with the same town in it is not theirs)
+        assertEquals(listOf("SHL: Luleå – Frölunda", "Allsvenskan: Luleå – AIK", "Night Kitchen"), osOnTvNow(channels, guide, now, mine = mine).map { it.show.title })
+        assertEquals(listOf(true, false, false), osOnTvNow(channels, guide, now, mine = mine).map { it.mine })
+        val aik = OsMyTeam.Mine(followed = listOf("AIK"))
+        assertEquals("c2", osOnTvNow(channels, guide, now, mine = aik).first().channel.id)
+        // The guide: it leads, the rest keep their order; one not begun leads from half an hour before
+        assertEquals(listOf("c4"), OsMyTeam.on(channels, guide, now, mine).map { it.id })
+        assertEquals(listOf("c4", "c1", "c2"), OsMyTeam.lead(channels, listOf("c4")).map { it.id })
+        assertEquals(emptyList<IptvChannel>(), OsMyTeam.on(channels, guide, now - 60 * min, mine))
+        assertEquals(1, OsMyTeam.on(channels, guide, now - 20 * min, mine).size)
     }
 
     @Test

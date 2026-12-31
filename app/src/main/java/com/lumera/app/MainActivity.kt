@@ -68,6 +68,7 @@ import com.lumera.app.ui.details.DetailsScreen
 import com.lumera.app.ui.home.GridViewScreen
 import com.lumera.app.ui.home.HomeScreen
 import com.lumera.app.ui.watchlist.WatchlistScreen
+import com.lumera.app.ui.watchlist.osListIdeas
 import com.lumera.app.ui.home.HomeViewModel
 import com.lumera.app.data.model.stremio.MetaItem
 import com.lumera.app.data.model.stremio.Stream
@@ -832,6 +833,8 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra("nt_tickets", false) == true) NtTab.tickets = true
         intent?.removeExtra("nt_tab")
         intent?.removeExtra("nt_tickets")
+        if (intent?.getBooleanExtra("nt_stub", false) == true) com.lumera.app.ui.watchlist.OsMorningStub.demo = true
+        intent?.removeExtra("nt_stub")
         // A playlist and guide to open Live TV on (the CI's OS pass serves made-up channels)
         intent?.getStringExtra("nt_iptv")?.takeIf { it.isNotBlank() }?.let { url ->
             val epg = intent.getStringExtra("nt_epg").orEmpty()
@@ -1606,7 +1609,17 @@ class MainActivity : ComponentActivity() {
 
                                 // Shared enter content handler
                                 val handleEnterContent: () -> Unit = {
-                                    when(currentNav) {
+                                    // (OS: Right pressed while the page is still on its way was lost, and the OK
+                                    // after it met the profile: the page takes the focus as soon as it stands)
+                                    if (com.lumera.app.os.NeonOs.active) uiScope.launch {
+                                        com.lumera.app.os.OsFocus.whenThere(when (currentNav) {
+                                            NavDestination.Search -> searchEntryRequester
+                                            NavDestination.Settings -> settingsEntryRequester
+                                            NavDestination.Watchlist -> watchlistEntryRequester
+                                            NavDestination.LiveTv -> liveTvEntryRequester
+                                            else -> homeEntryRequester
+                                        }, now = true, most = 180)
+                                    } else when(currentNav) {
                                         NavDestination.Home, NavDestination.Movies, NavDestination.Series -> homeEntryRequester.requestFocus()
                                         NavDestination.Search -> searchEntryRequester.requestFocus()
                                         NavDestination.Settings -> settingsEntryRequester.requestFocus()
@@ -1810,6 +1823,8 @@ class MainActivity : ComponentActivity() {
                                                         entryRequester = watchlistEntryRequester,
                                                         drawerRequester = drawerRequesters[NavDestination.Watchlist]!!,
                                                         watchedIds = watchlistHomeVm.state.collectAsState().value.watchedIds,
+                                                        ideas = watchlistHomeVm.state.collectAsState().value.let { s -> remember(s.mixedRows, s.watchedIds) { osListIdeas(s.mixedRows, s.watchedIds) } },
+                                                        onKeep = watchlistHomeVm::setInMyList,
                                                         onBrowse = {
                                                             currentNav = NavDestination.Movies
                                                             drawerRequesters[NavDestination.Movies]?.requestFocus()
@@ -2014,6 +2029,8 @@ class MainActivity : ComponentActivity() {
                                                         entryRequester = watchlistEntryRequester,
                                                         drawerRequester = drawerRequesters[NavDestination.Watchlist]!!,
                                                         watchedIds = watchlistHomeVm.state.collectAsState().value.watchedIds,
+                                                        ideas = watchlistHomeVm.state.collectAsState().value.let { s -> remember(s.mixedRows, s.watchedIds) { osListIdeas(s.mixedRows, s.watchedIds) } },
+                                                        onKeep = watchlistHomeVm::setInMyList,
                                                         onBrowse = {
                                                             currentNav = NavDestination.Movies
                                                             drawerRequesters[NavDestination.Movies]?.requestFocus()
@@ -2250,6 +2267,7 @@ class MainActivity : ComponentActivity() {
                                             else -> {
                                                 // (Neon Tokyo OS: the film begins here, under the signs going out)
                                                 playerState.beginAhead(this@MainActivity, uiScope, playbackId, playbackSettingsOf(currentProfile), url, resolvedPlaybackTitle.ifBlank { selectedMovieTitle }, playbackTrackSelectionStore.getSelection(playbackId))
+                                                com.lumera.app.ui.player.os.NeonStartAhead.light(this@MainActivity, uiScope, playbackId, selectedMovieTitle.takeIf { playbackType.equals("series", true) }, resolvedPlaybackTitle.ifBlank { selectedMovieTitle })
                                                 com.lumera.app.ui.motion.NeonMotion.lightsOut { activeView = "player" }
                                             }
                                         }
@@ -3013,6 +3031,7 @@ class MainActivity : ComponentActivity() {
                         PlayerChoiceDialog(
                             onInternal = {
                                 playerState.showPlayerChoiceDialog = false
+                                com.lumera.app.ui.player.os.NeonStartAhead.light(this@MainActivity, updateScope, selectedPlaybackId, selectedMovieTitle.takeIf { selectedPlaybackType.equals("series", true) }, selectedPlaybackTitle.ifBlank { selectedMovieTitle })
                                 playerState.beginAhead(this@MainActivity, updateScope, selectedPlaybackId, playbackSettingsOf(currentProfile), selectedVideoUrl, selectedPlaybackTitle.ifBlank { selectedMovieTitle }, playbackTrackSelectionStore.getSelection(selectedPlaybackId))
                                 com.lumera.app.ui.motion.NeonMotion.lightsOut { activeView = "player" }
                             },

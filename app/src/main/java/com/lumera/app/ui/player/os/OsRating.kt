@@ -77,7 +77,7 @@ private fun RateButton(choice: RateChoice, chosen: Boolean, wide: Boolean, modif
     val focused by source.collectIsFocusedAsState()
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(150), label = "rate")
     val shape = RoundedCornerShape(999.dp)
-    val rest = if (chosen) NeonPalette.Cyan else Color.White.copy(alpha = 0.86f)
+    val rest = if (chosen) Color.White else Color.White.copy(alpha = 0.86f)
     // (chosen and in focus: the white plate with its mark and word in the deep cyan, so the
     // choice still shows under the focus, critic film round 6)
     // (then dark as any focused word: the deep cyan read at about 3:1 on the white, critic film
@@ -87,9 +87,12 @@ private fun RateButton(choice: RateChoice, chosen: Boolean, wide: Boolean, modif
         modifier
             .height(if (wide) 44.dp else 42.dp)
             .clip(shape)
-            .background(lerp(if (chosen) NeonPalette.Cyan.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.1f), Color(0xF2F4F9FF), lit))
+            // (chosen: filled with the one blue whatever is on in the OS has, Settings' switches and
+            // Control Center's tiles; it was a cyan of the film app's own)
+            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(if (chosen) listOf(com.lumera.app.os.OsOn.from, com.lumera.app.os.OsOn.to) else listOf(Color.White.copy(alpha = 0.1f), Color.White.copy(alpha = 0.1f))))
+            .background(Color(0xF2F4F9FF).copy(alpha = 0.95f * lit))
             // (chosen keeps its cyan rim in focus too, round 8: the white plate alone read as only focused)
-            .border(if (chosen && focused) 2.dp else 1.dp, if (chosen) NeonPalette.Cyan.copy(alpha = if (focused) 1f else 0.7f) else Color.White.copy(alpha = 0.16f * (1f - lit)), shape)
+            .border(if (chosen && focused) 2.dp else 1.dp, if (chosen) (if (focused) com.lumera.app.os.OsOn.ink else com.lumera.app.os.OsOn.lit.copy(alpha = 0.7f)) else Color.White.copy(alpha = 0.16f * (1f - lit)), shape)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .focusable(interactionSource = source)
             .padding(horizontal = if (wide) 14.dp else 11.dp),

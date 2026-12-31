@@ -356,6 +356,9 @@ class DetailsViewModel @Inject constructor(
         return (record.duration - record.position).takeIf { it > 60_000L }
     }
 
+    /** Neon Tokyo OS: whose prints of the film lie on its page. */
+    val osProfile: Int? get() = profileConfigurationManager.getLastActiveProfileId()
+
     /** Neon Tokyo OS: where [id], what Resume starts, was left; null for one not begun. */
     private suspend fun leftAt(id: String?): LeftAt? {
         if (id == null || !com.lumera.app.os.NeonOs.active) return null

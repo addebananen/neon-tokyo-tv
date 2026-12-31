@@ -159,7 +159,7 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
                 Modifier.fillMaxSize().padding(start = 16.dp, end = 48.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.Bottom
             ) {
-                Box(Modifier.size(width = 22.dp, height = 2.dp).background(com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f), RoundedCornerShape(1.dp)))
+                Box(Modifier.size(width = 22.dp, height = 2.dp).background(com.lumera.app.os.OsOn.lit.copy(alpha = 0.9f), RoundedCornerShape(1.dp)))
                 Spacer(Modifier.height(8.dp))
                 // (what kind it is, "TRAILER 2": its name stands under the card, and set here too it
                 // was said twice, critic film round 22)
@@ -207,20 +207,23 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
             // round 2: a disc on every still sat over faces and the trailers' own lettering)
             Box(
                 Modifier
-                    .align(Alignment.Center)
+                    // (in the corner, grown from the small one there: over the middle it lay on faces and
+                    // the trailers' own lettering, critic film round 69)
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 12.dp, bottom = 12.dp)
                     // (on every card alike, the stand-in too: in focus only, critic film round 21)
                     // (in focus only, the episode cards' own dark disc and white mark: a faint one
                     // on a card still waiting for its still made one card look to be in another
                     // state, critic film round 27; a card waiting shows the title's own picture)
                     .graphicsLayer { val s = 0.85f + 0.15f * lit; scaleX = s; scaleY = s; alpha = lit }
-                    .size(42.dp)
+                    .size(34.dp)
                     .background(Color.Black.copy(alpha = 0.5f), CircleShape)
                     // (a hairline rim so the disc reads on a dark still as on a light one: on a dark robe it all
                     // but vanished, critic film round 28)
                     .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -326,7 +329,7 @@ internal fun OsInformation(
                 .padding(top = 6.dp)
                 .width(28.dp * lit)
                 .height(2.dp)
-                .background(com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f * lit), RoundedCornerShape(1.dp))
+                .background(com.lumera.app.os.OsOn.lit.copy(alpha = 0.9f * lit), RoundedCornerShape(1.dp))
         )
         Spacer(Modifier.height(6.dp))
         // The whole story, which the top of the page cuts to three lines (critic round 2: "the

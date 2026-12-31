@@ -35,6 +35,10 @@ object OsOn {
     val to = Color(0xFF14A9F2)
     /** The same as one colour, for a mark on a white plate. */
     val ink = Color(0xFF1668E8)
+    /** The same as a light, for a line, a small mark or a word on the night: how far something has run, what is chosen. */
+    val light = Color(0xFF5FB7FF)
+    /** [light] in this OS, the TV app's cyan in the TV app: for the pages the two share. */
+    val lit: Color get() = if (NeonOs.active) light else Color(0xFF3EF0FF)
 }
 
 /**

@@ -31,8 +31,13 @@ data class IptvChannel(
     /** Where a programme of it plays from its start, with stand-ins for the times ([Catchup]). */
     val catchup: String? = null,
     /** The time zone the catch-up address's date and time are in (an Xtream server's own). */
-    val catchupZone: String? = null
-)
+    val catchupZone: String? = null,
+    /** Neon Tokyo OS: the country its name began with ("NO"), where that is not the box's own ([OsChannelNames]). */
+    val country: String? = null
+) {
+    /** Its name with that country after it, where there is one line for both: "Discovery · NO". */
+    val said: String get() = if (country == null) name else "$name  \u00B7  $country"
+}
 
 /** One programme in the guide, times in epoch milliseconds. */
 data class Programme(val start: Long, val stop: Long, val title: String, val description: String = "") {

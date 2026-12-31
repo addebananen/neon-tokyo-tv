@@ -33,7 +33,7 @@ internal fun OsAdvisory(rating: String, modifier: Modifier = Modifier) {
             Modifier
                 .width(3.dp)
                 .height(46.dp)
-                .background(NeonPalette.Cyan.copy(alpha = 0.95f), RoundedCornerShape(2.dp))
+                .background(com.lumera.app.os.OsOn.lit.copy(alpha = 0.95f), RoundedCornerShape(2.dp))
         )
         Spacer(Modifier.width(12.dp))
         Column {

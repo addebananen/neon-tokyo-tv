@@ -17,9 +17,11 @@ class OsChannelNamesTest {
     }
 
     @Test
-    fun `only the box's own country is left out`() {
+    fun `another country stands beside the name, the box's own nowhere`() {
         val said = OsChannelNames.atHome(listOf(channel("SE: Discovery"), channel("NO: Discovery")), home = "SE")
-        assertEquals(listOf("Discovery", "NO: Discovery"), said.map { it.name })
+        assertEquals(listOf("Discovery", "Discovery"), said.map { it.name })
+        assertEquals(listOf(null, "NO"), said.map { it.country })
+        assertEquals(listOf("Discovery", "Discovery  \u00B7  NO"), said.map { it.said })
         assertEquals(listOf("SE: Discovery", "NO: Discovery"), said.map { it.id })
         assertEquals("SE", OsChannelNames.home("Europe/Stockholm", "US"))
         assertEquals("US", OsChannelNames.home("GMT", "us"))
@@ -29,6 +31,7 @@ class OsChannelNamesTest {
     fun `a list of one country needs none said`() {
         assertTrue(OsChannelNames.oneCountry(listOf(channel("DK: DR1"), channel("DK: TV 2"), channel("Kanal 5"))))
         assertFalse(OsChannelNames.oneCountry(listOf(channel("DK: DR1"), channel("NO: NRK1"))))
+        assertTrue(OsChannelNames.oneCountry(OsChannelNames.atHome(listOf(channel("DK: DR1"), channel("DK: TV 2")), home = "SE")))
         assertFalse(OsChannelNames.oneCountry(listOf(channel("DR1"), channel("TV 2"), channel("NO: NRK1"))))
     }
 }
