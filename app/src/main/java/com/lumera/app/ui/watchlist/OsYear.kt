@@ -382,7 +382,7 @@ internal object OsYearSeen {
 private val PITCH: Dp = 72.dp
 /** The ground the city stands on, from the screen's top, and how tall its tallest stands. */
 private val GROUND: Dp = 462.dp
-private val TALLEST: Dp = 200.dp
+private val TALLEST: Dp = 188.dp
 private val FLOOR_MOST: Dp = 34.dp
 private val POSTER_W: Dp = 78.dp
 private val POSTER_H: Dp = 117.dp

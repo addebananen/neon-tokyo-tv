@@ -617,6 +617,11 @@ internal fun OsSearch(
                 val bestFirst = searching && state.wish.isEmpty() && state.results.isNotEmpty()
                 val hasBesides = gameHits.isNotEmpty() || tvHits.isNotEmpty() || otherPeople.isNotEmpty()
                 if (!bestFirst && hasBesides) besides()
+                // (letters from the phone while a line below has the focus: the lines go with the third one,
+                // and the focus went with them, to the side menu. It goes to the keys at the first)
+                var below by remember { mutableStateOf(false) }
+                LaunchedEffect(state.query) { if (below && state.query.isNotEmpty()) runCatching { entryRequester.requestFocus() } }
+                Column(Modifier.onFocusChanged { below = it.hasFocus }) {
                 // Before a search: the evening it is, and what to look for on it, a press each
                 if (!searching && com.lumera.app.os.NeonOs.box) {
                     val evening = remember(state.query.isEmpty()) { java.time.ZonedDateTime.now() }
@@ -644,6 +649,7 @@ internal fun OsSearch(
                     Spacer(Modifier.height(14.dp))
                 } else {
                     Spacer(Modifier.height(6.dp))
+                }
                 }
 
                 // (the last word's titles stand back while the new one's are looked for: undimmed they

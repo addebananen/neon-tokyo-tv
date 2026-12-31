@@ -836,15 +836,18 @@ for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.4; done
 sleep 7
 shot search-discover
 # (the evening's own wishes over it: one of them searched for; two bare caps, logged)
-if focus_seek "Back to the" DPAD_RIGHT 9; then
+key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; key DPAD_UP; sleep 0.5
+if focus_seek "The " DPAD_RIGHT 4 || focus_seek "Need a laugh" DPAD_LEFT 4; then
   adb exec-out screencap -p > "$OUT/search-tonight.png"
   key DPAD_CENTER; sleep 5
   adb exec-out screencap -p > "$OUT/search-tonight-found.png"
   adb logcat -d -s OsSearch:I | grep -E "tonight|wish " | tail -n 4 > "$OUT/search-tonight.txt"
-  adb shell input keyevent $(printf 'DEL %.0s' $(seq 1 12)); sleep 1
 else
   echo "::warning::the search never offered the evening's wishes"
 fi
+# (afresh, the field empty and the keys with the focus)
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search dune > /dev/null 2>&1; sleep 6
+for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.4; done
 # A person: a line of the people whose name fits (face, name, what they're known for) over the
 # titles; OK opens their page. (No shot of the "nothing found" note any more: part b ends at 70)
 for k in z e n d a y a; do adb shell input text "$k"; sleep 0.4; done
@@ -1454,8 +1457,7 @@ adb reverse --remove tcp:8091 > /dev/null 2>&1
 # A title's page with no network: it says so in the look's light, with what is recorded on the box
 # to watch meanwhile (a bare cap; health's walk checks that it opens by itself afterwards)
 adb shell svc wifi disable; adb shell svc data disable; sleep 4
-# (a film whose page has been open: it stands on its own picture)
-open_title movie tt15239678 "Dune: Part Two"
+open_title movie tt0111161 "The Shawshank Redemption"
 wait_for "No network right now" 20 || echo "::warning::a title's page with no network did not say so"
 sleep 1.5
 adb exec-out screencap -p > "$OUT/page-offline.png"
@@ -1759,7 +1761,8 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   [ "$PART" = b4 ] || grep -q "coming up: [1-9]" "$OUT/coming-up-log.txt" || echo "::warning::the Watchlist showed nothing coming up"
   # (with nothing coming up the page leaves the remote in the menu: Right is into the page)
   [ "$PART" = b4 ] && { key DPAD_RIGHT; sleep 0.7; }
-  for i in 1 2 3 4; do key DPAD_DOWN; sleep 0.7; done
+  # (opened before anything on it had the focus, the first Down went to the menu, run 1057)
+  focus_seek "ADMIT" DPAD_DOWN 4 || { key DPAD_RIGHT; sleep 1; focus_seek "ADMIT" DPAD_DOWN 4; }
   sleep 1.2
   adb exec-out screencap -p > "$OUT/film-watched.png"
   # (OK held on a ticket asks what about it: with whom it was seen, or off the list, the last line)
@@ -1877,12 +1880,23 @@ if [ "$(adb shell date +%m | tr -dc 0-9)" = 12 ] || [ "$(adb shell date +%m | tr
   key BACK; sleep 3
   shot year-back
   key BACK; sleep 2
+  focus_seek "YOUR 20" DPAD_RIGHT 0 || echo "::warning::the year put away left the focus elsewhere"
 fi
 focus_seek "Tokyo Nights" DPAD_RIGHT 3
 shot watchlist-ticket-stub
 # (its page: Resume says where it was left, in the colours of what was seen; a bare cap)
 key DPAD_CENTER; sleep 9
 adb exec-out screencap -p > "$OUT/page-resume-colours.png"
+key BACK; sleep 2
+# (a film seen once, its page never open here, with no network: on what the box keeps of it)
+adb shell svc wifi disable; adb shell svc data disable; sleep 4
+open_title movie tt0099785 "Home Alone"
+wait_for "No network right now" 20 || echo "::warning::a film seen before did not say there is no network"
+sleep 1.5
+adb exec-out screencap -p > "$OUT/page-offline-own.png"
+adb shell input keyevent DPAD_CENTER; sleep 0.3
+adb exec-out screencap -p > "$OUT/page-offline-looking.png"
+adb shell svc wifi enable; adb shell svc data enable; sleep 4
 key BACK; sleep 2
 # The morning after: last night's ticket among Home's widgets (nt_stub: the last one seen, whatever
 # the hour), then with the focus on it (two bare caps, logged)

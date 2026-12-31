@@ -41,7 +41,7 @@ internal object OsTonight {
         if (genre !in taken) add(wish) else add(OsTonightWish("Need a laugh", "funny films").takeIf { genre != "Comedy" } ?: OsTonightWish("Edge of your seat", "tense thrillers"))
         // (a different decade each day, the neon ones most often)
         val decade = listOf("80s", "90s", "80s", "70s", "90s", "80s", "60s")[(now.dayOfYear % 7)]
-        add(OsTonightWish("Back to the $decade", "$decade films"))
+        add(OsTonightWish("The $decade", "$decade films"))
     }
 
     /**

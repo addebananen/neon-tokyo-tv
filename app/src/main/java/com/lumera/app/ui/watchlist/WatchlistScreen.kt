@@ -528,6 +528,9 @@ fun WatchlistScreen(
                         val left = viewModel.yearLeft ?: return@LaunchedEffect
                         if (System.currentTimeMillis() - left.third < 15 * 60_000L) viewModel.yearOpen = true else viewModel.yearLeft = null
                     }
+                    // (the year put away: the focus on its card, also when a title's page was open in between,
+                    // which made this page anew with the focus at its top)
+                    var yearShut by remember { mutableStateOf(0) }
                     year?.takeIf { viewModel.yearOpen }?.let { y ->
                         OsYearPage(
                             y, currentProfile?.name.orEmpty(), currentProfile?.id,
@@ -537,11 +540,12 @@ fun WatchlistScreen(
                                 viewModel.yearOpen = false
                                 onMovieClick(item)
                             },
-                            onClose = { viewModel.yearLeft = null; viewModel.yearOpen = false }
+                            onClose = { viewModel.yearLeft = null; viewModel.yearOpen = false; yearShut++ }
                         )
                     }
                     OsWatchedRow(
                         year = year,
+                        yearShut = yearShut,
                         onYear = { viewModel.yearLeft = null; viewModel.yearOpen = true },
                         list = watchedLately,
                         admit = currentProfile?.name.orEmpty(),
@@ -657,6 +661,8 @@ private fun OsWatchedRow(
     /** The year they add up to, a card in the row: first in December and January, else last. */
     year: OsYear?,
     onYear: () -> Unit,
+    /** Counts each time the year was put away: its card takes the focus. */
+    yearShut: Int,
     startPadding: androidx.compose.ui.unit.Dp,
     drawerRequester: FocusRequester,
     entryRequester: FocusRequester?,
@@ -671,6 +677,8 @@ private fun OsWatchedRow(
 ) {
     val now = remember { System.currentTimeMillis() }
     val yearFirst = year != null && remember { osYearLeads(now) }
+    val yearCard = remember { FocusRequester() }
+    LaunchedEffect(yearShut) { if (yearShut > 0) com.lumera.app.os.OsFocus.whenThere(yearCard) }
     var focusedAt by remember { mutableStateOf(-1) }
     // (after a title is forgotten the focus goes to the one that takes its place)
     var refocus by remember { mutableStateOf<Int?>(null) }
@@ -773,6 +781,7 @@ private fun OsWatchedRow(
                 OsYearCard(
                     year, profileId, onYear,
                     Modifier
+                        .focusRequester(yearCard)
                         .then(if (entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
                         .focusProperties { left = drawerRequester }
                 )
@@ -796,7 +805,7 @@ private fun OsWatchedRow(
                             .osAhead { this.title(w.item.type, w.item.id, w.item.addonBaseUrl, w.item.name, w.item.background, w.item.poster, card = w.item) }
                 )
             }
-            if (year != null && !yearFirst) item(key = "year") { OsYearCard(year, profileId, onYear) }
+            if (year != null && !yearFirst) item(key = "year") { OsYearCard(year, profileId, onYear, Modifier.focusRequester(yearCard)) }
         }
         }
     }
