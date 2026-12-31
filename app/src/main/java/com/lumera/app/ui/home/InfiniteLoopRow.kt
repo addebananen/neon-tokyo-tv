@@ -222,7 +222,9 @@ fun InfiniteLoopRow(
     repeatGate: DpadRepeatGate,
     pivotFocusRequester: FocusRequester? = null,
     isLandscapeCards: Boolean = false,
-    enrichedItems: Map<String, MetaItem> = emptyMap()
+    enrichedItems: Map<String, MetaItem> = emptyMap(),
+    /** Neon Tokyo OS: said after the row's name, on its line. */
+    beside: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null
 ) {
     val density = LocalDensity.current
     val paddingPx = remember(density, startPadding) { with(density) { startPadding.toPx() } }
@@ -286,14 +288,18 @@ fun InfiniteLoopRow(
     }
 
     Column(modifier = Modifier.graphicsLayer { clip = false }) {
+        androidx.compose.foundation.layout.Row {
         Text(
             text = com.lumera.app.os.osListName(title),
             color = Color.White.copy(0.9f),
             style = NeonType.rowTitle().themed(),
+            maxLines = 1,
             // (Neon Tokyo OS: more air under the name, which a poster in focus grows up toward:
             // round 42 found 6 px between them)
-            modifier = Modifier.padding(start = startPadding, bottom = if (com.lumera.app.os.NeonOs.active) 18.dp else 12.dp)
+            modifier = Modifier.alignByBaseline().padding(start = startPadding, bottom = if (com.lumera.app.os.NeonOs.active) 18.dp else 12.dp)
         )
+        beside?.invoke(this)
+        }
 
         // Stable reference to avoid recomposition from lambda re-allocation
         val wrappedOnFocused = onFocused

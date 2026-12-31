@@ -381,7 +381,7 @@ open_title() {
 page_ready() {
   local end=$((SECONDS + $1 * 3))
   while [ "$(pages_up)" -le "${UP0:-0}" ]; do [ "$SECONDS" -ge "$end" ] && return 1; sleep 0.7; done
-  wait_for "Play\\|Resume" 10
+  wait_for "Play\\|Resume\\|Look again" 10
 }
 # A made-up sources addon on the runner (its sources the test film, named as a service's are),
 # so the page shows its best source under Play and a held Play the whole list. (Sizes in GiB as
@@ -1403,7 +1403,7 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     if focus_seek "About the film" DPAD_DOWN 24; then
       adb exec-out screencap -p > "$OUT/live-about-film.png"
       key DPAD_CENTER
-      if wait_for "Play\\|Resume" 30; then sleep 3; adb exec-out screencap -p > "$OUT/page-from-live.png"; fi
+      if wait_for "Play\\|Resume\\|Look again" 30; then sleep 3; adb exec-out screencap -p > "$OUT/page-from-live.png"; fi
       key BACK; sleep 1.5
     else
       echo "::warning::Cinema Blue's menu offered no About the film"

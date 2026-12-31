@@ -11,10 +11,19 @@ class OsTonightTest {
     private fun at(day: Int, hour: Int, minute: Int = 0) = ZonedDateTime.of(2026, 12, day, hour, minute, 0, 0, ZoneId.of("Europe/Stockholm"))
 
     @Test fun saysTheEveningAsOneDoes() {
-        assertEquals("Thursday night", OsTonight.head(at(31, 21)))
-        assertEquals("Thursday evening", OsTonight.head(at(31, 18)))
+        assertEquals("Thursday night", OsTonight.head(at(17, 21)))
+        assertEquals("Thursday evening", OsTonight.head(at(17, 18)))
         // (one in the morning of a Friday is still Thursday's night)
         assertEquals("Thursday night", OsTonight.head(at(11, 1)))
+    }
+
+    @Test fun theLastEveningOfTheYearHasItsOwnName() {
+        assertEquals("New Year\u2019s Eve", OsTonight.head(at(31, 21)))
+        assertEquals("New Year\u2019s Eve", OsTonight.head(at(31, 23).plusHours(2)))
+        assertEquals("Christmas Eve", OsTonight.head(at(24, 18)))
+        assertEquals("Thursday morning", OsTonight.head(at(31, 9)))
+        assertEquals(OsTonightWish("Before midnight", "films under 140 minutes"), OsTonight.wishes(at(31, 21, 30), emptyList()).first())
+        assertNotNull(osMoodOf("films under 140 minutes"))
     }
 
     @Test fun everyWishIsOneTheSearchUnderstands() {

@@ -137,6 +137,9 @@ internal fun OsStampPicker(
         val held = remember { Animatable(if (now == null) 1f else 0f) }
         var done by remember { mutableStateOf(false) }
         var word by remember { mutableStateOf(now ?: words[start]) }
+        // (what is on the paper, for the keys' words: they said "Stamp it" with the stamp down, critic
+        // film round 70)
+        var on by remember { mutableStateOf(now) }
         LaunchedEffect(Unit) {
             com.lumera.app.os.OsFocus.whenThere(requesters[start])
             come.animateTo(1f, tween(220))
@@ -159,7 +162,8 @@ internal fun OsStampPicker(
                     }.focusProperties { canFocus = false }
                 ) {
                     ticket {
-                        OsStamp(word, lit = { 1f }, show = { 1f - 0.5f * held.value }, press = { held.value })
+                        // (held a little in over the paper: it hung over the stub's perforation, critic film round 70)
+                        OsStamp(word, lit = { 1f }, modifier = Modifier.graphicsLayer { translationX = -26.dp.toPx() * held.value }, show = { 1f - 0.5f * held.value }, press = { held.value })
                     }
                 }
                 Spacer(Modifier.height(78.dp))
@@ -184,12 +188,14 @@ internal fun OsStampPicker(
                             if (w == now) {
                                 OsSounds.play(OsSounds.Kind.Off, claim = true)
                                 onSay(null)
+                                on = null
                                 scope.launch { held.animateTo(1f, tween(160)); onClose() }
                             } else {
                                 word = w
                                 onSay(w)
                                 scope.launch {
                                     if (!OsAccess.reduceMotion) held.animateTo(0f, tween(110, easing = FastOutLinearInEasing)) else held.snapTo(0f)
+                                    on = w
                                     OsSounds.play(OsSounds.Kind.On, claim = true)
                                     delay(620)
                                     onClose()
@@ -200,9 +206,9 @@ internal fun OsStampPicker(
                 }
             }
             Row(Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = 22.dp)) {
-                OsKeyHint("OK", if (words[at] == now) "Take it off" else "Stamp it", wordColor = Color.White.copy(alpha = 0.62f), small = true)
+                OsKeyHint("OK", if (words[at] == on) "Take it off" else "Stamp it", wordColor = Color.White.copy(alpha = 0.62f), small = true)
                 Spacer(Modifier.width(18.dp))
-                OsKeyHint("Back", "Close", wordColor = Color.White.copy(alpha = 0.62f), small = true)
+                OsKeyHint("Back", if (on != null) "Done" else "Close", wordColor = Color.White.copy(alpha = 0.62f), small = true)
             }
         }
         LaunchedEffect(title) { Log.i("NeonWatched", "a word for it: $title") }

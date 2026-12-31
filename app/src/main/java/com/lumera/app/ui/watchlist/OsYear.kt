@@ -347,7 +347,7 @@ internal fun OsYearCard(year: OsYear, profile: Int?, onClick: () -> Unit, modifi
             .padding(start = 16.dp, end = 14.dp, top = 15.dp)
     ) {
         Column {
-            Text("YOUR ${year.year}", fontFamily = GlassFamily, fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, color = NeonPalette.Cyan.copy(alpha = 0.92f), maxLines = 1)
+            Text("YOUR ${year.year}", fontFamily = GlassFamily, fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.92f), maxLines = 1)
             Spacer(Modifier.height(5.dp))
             Text(
                 osYearWords(year.films, year.episodes, ", "),
@@ -390,6 +390,10 @@ private val POSTER_GAP: Dp = 12.dp
 /** The posters never stand higher than this: the words are above it. */
 private val POSTER_TOP: Dp = 112.dp
 private const val POSTERS = 6
+
+/** Where [month]'s posters begin, [wide] in all: over its tower, within the page's margins. */
+private fun androidx.compose.ui.unit.Density.signsLeft(month: Int, wide: Float): Float =
+    (48.dp.toPx() + (month + 0.5f) * PITCH.toPx() - wide / 2).coerceAtMost(912.dp.toPx() - wide).coerceAtLeast(48.dp.toPx())
 
 /** A month's tower: its width, and with it the room it leaves its neighbours. */
 private fun towerWide(m: Int): Dp = when (m % 4) { 0 -> 54.dp; 1 -> 48.dp; 2 -> 58.dp; else -> 51.dp }
@@ -520,7 +524,8 @@ internal fun OsYearPage(
                     Text(
                         (if (name.isBlank()) "YOUR ${year.year}" else "${name.trim()}  \u00B7  ${year.year}").uppercase(),
                         fontFamily = GlassFamily, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp,
-                        color = NeonPalette.Cyan.copy(alpha = 0.92f), maxLines = 1
+                        // (the ticket's own blue: "YOUR 2026" stood in cyan beside "ADMIT ADRIAN", round 70)
+                        color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.92f), maxLines = 1
                     )
                     Spacer(Modifier.height(4.dp))
                     NeonText(osYearWords(year.films, year.episodes), style = NeonType.headline(32.sp, glow = NeonPalette.Cyan), color = Color.White, maxLines = 1)
@@ -536,7 +541,20 @@ internal fun OsYearPage(
                 }
                 Spacer(Modifier.width(24.dp))
                 // (the month looked at, or the title: level with the year's own words)
-                Column(Modifier.width(250.dp).padding(top = 20.dp), horizontalAlignment = Alignment.End) {
+                // (a title's name ends where the last of its posters does: at the margin it stood 124 px
+                // past the one it named, critic film round 70)
+                Column(
+                    Modifier.width(250.dp).padding(top = 20.dp).offset {
+                        val shown = here.titles.size.coerceAtMost(POSTERS)
+                        if (pick < 0 || shown == 0) androidx.compose.ui.unit.IntOffset.Zero
+                        else {
+                            val wide = shown * POSTER_W.toPx() + (shown - 1) * POSTER_GAP.toPx()
+                            // (never into the year's own words)
+                            androidx.compose.ui.unit.IntOffset((signsLeft(month, wide) + wide - 912.dp.toPx()).coerceIn(-120.dp.toPx(), 0f).toInt(), 0)
+                        }
+                    },
+                    horizontalAlignment = Alignment.End
+                ) {
                     val picked = here.titles.getOrNull(pick)
                     Text(
                         picked?.item?.name ?: MONTHS[month], fontFamily = GlassFamily, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold,
@@ -570,8 +588,7 @@ internal fun OsYearPage(
                         .offset {
                             val floor = OsYearCity.floor(most, TALLEST.toPx(), FLOOR_MOST.toPx())
                             val wide = signs.size * POSTER_W.toPx() + (signs.size - 1) * POSTER_GAP.toPx()
-                            val mid = 48.dp.toPx() + (month + 0.5f) * PITCH.toPx()
-                            val left = (mid - wide / 2).coerceAtMost(912.dp.toPx() - wide).coerceAtLeast(48.dp.toPx())
+                            val left = signsLeft(month, wide)
                             val roof = (0..11).filter { m ->
                                 val x = 48.dp.toPx() + (m + 0.5f) * PITCH.toPx()
                                 x + towerWide(m).toPx() / 2 > left && x - towerWide(m).toPx() / 2 < left + wide

@@ -294,7 +294,9 @@ internal fun CinematicPauseOverlay(
     LaunchedEffect(Unit) {
         steps.forEachIndexed { i, a ->
             launch {
-                delay(70L * i)
+                // (with a print leaving the picture the words wait till it has cleared their places: its
+                // white edge went through the cast's names, critic film round 70)
+                delay(if (print == null || i == 0) 70L * i else 400L + 45L * i)
                 a.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 210f))
             }
         }

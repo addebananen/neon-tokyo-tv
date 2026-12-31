@@ -7,24 +7,11 @@ import org.junit.Test
 
 class OsSignsOutTest {
 
-    private val signs = OsSignsOut.ROWS..OsSignsOut.BUTTONS
-
     @Test
-    fun allLitAtRestAndAllOutAtTheEnd() {
-        signs.forEach {
-            assertEquals(1f, OsSignsOut.light(0f, it), 0f)
-            assertEquals(0f, OsSignsOut.light(1f, it), 0f)
-            assertTrue(OsSignsOut.light(0.999f, it) < 0.02f)
-        }
-    }
-
-    @Test
-    fun theyGoOneAfterTheOtherThePlayButtonLast() {
-        fun outAt(order: Int) = (0..1000).first { OsSignsOut.light(it / 1000f, order) <= 0.001f }
-        signs.zipWithNext { a, b -> assertTrue("$a before $b", outAt(a) < outAt(b)) }
-        // (the button pressed is still whole when the rows are well on their way)
-        assertEquals(1f, OsSignsOut.light(0.3f, OsSignsOut.BUTTONS), 0f)
-        assertTrue(OsSignsOut.light(0.3f, OsSignsOut.ROWS) < 0.15f)
+    fun allLitAtRestAndOutAtTheEnd() {
+        assertEquals(1f, OsSignsOut.light(0f), 0f)
+        assertEquals(0f, OsSignsOut.light(1f), 0f)
+        assertTrue(OsSignsOut.light(0.999f) < 0.02f)
     }
 
     @Test

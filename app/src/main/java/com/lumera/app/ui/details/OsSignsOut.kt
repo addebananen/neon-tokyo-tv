@@ -52,17 +52,10 @@ internal fun OsTube(modifier: Modifier = Modifier, length: Dp = 120.dp, thick: D
  * known goes straight on into the player's own dark. Nothing found: every sign comes on again.
  */
 internal object OsSignsOut {
-    const val ROWS = 0
-    const val SOURCE = 1
-    const val FACTS = 2
-    const val STORY = 3
-    const val BUTTONS = 4
-    private const val SIGNS = 5
-
     /** All out in this long; what is left of the picture and the title goes last, with the veil. */
-    // (130: the tube runs out over the page from the press, and buttons still lit under it read as
-    // cut through by it, critic film round 69)
-    const val OUT_MS = 130
+    // (all of them at once: the tube runs out over the page from the press, and with the buttons last
+    // it ran through five of them, critic film rounds 69 and 70)
+    const val OUT_MS = 120
 
     /** The way into the player from a page with signs: they go out where they stand, then the veil. (The player is not there before it: 330 were ninety more to wait for every film; speed critic 26.) */
     const val LEAVE_MS = 240
@@ -74,22 +67,13 @@ internal object OsSignsOut {
     @Volatile internal var allOut = false
     const val ON_MS = 200
 
-    /**
-     * How lit sign [order] is once the page has gone [p] of its way to dark (0 to 1): full, a dip,
-     * nearly full again, then out. Each has half its time to itself and half shared with the next.
-     */
-    fun light(p: Float, order: Int): Float {
-        if (p <= 0f) return 1f
-        if (p >= 1f) return 0f
-        val own = 2f / (SIGNS + 1)
-        val at = (p - order * own / 2f) / own
-        return when {
-            at <= 0f -> 1f
-            at < 0.25f -> 0.35f
-            at < 0.45f -> 0.85f
-            at < 1f -> 0.6f * (1f - (at - 0.45f) / 0.55f)
-            else -> 0f
-        }
+    /** How lit the signs are once the page has gone [p] of its way to dark (0 to 1): full, a dip, nearly full again, then out. */
+    fun light(p: Float): Float = when {
+        p <= 0f -> 1f
+        p < 0.22f -> 0.35f
+        p < 0.4f -> 0.75f
+        p < 1f -> 0.5f * (1f - (p - 0.4f) / 0.6f)
+        else -> 0f
     }
 }
 
@@ -118,9 +102,16 @@ internal fun rememberSignsOut(off: () -> Boolean): State<Float> {
     return out.asState()
 }
 
-/** One of the page's signs ([OsSignsOut]'s orders), read as it is drawn. */
-internal fun Modifier.osSign(out: State<Float>, order: Int): Modifier =
-    if (!NeonOs.active) this else graphicsLayer { alpha = OsSignsOut.light(out.value, order) }
+/** One of the page's signs, read as it is drawn. */
+internal fun Modifier.osSign(out: State<Float>): Modifier =
+    if (!NeonOs.active) this else graphicsLayer { alpha = OsSignsOut.light(out.value) }
+
+/**
+ * The page's title: lit through the wait for a source, and gone as the film's own neon name comes up
+ * in the dark behind it (two names lay over each other, critic film round 70).
+ */
+internal fun Modifier.osSignTitle(): Modifier =
+    if (!NeonOs.active) this else graphicsLayer { alpha = (1f - com.lumera.app.ui.motion.NeonMotion.veilNow / 0.38f).coerceIn(0f, 1f) }
 
 /**
  * The rows under the hero as one sign: what lies below [top] (px from the list's top, read as it is
@@ -129,7 +120,7 @@ internal fun Modifier.osSign(out: State<Float>, order: Int): Modifier =
  */
 internal fun Modifier.osRowsOut(out: State<Float>, top: () -> Float, least: () -> Float): Modifier =
     if (!NeonOs.active) this else drawWithContent {
-        val lit = OsSignsOut.light(out.value, OsSignsOut.ROWS).coerceAtLeast(least())
+        val lit = OsSignsOut.light(out.value).coerceAtLeast(least())
         if (lit >= 1f) { drawContent(); return@drawWithContent }
         val from = top().coerceIn(0f, size.height)
         if (from > 0f) clipRect(bottom = from) { this@drawWithContent.drawContent() }

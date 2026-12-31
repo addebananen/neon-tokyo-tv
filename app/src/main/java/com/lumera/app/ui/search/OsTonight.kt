@@ -15,6 +15,9 @@ internal data class OsTonightWish(val said: String, val query: String)
 internal object OsTonight {
     /** "Thursday night", as one says it: the small hours belong to the evening before. */
     fun head(now: ZonedDateTime): String {
+        // (the evenings with a name of their own: the last of the year was "Thursday night", critic film
+        // round 70)
+        eve(now)?.let { return it }
         val day = (if (now.hour < 5) now.minusDays(1) else now).dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }
         return day + when (now.hour) {
             in 5..11 -> " morning"
@@ -22,6 +25,13 @@ internal object OsTonight {
             in 17..20 -> " evening"
             else -> " night"
         }
+    }
+
+    /** The two evenings a year that are called something else than their day; the night after midnight is still theirs. */
+    internal fun eve(now: ZonedDateTime): String? {
+        val of = if (now.hour < 5) now.minusDays(1) else now
+        if (now.hour in 5..11 || of.monthValue != 12) return null
+        return when (of.dayOfMonth) { 24 -> "Christmas Eve"; 31 -> "New Year\u2019s Eve"; else -> null }
     }
 
     /** [favourites]: the genres the profile watches most, as [com.lumera.app.domain.SmartHome] names them. */
@@ -50,6 +60,11 @@ internal object OsTonight {
      */
     private fun overBy(now: ZonedDateTime): OsTonightWish? {
         if (now.hour !in 18..23) return null
+        // (everyone looks up at twelve that night)
+        if (now.monthValue == 12 && now.dayOfMonth == 31) {
+            val before = (23 * 60 + 50 - now.hour * 60 - now.minute) / 10 * 10
+            return if (before in 80..170) OsTonightWish("Before midnight", "films under $before minutes") else null
+        }
         val free = now.dayOfWeek == DayOfWeek.FRIDAY || now.dayOfWeek == DayOfWeek.SATURDAY
         val bed = if (free) now.toLocalDate().plusDays(1).atTime(1, 0) else now.toLocalDate().atTime(23, 30)
         val left = java.time.Duration.between(now.toLocalDateTime(), bed).toMinutes().toInt()

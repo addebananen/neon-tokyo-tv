@@ -71,6 +71,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.rounded.ThumbUpOffAlt
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.ThumbUp
@@ -807,7 +808,7 @@ private fun DetailsScreenBody(
                 val titleStyle = NeonType.headline(36.sp, glow = MaterialTheme.colorScheme.primary).themed()
 
                 // Neon Tokyo OS: the title catches a band of light once it has landed
-                Box(modifier = Modifier.entranceStep(0, heroPlayed).shine(contentReady, delayMs = 650)) {
+                Box(modifier = Modifier.osSignTitle().entranceStep(0, heroPlayed).shine(contentReady, delayMs = 650)) {
                 if (!currentMovie.logo.isNullOrEmpty()) {
                     TitleLogo(
                         url = currentMovie.logo.orEmpty(),
@@ -868,7 +869,7 @@ private fun DetailsScreenBody(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .osTubeWait(tubeWait)
-                        .osSign(signsOut, OsSignsOut.FACTS)
+                        .osSign(signsOut)
                         .entranceStep(1, heroPlayed)
                 ) {
                     Text(
@@ -975,12 +976,15 @@ private fun DetailsScreenBody(
                         }
                         if (currentMovie.type == "movie" && it in 20..400 && !notOut && !(com.lumera.app.os.NeonOs.active && state.sourcesNone)) {
                             // A film already started ends when what is left of it has played
-                            val leftMs = state.movieLeftMs?.takeIf { left -> left < it * 60_000L }
+                            // (OS: by what the line under Resume says is left, and not said twice: "Ends at
+                            // 00:19" stood over "6 min left" at half past nine, critic film round 70)
+                            val shown = state.left?.takeIf { com.lumera.app.os.NeonOs.active }?.leftMs?.takeIf { left -> left > 60_000L }
+                            val leftMs = shown ?: state.movieLeftMs?.takeIf { left -> left < it * 60_000L }
                             // (OS: while the On TV button has the focus, the airing's own times:
                             // "Ends at 20:02" beside "On TV tonight 18:22" read as the airing's
                             // end, critic film round 54; Play's end again as the focus leaves)
                             val airs = osOnTvAirs.value?.takeIf { com.lumera.app.os.NeonOs.active && (osHoldWho.value in OS_ON_TV_HOLDS || osOnTvMenu.value) }
-                            val timeWords = airs ?: ((if (leftMs != null) com.lumera.app.ui.player.base.durationWords(leftMs) + " left  ·  " else "") +
+                            val timeWords = airs ?: ((if (leftMs != null && shown == null) com.lumera.app.ui.player.base.durationWords(leftMs) + " left  ·  " else "") +
                                 "Ends at " + remember(minuteTick, it, leftMs) { com.lumera.app.ui.player.base.clockIn(detailsContext, leftMs ?: (it * 60_000L)) })
                             if (com.lumera.app.os.NeonOs.active) osTimeItem = timeWords
                             else Text(
@@ -1023,6 +1027,12 @@ private fun DetailsScreenBody(
                             modifier = Modifier.padding(start = 2.dp)
                         )
                     }
+                    // (the word its ticket is stamped with, on the film's own page too: what was said of it
+                    // was only ever seen on the Watchlist, critic film round 70)
+                    if (com.lumera.app.os.NeonOs.box) {
+                        val said = remember(currentMovie.id) { com.lumera.app.ui.watchlist.OsStamps.of(detailsContext, viewModel.osProfile, currentMovie.id) }
+                        if (said != null) com.lumera.app.ui.watchlist.OsStamp(said, lit = { 0f }, modifier = Modifier.padding(start = 10.dp))
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(if (com.lumera.app.os.NeonOs.active) 16.dp else 24.dp))
@@ -1051,7 +1061,7 @@ private fun DetailsScreenBody(
                     maxLines = 3,
                     modifier = Modifier
                         .widthIn(max = 500.dp)
-                        .osSign(signsOut, OsSignsOut.STORY)
+                        .osSign(signsOut)
                         .entranceStep(2, heroPlayed)
                 ) else Synopsis(
                     text = currentMovie.description ?: "",
@@ -1097,10 +1107,9 @@ private fun DetailsScreenBody(
                 val isInWatchlist by viewModel.isInWatchlist.collectAsState()
 
                 if (type == "series") {
-                    // (it keeps its word and its width when nothing is found: it turned into "Find
-                    // sources" under the finger. The line below says there is none and that OK looks
-                    // again, whole-OS critic round 63)
-                    val playLabel = if (resumePlaybackId != null) {
+                    // (nothing found: the button says what it does now, in the width it had: the brightest
+                    // word on the page was "Play" over "No source yet", critic film round 70)
+                    val playWord = if (resumePlaybackId != null) {
                         val resumeSeason = resumeEpisode?.season?.takeIf { it > 0 } ?: parsedResumeSeasonEpisode?.first
                         val resumeNumber = resumeEpisode?.episode?.takeIf { it > 0 } ?: parsedResumeSeasonEpisode?.second
                         if (resumeSeason != null && resumeNumber != null) {
@@ -1111,10 +1120,12 @@ private fun DetailsScreenBody(
                     } else {
                         "Play S${firstEpisodeSeason} E${firstEpisodeNumber}"
                     }
+                    val lookAgain = com.lumera.app.os.NeonOs.active && state.sourcesNone && !osNotOut
+                    val playLabel = if (lookAgain) "Look again" else playWord
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.osSign(signsOut, OsSignsOut.BUTTONS).onPreviewKeyEvent { event ->
+                        modifier = Modifier.osSign(signsOut).onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
                                 // Neon Tokyo OS: down onto the episode Play would start
                                 if (osShelf && runCatching { osEntryRequester.requestFocus() }.isSuccess) return@onPreviewKeyEvent true
@@ -1157,7 +1168,8 @@ private fun DetailsScreenBody(
                         }
                         ExpandableIconButton(
                             label = playLabel,
-                            icon = Icons.Default.PlayArrow,
+                            alsoFits = playWord.takeIf { lookAgain },
+                            icon = if (lookAgain) Icons.Rounded.Search else Icons.Default.PlayArrow,
                             alwaysLabel = com.lumera.app.os.NeonOs.active,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
                             pinLeft = com.lumera.app.os.NeonOs.active,
@@ -1306,7 +1318,7 @@ private fun DetailsScreenBody(
                     LaunchedEffect(osComingDay) { if (osComingDay != null) com.lumera.app.os.OsComingSoon.load(osCtx) }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.osSign(signsOut, OsSignsOut.BUTTONS).onPreviewKeyEvent { event ->
+                        modifier = Modifier.osSign(signsOut).onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
                                 firstButtonFocusRequester.requestFocus()
                             }
@@ -1373,8 +1385,8 @@ private fun DetailsScreenBody(
                                 }
                             )
                         } else ExpandableIconButton(
-                            label = if (resumePlaybackId != null) "Resume" else "Play",
-                            icon = Icons.Default.PlayArrow,
+                            label = if (com.lumera.app.os.NeonOs.active && state.sourcesNone) "Look again" else if (resumePlaybackId != null) "Resume" else "Play",
+                            icon = if (com.lumera.app.os.NeonOs.active && state.sourcesNone) Icons.Rounded.Search else Icons.Default.PlayArrow,
                             alwaysLabel = com.lumera.app.os.NeonOs.active,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
                             pinLeft = com.lumera.app.os.NeonOs.active,
@@ -1475,7 +1487,7 @@ private fun DetailsScreenBody(
                         .clipToBounds(),
                     contentAlignment = Alignment.TopStart
                 ) {
-                    Column(Modifier.osSign(signsOut, OsSignsOut.SOURCE).wrapContentHeight(Alignment.Top, unbounded = true)) {
+                    Column(Modifier.osSign(signsOut).wrapContentHeight(Alignment.Top, unbounded = true)) {
                         Spacer(modifier = Modifier.height(14.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                         val airing = osOnTvLine.value?.takeIf { com.lumera.app.os.NeonOs.active && (osHoldWho.value in OS_ON_TV_HOLDS || osOnTvMenu.value) }
@@ -3246,12 +3258,6 @@ private fun BestSourceLine(
                     text = "No source yet",
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, shadow = shade),
                     color = textColor.copy(alpha = 0.8f),
-                    maxLines = 1
-                )
-                Text(
-                    text = "  \u00B7  OK looks again",
-                    style = MaterialTheme.typography.bodyMedium.copy(shadow = shade),
-                    color = textColor.copy(alpha = 0.55f),
                     maxLines = 1
                 )
             }

@@ -903,14 +903,18 @@ fun LiveTvScreen(
                                                     true
                                                 }
                                                 Key.MediaFastForward -> {
-                                                    guideLook = 0L
                                                     if (guideShift < GUIDE_SHIFT_MAX) {
                                                         guideShift = (guideShift + 2 * GUIDE_SHIFT_STEP).coerceAtMost(GUIDE_SHIFT_MAX)
+                                                        guideLook = guideOnto(guide[guideFocus?.epgId].orEmpty(), System.currentTimeMillis(), guideShift, guideSpan)
                                                         android.util.Log.i("NeonGuide", "later: +${guideShift / 3_600_000L} h")
                                                     }
                                                     true
                                                 }
-                                                Key.MediaRewind -> { guideLook = 0L; if (guideShift > 0L) guideShift = (guideShift - 2 * GUIDE_SHIFT_STEP).coerceAtLeast(0L); true }
+                                                Key.MediaRewind -> {
+                                                    guideShift = (guideShift - 2 * GUIDE_SHIFT_STEP).coerceAtLeast(0L)
+                                                    guideLook = guideOnto(guide[guideFocus?.epgId].orEmpty(), System.currentTimeMillis(), guideShift, guideSpan)
+                                                    true
+                                                }
                                                 // Channel up and down (and page keys) turn the guide a page, six
                                                 // channels, at a time
                                                 Key.ChannelDown, Key.PageDown, Key.ChannelUp, Key.PageUp -> {

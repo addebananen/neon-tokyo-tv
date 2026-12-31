@@ -434,16 +434,24 @@ fun WatchlistScreen(
                     if (starting) OsListStart(offered, begun.orEmpty(), startPadding, entryRequester, drawerRequester, ::keepIdea, onMovieClick, wide = 112.dp)
                 }
 
-                if (movies.isNotEmpty() && !starting) {
+                // (the title in focus is named on its row's line: the list was posters with no word
+                // for any of them, critic film round 70)
+                if ((movies.isNotEmpty() || series.isNotEmpty()) && !starting) {
+                var named by remember { mutableStateOf<MetaItem?>(null) }
+                var inRows by remember { mutableStateOf(false) }
+                Column(Modifier.onFocusChanged { inRows = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (movies.isNotEmpty()) {
                     InfiniteLoopRow(
                         startPadding = startPadding,
                         isTopNav = isTopNav,
                         rowIndex = 0,
                         title = if (together) "On your list" else if (com.lumera.app.os.NeonOs.active) "Films" else "Movies",
+                        beside = if (com.lumera.app.os.NeonOs.active) { { OsRowNames(named?.takeIf { n -> inRows && movies.any { it.id == n.id } }) } } else null,
                         items = movies,
                         onMovieClick = onMovieClick,
                         onViewMore = {},
                         onFocused = { item: MetaItem?, key: String ->
+                            if (item != null) named = item
                             item?.let { ahead?.title(it.type, it.id, null, it.name, it.background, it.poster, card = it) }
                             lastFocusedKey = key
                             viewModel.lastFocusedKey = key
@@ -460,16 +468,18 @@ fun WatchlistScreen(
                     )
                 }
 
-                if (series.isNotEmpty() && !starting) {
+                if (series.isNotEmpty()) {
                     InfiniteLoopRow(
                         startPadding = startPadding,
                         isTopNav = isTopNav,
                         rowIndex = 1,
                         title = "Series",
+                        beside = if (com.lumera.app.os.NeonOs.active) { { OsRowNames(named?.takeIf { n -> inRows && series.any { it.id == n.id } }) } } else null,
                         items = series,
                         onMovieClick = onMovieClick,
                         onViewMore = {},
                         onFocused = { item: MetaItem?, key: String ->
+                            if (item != null) named = item
                             item?.let { ahead?.title(it.type, it.id, null, it.name, it.background, it.poster, card = it) }
                             lastFocusedKey = key
                             viewModel.lastFocusedKey = key
@@ -484,6 +494,8 @@ fun WatchlistScreen(
                         repeatGate = dpadRepeatGate,
                         externalListState = viewModel.seriesRowState
                     )
+                }
+                }
                 }
 
                 if (upcoming.isNotEmpty()) {
@@ -809,4 +821,24 @@ private fun OsWatchedRow(
         }
         }
     }
+}
+
+/** The title in focus on its row's own line: its name, and what and when it is. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.OsRowNames(m: MetaItem?) {
+    // (the last one stays as it fades, so the words never go before their light)
+    var last by remember { mutableStateOf(m) }
+    if (m != null) last = m
+    val lit = androidx.compose.animation.core.animateFloatAsState(if (m != null) 1f else 0f, androidx.compose.animation.core.tween(160), label = "rowNames")
+    val it = last ?: return
+    val facts = listOfNotNull(if (it.type == "series") "Series" else "Film", it.releaseInfo?.let { r -> Regex("\\d{4}").find(r)?.value }).joinToString("  \u00B7  ")
+    Text(
+        it.name, color = Color.White.copy(alpha = 0.86f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.alignByBaseline().weight(1f, fill = false).padding(start = 20.dp).graphicsLayer { alpha = lit.value }
+    )
+    Text(
+        facts, color = Color.White.copy(alpha = 0.58f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 13.sp, maxLines = 1, softWrap = false,
+        modifier = Modifier.alignByBaseline().padding(start = 12.dp, end = 60.dp).graphicsLayer { alpha = lit.value }
+    )
 }

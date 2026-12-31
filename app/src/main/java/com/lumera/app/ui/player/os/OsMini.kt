@@ -199,11 +199,12 @@ internal fun BoxScope.OsMiniShadow(k: Float) {
             val night = Color(0xFF050B1E)
             // (a flat ellipse, off the hero's words on the left and the row's posters below: round,
             // it greyed "Frölunda" and two posters, critic film round 68)
-            val r = OsMini.WIDTH.toPx() * 0.92f
-            scale(1f, 0.6f, pivot = mid) {
+            // (and it begins just outside the film: "6.3" and "Joy" stood grey 80 px off it, round 70)
+            val r = OsMini.WIDTH.toPx() * 0.62f
+            scale(1f, 0.88f, pivot = mid) {
                 drawRect(
                     Brush.radialGradient(
-                        0f to night.copy(alpha = 0.78f), 0.5f to night.copy(alpha = 0.72f), 0.74f to night.copy(alpha = 0.34f), 1f to Color.Transparent,
+                        0f to night.copy(alpha = 0.78f), 0.7f to night.copy(alpha = 0.72f), 0.86f to night.copy(alpha = 0.34f), 1f to Color.Transparent,
                         center = mid, radius = r
                     ),
                     topLeft = androidx.compose.ui.geometry.Offset(mid.x - r, mid.y - r), size = androidx.compose.ui.geometry.Size(2 * r, 2 * r)

@@ -167,6 +167,18 @@ internal fun guideRight(programmes: List<Programme>, now: Long, shift: Long, loo
     return on to if (inSight) next.start + GUIDE_LOOK_PAST else maxOf(at, guideAt(now, on))
 }
 
+/**
+ * Fast forward or rewind onto [shift]: the first programme of the row in focus that begins in the
+ * new board, whole from its start (0: the line's own, for a row with none). It lit whatever was
+ * running where the board began, the tail of a programme without its name (critic film round 70).
+ */
+internal fun guideOnto(programmes: List<Programme>, now: Long, shift: Long, span: Long): Long {
+    if (shift <= 0L) return 0L
+    val from = guideFrom(now, shift)
+    val first = programmes.filter { it.start >= from && it.start < from + span - GUIDE_LOOK_LEAST }.minByOrNull { it.start } ?: return 0L
+    return (first.start + GUIDE_LOOK_PAST).takeIf { it > now } ?: 0L
+}
+
 /** One press of Left: the programme before, then an hour back; null when now itself is lit and Left leaves the rows. */
 internal fun guideLeft(programmes: List<Programme>, now: Long, shift: Long, look: Long): Pair<Long, Long>? {
     val at = guideAt(now, shift, look)
@@ -603,9 +615,11 @@ internal fun OsGuideRow(
                 // the one playing behind the guide was "LAST WATCHED" there, critic film round 31)
                 // (WATCHING the channel list's own chip, cyan on the glass and navy on the white
                 // plate: grey capitals here and a chip there read as two marks, critic film round 32)
-                if (playingOn) Box(
+                // (and whose team it is beside it, on the very channel where both are true, where there is
+                // room: the chip took its place, critic film round 70)
+                if (playingOn) Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
                     Modifier
-                        .padding(top = 2.dp)
                         .height(14.dp)
                         .drawBehind { drawRoundRect(lerp(com.lumera.app.os.OsOn.lit, if (solid) Color(0xFF0A1F3A) else com.lumera.app.os.OsOn.lit, lit), cornerRadius = CornerRadius(3.dp.toPx())) }
                         .padding(horizontal = 5.dp),
@@ -616,6 +630,13 @@ internal fun OsGuideRow(
                         color = { lerp(Color(0xFF06223A), if (solid) Color.White else Color(0xFF06223A), lit) },
                         fontSize = 8.5.sp, lineHeight = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1, softWrap = false
                     )
+                }
+                if (team && !pictured) LitText(
+                    "YOUR TEAM",
+                    color = { lerp(Color(0xFF7CC4FF), if (solid) com.lumera.app.os.OsOn.ink else Color(0xFFA9D8FF), lit) },
+                    modifier = Modifier.padding(start = 8.dp),
+                    fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, maxLines = 1, softWrap = false
+                )
                 } else if (team) LitText(
                     "YOUR TEAM",
                     color = { lerp(Color(0xFF7CC4FF), if (solid) com.lumera.app.os.OsOn.ink else Color(0xFFA9D8FF), lit) },

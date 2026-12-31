@@ -44,15 +44,27 @@ fun rememberFilmSample(active: Boolean): State<FilmSample?> {
     val state = remember { mutableStateOf<FilmSample?>(null) }
     LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
-        val surface = findSurface(root.rootView) ?: return@LaunchedEffect
+        // (back from Home the picture's surface is not there yet as the controls are: it was asked for
+        // once, and the film stood in pure black with a blue knob till they went, critic film round 70)
+        var surface = findSurface(root.rootView)
+        var since = System.currentTimeMillis()
         val bitmap = Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888)
         val handler = Handler(Looper.getMainLooper())
         while (true) {
+            var on = surface
+            if (on == null || !on.isShown || on.holder.surface?.isValid != true) {
+                on = findSurface(root.rootView)
+                surface = on
+                since = System.currentTimeMillis()
+            }
+            if (on == null) { delay(60); continue }
             val ok = runCatching {
                 suspendCancellableCoroutine { cont ->
-                    PixelCopy.request(surface, bitmap, { result -> if (cont.isActive) cont.resume(result == PixelCopy.SUCCESS) }, handler)
+                    PixelCopy.request(on, bitmap, { result -> if (cont.isActive) cont.resume(result == PixelCopy.SUCCESS) }, handler)
                 }
             }.getOrDefault(false)
+            // (a new surface is black till its first picture: what was there stays till then)
+            if (ok && System.currentTimeMillis() - since < 4_000L && allBlack(bitmap)) { delay(80); continue }
             if (ok) state.value = FilmSample(
                 bitmap.copy(Bitmap.Config.ARGB_8888, false).asImageBitmap(),
                 strongest(bitmap)
@@ -61,6 +73,12 @@ fun rememberFilmSample(active: Boolean): State<FilmSample?> {
         }
     }
     return state
+}
+
+private fun allBlack(b: Bitmap): Boolean {
+    val pixels = IntArray(b.width * b.height)
+    b.getPixels(pixels, 0, b.width, 0, 0, b.width, b.height)
+    return pixels.all { (it and 0xFFFFFF) == 0 }
 }
 
 internal fun findSurface(view: View): SurfaceView? {
