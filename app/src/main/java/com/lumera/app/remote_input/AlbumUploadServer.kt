@@ -34,7 +34,11 @@ internal class AlbumUploadServer(port: Int, private val context: Context, privat
         return when (uri.removePrefix(base)) {
             "", "/" -> { listener.onPhone(); newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", page).apply { addHeader("Cache-Control", "no-store") } }
             "/status" -> { if (session.queryParameterString?.contains("done") == true) listener.onLeft(0); json("{\"count\":${AlbumStore.photos.value.size},\"most\":${AlbumStore.MOST}}") }
-            "/photo" -> if (session.method == Method.POST) take(session) else refuse(Response.Status.NOT_FOUND, "Not found")
+            "/photo" -> if (session.method == Method.POST) try { take(session) } catch (e: Exception) {
+                // (the phone always hears how it went, and tries that picture again)
+                android.util.Log.w("AlbumUpload", "a picture couldn't be taken in", e)
+                refuse(Response.Status.INTERNAL_ERROR, "The box couldn't take it in. Try again.")
+            } else refuse(Response.Status.NOT_FOUND, "Not found")
             "/awake.mp4" -> stream(context.assets.open("dream_video_awake.mp4"), "video/mp4")
             "/kanit-medium.ttf" -> stream(context.resources.openRawResource(R.font.kanit_medium), "font/ttf")
             "/kanit-semibold-italic.ttf" -> stream(context.resources.openRawResource(R.font.kanit_semibold_italic), "font/ttf")

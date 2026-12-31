@@ -44,6 +44,12 @@ o_send() { curl -s -m 90 -H "Expect:" -H "Content-Type: application/octet-stream
 n=0; all=$(ls "$photos" | wc -l)
 for f in "$photos"/*.jpg; do
   n=$((n + 1)); o_send "$f" $((all - n)) >> "$OUT/album-sent.txt"
+  if [ "$n" = 1 ] && ! grep -q '"ok":true' "$OUT/album-sent.txt"; then
+    # (without pictures the rest would be an hour of empty pages)
+    fail "the box didn't take the first picture: $(cat "$OUT/album-sent.txt")"
+    adb logcat -d -s Album:I AlbumPage:I AlbumUpload:W AndroidRuntime:E > "$OUT/album-log.txt" 2>&1
+    return 0
+  fi
   if [ "$n" = 6 ]; then sleep 3; shot album-landing; fi
 done
 grep -c '"ok":true' "$OUT/album-sent.txt" | grep -qx "$all" || fail "not every picture was taken: $(grep -v '"ok":true' "$OUT/album-sent.txt" | head -n 2 | tr '\n' ' ')"

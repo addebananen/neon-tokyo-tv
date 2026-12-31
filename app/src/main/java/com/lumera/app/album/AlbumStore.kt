@@ -73,7 +73,7 @@ internal object AlbumStore {
     }
 
     /** Where a picture lands while it arrives. */
-    fun partial(context: Context): File = File.createTempFile("in", ".part", dir(context))
+    fun partial(context: Context): File = File.createTempFile("incoming", ".part", dir(context))
 
     /** Room for [bytes] more, the box's own caches emptied first if that is what it takes. */
     fun roomFor(context: Context, bytes: Long): Boolean = DreamVideo.makeRoom(context, bytes + SPARE)

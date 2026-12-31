@@ -481,7 +481,7 @@ private fun Table(prints: List<Photo>, modifier: Modifier) {
             Triple(Offset(0.20f, 0.05f), 8f, listOf(Color(0xFF0B2A3D), Color(0xFF1C8A96), Color(0xFFBFF3E6))),
             Triple(Offset(0f, -0.03f), -1.5f, listOf(Color(0xFF2A0F4F), Color(0xFFB0307E), Color(0xFFFFB066)))
         ).forEach { (at, turn, colours) ->
-            Print(at, turn, 1.35f, Modifier.align(Alignment.Center).graphicsLayer { alpha = rest * 0.9f }) { Box(Modifier.fillMaxSize().background(Brush.verticalGradient(colours))) }
+            Print(at, turn, 1.35f, Modifier.align(Alignment.Center).graphicsLayer { alpha = rest; compositingStrategy = CompositingStrategy.ModulateAlpha }) { Box(Modifier.fillMaxSize().background(Brush.verticalGradient(colours))) }
         }
         prints.forEachIndexed { i, p ->
             key(p.id) {
@@ -500,6 +500,8 @@ private fun Table(prints: List<Photo>, modifier: Modifier) {
                         scaleX = s; scaleY = s
                         translationY = (1f - f) * -180.dp.toPx()
                         rotationZ = (1f - f) * 14f
+                        // (not by way of a picture of its own: that would be cut off where the print stood before it was moved)
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
                         alpha = (f * 3f).coerceAtMost(1f)
                     },
                     lift = { 1f - fall.value }
