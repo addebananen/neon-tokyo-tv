@@ -1597,6 +1597,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     )
                 }
             }
+            // (a look just put on: its name once in neon, where no row stands)
+            LookSignOver(seen = !showThemes && !showProfiles && !showUpdates && !showBluetooth && !showMotion && !showInputs && !HomeSheets.veiled && pinning == null && changing == null)
             val wakeShown = remember { arrayOfNulls<Console>(1) }
             woke?.let { wakeShown[0] = it }
             AnimatedVisibility(

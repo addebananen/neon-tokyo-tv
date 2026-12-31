@@ -316,9 +316,14 @@ if t_photos; then
   t_wait OsThemes "trying photo:" "$n0" 30 || echo "::warning::another photo never came"
   sleep 14; shot themes-look-photo-another
   key BACK; sleep 4
-  n0=$(t_count OsThemes "chose photo:")
+  n0=$(t_count OsThemes "chose photo:"); n1=$(t_count LookSign "lit")
+  # (its name lights once under Home's clock: held eight times as long, or the emulator never draws it)
+  adb shell settings put global animator_duration_scale 8; sleep 2
   key DPAD_CENTER
   t_wait OsThemes "chose photo:" "$n0" 30 || echo "::warning::the look made of a photo was never put on"
+  t_wait LookSign "lit" "$n1" 30 || echo "::warning::a look put on never signed itself"
+  sleep 9; SHOT_NOW=1 shot home-look-signs
+  adb shell settings put global animator_duration_scale 1
   sleep 20
   shot home-photo-look
   # Its evening: midday, as the sun goes down, after dark, and late at night, on a day in May

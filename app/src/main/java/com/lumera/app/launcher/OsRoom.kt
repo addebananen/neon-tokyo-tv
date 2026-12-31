@@ -212,7 +212,9 @@ internal fun OsRoom(scene: RoomScene, profile: HomeProfile?, scale: Float = 1f) 
     val outside by remember(scene) { derivedStateOf { scene.outside(time.floatValue) } }
     val hour = animateFloatAsState(outside ?: now.value, spec, label = "roomHour")
     val dark = animateFloatAsState(scene.dim ?: act.dark, spec, label = "roomDark")
-    val asleep = animateFloatAsState(if (scene.nap ?: act.asleep) 1f else 0f, spec, label = "roomCat")
+    // (it keeps the hours of the house: late at night it sleeps, unless something in the room is going on)
+    val late = remember(scene) { act.hour == null && !act.pad && !act.phone && !act.sound && java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY).let { it >= 23 || it < 6 } }
+    val asleep = animateFloatAsState(if (scene.nap ?: (act.asleep || late)) 1f else 0f, spec, label = "roomCat")
     val pad = animateFloatAsState(if (act.pad && !off) 1f else 0f, spec, label = "roomPad")
     val phone = animateFloatAsState(if (act.phone && !off) 1f else 0f, spec, label = "roomPhone")
     val lift = animateFloatAsState(if (act.lift) 1f else 0f, spec, label = "roomLift")

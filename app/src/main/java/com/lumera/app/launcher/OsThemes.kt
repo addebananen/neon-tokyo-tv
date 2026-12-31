@@ -1055,6 +1055,15 @@ private fun putOn(context: Context, profiles: HomeProfiles, profile: HomeProfile
         profiles.edit(profile.id) { p -> p.copy(focus = motion, glass = if (p.glassLook == HomeGlass.Liquid) p.glass else HomeGlass.Liquid) }
     }
     android.util.Log.i("OsThemes", "chose ${pick.key}")
+    // (a whole look chosen by hand signs itself over Home, once)
+    if (pick.look && !scheduled) LookSign.light(pick.name, signLight(pick))
+}
+
+/** The light a look signs itself in: its photo's, its icons' where they are remixed, or its wallpaper's. */
+private fun signLight(pick: ThemePick): Color {
+    OsPhotoLooks.list.firstOrNull { it.look.key == pick.key || (pick.album != null && it.id == pick.album) }?.let { return OsPhotoLooks.tubeOf(it.light) }
+    val own = pick.theme?.style?.accent ?: Color(0xFF6EC8FF)
+    return pick.tint?.takeIf { it != IconTint.Mono }?.glow(own) ?: own
 }
 
 /**

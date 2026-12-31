@@ -187,6 +187,11 @@ internal object OsPhotoLooks {
         }
     }
 
+    /** The neon a photo's [light] is written in. */
+    fun tubeOf(light: String): androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(when (light) {
+        "warm" -> 0xFFFFB65C; "ice" -> 0xFF9CE8FF; "violet" -> 0xFFB08CFF; "pink" -> 0xFFFF8FC4; "green" -> 0xFF7BF0A8; "silver" -> 0xFFD6E2F5; else -> 0xFF62B4FF
+    })
+
     /** What the look of a photo is called: the month it was taken in, or its light's own words, and its colour. */
     internal fun nameOf(taken: Long, light: String, taken2: List<String>, random: Random): String {
         val colour = when (light) { "warm" -> "Gold"; "ice" -> "Frost"; "violet" -> "Violet"; "pink" -> "Rose"; "green" -> "Green"; "silver" -> "Silver"; else -> "Blue" }

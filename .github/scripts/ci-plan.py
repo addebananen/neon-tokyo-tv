@@ -86,7 +86,7 @@ RULES = [
     ([J + "launcher/OsThemes*", J + "launcher/OsMyLooks*", J + "launcher/OsDayPass*", J + "launcher/OsAppLook*", J + "launcher/HomeStyle*",
       J + "launcher/HomeIcons*", J + "launcher/IconRemix*", J + "launcher/NeonAura*", J + "launcher/TileScenes*",
       J + "launcher/HomeBackground*", J + "launcher/PictureStill*", J + "os/OsAppLooks*", J + "launcher/PhotoSpots*"], "k:a2,t1"),
-    ([J + "launcher/OsPhotoLooks*", J + "launcher/PhotoEvening*"], "k:t3"),
+    ([J + "launcher/OsPhotoLooks*", J + "launcher/PhotoEvening*", J + "launcher/LookSign*"], "k:t3"),
     ([J + "album/*", J + "remote_input/Album*", "app/src/main/assets/album*",
       ".github/scripts/os-4k-o.sh", ".github/scripts/album-photos.py"], "k:o"),
     ([J + "launcher/*Wake*", J + "intro/*", J + "launcher/Quiet*", J + "launcher/OwnDays*", J + "launcher/HomeDream*", J + "dream/*",
