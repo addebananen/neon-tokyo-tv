@@ -51,6 +51,9 @@ internal class AlbumLoader(private val lane: Executor, private val read: (Photo,
         return pic
     }
 
+    /** A reading for whoever is on one of the readers' threads already. */
+    fun now(photo: Photo, w: Int, h: Int): Bitmap? = runCatching { read(photo, w, h) }.getOrNull()
+
     fun drop(pic: Pic?, frame: Long) {
         if (pic == null || pic.gone) return
         pic.gone = true
@@ -128,6 +131,8 @@ internal class AlbumStage(
      * stretched; [pan] slides the part shown, 0..1 along the side that is cut, null for its own place.
      */
     fun picture(c: Canvas, pic: Pic, r: RectF, alpha: Float = 1f, pan: Float? = null) {
+        // (on its way from one view to the next: its place stands empty until it is there)
+        if (pic.photo == flying) return
         val b = pic.bitmap ?: return
         if (alpha <= 0.004f || b.isRecycled) return
         // (read for this very place it is drawn pixel for pixel: a rounding's thousandth would soften all of it)
@@ -148,6 +153,45 @@ internal class AlbumStage(
         c.drawBitmap(b, 0f, 0f, photoPaint)
         c.restore()
         photoPaint.alpha = 255
+    }
+
+    /** The whole of [pic] as [picture] would lay it for [r], what falls outside of it too. */
+    fun whole(pic: Pic, r: RectF, pan: Float?, out: RectF) {
+        val scale = max(r.width() / pic.w, r.height() / pic.h)
+        val vw = r.width() / scale
+        val vh = r.height() / scale
+        val x = (pic.w - vw) * (pan ?: ((pic.photo.fx * pic.w - vw / 2) / max(1f, pic.w - vw)).coerceIn(0f, 1f))
+        val y = (pic.h - vh) * (pan ?: ((pic.photo.fy * pic.h - vh * 0.42f) / max(1f, pic.h - vh)).coerceIn(0f, 1f))
+        out.set(r.left - x * scale, r.top - y * scale, r.left + (pic.w - x) * scale, r.top + (pic.h - y) * scale)
+    }
+
+    // ---- One picture from view to view ----
+
+    /** How a picture stands in a view: the place it is seen through, the whole of it, and how it leans. */
+    class Stand { var pic: Pic? = null; val place = RectF(); val whole = RectF(); var lean = 0f }
+
+    /** The picture on its way from one view to the next now; neither of them draws it. */
+    var flying: Photo? = null
+    private val flight = Stand()
+
+    /** The picture that stands as [a] in one view and as [b] in the next, [k] (0..1) of the way there. */
+    fun fly(c: Canvas, a: Stand, b: Stand, k: Float) {
+        val from = a.pic?.takeIf { it.bitmap?.isRecycled == false }
+        val to = b.pic?.takeIf { it.bitmap?.isRecycled == false }
+        val best = (if (from == null) to else if (to == null || from.w > to.w) from else to) ?: return
+        lerp(a.place, b.place, k, flight.place)
+        lerp(a.whole, b.whole, k, flight.whole)
+        c.save()
+        c.rotate(lerp(a.lean, b.lean, k), flight.place.centerX(), flight.place.centerY())
+        // (lifted off the one, set down in the other)
+        val up = 4f * k * (1f - k)
+        shadow(c, flight.place, 260f * s, 0f, 90f * s, 0.6f * up)
+        c.clipRect(flight.place)
+        photoPaint.alpha = 255
+        c.drawBitmap(best.bitmap!!, null, flight.whole, photoPaint)
+        // (and it lands as the reading made for that very place)
+        if (to != null && to !== best && k > 0.8f) { photoPaint.alpha = ((k - 0.8f) / 0.2f * 255).roundToInt().coerceIn(0, 255); c.drawBitmap(to.bitmap!!, null, flight.whole, photoPaint); photoPaint.alpha = 255 }
+        c.restore()
     }
 
     // ---- Shadow ----
@@ -352,6 +396,24 @@ internal abstract class AlbumScene(protected val stage: AlbumStage) {
 
     /** Whether anything on the screen is in motion now; a still picture isn't drawn over and over. */
     open val moving: Boolean get() = true
+
+    /** The picture this view is to have among its first, handed over from the one before; null once it is dealt. */
+    var lead: Photo? = null
+    /** The picture that is about to go on to the next view: it stays where it is until then. */
+    var keep: Photo? = null
+    /** Whether [p] is on the screen here, and how it stands ([out]). */
+    open fun stands(p: Photo, now: Double, out: AlbumStage.Stand): Boolean = false
+
+    protected fun nextUp(n: Int): List<Photo> = lead?.let { l -> listOf(l) + stage.deck.ahead(n).filter { it != l } } ?: stage.deck.ahead(n)
+    protected fun take(p: Photo) { if (p == lead) lead = null; stage.deck.take(p) }
+    protected fun AlbumStage.Stand.set(pic: Pic, r: RectF, pan: Float? = null, lean: Float = 0f): Boolean {
+        if (pic.bitmap == null) return false
+        this.pic = pic
+        place.set(r)
+        stage.whole(pic, r, pan, whole)
+        this.lean = lean
+        return true
+    }
 
     /** Every picture let go. */
     abstract fun leave()

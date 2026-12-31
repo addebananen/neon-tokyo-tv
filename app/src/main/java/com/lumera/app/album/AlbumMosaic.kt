@@ -37,19 +37,30 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
     private val gap = 14f * s
     private var now = 0.0
     private var page: Page? = null
+    /** What comes next and what was there before, both read and waiting: a press is answered in the next frame. */
+    private var ahead: Page? = null
+    private var behind: Page? = null
+    /** The one coming in, and how far it has come (0..1). */
     private var turning: Page? = null
-    private var turnAt = -1.0
+    private var turned = 0f
+    private var turnFor = TURN
     private var way = 1
     private var plan: AlbumLoader.Later<Pair<AlbumCollage.Layout, List<Photo>>?>? = null
+    private var askAt = 0.0
     private class Swap(val at: Int, val photo: Photo, val layout: AlbumCollage.Layout)
     private var swapPlan: AlbumLoader.Later<Swap?>? = null
     private var swap: Swap? = null
-    private var swapAt = -1.0
+    /** How far the pictures have moved to make room (0..1), or -1 while they stand. */
+    private var swapped = -1f
     private var rested = 0.0
     private var changes = 0
     private var asked = 0
-    private var queued = false
+    /** Presses not yet answered: on (more than 0) or back (less). */
+    private var owed = 0
     private var tries = 0
+    // Farther back only how a collage was laid is kept, not its pictures
+    private class Laid(val tree: AlbumCollage.Cut, val photos: List<Photo>, val rects: List<RectF>, val clock: RectF?)
+    private val history = ArrayDeque<Laid>()
 
     /** No collage can be made of what there is: too few pictures, or too small. */
     var hopeless = false
@@ -57,70 +68,88 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
 
     override val ready get() = page != null
     override val leading get() = page?.tiles?.maxByOrNull { it.at.width() * it.at.height() }?.photo
-    override val moving get() = turning != null || swapAt >= 0
+    override val moving get() = turning != null || swapped >= 0f || fresh
+    /** A sharper reading has just taken a picture's place: drawn once more. */
+    private var fresh = false
+
+    private fun laid(tree: AlbumCollage.Cut, photos: List<Photo>, rects: List<RectF>, clock: RectF?) = Page(tree, photos.mapIndexed { i, q ->
+        take(q)
+        val r = rects[i]
+        Tile(want(q, max(r.width(), r.height() * q.aspect), max(r.height(), r.width() / q.aspect)), r)
+    }, clock)
+
+    /** One laid earlier, its pictures read anew; null when one of them is no longer in the album. */
+    private fun again(l: Laid): Page? = if (l.photos.any { !stage.deck.has(it) }) null else laid(l.tree, l.photos, l.rects, l.clock)
 
     override fun step(now: Double, dt: Float) {
         this.now = now
+        fresh = false
         val p = page
-        // A new collage: thought out beside the show, its pictures read, then brought on
+        // (each picture read anew for the size it came to stand in: one that had been larger stayed softened by it)
+        if (p != null && swap == null && swapped < 0f) p.tiles.forEach { x -> x.bigger?.let { b -> if (b.settled) { sharpen(x); fresh = true } } }
+        // The next collage: thought out beside the show and its pictures read, long before it is wanted
         plan?.let { l ->
             if (!l.done) return@let
             plan = null
             val found = l.value
-            if (found == null) { if (p == null) hopeless = true; asked = 0; return@let }
+            if (found == null) { if (p == null) hopeless = true; askAt = now + 6; return@let }
             val (layout, photos) = found
-            val tiles = photos.mapIndexed { i, q ->
-                stage.deck.take(q)
-                val r = AlbumStage.rect(layout.rects[i])
-                Tile(want(q, max(r.width(), r.height() * q.aspect), max(r.height(), r.width() / q.aspect)), r)
-            }
-            turning = Page(layout.tree, tiles, layout.clock?.let { AlbumStage.rect(it) })
+            ahead = laid(layout.tree, photos, photos.indices.map { AlbumStage.rect(layout.rects[it]) }, layout.clock?.let { AlbumStage.rect(it) })
         }
-        val t = turning
-        if (t != null) {
-            if (turnAt < 0 && t.settled) {
-                // (one that can't be read would leave a hole: another collage, without it)
-                if (t.tiles.any { it.pic.failed } && tries++ < 4) { clear(t); turning = null; ask(); return }
-                tries = 0
-                if (p == null) { page = t; turning = null; rested = now } else turnAt = now
-            } else if (turnAt >= 0 && now - turnAt > TURN) {
-                p?.let { clear(it) }
-                page = t
-                turning = null
-                turnAt = -1.0
-                changes = 0
-                rested = now
-            }
+        // (one that can't be read would leave a hole: another collage, without it)
+        ahead?.let { n -> if (n.settled && n.tiles.any { it.pic.failed } && tries++ < 4) { clear(n); ahead = null } else if (n.settled) tries = 0 }
+        if (ahead == null && plan == null && now >= askAt && !hopeless && turning == null) ask()
+        if (p == null) {
+            val first = ahead ?: return
+            if (first.settled) { page = first; ahead = null; rested = now; askAt = now + 1.5 }
             return
         }
-        if (p == null) { if (plan == null && !hopeless) ask(); return }
-        if (plan != null) return
-        if (queued && swapAt < 0) { renew(); return }
+        if (behind == null && turning == null && ahead?.settled == true) while (behind == null && history.isNotEmpty()) behind = again(history.removeLast())
+
+        // The whole screen on to the next, or back to the one before
+        val t = turning
+        if (t != null) {
+            turned += dt / (if (owed != 0) 0.3f else turnFor)
+            if (turned < 1f) return
+            if (way > 0) { behind?.let { b -> history.addLast(Laid(b.tree, b.tiles.map { it.photo }, b.tiles.map { it.to }, b.clock)); clear(b) }; behind = p }
+            else { ahead?.let { clear(it) }; ahead = p }
+            while (history.size > 30) history.removeFirst()
+            page = t
+            turning = null
+            changes = 0
+            rested = now
+            return
+        }
         // One picture changed: chosen beside the show, read, then all move to where they fit it
-        if (swapAt >= 0) {
-            if (now - swapAt > SHIFT) {
-                p.tiles.forEach { tile ->
-                    tile.at = tile.to
-                    tile.from = RectF(tile.at)
-                    tile.old?.let { drop(it) }
-                    tile.old = null
-                }
-                p.clockFrom = p.clock
-                swapAt = -1.0
-                swap = null
-                rested = now
-                changes++
-            }
+        if (swapped >= 0f) {
+            swapped += dt / (if (owed != 0) 0.3f else SHIFT)
+            if (swapped < 1f) return
+            settle(p)
+            rested = now
+            changes++
+            return
+        }
+        if (owed < 0 && behind == null && history.isEmpty()) owed = 0
+        val rest = now - rested > stage.hold(REST)
+        if (owed != 0 || (rest && changes >= CHANGES && keep == null)) {
+            val next = if (owed < 0) behind else ahead
+            if (next?.settled != true) return
+            unplan(p)
+            way = if (owed < 0) -1 else 1
+            if (way < 0) behind = null else ahead = null
+            turnFor = if (owed != 0) 0.55f else TURN
+            owed -= Integer.signum(owed)
+            turned = 0f
+            turning = next
             return
         }
         val chosen = swap
         if (chosen != null) {
             val tile = p.tiles[chosen.at]
-            if (tile.next?.failed == true) { drop(tile.next); tile.next = null; p.tiles.forEach { x -> x.bigger?.let { b -> stage.loader.drop(b, stage.frame) }; x.bigger = null }; swap = null; rested = now; return }
+            if (tile.next?.failed == true) { unplan(p); rested = now; return }
             if (tile.next?.settled == true && p.tiles.all { it.bigger?.settled != false }) {
                 p.tiles.forEachIndexed { i, x ->
-                    x.bigger?.let { b -> if (b.bitmap != null) { stage.loader.drop(x.pic, stage.frame); x.pic = b } else stage.loader.drop(b, stage.frame) }
-                    x.bigger = null
+                    sharpen(x)
                     x.from = RectF(x.at)
                     x.to = AlbumStage.rect(chosen.layout.rects[i])
                 }
@@ -132,7 +161,7 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
                 p.tone = p.toneNow()
                 p.clockFrom = p.clock
                 p.clock = chosen.layout.clock?.let { AlbumStage.rect(it) }
-                swapAt = now
+                swapped = 0f
             }
             return
         }
@@ -140,30 +169,61 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
             if (!l.done) return
             swapPlan = null
             val found = l.value
-            if (found == null) { ask(); return }
+            if (found == null) { changes = CHANGES; return }
             swap = found
-            stage.deck.take(found.photo)
+            take(found.photo)
             p.tiles.forEachIndexed { i, x ->
                 val r = AlbumStage.rect(found.layout.rects[i])
                 if (i == found.at) x.next = want(found.photo, max(r.width(), r.height() * found.photo.aspect), max(r.height(), r.width() / found.photo.aspect))
                 else {
                     val rw = max(r.width(), r.height() * x.photo.aspect)
+                    x.bigger?.let { stage.loader.drop(it, stage.frame) }
+                    x.bigger = null
                     if (rw > x.pic.w * 1.01f) x.bigger = want(x.photo, rw, rw / x.photo.aspect)
                 }
             }
             return
         }
-        if (now - rested > stage.hold(REST)) {
-            if (changes >= CHANGES) ask() else plansSwap(p)
+        if (rest) plansSwap(p)
+    }
+
+    private fun sharpen(x: Tile) {
+        x.bigger?.let { b -> if (b.bitmap != null) { stage.loader.drop(x.pic, stage.frame); x.pic = b } else stage.loader.drop(b, stage.frame) }
+        x.bigger = null
+    }
+
+    /** Everything stands where it was going. */
+    private fun settle(p: Page) {
+        p.tiles.forEach { tile ->
+            tile.at = tile.to
+            tile.from = RectF(tile.at)
+            tile.old?.let { drop(it) }
+            tile.old = null
+            val rw = max(tile.at.width(), tile.at.height() * tile.photo.aspect)
+            if (tile.bigger == null && abs(rw - tile.pic.w) > max(2f, tile.pic.w * 0.004f)) tile.bigger = want(tile.photo, rw, rw / tile.photo.aspect)
         }
+        p.clockFrom = p.clock
+        p.toneFrom = p.tone
+        swapped = -1f
+        swap = null
+    }
+
+    /** The picture about to be changed isn't, after all. */
+    private fun unplan(p: Page) {
+        p.tiles.forEach { x -> drop(x.next); x.next = null; x.bigger?.let { b -> stage.loader.drop(b, stage.frame) }; x.bigger = null }
+        swap = null
+        swapPlan = null
     }
 
     private fun ask() {
-        val near = stage.deck.ahead(18)
+        val near = nextUp(18)
+        val must = lead
         val clock = stage.look.clock
         val rnd = java.util.Random(stage.rnd.nextLong())
         plan = stage.loader.later {
-            AlbumCollage.find(near, 5, 8, w, h, gap, clock, rnd)
+            // (with the picture handed over from the view before, if any collage of this few has room for it)
+            (if (must == null) null else (0 until 6).firstNotNullOfOrNull { AlbumCollage.find(near.take(12), 5, 8, w, h, gap, clock, rnd, 300)?.takeIf { (_, photos) -> must in photos } })
+                ?: AlbumCollage.find(near, 5, 8, w, h, gap, clock, rnd)
                 ?: AlbumCollage.find(near, 3, 5, w, h, gap, clock, rnd)
                 ?: AlbumCollage.find(near, 2, 7, w, h, gap, false, rnd)
         }
@@ -175,10 +235,11 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
         val ages = p.tiles.map { it.changed }
         val rects = p.tiles.map { RectF(it.at) }
         val newest = ages.max()
+        val stays = keep
         swapPlan = stage.loader.later {
             var best: Swap? = null
             var least = Float.MAX_VALUE
-            for (k in shown.indices) for ((i, q) in near.withIndex()) {
+            for (k in shown.indices) if (shown[k] != stays) for ((i, q) in near.withIndex()) {
                 val set = shown.toMutableList().also { it[k] = q }
                 val l = AlbumCollage.solve(p.tree, FloatArray(set.size) { set[it].aspect }, IntArray(set.size) { set[it].w }, w, h, gap) ?: continue
                 // the longest standing first, the next in the album first, and nobody thrown across the room
@@ -193,19 +254,24 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
 
     private val r = RectF()
 
+    override fun stands(p: Photo, now: Double, out: AlbumStage.Stand): Boolean {
+        val tile = page?.takeIf { turning == null }?.tiles?.firstOrNull { it.photo == p && it.old == null } ?: return false
+        return out.set(tile.pic, AlbumStage.lerp(tile.from, tile.to, if (swapped >= 0f) AlbumStage.ease(swapped) else 0f, r))
+    }
+
     override fun draw(c: Canvas, now: Double) {
         c.drawColor(GROUND)
         val p = page ?: return
         val t = turning
-        if (t != null && turnAt >= 0) {
-            val k = AlbumStage.ease(((now - turnAt) / TURN).toFloat())
+        if (t != null) {
+            val k = if (turnFor < 1f) AlbumStage.land(turned) else AlbumStage.ease(turned)
             c.save(); c.translate(-way * k * (w + gap), 0f); paint(c, p, now); c.restore()
             c.save(); c.translate(way * (1f - k) * (w + gap), 0f); paint(c, t, now); c.restore()
         } else paint(c, p, now)
     }
 
     private fun paint(c: Canvas, p: Page, now: Double) {
-        val k = if (swapAt >= 0 && p === page) AlbumStage.ease(((now - swapAt) / SHIFT).toFloat()) else 0f
+        val k = if (swapped >= 0f && p === page) AlbumStage.ease(swapped) else 0f
         for (tile in p.tiles) {
             AlbumStage.lerp(tile.from, tile.to, k, r)
             val old = tile.old
@@ -219,7 +285,7 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
         val b = p.clock
         if (a != null && b != null) {
             AlbumStage.lerp(a, b, k, r)
-            clockTile(c, r, if (k > 0f) AlbumStage.mix(p.toneFrom, p.tone, k) else if (swapAt >= 0 && p === page) p.toneFrom else p.tone)
+            clockTile(c, r, if (k > 0f) AlbumStage.mix(p.toneFrom, p.tone, k) else if (swapped >= 0f && p === page) p.toneFrom else p.tone)
         }
     }
 
@@ -246,35 +312,32 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
         ink.textSize = min(fit * 0.86f, r.height() * 0.42f)
         small.textSize = 100f
         small.textSize = min(100f * (r.width() - 2 * pad) / small.measureText(date), min(ink.textSize * 0.27f, 52f * s))
-        c.drawText(date, r.left + pad, r.bottom - pad, small.apply { alpha = 205 })
+        // (they step aside while the page's own words lie over the collage)
+        val said = stage.voiced
+        ink.alpha = (255 * said).toInt()
+        c.drawText(date, r.left + pad, r.bottom - pad, small.apply { alpha = (205 * said).toInt() })
         c.drawText(time, r.left + pad - ink.textSize * 0.05f, r.bottom - pad - small.textSize * 1.55f, ink)
     }
 
-    /** Another collage. One asked for while the pictures are moving comes as soon as they stand. */
-    override fun turn(by: Int, now: Double) { way = if (by < 0) -1 else 1; queued = true }
-
-    private fun renew() {
-        queued = false
-        swap?.let { s0 -> page?.tiles?.get(s0.at)?.next?.let { drop(it) }; page?.tiles?.forEach { x -> x.next = null; x.bigger?.let { b -> stage.loader.drop(b, stage.frame) }; x.bigger = null } }
-        swap = null
-        swapPlan = null
-        ask()
+    /** The next collage, or the one before. Asked for while the pictures are moving it comes as soon as they stand, and they hurry. */
+    override fun turn(by: Int, now: Double) {
+        if (by < 0 && behind == null && history.isEmpty() && !(turning != null && way > 0)) return
+        owed = if (by * owed < 0) by else (owed + by).coerceIn(-2, 2)
     }
 
     private fun clear(p: Page) = p.tiles.forEach { t -> drop(t.pic); drop(t.old); drop(t.next); t.bigger?.let { stage.loader.drop(it, stage.frame) } }
 
     override fun leave() {
-        page?.let { clear(it) }
-        turning?.let { clear(it) }
-        page = null
-        turning = null
+        listOfNotNull(page, turning, ahead, behind).forEach { clear(it) }
+        page = null; turning = null; ahead = null; behind = null
+        history.clear()
     }
 
     private companion object {
         const val GROUND = 0xFF05070C.toInt()
         const val REST = 6.5f
-        const val SHIFT = 2.0
-        const val TURN = 2.6
+        const val SHIFT = 2.0f
+        const val TURN = 2.6f
         const val CHANGES = 6
     }
 }

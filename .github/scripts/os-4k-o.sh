@@ -23,8 +23,6 @@ sleep 12
 # and the walk had given up on it)
 o_page
 o_wait AlbumPage "adding" 0 200
-sleep 5
-shot album-empty
 address=""
 for _ in $(seq 1 30); do
   ui_dump /sdcard/ui.xml > /dev/null 2>&1
@@ -32,6 +30,9 @@ for _ in $(seq 1 30); do
   [ -n "$address" ] && break; sleep 2
 done
 echo "address: ${address:-none}"
+# (first now: the page is there once its address can be read, however slow the machine)
+sleep 3
+shot album-empty
 if [ -z "$address" ]; then
   # (nothing after this could work: the log is kept and the machine is given back)
   fail "the album's page never showed its address"
@@ -78,6 +79,11 @@ for v in full mosaic gallery prints rivers lanterns; do
   key MEDIA_PLAY_PAUSE
   sleep 6
   shot "album-$v"
+  if [ "$v" = mosaic ] || [ "$v" = prints ]; then
+    # (on to another, and back to what there was)
+    key DPAD_RIGHT; sleep 5; key DPAD_LEFT; sleep 4
+    shot "album-$v-back"
+  fi
   key BACK
   sleep 3
 done
@@ -92,21 +98,39 @@ shot album-view-chosen
 o_page --es tab photos
 sleep 16
 shot album-pictures
-for _ in 1 2 3 4 5 6 7 8 9; do quick DPAD_RIGHT; done
+quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_DOWN
 sleep 12
-shot album-pictures-small
-quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+shot album-pictures-second-row
+quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_UP
 sleep 12
 shot album-pictures-further
+# OK held: the picture by itself, and the one beside it
+adb shell input keyevent --longpress KEYCODE_DPAD_CENTER
+o_wait AlbumPage "looking at one" 0 10 || fail "OK held on a picture didn't show it by itself"
+sleep 2
+key DPAD_RIGHT
+SHOT_NOW=1 shot album-look
+sleep 1
+key BACK
+sleep 4
 key DPAD_CENTER
 sleep 3
 shot album-picture-asked
+p0=$(o_count AlbumPage "placing")
+key DPAD_CENTER
+o_wait AlbumPage "placing" "$p0" 10 || fail "Put on Home didn't show it behind Home"
+sleep 6
+shot album-placing
+key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_DOWN DPAD_DOWN
+adb shell input keyevent --longpress KEYCODE_DPAD_CENTER
+sleep 5
+shot album-placing-moved
 w0=$(o_count Album "on Home:")
 key DPAD_CENTER
 o_wait Album "on Home:" "$w0" 60 || fail "the picture was never put on Home"
 sleep 3
 shot album-picture-worn
-key DPAD_CENTER DPAD_RIGHT DPAD_CENTER
+key DPAD_CENTER DPAD_RIGHT DPAD_RIGHT DPAD_CENTER
 sleep 4
 shot album-picture-out
 key DPAD_CENTER
@@ -132,6 +156,10 @@ adb logcat -d -s PictureStill:I Album:I AlbumPage:I > "$OUT/album-log.txt" 2>&1
 o_page --es tab photos --es photo small
 sleep 12
 key DPAD_CENTER
+sleep 1
+key DPAD_CENTER
+sleep 6
+shot album-placing-small
 w0=$(o_count Album "on Home:")
 key DPAD_CENTER
 o_wait Album "on Home:" "$w0" 60 || true

@@ -53,6 +53,8 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     private var tripped = false
     private var minute = -1L
     private var sign: Pair<String, Long>? = null
+    /** One picture is looked at by itself: there is no other view to go to from it. */
+    @Volatile private var single = false
     private var signs = false
     private val pill = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -67,7 +69,11 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     var quick = false
     /** Where OK leads from it, for the sign at its foot. */
     @Volatile var home = "Home"
+    /** The view the arrows go to is the one it is to be from now on. */
+    var keeps = true
     private var pin: Photo? = null
+    private var likely: Photo? = null
+    private var placed: Pair<Photo, AlbumWallpaper.Place>? = null
     @Volatile private var hushed = false
     private var paused = false
 
@@ -156,7 +162,7 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         )
         st.hushed = hushed
         stage = st
-        show = AlbumShow(st, view).also { s -> s.quick = quick; pin?.let { s.pin(it) } }
+        show = AlbumShow(st, view).also { s -> s.quick = quick; pin?.let { s.pin(it, likely) }; placed?.let { (p, at) -> s.place(p, at) } }
         beat = Choreographer.getInstance()
         last = 0L
         android.util.Log.i(TAG, "playing ${view.key} at ${w}x$h, ${photos.size} pictures")
@@ -228,10 +234,13 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     // ---- What it is asked ----
 
     /** Another view, now. */
-    fun choose(next: AlbumView) { view = next; chosen = true; pin = null; on { it.choose(next) } }
+    fun choose(next: AlbumView) { view = next; chosen = true; pin = null; placed = null; on { it.choose(next) } }
 
-    /** [photo] by itself, or null: back to the view. */
-    fun pin(photo: Photo?) { if (photo == pin) return; pin = photo; on { it.pin(photo) } }
+    /** [photo] by itself, or null: back to the view. [then]: the one the next press would ask for, read ahead. */
+    fun pin(photo: Photo?, then: Photo? = null) { if (photo == pin && placed == null && then == likely) return; pin = photo; likely = then; placed = null; on { it.pin(photo, then) } }
+
+    /** [photo] as Home would wear it, at [place]; null: the picture alone again. */
+    fun place(photo: Photo?, place: AlbumWallpaper.Place?) { placed = if (photo != null && place != null) photo to place else null; on { it.place(photo, place) } }
 
     /** The page's words lie over it, or no longer do. */
     fun hush(on: Boolean) { if (on == hushed) return; hushed = on; handler?.post { stage?.hushed = on; wake() } }
@@ -244,7 +253,7 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     }
 
     /** More pictures have come: they are dealt from now on, and what is on the screen stays. */
-    fun more() { handler?.post { stage?.let { st -> if (st.deck.size == 0) again() else st.deck = AlbumDeck(AlbumStore.photos.value, AlbumStore.setup.value.order, System.currentTimeMillis()) } } }
+    fun more() { handler?.post { stage?.let { st -> if (st.deck.size == 0 || AlbumStore.photos.value.isEmpty()) again() else st.deck = AlbumDeck(AlbumStore.photos.value, AlbumStore.setup.value.order, System.currentTimeMillis()) } } }
 
     /** The album or its order changed: what is shown is dealt again. */
     fun again() {
@@ -273,17 +282,23 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
             if (e.repeatCount % 4 == 0) turn(by)
             say(view.title)
         } else if (e.repeatCount == 0) {
-            val round = AlbumView.entries.filter { it.least <= AlbumStore.photos.value.size.coerceAtLeast(1) }
+            // (as many as the show has of them, each burst being one)
+            val have = stage?.deck?.size ?: AlbumStore.photos.value.size
+            val round = AlbumView.entries.filter { it.least <= have.coerceAtLeast(1) }
             val next = round[(round.indexOf(view).coerceAtLeast(0) + by + round.size) % round.size]
             choose(next)
             wentTo = next
-            AlbumStore.set(context) { it.copy(view = next) }
+            // (looked through from the album's page nothing is chosen by it: that is what OK is for)
+            if (keeps) AlbumStore.set(context) { it.copy(view = next) }
             say(next.title)
         }
         return true
     }
 
-    private fun say(words: String) { handler?.post { sign = words to System.currentTimeMillis(); wake() } }
+    /** [photo]'s day in the capsule at the foot, and that the arrows go to the ones beside it. */
+    fun tell(words: String) { single = true; handler?.post { sign = words to System.currentTimeMillis(); wake() } }
+
+    private fun say(words: String) { single = false; handler?.post { sign = words to System.currentTimeMillis(); wake() } }
 
     // The view's name in a capsule at the foot, with what the arrows do; gone two seconds after the last press
     private val box = RectF()
@@ -303,14 +318,14 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         st.ink.textAlign = Paint.Align.LEFT
         st.small.textAlign = Paint.Align.LEFT
         val a = st.ink.measureText(words)
-        val arrows = 62f * s
+        val arrows = 92f * s
         // (what a press does there: the ones that drift are walked along, a collage is laid anew)
-        val first = when (show?.showing) { AlbumView.Gallery, AlbumView.Rivers, AlbumView.Lanterns -> "Move along"; AlbumView.Mosaic, AlbumView.Prints -> "New picture"; else -> "Picture" }
-        val ok = "OK  $home"
+        val first = when (show?.heading) { AlbumView.Gallery, AlbumView.Rivers, AlbumView.Lanterns -> "Move along"; AlbumView.Mosaic -> "Collage"; else -> "Picture" }.let { if (single) "Picture" else it }
         val picture = st.small.measureText(first)
-        val views = st.small.measureText("View")
-        val home = st.small.measureText(ok)
-        val b = arrows * 2 + picture + views + home + 2 * 58f * s
+        val views = if (single) 0f else st.small.measureText("View")
+        val key = st.small.measureText("OK") + 36f * s
+        val home = key + 20f * s + st.small.measureText(this.home)
+        val b = arrows * (if (single) 1 else 2) + picture + views + home + (if (single) 1 else 2) * 58f * s
         val wide = a + b + 230f * s
         box.set(st.wf / 2 - wide / 2, y - 62f * s, st.wf / 2 + wide / 2, y + 62f * s)
         pill.color = Color.argb((205 * glow).roundToInt(), 6, 12, 28)
@@ -327,14 +342,27 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         st.small.alpha = (165 * glow).roundToInt()
         c.drawText(words, box.left + 78f * s, y + 19f * s, st.ink)
         var x = box.left + 78f * s + a + 76f * s
-        chevrons(c, x + 18f * s, y, s, upright = false)
+        cap(c, x - 2f * s, y, 72f * s, s)
+        chevrons(c, x + 34f * s, y, s, upright = false)
         x += arrows
         c.drawText(first, x, y + 13f * s, st.small)
         x += picture + 58f * s
-        chevrons(c, x + 18f * s, y, s, upright = true)
-        x += arrows
-        c.drawText("View", x, y + 13f * s, st.small)
-        c.drawText(ok, x + views + 58f * s, y + 13f * s, st.small)
+        if (!single) {
+            cap(c, x - 2f * s, y, 72f * s, s)
+            chevrons(c, x + 34f * s, y, s, upright = true)
+            x += arrows
+            c.drawText("View", x, y + 13f * s, st.small)
+            x += views + 58f * s
+        }
+        cap(c, x, y, key, s)
+        c.drawText("OK", x + 18f * s, y + 13f * s, st.small)
+        c.drawText(this.home, x + key + 20f * s, y + 13f * s, st.small)
+    }
+
+    /** A key as the hints on every page draw it. */
+    private fun cap(c: Canvas, x: Float, y: Float, wide: Float, s: Float) {
+        pill.color = Color.argb((36 * glow).roundToInt(), 255, 255, 255)
+        c.drawRoundRect(x, y - 30f * s, x + wide, y + 30f * s, 18f * s, 18f * s, pill)
     }
 
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = Color.WHITE }

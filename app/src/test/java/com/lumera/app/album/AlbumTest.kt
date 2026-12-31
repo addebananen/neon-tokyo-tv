@@ -106,4 +106,85 @@ class AlbumTest {
         assertEquals(AlbumView.Rivers, AlbumView.Rivers.of(30))
         assertTrue(AlbumView.round.all { it.of(1) == AlbumView.Full })
     }
+
+    // ---- The shelf ----
+
+    private fun day(year: Int, month: Int, day: Int) = Calendar.getInstance().apply { clear(); set(year, month, day, 12, 0) }.timeInMillis
+
+    @Test
+    fun `the shelf stands in two rows by month, the newest first`() {
+        val rnd = Random(2)
+        val photos = List(40) { i -> shapes[rnd.nextInt(shapes.size)].let { photo(i, it.first, it.second, day(2026, 5 - i / 10, 1 + rnd.nextInt(27))) } }.shuffled(Random(3))
+        val shelf = AlbumShelf(photos)
+        assertEquals(2, shelf.rows)
+        assertEquals(listOf("June 2026", "May 2026", "April 2026", "March 2026"), shelf.groups.map { it.title })
+        assertEquals(photos.toSet(), shelf.order.toSet())
+        assertEquals(photos.sortedByDescending { it.taken }.map { it.taken }, shelf.order.map { it.taken })
+        // nothing over anything else, and every one in its own shape
+        for (r in 0..1) shelf.spots.filter { it.row == r }.sortedBy { it.x }.zipWithNext().forEach { (a, b) -> assertTrue(a.x + a.wide + AlbumShelf.GAP <= b.x + 0.01f) }
+        shelf.spots.forEach { assertEquals(it.photo.aspect, it.wide / shelf.high, 0.02f) }
+        shelf.groups.zipWithNext().forEach { (a, b) -> assertTrue(a.x + a.wide < b.x) }
+    }
+
+    @Test
+    fun `every picture on the shelf can be reached, and the way back is there`() {
+        val rnd = Random(7)
+        val shelf = AlbumShelf(List(33) { i -> shapes[rnd.nextInt(shapes.size)].let { photo(i, it.first, it.second, if (i % 9 == 0) 0L else day(2020 + i % 5, i % 12, 3)) } })
+        val seen = HashSet<Int>()
+        for (row in 0..1) {
+            var at = 0
+            repeat(40) { at = shelf.side(at, 1, row); seen += at }
+            repeat(40) { at = shelf.side(at, -1, row) }
+            assertEquals("back at Add from phone", 0, at)
+        }
+        assertEquals((1..33).toSet(), seen)
+        for (i in 1..33) {
+            val s = shelf.spots[i - 1]
+            val to = shelf.other(i, if (s.row == 0) 1 else -1)!!
+            assertTrue("straight over or under", abs(shelf.spots[to - 1].mid - s.mid) < 200f)
+            assertNull(shelf.other(i, if (s.row == 0) -1 else 1))
+        }
+    }
+
+    @Test
+    fun `a small album stands in one row, an empty one is only Add from phone`() {
+        val one = AlbumShelf(List(5) { photo(it, 4000, 3000) })
+        assertEquals(1, one.rows)
+        assertEquals("", one.groups.single().title)
+        assertEquals(0, AlbumShelf(emptyList()).side(0, 1, 0))
+        assertNull(AlbumShelf(emptyList()).other(0, 1))
+        assertEquals(5, one.side(0, 9, 1))
+    }
+
+    // ---- Where one stands behind Home ----
+
+    @Test
+    fun `a picture moved about on Home is never enlarged and never leaves a hole it did not have`() {
+        val rnd = Random(5)
+        for ((w, h) in shapes + (400 to 300) + (12000 to 2500)) {
+            val p = photo(1, w, h)
+            val sizes = AlbumWallpaper.sizes(p)
+            assertTrue(sizes.isNotEmpty() && sizes.all { it <= 1f } && sizes.zipWithNext().all { (a, b) -> b > a })
+            var at = AlbumWallpaper.placed(p)
+            repeat(200) {
+                at = if (rnd.nextInt(6) == 0) AlbumWallpaper.sized(p, at) else AlbumWallpaper.moved(p, at, (rnd.nextInt(3) - 1) * 160f, (rnd.nextInt(3) - 1) * 160f)
+                assertTrue(at.k <= 1f && at.x in 0f..1f && at.y in 0f..1f)
+                val (left, top) = AlbumWallpaper.corner(p, at)
+                if (p.w * at.k >= 3840f) assertTrue(left <= 0.5f && left + p.w * at.k >= 3839f) else assertTrue(left >= -0.5f && left + p.w * at.k <= 3841f)
+                if (p.h * at.k >= 2160f) assertTrue(top <= 0.5f && top + p.h * at.k >= 2159f) else assertTrue(top >= -0.5f && top + p.h * at.k <= 2161f)
+            }
+        }
+    }
+
+    @Test
+    fun `an arrow moves the picture the way it points, by as much`() {
+        val p = photo(1, 6000, 4000)
+        val at = AlbumWallpaper.Place(0.5f, 0.5f, 0.8f)
+        val to = AlbumWallpaper.moved(p, at, 160f, 0f)
+        assertEquals(160f, AlbumWallpaper.corner(p, to).first - AlbumWallpaper.corner(p, at).first, 1.5f)
+        val small = photo(2, 1600, 1200)
+        val s = AlbumWallpaper.placed(small)
+        assertEquals("no further than the corner it stands in", s, AlbumWallpaper.moved(small, s, 160f, 0f))
+        assertEquals(-160f, AlbumWallpaper.corner(small, AlbumWallpaper.moved(small, s, -160f, 0f)).first - AlbumWallpaper.corner(small, s).first, 1.5f)
+    }
 }
