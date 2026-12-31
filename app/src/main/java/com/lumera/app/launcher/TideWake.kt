@@ -79,7 +79,7 @@ internal fun TideWake(
         // The CI's picture: one moment held for a few seconds (the emulator draws too few frames to catch one)
         if (held != null) {
             clock.snapTo(held * END)
-            kotlinx.coroutines.delay(8000)
+            kotlinx.coroutines.delay(12000)
             onDone()
             return@LaunchedEffect
         }

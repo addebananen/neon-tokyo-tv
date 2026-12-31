@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -31,10 +32,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Text
 import com.lumera.app.launcher.glass.DeepBlueTide
 import java.util.Calendar
 import kotlin.math.cos
@@ -97,23 +98,19 @@ internal fun DayPasses(letGo: () -> Int, onDone: () -> Unit) {
         Modifier.align(Alignment.BottomCenter).padding(bottom = 34.dp).width(420.dp).graphicsLayer { alpha = there.value },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        BasicText(name, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 22.sp, color = Color.White), maxLines = 1)
         // The day's own line: the sun's path over the horizon from midnight to midnight, and the
         // sun on it, or the moon while it is under
-        Canvas(Modifier.fillMaxWidth().height(58.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(66.dp)) {
             val rise = sun.first.toFloat(); val set = sun.second.toFloat()
             val noon = (rise + set) / 2f; val half = (set - rise) / 2f
-            // the height of the sun at [h], 1 at noon, 0 at sunrise and sunset, under it at night
-            fun height(h: Float): Float {
-                var d = h - noon
-                if (d > 12f) d -= 24f
-                if (d < -12f) d += 24f
-                val c0 = cos(Math.PI * half / 12.0).toFloat()
-                val c = cos(Math.PI * d / 12.0).toFloat()
-                return if (c >= c0) (c - c0) / (1f - c0) else -(c0 - c) / (1f + c0)
-            }
-            val sea = size.height * 0.62f
-            fun y(h: Float): Float = height(h).let { if (it > 0f) sea - it * (sea - 9.dp.toPx()) else sea - it * (size.height - sea - 7.dp.toPx()) }
+            // the height of the sun at [h], over (+) or under the horizon: one even curve, so a
+            // winter's day is the small arc it is and a summer's fills the sky
+            val c0 = cos(Math.PI * half / 12.0).toFloat()
+            fun height(h: Float): Float = cos(Math.PI * (h - noon) / 12.0).toFloat() - c0
+            val top = 9.dp.toPx(); val foot = size.height - 7.dp.toPx()
+            fun y(h: Float): Float = top + (1f - c0 - height(h)) / 2f * (foot - top)
+            val sea = top + (1f - c0) / 2f * (foot - top)
             fun x(h: Float) = 7.dp.toPx() + h / 24f * (size.width - 14.dp.toPx())
             val path = Path()
             for (i in 0..96) (i / 4f).let { h -> if (i == 0) path.moveTo(x(h), y(h)) else path.lineTo(x(h), y(h)) }

@@ -1699,6 +1699,11 @@ uniform float uCalmK;
 // breaking a little where the water moves, a halo round it, and its light spreading wide and soft
 // down to the girl. (Rounds 17-51 tuned a shaft with a bright flat window at its top; round 63
 // still read it as a ceiling lamp. A moon is known by its face.) moon_beam() in tide.py is the same.
+float moonSea(vec2 q, vec2 at, vec2 wide) {
+    vec2 d = (q - at) / wide;
+    return smoothstep(0.25, 0.85, exp(-dot(d, d)));
+}
+
 vec3 moonBeam(vec2 uv) {
     float dx = (uv.x - (0.515 + 0.02 * uv.y)) * uAspect;
     float w = 0.09 + 0.2 * uv.y;
@@ -1711,16 +1716,17 @@ vec3 moonBeam(vec2 uv) {
     float disc = 1.0 - smoothstep(0.955, 1.02, r);
     light += (exp(-max(r - 1.0, 0.0) * 2.3) * 0.2 + exp(-max(r - 1.0, 0.0) * 0.75) * 0.09) * (1.0 - disc);
     if (disc > 0.0) {
-        vec2 a = (q - vec2(-0.34, -0.34)) / vec2(0.36, 0.3);
-        vec2 b = (q - vec2(0.2, -0.36)) / vec2(0.26, 0.22);
-        vec2 c = (q - vec2(0.42, -0.08)) / vec2(0.24, 0.26);
-        vec2 d = (q - vec2(-0.5, 0.12)) / vec2(0.3, 0.42);
-        vec2 e = (q - vec2(-0.1, 0.42)) / vec2(0.24, 0.16);
-        vec2 f = (q - vec2(0.7, -0.28)) / vec2(0.12, 0.14);
+        // (their shores are ragged: round and soft, two of them read as eyes)
+        vec2 s = q + vec2(0.055 * sin(q.y * 9.0 + 1.0) + 0.03 * sin(q.y * 23.0 + q.x * 7.0), 0.05 * sin(q.x * 11.0 + 2.0) + 0.03 * sin(q.x * 27.0 - q.y * 5.0));
+        float seas = 0.36 * moonSea(s, vec2(-0.3, -0.4), vec2(0.42, 0.36));
+        seas = max(seas, 0.3 * moonSea(s, vec2(0.24, -0.34), vec2(0.27, 0.24)));
+        seas = max(seas, 0.36 * moonSea(s, vec2(0.42, -0.02), vec2(0.32, 0.28)));
+        seas = max(seas, 0.33 * moonSea(s, vec2(-0.62, 0.06), vec2(0.34, 0.52)));
+        seas = max(seas, 0.26 * moonSea(s, vec2(-0.22, 0.42), vec2(0.36, 0.22)));
+        seas = max(seas, 0.3 * moonSea(s, vec2(0.74, -0.3), vec2(0.15, 0.17)));
+        seas = max(seas, 0.2 * moonSea(s, vec2(-0.05, -0.05), vec2(0.3, 0.16)));
         vec2 g = (q - vec2(0.02, 0.74)) / vec2(0.09, 0.07);
-        float seas = 0.42 * exp(-dot(a, a)) + 0.34 * exp(-dot(b, b)) + 0.4 * exp(-dot(c, c)) + 0.36 * exp(-dot(d, d))
-            + 0.22 * exp(-dot(e, e)) + 0.2 * exp(-dot(f, f));
-        light += disc * (0.86 - 0.2 * r * r - seas * 0.95 + 0.12 * exp(-dot(g, g)));
+        light += disc * (0.86 - 0.16 * r * r - seas * 0.8 + 0.12 * exp(-dot(g, g)));
     }
     return uC[4] * light;
 }

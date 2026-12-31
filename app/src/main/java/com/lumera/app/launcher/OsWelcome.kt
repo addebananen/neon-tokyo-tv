@@ -751,7 +751,7 @@ private fun PhoneStep(onNext: () -> Unit) {
             Spacer(Modifier.height(ButtonsFoot))
         }
         // The code on the room's own TV, one standing right before it: as large as it can be on a real one
-        AtTheTv(1.22f, if (joined) Good else Color(0xFFBFD6FF), qr != null to joined, Modifier.padding(top = 0.dp)) {
+        AtTheTv(1.08f, if (joined) Good else Color(0xFFBFD6FF), qr != null to joined, Modifier.padding(top = 0.dp)) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF14307F), Color(0xFF081240)))), contentAlignment = Alignment.Center) {
                 if (qr != null) {
                     Box(Modifier.size(158.dp).clip(RoundedCornerShape(12.dp)).background(Color.White).padding(9.dp)) {
@@ -879,7 +879,7 @@ private fun CatStep(onNext: () -> Unit) {
             }
             Spacer(Modifier.height(ButtonsFoot))
         }
-        AtTheTv(1.22f, CatLight, coat) {
+        AtTheTv(1.08f, CatLight, coat) {
             Crossfade(coat, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 100 else 180), label = "WelcomeCat") { CatOnTv(it, OsCat.name) }
         }
     }

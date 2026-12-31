@@ -60,7 +60,7 @@ adb shell settings put global animator_duration_scale 8; sleep 2
 d0=$(t_count OsThemes "the day passes"); d1=$(t_count OsThemes "the day is back at now")
 adb shell input keyevent --longpress DPAD_CENTER
 if t_wait OsThemes "the day passes" "$d0" 25; then
-  for i in 1 2 3 4; do sleep 7; SHOT_NOW=1 shot "themes-day-passes-$i"; done
+  for i in 1 2 3 4; do sleep 3; SHOT_NOW=1 shot "themes-day-passes-$i"; done
   t_wait OsThemes "the day is back at now" "$d1" 60 || echo "::warning::the passing day never came back to now"
 else
   echo "::warning::Hold OK on Deep Blue showed no day passing"
@@ -301,7 +301,7 @@ t_neon() {
   t_home --es intro "neon@$1"
   t_wait NeonHome "os intro: neon" "$s0" 25
   # (3 s, not 6: round t4's slow emulator saw the log late and shot Home after the 11 s hold)
-  sleep 3
+  sleep 2
   SHOT_NOW=1 shot "$2"
   t_wait NeonStart "done held" "$n0" 30
   sleep 2
@@ -313,8 +313,9 @@ t_tide() {
   n0=$(t_count NeonHome "os intro: tide"); d0=$(t_count NeonHome "os intro done")
   t_home --es intro "tide@$1"
   t_wait NeonHome "os intro: tide" "$n0" 20
-  sleep 4
-  shot "$2"
+  # (at once: run 979's quicker emulator had let every held moment go before its picture)
+  sleep 2
+  SHOT_NOW=1 shot "$2"
   t_wait NeonHome "os intro done" "$d0" 30
   sleep 2
 }
@@ -327,14 +328,14 @@ t_crt() {
   t_home --es intro "crt@$1"
   t_wait NeonHome "os intro: crt" "$n0" 20 || echo "::warning::the old TV wake never played"
   # (the greeting's glow is slow to draw at 4K in software: run 51079084501 shot Home before it came)
-  sleep "${3:-4}"
-  shot "$2"
+  sleep "${3:-2}"
+  SHOT_NOW=1 shot "$2"
   t_wait NeonHome "os intro done" "$d0" 30
   sleep 2
 }
 t_crt 0.12 wake-crt-line
 t_crt 0.24 wake-crt-open
-t_crt 0.55 wake-crt-greeting 7
+t_crt 0.55 wake-crt-greeting 4
 # (the greeting gone, Home's clock and rows coming up under the set as it settles)
 t_crt 0.9 wake-crt-home
 adb logcat -d -s NeonHome:I | grep "os intro" > "$OUT/intro.txt" 2>&1

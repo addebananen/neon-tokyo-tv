@@ -1571,7 +1571,8 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
     menuOf?.let { pick ->
         if (pick.key == OsMyLooks.DEALT) MixMenu(
             mix.name, wallpaper = pick.label.let { _ -> OsThemes.firstOrNull { it.key == mix.theme }?.name.orEmpty() },
-            onName = { menuOf = null; naming = pick },
+            // (what the menu shows now: halves dealt again since it opened are the look that gets the name)
+            onName = { menuOf = null; naming = savedPick(mix.called(OsMyLooks.DEALT, mix.name), "") ?: pick },
             // (dealt again under the open menu, Home behind trying it at once: press on until it is right)
             onDeal = { keepWallpaper -> mix = dealAgain(mix, keepWallpaper); savedPick(mix, "")?.let { tryOn(it) }; android.util.Log.i("OsThemes", "dealt again ${mix.name}: ${mix.theme}") },
             onClose = { menuOf = null }

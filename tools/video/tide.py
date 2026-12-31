@@ -345,10 +345,12 @@ def moon_beam(H,W,t,sun):
     x=qx/.072; y=qy/.072
     r=np.sqrt(x*x+y*y)
     disc=1-smooth(.955,1.02,r)
-    def sea(cx,cy,sx,sy): return np.exp(-(((x-cx)/sx)**2+((y-cy)/sy)**2))
-    seas=.42*sea(-.34,-.34,.36,.3)+.34*sea(.2,-.36,.26,.22)+.4*sea(.42,-.08,.24,.26)+.36*sea(-.5,.12,.3,.42)+.22*sea(-.1,.42,.24,.16)+.2*sea(.7,-.28,.12,.14)
+    # (their shores are ragged: round and soft, two of them read as eyes)
+    wx=x+.055*np.sin(y*9+1)+.03*np.sin(y*23+x*7); wy=y+.05*np.sin(x*11+2)+.03*np.sin(x*27-y*5)
+    def sea(cx,cy,sx,sy): return smooth(.25,.85,np.exp(-(((wx-cx)/sx)**2+((wy-cy)/sy)**2)))
+    seas=np.maximum.reduce([.36*sea(-.3,-.4,.42,.36),.3*sea(.24,-.34,.27,.24),.36*sea(.42,-.02,.32,.28),.33*sea(-.62,.06,.34,.52),.26*sea(-.22,.42,.36,.22),.3*sea(.74,-.3,.15,.17),.2*sea(-.05,-.05,.3,.16)])
     crater=.12*np.exp(-(((x-.02)/.09)**2+((y-.74)/.07)**2))
-    face=disc*(.86-.2*r*r-seas*.95+crater)
+    face=disc*(.86-.16*r*r-seas*.8+crater)
     halo=np.exp(-np.maximum(r-1,0)*2.3)*(1-disc)*.2+np.exp(-np.maximum(r-1,0)*.75)*(1-disc)*.09
     return np.asarray(sun,np.float32)*(beam+face+halo)[...,None]
 
