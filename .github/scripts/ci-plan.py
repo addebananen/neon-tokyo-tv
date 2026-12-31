@@ -100,6 +100,8 @@ RULES = [
       J + "launcher/SoundOutputs*", J + "launcher/NowGuess*", J + "launcher/HomeBluetooth*", J + "launcher/BluetoothHelper*"], "k:c1,h"),
     ([J + "launcher/AppSwitcher*", J + "launcher/RecentApps*", J + "launcher/AppLeave*", J + "launcher/HomeBackTo*",
       J + "launcher/MusicShelf*", J + "launcher/TopShelf*", J + "launcher/YtShelf*", J + "launcher/HomeExtraApps*"], "k:h m:a"),
+    # the widgets on Home
+    ([J + "launcher/Board*", J + "launcher/HomeBoard*"], "k:a1,h m:a"),
     # Home itself (the light on Deep Blue; the picker's own files are above)
     ([J + "launcher/glass/*", "app/src/os/assets/tide/*"], "k:a1,a3"),
     ([J + "launcher/*"], "k:a1 m:a"),

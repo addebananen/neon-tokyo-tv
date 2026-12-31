@@ -3803,11 +3803,20 @@ adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.ap
 adb shell settings put secure accessibility_enabled 1
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 25
 in_front NeonHomeActivity || true
+# (Android ended the app for a frame the software GPU held 15 s, and the stock launcher took its
+# place: runs 939 and 945 walked that one to the end and counted no press. Home is started again)
+home_there() {
+  adb shell dumpsys window 2>/dev/null | grep -m1 "mCurrentFocus" | grep -q NeonHomeActivity && return 0
+  sleep 3; adb shell dumpsys window 2>/dev/null | grep -m1 "mCurrentFocus" | grep -q NeonHomeActivity && return 0
+  echo "Home was not in front, started again ($(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r'))"
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 15
+}
 # (first a walk that isn't timed: the emulator links every shader of a new install in software, half a
 # minute in one frame, and Android ended the app for it with the count, runs 921 and 928)
 for _ in 1 2 3 4 5; do
   walk DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_LEFT DPAD_LEFT; sleep 3
   t=$(adb logcat -d -s NeonAnswer:I | grep "arrow answered" | tail -n 4 | grep -oE "in [0-9]+ ms" | grep -oE "[0-9]+" | sort -n | tail -n 1)
+  home_there
   [ -n "$t" ] && [ "$t" -lt 2500 ] && in_front NeonHomeActivity && break
 done
 home_pid=$(adb shell pidof "$PKG" | tr -d '\r')
@@ -3819,7 +3828,7 @@ answers home "Home"
 if [ "$(arrows_told home)" -lt 4 ]; then
   echo "::warning::Home told of $(arrows_told home) of 13 arrows, walked again ($([ "$(adb shell pidof "$PKG" | tr -d '\r')" = "$home_pid" ] || echo "Android ended the app meanwhile, ")$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r'))"
   adb logcat -d -s NeonAnswer:I HomeAmbient:I NeonHome:I | tail -n 40 > "$OUT/answers-home-why.txt" 2>&1 || true
-  in_front NeonHomeActivity || true
+  home_there; in_front NeonHomeActivity || true
   walk DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_LEFT DPAD_DOWN DPAD_RIGHT DPAD_LEFT DPAD_UP
   answers home "Home, once more"
   [ "$(arrows_told home)" -ge 4 ] || fail "Home's presses are not counted: $(arrows_told home) of 8 (answers-home-why.txt)"

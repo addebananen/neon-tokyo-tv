@@ -1893,7 +1893,7 @@ private fun HomeRows(
         // up is clear of the tabs' words, it flew past them to the round buttons in the corner)
         Column(if (tabsAbove == null) Modifier else Modifier.focusProperties {
             exit = { if (it == androidx.compose.ui.focus.FocusDirection.Up) tabsAbove else FocusRequester.Default }
-        }.focusGroup(), verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 10.dp else 7.dp)) {
+        }.focusGroup(), verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 15.dp else 7.dp)) {
             RowTitle("Watch & listen")
             WatchRow(slots, lifted, onLift, isInstalled, onChange, firstFavourite, onFocusColor, onSpot, onOpenApp, tileShape, square, namesAlways, pack, backTile)
         }

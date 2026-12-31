@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.lumera.app.os.OsAccess
 import com.lumera.app.os.OsSounds
 import kotlinx.coroutines.delay
@@ -406,7 +407,8 @@ private fun BoxScope.BoardTile(
     val (w, h) = boardDims(size)
     val width by animateDpAsState(w, spring(dampingRatio = 0.86f, stiffness = 380f), label = "BoardWidth")
     val height by animateDpAsState(h, spring(dampingRatio = 0.86f, stiffness = 380f), label = "BoardHeight")
-    val place0 = Modifier.offset { at() }.graphicsLayer { this.alpha = alpha() }
+    // (the one in the hand passes over the others)
+    val place0 = Modifier.zIndex(if (mine) 1f else 0f).offset { at() }.graphicsLayer { this.alpha = alpha() }
     if (item.kind == BoardKind.Extra) {
         val card = TodayExtra.cards.firstOrNull { it.key == item.opts["key"] } ?: return
         Box(
@@ -429,14 +431,18 @@ private fun BoxScope.BoardTile(
         focusRequester = ui.requester(item.id),
         onFocus = { ui.focused = item.id; onFocus(fact.label, fact.color) },
         lift = if (edit == null) Lift.None else if (!mine) Lift.Other else if (edit.moving != null) Lift.Lifted else Lift.None,
-        onGlass = { BoardFold(size, shape) { s -> fact.under?.invoke(this, s) } }
-    ) { focused -> BoardFold(size, shape) { s -> fact.face(this, s, focused && ui.edit == null) } }
+        onGlass = { BoardFold(size, shape, item.kind == BoardKind.Photo) { s -> fact.under?.invoke(this, s) } }
+    ) { focused -> BoardFold(size, shape, item.kind == BoardKind.Photo) { s -> fact.face(this, s, focused && ui.edit == null) } }
 }
 
-/** What a widget shows, drawn whole at each size it takes: the last one melts into the next as the tile grows. */
+/**
+ * What a widget shows, drawn whole at each size it takes: the last one melts into the next as the tile grows.
+ * A picture ([flows]) needs no melting: it is the same one, and its frame opens round it.
+ */
 @Composable
-internal fun BoardFold(size: BoardSize, shape: RoundedCornerShape, content: @Composable BoxScope.(BoardSize) -> Unit) {
+internal fun BoardFold(size: BoardSize, shape: RoundedCornerShape, flows: Boolean = false, content: @Composable BoxScope.(BoardSize) -> Unit) {
     Box(Modifier.fillMaxSize().clip(shape)) {
+        if (flows) { content(size); return@Box }
         AnimatedContent(
             size, transitionSpec = { fadeIn(tween(200, delayMillis = 40)) togetherWith fadeOut(tween(120)) using null },
             contentAlignment = Alignment.TopStart, label = "BoardSize"
