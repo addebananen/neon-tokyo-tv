@@ -18,6 +18,7 @@ internal object AlbumWallpaper {
     private const val PREFS = "neon_album"
     const val W = 3840
     const val H = 2160
+    private const val MOST = 24_000_000f
 
     /** How [photo] would be placed: true when it fills the whole screen with its own pixels. */
     fun fills(photo: Photo, w: Int = W, h: Int = H): Boolean = photo.w >= w * 0.996f && photo.h >= h * 0.996f && photo.aspect > 1.15f
@@ -56,6 +57,10 @@ internal object AlbumWallpaper {
         // melt away, where one let go on all four sides floats like a cut-out
         val k = min(1f, max(h.toFloat() / photo.h, min(w * 0.66f / photo.w, 1f)))
         val over = photo.h * k - h
+        // (what it is of never under Home's round buttons: a face had the profile's letter over its eye, critic round 2)
+        val sx = w - photo.w * k * (1f - photo.fx)
+        val sy = photo.fy * photo.h * k
+        if (over < 0f && sx in w * 0.74f..w * 0.97f && sy < h * 0.18f) return Place(1f, ((h * 0.34f - sy) / -over).coerceIn(0f, 1f), k)
         return Place(1f, if (over <= 0f) 0f else ((photo.fy * photo.h * k - h * 0.4f) / over).coerceIn(0f, 1f), k)
     }
 
@@ -73,7 +78,9 @@ internal object AlbumWallpaper {
     fun sizes(photo: Photo, w: Int = W, h: Int = H): List<Float> {
         val whole = min(1f, min(w.toFloat() / photo.w, h.toFloat() / photo.h))
         val own = placed(photo, w, h).k
-        return listOf(whole, own, min(1f, own * 1.45f)).fold(ArrayList()) { all, k -> if (all.isEmpty() || k > all.last() * 1.06f) all.add(k); all }
+        // (no larger than a canvas takes in one piece)
+        val most = min(1f, kotlin.math.sqrt(MOST / (photo.w.toFloat() * photo.h)))
+        return listOf(whole, own, min(most, own * 1.45f)).fold(ArrayList()) { all, k -> if (all.isEmpty() || k > all.last() * 1.03f) all.add(k); all }
     }
 
     /** [at] in the next size; the smallest again after the largest. */
@@ -100,6 +107,9 @@ internal object AlbumWallpaper {
         fun along(v: Float, room: Float, by: Float) = if (kotlin.math.abs(room) < 2f) v else (v + by / room).coerceIn(0f, 1f)
         return at.copy(x = along(at.x, w - photo.w * at.k, dx), y = along(at.y, h - photo.h * at.k, dy))
     }
+
+    /** Whether [photo] at [at] can be moved at all, in any size it has. */
+    fun moves(photo: Photo, w: Int = W, h: Int = H): Boolean = sizes(photo, w, h).any { k -> kotlin.math.abs(photo.w * k - w) >= 2f || kotlin.math.abs(photo.h * k - h) >= 2f }
 
     // ---- On Home ----
 

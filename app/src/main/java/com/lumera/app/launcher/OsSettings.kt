@@ -1060,7 +1060,7 @@ private fun rowsOf(
                 OsSetRow("look:clock", "Clock", worn("Clock"), glyph = Glyph.Clock, note = part("The clock’s face when Home goes quiet")) { themes("Clock") },
                 OsSetRow("look:saver", "Screensaver", worn("Screensaver"), glyph = Glyph.Dream, note = part(osTv("What plays when the box rests"))) { themes("Screensaver") },
                 if (com.lumera.app.os.NeonOs.box) OsSetRow("look:album", "Your album", com.lumera.app.album.AlbumStore.load(context).size.let { if (it == 0) "Empty" else if (it == 1) "1 picture" else "$it pictures" }, glyph = Glyph.Picture,
-                    note = "Your own pictures from your phone: as the screensaver in six views, and behind Home") { com.lumera.app.album.AlbumActivity.open(context) } else null,
+                    note = "Your own pictures from your phone: as the screensaver in seven views, and behind Home") { com.lumera.app.album.AlbumActivity.open(context) } else null,
                 OsSetRow("look:wake", "Wake", worn("Wake"), glyph = Glyph.Sunrise, note = part(osTv("How the box comes on: the neon sign, the rising tide, the old TV, or straight to Home"))) { themes("Wake") },
                 // (a quiet late night: the calm tide, or no wake at all, from 10 at night to 6)
                 if (HomeMotion.wakeIntro) OsSetRow("look:wakelate", "Late at night", HomeMotion.lateWakes.firstOrNull { it.key == HomeMotion.wakeLate }?.title, glyph = Glyph.LateClock,

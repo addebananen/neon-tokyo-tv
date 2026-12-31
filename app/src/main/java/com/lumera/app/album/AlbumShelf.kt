@@ -19,7 +19,7 @@ internal class AlbumShelf(photos: List<Photo>) {
     class Group(val title: String, val x: Float, val wide: Float)
 
     val rows = if (photos.size > ONE_ROW) 2 else 1
-    val high = if (rows == 2) 62f else 92f
+    val high = if (rows == 2) 60f else 100f
     val spots: List<Spot>
     val groups: List<Group>
     /** The pictures as they stand, along the shelf. */

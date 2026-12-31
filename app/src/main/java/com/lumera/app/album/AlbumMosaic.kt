@@ -68,10 +68,12 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
 
     override val ready get() = page != null
     override val leading get() = page?.tiles?.maxByOrNull { it.at.width() * it.at.height() }?.photo
-    override val moving get() = turning != null || swapped >= 0f
+    override val moving get() = turning != null || swapped >= 0f || fresh
+    /** A sharper reading has just taken a picture's place: drawn once more. */
+    private var fresh = false
 
     private fun laid(tree: AlbumCollage.Cut, photos: List<Photo>, rects: List<RectF>, clock: RectF?) = Page(tree, photos.mapIndexed { i, q ->
-        stage.deck.take(q)
+        take(q)
         val r = rects[i]
         Tile(want(q, max(r.width(), r.height() * q.aspect), max(r.height(), r.width() / q.aspect)), r)
     }, clock)
@@ -81,7 +83,10 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
 
     override fun step(now: Double, dt: Float) {
         this.now = now
+        fresh = false
         val p = page
+        // (each picture read anew for the size it came to stand in: one that had been larger stayed softened by it)
+        if (p != null && swap == null && swapped < 0f) p.tiles.forEach { x -> x.bigger?.let { b -> if (b.settled) { sharpen(x); fresh = true } } }
         // The next collage: thought out beside the show and its pictures read, long before it is wanted
         plan?.let { l ->
             if (!l.done) return@let
@@ -126,7 +131,7 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
         }
         if (owed < 0 && behind == null && history.isEmpty()) owed = 0
         val rest = now - rested > stage.hold(REST)
-        if (owed != 0 || (rest && changes >= CHANGES)) {
+        if (owed != 0 || (rest && changes >= CHANGES && keep == null)) {
             val next = if (owed < 0) behind else ahead
             if (next?.settled != true) return
             unplan(p)
@@ -144,8 +149,7 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
             if (tile.next?.failed == true) { unplan(p); rested = now; return }
             if (tile.next?.settled == true && p.tiles.all { it.bigger?.settled != false }) {
                 p.tiles.forEachIndexed { i, x ->
-                    x.bigger?.let { b -> if (b.bitmap != null) { stage.loader.drop(x.pic, stage.frame); x.pic = b } else stage.loader.drop(b, stage.frame) }
-                    x.bigger = null
+                    sharpen(x)
                     x.from = RectF(x.at)
                     x.to = AlbumStage.rect(chosen.layout.rects[i])
                 }
@@ -167,18 +171,25 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
             val found = l.value
             if (found == null) { changes = CHANGES; return }
             swap = found
-            stage.deck.take(found.photo)
+            take(found.photo)
             p.tiles.forEachIndexed { i, x ->
                 val r = AlbumStage.rect(found.layout.rects[i])
                 if (i == found.at) x.next = want(found.photo, max(r.width(), r.height() * found.photo.aspect), max(r.height(), r.width() / found.photo.aspect))
                 else {
                     val rw = max(r.width(), r.height() * x.photo.aspect)
+                    x.bigger?.let { stage.loader.drop(it, stage.frame) }
+                    x.bigger = null
                     if (rw > x.pic.w * 1.01f) x.bigger = want(x.photo, rw, rw / x.photo.aspect)
                 }
             }
             return
         }
         if (rest) plansSwap(p)
+    }
+
+    private fun sharpen(x: Tile) {
+        x.bigger?.let { b -> if (b.bitmap != null) { stage.loader.drop(x.pic, stage.frame); x.pic = b } else stage.loader.drop(b, stage.frame) }
+        x.bigger = null
     }
 
     /** Everything stands where it was going. */
@@ -188,6 +199,8 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
             tile.from = RectF(tile.at)
             tile.old?.let { drop(it) }
             tile.old = null
+            val rw = max(tile.at.width(), tile.at.height() * tile.photo.aspect)
+            if (tile.bigger == null && abs(rw - tile.pic.w) > max(2f, tile.pic.w * 0.004f)) tile.bigger = want(tile.photo, rw, rw / tile.photo.aspect)
         }
         p.clockFrom = p.clock
         p.toneFrom = p.tone
@@ -203,11 +216,14 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
     }
 
     private fun ask() {
-        val near = stage.deck.ahead(18)
+        val near = nextUp(18)
+        val must = lead
         val clock = stage.look.clock
         val rnd = java.util.Random(stage.rnd.nextLong())
         plan = stage.loader.later {
-            AlbumCollage.find(near, 5, 8, w, h, gap, clock, rnd)
+            // (with the picture handed over from the view before, if any collage of this few has room for it)
+            (if (must == null) null else (0 until 6).firstNotNullOfOrNull { AlbumCollage.find(near.take(12), 5, 8, w, h, gap, clock, rnd, 300)?.takeIf { (_, photos) -> must in photos } })
+                ?: AlbumCollage.find(near, 5, 8, w, h, gap, clock, rnd)
                 ?: AlbumCollage.find(near, 3, 5, w, h, gap, clock, rnd)
                 ?: AlbumCollage.find(near, 2, 7, w, h, gap, false, rnd)
         }
@@ -219,10 +235,11 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
         val ages = p.tiles.map { it.changed }
         val rects = p.tiles.map { RectF(it.at) }
         val newest = ages.max()
+        val stays = keep
         swapPlan = stage.loader.later {
             var best: Swap? = null
             var least = Float.MAX_VALUE
-            for (k in shown.indices) for ((i, q) in near.withIndex()) {
+            for (k in shown.indices) if (shown[k] != stays) for ((i, q) in near.withIndex()) {
                 val set = shown.toMutableList().also { it[k] = q }
                 val l = AlbumCollage.solve(p.tree, FloatArray(set.size) { set[it].aspect }, IntArray(set.size) { set[it].w }, w, h, gap) ?: continue
                 // the longest standing first, the next in the album first, and nobody thrown across the room
@@ -236,6 +253,11 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
     }
 
     private val r = RectF()
+
+    override fun stands(p: Photo, now: Double, out: AlbumStage.Stand): Boolean {
+        val tile = page?.takeIf { turning == null }?.tiles?.firstOrNull { it.photo == p && it.old == null } ?: return false
+        return out.set(tile.pic, AlbumStage.lerp(tile.from, tile.to, if (swapped >= 0f) AlbumStage.ease(swapped) else 0f, r))
+    }
 
     override fun draw(c: Canvas, now: Double) {
         c.drawColor(GROUND)
@@ -290,7 +312,10 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
         ink.textSize = min(fit * 0.86f, r.height() * 0.42f)
         small.textSize = 100f
         small.textSize = min(100f * (r.width() - 2 * pad) / small.measureText(date), min(ink.textSize * 0.27f, 52f * s))
-        c.drawText(date, r.left + pad, r.bottom - pad, small.apply { alpha = 205 })
+        // (they step aside while the page's own words lie over the collage)
+        val said = stage.voiced
+        ink.alpha = (255 * said).toInt()
+        c.drawText(date, r.left + pad, r.bottom - pad, small.apply { alpha = (205 * said).toInt() })
         c.drawText(time, r.left + pad - ink.textSize * 0.05f, r.bottom - pad - small.textSize * 1.55f, ink)
     }
 

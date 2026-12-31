@@ -7,12 +7,12 @@ import kotlin.math.roundToInt
 
 /** The ways the album can be shown, as they are chosen. */
 internal enum class AlbumView(val key: String, val title: String, val blurb: String, val tags: List<String>, /** Fewer pictures than this and it would only repeat itself. */ val least: Int) {
-    Mix("mix", "A Little of Each", "Every view in turn, a couple of minutes of each, so the evening is never the same twice.", listOf("Changes by itself"), 1),
-    Full("full", "Full Picture", "One at a time over the whole screen, pixel for pixel. Upright ones stand side by side, and a small one hangs at its real size in its own light.", listOf("Calm", "Pixel for pixel"), 1),
-    Mosaic("mosaic", "Mosaic", "The whole screen filled edge to edge with every picture uncropped. One changes at a time, and the others make room for its shape.", listOf("Collage", "Clock in the picture"), 5),
+    Mix("mix", "A Little of Each", "Every view in turn, one of the pictures going on from each into the next. Never the same evening twice.", listOf("Changes by itself"), 1),
+    Full("full", "Full Picture", "One at a time over the whole screen, pixel for pixel. Upright ones stand side by side, or in their own light.", listOf("Calm", "Pixel for pixel"), 1),
+    Mosaic("mosaic", "Mosaic", "The screen filled edge to edge, every picture whole. One changes at a time, and the others make room.", listOf("Collage", "Clock in the picture"), 5),
     Gallery("gallery", "Gallery Wall", "Framed, with a mat and a lamp of their own, on a wall you walk slowly along.", listOf("Frames", "Drifts"), 3),
-    Prints("prints", "Prints", "Photographs laid out on a dark table one after another, the date stamped in orange as cameras did in the eighties.", listOf("White edges", "Date stamp"), 8),
-    Rivers("rivers", "Rivers", "Five columns drifting past each other, up and down, like looking up a street of signs.", listOf("Collage", "Always moving"), 16),
+    Prints("prints", "Prints", "Laid out on a dark table one after another, the date stamped in orange as in the eighties.", listOf("White edges", "Date stamp"), 8),
+    Rivers("rivers", "Rivers", "Five columns drifting past each other, up and down, like looking up a street of signs.", listOf("Collage", "Always moving"), 24),
     Lanterns("lanterns", "Lanterns", "Pictures floating down a dark river at night, each mirrored in the water in its own light.", listOf("Night", "Reflections"), 6);
 
     /** What an album of [count] is shown in when this is asked for. */
@@ -50,6 +50,13 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
     private var melt = -1f
     private var meltFor = 1f
 
+    // ---- The picture that goes with it ----
+    /** The one that leads as the next view is asked for: it goes from its place in the one to its place in the other. */
+    private var hero: Photo? = null
+    private val here = AlbumStage.Stand()
+    private val there = AlbumStage.Stand()
+    private var flies = false
+
     private var time = 0.0
     /** 1 = dark: only as the show begins. */
     private var curtain = 1f
@@ -67,6 +74,8 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
     val showing: AlbumView get() = if (melt >= 0f) nextView else sceneView
     val lit: Boolean get() = curtain < 0.02f
     /** A view asked for by hand is still on its way. */
+    /** The view on its way in if there is one, or the one on the screen. */
+    val heading: AlbumView get() = if (next != null) nextView else sceneView
     val coming: Boolean get() = (next != null || melt >= 0f) && !inTurn
 
     /** The mix's next view: every one of them once before any comes again, in an order of the night's own. */
@@ -97,6 +106,10 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         if (scene == null || stage.deck.size == 0) return
         nextView = asked.of(stage.deck.size)
         next = made(asked)
+        val old = scene
+        hero = if (pinned != null || placing != null || old is PlacingScene) null else old?.leading?.takeIf { stage.deck.has(it) }
+        next?.lead = hero
+        old?.keep = hero
         nextTime = 0.0
         nextAsked = time
         inTurn = turn
@@ -110,6 +123,9 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         began = time
         next = null
         melt = -1f
+        flies = false
+        hero = null
+        scene?.lead = null
     }
 
     /** Another view: it comes as soon as it is ready, over the one there is. */
@@ -197,11 +213,12 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         if (on && next == null && time - began > stage.hold(MIX) - AHEAD && AlbumView.round.count { stage.deck.size >= it.least } > 1) ask(deal(), turn = true)
         val n = next
         if (n != null) {
-            nextTime += dt
-            n.step(nextTime, dt)
+            // (once it is there it waits as it is for its turn)
+            if (melt >= 0f || !n.ready) { nextTime += dt; n.step(nextTime, dt) }
             if (melt < 0f && (!inTurn || time - began > stage.hold(MIX)) && (n.ready || time - nextAsked > PATIENCE)) {
                 melt = 0f
-                meltFor = if (pinned != null || placing != null) 0.3f else if (inTurn) 1.8f else 0.45f
+                flies = hero?.let { p -> s.stands(p, sceneTime, here) && n.stands(p, nextTime, there) } == true
+                meltFor = if (pinned != null || placing != null) 0.3f else if (inTurn) (if (flies) 2.4f else 1.8f) else if (flies) 0.75f else 0.45f
             } else if (melt >= 0f) {
                 melt += dt / meltFor
                 if (melt >= 1f) { land(); return true }
@@ -213,13 +230,18 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
     fun draw(c: Canvas) {
         val s = scene
         if (s == null || curtain >= 1f) { c.drawColor(Color.BLACK); return }
-        s.draw(c, sceneTime)
         val n = next
+        val p = hero.takeIf { flies && n != null && melt > 0f }
+        stage.flying = p
+        s.draw(c, sceneTime)
         if (n != null && melt > 0f) {
-            val at = c.saveLayerAlpha(null, (AlbumStage.ease(melt) * 255).roundToInt())
+            val at = c.saveLayerAlpha(null, (AlbumStage.ease(if (flies) melt * 1.25f else melt) * 255).roundToInt())
             n.draw(c, nextTime)
             c.restoreToCount(at)
         }
+        stage.flying = null
+        // (both views go on moving meanwhile: it leaves from where it is in the one and lands where it is in the other)
+        if (p != null && n != null) { s.stands(p, sceneTime, here); n.stands(p, nextTime, there); stage.fly(c, here, there, AlbumStage.ease(melt)) }
         if (curtain > 0f) {
             black.color = Color.argb((AlbumStage.ease(curtain) * 255).roundToInt(), 0, 0, 0)
             c.drawRect(0f, 0f, stage.wf, stage.hf, black)
@@ -232,7 +254,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         /** Seconds of each view while they take turns. */
         const val MIX = 110f
         /** How long before its turn the next one starts reading its pictures. */
-        const val AHEAD = 16f
+        const val AHEAD = 12f
         /** One that never gets ready comes on all the same after this. */
         const val PATIENCE = 14.0
         /** And the first one of all comes up after this, with what it has. */

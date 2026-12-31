@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import kotlin.math.max
@@ -25,7 +24,7 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
     }
 
     private inner class River(val left: Float, val wide: Float, val speed: Float, val dark: Float) {
-        val strand = Strand(h, h * 0.28f, { forward -> sign(this, forward) }, { t: Sign -> drop(t.pic) })
+        val strand = Strand(h, h * 0.2f, { forward -> sign(this, forward) }, { t: Sign -> drop(t.pic) })
         var begun = false
     }
 
@@ -39,9 +38,13 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
     }
 
     private fun sign(r: River, @Suppress("UNUSED_PARAMETER") forward: Boolean): Sign? {
-        val near = stage.deck.ahead(10)
-        val p = near.firstOrNull { it.w >= r.wide } ?: near.firstOrNull() ?: return null
-        stage.deck.take(p)
+        // (the one handed over from the view before stands in the middle of the wide one)
+        val led = lead?.takeIf { r === rivers[2] && r.strand.things.size == 2 }
+        val near = stage.deck.ahead(stage.deck.size).filter { it != lead }
+        // (none that is on the screen in another column already, as long as there is any that isn't)
+        fun seen(p: Photo): Boolean { var on = false; rivers.forEach { v -> v.strand.visible { t, _ -> if (t.pic.photo == p) on = true } }; return on }
+        val p = led ?: near.take(10).firstOrNull { it.w >= r.wide && !seen(it) } ?: near.firstOrNull { !seen(it) } ?: near.firstOrNull() ?: return null
+        take(p)
         val pw = min(r.wide, p.w.toFloat())
         val tall = pw / p.aspect
         return Sign(want(p, pw, tall), tall, tall + gap)
@@ -59,6 +62,17 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
     override fun step(now: Double, dt: Float) {
         rivers.forEachIndexed { i, r -> r.strand.step(r.speed * -1f * stage.drift, dt, start = -h * (0.12f + 0.17f * i)) }
         if (now < 0.05) rivers.forEach { it.strand.lightAll() }
+    }
+
+    override fun stands(p: Photo, now: Double, out: AlbumStage.Stand): Boolean {
+        for (v in rivers) for (t in v.strand.things) if (t.pic.photo == p) {
+            val y = v.strand.at(t)
+            if (y > h * 0.8f || y + t.tall < h * 0.2f) continue
+            r.set(v.left, y, v.left + v.wide, y + t.tall)
+            if (t.pic.w < v.wide - 1f) r.inset((v.wide - t.pic.w) / 2f, 0f)
+            return out.set(t.pic, r)
+        }
+        return false
     }
 
     private val r = RectF()
@@ -105,16 +119,17 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
 
     // (their feet further down the nearer they are)
     private val waters = listOf(
-        Water(h * 0.60f, 380f * s, 8f * s, 600f..1100f, 0.2f),
-        Water(h * 0.675f, 700f * s, 17f * s, 1000f..1700f, 0.07f),
-        Water(h * 0.805f, 1360f * s, 30f * s, 2500f..3400f, 0f)
+        Water(h * 0.605f, 520f * s, 8f * s, 600f..1100f, 0.2f),
+        Water(h * 0.69f, 860f * s, 17f * s, 900f..1500f, 0.07f),
+        Water(h * 0.805f, 1360f * s, 30f * s, 1500f..2200f, 0f)
     )
 
     private fun lantern(v: Water): Lantern? {
-        val near = stage.deck.ahead(8)
+        val led = lead?.takeIf { v === waters[2] && v.strand.things.size == 1 }
+        val near = stage.deck.ahead(9).filter { it != lead }
         // (one that can stand as tall as its place wants, if there is one)
-        val p = near.firstOrNull { it.h >= v.tall && it.aspect < 1.9f } ?: near.firstOrNull() ?: return null
-        stage.deck.take(p)
+        val p = led ?: near.firstOrNull { it.h >= v.tall && it.aspect < 1.9f } ?: near.firstOrNull() ?: return null
+        take(p)
         val tall = min(v.tall * (0.9f + 0.1f * stage.rnd.nextFloat()), p.h.toFloat()).let { min(it, v.tall * 1.75f / p.aspect) }
         val wide = tall * p.aspect
         val space = AlbumStage.lerp(v.apart.start, v.apart.endInclusive, stage.rnd.nextFloat()) * s
@@ -212,12 +227,10 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
     private val r = RectF()
-    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val paper = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFDDB0.toInt() }
     private val mist = Paint()
     private val water = Paint(Paint.FILTER_BITMAP_FLAG)
     private val back = RectF()
-    private val src = Rect()
-    private val dst = RectF()
 
     override fun draw(c: Canvas, now: Double) {
         night.value?.let { back.set(0f, 0f, w, h); c.drawBitmap(it, null, back, water.apply { alpha = 255 }) } ?: c.drawColor(0xFF070C1E.toInt())
@@ -227,64 +240,75 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
         stage.clock(c, AlbumStage.Corner.TopLeft, 1f, shade = 0f)
     }
 
+    private fun bob(v: Water, t: Lantern, now: Double) = if (stage.look.still) 0f else (sin(now * 0.75 + t.phase) * 7 * v.tall / 1180f).toFloat()
+
+    private fun place(v: Water, t: Lantern, x: Float, now: Double, out: RectF) {
+        val foot = v.line - 10f * v.tall / 1180f + bob(v, t, now)
+        out.set(x + t.before, foot - t.tall, x + t.before + t.wide, foot)
+    }
+
+    override fun stands(p: Photo, now: Double, out: AlbumStage.Stand): Boolean {
+        for (v in waters.asReversed()) for (t in v.strand.things) if (t.pic.photo == p) {
+            place(v, t, v.strand.at(t), now, r)
+            if (r.left < w * 0.85f && r.right > w * 0.15f) return out.set(t.pic, r)
+        }
+        return false
+    }
+
     private fun lantern(c: Canvas, v: Water, t: Lantern, x: Float, now: Double) {
         val b = t.pic.bitmap ?: return
         val lit = AlbumStage.ease(t.lit)
         if (lit <= 0f) return
         val depth = v.tall / (1180f * s)
-        val bob = if (stage.look.still) 0f else (sin(now * 0.75 + t.phase) * 7 * depth * s).toFloat()
-        val left = x + t.before
-        val lift = 10f * depth * s
-        r.set(left, v.line - t.tall - lift + bob, left + t.wide, v.line - lift + bob)
+        val bob = bob(v, t, now)
+        place(v, t, x, now, r)
         if (r.right < 0 || r.left > w) return
         val tone = t.pic.photo.tone
         val warm = AlbumStage.mix(tone, 0xFFFFB468.toInt(), 0.62f)
         // its light: in the air round it, and lying on the water
         stage.glow(c, r.centerX(), r.centerY(), r.width() * 0.5f + 330f * depth * s, r.height() * 0.5f + 330f * depth * s, warm, 0.46f * lit)
         stage.glow(c, r.centerX(), v.line + 60f * depth * s, r.width() * 0.85f, 210f * depth * s, warm, 0.5f * lit)
-        mirror(c, t.pic, b, v, bob, now, lit, depth)
+        if (stage.flying != t.pic.photo) mirror(c, t.pic, b, v, bob, now, lit, depth)
+        // (the paper it is lit through: warm, brightest at the foot where the flame is)
+        val rim = max(2f, 13f * depth * s)
+        paper.alpha = ((0.92f - v.mist * 2f) * lit * 255).roundToInt()
+        c.drawRect(r.left - rim, r.top - rim, r.right + rim, r.bottom + rim, paper)
         stage.picture(c, t.pic, r, lit)
         if (v.mist > 0f) { mist.color = Color.argb((v.mist * lit * 255).roundToInt(), 9, 15, 38); c.drawRect(r, mist) }
         // where it meets the water its light gathers
         stage.glow(c, r.centerX(), r.bottom + 2f * s, r.width() * 0.62f, 34f * depth * s, 0xFFFFD9A8.toInt(), 0.55f * lit * (1f - v.mist))
-        edge.strokeWidth = max(1f, 3f * depth * s)
-        edge.color = Color.argb(((0.5f - v.mist * 0.5f) * lit * 255).roundToInt(), 255, 236, 210)
-        c.drawRect(r, edge)
     }
 
-    /** The picture upside down in the water, in bands that sway more the further from it, and sink into the dark. */
+    private val verts = FloatArray((ROWS + 1) * 4)
+    private val inks = IntArray((ROWS + 1) * 2)
+
+    /** The picture upside down in the water, one soft sheet of it that sways the more the further down it is, and sinks into the dark. */
     private fun mirror(c: Canvas, pic: Pic, b: Bitmap, v: Water, bob: Float, now: Double, lit: Float, depth: Float) {
         val top = v.line + 4f * depth * s - bob
+        val high = r.height() * 0.86f
         val deep = min(r.height() * 0.62f, h - top)
         if (deep <= 0f) return
-        val bands = (deep / (12f * depth * s)).roundToInt().coerceIn(8, 20)
-        val band = deep / bands
         val t0 = pic.photo.id.hashCode() % 7
-        val take = b.height * (deep / (r.height() * 0.86f)) / bands
-        for (i in 0 until bands) {
-            val u = (i + 0.5f) / bands
-            water.alpha = ((1f - u).pow(1.6f) * 0.5f * lit * (1f - v.mist * 0.6f) * 255).roundToInt()
-            if (water.alpha < 3) break
-            val sway = (sin(i * 0.62 - now * 1.25 + t0) * (2f + 20f * u) * depth * s).toFloat()
-            val y1 = (b.height - i * take).roundToInt()
-            val y0 = (b.height - (i + 1) * take).roundToInt().coerceAtLeast(0)
-            if (y1 <= y0) break
-            src.set(0, y0, b.width, y1)
-            // (on whole lines, or each seam would be drawn twice and show as a rule across the water;
-            // and turned over about its own middle, so that a band is upside down within itself too)
-            val from = (top + i * band).roundToInt().toFloat()
-            val to = (top + (i + 1) * band).roundToInt().toFloat()
-            c.save()
-            c.scale(1f, -1f, 0f, (from + to) / 2)
-            dst.set(r.left + sway, from, r.right + sway, to)
-            c.drawBitmap(b, src, dst, water)
-            c.restore()
+        for (j in 0..ROWS) {
+            // (the picture's foot at the water's edge, its head furthest down)
+            val down = high * (1f - j / ROWS.toFloat())
+            val u = down / deep
+            val sway = (sin(u * 7.5 - now * 1.25 + t0) * (1.5f + 17f * u.coerceAtMost(1f)) * depth * s).toFloat()
+            verts[j * 4] = r.left + sway; verts[j * 4 + 1] = top + down
+            verts[j * 4 + 2] = r.right + sway; verts[j * 4 + 3] = top + down
+            val a = if (u >= 1f) 0 else ((1f - u).pow(1.6f) * 0.5f * lit * (1f - v.mist * 0.6f) * 255).roundToInt()
+            // (its light goes with it: the sheet is multiplied by these)
+            inks[j * 2] = Color.argb(a, 255, 255, 255); inks[j * 2 + 1] = inks[j * 2]
         }
+        water.alpha = 255
+        c.drawBitmapMesh(b, 1, ROWS, verts, 0, inks, 0, water)
     }
 
     override fun turn(by: Int, now: Double) = waters.forEach { it.strand.shove(by * w * 0.5f * (it.speed / (30f * s))) }
 
     override fun leave() = waters.forEach { it.strand.clear() }
+
+    private companion object { const val ROWS = 28 }
 }
 
 /**
@@ -303,7 +327,7 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
     private val bar = 24f * s
 
     private fun framed(p: Photo, mostW: Float, mostH: Float, x: Float, y: (Float) -> Float): Framed {
-        stage.deck.take(p)
+        take(p)
         val fit = minOf(mostW * s / p.w, mostH * s / p.h, 1f)
         val pw = p.w * fit
         val ph = p.h * fit
@@ -318,7 +342,7 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
 
     /** The next group on the wall: a large one alone, or two smaller, one over the other. */
     private fun hang(): Hanging? {
-        val near = stage.deck.ahead(10)
+        val near = nextUp(10)
         val p = near.firstOrNull() ?: return null
         val space = 250f * s
         val second = near.drop(1).firstOrNull { it.aspect > 1.15f }
@@ -351,7 +375,7 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
         var off = 1f
         wall.visible { t, x -> off = min(off, kotlin.math.abs(x + (t.length - 250f * s) / 2 - w / 2) / (w * 0.42f)) }
         val step = AlbumStage.lerp(24f, 78f, AlbumStage.ease(off)) * s
-        wall.step(step * stage.drift, dt, start = 260f * s)
+        wall.step(step * stage.drift, dt, start = if (lead != null) w * 0.3f else 260f * s)
         if (!begun && ready) { begun = true; wall.lightAll() }
     }
 
@@ -410,12 +434,24 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
             small.textSize = 44f * s
             small.color = Color.WHITE
             // (gone before it comes over the clock in the corner)
-            small.alpha = (205 * if (stage.look.clock) ((r.left - 560f * s) / (260f * s)).coerceIn(0f, 1f) else 1f).roundToInt()
+            small.alpha = (205 * stage.voiced * if (stage.look.clock) ((r.left - 560f * s) / (260f * s)).coerceIn(0f, 1f) else 1f).roundToInt()
             c.drawText(it, r.left, r.bottom + 88f * s, small)
         }
     }
 
-    override fun turn(by: Int, now: Double) = wall.shove(by * w * 0.5f)
+    override fun stands(p: Photo, now: Double, out: AlbumStage.Stand): Boolean {
+        for (t in wall.things) for (f in t.frames) if (f.pic.photo == p) {
+            val x = wall.at(t) + f.x
+            if (x > w * 0.85f || x + f.outer() < w * 0.15f) return false
+            r.set(x, f.y, x + f.outer(), f.y + f.outerTall())
+            r.inset(bar + f.mat, bar + f.mat)
+            return out.set(f.pic, r)
+        }
+        return false
+    }
+
+    /** On to the next frame, in the middle of the wall one stands before. */
+    override fun turn(by: Int, now: Double) = wall.shoveTo(by) { (it.length - 250f * s) / 2 }
 
     override fun leave() = wall.clear()
 

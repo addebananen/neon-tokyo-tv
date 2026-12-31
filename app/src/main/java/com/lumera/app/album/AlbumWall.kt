@@ -31,11 +31,11 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
     private val fade = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val all = RectF(0f, 0f, w.toFloat(), h.toFloat())
     // (a grain, so so wide and slow a gradient never bands)
-    private val grain = Paint().apply {
+    private val grain by lazy(LazyThreadSafetyMode.NONE) { Paint().apply {
         val rnd = java.util.Random(5)
         val g = Bitmap.createBitmap(IntArray(256 * 256) { val v = rnd.nextInt(256); Color.argb(7, v, v, v) }, 256, 256, Bitmap.Config.ARGB_8888)
         shader = android.graphics.BitmapShader(g, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-    }
+    } }
 
     fun covers(r: RectF) = r.left <= 0.5f && r.top <= 0.5f && r.right >= w - 0.5f && r.bottom >= h - 0.5f
 
@@ -49,7 +49,7 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         if (before != null && turn < 1f) { soft.alpha = 255; c.drawBitmap(before, null, all, soft) }
         field?.let { soft.alpha = if (before == null) 255 else (AlbumStage.ease(turn) * 255).roundToInt(); c.drawBitmap(it, null, all, soft) }
         c.drawRect(all, grain)
-        val layer = c.saveLayer(null, null)
+        val layer = c.saveLayer(r, null)
         if (exact) c.drawBitmap(b, r.left.roundToInt().toFloat(), r.top.roundToInt().toFloat(), paint) else c.drawBitmap(b, null, r, paint)
         // (an edge that leaves the screen's own begins to melt as it goes, not all at once)
         val near = w * 0.05f
@@ -59,18 +59,19 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         val f = ((h - r.bottom) / near).coerceIn(0f, 1f)
         val wide = r.width() * (if (l > 0f && e > 0f) 0.30f else 0.5f)
         val high = r.height() * (if (t > 0f && f > 0f) 0.28f else 0.4f)
-        if (l > 0f) edge(c, r.left, 0f, r.left + wide * l, 0f)
-        if (e > 0f) edge(c, r.right, 0f, r.right - wide * e, 0f)
-        if (t > 0f) edge(c, 0f, r.top, 0f, r.top + high * t)
-        if (f > 0f) edge(c, 0f, r.bottom, 0f, r.bottom - high * f)
+        if (l > 0f) edge(c, r.left, 0f, r.left + wide * l, 0f, r.left, r.top, r.left + wide * l, r.bottom)
+        if (e > 0f) edge(c, r.right, 0f, r.right - wide * e, 0f, r.right - wide * e, r.top, r.right, r.bottom)
+        if (t > 0f) edge(c, 0f, r.top, 0f, r.top + high * t, r.left, r.top, r.right, r.top + high * t)
+        if (f > 0f) edge(c, 0f, r.bottom, 0f, r.bottom - high * f, r.left, r.bottom - high * f, r.right, r.bottom)
         c.restoreToCount(layer)
         calm(c)
     }
 
     private val steps = IntArray(9) { val u = it / 8f; Color.argb((255 * u * u * (3 - 2 * u)).roundToInt(), 0, 0, 0) }
-    private fun edge(c: Canvas, x0: Float, y0: Float, x1: Float, y1: Float) {
+    /** Only over its own strip: a pass over the whole screen for each side was four of them. */
+    private fun edge(c: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, left: Float, top: Float, right: Float, bottom: Float) {
         fade.shader = LinearGradient(x0, y0, x1, y1, steps, null, Shader.TileMode.CLAMP)
-        c.drawRect(all, fade)
+        c.drawRect(left - 1f, top - 1f, right + 1f, bottom + 1f, fade)
     }
 
     // ---- The calm behind Home's own words ----
@@ -96,9 +97,10 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
     /**
      * The light of the picture standing at [r], carried on over the rest of the screen: the colours along
      * its edges go on outwards (the sky stays sky, the sea sea), spread until no shape is left in them.
-     * Null where it covers the screen. Not for the drawing's own thread.
+     * Null where it covers the screen. Not for the drawing's own thread. [even]: as bright as this all over,
+     * where nothing of Home's is to be read on it.
      */
-    fun light(r: RectF): Bitmap? {
+    fun light(r: RectF, even: Float? = null): Bitmap? {
         if (covers(r)) return null
         val sw = 48
         val sh = 27
@@ -119,7 +121,7 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
             val c0 = px[i]
             val r0 = Color.red(c0); val g0 = Color.green(c0); val b0 = Color.blue(c0)
             val l = (r0 * 0.3f + g0 * 0.59f + b0 * 0.11f)
-            val k = 0.26f + 0.5f * (i % sw) / sw - 0.24f * (i / sw) / sh
+            val k = if (even != null) even * (1f - 0.3f * (i / sw) / sh) else 0.40f + 0.42f * (i % sw) / sw - 0.26f * (i / sw) / sh
             fun one(v: Int, tone: Int) = ((l + (v - l) * 1.5f) * 0.72f + tone * 0.28f * (l / 255f + 0.25f)).let { it * k }.roundToInt().coerceIn(0, 255)
             px[i] = Color.rgb(one(r0, Color.red(photo.tone)), one(g0, Color.green(photo.tone)), one(b0, Color.blue(photo.tone)))
         }

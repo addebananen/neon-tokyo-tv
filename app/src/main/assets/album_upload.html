@@ -31,7 +31,7 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
 .prints i::before { content: ""; position: absolute; inset: 7px; border-radius: 1px; }
 .prints i:nth-child(1) { transform: translateX(-84px) rotate(-9deg); } .prints i:nth-child(1)::before { background: linear-gradient(180deg, #14264f, #6d3b7d 60%, #ff8a6b); }
 .prints i:nth-child(2) { transform: translateX(84px) translateY(8px) rotate(8deg); } .prints i:nth-child(2)::before { background: linear-gradient(180deg, #0b2a3d, #1c8a96 70%, #bff3e6); }
-.prints i:nth-child(3) { transform: translateY(-6px) rotate(-1.5deg); } .prints i:nth-child(3)::before { background: radial-gradient(circle at 50% 62%, #ffc46b 0 20%, transparent 21%), linear-gradient(180deg, #2a0f4f, #ff3d9a); }
+.prints i:nth-child(3) { transform: translateY(-6px) rotate(-1.5deg); } .prints i:nth-child(3)::before { background: linear-gradient(180deg, #2a0f4f, #b0307e 60%, #ffb066); }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 22px; }
 .cell { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: #121a30; }
@@ -163,7 +163,8 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
     setTimeout(function () { queue.unshift(item); next(); }, Math.min(6000, 600 * item.tries));
   }
 
-  function over(item, why) { item.cell.className = "cell bad"; item.cell.setAttribute("data-why", why); failed++; going--; tell(); next(); }
+  // (one that failed can be picked again)
+  function over(item, why) { delete seen[item.key]; item.cell.className = "cell bad"; item.cell.setAttribute("data-why", why); failed++; going--; tell(); next(); }
 
   function finish() { letSleep(); tell(); if (total) fetch(BASE + "/status?done=1", { cache: "no-store" }).catch(function () {}); }
 

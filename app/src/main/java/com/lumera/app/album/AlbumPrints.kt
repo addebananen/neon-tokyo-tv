@@ -26,6 +26,8 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         var leaving = -1.0
         /** Since when it is on its way up off the table again. */
         var lifting = -1.0
+        /** How much of it was still there as it was called back from fading. */
+        var seen = 0f
         /** Since when it is seen again, for one that was covered and gone. */
         var again = -1.0
         /** The higher the later it was laid. */
@@ -54,7 +56,10 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
 
     private fun deal(): Print? {
         if (stage.deck.size == 0) return null
-        val p = stage.deck.take()
+        // (the one handed over from the view before lies on top of the first of them)
+        val led = lead?.takeIf { dealt >= min(places.size - 1, stage.deck.size) - 1 }
+        val p = led ?: stage.deck.ahead(2).let { l -> l.firstOrNull { it != lead } ?: l.first() }
+        take(p)
         val place = dealt % places.size
         val (px, high) = places[place]
         // (an upright one lies whole on the table, its white edges too)
@@ -87,7 +92,7 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         prints.forEach { if (it.again == PENDING && it.pic.settled) it.again = now }
         if (owed < 0 && now - lifted > 0.2) lift()
         if (coming == null) {
-            while (coming == null && onward.isNotEmpty()) onward.removeFirst().takeIf { stage.deck.has(it.photo) }?.let { stage.deck.take(it.photo); coming = print(it) }
+            while (coming == null && onward.isNotEmpty()) onward.removeFirst().takeIf { stage.deck.has(it.photo) }?.let { take(it.photo); coming = print(it) }
             if (coming == null) coming = deal()
         }
         prints.removeAll { p ->
@@ -123,7 +128,12 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         while (onward.size > 30) onward.removeLast()
         val (lie, order) = p.under ?: return
         val still = prints.firstOrNull { it.order == order }
-        if (still != null) { still.leaving = -1.0; return }
+        if (still != null) {
+            // (from as far as it had faded, not all at once)
+            if (now > still.leaving) { still.seen = 1f - AlbumStage.ease(((now - still.leaving) / FADE).toFloat()); still.again = now }
+            still.leaving = -1.0
+            return
+        }
         if (!stage.deck.has(lie.photo)) return
         stage.deck.take(lie.photo)
         val back = print(lie).also { it.landed = now - 60; it.order = order; it.again = PENDING }
@@ -141,7 +151,7 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         stage.glow(c, w * 0.42f, h * 0.30f, w * 0.62f, h * 0.85f, 0xFFFFDDB0.toInt(), 0.20f)
         stage.grain(c)
         // One leans in over the table and back again, a breath of a minute and a half
-        val z = if (stage.look.still) 1f else 1f + (ZOOM - 1f) * (0.5f - 0.5f * kotlin.math.cos(now * 2 * PI / 90).toFloat())
+        val z = near(now)
         c.save()
         c.scale(z, z, w * 0.5f, h * 0.5f)
         for (p in prints) print(c, p, now)
@@ -155,11 +165,22 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         shader = android.graphics.RadialGradient(w * 0.45f, h * 0.38f, w * 0.72f, intArrayOf(0x00000000, 0x00000000, 0x8C05060A.toInt()), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
     }
 
+    private fun near(now: Double) = if (stage.look.still) 1f else 1f + (ZOOM - 1f) * (0.5f - 0.5f * kotlin.math.cos(now * 2 * PI / 90).toFloat())
+
+    override fun stands(p: Photo, now: Double, out: AlbumStage.Stand): Boolean {
+        val on = prints.lastOrNull { it.lie.photo == p && it.lifting < 0 && it.leaving < 0 } ?: return false
+        val z = near(now)
+        val cx = w / 2 + (on.lie.cx - w / 2) * z
+        val cy = h / 2 + (on.lie.cy - h / 2) * z
+        r.set(cx - on.lie.wide * z / 2, cy - on.lie.tall * z / 2, cx + on.lie.wide * z / 2, cy + on.lie.tall * z / 2)
+        return out.set(on.pic, r, lean = on.lie.lean)
+    }
+
     private fun print(c: Canvas, p: Print, now: Double) {
         val rising = p.lifting >= 0
         val u = if (rising) 1f - ((now - p.lifting) / LIFT).toFloat().coerceIn(0f, 1f) else ((now - p.landed) / LAND).toFloat().coerceIn(0f, 1f)
         val k = if (rising) 1f - (1f - u) * (1f - u) else AlbumStage.land(u)
-        val out = (if (p.leaving < 0) 1f else 1f - AlbumStage.ease(((now - p.leaving) / FADE).toFloat())) * (if (p.again == PENDING) 0f else if (p.again > 0) AlbumStage.ease(((now - p.again) / 0.35).toFloat()) else 1f)
+        val out = (if (p.leaving < 0) 1f else 1f - AlbumStage.ease(((now - p.leaving) / FADE).toFloat())) * (if (p.again == PENDING) 0f else if (p.again > 0) AlbumStage.lerp(p.seen, 1f, AlbumStage.ease(((now - p.again) / 0.35).toFloat())) else 1f)
         if (out <= 0f) return
         val up = 1f - k
         val edge = 30f * s
@@ -175,6 +196,7 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         paper.color = Color.argb((a * 255).roundToInt(), 246, 244, 238)
         c.drawRect(r, paper)
         r.inset(edge, edge)
+        if (stage.flying == p.lie.photo) { paper.color = 0xFF1A1C22.toInt(); c.drawRect(r, paper) }
         stage.picture(c, p.pic, r, a)
         p.lie.stamp?.let { stamp(c, it, r, a) }
         c.restore()

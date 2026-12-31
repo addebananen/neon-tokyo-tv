@@ -146,6 +146,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         if (!pressed) return
         letGo()
         val p = placing
+        if (p != null && AlbumWallpaper.sizes(p).size < 2) { OsSounds.play(OsSounds.Kind.Edge, claim = true); return }
         when {
             p != null -> size(p)
             tab == Tab.View -> watch()
@@ -363,11 +364,12 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
                 actAt = 0
                 AlbumStore.remove(context, p)
                 settle()
-                surface.again()
+                // (the picture stays up beside the words until it is left out for good)
+                surface.more()
             }
             Act.PutBack -> {
                 // (back on the shelf at the press; its file a moment after, and then the show)
-                AlbumStore.putBack(context) { main.post { surface.again() } }
+                AlbumStore.putBack(context) { main.post { surface.more() } }
                 toCards()
                 settle()
                 photoAt = shelf.placeOf(p.id).coerceAtLeast(1)
@@ -379,9 +381,9 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     enum class Detail(val title: String, val blurb: String) {
         Pace("Pace", "How long each picture stays, and how quickly the views drift."),
         Clock("Clock", "The time and the date, in the quietest corner of the picture."),
-        Dates("When it was taken", "The month under the clock, and how many years ago when it was these very days."),
-        Order("Order", "By moment keeps pictures taken together side by side and shuffles the moments. By date goes from the oldest to the newest."),
-        Daily("New on Home each day", "A picture from the album behind Home, another one every morning. The same days in earlier years come first.");
+        Dates("When it was taken", "The month under the clock, or how many years ago when it was these very days."),
+        Order("Order", "By moment keeps pictures taken together side by side. By date goes from the oldest to the newest."),
+        Daily("New on Home each day", "Another picture from the album behind Home every morning, these very days in earlier years first.");
 
         fun value(s: AlbumSetup): String = when (this) {
             Pace -> s.pace.title
@@ -426,6 +428,7 @@ class AlbumActivity : ComponentActivity() {
         AlbumStore.load(this)
         surface = AlbumSurface(this)
         surface.home = "Album"
+        surface.keeps = false
         surface.quick = true
         ui = AlbumUi(applicationContext, surface)
         ui.close = { finish() }
