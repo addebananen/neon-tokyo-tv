@@ -257,19 +257,23 @@ class SearchViewModel @Inject constructor(
             // titles that fit it, best known first; a title of that very name still comes first)
             val wish = if (com.lumera.app.os.NeonOs.active) osMoodOf(query)?.without(wishDropped) else null
             var wished = emptyList<MetaItem>()
+            // (a wish nothing fits, or that couldn't be asked: the sources' own titles as they come,
+            // like any other word's; it waited for the slowest of them, speed critic round 30)
+            var plain = wish == null
+            var partly: List<MetaItem>? = null
             val results = coroutineScope {
                 val fits = async { if (wish == null) emptyList() else runCatching { wishResults(wish) }.getOrDefault(emptyList()) }
                 // (Neon Tokyo OS: each source's titles as they come. What stands never moves: the
                 // later ones go in after it)
                 val titles = async {
                     if (!com.lumera.app.os.NeonOs.active) repository.searchMovies(query)
-                    else repository.searchMovies(query) { part -> if (wish == null) show(query, osMixKinds(part, query), more = true) }
+                    else repository.searchMovies(query) { part -> partly = part; if (plain) show(query, osMixKinds(part, query), more = true) }
                 }
                 // (a wish's own titles as they are known, unless the sources answer in a moment: they
                 // waited for the slowest of them; speed critic, round 29)
                 val early = if (wish == null) null else launch {
                     val fit = fits.await()
-                    if (fit.isEmpty()) return@launch
+                    if (fit.isEmpty()) { plain = true; partly?.let { show(query, osMixKinds(it, query), more = true) }; return@launch }
                     delay(500)
                     wishShown(query, fit, wish, more = true)
                 }

@@ -253,9 +253,10 @@ private val SkyTwo = 250.dp
 @Composable
 internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Long?, set: Boolean) {
     val moment = plan.at(at)
-    val hand by animateFloatAsState(plan.share(moment), if (OsAccess.still) tween(1) else spring(dampingRatio = 0.9f, stiffness = 520f), label = "Hand")
+    // (read only where it is drawn or placed: the page was made again at every frame of its way, speed critic round 30)
+    val hand = animateFloatAsState(plan.share(moment), if (OsAccess.still) tween(1) else spring(dampingRatio = 0.9f, stiffness = 520f), label = "Hand")
     val good = plan.good(moment)
-    val lit by animateFloatAsState(if (good) 1f else 0f, tween(180), label = "GoodHour")
+    val lit = animateFloatAsState(if (good) 1f else 0f, tween(180), label = "GoodHour")
     val drawn = remember { Animatable(if (OsAccess.still) 1f else 0f) }
     LaunchedEffect(Unit) { drawn.animateTo(1f, tween(560, delayMillis = 60, easing = FastOutSlowInEasing)) }
     val mine = remember(plan) { DaySky.of(plan, plan.here, plan.lat, plan.lon, 11L) }
@@ -299,7 +300,8 @@ internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Long
         val one = SkyOne.toPx()
         val two = SkyTwo.toPx()
         // The hand, through both days
-        val x = left + wide * hand
+        val lit = lit.value
+        val x = left + wide * hand.value
         val ink = lerp(Color.White, BoardWarm, lit)
         val top = one - 5.dp.toPx()
         val foot = two + tall + 5.dp.toPx()
@@ -327,16 +329,16 @@ internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Long
     // What the clocks say where the hand stands
     fun clock(zone: TimeZone) = boardClock(moment, zone)
     Box(Modifier.padding(start = HoursSide - 30.dp, top = SkyOne - 35.dp).width(HoursWide + 60.dp)) {
-        Along(listOf((30f + HoursWide.value * hand) / (HoursWide.value + 60f)), Modifier.fillMaxWidth()) { BoardWords(clock(plan.here), 22f, bold = true) }
+        Along({ (30f + HoursWide.value * hand.value) / (HoursWide.value + 60f) }, Modifier.fillMaxWidth()) { BoardWords(clock(plan.here), 22f, bold = true) }
     }
     Box(Modifier.padding(start = HoursSide - 30.dp, top = SkyTwo + SkyTall + 7.dp).width(HoursWide + 60.dp)) {
-        Along(listOf((30f + HoursWide.value * hand) / (HoursWide.value + 60f)), Modifier.fillMaxWidth()) { BoardWords(clock(plan.city.timeZone), 22f, bold = true) }
+        Along({ (30f + HoursWide.value * hand.value) / (HoursWide.value + 60f) }, Modifier.fillMaxWidth()) { BoardWords(clock(plan.city.timeZone), 22f, bold = true) }
     }
     Column(Modifier.align(Alignment.TopCenter).padding(top = 390.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         AnimatedContent(
-            plan.words(moment, who), transitionSpec = { fadeIn(tween(140, delayMillis = 30)) togetherWith fadeOut(tween(70)) using null }, contentAlignment = Alignment.Center, label = "HourWords"
+            remember(plan, moment, who) { plan.words(moment, who) }, transitionSpec = { fadeIn(tween(140, delayMillis = 30)) togetherWith fadeOut(tween(70)) using null }, contentAlignment = Alignment.Center, label = "HourWords"
         ) { BoardWords(it, 27f, bold = true) }
-        BoardWords(if (set) "The TV tells you when it is ${clock(plan.here)}" else plan.days(moment), 16f, Modifier.padding(top = 3.dp), alpha = 0.84f, color = if (set) BoardWarm else null)
+        BoardWords(if (set) "The TV tells you when it is ${clock(plan.here)}" else remember(plan, moment) { plan.days(moment) }, 16f, Modifier.padding(top = 3.dp), alpha = 0.84f, color = if (set) BoardWarm else null)
     }
     Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
         SheetHint("\u25C0 \u25B6", "Turn the hour")

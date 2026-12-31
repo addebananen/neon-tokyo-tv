@@ -50,6 +50,9 @@ internal object OtherPlayer {
     const val BEATS = BARS * 4
     private const val TAG = "BassDojo"
 
+    /** Named as the box starts, so [take] is made on the main thread (see OsStates). */
+    val ready = true
+
     /** Whoever waits to be answered, or null before the first eight bars. */
     var take by mutableStateOf<Take?>(null)
         private set

@@ -846,7 +846,7 @@ internal fun OsChannelList(
         if (at < first + 2 || at > first + seen - 3) list.animateScrollToItem((at - 3).coerceAtLeast(0))
     }
     // (a match on any channel listed: SHL asked for its score now and then, for its line)
-    OsScoresWhileMatches(channels.mapNotNull { c -> guide[c.epgId]?.firstOrNull { it.isOn(now) }?.title }, now)
+    OsScoresWhileMatches(channels, guide, now)
     Box(
         modifier
             .fillMaxSize()

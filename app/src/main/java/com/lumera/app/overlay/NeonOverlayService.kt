@@ -457,6 +457,7 @@ class NeonOverlayService : AccessibilityService() {
                         val n = homesOwed.getAndSet(0)
                         repeat(n.coerceAtMost(2)) { i -> handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 40L + i * 260L) }
                     }
+                    onMain { homeVeil.down() }
                     GameBar.keepThen(game) { go() }
                     handler.postDelayed({ go() }, 4_000L)
                 }
@@ -725,6 +726,7 @@ class NeonOverlayService : AccessibilityService() {
         if (pkg == packageName && (diagnostics != null || hud != null || className?.contains("Toast") == true)) return
         foreground = pkg
         foregroundClass = className
+        if (pkg != packageName || className?.endsWith("Activity") == true) homeVeil.lift()
         inFront = pkg
         if (pkg != packageName) screenInFront = null
         else if (className?.endsWith("Activity") == true) screenInFront = className
@@ -881,6 +883,7 @@ class NeonOverlayService : AccessibilityService() {
         usbGames = null
         gameMode?.release()
         gameMode = null
+        homeVeil.gone()
         gameBar?.close()
         gameBar = null
         padListener?.let { l -> runCatching { getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(l) } }
@@ -948,6 +951,7 @@ class NeonOverlayService : AccessibilityService() {
     private var btReceiver: BroadcastReceiver? = null
     /** Neon Tokyo OS: the TV's low-latency mode while a game is in front. */
     private var gameMode: GameMode? = null
+    private val homeVeil by lazy { HomeVeil(this) }
     private var padListener: android.hardware.input.InputManager.InputDeviceListener? = null
     /** The remote's Home presses over a classic game, waiting for it to be kept first. */
     private val homesOwed = java.util.concurrent.atomic.AtomicInteger(0)
@@ -961,6 +965,7 @@ class NeonOverlayService : AccessibilityService() {
     @Volatile private var passBackUntil = 0L
     private val guideHeld = Runnable {
         guideFired = true
+        if ((com.lumera.app.os.OsGames.inFront ?: foreground)?.let { com.lumera.app.os.OsGames.serviceOf(it)?.name } == "RetroArch") homeVeil.down()
         // (a classic game kept where it is first, its own save written: function critic 9)
         GameBar.keepThen(com.lumera.app.os.OsGames.inFront ?: foreground) { goHomeFromPad(SystemClock.uptimeMillis()) }
     }

@@ -252,9 +252,13 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         val n = next
         val p = hero.takeIf { flies && n != null && melt > 0f }
         stage.flying = p
-        s.draw(c, sceneTime)
-        if (n != null && melt > 0f) {
-            val at = c.saveLayerAlpha(null, (AlbumStage.ease(if (flies) melt * 1.25f else melt) * 255).roundToInt())
+        val over = if (n != null && melt > 0f) (AlbumStage.ease((if (flies) melt * 1.25f else melt).coerceAtMost(1f)) * 255).roundToInt() else 0
+        // (all of it there while the picture that flies still lands: the one under it, and a layer as
+        // large as the screen, are no longer drawn; speed critic, round 30)
+        if (over < 255) s.draw(c, sceneTime)
+        if (n != null && over >= 255) n.draw(c, nextTime)
+        else if (n != null && over > 0) {
+            val at = c.saveLayerAlpha(null, over)
             n.draw(c, nextTime)
             c.restoreToCount(at)
         }

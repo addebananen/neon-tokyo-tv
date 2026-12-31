@@ -233,7 +233,7 @@ object OsVersions {
 
     private fun trusted(url: String): Boolean = runCatching { java.net.URI(url) }.getOrNull()?.let { it.scheme == "https" && it.host == "github.com" } == true
 
-    private val http by lazy { OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build() }
+    private val http by lazy { OsNet.builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build() }
 
     private fun published(): List<Version> {
         val out = mutableListOf<Version>()

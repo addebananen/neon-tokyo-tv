@@ -253,6 +253,11 @@ object LiveTv {
                 ?: readChannels().takeIf { it.isNotEmpty() }?.let { ChannelIndex.build(it) }
                 ?: ChannelIndex.EMPTY
             val kept = keptIndex.channels
+            // (Neon Tokyo OS: the channels at once, their programmes as the guide is read: a big
+            // service's took seconds, with every channel in hand; speed critic, round 30)
+            if (com.lumera.app.os.NeonOs.box && kept.isNotEmpty() && _guide.value.isEmpty() && _state.value !is State.Ready) {
+                ifStill(at) { _state.value = State.Ready(keptIndex, refreshing = true) }
+            }
             if (_guide.value.isEmpty()) readGuide()?.let { g -> ifStill(at) { _guide.value = HeldGuide(g) } }
             guideLetGo = false
             val now = System.currentTimeMillis()

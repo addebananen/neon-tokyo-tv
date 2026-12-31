@@ -124,6 +124,9 @@ internal object OsFilmPrints {
     /** Play or Resume itself was pressed: no print asks for anything any more. */
     fun forget() { ask = null }
 
+    /** The minute a print has asked [id] to start at, still to be [take]n. */
+    fun asked(id: String): Long? = ask?.takeIf { it.first == id && SystemClock.elapsedRealtime() - it.third < 120_000L }?.second
+
     fun take(id: String): Long? {
         val a = ask ?: return null
         ask = null

@@ -748,6 +748,8 @@ if adb logcat -d -s NeonMotion:I | grep -q "called off"; then
 else echo "::warning::Back came too late for the lights going down: not tried (motion b1)"; for b in 1 2 3; do key BACK; sleep 2.5; screen_has "Play\\|Resume" && break; done; fi
 # (how long the main thread was held as each film was let go)
 adb logcat -d -s NeonMotion:I | grep "film: let go" | cut -d: -f4- | tee -a "$OUT/after-film-log.txt"
+late=$(adb logcat -d -s NeonMotion:I | sed -n 's/.*film: let go in \([0-9]*\) ms.*/\1/p' | sort -n | tail -n 1)
+[ "${late:-0}" -le 40 ] || echo "::warning::Leaving a film held the main thread for $late ms"
 # (the way in once more, thirty times slower: the page's lights going out one by one)
 adb shell settings put global animator_duration_scale 30; sleep 0.5; adb logcat -c
 adb shell input keyevent DPAD_CENTER; slow_caps slow-play 8
