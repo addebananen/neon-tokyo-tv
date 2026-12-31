@@ -154,6 +154,7 @@ internal fun PhotoArrives(wall: String?) {
                 launch { delay(if (still) 0L else 420L); gone.animateTo(1f, tween(380, easing = LinearEasing)) }
             }
             if (PhotoArrival.coming === photo) PhotoArrival.coming = null
+            Log.i("PhotoArrival", "the print is gone, Home stands on it")
         }
         val shown = print ?: return@BoxWithConstraints
         val edge = with(androidx.compose.ui.platform.LocalDensity.current) { 9.dp.toPx() }

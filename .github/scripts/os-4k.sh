@@ -1841,6 +1841,7 @@ print(a[0] if a else sys.argv[2])" "$pd" "$(dirname "$0")/photo-fixture.jpg"); [
     SHOT_NOW=1 shot phone-wall-print-2
     wait "$wallp"; cat /tmp/wall.txt >> "$pc"; echo >> "$pc"
     grep -q '"result":"ok"' /tmp/wall.txt || fail "the phone's picture was not hung on Home ($(cat /tmp/wall.txt))"
+    for _ in $(seq 1 90); do adb logcat -d -s PhotoArrival:I | grep -q "the print is gone" && break; sleep 1; done
     sleep 14; shot phone-wall-hung
     rw=$(curl -s -m 30 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"off":true}' "http://127.0.0.1:18765/api/wall")
     echo "taken down: $rw" >> "$pc"
