@@ -111,11 +111,13 @@ internal fun ShortComing(problem: String?) {
         Modifier.fillMaxHeight().aspectRatio(9f / 16f).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Yt.Raised, Yt.Night))),
         contentAlignment = Alignment.Center
     ) {
-        if (problem == null) Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 26.dp)) {
+        // (its frame at once, its words' places once there is a wait to speak of; critic round 76)
+        val slow = com.lumera.app.os.rememberOsWait(problem == null)
+        if (problem == null) { if (slow) Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 26.dp)) {
             com.lumera.app.os.OsGhostLine(breath, 150.dp, 12.dp)
             Spacer(Modifier.height(10.dp))
             com.lumera.app.os.OsGhostLine(breath, 96.dp, 10.dp)
-        } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        } } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val again = remember { androidx.compose.ui.focus.FocusRequester() }
             LaunchedEffect(Unit) { com.lumera.app.os.OsFocus.whenThere(again) }
             Text(problem, style = Yt.body(17.sp, Yt.Text, androidx.compose.ui.text.font.FontWeight.Medium))

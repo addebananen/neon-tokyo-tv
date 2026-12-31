@@ -523,7 +523,7 @@ fun YtCard(
             }
             // Neon Tokyo OS: OK held opens what you can do with the card (YtCardMenu)
             // (with the TV's own playlist the card is shown in, when it is: function critic round 21)
-            .then(if (com.lumera.app.os.NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(video, list = com.lumera.app.youtube.YtLocalLists.keyOfType(rowTypeNow), listPage = listPageNow, later = rowTypeNow == com.lumera.app.youtube.YtLocalLists.LATER_TYPE, account = accountRowNow, plays = onClick.takeIf { video.playable }, row = rowSpotNow) } else Modifier)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.holdForMenu(onPress = { if (video.playable) com.lumera.app.youtube.YtPlayback.warm(video) else com.lumera.app.youtube.YtPagesKept.warm(video) }) { YtCardMenu.ask(video, list = com.lumera.app.youtube.YtLocalLists.keyOfType(rowTypeNow), listPage = listPageNow, later = rowTypeNow == com.lumera.app.youtube.YtLocalLists.LATER_TYPE, account = accountRowNow, plays = onClick.takeIf { video.playable }, row = rowSpotNow) } else Modifier)
             // Neon Tokyo OS: the corner video steps out of the way of the card in focus
             .ytFocusSpot(focused)
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
@@ -707,6 +707,9 @@ fun YtCard(
         val under = if (osTitle && !square && !channel && video.kind == YtVideo.Kind.Video) 9.dp else 4.dp
         val rowLines = LocalYtRowLines.current
         var ownLines by remember(video.title) { androidx.compose.runtime.mutableIntStateOf(2) }
+        // (on the calm pages a title is one line until the focus is on it; room for two is kept: critic round 76)
+        val calm = LocalYtCalm.current && osTitle && !channel
+        val brief = calm && !focused
         val ownName = LocalYtOwnChannel.current
         var plainTitle by remember(video.title) { mutableStateOf(false) }
         val cjkTitle = remember(video.title) { osTitle && video.title.any { c -> Character.UnicodeScript.of(c.code).let { it == Character.UnicodeScript.HAN || it == Character.UnicodeScript.HIRAGANA || it == Character.UnicodeScript.KATAKANA || it == Character.UnicodeScript.HANGUL } } }
@@ -717,7 +720,9 @@ fun YtCard(
         // it, so no line starts with "- ": looks critic round 40, m-108)
         // (on its show's page an episode goes by its own name, its number first: [YtShowScreen])
         val calledAs = LocalYtTitleAs.current?.invoke(video)
-        val titleText = if (osTitle) remember(video.title, plainTitle, ownName, calledAs) {
+        // (one's own name for a channel, a record or a list: [com.lumera.app.youtube.YtMine.calls])
+        val mineSaid = if (osTitle && !video.playable) com.lumera.app.youtube.YtMine.news.collectAsState().value.let { n -> remember(video.id, n) { com.lumera.app.youtube.YtMine.calls(com.lumera.app.youtube.YtMine.idOf(video)) } } else null
+        val titleText = if (mineSaid != null) mineSaid else if (osTitle) remember(video.title, plainTitle, ownName, calledAs) {
             // (the channel's own name taken off the raw title first, then cleaned)
             val bare = calledAs ?: withoutOwnName(video.title, ownName)
             val clean = if (calledAs != null) bare else if (video.kind == YtVideo.Kind.Video || video.kind == YtVideo.Kind.Music) playerTitle(bare) else bare
@@ -730,7 +735,17 @@ fun YtCard(
         // (the cut title set again in balanced lines, the simple breaking kept only should the
         // balanced lines not hold it: looks critic round 36 found one word alone on the cut line, m-115)
         var cutPlain by remember(titleText) { mutableStateOf(false) }
-        Text(
+        if (brief) {
+            var cut by remember(titleText) { mutableStateOf<String?>(null) }
+            val line = remember(titleText) { titleText.replace('\n', ' ') }
+            Text(
+                cut ?: line,
+                style = Yt.body(13.sp, Yt.Text, FontWeight.Medium).copy(lineHeight = 17.sp, lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None)),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                onTextLayout = { r -> if (cut == null && r.lineCount > 0 && r.isLineEllipsized(0)) cutAtWord(line, r.getLineStart(0), r.getLineEnd(0, visibleEnd = true))?.let { cut = it } },
+                modifier = Modifier.graphicsLayer { alpha = (0.78f + 0.22f * lift) * (voice?.value ?: 1f); translationY = under.toPx() * lift }
+            )
+        } else Text(
             // (and " - " keeps to the words after it, as in the player: looks critic round 12 found
             // "THE LEGEND OF ZELDA -" hanging at a card's line end, m-92/91/106)
             // (only a short last word kept with the one before it, and the two lines balanced:
@@ -850,6 +865,8 @@ fun YtCard(
                             val k = p.indexOfFirst { it.lowercase() in LIST_KINDS }
                             if (com.lumera.app.os.NeonOs.active && k > 0) listOf(p[k]) + p.filterIndexed { i, _ -> i != k } else p
                         }
+                        // (whose it is and how new: how many have seen it is on its page; critic round 76)
+                        .let { p -> if (calm) withoutViews(p) ?: p else p }
                         .let { p -> if (mark != null) listOf("${mark.at} of ${mark.of}") + p.filterNot { it.lowercase() in LIST_KINDS || Regex("(19|20)\\d\\d").matches(it) } else p }
                 )
             }
@@ -877,7 +894,7 @@ fun YtCard(
                 modifier = Modifier.padding(top = 2.dp).graphicsLayer { alpha = voice?.value ?: 1f; translationY = under.toPx() * lift }
             )
         }
-        val spare = if (osTitle) (rowLines?.intValue?.coerceIn(1, 2) ?: 2) - ownLines else 0
+        val spare = if (calm) (if (brief) 1 else 2 - ownLines) else if (osTitle) (rowLines?.intValue?.coerceIn(1, 2) ?: 2) - ownLines else 0
         if (spare > 0) Spacer(Modifier.height(with(density) { 17.sp.toDp() * spare }))
     }
 }
@@ -933,7 +950,7 @@ private fun androidx.compose.foundation.layout.BoxScope.CardBadges(video: YtVide
         video.isUpcoming -> Pill((if (com.lumera.app.os.NeonOs.active) remember(video.subtitle) { com.lumera.app.youtube.YtWhen.starts(video)?.let { com.lumera.app.youtube.YtWhen.startsWord(it) }?.uppercase() } else null) ?: com.lumera.app.os.osEn("SNART", "UPCOMING"), Yt.Sun.copy(alpha = 0.9f), Modifier.align(Alignment.BottomEnd).padding(8.dp), dark = true)
         // (in the OS a list whose own line already names it wears no badge over its art: round 30's
         // PLAYLIST chips sat on the covers' lettering, under "YouTube Music · Playlist")
-        video.kind == YtVideo.Kind.Playlist && com.lumera.app.os.NeonOs.active && saysItsKind(video) -> {}
+        video.kind == YtVideo.Kind.Playlist && com.lumera.app.os.NeonOs.active && (saysItsKind(video) || (LocalYtAllLists.current && video.badge == null)) -> {}
         video.kind == YtVideo.Kind.Playlist -> Pill(video.badge ?: playlistWord(video), Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
         video.durationMs > 0 -> Pill(formatDuration(video.durationMs), Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
         // (a stream kept in History while it was still on wears YouTube's red LIVE: round 35)
@@ -1061,7 +1078,8 @@ fun YtRowView(
         // and the facts lines share a baseline, never a blank line under a row of one-line titles:
         // looks critic round 43, m-124/m-106)
         val rowLines = remember(row.title) { androidx.compose.runtime.mutableIntStateOf(1) }
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, LocalYtVoice provides voice, LocalYtRowWord provides (if (com.lumera.app.os.NeonOs.active) rowWord(row.title) else null), LocalYtRowType provides row.type, LocalYtAccountRow provides row.takeIf { it.list != null }, LocalYtOwnChannel provides own, LocalYtRowLines provides rowLines, LocalYtPlaceRow provides row.title) {
+        val allLists = remember(row.items) { com.lumera.app.os.NeonOs.active && row.items.size > 1 && row.items.all { it.kind == YtVideo.Kind.Playlist } }
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, LocalYtVoice provides voice, LocalYtRowWord provides (if (com.lumera.app.os.NeonOs.active) rowWord(row.title) else null), LocalYtRowType provides row.type, LocalYtAccountRow provides row.takeIf { it.list != null }, LocalYtOwnChannel provides own, LocalYtRowLines provides rowLines, LocalYtPlaceRow provides row.title, LocalYtAllLists provides allLists) {
         // (Neon Tokyo OS: a card keeps its key whatever its place, a repeat counted apart, so a new
         // first card, a song just heard in Listen again, never takes the focus off the card in
         // it: function critic round 26)
@@ -1075,6 +1093,9 @@ fun YtRowView(
         if (com.lumera.app.os.NeonOs.active) LaunchedEffect(row.items) { heir.handOver(row.items.map { it.key }, last = cards.lastIndex) }
         // (Right at the row's last card: the row gives a little and comes back, so the press is answered)
         val give = remember { androidx.compose.animation.core.Animatable(0f) }
+        // (in the OS where there is more than the row shows without a step: two lists had a tile for "all" of
+        // them, and one video had one as large as itself; looks critics round 75 and 76)
+        val seeAllShown = onSeeAll != null && if (com.lumera.app.os.NeonOs.active) row.canGrow || row.items.size > 4 else row.items.size > 1
         val giving = rememberCoroutineScope()
         LazyRow(
             state = state,
@@ -1082,7 +1103,7 @@ fun YtRowView(
             // In the OS, cards that have gone past the start fade out before the menu, and the
             // ones still to come melt into the right margin instead of being cut by the screen
             modifier = (if (!com.lumera.app.os.NeonOs.active || com.lumera.app.os.OsAccess.still) Modifier else Modifier.graphicsLayer { translationX = -give.value * 6.dp.toPx() }.onPreviewKeyEvent { e ->
-                if (e.key == androidx.compose.ui.input.key.Key.DirectionRight && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0 && !state.canScrollForward && focusedIndex >= cards.lastIndex && !(onSeeAll != null && row.items.size > 1))
+                if (e.key == androidx.compose.ui.input.key.Key.DirectionRight && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0 && !state.canScrollForward && focusedIndex >= cards.lastIndex && !seeAllShown)
                     giving.launch { give.animateTo(1f, tween(80)); give.animateTo(0f, tween(200)) }
                 false
             }).onFocusChanged { heir.focus(it.hasFocus); mine = it.hasFocus }.focusRestorer()
@@ -1094,9 +1115,6 @@ fun YtRowView(
             // (Neon Tokyo OS: Right at the row's end stays there, as on YouTube's TV app: run 636's
             // walk left the row for the header's search pill, where OK opened the search; function
             // critic round 23)
-            // (in the OS where there is more than the row shows without a step: two lists had a tile for "all" of them; looks critic round 75)
-            // (a row of videos keeps it: the page behind it plays, searches and clears them)
-            val seeAllShown = onSeeAll != null && row.items.size > (if (com.lumera.app.os.NeonOs.active && !row.canGrow && row.items.all { it.kind == com.lumera.app.youtube.YtVideo.Kind.Playlist }) 4 else 1)
             itemsIndexed(cards, key = { i, v -> cardKeys?.getOrNull(i) ?: "${v.key}#$i" }) { i, v ->
                 val m = (if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
                     .then(if (com.lumera.app.os.NeonOs.active && i == cards.lastIndex && !seeAllShown) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
@@ -1222,7 +1240,9 @@ fun EmptyNote(text: String, modifier: Modifier = Modifier) {
 fun YtSkeletonRows(
     square: Boolean = false, modifier: Modifier = Modifier,
     /** Neon Tokyo OS: the page is one a wide card leads: its shape stands first, so nothing jumps when it comes */
-    lead: Boolean = false
+    lead: Boolean = false,
+    /** ... with no plate, its picture behind the page ([LeadStage]) */
+    bare: Boolean = false
 ) {
     val glow by rememberInfiniteTransition(label = "skeleton").animateFloat(
         0.45f, 0.8f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "glow"
@@ -1242,15 +1262,16 @@ fun YtSkeletonRows(
         // (as [YtLeadCard] stands: its plate, its two lines and its two buttons)
         if (lead) Box(
             Modifier.padding(start = LocalYtGutter.current, end = 55.dp, bottom = 8.dp).fillMaxWidth().height(212.dp)
-                .background(Color(0x1AFFFFFF), RoundedCornerShape(22.dp)), contentAlignment = Alignment.CenterStart
+                .then(if (bare) Modifier else Modifier.background(Color(0x1AFFFFFF), RoundedCornerShape(22.dp))), contentAlignment = Alignment.CenterStart
         ) {
-            Column(Modifier.padding(start = 28.dp)) {
+            Column(Modifier.padding(start = if (bare) 0.dp else 28.dp)) {
                 Box(Modifier.width(110.dp).height(10.dp).background(Color(0x1AFFFFFF), RoundedCornerShape(5.dp)))
                 Box(Modifier.padding(top = 14.dp).width(320.dp).height(22.dp).background(Color(0x1FFFFFFF), RoundedCornerShape(11.dp)))
                 Box(Modifier.padding(top = 12.dp).width(200.dp).height(12.dp).background(Color(0x14FFFFFF), RoundedCornerShape(6.dp)))
                 Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.width(104.dp).height(43.dp).background(Color(0x1FFFFFFF), RoundedCornerShape(21.5.dp)))
-                    Box(Modifier.width(132.dp).height(43.dp).background(Color(0x14FFFFFF), RoundedCornerShape(21.5.dp)))
+                    Box(Modifier.width(if (bare) 46.dp else 132.dp).height(43.dp).background(Color(0x14FFFFFF), RoundedCornerShape(21.5.dp)))
+                    if (bare) Box(Modifier.width(46.dp).height(43.dp).background(Color(0x14FFFFFF), RoundedCornerShape(21.5.dp)))
                 }
             }
         }
@@ -1710,6 +1731,12 @@ internal val LocalYtDisc = androidx.compose.runtime.compositionLocalOf<androidx.
 
 internal val LocalYtKeepsAge = androidx.compose.runtime.staticCompositionLocalOf { false }
 
+/** Neon Tokyo OS: a page of pictures first (Home, Explore, Subscriptions): under a card out of focus stand one line of its title and whose it is. */
+internal val LocalYtCalm = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** Neon Tokyo OS: every card of this row is a list: none of them says so. */
+internal val LocalYtAllLists = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** [parts] without the views, where the age stands after them (null: one of the two isn't there). */
 internal fun withoutViews(parts: List<String>): List<String>? {
     val views = parts.indexOfFirst { it.endsWith(" views", ignoreCase = true) || it.endsWith(" view", ignoreCase = true) }
@@ -1868,6 +1895,20 @@ internal fun ytKeepLastWord(title: String): String {
 internal fun countedKeys(keys: List<String>): List<String> {
     val seen = HashMap<String, Int>()
     return keys.map { k -> val n = seen.merge(k, 1, Int::plus)!!; if (n == 1) k else "$k#$n" }
+}
+
+/**
+ * Neon Tokyo OS: the white of what has the focus, apart from its size: gone in 50 ms, there 90 ms after,
+ * so what it leaves is dark before what it comes to is lit. Elsewhere as the size goes ([spring]).
+ */
+@Composable
+internal fun focusWhite(focused: Boolean, spring: Float): Float {
+    if (!com.lumera.app.os.NeonOs.active) return spring
+    val w by animateFloatAsState(
+        if (focused) 1f else 0f,
+        if (focused) tween(70, 20, androidx.compose.animation.core.LinearOutSlowInEasing) else tween(50, easing = androidx.compose.animation.core.LinearEasing), label = "white"
+    )
+    return w
 }
 
 /**

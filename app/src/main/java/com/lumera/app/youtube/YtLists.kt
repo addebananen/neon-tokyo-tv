@@ -128,7 +128,7 @@ internal object YtLists {
     }
 
     /** What [card] is called now: the card in focus is held as it was when the focus came to it. */
-    fun nameOf(card: YtVideo): String = if (renames.isEmpty()) card.title else idOf(card)?.let { renames["$it\n${card.title}"] } ?: card.title
+    fun nameOf(card: YtVideo): String = (if (com.lumera.app.os.NeonOs.active && !card.playable) YtMine.calls(YtMine.idOf(card)) else null) ?: if (renames.isEmpty()) card.title else idOf(card)?.let { renames["$it\n${card.title}"] } ?: card.title
 
     /** [row] once [c] is done: without what was taken out of it; null when it is the list that went. The same row when it isn't its. */
     fun after(row: YtRow, c: YtChange): YtRow? {

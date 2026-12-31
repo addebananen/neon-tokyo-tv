@@ -24,10 +24,11 @@ internal object YtMine {
     @Volatile private var atDoor: List<YtVideo>? = null
     @Volatile private var hung: List<Hung>? = null
     private var covers: Map<String, String>? = null
+    private var names: Map<String, String>? = null
 
     fun init(context: Context) { if (app == null) app = context.applicationContext }
 
-    @Synchronized fun turned() { pages.clear(); atDoor = null; hung = null; covers = null; news.value++ }
+    @Synchronized fun turned() { pages.clear(); atDoor = null; hung = null; covers = null; names = null; news.value++ }
 
     // ── The rows ──────────────────────────────────────────────────────────────────────
 
@@ -174,6 +175,26 @@ internal object YtMine {
         runCatching { prefs()?.edit()?.putString("covers", JSONObject().apply { now.forEach { (k, v) -> put(k, v) } }.toString())?.apply() }
         news.value++
         Log.i("NeonYouTube", "mine: list $list wears ${id ?: "its first"}")
+    }
+
+    // ── What one calls things oneself ─────────────────────────────────────────────────
+
+    /** What a channel, a record or a list is known by here. */
+    fun idOf(v: YtVideo): String = if (v.kind == YtVideo.Kind.Channel) v.channelId ?: v.id else v.id
+
+    /** One's own name for it; null: it goes by its own. */
+    @Synchronized fun calls(id: String): String? = (names ?: runCatching {
+        val o = JSONObject(prefs()?.getString("names", "{}") ?: "{}")
+        o.keys().asSequence().associateWith { o.optString(it) }
+    }.getOrDefault(emptyMap()).also { if (app != null) names = it })[id]
+
+    @Synchronized fun call(id: String, name: String?) {
+        calls(id)
+        val now = names.orEmpty().let { if (name.isNullOrBlank()) it - id else it + (id to name.trim()) }
+        names = now
+        runCatching { prefs()?.edit()?.putString("names", JSONObject().apply { now.forEach { (k, v) -> put(k, v) } }.toString())?.apply() }
+        news.value++
+        Log.i("NeonYouTube", "mine: $id ${if (name.isNullOrBlank()) "goes by its own name again" else "has a name of one's own"}")
     }
 
     // ── Kept ──────────────────────────────────────────────────────────────────────────

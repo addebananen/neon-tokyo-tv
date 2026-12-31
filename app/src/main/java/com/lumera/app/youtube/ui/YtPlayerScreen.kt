@@ -447,6 +447,8 @@ fun YtPlayerScreen(
         if (com.lumera.app.os.OsAccess.still) deepIn.snapTo(to)
         else deepIn.animateTo(to, androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 300f))
     }
+    // (the button that is to have the focus wears its white from the deck's first frame; critic round 76)
+    val leadTo = remember(controls) { if (os && controls) returnTo[0] ?: if (toBar[0]) null else if (YtPlayback.state.value.asking != null) null else playButton else null }
     LaunchedEffect(controls) {
         // tried again until it lands: a sheet closing or the deck sliding in can swallow the first ask
         if (controls) {
@@ -1081,7 +1083,11 @@ fun YtPlayerScreen(
         // Loading: the video's own picture, dim, with the neon ring running over it
         // (Neon Tokyo OS: until its first frame is on the screen, not only until it could be: the
         // still gave way to a black screen in between)
-        val waiting = now.loading || startBuffering || !framed
+        // (and once it has been there the still doesn't come back over it: a refill at its start, or another
+        // quality, drew the poster over the film; critic round 76. The ring says a wait that lasts)
+        val wasThere = remember(now.video?.id) { mutableStateOf(false) }
+        if (os) LaunchedEffect(now.video?.id, framed && !now.loading) { if (framed && !now.loading) wasThere.value = true }
+        val waiting = if (os) !wasThere.value && (now.loading || !framed) else now.loading || startBuffering || !framed
         AnimatedVisibility(waiting && now.problem == null, enter = fadeIn(tween(120)), exit = fadeOut(tween(if (os) 240 else 420))) {
             // (Neon Tokyo OS: on the video's own frame when the page below has drawn it in, so the
             // ring stands in the video's middle, not the screen's: looks critic round 10, m-91)
@@ -1257,9 +1263,12 @@ fun YtPlayerScreen(
         // comes up under the same words
         // (a picture that stepped back for its chat has its name under it: only the deck brings this)
         if (os) AnimatedVisibility(
-            (controls || opening && !chatAside && !browseShown && YtFlight.flight == null) && now.problem == null,
+            // (and not over the still a video waits behind, whose own lettering it ran into: with the first
+            // frame; whole-OS critic round 65, 4k-137)
+            (controls || opening && !chatAside && !browseShown && YtFlight.flight == null && (framed && !now.loading || OpeningBare.value)) && now.problem == null,
             enter = fadeIn(tween(200)), exit = fadeOut(tween(320))
-        ) { Box(Modifier.fillMaxSize()) { PlayerHead(now, besideChat = chatAside && !browseShown) { clock } } }
+            // (and never across two films: the one coming in brings its name once it is most of the way in; critic round 76)
+        ) { Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (reel.cover > 0f) ((reel.come - 0.7f) / 0.3f).coerceIn(0f, 1f) else 1f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }) { PlayerHead(now, besideChat = chatAside && !browseShown) { clock } } }
         // Neon Tokyo OS: the bass mode's chord card (top left) steps aside while the title,
         // the controls or a menu are up there
         if (os) {
@@ -1274,7 +1283,7 @@ fun YtPlayerScreen(
             exit = fadeOut(tween(260)) + slideOutVertically(tween(320)) { it / 12 },
             modifier = Modifier.onFocusChanged { deckFocus = it.hasFocus }
         ) {
-            ControlDeck(
+            androidx.compose.runtime.CompositionLocalProvider(LocalDeckLead provides leadTo) { ControlDeck(
                 now, { clock }, playing, playButton, bar, ccButton, gearButton, skipChip = skipChip,
                 buffering = buffering || (waiting && now.problem == null),
                 // (Neon Tokyo OS: on a video that has ended, Play plays it again from its start: play()
@@ -1297,7 +1306,7 @@ fun YtPlayerScreen(
                 onSettings = { openMenu(Menu.Settings) },
                 moreButton = moreButton,
                 onMore = { openMenu(Menu.More) }
-            )
+            ) }
         }
 
         // The side panels slide in from the right; a sub-panel replaces the settings in place
@@ -1395,15 +1404,18 @@ fun YtPlayerScreen(
                 value = player.currentCues.cues.isEmpty()
                 android.util.Log.i("NeonYouTube", "caption size sample ${if (value) "shown" else "not needed, words on screen"}")
                 // (gone the moment real words come, never the two at once: both critics, round 33)
-                val until = System.currentTimeMillis() + 4_000
-                while (value && System.currentTimeMillis() < until) { delay(100); if (player.currentCues.cues.isNotEmpty()) value = false }
+                // (in the very frame they come: for a tenth of a second and its own fade both stood there; critic round 76)
+                val words = kotlinx.coroutines.CompletableDeferred<Unit>()
+                val l = object : Player.Listener { override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) { if (cueGroup.cues.isNotEmpty()) words.complete(Unit) } }
+                player.addListener(l)
+                try { if (value) kotlinx.coroutines.withTimeoutOrNull(4_000) { words.await() } } finally { player.removeListener(l) }
                 value = false
             }
             val density = androidx.compose.ui.platform.LocalDensity.current
             val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * density.density
             AnimatedVisibility(
                 sampleOn && menu == Menu.Captions && captionSheetTop > 0f && captionSheetH < 0.62f * screenH,
-                enter = fadeIn(tween(140)), exit = fadeOut(tween(220)),
+                enter = fadeIn(tween(140)), exit = fadeOut(androidx.compose.animation.core.snap()),
                 modifier = Modifier.align(Alignment.TopCenter)
             ) {
                 var sampleH by remember { mutableIntStateOf(0) }
@@ -1971,7 +1983,8 @@ private fun ControlDeck(
                     // the gear, as on YouTube: quality, speed and subtitles; what plays now on a small badge
                     DeckButton(
                         Icons.Rounded.Settings, osEn("Inställningar", "Settings"), lit = now.qualityPick > 0 || now.speed != 1f, requester = gearButton, disc = side,
-                        badge = if (now.speed != 1f) speedLabel(now.speed) else now.playingQuality?.let { if (it.height >= 2160) it.label.removeSuffix("60").removeSuffix(" HDR").removeSuffix("60") else "${it.height}" },
+                        // (what quality it is stands in the sheet: a number nobody can press here; critic round 76)
+                        badge = if (now.speed != 1f) speedLabel(now.speed) else if (osDeck) null else now.playingQuality?.let { if (it.height >= 2160) it.label.removeSuffix("60").removeSuffix(" HDR").removeSuffix("60") else "${it.height}" },
                         onClick = onSettings
                     )
                     // Neon Tokyo OS: what else you do with the video, as YouTube's "More": thumbs
@@ -2443,6 +2456,9 @@ private fun ScrubPreview(board: com.lumera.app.youtube.YtStoryboard, atMs: Long,
     }
 }
 
+/** Neon Tokyo OS: the deck's button that is about to get the focus, as the deck comes up. */
+private val LocalDeckLead = androidx.compose.runtime.compositionLocalOf<FocusRequester?> { null }
+
 @Composable
 fun DeckButton(
     icon: ImageVector,
@@ -2469,8 +2485,14 @@ fun DeckButton(
     onHold: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
-    var focused by remember { mutableStateOf(false) }
+    val lead = requester != null && LocalDeckLead.current === requester
+    var focused by remember { mutableStateOf(lead) }
+    val had = remember { booleanArrayOf(false) }
+    if (lead) LaunchedEffect(Unit) { delay(420); if (!had[0]) focused = false }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "btn")
+    // (the white leads the size, and leaves faster than it comes, so two buttons are never half lit: they
+    // went by way of grey, the icon gone in it; critic round 76)
+    val w = focusWhite(focused, f)
     val size = disc ?: if (compact) (if (big) 58.dp else 46.dp) else if (big) 64.dp else 52.dp
     // Neon Tokyo OS: the button is as wide as its disc; its name (seen only while focused) hangs
     // under it without widening it, so the deck keeps one even pitch (critic round 4: names as wide
@@ -2503,16 +2525,16 @@ fun DeckButton(
                         // (on: the dark disc the others have, its icon in the look's glow and the dot
                         // under it; a lighter disc read as a second focus beside the white one:
                         // looks critic round 20, m-87/88/96/123)
-                        drawCircle(androidx.compose.ui.graphics.lerp(rest ?: Color(0x99101318), Yt.GlowCore, f))
+                        drawCircle(androidx.compose.ui.graphics.lerp(rest ?: Color(0x99101318), Yt.GlowCore, w))
                         // (on: the light plate and the dot under it, the white rim left to the focus
                         // that rims cards and chips; looks critic round 16 read a lit CC as focused)
-                        if (f < 0.99f) drawCircle(Color.White.copy(alpha = (if (lit) 0.26f else 0.18f) * (1f - f)), this.size.minDimension / 2f - 0.5f.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1f.dp.toPx()))
+                        if (w < 0.99f) drawCircle(Color.White.copy(alpha = (if (lit) 0.26f else 0.18f) * (1f - w)), this.size.minDimension / 2f - 0.5f.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1f.dp.toPx()))
                         // (on: the red icon and the dot under it say it; a red pool behind was a third; looks critic round 73)
                     } else drawCircle(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.12f), Yt.GlowCore, f))
                 }
                 .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
-                .onFocusChanged { focused = it.isFocused }
-                .then(if (onHold != null) Modifier.holdForMenu(onHold) else Modifier)
+                .onFocusChanged { if (it.isFocused) had[0] = true; if (it.isFocused || had[0] || !lead) focused = it.isFocused }
+                .then(if (onHold != null) Modifier.holdForMenu(onHold = onHold) else Modifier)
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
@@ -2520,7 +2542,7 @@ fun DeckButton(
             // dimmer than the off icons; looks critic round 21, m-87/m-123/m-126)
             // (and on in focus too, a deep red on the white disc: in black, with its dot gone under
             // the focus, a lit Shuffle read as off beside its own "Shuffle on"; looks critic round 23, m-130)
-            Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) (if (os) LitRed else Yt.Glow) else iconRest ?: Color.White, if (lit && os) Color(0xFFC8102E) else Color.Black, f), modifier = Modifier.size(if (big) (if (compact) 30.dp else 34.dp) else if (compact) 23.dp else 26.dp))
+            Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) (if (os) LitRed else Yt.Glow) else iconRest ?: Color.White, if (lit && os) Color(0xFFC8102E) else Color.Black, if (os) (if (w > 0.5f) 1f else 0f) else f), modifier = Modifier.size(if (big) (if (compact) 30.dp else 34.dp) else if (compact) 23.dp else 26.dp))
         }
         // Neon Tokyo OS: a button that is on (Shuffle, Repeat, Captions, Liked) keeps a small lit
         // dot under it while the focus is elsewhere (critic round 4: on and off looked the same)

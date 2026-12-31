@@ -3,6 +3,7 @@ package com.lumera.app.youtube
 import com.lumera.app.youtube.ui.refrains
 import com.lumera.app.youtube.ui.wallHung
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 

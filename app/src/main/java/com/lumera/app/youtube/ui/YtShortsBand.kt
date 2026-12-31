@@ -65,6 +65,8 @@ internal class ShortsBand(private val scope: CoroutineScope, /** Sideways, for v
     var way by mutableStateOf(0)
         private set
     private var goal = 0
+    /** How far the one coming in has come, 1: it stands. */
+    val come: Float get() = (1f - abs(at.value - goal)).coerceIn(0f, 1f)
     private var job: Job? = null
     /** The leaving picture is being taken: called, it is done without. */
     private var taking: (() -> Unit)? = null

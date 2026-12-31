@@ -1443,6 +1443,8 @@ for look in classic oled tokyo_red synthwave theatre ambient; do
   # (the first change after the frame-time dump lands seconds late on the 4K emulator: round 45 shot Classic as Deep Blue)
   [ "$look" = classic ] && sleep 6
   shot "youtube-look-$look"
+  # (what Home leads with in the two looks that sink the rest: its buttons read there; themes thread, 31 Dec)
+  case "$look" in theatre|tokyo_red) key DPAD_UP; sleep 2.5; shot "youtube-lead-$look"; key DPAD_DOWN; sleep 1 ;; esac
 done
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytlook deep_blue > /dev/null 2>&1
 sleep 2

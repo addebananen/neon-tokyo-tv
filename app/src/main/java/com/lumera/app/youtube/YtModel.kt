@@ -541,6 +541,41 @@ class YtModel(private val scope: CoroutineScope) {
     var railOpen: Boolean
         get() = railNow.value
         set(v) { railNow.value = v }
+    /** Neon Tokyo OS: something on the tab's own page has the focus. */
+    var pageHeld = false
+    /** The tabs have the focus somewhere it may be: on the page, or in the menu one opened. */
+    val held: Boolean get() = pageHeld || railOpen
+    /** The key that is being looked at this very moment, 0: none; and whether anything had the focus as it came. */
+    var keyNow = 0
+    var keyHeld = false
+
+    /**
+     * Whether the menu may take the focus: only from a key that goes there. As the card in focus left the
+     * page, or a page its tab, Android gave the focus to the first thing on the screen, the menu, and it
+     * stood open over the page with the arrows walking its tabs (critic round 76). Refused, the page's own
+     * takes it ([focusLost]).
+     */
+    fun menuMay(): Boolean {
+        if (keyNow != 0 && (keyHeld || keyNow == android.view.KeyEvent.KEYCODE_DPAD_LEFT || feedOf(tab.value)?.value?.rows?.isEmpty() == true)) return true
+        focusLost.tryEmit(Unit)
+        return false
+    }
+
+    fun feedOf(t: YtTab): MutableStateFlow<Feed>? = when (t) {
+        YtTab.Home, YtTab.Shorts -> home; YtTab.Music -> music; YtTab.Library -> library; YtTab.Subscriptions -> subscriptions; YtTab.Explore -> explore
+        else -> null
+    }
+
+    /** To [t], from wherever one is but the menu: its page takes the focus as it stands. */
+    fun goTab(t: YtTab) {
+        val another = tab.value != t
+        if (another && com.lumera.app.os.NeonOs.active) {
+            lastFocus = null
+            tabFocus = null
+            scope.launch { delay(420); if (!held && stack.value.isEmpty() && tab.value == t) focusLost.tryEmit(Unit) }
+        }
+        tab.value = t
+    }
     /** Neon Tokyo OS: a key has been pressed since the page opened: what is in focus was chosen, and stays. */
     private val touchedNow = androidx.compose.runtime.mutableStateOf(false)
     var touched: Boolean
@@ -592,7 +627,9 @@ class YtModel(private val scope: CoroutineScope) {
         // (with a time chosen, only what fits in it leads: [YtWhen.Time])
         val time = homeTime.value
         val (feed, extras) = homeFits()
-        val fresh = (if (time == YtWhen.Time.Live) HomeLead.onAir(rows) else null) ?: HomeLead.pick(feed, extras, now, { LocalResume.whenSeen(it) }, { LocalResume.seen(it) }, { YtSeries.waits(it.id, HomeLead.LATELY_MS) }, { YtPassed.led(it) })
+        val fresh = (if (time == YtWhen.Time.Live) HomeLead.onAir(rows) else null) ?: HomeLead.pick(feed, extras, now, { LocalResume.whenSeen(it) }, { LocalResume.seen(it) }, { YtSeries.waits(it.id, HomeLead.LATELY_MS) }, { YtPassed.led(it) }, usual = if (time == YtWhen.Time.Any) usual() else null)
+            // (the row it came from stands right under it by the same name)
+            ?.let { l -> if (!l.why.equals(rows.firstOrNull()?.title?.trim(), ignoreCase = true)) l else if (l.kind == HomeLead.Kind.Pick) l.copy(why = "Picked for you") else if (l.kind == HomeLead.Kind.Resume) l.copy(why = "Where you left off") else l }
         val next = HomeLead.keep(lead, leadSince, fresh, rows, touched, now) { LocalResume.whenSeen(it) }
         if (next?.video?.id != lead?.video?.id) {
             leadSince = now
@@ -600,6 +637,22 @@ class YtModel(private val scope: CoroutineScope) {
         }
         lead = next
         return next
+    }
+
+    /** How long an evening like this one usually is, read again as the hours go ([YtUsual]); for the CI, as told. */
+    internal var usualForTest: YtUsual.Evening? = null
+    private var usualAt = 0L
+    private var usualNow: YtUsual.Evening? = null
+    internal fun usual(): YtUsual.Evening? {
+        usualForTest?.let { return it }
+        val now = System.currentTimeMillis()
+        if (now - usualAt > 20 * 60_000L) {
+            usualAt = now
+            val e = YtUsual.of(LocalResume.sittings(), now)
+            if (e != usualNow) Log.i("NeonYouTube", "home: an evening like this one, ${e?.word ?: "not known yet"}")
+            usualNow = e
+        }
+        return usualNow
     }
 
     /** Neon Tokyo OS: how long one has to watch, chosen beside Home's name: Home shows what fits, until YouTube is come back to another time. */
@@ -620,7 +673,7 @@ class YtModel(private val scope: CoroutineScope) {
     internal fun homeLaid(): List<YtRow> = if (!com.lumera.app.os.NeonOs.active) home.value.rows else homeFits().let { (rows, x) -> HomeRows.arrange(rows, x) }
 
     /** An evening dealt from what Home shows ([HomeLead.something]), in the time chosen; what lay on the table before tonight comes last. */
-    internal fun something(order: (List<YtVideo>) -> List<YtVideo> = { l -> l.shuffled().partition { it.id !in laid }.let { (fresh, old) -> fresh + old } }): List<YtVideo> = homeFits().let { (rows, extras) ->
+    internal fun something(order: (List<YtVideo>) -> List<YtVideo> = { l -> l.shuffled().partition { it.id !in laid }.let { (fresh, old) -> fresh + old }.let { a -> usual()?.takeIf { homeTime.value == YtWhen.Time.Any }?.let { u -> a.partition(u::fits).let { (fit, rest) -> fit + rest } } ?: a } }): List<YtVideo> = homeFits().let { (rows, extras) ->
         HomeLead.something(rows, extras, { LocalResume.seen(it) }, order, longest = if (homeTime.value == YtWhen.Time.Hour) Long.MAX_VALUE else 60 * 60_000L)
     }
 
@@ -1216,6 +1269,8 @@ class YtModel(private val scope: CoroutineScope) {
     val corner = MutableStateFlow(false)
     /** Neon Tokyo OS: the playlist whose card is being given another name. */
     val renaming = MutableStateFlow<YtVideo?>(null)
+    /** ... with one's own word for it ([YtMine.call]), not a new name for a list of one's own */
+    var renamingMine = false
 
     /** Neon Tokyo OS: the account's own playlist [id] called [name] from now on, its card and its row at once. */
     fun rename(id: String, name: String, was: String) {
@@ -1439,6 +1494,9 @@ class YtModel(private val scope: CoroutineScope) {
         homeExtras.value = HomeExtras()
         pastJob?.cancel(); past.value = emptyList(); hand.value = null
         stepTime(YtWhen.Time.Any)
+        usualAt = 0L
+        // (the card the focus was on is gone with them: the first that comes takes it; critic round 76)
+        if (com.lumera.app.os.NeonOs.active) { lastFocus = null; tabFocus = null }
         // (what led was the one's before: Play would have started it)
         renaming.value = null
         lead = null
@@ -1490,6 +1548,8 @@ class YtModel(private val scope: CoroutineScope) {
             else -> return
         }
         flow.value = Feed()
+        // (Try again goes with its note: what comes takes the focus; critic round 76)
+        if (com.lumera.app.os.NeonOs.active && t == tab.value && !railOpen) { lastFocus = null; tabFocus = null }
         ensure(t)
     }
 
@@ -1989,6 +2049,9 @@ class YtModel(private val scope: CoroutineScope) {
     }
 
     /** Where you left off and the Shorts, beside YouTube's own home feed. */
+    /** Home's own ask for its Shorts is on its way. */
+    @Volatile var shortsComing = false
+        private set
     private fun loadHomeExtras() {
         extrasJob?.cancel()
         extrasJob = scope.launch {
@@ -2002,6 +2065,7 @@ class YtModel(private val scope: CoroutineScope) {
                 }
             }
             becauseNow()
+            shortsComing = true
             val shorts = launch {
                 runCatching { YtEngine.shorts() }.getOrNull()?.let { s ->
                     // (nor a channel's turned down here: function critic round 40)
@@ -2009,6 +2073,7 @@ class YtModel(private val scope: CoroutineScope) {
                     homeExtras.update { it.copy(shorts = pinned(it.shorts, kept)) }
                 }
             }
+            shorts.invokeOnCompletion { shortsComing = false }
             // Neon Tokyo OS: a row of what streams live now, YouTube's Live page in brief
             if (com.lumera.app.os.NeonOs.active) launch {
                 runCatching { YtEngine.liveNow() }.getOrNull()?.let { l -> homeExtras.update { it.copy(live = pinned(it.live, HomeRows.recommended(l))) } }

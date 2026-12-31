@@ -137,7 +137,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
     // (back from a page of its own, the sign-in or the question after it, with the row it was opened
     // from gone: the part's chip)
     val partNow by androidx.compose.runtime.rememberUpdatedState(part)
-    if (os) LaunchedEffect(Unit) { model.focusLost.collect { delay(40); runCatching { chips.getValue(partNow).requestFocus() } } }
+    if (os) LaunchedEffect(Unit) { model.focusLost.collect { delay(60); if (!model.held && model.stack.value.isEmpty()) runCatching { chips.getValue(partNow).requestFocus() } } }
     val partIn = remember { Animatable(1f) }
     if (os) LaunchedEffect(part) {
         android.util.Log.i("NeonYouTube", "account: ${part.title}")
@@ -243,7 +243,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                 when {
                     m != null -> com.lumera.app.youtube.YtMoveIn.stop()
                     left > 0 -> com.lumera.app.youtube.YtMoveIn.start()
-                    else -> model.tab.value = com.lumera.app.youtube.YtTab.Library
+                    else -> model.goTab(com.lumera.app.youtube.YtTab.Library)
                 }
             }
         }
