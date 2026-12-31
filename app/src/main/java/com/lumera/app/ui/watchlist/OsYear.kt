@@ -64,6 +64,8 @@ import coil.compose.AsyncImage
 import com.lumera.app.data.model.WatchHistoryEntity
 import com.lumera.app.data.model.stremio.MetaItem
 import com.lumera.app.os.OsAccess
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import com.lumera.app.os.OsKeyHint
 import com.lumera.app.ui.components.NeonPalette
 import com.lumera.app.ui.components.NeonText
@@ -220,7 +222,7 @@ private fun towersOf(year: OsYear): List<Tower> = year.months.mapIndexed { m, mo
  * [roof] is which of five it carries: twelve flat boxes in a row were a bar chart, not a city
  * (whole-OS critic round 63).
  */
-private fun DrawScope.tower(tower: Tower, x: Float, ground: Float, w: Float, floor: Float, near: Float, lights: Float, beacon: Boolean, only: Int = -1, roof: Int = 0) {
+private fun DrawScope.tower(tower: Tower, x: Float, ground: Float, w: Float, floor: Float, near: Float, lights: Float, beacon: Boolean, only: Int = -1, roof: Int = 0, /** The last one lit since it was last seen, how far on it is (0 to 1); null for none. */ newest: Float? = null) {
     val h = OsYearCity.height(tower.floors, floor)
     val top = ground - h
     val stone = lerp(Color(0xFF16294A), Color(0xFF25477A), near)
@@ -266,7 +268,8 @@ private fun DrawScope.tower(tower: Tower, x: Float, ground: Float, w: Float, flo
         val wy = top + floor * 0.62f + (i / OsYearCity.ACROSS) * floor
         val light = tower.lit[i]
         // (each window comes on by itself, the last just as the evening's done)
-        val on = if (light == null) 0f else ((lights * (tower.lights + 4) - light.n) / 4f).coerceIn(0f, 1f)
+        val comes = if (light != null && light.n == tower.lights - 1) newest else null
+        val on = if (light == null) 0f else ((lights * (tower.lights + 4) - light.n) / 4f).coerceIn(0f, 1f) * (comes ?: 1f)
         if (on < 1f) drawRect(Color.White.copy(alpha = 0.05f), Offset(wx, wy), Size(ww, wh))
         if (on > 0f) {
             val c = if (light!!.film) FilmLight else EpisodeLight
@@ -276,6 +279,13 @@ private fun DrawScope.tower(tower: Tower, x: Float, ground: Float, w: Float, flo
             val a = if (only < 0) on * (0.5f + 0.5f * near) else if (its) on else on * 0.2f
             if (near > 0f && its) drawRect(c.copy(alpha = 0.16f * on * near), Offset(wx - gap / 2, wy - gap / 2), Size(ww + gap, wh + gap))
             drawRect(c.copy(alpha = a), Offset(wx, wy), Size(ww, wh))
+            // (its light falls out over the street as it comes on, then stays a glow round it)
+            if (comes != null) {
+                val mid = Offset(wx + ww / 2, wy + wh / 2)
+                val far = (9.dp.toPx() + 26.dp.toPx() * (1f - (2f * comes - 1f).let { it * it }))
+                drawCircle(Brush.radialGradient(listOf(c.copy(alpha = 0.75f * comes), c.copy(alpha = 0.22f * comes), Color.Transparent), center = mid, radius = far), far, mid)
+                drawRect(Color.White.copy(alpha = 0.7f * comes), Offset(wx, wy), Size(ww, wh))
+            }
         }
     }
     // the year's tallest carries the red light every tall roof in Tokyo has
@@ -290,11 +300,26 @@ private fun DrawScope.tower(tower: Tower, x: Float, ground: Float, w: Float, flo
 
 /** The year in its row, a ticket's height: the city small, and what it holds. OK opens it. */
 @Composable
-internal fun OsYearCard(year: OsYear, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun OsYearCard(year: OsYear, profile: Int?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     val lit = animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 180 else 150), label = "yearLit")
     val towers = remember(year) { towersOf(year) }
     val busiest = year.busiest
+    // What was seen since the row was last looked at has one window more in the city: it comes on by
+    // itself as one looks, and the card says so till the next time
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val newest = remember(year, profile) { OsYearSeen.newest(context, profile, year) }
+    val window = remember(year, profile) { Animatable(if (OsAccess.reduceMotion) 1f else 0f) }
+    // (once it stands whole on the screen: under the fold it came on for no one)
+    var whole by remember { mutableStateOf(false) }
+    val screen = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(year, profile, whole) {
+        if (newest == null || !whole) return@LaunchedEffect
+        kotlinx.coroutines.delay(900)
+        android.util.Log.i("NeonFilm", "year: a window lights in ${MONTHS[newest]}")
+        window.animateTo(1f, tween(900, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        OsYearSeen.seen(context, profile, year)
+    }
     Box(
         modifier
             .width(236.dp)
@@ -304,6 +329,7 @@ internal fun OsYearCard(year: OsYear, onClick: () -> Unit, modifier: Modifier = 
                 scaleX = s; scaleY = s
                 transformOrigin = TransformOrigin(0f, 0.5f)
             }
+            .onGloballyPositioned { c -> if (!whole && newest != null) { val b = c.boundsInWindow(); whole = b.height >= c.size.height * 0.98f && b.bottom <= screen.height } }
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .osNeonRim(14.dp) { lit.value }
@@ -313,7 +339,7 @@ internal fun OsYearCard(year: OsYear, onClick: () -> Unit, modifier: Modifier = 
                 val edge = 16.dp.toPx()
                 val pitch = (size.width - 2 * edge) / 12f
                 towers.forEachIndexed { m, t ->
-                    tower(t, edge + m * pitch, size.height, pitch * 0.84f, 6.2.dp.toPx(), 0.45f + 0.55f * lit.value, 1f, m == busiest, roof = m * 2)
+                    tower(t, edge + m * pitch, size.height, pitch * 0.84f, 6.2.dp.toPx(), 0.45f + 0.55f * lit.value, 1f, m == busiest, roof = m * 2, newest = if (m == newest) window.value else null)
                 }
                 // (the words' own dark, from the top)
                 drawRect(Brush.verticalGradient(listOf(Color(0xE6071024), Color(0x8C071024), Color.Transparent), endY = 74.dp.toPx()))
@@ -321,28 +347,53 @@ internal fun OsYearCard(year: OsYear, onClick: () -> Unit, modifier: Modifier = 
             .padding(start = 16.dp, end = 14.dp, top = 15.dp)
     ) {
         Column {
-            Text("YOUR ${year.year}", fontFamily = GlassFamily, fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, color = NeonPalette.Cyan.copy(alpha = 0.92f), maxLines = 1)
+            Text("YOUR ${year.year}", fontFamily = GlassFamily, fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.92f), maxLines = 1)
             Spacer(Modifier.height(5.dp))
             Text(
                 osYearWords(year.films, year.episodes, ", "),
                 fontFamily = GlassFamily, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
                 color = Color.White.copy(alpha = 0.96f), maxLines = 1, overflow = TextOverflow.Ellipsis
             )
+            if (newest != null) Text(
+                "A new light in ${MONTHS[newest]}",
+                fontFamily = GlassFamily, fontSize = 13.sp, lineHeight = 17.sp, color = FilmLight, maxLines = 1,
+                modifier = Modifier.padding(top = 2.dp).graphicsLayer { alpha = window.value }
+            )
         }
+    }
+}
+
+/** How much of the year each profile has seen lit, so what is new to it can come on before its eyes. */
+internal object OsYearSeen {
+    private const val PREFS = "os_year_seen"
+    private fun key(profile: Int?, year: OsYear) = "${profile ?: 0}|${year.year}"
+
+    /** The month whose last window is new since [seen] was last called; null with nothing new. */
+    fun newest(context: android.content.Context, profile: Int?, year: OsYear): Int? {
+        val was = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getInt(key(profile, year), 0)
+        return if (year.things > was) year.months.indexOfLast { it.things > 0 }.takeIf { it >= 0 } else null
+    }
+
+    fun seen(context: android.content.Context, profile: Int?, year: OsYear) {
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putInt(key(profile, year), year.things).apply()
     }
 }
 
 private val PITCH: Dp = 72.dp
 /** The ground the city stands on, from the screen's top, and how tall its tallest stands. */
 private val GROUND: Dp = 462.dp
-private val TALLEST: Dp = 272.dp
+private val TALLEST: Dp = 188.dp
 private val FLOOR_MOST: Dp = 34.dp
 private val POSTER_W: Dp = 78.dp
 private val POSTER_H: Dp = 117.dp
 private val POSTER_GAP: Dp = 12.dp
 /** The posters never stand higher than this: the words are above it. */
-private val POSTER_TOP: Dp = 130.dp
+private val POSTER_TOP: Dp = 112.dp
 private const val POSTERS = 6
+
+/** Where [month]'s posters begin, [wide] in all: over its tower, within the page's margins. */
+private fun androidx.compose.ui.unit.Density.signsLeft(month: Int, wide: Float): Float =
+    (48.dp.toPx() + (month + 0.5f) * PITCH.toPx() - wide / 2).coerceAtMost(912.dp.toPx() - wide).coerceAtLeast(48.dp.toPx())
 
 /** A month's tower: its width, and with it the room it leaves its neighbours. */
 private fun towerWide(m: Int): Dp = when (m % 4) { 0 -> 54.dp; 1 -> 48.dp; 2 -> 58.dp; else -> 51.dp }
@@ -358,6 +409,7 @@ private fun towerWide(m: Int): Dp = when (m % 4) { 0 -> 54.dp; 1 -> 48.dp; 2 -> 
 internal fun OsYearPage(
     year: OsYear,
     name: String,
+    profile: Int?,
     /** The month and title it was left on, for the way back from a title's page. */
     at: Pair<Int, Int>?,
     onOpen: (MetaItem, month: Int, title: Int) -> Unit,
@@ -367,6 +419,8 @@ internal fun OsYearPage(
         val focus = remember { FocusRequester() }
         val towers = remember(year) { towersOf(year) }
         val busiest = remember(year) { year.busiest }
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val words = remember(year, profile) { year.months.flatMap { it.titles }.associate { it.item.id to OsStamps.of(context, profile, it.item.id) } }
         var month by remember { mutableIntStateOf(at?.first ?: year.months.indexOfLast { it.things > 0 }.coerceAtLeast(0)) }
         // (-1: the city has the focus, else the title in the month's row)
         var pick by remember { mutableIntStateOf(at?.second ?: -1) }
@@ -470,7 +524,8 @@ internal fun OsYearPage(
                     Text(
                         (if (name.isBlank()) "YOUR ${year.year}" else "${name.trim()}  \u00B7  ${year.year}").uppercase(),
                         fontFamily = GlassFamily, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp,
-                        color = NeonPalette.Cyan.copy(alpha = 0.92f), maxLines = 1
+                        // (the ticket's own blue: "YOUR 2026" stood in cyan beside "ADMIT ADRIAN", round 70)
+                        color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.92f), maxLines = 1
                     )
                     Spacer(Modifier.height(4.dp))
                     NeonText(osYearWords(year.films, year.episodes), style = NeonType.headline(32.sp, glow = NeonPalette.Cyan), color = Color.White, maxLines = 1)
@@ -486,7 +541,20 @@ internal fun OsYearPage(
                 }
                 Spacer(Modifier.width(24.dp))
                 // (the month looked at, or the title: level with the year's own words)
-                Column(Modifier.width(250.dp).padding(top = 20.dp), horizontalAlignment = Alignment.End) {
+                // (a title's name ends where the last of its posters does: at the margin it stood 124 px
+                // past the one it named, critic film round 70)
+                Column(
+                    Modifier.width(250.dp).padding(top = 20.dp).offset {
+                        val shown = here.titles.size.coerceAtMost(POSTERS)
+                        if (pick < 0 || shown == 0) androidx.compose.ui.unit.IntOffset.Zero
+                        else {
+                            val wide = shown * POSTER_W.toPx() + (shown - 1) * POSTER_GAP.toPx()
+                            // (never into the year's own words)
+                            androidx.compose.ui.unit.IntOffset((signsLeft(month, wide) + wide - 912.dp.toPx()).coerceIn(-120.dp.toPx(), 0f).toInt(), 0)
+                        }
+                    },
+                    horizontalAlignment = Alignment.End
+                ) {
                     val picked = here.titles.getOrNull(pick)
                     Text(
                         picked?.item?.name ?: MONTHS[month], fontFamily = GlassFamily, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold,
@@ -495,7 +563,11 @@ internal fun OsYearPage(
                     Spacer(Modifier.height(3.dp))
                     Text(
                         when {
-                            picked != null -> if (picked.item.type == "series") osYearWords(0, picked.things) else "Film  \u00B7  ${MONTHS[month]}"
+                            picked != null -> listOfNotNull(
+                                if (picked.item.type == "series") osYearWords(0, picked.things) else "Film",
+                                // (the word its ticket is stamped with, else the month)
+                                words[picked.item.id] ?: if (picked.item.type == "series") null else MONTHS[month]
+                            ).joinToString("  \u00B7  ")
                             here.things == 0 -> "Nothing watched here"
                             else -> osYearWords(here.films, here.episodes, ", ")
                         },
@@ -503,9 +575,9 @@ internal fun OsYearPage(
                     )
                 }
             }
-            // (the month's posters: over its roof where there is room for them, else beside the tower
-            // at its shoulder, never over it: October's covered its own top floors and red light,
-            // critic film round 68. Further ones come in from the right as they are walked to)
+            // (the month's posters, hung over every roof they reach across: over the month's own alone,
+            // December's covered October's tower, the year's tallest, critic film rounds 68 and 69.
+            // Further ones come in from the right as they are walked to)
             val from = (pick - (POSTERS - 1)).coerceAtLeast(0)
             val signs = here.titles.drop(from).take(POSTERS)
             key(month) {
@@ -515,23 +587,15 @@ internal fun OsYearPage(
                     Modifier
                         .offset {
                             val floor = OsYearCity.floor(most, TALLEST.toPx(), FLOOR_MOST.toPx())
-                            val roof = GROUND.toPx() - OsYearCity.height(towers[month].floors, floor)
                             val wide = signs.size * POSTER_W.toPx() + (signs.size - 1) * POSTER_GAP.toPx()
-                            val mid = 48.dp.toPx() + (month + 0.5f) * PITCH.toPx()
-                            val over = roof - (if (month == busiest) floor * 1.1f + 12.dp.toPx() else 26.dp.toPx()) - POSTER_H.toPx()
-                            if (over >= POSTER_TOP.toPx()) androidx.compose.ui.unit.IntOffset(
-                                (mid - wide / 2).coerceAtMost(912.dp.toPx() - wide).coerceAtLeast(48.dp.toPx()).toInt(), over.toInt()
-                            ) else {
-                                val aside = towerWide(month).toPx() / 2 + 20.dp.toPx()
-                                val left = mid - aside - wide
-                                val right = mid + aside
-                                androidx.compose.ui.unit.IntOffset(
-                                    (if (left >= 48.dp.toPx()) left else right.coerceAtMost(912.dp.toPx() - wide)).toInt(),
-                                    // (as high as they go, over the neighbours' roofs: December's hung over
-                                    // October's tower, the year's tallest, critic film round 69)
-                                    POSTER_TOP.toPx().toInt()
-                                )
-                            }
+                            val left = signsLeft(month, wide)
+                            val roof = (0..11).filter { m ->
+                                val x = 48.dp.toPx() + (m + 0.5f) * PITCH.toPx()
+                                x + towerWide(m).toPx() / 2 > left && x - towerWide(m).toPx() / 2 < left + wide
+                            }.minOfOrNull { m ->
+                                GROUND.toPx() - OsYearCity.height(towers[m].floors, floor) - (if (m == busiest) floor * 1.1f + 12.dp.toPx() else 26.dp.toPx())
+                            } ?: GROUND.toPx()
+                            androidx.compose.ui.unit.IntOffset(left.toInt(), (roof - POSTER_H.toPx()).coerceAtLeast(POSTER_TOP.toPx()).toInt())
                         }
                         .graphicsLayer { alpha = up.value; translationY = (1f - up.value) * 10.dp.toPx() },
                     horizontalArrangement = Arrangement.spacedBy(POSTER_GAP)

@@ -43,9 +43,15 @@ class OsMixKindsTest {
     }
 
     @Test
-    fun anUnratedTitleOfThatNameIsNotCrowned() {
-        val found = listOf(film("Challengers"), show("Zendaya", rating = null), show("Euphoria"))
-        assertEquals(listOf("Challengers", "Zendaya", "Euphoria"), osMixKinds(found, "zendaya").map { it.name })
+    fun theTitleOfThatNameStandsOverOneWithoutTheWord() {
+        val found = listOf(film("Mutiny"), show("Zenith"), film("Zen Dog"), film("Zen", rating = null))
+        assertEquals("Zen", osMixKinds(found, "zen").first().name)
+        assertEquals("Zen Dog", osMixKinds(found.dropLast(1), "zen").first().name)
+        assertEquals("Zenith", osMixKinds(found.take(2), "zen").first().name)
+        // (one that has the word stays, rated or not)
+        assertEquals("Enter Zen", osMixKinds(listOf(film("Enter Zen"), film("Zen", rating = null)), "zen").first().name)
+        // (the person of that name still stands over it: osPersonFirst is given rated titles alone)
+        assertEquals(false, osRated(film("Zen", rating = null)))
         assertEquals(false, osRated(show("Zendaya", rating = "0.0")))
         assertEquals(true, osRated(show("Euphoria", rating = "8.3")))
     }

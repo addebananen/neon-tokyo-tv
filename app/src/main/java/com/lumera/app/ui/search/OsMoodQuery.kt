@@ -194,8 +194,8 @@ internal fun osMoodOf(query: String): OsMood? {
             else -> return null // a word that is no wish: a title, a name
         }
     }
-    // A wish says at least what kind of story, or a decade with films or series
-    if (genres.isEmpty() && !(fromYear != null && type != null)) return null
+    // A wish says at least what kind of story, or a decade or a length with films or series
+    if (genres.isEmpty() && !((fromYear != null || maxMinutes != null) && type != null)) return null
     if (partial && genres.size.coerceAtMost(2) + listOfNotNull(fromYear, type, maxMinutes).size < 2) return null
     val picked = genres.toList().take(2)
     return OsMood(

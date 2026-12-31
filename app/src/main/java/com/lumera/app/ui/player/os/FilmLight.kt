@@ -44,15 +44,27 @@ fun rememberFilmSample(active: Boolean): State<FilmSample?> {
     val state = remember { mutableStateOf<FilmSample?>(null) }
     LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
-        val surface = findSurface(root.rootView) ?: return@LaunchedEffect
+        // (back from Home the picture's surface is not there yet as the controls are: it was asked for
+        // once, and the film stood in pure black with a blue knob till they went, critic film round 70)
+        var surface = findSurface(root.rootView)
+        var since = System.currentTimeMillis()
         val bitmap = Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888)
         val handler = Handler(Looper.getMainLooper())
         while (true) {
+            var on = surface
+            if (on == null || !on.isShown || on.holder.surface?.isValid != true) {
+                on = findSurface(root.rootView)
+                surface = on
+                since = System.currentTimeMillis()
+            }
+            if (on == null) { delay(60); continue }
             val ok = runCatching {
                 suspendCancellableCoroutine { cont ->
-                    PixelCopy.request(surface, bitmap, { result -> if (cont.isActive) cont.resume(result == PixelCopy.SUCCESS) }, handler)
+                    PixelCopy.request(on, bitmap, { result -> if (cont.isActive) cont.resume(result == PixelCopy.SUCCESS) }, handler)
                 }
             }.getOrDefault(false)
+            // (a new surface is black till its first picture: what was there stays till then)
+            if (ok && System.currentTimeMillis() - since < 4_000L && allBlack(bitmap)) { delay(80); continue }
             if (ok) state.value = FilmSample(
                 bitmap.copy(Bitmap.Config.ARGB_8888, false).asImageBitmap(),
                 strongest(bitmap)
@@ -63,6 +75,12 @@ fun rememberFilmSample(active: Boolean): State<FilmSample?> {
     return state
 }
 
+private fun allBlack(b: Bitmap): Boolean {
+    val pixels = IntArray(b.width * b.height)
+    b.getPixels(pixels, 0, b.width, 0, 0, b.width, b.height)
+    return pixels.all { (it and 0xFFFFFF) == 0 }
+}
+
 internal fun findSurface(view: View): SurfaceView? {
     if (view is SurfaceView && view.isShown && view.holder.surface?.isValid == true) return view
     if (view is ViewGroup) for (i in 0 until view.childCount) findSurface(view.getChildAt(i))?.let { return it }
@@ -71,21 +89,33 @@ internal fun findSurface(view: View): SurfaceView? {
 
 /** The colour that carries the picture: saturated, bright pixels weigh most; lifted to glow. */
 internal fun strongest(bitmap: Bitmap): Color? {
-    val hsv = FloatArray(3)
-    var x = 0f; var y = 0f; var weight = 0f; var value = 0f
-    for (py in 0 until bitmap.height) for (px in 0 until bitmap.width) {
-        android.graphics.Color.colorToHSV(bitmap.getPixel(px, py), hsv)
-        // Vivid and bright weigh most: a magenta sky wins over a larger navy one
-        val w = hsv[1] * hsv[1] * hsv[2] * hsv[2]
+    val pixels = IntArray(bitmap.width * bitmap.height)
+    bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+    return osStrongestHue(pixels)?.let { Color(android.graphics.Color.HSVToColor(floatArrayOf(it[0], 0.72f, it[1]))) }
+}
+
+/**
+ * The hue (and how bright) of the colour there is most of in [pixels], vivid and bright ones weighing
+ * most: a magenta sky wins over a larger navy one; null for a grey or black picture. One that is
+ * there: the mean of an orange and a blue was a magenta neither had (games' visual critic 15).
+ */
+internal fun osStrongestHue(pixels: IntArray): FloatArray? {
+    val n = 24
+    val weight = FloatArray(n); val x = FloatArray(n); val y = FloatArray(n); val bright = FloatArray(n)
+    for (p in pixels) {
+        val r = (p shr 16 and 255) / 255f; val g = (p shr 8 and 255) / 255f; val b = (p and 255) / 255f
+        val v = maxOf(r, g, b); val d = v - minOf(r, g, b)
+        val s = if (v > 0f) d / v else 0f
+        val w = s * s * v * v
         if (w <= 0.01f) continue
-        val a = Math.toRadians(hsv[0].toDouble())
-        x += (kotlin.math.cos(a) * w).toFloat()
-        y += (kotlin.math.sin(a) * w).toFloat()
-        weight += w
-        value += hsv[2] * w
+        val h = (60f * (if (v == r) (g - b) / d else if (v == g) 2f + (b - r) / d else 4f + (r - g) / d) + 360f) % 360f
+        val i = (h / (360f / n)).toInt().coerceIn(0, n - 1)
+        val a = Math.toRadians(h.toDouble())
+        weight[i] += w; x[i] += (kotlin.math.cos(a) * w).toFloat(); y[i] += (kotlin.math.sin(a) * w).toFloat(); bright[i] += v * w
     }
-    if (weight < 0.25f) return null // a grey or black picture: no colour to take
-    val hue = ((Math.toDegrees(kotlin.math.atan2(y, x).toDouble()) + 360.0) % 360.0).toFloat()
-    val v = (value / weight).coerceIn(0.75f, 1f)
-    return Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.72f, v.coerceAtMost(0.92f))))
+    if (weight.sum() < 0.25f) return null
+    fun near(of: FloatArray, i: Int) = of[(i + n - 1) % n] + of[i] + of[(i + 1) % n]
+    val i = (0 until n).maxByOrNull { near(weight, it) } ?: return null
+    val h = ((Math.toDegrees(kotlin.math.atan2(near(y, i), near(x, i)).toDouble()) + 360.0) % 360.0).toFloat()
+    return floatArrayOf(h, (near(bright, i) / near(weight, i)).coerceIn(0.75f, 0.92f))
 }

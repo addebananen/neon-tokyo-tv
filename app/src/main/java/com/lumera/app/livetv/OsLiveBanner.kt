@@ -384,12 +384,10 @@ internal fun OsLiveBanner(
                     // (and held, Record or Remind, as the title page's On TV button: the hold said
                     // where Change channel stood, which the banner at rest says, critic film
                     // round 49)
-                    // (its round key at the keycaps' right end, its words on their line, and
-                    // "Record…": Remind is plain OK's, critic film round 50)
-                    // (and it says the hold, "Hold to record…", as every other hold hint does: two OK marks
-                    // told apart by shape alone invited a press, critic film round 51)
+                    // (in the keycap every other key of the column has, "Hold OK" as the banner at rest
+                    // says it: a round OK under a square one were two marks for one key, whole-OS round 65)
                     // (the box: the Google TV app keeps no recordings)
-                    if (com.lumera.app.os.NeonOs.box) com.lumera.app.os.OsHoldHint("Hold to record", wordColor = Color.White.copy(alpha = 0.72f), slot = 76.dp, shadow = true)
+                    if (com.lumera.app.os.NeonOs.box) KeyHint("Hold OK", "Record")
                     KeyHint("◀ ▶", "Earlier, later")
                 } else {
                     // (said on every banner that can: it is the one way to it; then at most two more,

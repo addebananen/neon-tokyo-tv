@@ -1822,7 +1822,7 @@ if [ -n "$rkey" ]; then
   done
   # Neon Home back in front as the box has it (the emulator's Home key goes to its own launcher:
   # run 51073638718's room then never opened from the phone)
-  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 4
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide night > /dev/null 2>&1; sleep 4
   # A picture from the phone for the wall: it comes up as a print while Home's picture is made of
   # it, hangs there, and Home is as it was when the phone takes it down again
   python3 -c 'import PIL' 2> /dev/null || timeout 120 pip install -q --break-system-packages pillow || true

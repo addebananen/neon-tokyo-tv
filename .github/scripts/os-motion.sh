@@ -385,7 +385,7 @@ open_title() {
 page_ready() {
   local end=$((SECONDS + $1 * 3))
   while [ "$(pages_up)" -le "${UP0:-0}" ]; do [ "$SECONDS" -ge "$end" ] && return 1; sleep 0.7; done
-  wait_for "Play\\|Resume" 10
+  wait_for "Play\\|Resume\\|Look again" 10
 }
 # A made-up sources addon on the runner (its sources the test film, named as a service's are),
 # so the page shows its best source under Play and a held Play the whole list. (Sizes in GiB as
@@ -839,6 +839,19 @@ key DPAD_LEFT; sleep 1
 for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.4; done
 sleep 7
 shot search-discover
+# (the evening's own wishes over it: one of them searched for; two bare caps, logged)
+key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; key DPAD_UP; sleep 0.5
+if focus_seek "The " DPAD_RIGHT 4 || focus_seek "Need a laugh" DPAD_LEFT 4; then
+  adb exec-out screencap -p > "$OUT/search-tonight.png"
+  key DPAD_CENTER; sleep 5
+  adb exec-out screencap -p > "$OUT/search-tonight-found.png"
+  adb logcat -d -s OsSearch:I | grep -E "tonight|wish " | tail -n 4 > "$OUT/search-tonight.txt"
+else
+  echo "::warning::the search never offered the evening's wishes"
+fi
+# (afresh, the field empty and the keys with the focus)
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search dune > /dev/null 2>&1; sleep 6
+for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.4; done
 # A person: a line of the people whose name fits (face, name, what they're known for) over the
 # titles; OK opens their page. (No shot of the "nothing found" note any more: part b ends at 70)
 for k in z e n d a y a; do adb shell input text "$k"; sleep 0.4; done
@@ -1394,7 +1407,7 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     if focus_seek "About the film" DPAD_DOWN 24; then
       adb exec-out screencap -p > "$OUT/live-about-film.png"
       key DPAD_CENTER
-      if wait_for "Play\\|Resume" 30; then sleep 3; adb exec-out screencap -p > "$OUT/page-from-live.png"; fi
+      if wait_for "Play\\|Resume\\|Look again" 30; then sleep 3; adb exec-out screencap -p > "$OUT/page-from-live.png"; fi
       key BACK; sleep 1.5
     else
       echo "::warning::Cinema Blue's menu offered no About the film"
@@ -1752,7 +1765,8 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   [ "$PART" = b4 ] || grep -q "coming up: [1-9]" "$OUT/coming-up-log.txt" || echo "::warning::the Watchlist showed nothing coming up"
   # (with nothing coming up the page leaves the remote in the menu: Right is into the page)
   [ "$PART" = b4 ] && { key DPAD_RIGHT; sleep 0.7; }
-  for i in 1 2 3 4; do key DPAD_DOWN; sleep 0.7; done
+  # (opened before anything on it had the focus, the first Down went to the menu, run 1057)
+  focus_seek "ADMIT" DPAD_DOWN 4 || { key DPAD_RIGHT; sleep 1; focus_seek "ADMIT" DPAD_DOWN 4; }
   sleep 1.2
   adb exec-out screencap -p > "$OUT/film-watched.png"
   # (OK held on a ticket asks what about it: with whom it was seen, or off the list, the last line)
@@ -1761,10 +1775,11 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   focus_seek "Clear from" DPAD_DOWN 8 || echo "::warning::the ticket's menu has no Clear from Watched lately"
   key DPAD_CENTER; sleep 1
   adb exec-out screencap -p > "$OUT/film-watched-forgot.png"
-  adb logcat -d -s NeonWatched:* | tail -n 3 > "$OUT/watched-log.txt"
+  # ... and OK while its notice stands (6 s) puts it back: Undo (a bare cap, and the log; at once, it
+  # had gone before the log was read, runs 1057 and 1060)
+  adb shell input keyevent DPAD_CENTER; sleep 2
+  adb logcat -d -s NeonWatched:* | tail -n 4 > "$OUT/watched-log.txt"
   grep -q "forgot " "$OUT/watched-log.txt" || echo "::warning::OK held in Watched lately took nothing off the list"
-  # ... and OK while its notice stands (6 s) puts it back: Undo (a bare cap, and the log)
-  key DPAD_CENTER; sleep 2
   adb exec-out screencap -p > "$OUT/film-watched-undo.png"
   adb logcat -d -s NeonWatched:* | grep "undo:" | tail -n 1 >> "$OUT/watched-log.txt"
   grep -q "undo: " "$OUT/watched-log.txt" || echo "::warning::OK on the Watched lately notice undid nothing"
@@ -1838,13 +1853,23 @@ adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab watchlist -
 sleep 8
 # (Down from the start row lands on the card under it, the year)
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
+# (the year by its name: where in the row Down lands follows what stands above it, runs 1023 and 1027)
+focus_seek "Tokyo Nights" DPAD_RIGHT 3 || focus_seek "Tokyo Nights" DPAD_LEFT 3 || echo "::warning::the first ticket never had the focus"
 shot watchlist-tickets
-# (what OK held on one asks: with whom it was seen; the year stands first in the row, a step to its right)
-key DPAD_RIGHT; sleep 1
+# (what OK held on one asks: a word for it, with whom it was seen; the year stands first, a step to its left)
 hold_keys 23 1.4; sleep 1.5
 adb exec-out screencap -p > "$OUT/watchlist-ticket-ask.png"
-key BACK; sleep 1.5
-key DPAD_LEFT; sleep 1
+# (a word for it: the second one hangs over the ticket, then comes down on it)
+key DPAD_CENTER; sleep 2.5
+key DPAD_RIGHT; sleep 1.5
+adb exec-out screencap -p > "$OUT/ticket-word-held.png"
+adb shell input keyevent DPAD_CENTER; sleep 0.25
+adb exec-out screencap -p > "$OUT/ticket-word-down.png"
+sleep 2
+adb exec-out screencap -p > "$OUT/ticket-word-on.png"
+adb logcat -d -s NeonWatched:* NeonFilm:* | grep -E "stamped|a word for it|window lights" | tail -n 4 > "$OUT/ticket-word.txt"
+grep -q "stamped: Funny" "$OUT/ticket-word.txt" || echo "::warning::the ticket was not stamped with its word"
+focus_seek "YOUR 20" DPAD_LEFT 2 || echo "::warning::the year never had the focus"
 # (the row's first card in December and January: the year, its city's lights coming on, a month, a
 # title in it, then Back)
 if [ "$(adb shell date +%m | tr -dc 0-9)" = 12 ] || [ "$(adb shell date +%m | tr -dc 0-9)" = 01 ]; then
@@ -1860,13 +1885,27 @@ if [ "$(adb shell date +%m | tr -dc 0-9)" = 12 ] || [ "$(adb shell date +%m | tr
   key BACK; sleep 3
   shot year-back
   key BACK; sleep 2
-  key DPAD_RIGHT; sleep 1
+  focus_seek "YOUR 20" DPAD_RIGHT 0 || echo "::warning::the year put away left the focus elsewhere"
 fi
-key DPAD_RIGHT DPAD_RIGHT; sleep 1.5
+focus_seek "Tokyo Nights" DPAD_RIGHT 3
 shot watchlist-ticket-stub
 # (its page: Resume says where it was left, in the colours of what was seen; a bare cap)
 key DPAD_CENTER; sleep 9
 adb exec-out screencap -p > "$OUT/page-resume-colours.png"
+key BACK; sleep 2
+# (a film seen once, its page never open here, with no network: on what the box keeps of it)
+adb shell svc wifi disable; adb shell svc data disable; sleep 4
+open_title movie tt0099785 "Home Alone"
+# (read ahead from its ticket it is there whole, and only its sources are missing: OK asks for them again)
+wait_for "No network right now\\|Look again" 20 || echo "::warning::a film seen before did not say there is no network"
+sleep 1.5
+adb exec-out screencap -p > "$OUT/page-offline-own.png"
+adb shell input keyevent DPAD_CENTER; sleep 0.3
+adb exec-out screencap -p > "$OUT/page-offline-looking.png"
+sleep 2.5
+adb exec-out screencap -p > "$OUT/page-offline-looked.png"
+adb logcat -d -s NeonSources:* | grep "look" | tail -n 4 > "$OUT/look-again.txt"
+adb shell svc wifi enable; adb shell svc data enable; sleep 4
 key BACK; sleep 2
 # The morning after: last night's ticket among Home's widgets (nt_stub: the last one seen, whatever
 # the hour), then with the focus on it (two bare caps, logged)

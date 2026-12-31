@@ -16,7 +16,15 @@ internal fun osMixKinds(found: List<MetaItem>, query: String): List<MetaItem> {
     val q = plain(query)
     // (with a poster and an IMDb rating: a series called "Zendaya" whose poster address led
     // nowhere still stood over the actor herself, critic film round 24)
-    val named = found.firstOrNull { q.isNotEmpty() && plain(it.name) == q && !it.poster.isNullOrBlank() && osRated(it) }
+    // (and where the title that would stand first does not have the word at all, the one of that name
+    // or that begins with it does, rated or not: "zen" crowned Mutiny, with Zen fifth, critic film
+    // round 70. A name that is a person's is still the person's: [osPersonFirst])
+    val named = found.firstOrNull { q.isNotEmpty() && plain(it.name) == q && !it.poster.isNullOrBlank() && osRated(it) } ?: run {
+        val first = found.firstOrNull { it.type == "movie" } ?: found.firstOrNull()
+        val shown = found.filter { !it.poster.isNullOrBlank() }
+        if (q.isEmpty() || first == null || " ${plain(first.name)}".contains(" $q")) null
+        else shown.firstOrNull { plain(it.name) == q } ?: shown.firstOrNull { plain(it.name).startsWith("$q ") } ?: shown.firstOrNull { plain(it.name).startsWith(q) }
+    }
     val rest = if (named == null) found else found.filter { it !== named }
     val films = ArrayDeque(rest.filter { it.type == "movie" })
     val shows = ArrayDeque(rest.filter { it.type == "series" || it.type == "anime" })

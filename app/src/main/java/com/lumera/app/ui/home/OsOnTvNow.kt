@@ -306,7 +306,7 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
                 Box(Modifier.size(7.dp).background(com.lumera.app.livetv.OsRecRed, CircleShape))
                 Spacer(Modifier.width(7.dp))
                 Text(
-                    (if (l.mine) "YOUR TEAM  \u00B7  " else "") + "${l.channel.number}  \u00B7  ${l.channel.name.uppercase()}",
+                    (if (l.mine && !focused) "YOUR TEAM  \u00B7  " else "") + "${l.channel.number}  \u00B7  ${l.channel.name.uppercase()}",
                     fontFamily = GlassFamily,
                     fontSize = 11.sp,
                     lineHeight = 14.sp,
@@ -319,7 +319,10 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
             }
             Spacer(Modifier.height(9.dp))
             // (scores hidden: the tile leaves it out, the hero's chip says so)
-            val score = OsOnTvFocus.scoreOf(l, now)?.takeIf { !com.lumera.app.livetv.OsLiveScore.hidden }
+            // (in focus the hero over it says the score, how long is left and whose team it is, larger:
+            // the tile leaves them to it and says when the last goal fell, critic film round 70)
+            val score = OsOnTvFocus.scoreOf(l, now)?.takeIf { !com.lumera.app.livetv.OsLiveScore.hidden && !focused }
+            val lastGoal = if (focused) com.lumera.app.livetv.OsLiveScore.marks(l.show.title, l.show.start, l.show.stop).maxByOrNull { it.at } else null
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     l.show.title,
@@ -339,7 +342,11 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
             }
             Spacer(Modifier.height(3.dp))
             Text(
-                "${hhmm(l.show.start)} \u2013 ${hhmm(l.show.stop)}  \u00B7  ${osLeftWords(l.show.stop, now)}",
+                "${hhmm(l.show.start)} \u2013 ${hhmm(l.show.stop)}" + when {
+                    !focused -> "  \u00B7  ${osLeftWords(l.show.stop, now)}"
+                    lastGoal != null -> "  \u00B7  Last goal ${listOfNotNull(lastGoal.by?.short, hhmm(lastGoal.at)).joinToString(" ")}"
+                    else -> ""
+                },
                 fontFamily = GlassFamily,
                 fontSize = 13.sp,
                 lineHeight = 17.sp,
@@ -378,8 +385,9 @@ internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).background(com.lumera.app.livetv.OsRecRed, CircleShape))
             Spacer(Modifier.width(9.dp))
+            // (the channel stands on the tile in focus right under it, critic film round 70)
             com.lumera.app.ui.components.NeonText(
-                (if (l.mine) "YOUR TEAM IS ON" else "ON TV NOW") + "  \u00B7  ${l.channel.number}  \u00B7  ${l.channel.name.uppercase()}",
+                if (l.mine) "YOUR TEAM IS ON" else "ON TV NOW",
                 style = com.lumera.app.ui.components.NeonType.eyebrow(13.sp).themed()
             )
         }

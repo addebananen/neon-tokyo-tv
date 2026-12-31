@@ -46,6 +46,16 @@ class OsGuideStepsTest {
         assertNull(guideLeft(row, now, at.first, at.second))
     }
 
+    @Test fun aLeapLandsOnTheFirstThatBeginsThere() {
+        val shift = 2 * GUIDE_SHIFT_STEP
+        val lit = guideAt(now, shift, guideOnto(row, now, shift, span))
+        val first = row.first { it.start >= guideFrom(now, shift) }
+        assertTrue(first.isOn(lit))
+        // (home again: what is on now)
+        assertEquals(now, guideAt(now, 0L, guideOnto(row, now, 0L, span)))
+        assertEquals(0L, guideOnto(emptyList(), now, shift, span))
+    }
+
     @Test fun aRowWithNoGuideStillMovesTheLine() {
         assertEquals(GUIDE_SHIFT_STEP to 0L, guideRight(emptyList(), now, 0L, 0L, span))
         assertEquals(0L to 0L, guideLeft(emptyList(), now, GUIDE_SHIFT_STEP, 0L))

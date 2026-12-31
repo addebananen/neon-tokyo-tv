@@ -159,6 +159,16 @@ internal fun OsSearch(
     }
 
     val searching = state.query.length >= 3
+    // (a wish of the evening's pressed: the focus goes on to its first title, unless more was typed meanwhile)
+    var asked by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(asked, state.query, state.answered, state.results.isEmpty()) {
+        val q = asked ?: return@LaunchedEffect
+        if (state.query != q) { asked = null; return@LaunchedEffect }
+        if (state.answered == q && state.results.isNotEmpty()) {
+            com.lumera.app.os.OsFocus.whenThere(resultsRequester)
+            asked = null
+        }
+    }
     androidx.compose.runtime.SideEffect { OsSearchTyped.words = state.query }
     val popular: List<MetaItem> = remember(state.discoverItems, state.decade, state.minRating) {
         state.discoverItems.filteredFor(decade = state.decade, minRating = state.minRating)
@@ -607,12 +617,39 @@ internal fun OsSearch(
                 val bestFirst = searching && state.wish.isEmpty() && state.results.isNotEmpty()
                 val hasBesides = gameHits.isNotEmpty() || tvHits.isNotEmpty() || otherPeople.isNotEmpty()
                 if (!bestFirst && hasBesides) besides()
+                // (letters from the phone while a line below has the focus: the lines go with the third one,
+                // and the focus went with them, to the side menu. It goes to the keys at the first)
+                var below by remember { mutableStateOf(false) }
+                LaunchedEffect(state.query) { if (below && state.query.isNotEmpty()) runCatching { entryRequester.requestFocus() } }
+                Column(Modifier.onFocusChanged { below = it.hasFocus }) {
+                // Before a search: the evening it is, and what to look for on it, a press each
+                if (!searching && com.lumera.app.os.NeonOs.box) {
+                    val evening = remember(state.query.isEmpty()) { java.time.ZonedDateTime.now() }
+                    val wishes = remember(evening) { OsTonight.wishes(evening, viewModel.favourites()) }
+                    val rest = androidx.compose.runtime.rememberCoroutineScope()
+                    val rested = remember { com.lumera.app.os.OsRested(rest) }
+                    LaunchedEffect(wishes) { android.util.Log.i("OsSearch", "tonight: ${OsTonight.head(evening)}: ${wishes.joinToString { it.said }}") }
+                    OsHitLine(OsTonight.head(evening), wishes, pill = { w, focused ->
+                        Text(
+                            w.said, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1, softWrap = false,
+                            modifier = Modifier.padding(start = 9.dp)
+                        )
+                    }, onFocus = { w -> rested.on(w.query) { viewModel.wishAhead(w.query) } }) { w ->
+                        android.util.Log.i("OsSearch", "tonight's wish: ${w.query}")
+                        // (this line goes with the search: the keys have the focus till its titles are there)
+                        runCatching { entryRequester.requestFocus() }
+                        asked = w.query
+                        viewModel.searchNow(w.query)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
                 // Before a search: the catalogs as chips, one line, no menus to open
                 if (!searching && state.availableCatalogs.size + state.availableTypes.size > 1) {
                     OsChips(state, viewModel)
                     Spacer(Modifier.height(14.dp))
                 } else {
                     Spacer(Modifier.height(6.dp))
+                }
                 }
 
                 // (the last word's titles stand back while the new one's are looked for: undimmed they

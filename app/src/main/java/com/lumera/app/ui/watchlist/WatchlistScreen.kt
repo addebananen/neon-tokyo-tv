@@ -434,16 +434,24 @@ fun WatchlistScreen(
                     if (starting) OsListStart(offered, begun.orEmpty(), startPadding, entryRequester, drawerRequester, ::keepIdea, onMovieClick, wide = 112.dp)
                 }
 
-                if (movies.isNotEmpty() && !starting) {
+                // (the title in focus is named on its row's line: the list was posters with no word
+                // for any of them, critic film round 70)
+                if ((movies.isNotEmpty() || series.isNotEmpty()) && !starting) {
+                var named by remember { mutableStateOf<MetaItem?>(null) }
+                var inRows by remember { mutableStateOf(false) }
+                Column(Modifier.onFocusChanged { inRows = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (movies.isNotEmpty()) {
                     InfiniteLoopRow(
                         startPadding = startPadding,
                         isTopNav = isTopNav,
                         rowIndex = 0,
                         title = if (together) "On your list" else if (com.lumera.app.os.NeonOs.active) "Films" else "Movies",
+                        beside = if (com.lumera.app.os.NeonOs.active) { { OsRowNames(named?.takeIf { n -> inRows && movies.any { it.id == n.id } }) } } else null,
                         items = movies,
                         onMovieClick = onMovieClick,
                         onViewMore = {},
                         onFocused = { item: MetaItem?, key: String ->
+                            if (item != null) named = item
                             item?.let { ahead?.title(it.type, it.id, null, it.name, it.background, it.poster, card = it) }
                             lastFocusedKey = key
                             viewModel.lastFocusedKey = key
@@ -460,16 +468,18 @@ fun WatchlistScreen(
                     )
                 }
 
-                if (series.isNotEmpty() && !starting) {
+                if (series.isNotEmpty()) {
                     InfiniteLoopRow(
                         startPadding = startPadding,
                         isTopNav = isTopNav,
                         rowIndex = 1,
                         title = "Series",
+                        beside = if (com.lumera.app.os.NeonOs.active) { { OsRowNames(named?.takeIf { n -> inRows && series.any { it.id == n.id } }) } } else null,
                         items = series,
                         onMovieClick = onMovieClick,
                         onViewMore = {},
                         onFocused = { item: MetaItem?, key: String ->
+                            if (item != null) named = item
                             item?.let { ahead?.title(it.type, it.id, null, it.name, it.background, it.poster, card = it) }
                             lastFocusedKey = key
                             viewModel.lastFocusedKey = key
@@ -484,6 +494,8 @@ fun WatchlistScreen(
                         repeatGate = dpadRepeatGate,
                         externalListState = viewModel.seriesRowState
                     )
+                }
+                }
                 }
 
                 if (upcoming.isNotEmpty()) {
@@ -528,20 +540,24 @@ fun WatchlistScreen(
                         val left = viewModel.yearLeft ?: return@LaunchedEffect
                         if (System.currentTimeMillis() - left.third < 15 * 60_000L) viewModel.yearOpen = true else viewModel.yearLeft = null
                     }
+                    // (the year put away: the focus on its card, also when a title's page was open in between,
+                    // which made this page anew with the focus at its top)
+                    var yearShut by remember { mutableStateOf(0) }
                     year?.takeIf { viewModel.yearOpen }?.let { y ->
                         OsYearPage(
-                            y, currentProfile?.name.orEmpty(),
+                            y, currentProfile?.name.orEmpty(), currentProfile?.id,
                             at = remember { viewModel.yearLeft?.let { it.first to it.second } },
                             onOpen = { item, month, title ->
                                 viewModel.yearLeft = Triple(month, title, System.currentTimeMillis())
                                 viewModel.yearOpen = false
                                 onMovieClick(item)
                             },
-                            onClose = { viewModel.yearLeft = null; viewModel.yearOpen = false }
+                            onClose = { viewModel.yearLeft = null; viewModel.yearOpen = false; yearShut++ }
                         )
                     }
                     OsWatchedRow(
                         year = year,
+                        yearShut = yearShut,
                         onYear = { viewModel.yearLeft = null; viewModel.yearOpen = true },
                         list = watchedLately,
                         admit = currentProfile?.name.orEmpty(),
@@ -657,6 +673,8 @@ private fun OsWatchedRow(
     /** The year they add up to, a card in the row: first in December and January, else last. */
     year: OsYear?,
     onYear: () -> Unit,
+    /** Counts each time the year was put away: its card takes the focus. */
+    yearShut: Int,
     startPadding: androidx.compose.ui.unit.Dp,
     drawerRequester: FocusRequester,
     entryRequester: FocusRequester?,
@@ -671,6 +689,8 @@ private fun OsWatchedRow(
 ) {
     val now = remember { System.currentTimeMillis() }
     val yearFirst = year != null && remember { osYearLeads(now) }
+    val yearCard = remember { FocusRequester() }
+    LaunchedEffect(yearShut) { if (yearShut > 0) com.lumera.app.os.OsFocus.whenThere(yearCard) }
     var focusedAt by remember { mutableStateOf(-1) }
     // (after a title is forgotten the focus goes to the one that takes its place)
     var refocus by remember { mutableStateOf<Int?>(null) }
@@ -693,6 +713,20 @@ private fun OsWatchedRow(
             list.associate { w -> w.item.id to com.lumera.app.ui.player.os.OsFilmColours.of(context, profileId, w.lastId)?.takeIf { com.lumera.app.ui.player.os.OsFilmColours.enough(it) } }
         }
     }
+    // (the one word said about each, stamped on its ticket)
+    val stamped = remember(list, profileId, said) { list.associate { it.item.id to OsStamps.of(context, profileId, it.item.id) } }
+    var wording by remember { mutableStateOf<OsWatched?>(null) }
+    wording?.let { w ->
+        OsStampPicker(
+            title = w.item.name,
+            now = remember(w) { stamped[w.item.id] },
+            ticket = { stamp ->
+                OsTicket(w, admit = admit, whenLine = osTicketWhen(w.at, now), onClick = {}, with = with[w.item.id], colours = colours[w.item.id], stamp = stamp, held = true)
+            },
+            onSay = { word -> OsStamps.set(context, profileId, w.item.id, word); said++ },
+            onClose = { wording = null }
+        )
+    }
     var menu by remember { mutableStateOf<Pair<Int, OsWatched>?>(null) }
     menu?.let { (at, w) ->
         val now0 = with[w.item.id]
@@ -705,6 +739,7 @@ private fun OsWatchedRow(
             title = w.item.name,
             subtitle = "Watched " + osTicketWhen(w.at, now).let { it.replaceFirstChar { c -> if (it.startsWith("Today") || it.startsWith("Yesterday") || it.startsWith("Last") || it.startsWith("Earlier")) c.lowercaseChar() else c } },
             choices = buildList<Pair<String, () -> Unit>> {
+                add((if (stamped[w.item.id] == null) "Stamp it with a word" else "Another word for it") to { wording = w })
                 others.take(5).forEach { name ->
                     if (now0 == name) add("Not with $name" to { say(null) }) else add("Watched with $name" to { say(name) })
                 }
@@ -756,8 +791,9 @@ private fun OsWatchedRow(
         ) {
             if (year != null && yearFirst) item(key = "year") {
                 OsYearCard(
-                    year, onYear,
+                    year, profileId, onYear,
                     Modifier
+                        .focusRequester(yearCard)
                         .then(if (entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
                         .focusProperties { left = drawerRequester }
                 )
@@ -770,6 +806,7 @@ private fun OsWatchedRow(
                     first = i == 0 && !yearFirst,
                     with = with[w.item.id],
                     colours = colours[w.item.id],
+                    word = stamped[w.item.id],
                     onClick = { onOpen(w.item) },
                     onHold = { menu = i to w },
                     modifier = Modifier
@@ -780,8 +817,28 @@ private fun OsWatchedRow(
                             .osAhead { this.title(w.item.type, w.item.id, w.item.addonBaseUrl, w.item.name, w.item.background, w.item.poster, card = w.item) }
                 )
             }
-            if (year != null && !yearFirst) item(key = "year") { OsYearCard(year, onYear) }
+            if (year != null && !yearFirst) item(key = "year") { OsYearCard(year, profileId, onYear, Modifier.focusRequester(yearCard)) }
         }
         }
     }
+}
+
+/** The title in focus on its row's own line: its name, and what and when it is. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.OsRowNames(m: MetaItem?) {
+    // (the last one stays as it fades, so the words never go before their light)
+    var last by remember { mutableStateOf(m) }
+    if (m != null) last = m
+    val lit = androidx.compose.animation.core.animateFloatAsState(if (m != null) 1f else 0f, androidx.compose.animation.core.tween(160), label = "rowNames")
+    val it = last ?: return
+    val facts = listOfNotNull(if (it.type == "series") "Series" else "Film", it.releaseInfo?.let { r -> Regex("\\d{4}").find(r)?.value }).joinToString("  \u00B7  ")
+    Text(
+        it.name, color = Color.White.copy(alpha = 0.86f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.alignByBaseline().weight(1f, fill = false).padding(start = 20.dp).graphicsLayer { alpha = lit.value }
+    )
+    Text(
+        facts, color = Color.White.copy(alpha = 0.58f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 13.sp, maxLines = 1, softWrap = false,
+        modifier = Modifier.alignByBaseline().padding(start = 12.dp, end = 60.dp).graphicsLayer { alpha = lit.value }
+    )
 }
