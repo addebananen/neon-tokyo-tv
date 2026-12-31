@@ -47,7 +47,7 @@ internal fun dayOf(at: Long, zone: TimeZone = TimeZone.getDefault()): Long = Mat
 internal data class EveningPick(val title: String, val part: String?, val minutes: Int, val sure: Boolean, val progress: Float, val art: String?, val entry: ContinueEntry? = null)
 
 /** The evening from [now] on: what could fill it, and what is already in it. */
-internal data class Evening(val now: Long, val picks: List<EveningPick>, val match: Pair<Long, String>? = null, val sleepAt: Long? = null) {
+internal data class Evening(val now: Long, val picks: List<EveningPick>, val match: Pair<Long, String>? = null) {
     fun end(pick: EveningPick): Long = now + pick.minutes * MIN
 
     /** "22:41", or "about 22:40" where the length is a guess. */
@@ -81,7 +81,7 @@ internal data class Evening(val now: Long, val picks: List<EveningPick>, val mat
 
     companion object {
         /** The evening [entries] (what a profile is in the middle of) make from [now]. */
-        fun of(entries: List<ContinueEntry>, now: Long, match: Pair<Long, String>? = null, sleepAt: Long? = null): Evening = Evening(
+        fun of(entries: List<ContinueEntry>, now: Long, match: Pair<Long, String>? = null): Evening = Evening(
             now,
             entries.take(3).map { e ->
                 val known = (e.leftMs / MIN).toInt()
@@ -92,8 +92,7 @@ internal data class Evening(val now: Long, val picks: List<EveningPick>, val mat
                     known > 0, e.progress, e.background ?: e.poster, e
                 )
             },
-            match?.takeIf { it.first in now - 2 * HOUR..now + 6 * HOUR },
-            sleepAt?.takeIf { it > now }
+            match?.takeIf { it.first in now - 2 * HOUR..now + 6 * HOUR }
         )
     }
 }

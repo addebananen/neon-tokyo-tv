@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lumera.app.os.OsAccess
@@ -367,14 +368,14 @@ private fun shortDay(c: Countdown): String = c.date.substringAfter(' ')
 // ---- Everyone: what each person here watched last ----
 
 @Composable
-internal fun BoxScope.HouseholdFace(seen: List<Seen>, now: Long, size: BoardSize, face: @Composable (HomeProfile, Modifier) -> Unit) {
+internal fun BoxScope.HouseholdFace(seen: List<Seen>, now: Long, size: BoardSize, face: @Composable (HomeProfile, Dp) -> Unit) {
     if (seen.isEmpty()) {
         BoardHush(Glyph.Person, "Nobody has watched yet", if (size == BoardSize.Small) null else "What each of you watches last shows here", size)
         return
     }
     @Composable
     fun one(s: Seen, faceDp: Int, title: Float, line: Float, modifier: Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        face(s.who, Modifier.size(faceDp.dp))
+        face(s.who, faceDp.dp)
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
             BoardWords(s.title, title, bold = true)
@@ -389,7 +390,7 @@ internal fun BoxScope.HouseholdFace(seen: List<Seen>, now: Long, size: BoardSize
         BoardSize.Large -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.SpaceEvenly) {
             seen.take(4).forEach { s ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    face(s.who, Modifier.size(if (seen.size > 3) 30.dp else 38.dp))
+                    face(s.who, if (seen.size > 3) 30.dp else 38.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.Bottom) {
@@ -408,7 +409,7 @@ internal fun BoxScope.HouseholdFace(seen: List<Seen>, now: Long, size: BoardSize
 // ---- Note: a few words for whoever sits down next ----
 
 @Composable
-internal fun BoxScope.NoteFace(note: BoardNote?, ink: Color, now: Long, size: BoardSize, face: @Composable (HomeProfile, Modifier) -> Unit) {
+internal fun BoxScope.NoteFace(note: BoardNote?, ink: Color, now: Long, size: BoardSize, face: @Composable (HomeProfile, Dp) -> Unit) {
     if (note == null) {
         BoardHush(Glyph.Pencil, "Write a note", if (size == BoardSize.Small) "OK, here or on the phone" else "A few words for whoever sits down next. The phone's keyboard works too", size)
         return
@@ -421,7 +422,7 @@ internal fun BoxScope.NoteFace(note: BoardNote?, ink: Color, now: Long, size: Bo
         else Column(Modifier.weight(1f).fillMaxHeight()) {
             Box(Modifier.weight(1f), contentAlignment = if (size == BoardSize.Large) Alignment.TopStart else Alignment.CenterStart) { BoardWords(note.words, noteSize(note.words, size), lines = if (size == BoardSize.Large) 4 else 2) }
             Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (size == BoardSize.Large) note.who?.let { face(it, Modifier.size(24.dp)); Spacer(Modifier.width(9.dp)) }
+                if (size == BoardSize.Large) note.who?.let { face(it, 24.dp); Spacer(Modifier.width(9.dp)) }
                 BoardWords(listOfNotNull(note.who?.name, boardAgo(note.at, now)).joinToString(" \u00B7 "), if (size == BoardSize.Large) 14f else 13f, alpha = 0.74f)
             }
         }
