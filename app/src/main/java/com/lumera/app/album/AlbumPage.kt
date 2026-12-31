@@ -174,8 +174,9 @@ private fun BoxScope.Shelf(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup, 
                 BasicText(said.blurb.noWidow(), style = words(13f, 0.74f, 18f), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 460.dp))
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Box(Modifier.height(136.dp).fillMaxWidth()) {
+        Spacer(Modifier.height(6.dp))
+        // (room for the cards' names whole, whatever the letters' own height: they stood cut at the foot, run 958)
+        Box(Modifier.height(144.dp).fillMaxWidth()) {
             // What can be done with a picture takes the row's place while it is asked
             val asked = ui.row == AlbumUi.Row.Actions
             val a by animateFloatAsState(if (asked) 1f else 0f, tween(200), label = "albumActions")
@@ -285,7 +286,7 @@ private fun CardRow(at: Int, count: Int, name: (Int) -> Any, card: @Composable (
             if (state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0) drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.62f to Color.Transparent, 0.9f to Color.Black, startX = 0f, endX = m), blendMode = BlendMode.DstIn, size = Size(m, size.height))
             if (state.canScrollForward) drawRect(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = size.width - m * 1.2f, endX = size.width), blendMode = BlendMode.DstIn, topLeft = Offset(size.width - m * 1.2f, 0f), size = Size(m * 1.2f, size.height))
         },
-        contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 10.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 10.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) { items(count, key = { name(it) }) { card(it) } }
 }
 
