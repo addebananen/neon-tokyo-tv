@@ -67,7 +67,10 @@ internal object YtShelf {
                     // (the shelf's own picture stays on the screen until the video's first frame:
                     // it is in memory, where the video's still had to be fetched over black)
                     .putExtra("thumb", entry.background)
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                // (the same picture stands on both sides: the shelf's shade and words melt off it and
+                // it is the video's, where the system's own way in slid a new window over it)
+                android.app.ActivityOptions.makeCustomAnimation(context, android.R.anim.fade_in, android.R.anim.fade_out).toBundle()
             )
         }
     }
