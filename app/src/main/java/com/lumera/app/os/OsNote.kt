@@ -84,7 +84,7 @@ object OsNote {
         shown = room
         plate.alpha = 0f
         if (!OsAccess.still) plate.translationY = -10f * d
-        plate.animate().alpha(1f).translationY(0f).setDuration(200).setInterpolator(EASE).start()
+        plate.animate().alpha(1f).translationY(0f).setDuration(200).setInterpolator(EASE).withEndAction { Log.i("OsNote", "stands") }.start()
         main.postDelayed({
             if (shown !== room) return@postDelayed
             plate.animate().alpha(0f).translationY(if (OsAccess.still) 0f else -6f * d).setDuration(170).withEndAction { if (shown === room) clear() }.start()

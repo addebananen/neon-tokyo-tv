@@ -1505,7 +1505,7 @@ private fun HomeThenPicture(v: com.lumera.app.os.OsVersions.Version) {
     }
     val key = remember { runCatching { roomWallpaper(HomeProfiles.get(context).active()) }.getOrDefault("deepblue") }
     val wallpaper by androidx.compose.runtime.produceState(roomPicture(null, key), key) {
-        if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { roomPicture(context.applicationContext, key) }
+        value = roomPicture(null, key) ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { roomPicture(context.applicationContext, key) }
     }
     val l = look ?: wallpaper
     Box(Modifier.fillMaxSize().background(Color(0xFF0B1B4A)), contentAlignment = Alignment.BottomStart) {
@@ -1787,7 +1787,7 @@ internal fun PersonOnTv(person: HomeProfile) {
     val context = LocalContext.current
     val key = remember(person) { roomWallpaper(person) }
     val wallpaper by androidx.compose.runtime.produceState(roomPicture(null, key), key) {
-        if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { roomPicture(context.applicationContext, key) }
+        value = roomPicture(null, key) ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { roomPicture(context.applicationContext, key) }
     }
     val light = faceLight(person)
     Box(Modifier.fillMaxSize().background(Color(0xFF0B1B4A)), contentAlignment = Alignment.Center) {

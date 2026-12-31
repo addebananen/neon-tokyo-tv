@@ -75,6 +75,8 @@ internal fun OsNameSheet(
     extra: String = "",
     /** The sign on the left where there is no face (Find a setting: a magnifier). */
     mark: Glyph = Glyph.Tag,
+    /** Over Home itself rather than over Settings (the theme picker): the night over Home is drawn here. */
+    night: Boolean = false,
     onDone: (String) -> Unit,
     onClose: () -> Unit
 ) {
@@ -112,6 +114,7 @@ internal fun OsNameSheet(
         Row(
             Modifier
                 .fillMaxSize()
+                .drawBehind { if (night) sheetNight(rise.value) }
                 .graphicsLayer {
                     alpha = rise.value
                     if (!OsAccess.still) translationY = (1f - rise.value) * 14.dp.toPx()
