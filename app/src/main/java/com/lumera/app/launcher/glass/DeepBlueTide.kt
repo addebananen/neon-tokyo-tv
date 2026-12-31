@@ -117,8 +117,25 @@ object DeepBlueTide {
             changes.intValue++
         }
 
-    /** The look in force: the kept day's, else the check's, else the one tried in the picker, else the one chosen. */
-    private fun held(): String = if (dayKept && trying == null && hold.isEmpty()) noon() else test.ifEmpty { trying ?: hold }
+    /** How far ahead of now the sea is while a whole day passes over it (the picker's Hold OK), in ms; 0 = now. */
+    @Volatile private var shift = 0L
+    /** The same for what is drawn by Compose: read it to follow the day as it passes. */
+    val passed = androidx.compose.runtime.mutableLongStateOf(0L)
+    val passing: Boolean get() = shift != 0L
+
+    /** The sea stands [ms] ahead of now (0 lets it back to now). */
+    fun pass(ms: Long) {
+        if (shift == ms) return
+        shift = ms
+        passed.longValue = ms
+        if (ms == 0L) changes.intValue++
+    }
+
+    /** The sea's own clock: now, or the hour of the day passing over it. */
+    fun clock(): Long = System.currentTimeMillis() + shift
+
+    /** The look in force: a day passing's own hour, the kept day's, else the check's, else the one tried in the picker, else the one chosen. */
+    private fun held(): String = if (passing) "" else if (dayKept && trying == null && hold.isEmpty()) noon() else test.ifEmpty { trying ?: hold }
 
     /** The day's own look by its season, as in the middle of the day. */
     private fun noon(day: Int = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)): String = when (day) {
@@ -318,7 +335,7 @@ object DeepBlueTide {
     data class Turn(val from: String, val to: String, val f: Double, val dayLook: String, val rise: Double, val set: Double)
 
     /** Where in the day's looks [millis] falls (or the look [test] names, held). */
-    fun turn(millis: Long = System.currentTimeMillis(), look: String = held()): Turn {
+    fun turn(millis: Long = clock(), look: String = held()): Turn {
         val cal = Calendar.getInstance().apply { timeInMillis = millis }
         val test = look
         if (test in LOOK_NAMES) return Turn(test, test, 0.0, test, 0.0, 0.0)
@@ -395,7 +412,7 @@ object DeepBlueTide {
      * over the film to take its hue (the Top Shelf's pool under its words); null while the film
      * shows as made or the looks are not read yet. Says nothing to the log.
      */
-    fun midColour(millis: Long = System.currentTimeMillis()): androidx.compose.ui.graphics.Color? {
+    fun midColour(millis: Long = clock()): androidx.compose.ui.graphics.Color? {
         val all = looks ?: return null
         val out = FloatArray(FLOATS)
         val one = all[held()]
@@ -409,7 +426,7 @@ object DeepBlueTide {
     }
 
     /** The uniforms for now, or null when the looks could not be read (the film then shows as it is). */
-    fun now(out: FloatArray, millis: Long = System.currentTimeMillis()): Boolean {
+    fun now(out: FloatArray, millis: Long = clock()): Boolean {
         val all = looks ?: return false
         val held = held()
         all[held]?.let { one ->

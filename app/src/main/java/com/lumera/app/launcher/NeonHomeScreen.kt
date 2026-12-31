@@ -92,6 +92,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -3995,13 +3996,13 @@ private fun skySpot(random: Random): Offset {
 @Composable
 private fun HomeClock(resumes: () -> Int, light: () -> Float, ignite: () -> Float, pool: () -> Float = { 0f }) {
     val context = LocalContext.current
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var real by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // Read here, so coming back to the home screen sets the clock without redrawing all of it
-    LaunchedEffect(resumes()) { now = System.currentTimeMillis() }
+    LaunchedEffect(resumes()) { real = System.currentTimeMillis() }
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                now = System.currentTimeMillis()
+                real = System.currentTimeMillis()
             }
         }
         val filter = IntentFilter().apply {
@@ -4014,6 +4015,9 @@ private fun HomeClock(resumes: () -> Int, light: () -> Float, ignite: () -> Floa
     }
     val locale = Locale.getDefault()
     val is24 = DateFormat.is24HourFormat(context)
+    // (while a whole day passes over the sea the clock runs along, ten minutes at a time)
+    val ahead by remember { derivedStateOf { com.lumera.app.launcher.glass.DeepBlueTide.passed.longValue.let { if (it == 0L) 0L else it / 600_000L * 600_000L } } }
+    val now = if (ahead == 0L) real else (real + ahead) / 600_000L * 600_000L
     // Neon Tokyo OS: the OS's one clock and date (24 hours, day before month)
     val time = remember(now, is24) { if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.osClock(context, now) else SimpleDateFormat(if (is24) "HH:mm" else "h:mm", locale).format(Date(now)) }
     val date = remember(now, locale) {
@@ -4287,6 +4291,18 @@ internal fun warmHomeBackdrop(context: Context) {
     }, "HomeBackdropWarm").start()
 }
 
+/** Every still the day ahead goes through, read before it passes over the sea, in the order it needs them. */
+internal suspend fun warmDayStills(context: Context) = withContext(Dispatchers.Default) {
+    val tide = com.lumera.app.launcher.glass.DeepBlueTide
+    // (so the cache keeps the whole day and not its last two)
+    tide.pass(1L)
+    val now = System.currentTimeMillis()
+    (0..48).flatMap { i -> tide.turn(now + i * 1_800_000L, "").let { listOf(it.from, it.to) } }.distinct()
+        .filter { it != "day" }.forEach { TideStills.load(context.applicationContext, it) }
+}
+
+internal fun trimDayStills() = TideStills.trim()
+
 /** A style's painting, decoded once off the main thread, at [alpha] as the video chip takes over. */
 @Composable
 internal fun PaintingBackdrop(drawable: Int, alpha: () -> Float = { 1f }) {
@@ -4332,7 +4348,9 @@ private fun TideStill(alpha: () -> Float) {
             }
         }
     }
-    val t = turn
+    // (a whole day passing over the sea, from the theme picker: each step of it as it goes)
+    val passed = com.lumera.app.launcher.glass.DeepBlueTide.passed.longValue
+    val t = if (passed != 0L) com.lumera.app.launcher.glass.DeepBlueTide.turn() else turn
     // How much of the second look shows: into and out of the day (the film as made) only at the ends, as the shader mixes
     val w = when {
         t.from == t.to -> 0f
@@ -4382,7 +4400,16 @@ private fun rememberTideBrightness(on: Boolean): () -> Float {
         }
     }
     val shown by animateFloatAsState(k, tween(1200), label = "tideBright")
-    return { shown }
+    // (a whole day passing over the sea: followed as it goes, read only where it is drawn)
+    val day = remember { mutableFloatStateOf(-1f) }
+    LaunchedEffect(on) {
+        snapshotFlow { com.lumera.app.launcher.glass.DeepBlueTide.passed.longValue }.collect { ms ->
+            day.floatValue = if (!on || ms == 0L) -1f else com.lumera.app.launcher.glass.DeepBlueTide.turn().let { t ->
+                (TideBright[t.from] ?: 0.5f).let { a -> a + ((TideBright[t.to] ?: 0.5f) - a) * t.f.toFloat() }
+            }
+        }
+    }
+    return { day.floatValue.let { if (it < 0f) shown else it } }
 }
 
 /** Neon Tokyo OS: the quiet Home's clock, large at the foot of the film, as Home fades away. */
@@ -4492,8 +4519,12 @@ private fun tideStill(context: Context, look: String): ImageBitmap? {
 
 private object TideStills {
     private val pictures = object : LinkedHashMap<String, ImageBitmap>(3, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 2
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > if (com.lumera.app.launcher.glass.DeepBlueTide.passing) 9 else 2
     }
+
+    /** The day's pictures let go again once it has passed (each is a full screen). */
+    @Synchronized
+    fun trim() { while (pictures.size > 2) pictures.remove(pictures.keys.first()) }
 
     // Neon Tokyo OS: let go when the box runs low (read again from the APK when next shown)
     init { com.lumera.app.os.OsMemory.onLow { synchronized(this) { pictures.clear() } } }

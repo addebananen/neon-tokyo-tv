@@ -28,7 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lumera.app.os.OsAccess
-import com.lumera.app.ui.theme.OutfitFamily
 
 /**
  * Neon Tokyo OS: the cat that sits before the TV in Settings' room and in the welcome. It is the

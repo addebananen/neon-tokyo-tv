@@ -116,6 +116,7 @@ internal fun roomOf(key: String, on: Boolean, value: String? = null): RoomScene 
             OsSetPage.General -> RoomAct.Home
             OsSetPage.Profiles, OsSetPage.Profile -> RoomAct.People
             OsSetPage.Look -> RoomAct.Looks
+            OsSetPage.Cat -> RoomAct.Home
             OsSetPage.Video -> RoomAct.Sharp
             OsSetPage.Network -> RoomAct.Net
             OsSetPage.Phone -> RoomAct.Share
@@ -149,6 +150,7 @@ internal fun roomOf(key: String, on: Boolean, value: String? = null): RoomScene 
             "rate" -> RoomAct.Frames; "sound" -> RoomAct.Notes; "eq" -> RoomAct.Bars; "sounds" -> RoomAct.Notes
             "diagnostics" -> RoomAct.Signal; "modes", "tvpicture" -> RoomAct.Filter; else -> RoomAct.Sharp
         })
+        "cat" -> s(RoomAct.Home)
         "network" -> s(RoomAct.Net)
         "phone" -> s(when (at) {
             "connect" -> RoomAct.Code; "tvcode" -> RoomAct.Digits; "youtube" -> RoomAct.Tube; "watch" -> RoomAct.Swipe
@@ -1077,7 +1079,9 @@ private class RoomPen(context: android.content.Context) {
     /** Home, small: its clock, a row of apps and a row of cards. */
     private fun home(
         st: RoomState, focus: Int = 0, size: Float = 1f, bold: Boolean = false, rows: Float = 1f, clockIn: Float = 1f, strong: Boolean = false, tiles: Int = 4, down: Boolean = false,
-        names: Boolean = false, cards: Float = 1f, consoles: Boolean = false, grow: Float = 2f, behind: android.graphics.Bitmap? = st.worn, hues: IntArray? = null
+        names: Boolean = false, cards: Float = 1f, consoles: Boolean = false, grow: Float = 2f, behind: android.graphics.Bitmap? = st.worn, hues: IntArray? = null,
+        /** Only the name of the tile in focus. */
+        only: Boolean = false
     ) {
         picture(behind)
         veil(0x2E040A24, 0x73040A24)
@@ -1092,7 +1096,7 @@ private class RoomPen(context: android.content.Context) {
             tile(l, y0, tw, th, i == focus, strong = strong, grow = grow)
             if (hues != null) rr(l + tw / 2 - 9f, y0 + th / 2 - 9f, 18f, 18f, 5f, plain(hues[i % hues.size]))
             else if (consoles && i >= tiles - 2) { c.drawCircle(l + tw / 2 - 7f, y0 + th / 2, 4f, line(WHITE, 2f)); c.drawCircle(l + tw / 2 + 7f, y0 + th / 2, 2f, plain(WHITE)) }
-            if (names) rr(l + tw * (0.5f - 0.22f * size), y0 + th + 5f, tw * 0.44f * size, 3.4f * size, 1.7f * size, plain(if (i == focus) WHITE else 0xB3FFFFFF.toInt()))
+            if (names && (!only || i == focus)) rr(l + tw * (0.5f - 0.22f * size), y0 + th + 5f, tw * 0.44f * size, 3.4f * size, 1.7f * size, plain(if (i == focus) WHITE else 0xB3FFFFFF.toInt()))
         }
         if (n >= 0) c.restoreToCount(n)
     }
@@ -1105,6 +1109,18 @@ private class RoomPen(context: android.content.Context) {
     )
 
     private fun screen(sc: RoomScene, t: Float, st: RoomState) {
+        val w = TV_W
+        acted(sc, t, st)
+        // (a time to wait, chosen from its list: the time itself, on a dark plate at the top)
+        if (sc.label != null && sc.act != RoomAct.Turn) {
+            p.typeface = medium; p.textSize = 17f
+            val tw = p.measureText(sc.label)
+            rr(w / 2 - tw / 2 - 13f, 12f, tw + 26f, 29f, 14.5f, plain(0xB3040A24.toInt()))
+            words(sc.label, w / 2, 32.5f, 17f, WHITE, centred = true)
+        }
+    }
+
+    private fun acted(sc: RoomScene, t: Float, st: RoomState) {
         val w = TV_W; val h = TV_H
         when (sc.act) {
             RoomAct.Home -> home(st, focus = (t * 0.9f).toInt() % 4)
@@ -1115,9 +1131,9 @@ private class RoomPen(context: android.content.Context) {
             RoomAct.Contrast -> home(st, focus = 0, strong = sc.on, bold = sc.on)
             RoomAct.Glass -> { home(st, focus = 1); val gx = -40f + tick(t, 2.4f) * (w + 80f); path.rewind(); path.moveTo(gx, h - 96f); path.lineTo(gx + 26f, h - 96f); path.lineTo(gx + 6f, h - 12f); path.lineTo(gx - 20f, h - 12f); path.close(); c.drawPath(path, plain(0x52FFFFFF)) }
             RoomAct.Icons -> home(st, focus = 0, hues = hueSets[(t * 0.9f).toInt() % 4])
-            RoomAct.Rows -> home(st, focus = 0, down = (t % 3f) > 1.2f || t == 0f)
-            RoomAct.Square -> home(st, focus = 0, tiles = if ((t % 3f) > 1.1f) 6 else 4)
-            RoomAct.Names -> home(st, focus = (t * 0.8f).toInt() % 4, names = true)
+            RoomAct.Rows -> home(st, focus = 0, down = when (sc.value) { "top" -> true; "bottom" -> false; else -> (t % 3f) > 1.2f || t == 0f })
+            RoomAct.Square -> home(st, focus = 0, tiles = when (sc.value) { "wide" -> 4; "square" -> 6; else -> if ((t % 3f) > 1.1f) 6 else 4 })
+            RoomAct.Names -> home(st, focus = (t * 0.8f).toInt() % 4, names = true, only = sc.value == "focus")
             RoomAct.Today -> home(st, focus = -1, cards = ease(tick(t, 4f) * 5f))
             RoomAct.Consoles -> home(st, focus = 3, consoles = sc.on, tiles = 5)
             RoomAct.Looks -> {

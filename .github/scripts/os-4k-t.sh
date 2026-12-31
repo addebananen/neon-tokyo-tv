@@ -53,6 +53,20 @@ t_home --es panel themes
 t_wait OsThemes "shown" "$n0" 30 || echo "::warning::the theme picker never said it stood"
 sleep 3
 shot themes
+# A whole day over Deep Blue (Hold OK on its card, the one in use): the picker out of the way, the
+# sea going through its hours with Home's clock. Eight times slower here than on the box, or the
+# emulator's few frames would jump from night to night
+adb shell settings put global animator_duration_scale 8; sleep 2
+d0=$(t_count OsThemes "the day passes"); d1=$(t_count OsThemes "the day is back at now")
+adb shell input keyevent --longpress DPAD_CENTER
+if t_wait OsThemes "the day passes" "$d0" 25; then
+  for i in 1 2 3 4; do sleep 7; SHOT_NOW=1 shot "themes-day-passes-$i"; done
+  t_wait OsThemes "the day is back at now" "$d1" 60 || echo "::warning::the passing day never came back to now"
+else
+  echo "::warning::Hold OK on Deep Blue showed no day passing"
+fi
+adb shell settings put global animator_duration_scale 1; sleep 4
+shot themes-day-back
 # Right a press at a time until the picker says it tries $1
 t_walk() {
   local i n
@@ -197,13 +211,26 @@ shot themes-looks
 t_walk look:daynight 4
 sleep 8
 shot themes-looks-daynight
-# Looks of one's own: a mix dealt, the next one, kept under its name (it goes on), then its menu
+# Looks of one's own: Mix me a look deals (OK), the card beside it is what it dealt; that card's own
+# menu (Hold OK) keeps one half and deals the other, or names it (it goes on); then the kept look's menu
 t_open_tab looks
-key DPAD_LEFT; sleep 7
+key DPAD_LEFT; sleep 5
+key DPAD_LEFT; sleep 5
 shot themes-look-mix
-key DPAD_CENTER; sleep 7
-shot themes-look-mix-next
-adb shell input keyevent --longpress DPAD_CENTER; sleep 8
+n0=$(t_count OsThemes "dealt ")
+key DPAD_CENTER
+t_wait OsThemes "dealt " "$n0" 12 || echo "::warning::OK on Mix me a look dealt nothing"
+sleep 4
+key DPAD_RIGHT; sleep 8
+shot themes-look-dealt
+adb shell input keyevent --longpress DPAD_CENTER; sleep 9
+shot themes-look-dealt-menu
+n0=$(t_count OsThemes "dealt again")
+key DPAD_RIGHT DPAD_CENTER
+t_wait OsThemes "dealt again" "$n0" 12 || echo "::warning::New colours dealt nothing"
+sleep 8
+shot themes-look-new-colours
+key DPAD_RIGHT DPAD_CENTER; sleep 8
 shot themes-look-name
 n0=$(t_count OsThemes "chose mine:")
 adb shell input keyevent ENTER; sleep 3
@@ -234,7 +261,7 @@ done
 fi
 
 if piece t2; then
-[ "$PART" = t2 ] && step=324
+[ "$PART" = t2 ] && step=345
 # ---- The quiet Home and its clock faces ----
 t_home --es ambient now
 t_wait HomeAmbient "quiet" 0 20 || echo "::warning::Home never went quiet"
@@ -366,6 +393,11 @@ t_welcome 3 look; sleep 7
 shot welcome-look
 key DPAD_RIGHT; sleep 7
 shot welcome-look-still
+# (the cat of the room: its coat, its name)
+t_welcome cat cat; sleep 5
+shot welcome-cat
+key DPAD_RIGHT DPAD_RIGHT; sleep 5
+shot welcome-cat-ginger
 t_welcome 4 ready; sleep 4
 shot welcome-ready
 t_home --es welcome off; sleep 3
@@ -570,7 +602,28 @@ t_close
 # Look & feel: a row for each of the picker's tabs, by what is worn there now
 t_settings settings:look
 shot settings-look
-t_to_row look:wake 10
+# (the cat: its page, its coats as a list, the name sheet with the cat on the room's TV)
+t_to_row page:Cat 16
+t_ok_until "page cat"
+sleep 5
+shot settings-cat
+t_to_row cat:coat 3
+t_ok_until "values cat:coat"
+sleep 3
+key DPAD_DOWN DPAD_DOWN; sleep 5
+shot settings-cat-coats
+key DPAD_CENTER; sleep 5
+t_up_to cat:name 3 || true
+n0=$(t_count OsName "open")
+key DPAD_CENTER
+t_wait OsName "open" "$n0" 12 || echo "::warning::the cat's name sheet never opened"
+sleep 4
+quick DPAD_CENTER DPAD_RIGHT DPAD_CENTER DPAD_DOWN DPAD_CENTER; sleep 4
+shot settings-cat-name
+key BACK; sleep 3
+t_close
+t_settings settings:look
+t_to_row look:wake 16
 n0=$(t_count OsThemes "shown")
 key DPAD_CENTER
 t_wait OsThemes "shown" "$n0" 30 || echo "::warning::Look & feel's Wake row never opened the picker"

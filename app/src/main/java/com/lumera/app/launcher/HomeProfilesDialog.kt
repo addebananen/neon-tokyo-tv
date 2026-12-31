@@ -882,6 +882,9 @@ internal fun PanelButton(text: String, look: HomeLook, primary: Boolean = false,
 /** Whether the buttons here are held by another setting (Reduce motion over how Home moves). */
 internal val LocalPanelHeld = androidx.compose.runtime.compositionLocalOf { false }
 
+/** Whether the buttons here are a size larger: the accessibility panel's own (round 63: its chips were small). */
+internal val LocalPanelLarge = androidx.compose.runtime.compositionLocalOf { false }
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier: Modifier, waiting: Boolean, sheet: Boolean, onClick: () -> Unit) {
@@ -895,6 +898,7 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
     val chosenOs = primary && com.lumera.app.os.NeonOs.active && text != "Done"
     // (held back by something else: the choice keeps its tick and an outline, no light of its own)
     val held = LocalPanelHeld.current
+    val large = LocalPanelLarge.current
     // Neon Tokyo OS: a panel's Done is the one size every sheet's Done is (36 dp, 13 sp), never a
     // choice chip's (round 47: Done 32, 35 and 50 px tall across the panels and sheets)
     val sheetDone = com.lumera.app.os.NeonOs.active && (sheet || text == "Done")
@@ -940,7 +944,7 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
                         }
                     }
                 )
-                .then(if (sheetDone) Modifier.height(36.dp).padding(horizontal = 20.dp) else Modifier.padding(horizontal = 11.dp, vertical = 6.dp))
+                .then(if (sheetDone) Modifier.height(36.dp).padding(horizontal = 20.dp) else if (large) Modifier.padding(horizontal = 14.dp, vertical = 7.5.dp) else Modifier.padding(horizontal = 11.dp, vertical = 6.dp))
         ) {
             // (Neon Tokyo OS: a lone Done closes, it chooses nothing, so it has no dot: round 21
             // found one panel's Done with it and the next one's without)
@@ -965,7 +969,7 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
             BasicText(
                 text,
                 // (a sheet's Done says itself by a firmer word, not by a frame of its own: round t6)
-                style = TextStyle(fontFamily = look.font, fontWeight = if (sheetDone) FontWeight.SemiBold else look.weight, fontSize = if (sheetDone) 13.sp else 11.sp),
+                style = TextStyle(fontFamily = look.font, fontWeight = if (sheetDone) FontWeight.SemiBold else look.weight, fontSize = if (sheetDone || large) 13.sp else 11.sp),
                 color = { if (turnsWhite) lerp(look.text, GlassInk, lit) else look.text },
                 maxLines = 1
             )

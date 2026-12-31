@@ -78,7 +78,7 @@ RULES = [
       J + "os/ConsoleFolders*", J + "os/OsGames*", J + "overlay/UsbGames*"], "k:b2"),
     ([J + "overlay/Game*", J + "overlay/ScreenStill*"], "k:c1"),
     # looks: the theme picker, waking, the quiet Home, the screensaver, the welcome
-    ([J + "launcher/OsThemes*", J + "launcher/OsMyLooks*", J + "launcher/OsAppLook*", J + "launcher/HomeStyle*",
+    ([J + "launcher/OsThemes*", J + "launcher/OsMyLooks*", J + "launcher/OsDayPass*", J + "launcher/OsAppLook*", J + "launcher/HomeStyle*",
       J + "launcher/HomeIcons*", J + "launcher/IconRemix*", J + "launcher/NeonAura*", J + "launcher/TileScenes*",
       J + "launcher/HomeBackground*", J + "launcher/PictureStill*", J + "os/OsAppLooks*", J + "launcher/PhotoSpots*"], "k:a2,t1"),
     ([J + "album/*", J + "remote_input/Album*", "app/src/main/assets/album*",

@@ -1168,6 +1168,9 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
     var naming by remember { mutableStateOf<ThemePick?>(null) }
     var menuOf by remember { mutableStateOf<ThemePick?>(null) }
     var removed by remember { mutableStateOf(0) }
+    // A whole day passing over Deep Blue (Hold OK on its card), and whether OK has been let go of since
+    var dayPasses by remember { mutableStateOf(false) }
+    var dayLetGo by remember { mutableStateOf(0) }
     // A look is in use only when everything it puts on is what the box has now
     fun wearing(p: ThemePick): Boolean = wears(context, profile, inUse, p)
     val lookWorn = remember(picks) { tab != ThemeTab.Looks || picks.any { wearing(it) } }
@@ -1215,7 +1218,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
     var previewWake by remember { mutableStateOf<String?>(null) }
     var previewSkip by remember { mutableStateOf(false) }
     LaunchedEffect(previewWake) { previewSkip = false; previewWake?.let { android.util.Log.i("OsThemes", "playing wake $it") } }
-    Dialog(onDismissRequest = { if (previewWake != null) previewSkip = true else leave() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = { if (dayPasses) dayLetGo++ else if (previewWake != null) previewSkip = true else leave() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         // Home behind stays as bright as it is: it is the preview
         val view = LocalView.current
         DisposableEffect(view) {
@@ -1265,12 +1268,20 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         // cards and the tabs, run 947)
         // (and it is only a third there under a look's own menu: the menu's glass lay over the large
         // picture and read as under it, round 63)
-        val under by animateFloatAsState(if (SubSheet.on) 0f else if (menuOf != null) 0.3f else 1f, tween(200), label = "PickerUnder")
+        val under by animateFloatAsState(if (SubSheet.on || dayPasses) 0f else if (menuOf != null) 0.3f else 1f, tween(200), label = "PickerUnder")
         Box(
             Modifier
                 .fillMaxSize()
                 // (while a wake plays full screen, the picker is gone and any key ends the wake)
                 .graphicsLayer { alpha = if (previewWake != null) 0f else under }
+                // (a day passing: letting OK go, or any key pressed anew, takes it home to now)
+                .onPreviewKeyEvent { e ->
+                    if (!dayPasses) return@onPreviewKeyEvent false
+                    val ev = e.nativeKeyEvent
+                    if (ev.action == android.view.KeyEvent.ACTION_UP || ev.repeatCount == 0) dayLetGo++
+                    // (the OK that began it is still the card's to end: its own release must reach it)
+                    ev.action == android.view.KeyEvent.ACTION_DOWN
+                }
                 .onPreviewKeyEvent { e ->
                     if (previewWake == null) return@onPreviewKeyEvent false
                     // (a fresh press only: the OK still held from starting it repeats until let go)
@@ -1510,6 +1521,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                                 onHold = pick.wake?.takeIf { tab == ThemeTab.Wake && it != "off" }?.let { w -> { previewWake = w } }
                                                     ?: pick.dream?.takeIf { tab == ThemeTab.Screensaver }?.let { d -> { watchDream(context, d) } }
                                                     ?: (if (pick.key == OsMyLooks.DEALT || pick.key.startsWith("mine:")) ({ menuOf = pick }) else null)
+                                                    ?: (if (passesDay(tab, pick)) ({ dayPasses = true }) else null)
                                             ) { k ->
                                                 OnHomePicture(profile) { CardPicture(pick, inUse, k) }
                                             }
@@ -1540,12 +1552,14 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     SheetHint("Back", if (onWorn) "Close" else if (lookWorn) "Keep \u2018${inUsePick.label}\u2019$whose" else "Keep yours")
                     if (focused.key == OsMyLooks.DEALT) SheetHint("Hold OK", "Keep a part, or name it")
                     if (mine) SheetHint("Hold OK", "Rename or remove")
+                    if (passesDay(tab, focused)) SheetHint("Hold OK", "Watch a day go by")
                     if (tab == ThemeTab.Wake && focused.wake != "off") SheetHint("Hold OK", "Play it full screen")
                     if (tab == ThemeTab.Screensaver && focused.dream != null) SheetHint("Hold OK", "Play it full screen")
                 }
             }
         }
         // The wake in focus played over Home as the box will play it, the picker out of the way
+        if (dayPasses) DayPasses(letGo = { dayLetGo }) { dayPasses = false; trimDayStills() }
         previewWake?.let { style -> WakePreview(style, previewSkip) { previewWake = null } }
         // (a look removed takes its card with it: the focus goes to the one in use)
         LaunchedEffect(removed) {
@@ -2015,6 +2029,10 @@ private fun HintWords(what: String) {
 }
 
 private val HintCap = 20.dp
+
+/** Deep Blue as it follows the sun: the one wallpaper with a day to watch go by. */
+private fun passesDay(tab: ThemeTab, pick: ThemePick): Boolean =
+    tab == ThemeTab.Wallpaper && com.lumera.app.os.NeonOs.box && pick.theme?.let { it.style == HomeStyle.DeepBlue && it.light.isNullOrEmpty() } == true
 
 /** A card: its picture at 16:9, lifted, ringed in white and lit in focus, its name under it. */
 @OptIn(ExperimentalTvMaterial3Api::class)

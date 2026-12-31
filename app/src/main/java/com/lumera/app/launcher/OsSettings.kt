@@ -634,7 +634,8 @@ internal fun OsSettingsSheet(
                                             about == "page:Rest" || about == "look:saver" || (about.startsWith("rest:") && about != "rest:sleep") -> dream
                                             else -> value.ifEmpty { null }
                                         }
-                                    ).let { if (about == "look:turn" && value.isNotEmpty()) it.copy(label = OsDayNight.clockOf(value)) else it }
+                                    ).let { if (about == "look:turn" && value.isNotEmpty()) it.copy(label = OsDayNight.clockOf(value))
+                                        else if (value.isNotEmpty() && about in setOf("rest:quiet", "rest:saver", "rest:sleep")) it.copy(label = r.title) else it }
                                 )
                             }
                             SideEffect { shownRows = said; shownFirst = target }
