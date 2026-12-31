@@ -667,7 +667,7 @@ grep -q "games 1 · PCs 1 (demo)" "$OUT/shortcuts.txt" || echo "::warning::the P
 # first in focus
 key DPAD_DOWN; sleep 4
 shot home-games-classic
-adb logcat -d -s RetroLibrary:I | tail -n 6 > "$OUT/classic.txt"
+adb logcat -d -s RetroLibrary:I | grep "demo\|games" | head -n 12 > "$OUT/classic.txt"
 grep -q "demo .* games" "$OUT/classic.txt" || echo "::warning::the classic games were never read"
 key DPAD_DOWN; sleep 3
 key DPAD_RIGHT; sleep 2
@@ -943,7 +943,7 @@ for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" 
 adb logcat -d -s NeonHome:I | grep -E "sheet over Home|veiled" | tail -n 6 > "$OUT/veil-options.txt"
 sleep 3
 shot games-options
-reshoot games-options "text=\"(Play|Favourite)\"" 10
+reshoot games-options "text=\"(Start|Play|Favourite)\"" 10
 # (what the sheet and Home said about it, for a shot without the sheet in it)
 adb logcat -d -s GameOptions:I NeonHome:I HomeVeil:I AndroidRuntime:E | tail -n 60 > "$OUT/gameopts-log-b.txt" 2>&1
 # (the windows on screen then: round 33's shot had Home blurred and no sheet over it)

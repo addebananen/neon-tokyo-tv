@@ -45,7 +45,7 @@ internal object GameCapture {
         if (Build.VERSION.SDK_INT < 30) return done(null)
         // (asked from the worker, so a slow answer never holds the game menu's own keys)
         worker.execute {
-            runCatching { shoot(service, game, done) }.onFailure {
+            runCatching { shoot(service, game, done = done) }.onFailure {
                 Log.w(TAG, "No capture: ${it.javaClass.simpleName}")
                 main.post { done(null) }
             }
@@ -53,7 +53,7 @@ internal object GameCapture {
     }
 
     @RequiresApi(30)
-    private fun shoot(service: AccessibilityService, game: String, done: (Uri?) -> Unit) {
+    private fun shoot(service: AccessibilityService, game: String, again: Boolean = true, done: (Uri?) -> Unit) {
         service.takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : AccessibilityService.TakeScreenshotCallback {
             override fun onSuccess(shot: AccessibilityService.ScreenshotResult) {
                 val buffer = shot.hardwareBuffer
@@ -79,7 +79,11 @@ internal object GameCapture {
 
             override fun onFailure(errorCode: Int) {
                 Log.i(TAG, "No capture, code $errorCode")
-                main.post { done(null) }
+                // (busy for a moment, as when another was taken just before: once more. A game that
+                // keeps its picture to itself says so at once)
+                val may = again && errorCode != AccessibilityService.ERROR_TAKE_SCREENSHOT_NO_ACCESSIBILITY_ACCESS && errorCode != 6
+                if (may) main.postDelayed({ worker.execute { runCatching { shoot(service, game, again = false, done = done) }.onFailure { main.post { done(null) } } } }, 450)
+                else main.post { done(null) }
             }
         })
     }
