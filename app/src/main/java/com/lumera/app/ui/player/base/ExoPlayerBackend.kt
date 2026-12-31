@@ -274,8 +274,8 @@ class ExoPlayerBackend(
         override fun onPlaybackStateChanged(playbackState: Int) {
             _uiState.update {
                 it.copy(
-                    isBuffering = playbackState == Player.STATE_BUFFERING,
-                    isReady = playbackState == Player.STATE_READY,
+                    isBuffering = playbackState == Player.STATE_BUFFERING || held,
+                    isReady = playbackState == Player.STATE_READY && !held,
                     isEnded = playbackState == Player.STATE_ENDED
                 )
             }
@@ -315,7 +315,7 @@ class ExoPlayerBackend(
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            _uiState.update { it.copy(playWhenReady = playWhenReady) }
+            _uiState.update { it.copy(playWhenReady = playWhenReady || held) }
             updateProgressLoopState()
             updateProgressState()
         }
@@ -628,6 +628,8 @@ class ExoPlayerBackend(
     private var joined: PlayerLoadRequest? = null
     /** The [loadToken] whose source the player has been given. */
     private var givenToken = -1L
+    /** Begun and not yet let play: to its screen it is a film still loading, never a paused one. */
+    private var held = false
     /** When Play was pressed, for the log's one line on how long the film took. */
     private var pressedAt = 0L
 
@@ -637,6 +639,7 @@ class ExoPlayerBackend(
      */
     fun begin(request: PlayerLoadRequest, at: Long) {
         pressedAt = at
+        held = true
         load(request.copy(autoPlay = false, startPositionMs = 0L))
         begun = request
     }
@@ -645,12 +648,17 @@ class ExoPlayerBackend(
     private fun join(request: PlayerLoadRequest): Boolean {
         val first = begun ?: return false
         begun = null
+        fun letGo() {
+            held = false
+            updateProgressState()
+        }
         val same = first.mediaUrl == request.mediaUrl && first.separateAudioUrl == request.separateAudioUrl &&
             first.subtitles == request.subtitles && first.preferredAudioTrackId == request.preferredAudioTrackId &&
             first.preferredSubtitleTrackId == request.preferredSubtitleTrackId
-        if (!same || _uiState.value.errorMessage != null) return false
+        if (!same || _uiState.value.errorMessage != null) { held = false; return false }
         val player = exoPlayer
         if (player == null || givenToken != loadToken) {
+            held = false
             // (still on its way: it is given with these when it is)
             joined = request
             return true
@@ -663,14 +671,17 @@ class ExoPlayerBackend(
                 pendingStartPositionMs = request.startPositionMs
             }
         }
-        if (!request.autoPlay) return true
+        if (!request.autoPlay) { letGo(); return true }
         val token = loadToken
         // Its picture first: a film already read would run on in sound alone while its surface is made
         scope.launch {
             withTimeoutOrNull(SURFACE_MS) {
                 while (player.surfaceSize.width <= 0) delay(8)
             }
-            if (!released && loadToken == token) player.playWhenReady = true
+            if (released || loadToken != token) return@launch
+            held = false
+            player.playWhenReady = true
+            updateProgressState()
         }
         return true
     }
@@ -1669,9 +1680,9 @@ class ExoPlayerBackend(
                 positionMs = position,
                 bufferedPositionMs = if (player.isPlaying) buffered else it.bufferedPositionMs,
                 isPlaying = player.isPlaying,
-                playWhenReady = player.playWhenReady,
-                isBuffering = player.playbackState == Player.STATE_BUFFERING,
-                isReady = player.playbackState == Player.STATE_READY,
+                playWhenReady = player.playWhenReady || held,
+                isBuffering = player.playbackState == Player.STATE_BUFFERING || held,
+                isReady = player.playbackState == Player.STATE_READY && !held,
                 playbackSpeed = speed,
                 currentSourceId = currentSourceId ?: it.currentSourceId
             )
