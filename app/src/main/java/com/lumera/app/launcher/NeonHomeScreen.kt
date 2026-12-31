@@ -654,7 +654,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // Neon Tokyo OS: Home goes quiet after a while with no key (HomeAmbient): the rows, shelves
     // and glass fade slowly out over the film and a large clock comes in; any key wakes it
     val bare = tab == HomeTab.Home && !switcher && lifted == null && board?.edit == null && board?.gallery != true && board?.setUp == null && board?.panel == null && linking == null && woke == null && pinning == null && changing == null &&
-        !showProfiles && !showThemes && !showInputs && !showUpdates && !showBluetooth && !showMotion && !com.lumera.app.control.CcShown.on
+        !showProfiles && !showThemes && !showInputs && !showUpdates && !showBluetooth && !showMotion && !com.lumera.app.control.CcShown.on &&
+        // (nor under a sheet that came up by itself while Home was quiet: its large clock stood through the
+        // welcome's buttons, run 1028)
+        OsWelcome.step == null && !showSettings && HomeSheets.open == 0
     val quietAllowed = com.lumera.app.os.NeonOs.active && (com.lumera.app.launcher.glass.NeonGlass.real || HomeAmbient.force) && bare
     // (its picture is kept with this version, for the list of earlier ones: only as it stands by itself)
     val pictured = bare && !HomeAmbient.on
