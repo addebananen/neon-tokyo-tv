@@ -24,6 +24,8 @@ internal object AlbumRead {
      * costs nothing. Read straight to that size, never enlarged afterwards.
      */
     fun picture(photo: Photo, w: Int, h: Int, shown: Boolean = true): Bitmap? {
+        // (one just put back is in the list a moment before its file is; asked of a reader's thread)
+        if (!photo.file.exists()) Thread.sleep(150)
         if (Build.VERSION.SDK_INT >= 28) {
             return runCatching {
                 ImageDecoder.decodeBitmap(ImageDecoder.createSource(photo.file)) { d, _, _ ->
