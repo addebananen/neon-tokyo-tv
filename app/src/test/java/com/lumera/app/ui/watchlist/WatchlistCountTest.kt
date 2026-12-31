@@ -7,12 +7,12 @@ class WatchlistCountTest {
 
     @Test
     fun countsBothKinds() {
-        assertEquals("WATCHLIST  ·  2 MOVIES  ·  1 SERIES", watchlistCount(2, 1))
+        assertEquals("WATCHLIST  ·  2 FILMS  ·  1 SERIES", watchlistCount(2, 1))
     }
 
     @Test
     fun oneMovieIsSingular() {
-        assertEquals("WATCHLIST  ·  1 MOVIE", watchlistCount(1, 0))
+        assertEquals("WATCHLIST  ·  1 FILM", watchlistCount(1, 0))
     }
 
     @Test

@@ -1101,9 +1101,13 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
                 p.shader = LinearGradient(x, 0f, x + dir * len, 0f, argb(0xFF3FA4, .5f * min(1f, k)), argb(0xFF3FA4, 0f), Shader.TileMode.CLAMP)
                 c.drawLine(x, y, x + dir * len, y, p)
             }
-            reset(); p.color = 0xFF1A2030.toInt()
+            // (its end caps come with its length: on the spark's first frames the two met in the
+            // middle, a dark brick in the brightest point, critic film round 67)
+            val caps = (255 * clamp((x1 - x0 - 40f) / 260f)).toInt()
+            if (caps <= 0) return
+            reset(); p.color = 0xFF1A2030.toInt(); p.alpha = caps
             for (x in floatArrayOf(x0 - 14f, x1)) c.drawRect(x, y - 6f, x + 14f, y + 6f, p)
-            p.color = 0xFF3A4458.toInt()
+            p.color = 0xFF3A4458.toInt(); p.alpha = caps
             for (x in floatArrayOf(x0 - 14f, x1)) c.drawRect(x, y - 6f, x + 14f, y - 4f, p)
         }
     }

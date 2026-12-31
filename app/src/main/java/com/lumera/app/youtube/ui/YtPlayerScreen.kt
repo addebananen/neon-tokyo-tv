@@ -1077,7 +1077,7 @@ fun YtPlayerScreen(
                     if (v != null) Box(
                         (if (now.shorts) Modifier.fillMaxHeight().aspectRatio(9f / 16f) else Modifier.fillMaxSize())
                             .graphicsLayer { alpha = if (YtFlight.flight != null) 0f else 1f }
-                    ) { OpeningStill(v.id, upright = now.shorts, thumb = v.thumb) }
+                    ) { OpeningStill(v.id, upright = now.shorts, thumb = v.thumb, who = v.channel) }
                     // (a light along the place of the seek line once the wait is one; with the deck up
                     // the ring goes round Play)
                     val slow by androidx.compose.runtime.produceState(false, v?.id) { value = false; delay(700); value = true }
@@ -1087,7 +1087,8 @@ fun YtPlayerScreen(
                         OpeningLine(Modifier.padding(start = 56.dp, end = 56.dp, bottom = THREAD_FOOT).fillMaxWidth().height(THREAD), going = slow)
                     }
                     // (a Short, and the small frame over the rows, wait with the ring)
-                    if (slow && (now.shorts || browseShown) && !controls) NeonSpinner(size = 56.dp + 44.dp * browseIn.value)
+                    val long by androidx.compose.runtime.produceState(false, v?.id) { value = false; delay(1_200); value = true }
+                    if (long && (now.shorts || browseShown) && !controls) NeonSpinner(size = 56.dp + 44.dp * browseIn.value)
                 } else {
                     val osWait = com.lumera.app.ui.motion.NeonMotion.enabled
                     now.video?.let { v ->
@@ -1103,12 +1104,18 @@ fun YtPlayerScreen(
         // Neon Tokyo OS: with the controls up, the ring goes round Play instead of over it
         // (and only for a stall that lasts: a moment's refill no longer flashes a ring over a
         // video that plays on, looks critic round 12 found one over a playing Short, m-98/99)
-        val stalled by androidx.compose.runtime.produceState(false, buffering) {
+        // (counted from when the picture was there, never over a still or the reel: it was ripe as the
+        // first frame landed; looks critic round 73)
+        val stalled by androidx.compose.runtime.produceState(false, buffering && (!os || !waiting)) {
             value = false
-            if (buffering) { delay(if (os) 900L else 0L); value = true }
+            if (buffering && (!os || !waiting)) { delay(if (os) 1_200L else 0L); value = true }
         }
+        val reelUp by remember(reel) { derivedStateOf { reel.cover > 0f } }
         if (!waiting && stalled && !(controls && com.lumera.app.ui.motion.NeonMotion.enabled)) {
-            if (os) Box(Modifier.fillMaxSize().graphicsLayer { intoPlace(asideIn.value, browseIn.value, deepIn.value, lowIn.value) }, contentAlignment = Alignment.Center) {
+            // (a wide video on the whole screen waits as it opened: the light along its line)
+            if (os && reelUp) Unit
+            else if (os && !now.shorts && !browseShown) OpeningLine(Modifier.align(Alignment.BottomCenter).padding(start = 56.dp, end = 56.dp, bottom = THREAD_FOOT).fillMaxWidth().height(THREAD))
+            else if (os) Box(Modifier.fillMaxSize().graphicsLayer { intoPlace(asideIn.value, browseIn.value, deepIn.value, lowIn.value) }, contentAlignment = Alignment.Center) {
                 // (drawn larger as the frame shrinks it, so it lands near its full-screen size)
                 NeonSpinner(size = 56.dp + 44.dp * browseIn.value)
             }
@@ -1275,7 +1282,9 @@ fun YtPlayerScreen(
         }
 
         // The side panels slide in from the right; a sub-panel replaces the settings in place
-        SidePanel(menu == Menu.Settings) {
+        val menuWas = remember { arrayOfNulls<Menu>(1) }
+        val swaps = remember(menu) { (menuWas[0] != null && menu != null).also { menuWas[0] = menu } }
+        SidePanel(menu == Menu.Settings, swaps) {
             SettingsSheet(now, active = menu == Menu.Settings, current = settingsRow, autoplay = autoplayOn) { key ->
                 // (Neon Tokyo OS: Autoplay is a switch that stays open, as YouTube's TV app has it in
                 // the player: function critic round 8 found it only in the app's own settings; off,
@@ -1295,7 +1304,7 @@ fun YtPlayerScreen(
                 else openMenu(m, fromSettings = true)
             }
         }
-        SidePanel(menu == Menu.More) {
+        SidePanel(menu == Menu.More, swaps) {
             MoreSheet(now, active = menu == Menu.More, current = settingsRow) { key ->
                 when (key) {
                     MORE_DISLIKE -> YtPlayback.toggleDislike()
@@ -1321,28 +1330,28 @@ fun YtPlayerScreen(
         // (Neon Tokyo OS: More opened, or a Short's own buttons: the first comments are asked for)
         val commentsSoon = os && now.commentsKey != null && (menu == Menu.More || shortsActs)
         LaunchedEffect(commentsSoon, now.commentsKey) { if (commentsSoon) { delay(200); now.commentsKey?.let { CommentsAhead.want(it) } } }
-        SidePanel(menu == Menu.Playlists && now.video != null) {
+        SidePanel(menu == Menu.Playlists && now.video != null, swaps) {
             now.video?.let { v -> PlaylistsSheet(v.id, active = menu == Menu.Playlists, back = viaSettings, video = v) { id, on -> if (id == "WL") YtPlayback.markWatchLater(on) } }
         }
-        SidePanel(menu == Menu.Description) {
+        SidePanel(menu == Menu.Description, swaps) {
             DescriptionPanel(now, active = menu == Menu.Description, back = viaSettings)
         }
-        SidePanel(menu == Menu.Chapters && now.chapters.isNotEmpty()) {
+        SidePanel(menu == Menu.Chapters && now.chapters.isNotEmpty(), swaps) {
             ChaptersSheet(now, { player.currentPosition }, active = menu == Menu.Chapters, back = viaSettings) { ms -> player.seekTo(ms); closeMenu() }
         }
-        SidePanel(menu == Menu.Share && now.video != null) {
+        SidePanel(menu == Menu.Share && now.video != null, swaps) {
             SharePanel(now, { player.currentPosition }, active = menu == Menu.Share, back = viaSettings, hold = shareHold)
         }
-        SidePanel(menu == Menu.Comments && now.commentsKey != null) {
+        SidePanel(menu == Menu.Comments && now.commentsKey != null, swaps) {
             now.commentsKey?.let { k -> CommentsPanel(k, active = menu == Menu.Comments, back = viaSettings) }
         }
-        SidePanel(menu == Menu.Audio && now.audioTracks.size > 1) {
+        SidePanel(menu == Menu.Audio && now.audioTracks.size > 1, swaps) {
             AudioSheet(now, active = menu == Menu.Audio, back = viaSettings) { tag -> YtPlayback.pickAudio(tag); closeMenu() }
         }
-        SidePanel(menu == Menu.Quality && now.qualities.isNotEmpty()) {
+        SidePanel(menu == Menu.Quality && now.qualities.isNotEmpty(), swaps) {
             QualitySheet(now, active = menu == Menu.Quality, back = viaSettings) { h -> YtPlayback.pickQuality(h); closeMenu() }
         }
-        SidePanel(menu == Menu.Speed) {
+        SidePanel(menu == Menu.Speed, swaps) {
             SpeedSheet(now.speed, active = menu == Menu.Speed, back = viaSettings) { v -> YtPlayback.setSpeed(v); closeMenu() }
         }
         SidePanel(menu == Menu.Captions && now.captions.isNotEmpty()) {
@@ -1483,9 +1492,24 @@ fun YtPlayerScreen(
     }
 }
 
+/** How tall the side panel that shows is, for the next to begin from. */
+private val panelTall = intArrayOf(0)
+
 /** One of the player's side panels at the bottom right, sliding in from the right edge. */
 @Composable
-private fun BoxScope.SidePanel(visible: Boolean, content: @Composable () -> Unit) {
+private fun BoxScope.SidePanel(visible: Boolean, swaps: Boolean = false, content: @Composable () -> Unit) {
+    // (Neon Tokyo OS: one panel giving way to another is one panel that changes: the new one from the old
+    // one's height, from its foot, the old rows gone first; its top hopped and the light came late; looks critic round 73)
+    val os = com.lumera.app.os.NeonOs.active
+    if (os) {
+        AnimatedVisibility(
+            visible,
+            enter = if (swaps) fadeIn(tween(90)) + androidx.compose.animation.expandVertically(tween(220), Alignment.Bottom) { panelTall[0].coerceIn(1, it.coerceAtLeast(1)) } else fadeIn(tween(160)) + slideInHorizontally(tween(260)) { it / 6 },
+            exit = if (swaps) fadeOut(tween(90)) else fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { it / 8 },
+            modifier = Modifier.align(Alignment.BottomEnd)
+        ) { Box(Modifier.onSizeChanged { if (visible) panelTall[0] = it.height }) { content() } }
+        return
+    }
     AnimatedVisibility(
         visible,
         enter = fadeIn(tween(160)) + slideInHorizontally(tween(300)) { it / 6 },
@@ -1564,6 +1588,8 @@ private fun PlayerHead(now: YtNowPlaying, /** Neon Tokyo OS: the live chat has i
                 // found, else the artist's round picture from YouTube Music's Artists search, as
                 // the channel's page has it: looks critic round 32 found a letter here while the
                 // same channel's face showed on its page, m-72/m-104)
+                // (a moment's empty disc, not seconds of one: the picture fades in over the letter when it comes; looks critic round 73)
+                LaunchedEffect(now.video?.id, who) { delay(600); letterOk = true }
                 val pic by androidx.compose.runtime.produceState<String?>(null, now.video?.id, now.channelAvatar, who) {
                     value = now.channelAvatar ?: now.channelId?.let { ChannelPictures.of(it) }
                     if (value != null) return@produceState
@@ -2439,8 +2465,7 @@ fun DeckButton(
                         // (on: the light plate and the dot under it, the white rim left to the focus
                         // that rims cards and chips; looks critic round 16 read a lit CC as focused)
                         if (f < 0.99f) drawCircle(Color.White.copy(alpha = (if (lit) 0.26f else 0.18f) * (1f - f)), this.size.minDimension / 2f - 0.5f.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1f.dp.toPx()))
-                        // (on: a soft pool of YouTube's red behind its red icon: looks critic round 21)
-                        if (lit && f < 0.99f) drawCircle(LitRed, this.size.minDimension * 0.36f, alpha = 0.22f * (1f - f))
+                        // (on: the red icon and the dot under it say it; a red pool behind was a third; looks critic round 73)
                     } else drawCircle(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.12f), Yt.GlowCore, f))
                 }
                 .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)

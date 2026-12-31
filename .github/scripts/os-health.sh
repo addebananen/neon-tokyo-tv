@@ -756,7 +756,10 @@ if [ -z "$LITE" ]; then
   # A media key with nothing playing: the TV starts the service of whoever played last for it, in the
   # foreground, and ten seconds later the app is ended if that was not answered (motion c2, run 927)
   start_home > /dev/null; sleep 4; adb logcat -c 2>/dev/null || true
-  p0=$(adb shell pidof "$PKG" | tr -d '\r'); key MEDIA_NEXT; sleep 16
+  p0=$(adb shell pidof "$PKG" | tr -d '\r'); key MEDIA_NEXT
+  # (which session the emulator gives the key is its own affair: the start itself, as Android sends it)
+  sleep 2; adb shell am start-foreground-service -n "$PKG/com.lumera.app.youtube.YtPlaybackService" -a android.intent.action.MEDIA_BUTTON 2>&1 | grep -i error
+  sleep 16
   if adb logcat -d 2>/dev/null | grep -q "did not then call Service.startForeground"; then fail "a media key with nothing playing ended the app"
   elif [ "$(adb shell pidof "$PKG" | tr -d '\r')" != "$p0" ]; then fail "the app's process was another one after a media key with nothing playing"
   else echo "a media key with nothing playing: the app stands ($(adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -c "nothing to play: let go") let go)"; fi

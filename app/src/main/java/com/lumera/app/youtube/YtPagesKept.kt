@@ -73,25 +73,56 @@ internal object YtPagesKept {
     }
 
     // ── a channel's page and a playlist's, read while their cards are rested on (critic round 72) ──
-    private val channelsGoing = HashMap<String, Deferred<Channel?>>()
+    private val channelsGoing = HashMap<String, Coming>()
+
+    /**
+     * A channel's page on its way: what has come of it so far, and all of it. Opened meanwhile it
+     * waited for the last of its sixteen rows, longer than one never read ahead (critic round 73).
+     */
+    class Coming(val rows: kotlinx.coroutines.flow.MutableStateFlow<List<YtRow>>, val whole: Deferred<Channel?>)
     private val listsGoing = HashMap<String, Deferred<YtRow?>>()
 
     /** The channel page asked for while its card was rested on, if it is still on its way. */
-    @Synchronized fun channelComing(id: String): Deferred<Channel?>? = channelsGoing[id]
+    @Synchronized fun channelComing(id: String): Coming? = channelsGoing[id]
 
-    private fun askChannel(id: String): Deferred<Channel?> = channelsGoing[id] ?: run {
+    private fun askChannel(id: String): Coming = channelsGoing[id] ?: run {
         val mine = turn
-        scope.async {
+        val soFar = kotlinx.coroutines.flow.MutableStateFlow<List<YtRow>>(emptyList())
+        Coming(soFar, scope.async {
             try {
                 val at = System.currentTimeMillis()
                 val rows = ArrayList<YtRow>()
-                runCatching { kotlinx.coroutines.withTimeoutOrNull(15_000) { YtEngine.channel(id).takeWhile { rows.size < 16 }.collect { rows += it } } }
+                runCatching { kotlinx.coroutines.withTimeoutOrNull(15_000) { YtEngine.channel(id).takeWhile { rows.size < 16 }.collect { rows += it; soFar.value = rows.take(16) } } }
                 if (rows.isEmpty()) null
                 else Channel(rows.take(16), null, emptyList(), 0, null).also { c -> synchronized(this@YtPagesKept) { if (mine == turn) channels[id] = Kept(at, c) } }
             } finally {
                 synchronized(this@YtPagesKept) { if (mine == turn) channelsGoing.remove(id) }
             }
-        }.also { channelsGoing[id] = it }
+        }).also { channelsGoing[id] = it }
+    }
+
+    private fun firstOf(rows: List<YtRow>): List<YtVideo>? = rows.firstOrNull { r -> r.items.count { it.playable } >= 3 }?.items?.filter { it.playable }
+
+    /**
+     * The first row of videos on the channel [id]'s page, as it was kept or as it comes: "More from" over
+     * what plays came last of its rows and moved the ones under it (critic round 73).
+     */
+    suspend fun channelFirst(id: String): List<YtVideo> {
+        val coming = synchronized(this) {
+            channels[id]?.takeIf { fresh(it, back = false) }?.let { return firstOf((it.page as Channel).rows).orEmpty() }
+            askChannel(id)
+        }
+        return kotlinx.coroutines.withTimeoutOrNull(8_000) {
+            while (firstOf(coming.rows.value) == null && !coming.whole.isCompleted) kotlinx.coroutines.delay(60)
+            firstOf(coming.rows.value)
+        }.orEmpty()
+    }
+
+    /** The channel [id] of what plays: its page read ahead, for "More from" and for the way to it. */
+    @Synchronized fun warmChannel(id: String) {
+        if (!id.startsWith("UC") || !YtPlayback.onlineNow() || id in channelsGoing || channels[id]?.let { fresh(it, back = false) } == true) return
+        Log.i("NeonYouTube", "page: channel $id read ahead, its video plays")
+        askChannel(id)
     }
 
     /** What [card]'s list is kept under. */
@@ -184,4 +215,43 @@ internal object YtPagesKept {
     @Synchronized fun card(id: String): YtVideo? = cards[id]
 
     @Synchronized fun clear() { turn++; clearedAt = System.currentTimeMillis(); going.clear(); channelsGoing.clear(); listsGoing.clear(); music.clear(); channels.clear(); lists.clear(); cards.clear() }
+}
+
+/**
+ * Neon Tokyo OS: whose page a card's "Go to" opens, looked up as its menu comes up rather than once it is
+ * pressed: up to six seconds of nothing but a line of words (critic round 73).
+ */
+internal object YtWhose {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** A video's channel, by the video's id. */
+    val channel = com.lumera.app.os.OsAhead<String, String>(scope) { id ->
+        kotlinx.coroutines.withTimeoutOrNull(6_000) { YtEngine.metadata(YtVideo.bare(id)) }?.channelId?.takeIf { it.isNotBlank() }
+    }
+    /** YouTube Music's artist of that very name, or the first of "A & B". */
+    val artist = com.lumera.app.os.OsAhead<String, YtVideo>(scope) { find(it) }
+
+    private val JOINED = Regex("\\s*(?:,|&|\u00D7|\\bfeat\\.?|\\bft\\.?|/|\\s+(?:x|and|with|vs\\.?)\\s+)\\s*", RegexOption.IGNORE_CASE)
+    fun bare(who: String): String = who.substringBefore(" - Topic").trim()
+
+    private suspend fun find(bare: String): YtVideo? = kotlinx.coroutines.coroutineScope {
+        val first = bare.split(JOINED).firstOrNull { it.isNotBlank() }?.trim() ?: bare
+        // (the joint name's search seldom lists the first of them: asked for both at once, 6 s at most)
+        suspend fun named(name: String) = kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtMusicApi.searchKind(name, -4) }.getOrNull() }.orEmpty().flatMap { it.items }
+        fun List<YtVideo>.called(name: String) = firstOrNull { it.title.trim().equals(name, ignoreCase = true) && it.id.startsWith("UC") }
+        val alone = if (first != bare) async { named(first) } else null
+        val joint = named(bare)
+        val same = joint.called(bare) ?: (if (first != bare) joint.called(first) else null) ?: alone?.await()?.called(first)
+        alone?.cancel()
+        same
+    }
+
+    /** The menu of [card] is up: who its "Go to" leads to is asked for. */
+    fun want(card: YtVideo, who: String) {
+        if (!com.lumera.app.os.NeonOs.active || com.lumera.app.os.NeonOs.lite || !card.playable || !YtPlayback.onlineNow()) return
+        when (card.kind) {
+            YtVideo.Kind.Video -> { val id = card.channelId?.takeIf { it.startsWith("UC") }; if (id != null) YtPagesKept.warmChannel(id) else channel.want(card.id) }
+            YtVideo.Kind.Music -> if (who.isNotBlank()) artist.want(bare(who))
+            else -> Unit
+        }
+    }
 }

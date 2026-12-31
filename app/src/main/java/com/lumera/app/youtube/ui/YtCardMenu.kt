@@ -130,6 +130,7 @@ object YtCardMenu {
         listKey = list
         this.listPage = listPage
         shown.value = video
+        if (com.lumera.app.youtube.ui.artistOf(video) == null) com.lumera.app.youtube.YtWhose.want(video, channelName(video))
         android.util.Log.i("NeonYouTube", "card menu: ${video.kind} ${video.id} ($from)")
     }
 
@@ -188,6 +189,8 @@ enum class CardAction {
     Share,
     /** Neon Tokyo OS: Now Playing's sleep timer; OK steps it on and the menu stays open. */
     Sleep,
+    /** Neon Tokyo OS: what the screen looks like while the music has it, chosen on it ([RestLook]). */
+    RestLook,
     /** Neon Tokyo OS: Now Playing's fade between songs; OK steps it on (Off, 3, 6, 10 s) and the menu stays open. */
     SongFade,
     /** Neon Tokyo OS: which way the radio after the queue leans; OK steps it on and the menu stays open. */
@@ -373,6 +376,7 @@ private fun actionsFor(
         else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to "Go to ${nameCut(channelName(video))}")
         // (function critic round 14: no sleep timer, which YouTube Music has on a phone)
         if (com.lumera.app.os.NeonOs.active) add(CardAction.Sleep to sleepLabel(com.lumera.app.youtube.YtPlayback.sleep.value))
+        if (com.lumera.app.os.NeonOs.active && now.songMode && !party) add(CardAction.RestLook to "Screen while it plays: " + YtRestLook.now.title)
         // (function critic round 26: no crossfade, which YouTube Music has on a phone)
         if (com.lumera.app.os.NeonOs.active) add(CardAction.SongFade to "Fade between songs: " + com.lumera.app.youtube.YtPlayback.songFadeSeconds.value.let { if (it == 0) "Off" else "$it s" })
         // (not at a party: the room's own songs say what comes after them)
@@ -943,10 +947,11 @@ fun CardMenuSheet(
                         val fadeRow = action == CardAction.SongFade
                         PickRow(
                             if (sleepRow) PickItem(i, "Sleep timer", label.substringAfter(": ", "Off").replaceFirstChar { it.uppercase() })
+                            else if (action == CardAction.RestLook) PickItem(i, "Screen while it plays", label.substringAfter(": "))
                             else if (fadeRow) PickItem(i, "Fade between songs", label.substringAfter(": "), toggle = true, cycles = true)
                             else if (action == CardAction.RadioLeans) PickItem(i, "Radio plays", label.substringAfter(": "), toggle = true, cycles = true)
                             else PickItem(i, shown, null),
-                            on = false, more = action == CardAction.SaveToPlaylist || action == CardAction.Share || sleepRow,
+                            on = false, more = action == CardAction.SaveToPlaylist || action == CardAction.Share || sleepRow || action == CardAction.RestLook,
                             // (in the pane no room kept for a chosen mark, which a menu never shows)
                             dot = paneWidth == null,
                             modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).let { if (action == CardAction.Share) it.focusRequester(shareRow) else it }.padding(horizontal = if (paneWidth != null) 12.dp else 10.dp)
@@ -958,6 +963,7 @@ fun CardMenuSheet(
                                 // (over a song its choices stand in one line under it, not stepped through
                                 // one press at a time; critic of an evening with music, 26 Dec)
                                 CardAction.Sleep -> if (place == YtCardMenu.Place.Playing && now.songMode) { sleepAsked.tryEmit(Unit); onAction(v, action) } else com.lumera.app.youtube.YtPlayback.sleepNext()
+                                CardAction.RestLook -> { restLookAsked.tryEmit(Unit); onAction(v, action) }
                                 CardAction.SongFade -> com.lumera.app.youtube.YtPlayback.songFadeNext(menuContext)
                                 CardAction.RadioLeans -> com.lumera.app.youtube.YtPlayback.radioLeansNext(menuContext)
                                 CardAction.DropList, CardAction.DropAccount, CardAction.ClearAccount -> if (dropArmed) onAction(v, action) else dropArmed = true

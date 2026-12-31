@@ -72,7 +72,7 @@ internal object JamDebug {
             com.lumera.app.launcher.HomeToday.setAdded(c, id, if (on == "on") had + "dojo" else had - "dojo")
         }
         intent.getStringExtra("page")?.let { p ->
-            val page = when (p) { "amp" -> JamPage.Amp; "output" -> JamPage.Output; else -> JamPage.Main }
+            val page = when (p) { "board" -> JamPage.Board; "amp" -> JamPage.Amp; "output" -> JamPage.Output; else -> JamPage.Main }
             JamPanel.show(page, intent.getIntExtra("focus", if (page == JamPage.Main) JamRow.Modes.ordinal else 0))
         }
         // the song's chords: `--es song demo` plays the demo song (C Am F G) into their ear, `off` stops it

@@ -86,7 +86,7 @@ object OsLiveScore {
     }
 
     /** A goal the box saw fall in a match on now: who played, and about when. */
-    data class Goal(val home: HockeyTeam, val away: HockeyTeam, val at: Long)
+    data class Goal(val home: HockeyTeam, val away: HockeyTeam, val at: Long, val by: HockeyTeam? = null)
 
     /** The goals seen while the box looked on, for the marks on a match's line (critic film round 65). */
     var goals by androidx.compose.runtime.mutableStateOf<List<Goal>>(emptyList())
@@ -100,19 +100,21 @@ object OsLiveScore {
     internal fun newGoals(was: List<HockeyGame>, now: List<HockeyGame>, at: Long): List<Goal> = now.flatMap { g ->
         val before = was.firstOrNull { it.home.code == g.home.code && it.away.code == g.away.code && kotlin.math.abs(it.start - g.start) < 6 * 60 * 60_000L }
         if (before == null || g.played) return@flatMap emptyList()
-        val n = ((g.homeScore ?: 0) - (before.homeScore ?: 0)).coerceAtLeast(0) + ((g.awayScore ?: 0) - (before.awayScore ?: 0)).coerceAtLeast(0)
+        val home = ((g.homeScore ?: 0) - (before.homeScore ?: 0)).coerceAtLeast(0)
+        val away = ((g.awayScore ?: 0) - (before.awayScore ?: 0)).coerceAtLeast(0)
+        val n = home + away
         // (more at once than fall in a few minutes: the box was away, and knows not when)
-        if (n == 0 || n > 2) emptyList() else listOf(Goal(g.home, g.away, at))
+        if (n == 0 || n > 2) emptyList() else listOf(Goal(g.home, g.away, at, if (away == 0) g.home else if (home == 0) g.away else null))
     }
 
     /** When goals fell in the match [title] names, within its airing; none while scores are hidden. */
-    fun marks(title: String, start: Long, stop: Long): List<Long> {
+    fun marks(title: String, start: Long, stop: Long): List<Goal> {
         if (hidden || goals.isEmpty()) return emptyList()
         val two = OsTeams.teamsOf(title)
         if (two.size != 2) return emptyList()
         return goals.filter { g ->
             g.at in start..stop && ((named(g.home, two[0]) && named(g.away, two[1])) || (named(g.home, two[1]) && named(g.away, two[0])))
-        }.map { it.at }
+        }
     }
 
     /** The games last asked for, by any page: the guide's head and the film home's tiles read them. */
@@ -240,7 +242,9 @@ internal fun OsScoreChip(score: OsLiveScore.Score, modifier: Modifier = Modifier
         val navy = Color(0xFF0A1426)
         Row(
             modifier
-                .background(com.lumera.app.ui.components.NeonPalette.Cyan, shape)
+                // (the side's own colour, as the light round the screen and its mark on the line:
+                // cyan here beside a red light were two goals, critic film round 67)
+                .background(androidx.compose.ui.graphics.lerp(goalColour(goalBy), Color.White, 0.12f), shape)
                 .padding(horizontal = 12.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

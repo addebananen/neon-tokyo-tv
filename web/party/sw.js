@@ -4,7 +4,8 @@ const CACHE = 'neon-party-v2';
 const FILES = ['./', 'index.html', 'party.css', 'party.js', 'manifest.webmanifest'];
 // A line that is there but stands still gave a guest who came back a blank page: after this long the
 // kept copy opens, and the answer, when it comes, is kept for the next time (party critic, 27 Dec)
-const PATIENCE = 2500;
+// (one second of a blank page is already long: critic round 73)
+const PATIENCE = 1200;
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).catch(() => {}).then(() => self.skipWaiting()));

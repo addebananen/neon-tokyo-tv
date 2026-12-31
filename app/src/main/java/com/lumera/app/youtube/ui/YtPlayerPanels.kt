@@ -160,12 +160,17 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, vid
                 else slots = null
                 made = if (YtEngine.newPlaylist(name, videoId)) "\u2713 Made" else "Not made, try again"
                 asked++
+                // (its own row says it from there on; whole-OS critic round 62)
+                if (made?.startsWith("\u2713") == true) { delay(1_500); made = null }
             }
         })
         return
     }
     val list = slots
     val items = when {
+        // (Watch later is there on every account and every TV: the panel stands with it from the first frame, the rest
+        // under it as they come; looks critic round 73)
+        list == null && com.lumera.app.os.NeonOs.active -> listOf(PickItem(-1, "Watch later"))
         list == null -> listOf(PickItem(-1, "Finding your playlists…"))
         list.isEmpty() && failed -> listOf(PickItem(RETRY_PLAYLISTS, "Couldn\u2019t load your playlists", "OK to try again"))
         list.isEmpty() -> listOf(PickItem(-1, if (local) "No playlists on this TV yet" else "No playlists on this account yet"))
@@ -380,7 +385,14 @@ internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean)
             val came = !os || com.lumera.app.youtube.YtPlayback.detailsOf.collectAsState().value == now.video?.id
             val failed = os && !came && com.lumera.app.youtube.YtPlayback.detailsFailed.collectAsState().value == now.video?.id
             if (os && !came) LaunchedEffect(now.video?.id) { com.lumera.app.youtube.YtPlayback.refreshDetails() }
-            Text(
+            val coming = os && words.isBlank() && !came && !failed
+            if (com.lumera.app.os.rememberOsWait(coming)) {
+                val breath = com.lumera.app.os.rememberOsBreath()
+                Column(Modifier.padding(top = 6.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    listOf(500.dp, 430.dp, 480.dp, 260.dp, 380.dp).forEach { w -> com.lumera.app.os.OsGhostLine(breath, w, 12.dp) }
+                }
+            }
+            else if (!coming) Text(
                 if (words.isBlank()) androidx.compose.ui.text.AnnotatedString(when {
                     came -> "This video has no description."
                     failed -> "YouTube didn\u2019t send the description. OK asks again."
@@ -482,6 +494,7 @@ private fun RepliesPanel(parent: YtComment, key: String, active: Boolean) {
                 TextChip(if (loading) "Trying again…" else "Try again", lit = true, modifier = Modifier.focusRequester(again)) { failed = false; more() }
                 LaunchedEffect(active) { if (active) { delay(120); runCatching { again.requestFocus() } } }
             }
+            replies.isEmpty() && (loading || next != null) && com.lumera.app.os.NeonOs.active -> CommentsComing(shown = true, tall = 190.dp, lines = 2)
             replies.isEmpty() && (loading || next != null) -> Text("Finding the replies…", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             replies.isEmpty() -> Text("No replies to show here.", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             else -> LazyColumn(
@@ -576,10 +589,10 @@ private fun CommentsList(key: String, active: Boolean, back: Boolean) {
 
 /** Neon Tokyo OS: comments on their way: their shapes where they will stand, the panel as tall as it will be, so nothing moves as they come. */
 @Composable
-private fun CommentsComing(shown: Boolean) {
+private fun CommentsComing(shown: Boolean, tall: androidx.compose.ui.unit.Dp = COMMENTS_TALL, lines: Int = 5) {
     val breath = com.lumera.app.os.rememberOsBreath()
-    Column(Modifier.fillMaxWidth().height(COMMENTS_TALL).padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        if (shown) listOf(0.92f, 0.66f, 0.84f, 0.58f, 0.76f).forEach { w ->
+    Column(Modifier.fillMaxWidth().height(tall).padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        if (shown) listOf(0.92f, 0.66f, 0.84f, 0.58f, 0.76f).take(lines).forEach { w ->
             Row {
                 Box(Modifier.size(32.dp).osGhost(breath, 16.dp))
                 Spacer(Modifier.width(12.dp))

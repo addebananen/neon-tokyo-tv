@@ -21,9 +21,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -118,21 +121,22 @@ internal fun Modifier.osSign(out: State<Float>, order: Int): Modifier =
     if (!NeonOs.active) this else graphicsLayer { alpha = OsSignsOut.light(out.value, order) }
 
 /**
- * The rows under the hero as one sign: night comes down over what lies below [top] (px from the
- * list's top, read as it is drawn), down to [least] of its light.
+ * The rows under the hero as one sign: what lies below [top] (px from the list's top, read as it is
+ * drawn) goes out itself, down to [least] of its light. (Night drawn over it cut the picture behind
+ * with a navy slab at the hero's foot, whole-OS critic round 62.)
  */
-internal fun Modifier.osRowsOut(out: State<Float>, night: Color, top: () -> Float, least: () -> Float): Modifier =
+internal fun Modifier.osRowsOut(out: State<Float>, top: () -> Float, least: () -> Float): Modifier =
     if (!NeonOs.active) this else drawWithContent {
-        drawContent()
         val lit = OsSignsOut.light(out.value, OsSignsOut.ROWS).coerceAtLeast(least())
-        if (lit >= 1f) return@drawWithContent
+        if (lit >= 1f) { drawContent(); return@drawWithContent }
         val from = top().coerceIn(0f, size.height)
-        // (over a step of the way, so the dark has no edge)
-        val soft = if (from <= 0f) 1f else 28.dp.toPx()
-        drawRect(
-            Brush.verticalGradient(listOf(Color.Transparent, night.copy(alpha = 1f - lit)), startY = from - soft, endY = from),
-            topLeft = Offset(0f, (from - soft).coerceAtLeast(0f))
-        )
+        if (from > 0f) clipRect(bottom = from) { this@drawWithContent.drawContent() }
+        if (lit > 0f && from < size.height) clipRect(top = from) {
+            val canvas = drawContext.canvas
+            canvas.saveLayer(Rect(0f, from, size.width, size.height), Paint().apply { alpha = lit })
+            this@drawWithContent.drawContent()
+            canvas.restore()
+        }
     }
 
 /**

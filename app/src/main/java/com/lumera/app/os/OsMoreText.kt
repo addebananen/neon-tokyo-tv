@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import com.lumera.app.ui.motion.osNeonRimAt
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -139,13 +140,13 @@ fun OsMoreText(
                         size = Size(size.width + pxStart + px, size.height + py + pyEnd),
                         cornerRadius = CornerRadius(12.dp.toPx())
                     )
+                    // (and in their light, its glow with it: a hard white box read as another
+                    // system's, whole-OS critic round 62)
                     val ring = 3.dp.toPx()
-                    drawRoundRect(
-                        Color.White,
-                        topLeft = Offset(-pxStart - ring / 2f, -py - ring / 2f),
-                        size = Size(size.width + pxStart + px + ring, size.height + py + pyEnd + ring),
-                        cornerRadius = CornerRadius(12.dp.toPx() + ring / 2f),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(ring)
+                    osNeonRimAt(
+                        Offset(-pxStart - ring, -py - ring),
+                        Size(size.width + pxStart + px + 2 * ring, size.height + py + pyEnd + 2 * ring),
+                        12.dp.toPx() + ring, ring, 1f, reach = 8.dp.toPx()
                     )
                 }
             }

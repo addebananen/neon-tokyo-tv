@@ -343,6 +343,25 @@ private fun RoomScene.light(t: Float, tints: List<Int>): Int = when {
     else -> act.glow
 }
 
+/**
+ * The light of [profile]'s Home, 0xRRGGBB, for what is lit by it outside the TV (the phone's page):
+ * its own picture's, or its wallpaper's. Null for Deep Blue by the clock, which everything of ours
+ * is made in. Reads a picture: never on the main thread.
+ */
+internal fun homeLight(context: android.content.Context, profile: HomeProfile): Int? {
+    profile.background?.let { path ->
+        val own = if (isVideo(path)) com.lumera.app.dream.DreamVideo.frameOf(java.io.File(path), 320) else decodeSampled(java.io.File(path), 180)?.asAndroidBitmap()
+        // (a frame that lives on the GPU can't be read: a copy that can)
+        val read = own?.let { if (it.config == android.graphics.Bitmap.Config.HARDWARE) it.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else it }
+        if (read != null) return tintOf(read) and 0xFFFFFF
+    }
+    val key = roomWallpaper(profile)
+    if (key == "deepblue") return null
+    return roomPicture(context.applicationContext, key)?.asAndroidBitmap()
+        ?.let { if (it.config == android.graphics.Bitmap.Config.HARDWARE) it.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else it }
+        ?.let { tintOf(it) and 0xFFFFFF }
+}
+
 /** A picture's own light: its brightest, most coloured parts, lifted to a lamp's strength. */
 private fun tintOf(b: android.graphics.Bitmap): Int = runCatching {
     var r = 0f; var g = 0f; var bl = 0f; var sum = 0f

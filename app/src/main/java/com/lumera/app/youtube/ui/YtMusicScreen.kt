@@ -247,6 +247,10 @@ fun YtMusicScreen(
         resting = true
         android.util.Log.i("NeonYouTube", "now playing at rest")
     }
+    // Neon Tokyo OS: how it looks then is chosen on it, the song in it ([RestLook])
+    LaunchedEffect(Unit) { if (NeonOs.active) restLookAsked.collect { if (YtParty.info.value != null) return@collect; YtRestLook.init(context); resting = true; YtRestLook.choose(); android.util.Log.i("NeonYouTube", "rest look: chosen among, on ${YtRestLook.now.key}") } }
+    LaunchedEffect(resting) { if (!resting) YtRestLook.leave() }
+    DisposableEffect(Unit) { onDispose { YtRestLook.leave() } }
     LaunchedEffect(Unit) { if (NeonOs.active) restAsked.collect { resting = true; android.util.Log.i("NeonYouTube", "now playing at rest") } }
 
     DisposableEffect(player) {
@@ -386,6 +390,18 @@ fun YtMusicScreen(
                     // to the buttons every time someone turned it up; party critic, 26 Dec)
                     if (resting && (e.key == Key.VolumeUp || e.key == Key.VolumeDown || e.key == Key.VolumeMute)) return@onPreviewKeyEvent false
                     keyAt = System.currentTimeMillis()
+                    // (its look being chosen: Left and Right turn it over, OK keeps it and the music has the
+                    // screen, Back leaves it as it was)
+                    if (resting && YtRestLook.choosing) {
+                        val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                        val way = when (e.key) { Key.DirectionLeft -> -1; Key.DirectionRight -> 1; else -> 0 }
+                        if (way != 0 || ok || e.key == Key.DirectionUp || e.key == Key.DirectionDown) {
+                            if (e.type == KeyEventType.KeyDown && way != 0) YtRestLook.turn(way)
+                            // (on the lift, which would wake the screen it is kept for)
+                            if (e.type == KeyEventType.KeyUp && ok) YtRestLook.keep(context)
+                            return@onPreviewKeyEvent true
+                        }
+                    }
                     // (the key that wakes the screen from rest does nothing else, its lift included)
                     // (a media key wakes it and does its own job too: the remote's Pause did nothing on
                     // the first press after the rest came, when it is most wanted; function critic round 35)
@@ -486,7 +502,7 @@ fun YtMusicScreen(
                         val current = face.id == video?.id
                         OsArtwork(
                             face.cover, now.loading && current, { tone?.value ?: Yt.GlowDeep },
-                            Modifier.sizeIn(maxWidth = if (wide) 520.dp else 340.dp, maxHeight = 340.dp).aspectRatio(if (wide) 16f / 9f else 1f),
+                            (if (current) Modifier.ytDoorway(face.id, 18.dp, song = true) else Modifier).sizeIn(maxWidth = if (wide) 520.dp else 340.dp, maxHeight = 340.dp).aspectRatio(if (wide) 16f / 9f else 1f),
                             home = current
                         )
                     }
@@ -918,7 +934,8 @@ private fun OsArtwork(cover: String?, loading: Boolean, tone: () -> Color, modif
         )
         AsyncImage(request, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom })
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent, Color.Transparent))))
-        if (loading) NeonSpinner(Modifier.align(Alignment.Center))
+        // (a wait that lasts: the thread along the sleeve's foot, never a ring over the picture; looks critic round 73)
+        if (com.lumera.app.os.rememberOsWait(loading, after = 900)) OpeningLine(Modifier.align(Alignment.BottomCenter).padding(start = 20.dp, end = 20.dp, bottom = 14.dp).fillMaxWidth().height(THREAD))
     }
 }
 
@@ -1519,7 +1536,6 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
                     }
                 }
             }
-            Text("Looking for related songs\u2026", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(start = 8.dp, top = 12.dp))
         } else Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 32.dp) }
         // (centred where the spinner stood, as the lyrics pane's own notes are: looks critic round 29)
         failed && !fromTv -> Column(Modifier.fillMaxWidth().padding(top = if (NeonOs.active) 40.dp else 8.dp, start = 8.dp, end = 8.dp), horizontalAlignment = if (NeonOs.active) Alignment.CenterHorizontally else Alignment.Start) {

@@ -181,7 +181,7 @@ internal fun SyncScreen(t: DojoSync) {
     val accent = DojoData.SYNC.color
     val now = clockMs()
     Box(Modifier.fillMaxSize()) {
-        DojoBackdrop(accent)
+        DojoBackdrop(accent, place = { 0f })
         Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Box(Modifier.size(44.dp).drawBehind { drawCircle(accent.copy(alpha = 0.14f)); skillMark("sync", accent) })
@@ -321,10 +321,10 @@ private fun SyncResult(t: DojoSync, accent: Color, now: () -> Long) {
             Say(DojoSync.msText(ms), 64.sp, font = Display, glow = accent)
             Say(
                 when {
-                    ms < 12 -> "${t.label}: right on time, nothing to take out"
+                    ms < 12 -> "You hear yourself right on time: nothing to take out"
                     // ("the middle of the eight": the figure is their median, not their average)
                     // (a demo keeps nothing: said as what would be done)
-                    else -> "${t.label} plays you $ms ms late (median of 8 plucks) · ${if (t.demo) "would be" else ""} taken out of every groove".replace("·  ", "· ")
+                    else -> "You hear yourself $ms ms late (${t.label}) · ${if (t.demo) "would be " else ""}taken out of every groove"
                 },
                 15.sp, color = Soft, font = Heavy
             )
@@ -372,11 +372,21 @@ private fun Spread(t: DojoSync, accent: Color, modifier: Modifier) {
             drawLine(accent.copy(alpha = 0.3f), Offset(x(0f), y), Offset(x(ms.toFloat()), y), 10.dp.toPx(), StrokeCap.Round)
             drawLine(accent, Offset(x(ms.toFloat()), 6.dp.toPx()), Offset(x(ms.toFloat()), size.height - 6.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
         }
-        t.errs.forEachIndexed { i, e ->
+        val spots = ArrayList<Pair<Float, Int>>()
+        t.errs.forEachIndexed { _, e ->
             if (e == null) return@forEachIndexed
-            val dy = (i % 3 - 1) * 8.dp.toPx()
-            drawCircle(accent.copy(alpha = 0.3f), 9.dp.toPx(), Offset(x(e), y + dy))
-            drawCircle(accent, 5.dp.toPx(), Offset(x(e), y + dy))
+            // (stacked where they would touch, as coins on the scale: the nearest free place out from
+            // the middle, by those before it)
+            val r = 4.6.dp.toPx()
+            var place = 0
+            for (k in 0..6) {
+                place = if (k % 2 == 0) k / 2 else -(k + 1) / 2
+                if (spots.none { (px, pp) -> pp == place && kotlin.math.abs(px - x(e)) < r * 2.4f }) break
+            }
+            spots += x(e) to place
+            val c = Offset(x(e), y + place * r * 2.3f)
+            drawCircle(accent.copy(alpha = 0.25f), r * 1.45f, c)
+            drawCircle(accent, r, c)
         }
         for ((m, l) in marks) if (kotlin.math.abs(m) < span) drawText(l, topLeft = Offset(x(m.toFloat()) - l.size.width / 2f, size.height + 6.dp.toPx()))
     }) {

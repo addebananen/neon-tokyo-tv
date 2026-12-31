@@ -772,6 +772,13 @@ jobs:
           keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
             -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo OS Test"
           "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out neon-os-test.apk aligned.apk
+      # (made once and kept: run 942's part b2 lost its whole live walk to a slow package mirror)
+      - name: The test film, kept from an earlier run
+        if: startsWith(matrix.part, 'b')
+        uses: actions/cache@v4
+        with:
+          path: film
+          key: test-film-2
       - name: Test film for the player
         # (b2 too: the live channels play this film, without it their whole walk was left out)
         if: startsWith(matrix.part, 'b')
@@ -781,16 +788,28 @@ jobs:
         timeout-minutes: 8
         run: |
           # Six minutes of slow dusk colours with a soft tone, so the player has a picture to sit on
-          # (the runner's own ffmpeg when it has one; the package list only if the install needs it)
-          command -v ffmpeg > /dev/null || timeout 240 sudo apt-get install -y -qq -o Acquire::Retries=2 ffmpeg > /dev/null \
-            || { timeout 150 sudo apt-get update -qq > /dev/null; timeout 240 sudo apt-get install -y -qq -o Acquire::Retries=2 ffmpeg > /dev/null; }
-          mkdir -p film
+          # (ffmpeg every time: the walk cuts the live channel from the film with it and measures
+          # dark screens. Its packages are kept beside the film, so the mirror is asked once: with
+          # the film kept and no ffmpeg, run 953 walked no live channel)
+          if ! command -v ffmpeg > /dev/null && ls film/debs/*.deb > /dev/null 2>&1; then sudo dpkg -i film/debs/*.deb > /dev/null 2>&1 || true; fi
+          if ! ffmpeg -version > /dev/null 2>&1; then
+            get() { mkdir -p debs-new/partial; timeout 240 sudo apt-get install -y -qq --download-only -o Acquire::Retries=2 -o Dir::Cache::archives="$PWD/debs-new" ffmpeg > /dev/null; }
+            get || { timeout 150 sudo apt-get update -qq > /dev/null; get; } || true
+            sudo chown -R "$USER" debs-new; rm -rf debs-new/partial debs-new/lock
+            if ls debs-new/*.deb > /dev/null 2>&1 && sudo dpkg -i debs-new/*.deb > /dev/null; then mkdir -p film; rm -rf film/debs; mv debs-new film/debs
+            else timeout 240 sudo apt-get install -y -qq -f ffmpeg > /dev/null || true; fi
+          fi
+          ffmpeg -version | head -1
+          [ -s "film/Tokyo Nights.mp4" ] && exit 0
+          # (into the kept folder only once it is whole: a half made one must never be kept)
+          mkdir -p film film-new
           ffmpeg -hide_banner -loglevel error -f lavfi \
             -i "gradients=s=960x540:c0=0x0b1d4d:c1=0xd6336c:c2=0xf6a35b:c3=0x1b6ca8:nb_colors=4:speed=0.012:rate=24:d=360" \
             -f lavfi -i "sine=frequency=220:sample_rate=48000:d=360" -c:v libx264 -preset ultrafast -crf 30 -pix_fmt yuv420p \
-            -c:a aac -b:a 64k -metadata:s:a:0 language=jpn -movflags +faststart "film/Tokyo Nights.mp4" \
+            -c:a aac -b:a 64k -metadata:s:a:0 language=jpn -movflags +faststart "film-new/Tokyo Nights.mp4" \
           || ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc2=s=960x540:r=24:d=360" -f lavfi -i "sine=d=360" \
-            -c:v libx264 -preset ultrafast -crf 30 -pix_fmt yuv420p -c:a aac "film/Tokyo Nights.mp4"
+            -c:v libx264 -preset ultrafast -crf 30 -pix_fmt yuv420p -c:a aac "film-new/Tokyo Nights.mp4"
+          mv "film-new/Tokyo Nights.mp4" film/
           ls -la film
       # YouTube sends no video streams to a cloud address: parts c and m play a stand-in instead (Adrian's
       # Ice Lake and Deep Blue films, with a storyboard and English subtitles; yt-standin.sh)

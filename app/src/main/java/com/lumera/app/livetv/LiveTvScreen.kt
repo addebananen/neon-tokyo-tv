@@ -700,8 +700,8 @@ fun LiveTvScreen(
                     val menuUp = channelMenu != null || recordingsOpen || recordingMenu != null ||
                         earlierMenu != null || listMenu != null || naming != null || menu
                     val dueLine = if (osGuide && list.isNotEmpty() && !menuUp) due else null
-                    Box(Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(if (osGuide) Modifier.fillMaxWidth().height(28.dp) else Modifier.fillMaxWidth()) {
+                    Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
                     NeonText(
                         when {
                             shown == FAVOURITES -> "Favourites"
@@ -718,23 +718,8 @@ fun LiveTvScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    // OS: with the groups folded away, where they are (critic round 0: the
-                    // categories, favourites and search could not be seen from the rows)
-                    if (osGuide && folded && list.isNotEmpty()) {
-                        Spacer(Modifier.width(18.dp))
-                        // (round 7: the OS's one keycap, as the banner and the film end draw keys;
-                        // moved on, one key for both ways as the live banner says it, "◀ ▶
-                        // Earlier, later": the room kept for the longer wording left a hole before
-                        // "▶ Later", critic film round 9)
-                        val words = Color.White.copy(alpha = 0.66f)
-                        // (one shape whatever comes: "◀ <where Left goes>  ▶ Later", the left
-                        // one's words the same with a reminder due or not; it shrank to "Groups"
-                        // when the pill came, so "▶ Later" jumped 165 px, and moved on it was a
-                        // third wording, critic film round 28)
-                        com.lumera.app.os.OsKeyHint("◀", if (guideShift > 0L) "Earlier" else "Groups and search", wordColor = words)
-                        Spacer(Modifier.width(18.dp))
-                        com.lumera.app.os.OsKeyHint("▶", "Later", wordColor = words)
-                    }
+                    // (OS: the keys stand on the time line they move, see OsGuideRuler: beside the
+                    // group's name they were a fifth line packed into the head, whole-OS round 62)
                     }
                     }
                     // OS: the empty Favourites and Search pages say how to fill them in the line
@@ -745,13 +730,14 @@ fun LiveTvScreen(
                     SideEffect { guideHeroShown = heroNow }
                     if (osGuide && list.isNotEmpty()) {
                         Spacer(Modifier.height(2.dp))
+                        // (the board falls into place as the guide opens and with each group)
                         OsGuideHead(
                             { guideFocus }, list, guide, now, guideShift,
                             quiet = folded && playing == null && !multiOpen,
                             playedOn = playedOn,
                             onLeft = { if (playing == null) playedOn = null }
                         )
-                        OsGuideRuler(now, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), shift = guideShift)
+                        OsGuideRuler(now, Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 4.dp), shift = guideShift, keys = folded)
                     } else if (!saidBelow) Text(
                         when {
                             shown in index.groupSet -> "Hold OK on a channel to add it to a list · hold OK on a group to hide it"
@@ -813,7 +799,7 @@ fun LiveTvScreen(
                     // OS: the row in focus stays second from the top and the guide moves under it,
                     // as a TV guide does; rows go by whole, so none stands cut off under the time line
                     val density = androidx.compose.ui.platform.LocalDensity.current
-                    val bringSpec = if (osGuide) remember(density) { with(density) { GuidePivot((6.dp + GUIDE_ROW + GUIDE_ROW_GAP + 6.dp).toPx()) } }
+                    val bringSpec = if (osGuide) remember(density) { with(density) { GuidePivot((6.dp + GUIDE_ROW + GUIDE_ROW_GAP).toPx()) } }
                         else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
                     // Each row's own requester, for the page keys: they scroll the guide to the row a page
                     // on and put the focus there (moving the focus a row at a time six times over lost
@@ -845,9 +831,10 @@ fun LiveTvScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 // A row half gone under the time line fades out rather than stand cut off there
-                                // (the list's top 8 dp, its padding, kept clear once scrolled: a sliver of the row
-                                // above stood under the time line, critic film round 5)
-                                .then(if (osGuide) Modifier.osTopFade(16.dp, clear = 0.5f) { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } else Modifier)
+                                // (the list's top 3 dp kept clear once scrolled: a sliver of the row above stood
+                                // under the time line, critic film round 5; the rows rest at one height, at the
+                                // top as further down, where they stood 6 dp lower, critic film round 66)
+                                .then(if (osGuide) Modifier.osTopFade(6.dp, clear = 0.5f) { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } else Modifier)
                                 // ...and the rows going on below the screen's foot melt into it
                                 .then(if (osGuide) Modifier.osBottomFade(56.dp) { listState.canScrollForward } else Modifier)
                                 .then(
@@ -951,6 +938,7 @@ fun LiveTvScreen(
                                     last = channel.id == lastPlayed,
                                     playingOn = channel.id == playedOn,
                                     shift = guideShift,
+                                    boardRow = { index - listState.firstVisibleItemIndex },
                                     onFocus = {
                                         guideFocus = channel
                                         if (playedOn != null && channel.id != playedOn && System.currentTimeMillis() - playedAt > 700L) playedOn = null
@@ -1748,7 +1736,16 @@ private fun OsGuideHead(
         val previewActive = quiet && at != null
         // (into the groups, a menu over it, multiview: the sound is let go for good)
         LaunchedEffect(previewActive) { if (!previewActive) onLeft() }
-        OsGuidePreview(hero, active = previewActive, warm = hero.id == playedOn)
+        // (its top on the group's name, its foot on the programme's times: under the name line it
+        // pushed the time line down past them, whole-OS critic round 62)
+        OsGuidePreview(
+            hero, active = previewActive, warm = hero.id == playedOn,
+            modifier = Modifier.layout { m, c ->
+                val p = m.measure(c)
+                val up = GUIDE_PREVIEW_LIFT.roundToPx()
+                layout(p.width, (p.height - up).coerceAtLeast(0)) { p.place(0, -up) }
+            }
+        )
     }
 }
 

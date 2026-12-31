@@ -298,16 +298,20 @@ object YtPlayback {
         askedAt = 0L
     }
 
-    /** Streams asked for while their cards were rested on, the four last, good for twenty minutes. */
+    /** Streams asked for while their cards were rested on, and those of what was just seen: the last few, good for twenty minutes. */
     private val warmed = LinkedHashMap<String, Prefetched>()
+    private const val WARM_KEPT = 6
+    /** The video whose streams were asked for ahead because it comes next, ten seconds into the one that plays. */
+    private var nextWarmed: String? = null
     private var warmJob: Job? = null
     private var warmFor: String? = null
     private val warmTimes = ArrayDeque<Long>()
 
     /**
      * Neon Tokyo OS: a card rested on asks for its video's streams ahead, so OK starts it without
-     * the wait (gap critic, 25 Dec). One at a time, twelve a minute at most (false: that many, ask again), never while a video
-     * plays, and never for what is live or was asked for already.
+     * the wait (gap critic, 25 Dec). One at a time, twelve a minute at most (false: that many, ask again),
+     * and never for what is live or was asked for already. While a video plays too: every card under Up
+     * next, and Next itself, began from nothing (critic round 73).
      */
     fun warm(video: YtVideo): Boolean {
         if (!com.lumera.app.os.NeonOs.active || standIn != null && !warmForTest) return true
@@ -320,7 +324,8 @@ object YtPlayback {
         if (song && YtAhead.ready(video.id)) return true
         if (warmFor == video.id && warmJob?.isActive == true || warmed[video.id]?.let { System.currentTimeMillis() - it.at < 20 * 60_000L } == true) return true
         if (loadJob?.isActive == true && s.loading || recoverJob?.isActive == true || prefetchJob?.isActive == true) return true
-        if (player != null && player.isPlaying && !s.songMode) return true
+        val watching = player != null && player.isPlaying && !s.songMode
+        if (watching && com.lumera.app.os.NeonOs.lite) return true
         val now = android.os.SystemClock.uptimeMillis()
         while (warmTimes.isNotEmpty() && now - warmTimes.first() > 60_000L) warmTimes.removeFirst()
         if (warmTimes.size >= if (com.lumera.app.os.NeonOs.lite) 4 else 12) return false
@@ -336,8 +341,9 @@ object YtPlayback {
             if (!good) return@launch
             warmed.remove(video.id)
             warmed[video.id] = Prefetched(video.id, f!!, System.currentTimeMillis())
-            while (warmed.size > 4) warmed.remove(warmed.keys.first())
-            withContext(Dispatchers.IO) { knock(f) }
+            while (warmed.size > WARM_KEPT) warmed.remove(warmed.keys.first())
+            // (not beside the video that plays: the line is its own)
+            if (!watching) withContext(Dispatchers.IO) { knock(f) }
         }
         return true
     }
@@ -898,16 +904,21 @@ object YtPlayback {
                 _state.update { it.copy(segments = segments.await()) }
                 return@launch
             }
+            // (Neon Tokyo OS: a video's details are laid out as they come: the channel's face, Up next, the
+            // chat and the comments waited for the streams, which are often the slower; critic round 73)
+            val early = if (os && !music) async { meta.await()?.also { if (_state.value.video?.id == video.id) applyMetadata(it) } } else null
+            val laidOut: suspend () -> MediaItemMetadata? = { if (early != null) early.await() else meta.await().also { applyMetadata(it) } }
             if (!continued) prefetchLands(video.id)
             val formats = continuedFormats
                 ?: takePrefetched(video.id)?.also { askedWarm = true; Log.i("NeonYouTube", "prefetched streams for ${video.id}") }
                 ?: takeWarmed(video.id)?.also { askedWarm = true; Log.i("NeonYouTube", "warm: ${video.id} starts from what its card asked for") }
                 ?: fetchFormats(video)
-            // (a Short left can be come back to with Up: its streams are kept a while)
-            if (shortsNow && formats != null && !formats.isUnplayable && formats.containsMedia() && fullQuality(formats)) {
+            // (a Short left can be come back to with Up, and a video with Previous or by its card again:
+            // its streams are kept a while; critic round 73)
+            if ((shortsNow || os && formats?.isLive != true) && formats != null && !formats.isUnplayable && formats.containsMedia() && fullQuality(formats)) {
                 warmed.remove(video.id)
                 warmed[video.id] = Prefetched(video.id, formats, System.currentTimeMillis())
-                while (warmed.size > 4) warmed.remove(warmed.keys.first())
+                while (warmed.size > WARM_KEPT) warmed.remove(warmed.keys.first())
             }
             if (formats == null || formats.isUnplayable || !formats.containsMedia()) {
                 // (Neon Tokyo OS: a song read ahead plays though YouTube didn't answer for it now)
@@ -923,7 +934,7 @@ object YtPlayback {
                     // the picture tour on a cloud emulator, where YouTube never sends streams: the
                     // player's controls with a typical 4K video's qualities, to picture them
                     _state.update { it.copy(loading = false, qualities = listOf(2160, 1440, 1080, 720, 480, 360).map { h -> YtQuality(h, if (h >= 720) 60 else 30) }, playingQuality = YtQuality(2160, 60)) }
-                    applyMetadata(meta.await())
+                    laidOut()
                     return@launch
                 }
                 // (Neon Tokyo OS: a live stream that hasn't begun waits on a card saying when, and
@@ -939,7 +950,7 @@ object YtPlayback {
                             channel = it.channel.ifBlank { formats?.author?.takeIf { a -> a.isNotBlank() } ?: it.channel }
                         )
                     }
-                    applyMetadata(meta.await())
+                    laidOut()
                     waitForStart(context, video, startsAt)
                     return@launch
                 }
@@ -951,7 +962,7 @@ object YtPlayback {
                         channel = it.channel.ifBlank { formats?.author?.takeIf { a -> a.isNotBlank() } ?: it.channel }
                     )
                 }
-                pastProblem(video, meta)
+                pastProblem(video, laidOut)
                 return@launch
             }
             // (Neon Tokyo OS: live by its streams, whatever the card said: one opened bare, from a
@@ -971,7 +982,7 @@ object YtPlayback {
             ensureActive()
             if (source == null && !continued) {
                 _state.update { it.copy(loading = false, problem = osEn("Den här videon går inte att spela här än", "This video can't play here yet")) }
-                pastProblem(video, meta)
+                pastProblem(video, laidOut)
                 return@launch
             }
             // Neon Tokyo OS: the thumbnails along it, for the seek bar's preview (beside the start,
@@ -1026,8 +1037,7 @@ object YtPlayback {
                 )
             }
             exo?.let { applyCaptionChoice(it.currentTracks) }
-            val details = meta.await()
-            applyMetadata(details)
+            val details = laidOut()
             // (Neon Tokyo OS: details that didn't come are asked for again, as a Short's are: run
             // 493's video had no channel, no Up next and so no countdown; function critic round 9)
             if (details == null && com.lumera.app.os.NeonOs.active) detailsAgain(video)
@@ -2272,8 +2282,17 @@ object YtPlayback {
             // (one gone back from: its streams are still at hand)
             if (warmed[next.id]?.let { System.currentTimeMillis() - it.at < 20 * 60_000L } == true) return
         } else {
+            // (Neon Tokyo OS: Next in the middle of a video began from nothing: what comes next is asked
+            // for ten seconds in, once; critic round 73)
+            if (com.lumera.app.os.NeonOs.active && !com.lumera.app.os.NeonOs.lite && !s.songMode && nextWarmed != next.id && player.isPlaying && player.currentPosition > 10_000 && warm(next)) {
+                nextWarmed = next.id
+                // (and the channel's page beside it: the rows under the video have it at once)
+                s.channelId?.let { YtPagesKept.warmChannel(it) }
+            }
             val duration = player.duration
             if (duration == C.TIME_UNSET || duration <= 0 || duration - player.currentPosition > 25_000) return
+            // (asked for already: those are its streams)
+            if (com.lumera.app.os.NeonOs.active) warmed[next.id]?.takeIf { System.currentTimeMillis() - it.at < 15 * 60_000L }?.let { warmed.remove(next.id); prefetched = it; return }
             // (a song YouTube doesn't give was asked for four times a second to the end of this one;
             // resilience critic, 25 Dec)
             if (com.lumera.app.os.NeonOs.active && nextAsked.let { it.first == next.id && (clock - it.second < 8_000L || nextAsks >= 3) }) return
@@ -2306,6 +2325,8 @@ object YtPlayback {
     private fun recover(error: PlaybackException): Boolean {
         val player = exo ?: return false
         val video = _state.value.video ?: return false
+        // (streams that failed are not come back to)
+        warmed.remove(video.id)
         // (Neon Tokyo OS: the sound's way out failing, as at an HDMI or receiver handshake, is a
         // sound fault too: prepared again, then the other format; function critic round 15 found
         // it ending on the problem page and a queue skipping the song)
@@ -2766,7 +2787,7 @@ object YtPlayback {
             // (the buffer on the disk couldn't be opened: said, never a spinner without end)
             Log.w("NeonYouTube", "problem ${video.id}: what was read ahead can't be opened")
             _state.update { if (it.video?.id == video.id) it.copy(loading = false, problem = osEn("YouTube svarade inte", "YouTube didn't answer")) else it }
-            pastProblem(video, meta)
+            pastProblem(video) { meta.await() }
             return
         }
         audioWanted = null
@@ -3472,12 +3493,12 @@ object YtPlayback {
     private fun pausedNow(): Boolean = exo?.playWhenReady == false && switching.value == null && !(inBackground && leftToPlay == true)
 
     /** Past a video that can't play: a queue goes on at once, its details no longer waited for. */
-    private suspend fun pastProblem(video: YtVideo, meta: kotlinx.coroutines.Deferred<MediaItemMetadata?>) {
+    private suspend fun pastProblem(video: YtVideo, laidOut: suspend () -> MediaItemMetadata?) {
         // (the details of a dead song took up to ten seconds of silence more; resilience critic,
         // 25 Dec. With nothing after it they are waited for: they may bring what comes next)
         val on = com.lumera.app.os.NeonOs.active && _state.value.songMode && _state.value.upNext.isNotEmpty()
         if (on) moveOnFromProblem(video)
-        applyMetadata(meta.await())
+        laidOut()
         if (!on) moveOnFromProblem(video)
     }
 

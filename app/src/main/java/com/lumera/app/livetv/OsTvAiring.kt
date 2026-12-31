@@ -81,7 +81,8 @@ internal fun osHalfHours(words: String): String? {
 
 internal fun osStartsIn(start: Long, now: Long): String? {
     if (start <= now) return null
-    val wait = ((start - now) / 60_000L).coerceAtLeast(1L)
+    // (whole minutes up, as the time left is counted)
+    val wait = ((start - now + 59_999L) / 60_000L).coerceAtLeast(1L)
     if (wait >= 24 * 60L) return null
     return if (wait >= 60L) "in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "in $wait min"
 }

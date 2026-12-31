@@ -273,7 +273,10 @@ object YtParty {
         scope = s
         // A random client id: public brokers can list who is connected, and the room code must not show there
         clients = BROKERS.map { uri -> connect(uri, "nt-" + randomHex(8)) }
-        s.launch { YtPlayback.state.collectLatest { delay(300); watchPlayer(); publishState() } }
+        // (Neon Tokyo OS: the first change at once, those close behind it together: every one waited 0.3 s
+        // before it was even sent, and a line of them until it had ended; critic round 73)
+        if (NeonOs.active) s.launch { YtPlayback.state.collect { watchPlayer(); publishState(); delay(300) } }
+        else s.launch { YtPlayback.state.collectLatest { delay(300); watchPlayer(); publishState() } }
         // (Neon Tokyo OS: what the party hears, each song once it has played a while, so the night
         // can be kept as a playlist when it ends)
         overSeen()
@@ -1326,6 +1329,10 @@ object YtParty {
             Log.i(TAG, "library: ${again.size} songs played lately, ${likedHere.size} liked here, ${savedHere.size} lists saved here, ${ownHere.size} made here, no account")
             return
         }
+        // (Neon Tokyo OS: what this box has played is known now, the account's own takes YouTube a while:
+        // a phone that came in first found nothing under From the TV; critic round 73)
+        if (NeonOs.active && lastLib == null && again.isNotEmpty())
+            send("lib", JSONObject().put("v", 1).put("again", JSONArray().apply { again.forEach { put(song(it)) } }), retained = true)
         val playlists = runCatching { withTimeoutOrNull(15_000) { YtEngine.playlists() } }.getOrNull()
         // The liked songs are a playlist of the account's own (YouTube Music's "Liked music", else
         // "Liked videos"); the music feed's first row is only a fallback, it is not always them
@@ -1622,11 +1629,21 @@ object YtParty {
                 }
                 // (as one types: the songs alone, quick, on a count of its own)
                 if (typed) {
+                    // (and typed by anyone lately: critic round 73)
+                    searched["~" + q.lowercase()]?.takeIf { System.currentTimeMillis() - it.first < 30 * 60_000L }?.let { (_, kept) ->
+                        reply(g, JSONObject(kept.toString()).put("op", "results").put("r", m.optString("r")))
+                        return
+                    }
                     if (!typedAllowed(g)) { reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", JSONArray()).put("slow", true)); return }
                     val hits = withTimeoutOrNull(5_000) { runCatching { YtMusicApi.searchKind(q, -1) }.getOrNull() }
                     val songs = hits.orEmpty().flatMap { it.items }.filter { it.playable && !it.isLive }.distinctBy { it.id }.take(12)
                     Log.i("NeonYouTube", "party typed \"$q\": ${songs.size} songs" + if (hits == null) ", no answer" else "")
-                    reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", JSONArray().apply { songs.forEach { put(song(it)) } }).apply { if (hits == null) put("noanswer", true) })
+                    val items = JSONArray().apply { songs.forEach { put(song(it)) } }
+                    if (songs.isNotEmpty()) {
+                        searched["~" + q.lowercase()] = System.currentTimeMillis() to JSONObject().put("items", items)
+                        if (searched.size > 160) searched.keys.first().let { searched.remove(it) }
+                    }
+                    reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", items).apply { if (hits == null) put("noanswer", true) })
                     return
                 }
                 // (Neon Tokyo OS: a phone searches only so often, as it looks links up: function
@@ -1670,7 +1687,7 @@ object YtParty {
                 if (NeonOs.active && music.size >= 6) {
                     searched.remove(q.lowercase())
                     searched[q.lowercase()] = System.currentTimeMillis() to JSONObject().put("items", items).apply { if (albumsOut.length() > 0) put("albums", albumsOut) }
-                    if (searched.size > 80) searched.keys.first().let { searched.remove(it) }
+                    if (searched.size > 160) searched.keys.first().let { searched.remove(it) }
                 }
                 reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", items).apply {
                     if (!answered && items.length() == 0) put("noanswer", true)
@@ -2017,9 +2034,21 @@ object YtParty {
     /** Neon Tokyo OS: the lists a link of Spotify's became, by their id here. */
     private val ready = LinkedHashMap<String, List<YtVideo>>()
 
+    /** Neon Tokyo OS: the lists' songs as last read, and one read under way shared by all who ask. */
+    private val asking = java.util.concurrent.ConcurrentHashMap<String, YtVideo>()
+    private val listsRead by lazy {
+        com.lumera.app.os.OsAhead<String, List<YtVideo>>(CoroutineScope(SupervisorJob() + Dispatchers.Default), most = 30, forMs = 5 * 60_000L) { id ->
+            val pl = asking.remove(id) ?: return@OsAhead null
+            (if (pl.raw == null) runCatching { withTimeoutOrNull(10_000) { YtMusicApi.page(pl.id) } }.getOrNull()?.songs
+            else runCatching { withTimeoutOrNull(10_000) { YtEngine.open(pl) } }.getOrNull()?.items)?.takeIf { it.isNotEmpty() }
+        }
+    }
+
     /** The songs in [pl], a list one of the phones was shown (null: YouTube sent no answer). */
     private suspend fun songsIn(pl: YtVideo): List<YtVideo>? =
         ready[pl.id] ?: if (pl.id.startsWith("tv:")) YtLocalLists.items(pl.id.removePrefix("tv:")).filter { it.kind == YtVideo.Kind.Music }
+        // (one phone after another opens the same list, and then puts it in whole: read once in a while)
+        else if (NeonOs.active) { asking[pl.id] = pl; listsRead.get(pl.id) }
         else if (pl.raw == null && NeonOs.active) runCatching { withTimeoutOrNull(10_000) { YtMusicApi.page(pl.id) } }.getOrNull()?.songs
         else runCatching { withTimeoutOrNull(10_000) { YtEngine.open(pl) } }.getOrNull()?.items
 
@@ -2164,7 +2193,7 @@ object YtParty {
         val now = System.currentTimeMillis()
         val seen = typing.getOrPut(g) { ArrayDeque() }
         while (seen.isNotEmpty() && now - seen.first() > 600_000) seen.removeFirst()
-        if (seen.size >= 150 || (seen.isNotEmpty() && now - seen.last() < 300)) return false
+        if (seen.size >= 150 || (seen.isNotEmpty() && now - seen.last() < 200)) return false
         seen.addLast(now)
         return true
     }

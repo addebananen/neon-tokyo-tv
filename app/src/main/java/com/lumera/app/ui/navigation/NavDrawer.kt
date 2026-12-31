@@ -40,6 +40,7 @@ import com.lumera.app.ui.profiles.ProfileAssets
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -108,7 +109,33 @@ fun NavDrawer(
     Box(modifier = Modifier.fillMaxSize()) {
 
         // LAYER 1: Content
-        Box(modifier = Modifier.fillMaxSize()) {
+        // (OS: the page steps aside for the open menu, whole: a shade over it let its words read
+        // through "Home" and "Change Profile" (whole-OS critic round 62), and faded where it stood
+        // it left cut words beside the menu, "URDER OF" (critic film round 67). Only its own dark
+        // margin goes under the menu, and melts there. A layer of its own only while it is open)
+        val away = animateFloatAsState(
+            targetValue = if (com.lumera.app.os.NeonOs.active && isMenuFocused && !hidden) 1f else 0f,
+            animationSpec = tween(if (isMenuFocused) 240 else 200, easing = FastOutSlowInEasing), label = "PageAway"
+        )
+        val awayAtAll by remember { derivedStateOf { away.value > 0f } }
+        // (one box either way: a page is never moved to another as the menu opens)
+        Box(
+            modifier = Modifier.fillMaxSize()
+                .graphicsLayer {
+                    translationX = PAGE_ASIDE.toPx() * away.value
+                    compositingStrategy = if (awayAtAll) androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                        else androidx.compose.ui.graphics.CompositingStrategy.Auto
+                }
+                .drawWithContent {
+                    drawContent()
+                    if (!awayAtAll) return@drawWithContent
+                    val gone = Color.Black.copy(alpha = 1f - away.value)
+                    drawRect(
+                        Brush.horizontalGradient(0f to gone, 0.5f to gone, 1f to Color.Black, startX = 0f, endX = 112.dp.toPx()),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                    )
+                }
+        ) {
             content()
         }
 
@@ -154,17 +181,15 @@ fun NavDrawer(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        // (OS: the page is gone under the open menu's own width, as wide on every
-                        // screen: its words ran on through "Home" and "Watchlist", critic film
-                        // round 66)
+                        // (OS: behind the menu's own width alone, gone where the page that stepped
+                        // aside begins, so its words stand as clear as before)
                         if (com.lumera.app.os.NeonOs.active) Brush.horizontalGradient(
-                            0.0f to backgroundColor.copy(alpha = 0.98f),
-                            0.44f to backgroundColor.copy(alpha = 0.96f),
-                            0.6f to backgroundColor.copy(alpha = 0.8f),
-                            0.8f to backgroundColor.copy(alpha = 0.4f),
+                            0.0f to backgroundColor.copy(alpha = 0.97f),
+                            0.56f to backgroundColor.copy(alpha = 0.93f),
+                            0.8f to backgroundColor.copy(alpha = 0.55f),
                             1.0f to backgroundColor.copy(alpha = 0f),
                             startX = 0f,
-                            endX = with(androidx.compose.ui.platform.LocalDensity.current) { 500.dp.toPx() }
+                            endX = with(androidx.compose.ui.platform.LocalDensity.current) { 248.dp.toPx() }
                         ) else Brush.horizontalGradient(
                             colorStops = arrayOf(
                                 0.0f to backgroundColor.copy(alpha = 0.95f),
@@ -661,3 +686,6 @@ object OsRailDim {
         }
     }
 }
+
+/** How far a page steps to the right for the open menu: its text line clear of the menu's pills. */
+private val PAGE_ASIDE = 116.dp
