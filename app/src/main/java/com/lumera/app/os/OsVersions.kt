@@ -175,6 +175,17 @@ object OsVersions {
         }
     }
 
+    /** The same in the middle of a sentence: "today at 11:32", "Friday 25 December". */
+    internal fun moment(at: Long, now: Long = System.currentTimeMillis()): String {
+        fun f(p: String, t: Long) = SimpleDateFormat(p, Locale.ENGLISH).format(Date(t))
+        return when {
+            f("yyyyMMdd", at) == f("yyyyMMdd", now) -> "today at ${f("HH:mm", at)}"
+            f("yyyyMMdd", at) == f("yyyyMMdd", now - 24 * 3_600_000L) -> "yesterday at ${f("HH:mm", at)}"
+            now - at > 300L * 24 * 3_600_000L -> f("d MMMM yyyy", at)
+            else -> f("EEEE d MMMM", at)
+        }
+    }
+
     /** The version code of a version's name: the build's number and a nought (nt.913 is 9130). */
     internal fun codeOf(name: String): Long? = Regex("""nt\.(\d+)$""").find(name.trim())?.groupValues?.get(1)?.toLongOrNull()?.times(10)
 

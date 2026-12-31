@@ -1829,21 +1829,21 @@ print(a[0] if a else sys.argv[2])" "$pd" "$(dirname "$0")/photo-fixture.jpg"); [
   # Three phones send at once: each one's prints slide in from its own side of the TV, in its own
   # colour, and once nobody has sent for a while they find their places over the whole screen
   lay() { # who, picture
-    curl -s -m 60 -H "Expect:" -H "X-Neon-Key: $rkey" -H "X-Who: $1" -H "X-Table: 1" -H "Content-Type: application/octet-stream" -H "X-Name: $(basename "$2")" --data-binary @"$2" "http://127.0.0.1:18765/api/photo"
+    curl -s -m 60 -H "Expect:" -H "X-Neon-Key: $rkey" -H "X-Who: $1" -H "X-Owner: ${3:-}" -H "X-Table: 1" -H "Content-Type: application/octet-stream" -H "X-Name: $(basename "$2")" --data-binary @"$2" "http://127.0.0.1:18765/api/photo"
   }
   mapfile -t pics < <(ls "$pd"/*.jpg 2> /dev/null)
   if [ "${#pics[@]}" -ge 6 ]; then
     t0=$(adb logcat -d -s PhotoTable:I | grep -c "in place")
-    rt=$(lay phoneadrian "${pics[0]}"); echo "on the table: $rt" >> "$pc"
+    rt=$(lay phoneadrian "${pics[0]}" Adrian); echo "on the table: $rt" >> "$pc"
     echo "$rt" | grep -q '"table":true' || fail "a phone's picture was not laid on the table ($rt)"
     for _ in $(seq 1 60); do adb logcat -d -s PhotoTable:I | grep -q "the table is up" && break; sleep 0.5; done
-    lay phonesecond "${pics[1]}" > /dev/null; lay phonesthird "${pics[2]}" > /dev/null; lay phoneadrian "${pics[3]}" > /dev/null
-    lay phonesecond "${pics[4]}" > /dev/null
+    lay phonesecond "${pics[1]}" Mum > /dev/null; lay phonesthird "${pics[2]}" > /dev/null; lay phoneadrian "${pics[3]}" Adrian > /dev/null
+    lay phonesecond "${pics[4]}" Mum > /dev/null
     SHOT_NOW=1 shot phone-table-prints
     for _ in $(seq 1 80); do [ "$(adb logcat -d -s PhotoTable:I | grep -c "in place")" -gt "$t0" ] && break; sleep 0.5; done
     SHOT_NOW=1 shot phone-table-moving
     sleep 10; shot phone-table-collage
-    lay phonesthird "${pics[5]}" > /dev/null; sleep 2; SHOT_NOW=1 shot phone-table-one-more
+    lay phonesthird "${pics[5]}" > /dev/null; sleep 4; SHOT_NOW=1 shot phone-table-one-more
     sleep 22; shot phone-table-collage-2
     adb logcat -d -s PhotoTable:I | tail -n 12 >> "$pc"
     [ "$(adb logcat -d -s PhotoTable:I | grep -c "in place")" -gt "$t0" ] || fail "the pictures on the table never found their places"

@@ -261,7 +261,10 @@ input.name::placeholder { color: var(--faint); }
   // what was swiped here, newest last (for Undo), and the votes on their way, one at a time in order
   var gone = [], line = Promise.resolve();
 
-  $("name").value = localStorage.getItem("wm-name") || "";
+  // (said once on the phone's remote, it is known here too)
+  var said = /[#&]n=([^&]*)/.exec(location.hash);
+  try { said = said ? decodeURIComponent(said[1]).slice(0, 18) : ""; } catch (e) { said = ""; }
+  $("name").value = localStorage.getItem("wm-name") || said;
 
   function post(path, body) {
     return fetch(BASE + path + (path.indexOf("?") < 0 ? "?p=" + me : ""), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) })

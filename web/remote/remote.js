@@ -765,7 +765,7 @@
           const focused = document.activeElement === this.input;
           // (over another app's letter grid, no field: that app's name too, fc5)
           const over = !f && isOs() && state.own === false && state.appLabel ? state.appLabel : '';
-          $('#kb-title').textContent = this.target === 'neon' ? 'Search Neon Tokyo' : f?.app ? `Type in ${f.app}` : over ? `Type in ${over}` : 'Type on the TV';
+          $('#kb-title').textContent = this.target === 'neon' ? 'Search Neon Tokyo' : f?.app ? `Type in ${f.app}` : over ? `Talk or type in ${over}` : 'Type on the TV';
           // (a sign-in on the TV: the phone's own password store offers the name and the password)
           const user = !f?.password && /mail|user|login|account|e-post|användar/i.test(f?.hint || '');
           this.input.type = f?.password ? 'password' : user && /mail|e-post/i.test(f?.hint || '') ? 'email' : 'text';
@@ -942,7 +942,7 @@
           if (open) toast('Opening the room on the TV');
           const r = await send('watch', {});
           // (the room's page offers the way back here once the film is on the TV)
-          if (r?.url) location.href = `${r.url}#back=${encodeURIComponent(location.href.split('#')[0])}`;
+          if (r?.url) location.href = `${r.url}#back=${encodeURIComponent(location.href.split('#')[0])}&n=${encodeURIComponent(store.get('nt.name', ''))}`;
           else toast('The TV couldn’t open it', true);
         };
         watch.addEventListener('click', () => joinRoom(!state.room));
@@ -1005,12 +1005,18 @@
           <div class="pic-box" id="pic-box" hidden>
             <div class="pic-table" id="pic-table"></div>
             <p class="say" id="pic-say" aria-live="polite"></p>
+            <input class="pic-name" id="pic-name" type="text" maxlength="18" autocomplete="given-name" autocapitalize="words" enterkeyhint="done" placeholder="Your name on them" aria-label="Your name, on the pictures you send" hidden>
             <div class="pic-acts"><button class="pill" id="pic-go"></button><button class="pill quiet" id="pic-alt"></button></div>
           </div>`;
         $('#share-rows').append(box);
-        const table = $('#pic-table'), words = $('#pic-say'), go = $('#pic-go'), alt = $('#pic-alt');
+        const table = $('#pic-table'), words = $('#pic-say'), go = $('#pic-go'), alt = $('#pic-alt'), called = $('#pic-name');
+        // Who sends them, said once: on the paper's foot here and on the TV, in this phone's colour
+        called.value = store.get('nt.name', '');
+        const sign = () => document.querySelectorAll('.print').forEach((p) => { p.dataset.name = named ? called.value.trim() : ''; });
+        called.addEventListener('input', () => { store.set('nt.name', called.value.trim()); sign(); });
+        called.addEventListener('keydown', (e) => { if (e.key === 'Enter') called.blur(); });
         const tv = () => state.name || 'the TV';
-        let files = [], urls = [], busy = false, step = '', turn = 0;
+        let files = [], urls = [], busy = false, step = '', turn = 0, named = false;
         // In the hand and on its way it lies over the whole page, not inside the tab's own edges
         let air = null, landing = 0;
         const lift = () => {
@@ -1035,6 +1041,8 @@
         const show = (st, text, a, b) => {
           step = st; words.textContent = text; go.textContent = a || ''; go.hidden = !a; alt.textContent = b || ''; alt.hidden = !b;
           $('#pic-box').dataset.step = st;
+          // (a name only where there are others' to tell it from: on the TV's table)
+          if (st !== 'going') { called.hidden = !(st === 'ask' && (files.length > 1 || state.table)); named = !called.hidden; sign(); } else called.hidden = true;
         };
         const clear = () => { land(false); urls.forEach((u) => URL.revokeObjectURL(u)); urls = []; files = []; table.textContent = ''; $('#pic-box').hidden = true; step = ''; };
         const lay = () => {
@@ -1049,6 +1057,7 @@
             img.onerror = () => card.classList.add('blind');
             card.append(img); table.append(card);
           });
+          sign();
           return table.lastElementChild;
         };
         const ask = () => {
@@ -1071,7 +1080,7 @@
           x.open('POST', '/api/photo');
           x.setRequestHeader('X-Neon-Key', key);
           x.setRequestHeader('X-Who', who);
-          if (table) x.setRequestHeader('X-Table', '1');
+          if (table) { x.setRequestHeader('X-Table', '1'); x.setRequestHeader('X-Owner', encodeURIComponent(called.value.trim().slice(0, 18))); }
           x.setRequestHeader('Content-Type', 'application/octet-stream');
           x.setRequestHeader('X-Name', encodeURIComponent(f.name || 'photo.jpg').slice(0, 300));
           let moved = Date.now();

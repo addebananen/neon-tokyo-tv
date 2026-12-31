@@ -92,6 +92,9 @@ async function visit(browser, port, kind, phone) {
           }
           // Several at once: they leave one by one and lie on the TV's table; or only the album has them
           await page.setInputFiles('#pic-in', [PHOTO, PHOTO, PHOTO]);
+          await page.fill('#pic-name', 'Adrian');
+          const signed = await page.$eval('#pic-table .print:last-child', (p) => p.dataset.name);
+          if (signed !== 'Adrian') fail(`${name}: the name is not on the print's foot ("${signed}")`);
           await page.click('#pic-go');
           if (!await step('laid') || !/All 3/.test(await page.textContent('#pic-say'))) fail(`${name}: three pictures for the TV's table: "${await page.textContent('#pic-say')}"`); else ok(`${name}: three pictures lie on the TV`);
           if (await page.$('.pic-air')) fail(`${name}: a picture laid on the TV still hangs over the page`);
@@ -284,8 +287,8 @@ async function typing(browser, port, kind, phone) {
       const search = await page.$eval('.tab[data-page="search"]', (t) => t.classList.contains('on'));
       const title = kb && await page.$eval('#kb-title', (t) => t.textContent);
       if (!kb || search) fail(`${name}: Talk over Netflix's letters went to ${search ? "the phone's Search" : 'nothing'}`);
-      else if (title !== 'Type in Netflix') fail(`${name}: the sheet over Netflix's letters says "${title}"`);
-      else ok(`${name}: Talk over Netflix's letters opens the keyboard, "Type in Netflix"`);
+      else if (title !== 'Talk or type in Netflix') fail(`${name}: the sheet over Netflix's letters says "${title}"`);
+      else ok(`${name}: Talk over Netflix's letters opens the keyboard, "Talk or type in Netflix"`);
       // how to talk is said on the sheet's own line, nothing laid over the keys behind it (round 60)
       await page.waitForTimeout(800);
       const said = await page.evaluate(() => ({

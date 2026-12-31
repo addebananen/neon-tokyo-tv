@@ -55,6 +55,9 @@ class OsVersionsTest {
         assertEquals("Today, 11:32", OsVersions.day(at("2026-12-30 11:32"), now))
         assertEquals("Yesterday, 21:10", OsVersions.day(at("2026-12-29 21:10"), now))
         assertEquals("Fri 25 Dec, 09:05", OsVersions.day(at("2026-12-25 09:05"), now))
+        assertEquals("today at 11:32", OsVersions.moment(at("2026-12-30 11:32"), now))
+        assertEquals("yesterday at 21:10", OsVersions.moment(at("2026-12-29 21:10"), now))
+        assertEquals("Friday 25 December", OsVersions.moment(at("2026-12-25 09:05"), now))
         assertEquals("3 Jan 2026", OsVersions.day(at("2026-01-03 09:05"), now))
     }
 
