@@ -85,7 +85,7 @@ RULES = [
     # looks: the theme picker, waking, the quiet Home, the screensaver, the welcome
     ([J + "launcher/OsThemes*", J + "launcher/OsMyLooks*", J + "launcher/OsDayPass*", J + "launcher/OsAppLook*", J + "launcher/HomeStyle*",
       J + "launcher/HomeIcons*", J + "launcher/IconRemix*", J + "launcher/NeonAura*", J + "launcher/TileScenes*",
-      J + "launcher/HomeBackground*", J + "launcher/PictureStill*", J + "os/OsAppLooks*", J + "launcher/PhotoSpots*"], "k:a2,t1"),
+      J + "launcher/HomeBackground*", J + "launcher/PictureStill*", J + "os/OsAppLooks*", J + "launcher/PhotoSpots*"], "k:a2,t1,t4"),
     ([J + "launcher/OsPhotoLooks*", J + "launcher/PhotoEvening*", J + "launcher/LookSign*"], "k:t3"),
     ([J + "album/*", J + "remote_input/Album*", "app/src/main/assets/album*",
       ".github/scripts/os-4k-o.sh", ".github/scripts/album-photos.py"], "k:o"),
@@ -128,7 +128,7 @@ RULES = [
 ]
 WALKS = {".github/scripts/os-4k.sh": ("k", "a1"), ".github/scripts/os-4k-t.sh": ("k", "t1"), ".github/scripts/os-motion.sh": ("m", "a")}
 # A letter alone means all of its pieces
-PIECES = {"k": {"a": ["a1", "a2", "a3"], "b": ["b1", "b2"], "c": ["c1", "c2"], "t": ["t1", "t2", "t3"]},
+PIECES = {"k": {"a": ["a1", "a2", "a3"], "b": ["b1", "b2"], "c": ["c1", "c2"], "t": ["t1", "t2", "t3", "t4"]},
           "m": {"b": ["b1", "b2", "b3", "b4"], "c": ["c1", "c2", "c3"], "m": ["m1", "m2"]}}
 # (b1 walks what t2 and u walk on the SK3, so the OS's full set leaves it out)
 # (l times every press on every screen: with the blocks each button is made of, and in the full set)
@@ -136,7 +136,7 @@ FULL = {"os": {"k": "a,b2,c,g,t,u,h,j,o", "m": "a,b,c,l,m"}, "tv": {"k": "a,b,c"
 # The Google TV app's walks have no sound system, themes, settings or notices parts of their own
 # (what those show is in these of its own)
 TV_PARTS = {"k": {"a1", "a2", "a3", "b1", "b2", "c1", "c2"}, "m": {"a", "b1", "b2", "b3", "b4", "c1", "c2", "c3", "l"}}
-TV_FOR = {"k": {"t1": "a2", "t2": "b1", "t3": "a2", "u": "b1", "h": "c1"}, "m": {"m1": "c2", "m2": "c3"}}
+TV_FOR = {"k": {"t1": "a2", "t2": "b1", "t3": "a2", "t4": "a2", "u": "b1", "h": "c1"}, "m": {"m1": "c2", "m2": "c3"}}
 APK_PATHS = ["app", "native", "third_party", "web/remote", "gradle", "gradle.properties", "build.gradle.kts", "settings.gradle.kts"]
 BUILT_BY = "1"  # raise when a workflow builds the APK another way, so that no earlier one is taken
 

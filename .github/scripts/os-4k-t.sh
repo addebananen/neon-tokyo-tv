@@ -69,7 +69,7 @@ t_open_tab() {
   done
   sleep 6
 }
-# (in three pieces: t1 the picker, t2 the quiet clock, the wakes, the welcome and accessibility, t3 looks of photos)
+# (in four pieces: t1 the picker's tabs, t4 its Films and Looks, t2 the quiet clock, the wakes, the welcome and accessibility, t3 looks of photos)
 # ---- Settings ----
 t_settings() {
   local n0 v0
@@ -234,6 +234,15 @@ t_tab youtube 3 youtube
 quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 sleep 5
 shot themes-youtube-ambient
+for kind in glass motion clock dream icons sound wake youtube; do
+  adb logcat -d -s OsThemes:I | grep "trying $kind:" > /dev/null || echo "::warning::the picker's $kind tab never tried a card"
+done
+fi
+
+# (Films and Looks on an emulator of their own: with the tabs before them they took an hour on a slow
+# machine, runs 1021 and 1028, and its last shots were never taken)
+if piece t4; then
+[ "$PART" = t4 ] && step=319
 # Films and Looks each opened on their own tab, as Look & feel's rows open them (the tab walk lost
 # its way after YouTube in runs 806 and 809: 320 and 323 caught the YouTube tab, 322 the Screensaver tab)
 t_open_tab films
@@ -301,7 +310,7 @@ shot themes-opened-on-wake
 key BACK
 sleep 4
 adb logcat -d -s OsThemes:I > "$OUT/themes.txt" 2>&1
-for kind in glass motion clock dream icons sound wake look youtube films; do
+for kind in look films; do
   grep -q "trying $kind:" "$OUT/themes.txt" || echo "::warning::the picker's $kind tab never tried a card"
 done
 fi
