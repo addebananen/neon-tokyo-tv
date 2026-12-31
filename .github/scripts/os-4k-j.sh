@@ -185,6 +185,14 @@ j_page Amp --es page amp --ei focus 1
 j_shot jam-panel-amp
 j_page Output --es page output --ei focus 1
 j_shot jam-panel-output
+# The player's own bass: Bass in focus (OK again opens it), its page, another coat and five strings
+j_page Main --es page main --ei focus 0
+j_shot jam-panel-own
+j_page Axe --es page axe --ei focus 0
+j_shot jam-axe
+jam --es axe "'bass:sunburst,0,rosewood,5'"; sleep 6; glass_caught_up 20 > /dev/null || true
+j_shot jam-axe-five
+jam --es axe "'bass:neon,0,ebony,4'"; sleep 2
 # A warning: the guard caught a loop (the panel says what it did, in the tuner's place)
 j_page Main --es page main --ei focus 2 --es problem feedback
 j_shot jam-panel-feedback
@@ -219,6 +227,10 @@ sleep 14; glass_caught_up 20 > /dev/null || true
 j_shot jam-panel-guitar
 p0=$(p_drawn); jam --es page board --ei focus 2; p_wait "$p0"
 j_shot jam-board-guitar
+jam --es axe "'guitar:surf,1,maple,6'"
+j_page Axe --es page axe --ei focus 1
+j_shot jam-axe-guitar
+jam --es axe "'guitar:neonpink,0,ebony,6'"
 j_close
 
 # Stopped: the card and the tile say it is ready, not live (and the song's ear stops listening)
@@ -253,7 +265,7 @@ j_shot dojo-home-tile
 dojo() { adb shell am start -n "$PKG/com.lumera.app.dojo.DojoActivity" "$@" > /dev/null 2>&1; }
 # a Dojo in use: some stars, 240 XP (the first lesson's XP takes it to the yellow belt)
 # (through the DUMP-protected debug broadcast; "saves": the demo's results are kept for these pictures)
-jam --es dojo "'fresh;saves;xp:240;stars:notes:0:3,notes:1:2,groove:0:3,groove:1:1,echo:0:2,echo:1:1;neck'"
+jam --es dojo "'fresh;saves;xp:240;stars:notes:0:3,notes:1:2,groove:0:3,groove:1:1,echo:0:2,echo:1:1;neck;best:notes:2:0.8:2600:8;best:groove:2:0.8:88:16:32;best:scales:0:0.8:900:32'"
 sleep 2
 # (its card in Home's Today row, as its player adds it: the day's lessons, the next one on OK)
 jam --es dojocard on
@@ -268,6 +280,25 @@ j_shot dojo-home
 dojo --es open home --ei focus 2
 sleep 6
 j_shot dojo-home-groove
+# (the player's own bass at the head of the page, and its own page: as it comes, then another)
+dojo --es open home --ei focus -2
+sleep 6
+j_shot dojo-home-bass
+jam --ei played 860
+dojo --es open bass
+sleep 8
+j_shot dojo-bass
+jam --es axe "'bass:sunburst,0,rosewood,5'"; sleep 8
+j_shot dojo-bass-five
+dojo --es open levels --es skill notes --ei level 2
+sleep 6
+j_shot dojo-levels-five
+dojo --es open tuner
+sleep 6
+j_now dojo-tuner-five
+jam --es axe "'bass:neon,0,ebony,4'"
+dojo --es open home --ei focus 2
+sleep 6
 # (the remote along the skills and into one and back)
 j_answers_from
 for k in DPAD_RIGHT DPAD_DOWN DPAD_LEFT DPAD_UP DPAD_LEFT DPAD_CENTER DPAD_DOWN DPAD_UP BACK DPAD_RIGHT; do timeout 20 adb shell input keyevent "$k"; sleep 1; done

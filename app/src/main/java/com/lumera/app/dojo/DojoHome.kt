@@ -47,14 +47,17 @@ internal fun DojoHomeScreen() {
     val skills = DojoData.SKILLS
     val go = DojoProgress.continueAt()
     val onGo = focus == DojoNav.CONTINUE && go != null
-    val focused = if (onGo) go!!.first else skills.getOrNull(focus) ?: skills[0]
+    val onBass = focus == DojoNav.BASS
+    val focused = if ((onGo || onBass) && go != null) go.first else skills.getOrNull(focus) ?: skills[0]
     DojoProgress.version
     Box(Modifier.fillMaxSize()) {
-        DojoBackdrop(focused.color)
+        // (where the Dojo opens it wears the player's own colour: every page does, the bass page says;
+        // along the skills it takes each one's)
+        DojoBackdrop(if (onBass || onGo) com.lumera.app.jam.accentOf(false) else focused.color)
         // (all of it on a 540 dp screen: two rows of five cards and the line under them)
         Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 24.dp)) {
-            TopLine()
-            Spacer(Modifier.height(12.dp))
+            TopLine(onBass)
+            Spacer(Modifier.height(11.dp))
             BeltLine(go, onGo)
             Spacer(Modifier.height(18.dp))
             // the skills: five over four
@@ -84,19 +87,19 @@ internal fun DojoHomeScreen() {
                 }
             }
             Spacer(Modifier.height(18.dp))
-            if (onGo) ContinueLine(go!!.first, go.second) else FocusLine(focused)
+            if (onBass) OwnBassLine() else if (onGo) ContinueLine(go!!.first, go.second) else FocusLine(focused)
         }
     }
 }
 
 /** The name, and what the bass comes in through. */
 @Composable
-private fun TopLine() {
+private fun TopLine(onBass: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        // (its drawing sits a little in from its box: moved out to the tiles' own edge, round 16)
-        BassMark(Cyan, Modifier.offset(x = (-4).dp).size(46.dp))
-        Spacer(Modifier.width(10.dp))
-        Say("BASS DOJO", 30.sp, font = Display, glow = Cyan, spacing = 1.sp)
+        // (the player's own bass where a mark stood: Up from Continue takes the remote to it)
+        OwnBass(onBass, Modifier.offset(x = (-8).dp))
+        Spacer(Modifier.width(8.dp))
+        Say("Bass Dojo", 28.sp, font = Display)
         Spacer(Modifier.weight(1f))
         // the bass sound in use, with its number key
         if (Jam.live) {
@@ -204,6 +207,7 @@ private fun BeltLine(go: Pair<Skill, Int>?, onGo: Boolean) {
  */
 @Composable
 private fun ContinueCard(s: Skill, level: Int, focused: Boolean) {
+    val own = com.lumera.app.jam.accentOf(false)
     val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 500f), label = "DojoGo")
     Row(
         Modifier
@@ -213,18 +217,18 @@ private fun ContinueCard(s: Skill, level: Int, focused: Boolean) {
             .graphicsLayer { val k = 1f + 0.05f * lit; scaleX = k; scaleY = k }
             .drawBehind {
                 val r = CornerRadius(20.dp.toPx())
-                if (lit > 0f) drawRoundRect(s.color.copy(alpha = 0.35f * lit), Offset(-5.dp.toPx(), -5.dp.toPx()), Size(size.width + 10.dp.toPx(), size.height + 10.dp.toPx()), CornerRadius(25.dp.toPx()))
+                if (lit > 0f) drawRoundRect(own.copy(alpha = 0.35f * lit), Offset(-5.dp.toPx(), -5.dp.toPx()), Size(size.width + 10.dp.toPx(), size.height + 10.dp.toPx()), CornerRadius(25.dp.toPx()))
                 // (quiet out of focus, a hairline and a faint tint, its colour kept in the play disc:
                 // a saturated rim competed with the tile in focus, round 15)
-                drawRoundRect(Brush.horizontalGradient(listOf(lerp(Color(0xFF16223D), s.color, 0.08f + 0.34f * lit), Color(0xFF0A1226))), cornerRadius = r)
-                drawRoundRect(lerp(Color.White.copy(alpha = 0.16f), s.color, lit), cornerRadius = r, style = Stroke((1f + 2f * lit).dp.toPx()))
+                drawRoundRect(Brush.horizontalGradient(listOf(lerp(Color(0xFF16223D), own, 0.08f + 0.34f * lit), Color(0xFF0A1226))), cornerRadius = r)
+                drawRoundRect(lerp(Color.White.copy(alpha = 0.16f), own, lit), cornerRadius = r, style = Stroke((1f + 2f * lit).dp.toPx()))
             }
             .padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // the play button: a disc in the skill's colour, its triangle in ink
         Box(Modifier.size(38.dp).drawBehind {
-            drawCircle(s.color)
+            drawCircle(own)
             val w = size.width
             val tri = androidx.compose.ui.graphics.Path().apply {
                 moveTo(w * 0.4f, w * 0.29f); lineTo(w * 0.73f, w * 0.5f); lineTo(w * 0.4f, w * 0.71f); close()
@@ -233,7 +237,7 @@ private fun ContinueCard(s: Skill, level: Int, focused: Boolean) {
         })
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
-            Say("CONTINUE · ${s.name.uppercase()}", 11.sp, color = lerp(s.color, Color.White, 0.25f * lit), font = Heavy, spacing = 1.5.sp)
+            Say("CONTINUE · ${s.name.uppercase()}", 11.sp, color = lerp(own, Color.White, 0.25f * lit), font = Heavy, spacing = 1.5.sp)
             Say("${level + 1} · ${s.levels[level].name}", 16.sp, font = Heavy)
         }
     }
@@ -244,7 +248,7 @@ private fun ContinueCard(s: Skill, level: Int, focused: Boolean) {
 private fun ContinueLine(s: Skill, level: Int) {
     val l = s.levels[level]
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(4.dp).height(34.dp).drawBehind { drawRoundRect(s.color, cornerRadius = CornerRadius(2.dp.toPx())) })
+        Box(Modifier.width(4.dp).height(34.dp).drawBehind { drawRoundRect(com.lumera.app.jam.accentOf(false), cornerRadius = CornerRadius(2.dp.toPx())) })
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Say(l.goal, 16.sp, font = Heavy)
@@ -454,18 +458,18 @@ private fun LevelPreview(s: Skill, i: Int, lv: Level) {
             .padding(horizontal = 18.dp, vertical = 14.dp)
     ) {
         val (strings, frets) = when (g) {
-            is Game.Fret -> g.strings to g.frets
-            is Game.Neck -> g.strings.let { if (g.all) listOf(0, 1, 2, 3) else it } to 0..Theory.FRETS
+            is Game.Fret -> Neck.of(g.strings) to g.frets
+            is Game.Neck -> g.strings.let { if (g.all) Neck.all.toList() else it } to 0..Theory.FRETS
             else -> null to null
         }
         val all = (g as? Game.Fret)?.naturals == false || (g as? Game.Neck)?.all == true
-        val spots = if (strings == null || frets == null) emptyList() else strings.flatMap { st -> frets.filter { f -> all || Theory.pc(Theory.STRING_MIDI[st] + f) in setOf(0, 2, 4, 5, 7, 9, 11) }.map { st to it } }
+        val spots = if (strings == null || frets == null) emptyList() else strings.flatMap { st -> frets.filter { f -> all || Theory.pc(Theory.openOf(st) + f) in setOf(0, 2, 4, 5, 7, 9, 11) }.map { st to it } }
         val weak = remember(spots, DojoProgress.version) { DojoProgress.weakest(spots) }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Say(if (spots.isEmpty()) "LEVEL ${i + 1} · WHAT YOU PLAY" else "YOUR NECK", 11.sp, color = s.color, font = Heavy, spacing = 2.sp)
             Spacer(Modifier.weight(1f))
             if (spots.isNotEmpty()) {
-                if (weak != null) Say("Weakest: ${Theory.pcName(Theory.STRING_MIDI[weak.first] + weak.second)} on the ${Theory.STRING_NAMES[weak.first]} string", 12.sp, color = Pink, font = Heavy)
+                if (weak != null) Say("Weakest: ${Theory.pcName(Theory.openOf(weak.first) + weak.second)} on the ${Theory.stringOf(weak.first)} string", 12.sp, color = Pink, font = Heavy)
                 else Say("${spots.count { DojoProgress.knows(it.first, it.second) >= 2 }} of ${spots.size} places known", 12.sp, color = Soft, font = Heavy)
             }
         }
@@ -475,34 +479,39 @@ private fun LevelPreview(s: Skill, i: Int, lv: Level) {
             is Game.Roots -> g.hits
             else -> null
         }
+        val board = com.lumera.app.jam.MyAxe.bass.board
         when {
-            strings != null && frets != null -> Column { Box(Modifier.fillMaxWidth().height(70.dp).drawBehind {
+            strings != null && frets != null -> Column { Box(Modifier.fillMaxWidth().height(if (Neck.count > 4) 80.dp else 70.dp).drawBehind {
                 val left = 22.dp.toPx()
                 val fw = (size.width - left) / (Theory.FRETS + 1)
-                fun y(st: Int) = size.height - 8.dp.toPx() - st * (size.height - 16.dp.toPx()) / 3f
-                // the frets the level uses, a band in the skill's colour
-                drawRoundRect(s.color.copy(alpha = 0.16f), Offset(left + frets.first * fw, 0f), Size((frets.last - frets.first + 1) * fw, size.height), CornerRadius(8.dp.toPx()))
+                fun y(st: Int) = size.height - 8.dp.toPx() - (st - Neck.low) * (size.height - 16.dp.toPx()) / (Neck.count - 1f)
+                // (the player's own neck's wood)
+                drawRoundRect(Brush.verticalGradient(listOf(board.top, board.foot)), Offset(left, 0f), Size(size.width - left, size.height), CornerRadius(8.dp.toPx()))
+                // the frets the level uses, a lighter band (the skill's colour on wood came out grey)
+                drawRoundRect(Color.White.copy(alpha = 0.06f), Offset(left + frets.first * fw, 0f), Size((frets.last - frets.first + 1) * fw, size.height), CornerRadius(8.dp.toPx()))
                 for (f in 0..Theory.FRETS + 1) drawLine(Color.White.copy(alpha = if (f == 1) 0.45f else 0.12f), Offset(left + f * fw, 4.dp.toPx()), Offset(left + f * fw, size.height - 4.dp.toPx()), (if (f == 1) 3f else 1f).dp.toPx())
-                for (st in 0 until 4) {
+                for (st in Neck.all) {
                     val on = st in strings
                     drawLine(Color.White.copy(alpha = if (on) 0.4f else 0.16f), Offset(left, y(st)), Offset(size.width, y(st)), 1.5.dp.toPx())
                 }
                 // the very notes it asks for, as the lesson rings them (four thick lines said
                 // "everything" and showed nothing to learn, round 16)
+                // (five strings lie closer: smaller dots, or they stand as columns)
+                val dot = (if (Neck.count > 4) 4.6f else 6f).dp.toPx()
                 for (st in strings) for (f in frets) {
-                    if (!all && Theory.pc(Theory.STRING_MIDI[st] + f) !in setOf(0, 2, 4, 5, 7, 9, 11)) continue
+                    if (!all && Theory.pc(Theory.openOf(st) + f) !in setOf(0, 2, 4, 5, 7, 9, 11)) continue
                     val c = Offset(left + (f + 0.5f) * fw, y(st))
-                    drawCircle(Night, 6.dp.toPx(), c)
+                    drawCircle(Night, dot, c)
                     // (how well the player knows the place: a ring, half lit, solid, and gold once it comes quickly)
                     val k = DojoProgress.knows(st, f)
                     val col = if (k == 3) Gold else s.color
-                    if (k > 0) drawCircle(col.copy(alpha = if (k == 1) 0.4f else 1f), 6.dp.toPx(), c)
-                    drawCircle(col.copy(alpha = if (k == 0) 0.55f else 1f), 6.dp.toPx(), c, style = Stroke(1.5.dp.toPx()))
-                    if (weak == (st to f)) drawCircle(Pink, 9.5.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+                    if (k > 0) drawCircle(col.copy(alpha = if (k == 1) 0.4f else 1f), dot, c)
+                    drawCircle(col.copy(alpha = if (k == 0) 0.55f else 1f), dot, c, style = Stroke(1.5.dp.toPx()))
+                    if (weak == (st to f)) drawCircle(Pink, dot + 2.8.dp.toPx(), c, style = Stroke(2.dp.toPx()))
                 }
             }) {
-                Column(Modifier.height(70.dp).padding(vertical = 2.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                    for (st in 3 downTo 0) Say(Theory.STRING_NAMES[st], 11.sp, color = if (st in strings) Color.White else Faint, font = Heavy)
+                Column(Modifier.height(if (Neck.count > 4) 80.dp else 70.dp).padding(vertical = 2.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                    for (st in Neck.all.reversed()) Say(Theory.stringOf(st), if (Neck.low < 0) 9.5.sp else 11.sp, color = if (st in strings) Color.White else Faint, font = Heavy)
                 }
             }
             // the fret numbers under it, the level's own range brighter
@@ -511,7 +520,9 @@ private fun LevelPreview(s: Skill, i: Int, lv: Level) {
                     if (f in setOf(0, 3, 5, 7, 9, 12) || f == frets.first || f == frets.last) Say("$f", 11.sp, font = Digits, color = if (f in frets) Color.White else Faint)
                 }
             }
-
+            // (what the dots say, learnt from here on without asking)
+            Spacer(Modifier.height(8.dp))
+            NeckKey(s.color)
             }
             hits != null -> Row(verticalAlignment = Alignment.CenterVertically) {
                 // one bar: four beats, the hits on them (and between them) as the lane draws them
@@ -545,6 +556,23 @@ private fun LevelPreview(s: Skill, i: Int, lv: Level) {
                 },
                 15.sp, font = Heavy, lines = 2
             )
+        }
+    }
+}
+
+/** The neck map's dots, and what each one says of the player. */
+@Composable
+private fun NeckKey(color: Color) {
+    Row(Modifier.fillMaxWidth().padding(start = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf("not yet" to 0, "found" to 1, "known" to 2, "quick" to 3).forEach { (word, k) ->
+            val c = if (k == 3) Gold else color
+            Box(Modifier.size(9.dp).drawBehind {
+                if (k > 0) drawCircle(c.copy(alpha = if (k == 1) 0.4f else 1f))
+                drawCircle(c.copy(alpha = if (k == 0) 0.55f else 1f), size.minDimension / 2f - 0.7.dp.toPx(), style = Stroke(1.4.dp.toPx()))
+            })
+            Spacer(Modifier.width(6.dp))
+            Say(word, 11.sp, color = Soft)
+            Spacer(Modifier.width(16.dp))
         }
     }
 }

@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import com.lumera.app.jam.Jam
 import com.lumera.app.os.OsAccess
 import kotlinx.coroutines.flow.first
@@ -35,7 +37,11 @@ import kotlin.math.sqrt
  * Up to [MOST] waves at a time; the floor asks for no frame while the bass rests.
  */
 internal class FloorWaves {
-    private class Wave(var at: Float, val loud: Float, var age: Float = 0f)
+    private class Wave(var at: Float, val loud: Float, var age: Float = 0f) {
+        /** What is left of it and how far out it is, worked out once a frame. */
+        var tall = loud
+        var out = 0f
+    }
 
     private val waves = ArrayList<Wave>()
     var tick by mutableIntStateOf(0)
@@ -66,7 +72,7 @@ internal class FloorWaves {
                 } else bed += (l - bed) * (1f - exp(-dt * if (l > bed) 30f else 6f))
                 // (the ear needs a moment to name the note: the newest wave finds its place)
                 waves.lastOrNull()?.let { if (it.age < 0.14f) it.at = placeOf() }
-                for (w in waves) w.age += dt
+                for (w in waves) { w.age += dt; w.tall = w.loud * exp(-w.age * 1.7f); w.out = w.age * SPEED }
                 waves.removeAll { it.age > LIFE }
                 tick++
                 if (waves.isEmpty() && l < 0.05f) break
@@ -79,8 +85,8 @@ internal class FloorWaves {
     private fun placeOf(): Float {
         place()?.let { return it }
         val m = Jam.note?.midi?.roundToInt() ?: return waves.lastOrNull()?.at ?: 0f
-        val s = Theory.STRING_MIDI.indexOfLast { it <= m }
-        val fret = if (s < 0) 0 else (m - Theory.STRING_MIDI[s]).coerceIn(0, 12)
+        val s = Neck.all.lastOrNull { Theory.openOf(it) <= m } ?: -2
+        val fret = if (s < -1) 0 else (m - Theory.openOf(s)).coerceIn(0, 12)
         // (the open strings spread a little by themselves: four plucks in one spot said nothing)
         return if (fret == 0) -0.85f + 0.12f * s.coerceAtLeast(0) else -0.8f + 1.6f * fret / 12f
     }
@@ -88,14 +94,14 @@ internal class FloorWaves {
     /** How high the floor stands at [x] (-1..1 across) and [z] (0 the horizon, 1 the foot), about -1..1. */
     fun lift(x: Float, z: Float): Float {
         var sum = 0f
-        for (w in waves) {
+        for (i in waves.indices) {
+            val w = waves[i]
             val dx = (x - w.at) * 1.15f
             val dz = (z - 0.62f) * 1.25f
             val d = sqrt(dx * dx + dz * dz)
-            val r = w.age * SPEED
-            val off = d - r
+            val off = d - w.out
             if (abs(off) > 0.42f) continue
-            sum += w.loud * exp(-w.age * 1.7f) * exp(-(off / 0.17f) * (off / 0.17f)) * cos(off * 15f)
+            sum += w.tall * exp(-(off / 0.17f) * (off / 0.17f)) * cos(off * 15f)
         }
         return sum.coerceIn(-1.2f, 1.2f)
     }
@@ -118,6 +124,7 @@ internal fun DojoFloor(accent: Color, modifier: Modifier, run: () -> Float, walk
     waves.place = place
     LaunchedEffect(still) { if (!still) waves.listen() }
     val line = remember { Path() }
+    val crests = remember { Crests() }
     Spacer(modifier.drawBehind {
         val w = size.width
         val h = size.height
@@ -134,10 +141,11 @@ internal fun DojoFloor(accent: Color, modifier: Modifier, run: () -> Float, walk
         if (!alive) for (i in -10..10) drawLine(floorColor, Offset(w / 2f + i * w * 0.02f, 0f), Offset(w / 2f + i * w * 0.16f, h), strokeWidth = stroke)
         else for (i in -10..10) {
             val x = i / 10f
-            wave(line, 30, floorColor, lit, stroke) { u ->
+            wave(line, crests, 24, floorColor, stroke) { u, p ->
                 val y = h * u * u
-                val up = waves.lift(sx(x, y).let { (it / w) * 2f - 1f }, u)
-                Triple(sx(x, y), y - up * h * RISE * (0.25f + 0.75f * u), up)
+                val across = sx(x, y)
+                val up = waves.lift((across / w) * 2f - 1f, u)
+                p[0] = across; p[1] = y - up * h * RISE * (0.25f + 0.75f * u); p[2] = up
             }
         }
         for (k in 0 until 9) {
@@ -146,36 +154,71 @@ internal fun DojoFloor(accent: Color, modifier: Modifier, run: () -> Float, walk
             val c = floorColor.copy(alpha = floorColor.alpha * p * if (first) 3f else if (way != null) 1.5f else 1f)
             val s = stroke * if (first) 1.8f else 1f
             if (!alive) drawLine(c, Offset(0f, h * p * p), Offset(w, h * p * p), strokeWidth = s)
-            else wave(line, 96, c, lit, s) { u ->
-                val y = h * p * p
+            else wave(line, crests, 64, c, s) { u, q ->
                 val up = waves.lift(u * 2f - 1f, p)
-                Triple(w * u, y - up * h * RISE * (0.25f + 0.75f * p), up)
+                q[0] = w * u; q[1] = h * p * p - up * h * RISE * (0.25f + 0.75f * p); q[2] = up
             }
         }
+        if (alive) crests.draw(this, lit, stroke)
         // (it dips into the dark under the line of words at the foot: a gold line ran through them, round 17)
         drawRect(Brush.verticalGradient(0.56f to Color.Transparent, 0.68f to Night.copy(alpha = 0.8f), 0.84f to Night.copy(alpha = 0.8f), 0.97f to Color.Transparent))
     })
 }
 
-private const val RISE = 0.17f
+private const val RISE = 0.2f
 
-/** One line of the floor over the waves: the line, and where a crest lifts it, its light. */
-private inline fun DrawScope.wave(path: Path, pieces: Int, base: Color, crest: Color, stroke: Float, at: (Float) -> Triple<Float, Float, Float>) {
+/** One line of the floor over the waves; where a crest lifts it, its light goes to [crests]. */
+private inline fun DrawScope.wave(path: Path, crests: Crests, pieces: Int, base: Color, stroke: Float, at: (Float, FloatArray) -> Unit) {
     path.rewind()
+    val p = crests.point
     var px = 0f
     var py = 0f
     var pu = 0f
     for (i in 0..pieces) {
-        val (x, y, up) = at(i / pieces.toFloat())
-        if (i == 0) path.moveTo(x, y) else {
-            path.lineTo(x, y)
+        at(i / pieces.toFloat(), p)
+        if (i == 0) path.moveTo(p[0], p[1]) else {
+            path.lineTo(p[0], p[1])
             // (its light rises and dies along the line: cut off where it passed a threshold it read
             // as broken pieces of line, round 18)
-            val k = ((up + pu) / 2f).coerceIn(0f, 1f)
-            val hi = k * k * (3f - 2f * k)
-            if (hi > 0.012f) drawLine(lerp(crest, Color.White, 0.35f * hi).copy(alpha = (1.05f * hi).coerceAtMost(0.9f)), Offset(px, py), Offset(x, y), stroke * (1f + 1.4f * hi))
+            val k = ((p[2] + pu) / 2f).coerceIn(0f, 1f)
+            crests.add(k * k * (3f - 2f * k), px, py, p[0], p[1])
         }
-        px = x; py = y; pu = up
+        px = p[0]; py = p[1]; pu = p[2]
     }
     drawPath(path, base, style = Stroke(stroke))
+}
+
+/**
+ * The light on the floor's crests, gathered in [STEPS] strengths and drawn in as many calls: each
+ * short piece was a call and four objects of its own, fifteen hundred of them a frame while the
+ * bass rang (the speed critic, round 27).
+ */
+private class Crests {
+    val point = FloatArray(3)
+    private val lines = Array(STEPS) { FloatArray(4 * 256) }
+    private val filled = IntArray(STEPS)
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE }
+
+    fun add(light: Float, x0: Float, y0: Float, x1: Float, y1: Float) {
+        if (light <= 0.012f) return
+        val s = (light * STEPS).toInt().coerceIn(0, STEPS - 1)
+        var a = lines[s]
+        val n = filled[s]
+        if (n + 4 > a.size) { a = a.copyOf(a.size * 2); lines[s] = a }
+        a[n] = x0; a[n + 1] = y0; a[n + 2] = x1; a[n + 3] = y1
+        filled[s] = n + 4
+    }
+
+    fun draw(on: DrawScope, crest: Color, stroke: Float) {
+        for (s in 0 until STEPS) {
+            if (filled[s] == 0) continue
+            val hi = (s + 0.5f) / STEPS
+            paint.color = lerp(crest, Color.White, 0.5f * hi).copy(alpha = (1.35f * hi).coerceAtMost(0.98f)).toArgb()
+            paint.strokeWidth = stroke * (1.2f + 2.4f * hi)
+            on.drawContext.canvas.nativeCanvas.drawLines(lines[s], 0, filled[s], paint)
+            filled[s] = 0
+        }
+    }
+
+    private companion object { const val STEPS = 16 }
 }

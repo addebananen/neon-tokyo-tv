@@ -57,6 +57,17 @@ internal abstract class Lesson(val skill: Skill, val index: Int, val demo: Boole
         private set
     open fun stop() { stopped = true }
 
+    /** The player's best run of this level before this one, or null. */
+    val best: DojoProgress.Best? = DojoProgress.best(skill.id, index)
+    /** This run, step by step, as [DojoProgress.Best] keeps it. */
+    protected val steps = ArrayList<Int>()
+    /** Ahead of the best run or not, and by how much in words; null before the first note or with no run to beat. */
+    var lead by mutableStateOf<Pair<Boolean, String>?>(null)
+        protected set
+    protected open val errs: List<Int> get() = emptyList()
+    /** What the run says against the best one before it: whether it beat it, in words. */
+    protected abstract fun against(b: DojoProgress.Best): Pair<Boolean, String>
+
     protected fun judged(j: Judge) {
         judge = j
         judgeAt = SystemClock.uptimeMillis()
@@ -83,9 +94,14 @@ internal abstract class Lesson(val skill: Skill, val index: Int, val demo: Boole
         stop()
         val a = accuracy
         val s = starsFor(a)
+        val run = best?.let { against(it) }
         // (a demo, the Dojo playing itself with no sound card, earns nothing: it shows what it would)
         result = if (demo && !DojoProgress.demoSaves) DojoProgress.preview(skill.id, index, s, bestCombo)
-        else DojoProgress.finish(skill.id, index, s, a, bestCombo)
+        else {
+            if (steps.isNotEmpty() && (best == null || run?.first == true)) DojoProgress.keepRun(skill.id, index, DojoProgress.Best(a, steps.toIntArray(), errs.toIntArray()))
+            DojoProgress.finish(skill.id, index, s, a, bestCombo)
+        }
+        result?.run = run
         android.util.Log.i("BassDojo", "result ${skill.id} ${index + 1}: $s stars, ${(a * 100).toInt()} %, combo $bestCombo, +${result?.xp} XP${if (result?.beltUp == true) ", new belt" else ""}")
         done = true
     }
@@ -141,9 +157,9 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
     private fun swung(n: Heard, right: Boolean) {
         val qq = question ?: return
         val asked = target?.spot?.takeIf { it.midi == n.midi }
-        val at = asked?.let { it.s to it.f } ?: (0 until 4)
+        val at = asked?.let { it.s to it.f } ?: Neck.all
             .filter { qq.strings.size != 1 || it == qq.strings[0] }
-            .map { it to n.midi - Theory.STRING_MIDI[it] }.filter { it.second in 0..Theory.FRETS }
+            .map { it to n.midi - Theory.openOf(it) }.filter { it.second in 0..Theory.FRETS }
             .minByOrNull { it.second } ?: return
         swing = Swing(at.first, at.second, SystemClock.uptimeMillis(), n.db, right)
         // (the neck learnt: what the player finds, and how fast, place by place)
@@ -152,6 +168,47 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
         }
     }
     override val marks: List<Mark> get() = log
+
+    // ---- against the player's own best run
+    /** Time spent playing (the phrases heard and the pauses between left out), ms. */
+    private var playMs = 0f
+    private var lastTick = 0L
+    private val total: Int by lazy { questions.sumOf { it.targets.size }.coerceAtLeast(1) }
+    /** How far the best run had come after as long, 0..1 of the lesson; -1 with none. */
+    var ghost by mutableFloatStateOf(-1f)
+        private set
+    /** Which note of this question the best run had come to by now (-1: not in it). */
+    val ghostNote: Int get() {
+        if (ghost < 0f) return -1
+        val before = questions.take(q).sumOf { it.targets.size }
+        val at = (ghost * total).toInt() - before
+        return if (at in 0 until (question?.targets?.size ?: 0)) at else -1
+    }
+
+    private fun stepDone() {
+        steps += playMs.roundToInt()
+        val b = best ?: return
+        say(b.at(steps.size / total.toFloat()) - playMs)
+    }
+    private var said = Int.MIN_VALUE
+    /** [ms] ahead of the best run (below nought: behind it), in words that change a tenth of a second at a time. */
+    private fun say(ms: Float) {
+        val tenth = (ms / 100f).toInt()
+        if (tenth == said) return
+        said = tenth
+        lead = (tenth >= 0) to if (tenth == 0) "Level with your best" else "%.1f s %s your best".format(java.util.Locale.US, abs(tenth) / 10f, if (tenth > 0) "ahead of" else "behind")
+    }
+
+    override fun against(b: DojoProgress.Best): Pair<Boolean, String> {
+        val now = (accuracy * 100).roundToInt()
+        val was = (b.acc * 100).roundToInt()
+        val quicker = (b.steps.last() - (steps.lastOrNull() ?: 0)) / 1000f
+        return when {
+            now > was -> true to "Your best run yet · $now%, was $was%"
+            now == was && quicker >= 0.1f -> true to "Your best run yet · %.1f s faster".format(java.util.Locale.US, quicker)
+            else -> false to "Your best still stands · $was%% in %.0f s".format(java.util.Locale.US, b.steps.last() / 1000f)
+        }
+    }
     private var demoQueued = -1
     val game = level.game
     val bpm = 92f
@@ -161,16 +218,16 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
         var last: Int? = null
         when (g) {
             is Game.Fret -> repeat(8) {
-                val qq = Theory.fretQuestion(r, g.strings, g.frets, g.naturals, last)
+                val qq = Theory.fretQuestion(r, Neck.of(g.strings), g.frets, g.naturals, last)
                 last = qq.targets.first().pc
                 questions += qq
             }
             is Game.Neck -> {
-                val (learn, test) = Theory.neckTargets(r, g.strings, g.all, g.across, null)
+                val (learn, test) = Theory.neckTargets(r, Neck.of(g.strings), g.all, g.across, null, Neck.low)
                 // (the learning pass is a short walk up the string with the map; then from memory)
                 val walk = learn.filter { it.f <= 12 }.take(8)
                 for (s in walk) questions += neckQuestion(s, true, g.seconds)
-                for (s in test.take(if (g.across) 16 else 10)) questions += neckQuestion(s, false, g.seconds)
+                for (s in test.take(if (g.across) 4 * Neck.count else 10)) questions += neckQuestion(s, false, g.seconds)
             }
             is Game.Pattern -> {
                 var lastRoot: Int? = null
@@ -192,7 +249,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
     }
 
     private fun neckQuestion(s: Theory.Spot, learn: Boolean, seconds: Float) = Theory.Question(
-        "Whole neck", "Play ${s.name} on the ${Theory.STRING_NAMES[s.s]} string",
+        "Whole neck", "Play ${s.name} on the ${Theory.stringOf(s.s)} string",
         listOf(Theory.Target(Theory.pc(s.midi), s.name, s.midi, s)), listOf(s.s), 0..Theory.FRETS,
         map = if (learn) listOf(s) else null, seconds = seconds
     )
@@ -218,7 +275,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
         // string, fret 5"; where any string counts, the note alone, or the tip named a string the
         // lesson never asked for, round 14)
         val one = question?.strings?.size == 1
-        val k = if (sp != null && one && (game is Game.Fret || game is Game.Neck)) "${tg.name} on the ${Theory.STRING_NAMES[sp.s]} string, ${if (sp.f == 0) "open" else "fret ${sp.f}"}" else tg.name
+        val k = if (sp != null && one && (game is Game.Fret || game is Game.Neck)) "${tg.name} on the ${Theory.stringOf(sp.s)} string, ${if (sp.f == 0) "open" else "fret ${sp.f}"}" else tg.name
         missed[k] = (missed[k] ?: 0) + 1
     }
 
@@ -265,6 +322,16 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
 
     override fun tick(onsets: List<Onset>, notes: List<Heard>) {
         val now = SystemClock.uptimeMillis()
+        if (phase == Phase.Play && lastTick > 0L) {
+            playMs += (now - lastTick).coerceAtMost(500L)
+            best?.let {
+                ghost = it.where(playMs)
+                // (the best run is past the note still asked: the words turn as its light goes by.
+                // They stood at "0.5 s ahead" under a light far in front, critic round 19)
+                if (steps.isNotEmpty() && steps.size < total) { val left = it.at((steps.size + 1f) / total) - playMs; if (left < 0f) say(left) }
+            }
+        }
+        lastTick = now
         when (phase) {
             // (a question that is played waits for its sounds, decoded anew once the Dojo has
             // been left a while: the first of them was silence, the speed critic, round 24)
@@ -287,6 +354,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
                         missedNow()
                         log += Mark(Judge.Miss, null, target?.name)
                         judged(Judge.Miss)
+                        stepDone()
                         phase = Phase.Between
                         phaseAt = now
                     }
@@ -306,6 +374,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
             log += Mark(if (slipped) Judge.Wrong else how, null, tg.name)
             slipped = false
             judged(how)
+            stepDone()
             wrong = null
             askedAt = SystemClock.uptimeMillis()
             if (t + 1 >= (question?.targets?.size ?: 0)) {
@@ -434,6 +503,27 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
 
     val lastBeat: Float get() = 4f + bars * 4
 
+    // ---- against the player's own best run: the points so far, and where each of its notes landed
+    private fun stepDone() {
+        steps += points
+        val b = best?.takeIf { it.steps.size == hits.size } ?: return
+        val was = b.steps[(steps.size - 1).coerceIn(0, b.steps.lastIndex)]
+        lead = (points >= was) to if (points == was) "Level with your best" else "${abs(points - was)} points ${if (points > was) "ahead of" else "behind"} your best"
+    }
+    /** How far off the beat the best run's note [i] was, ms; null where it missed it or there is none. */
+    fun bestErr(i: Int): Float? = best?.errs?.takeIf { it.size == hits.size }?.getOrNull(i)?.takeIf { it != DojoProgress.Best.MISSED }?.toFloat()
+    override val errs: List<Int> get() = hits.map { if (it.onset >= 0 && it.judge != Judge.Miss && it.judge != Judge.Wrong) it.errMs.roundToInt() else DojoProgress.Best.MISSED }
+    override fun against(b: DojoProgress.Best): Pair<Boolean, String> {
+        val now = (accuracy * 100).roundToInt()
+        val was = (b.acc * 100).roundToInt()
+        val more = points - (b.steps.lastOrNull() ?: 0)
+        return when {
+            now > was -> true to "Your best run yet · $now%, was $was%"
+            now == was && more > 0 -> true to "Your best run yet · $more points more"
+            else -> false to "Your best still stands · $was%"
+        }
+    }
+
     override val marks: List<Mark> get() = hits.map { h -> Mark(h.judge ?: Judge.Miss, if (h.onset >= 0) h.errMs else null, null) }
 
     override val practise: String?
@@ -546,6 +636,7 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
             }
             h.judge = j
             judged(j)
+            stepDone()
             val got = hits.filter { it.judge != null && it.judge != Judge.Miss }
             meanMs = if (got.isEmpty()) 0f else got.map { it.errMs }.average().toFloat()
             spreadMs = if (got.size < 2) 0f else kotlin.math.sqrt(got.map { (it.errMs - meanMs) * (it.errMs - meanMs) }.average()).toFloat()
@@ -562,7 +653,7 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
         for (h in hits) {
             if (h.judge != null) continue
             val f = DojoClick.frameOf(h.beat) ?: continue
-            if (Jam.frame() - f > windowMs * sr / 1000f) { h.judge = Judge.Miss; judged(Judge.Miss) }
+            if (Jam.frame() - f > windowMs * sr / 1000f) { h.judge = Judge.Miss; judged(Judge.Miss); stepDone() }
         }
         if (b > lastBeat + 1f) finish()
     }
@@ -582,14 +673,17 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
 }
 
 /**
- * Tune up: the four strings, each one done when it has been in tune for 0.6 s. The pitch read
+ * Tune up: the bass's own strings (four or five), each one done when it has been in tune for 0.6 s. The pitch read
  * wavers a few cents on a real string (and more as it fades), so the needle follows a smoothed
  * reading, "in tune" holds from 4 cents in to 6 cents out, and a moment's slip (under 0.25 s)
  * neither stops nor restarts the count.
  */
 internal class Tuner(val demo: Boolean) {
-    val strings = intArrayOf(28, 33, 38, 43)
-    val tuned = mutableStateListOf(false, false, false, false)
+    /** The first string's number on the neck: -1 with a low B. */
+    val low = Neck.low
+    val strings = IntArray(Neck.count) { Theory.openOf(low + it) }
+    val tuned = mutableStateListOf(*Array(strings.size) { false })
+    fun name(i: Int) = Theory.stringOf(low + i)
     var string by mutableIntStateOf(-1)
         private set
     var cents by mutableFloatStateOf(0f)
@@ -658,7 +752,7 @@ internal class Tuner(val demo: Boolean) {
         if (held >= 600L && !tuned[i]) {
             tuned[i] = true
             DojoSound.play(DojoSound.Fx.Tuned)
-            android.util.Log.i("BassDojo", "tuned ${Theory.STRING_NAMES[i]}")
+            android.util.Log.i("BassDojo", "tuned ${Theory.stringOf(low + i)}")
             if (tuned.all { it }) { allAt = now; DojoSound.play(DojoSound.Fx.Complete); android.util.Log.i("BassDojo", "all in tune") }
         }
     }

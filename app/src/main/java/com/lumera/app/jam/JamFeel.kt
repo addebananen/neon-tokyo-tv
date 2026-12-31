@@ -98,8 +98,6 @@ internal fun Modifier.gives(press: JamPress, on: Boolean): Modifier {
 }
 
 private const val FIRST = 0.5f
-private val BASS_STRINGS = intArrayOf(28, 33, 38, 43)
-private val GUITAR_STRINGS = intArrayOf(40, 45, 50, 55, 59, 64)
 
 /**
  * The bass mode's own mark: one string that is the player's. It lies still and thin until they
@@ -155,7 +153,7 @@ internal fun LiveString(
             swing = 0f
         }
     }
-    val strings = if (Jam.guitar) GUITAR_STRINGS else BASS_STRINGS
+    val strings = MyAxe.open(Jam.guitar)
     val on = strings.indexOfLast { it <= midi }
     val fret = if (on >= 0) (midi - strings[on]).coerceIn(0, 24) else 0
     // (read here, in the composition: draw-only reads in the panel's window did not always reach the screen)

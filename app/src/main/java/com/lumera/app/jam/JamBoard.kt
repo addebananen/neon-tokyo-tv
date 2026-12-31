@@ -315,7 +315,7 @@ private fun DrawScope.scaleAbout(k: Float, block: DrawScope.() -> Unit) {
 
 /** The cable in a layer of its own: its frames never draw the glass sheet round it again. */
 @Composable
-private fun Cable(modifier: Modifier, thick: Dp, colors: List<Color>, plate: Float, kick: Int = -1, gone: Float = 1f, end: Boolean = false, way: DrawScope.(Size) -> Way) {
+private fun Cable(modifier: Modifier, thick: Dp, colors: List<Color>, plate: Float, kick: Int = -1, gone: () -> Float = { 1f }, end: Boolean = false, way: DrawScope.(Size) -> Way) {
     val still = OsAccess.still
     val sig = remember { Signal() }
     LaunchedEffect(Unit) { sig.run() }
@@ -329,7 +329,7 @@ private fun Cable(modifier: Modifier, thick: Dp, colors: List<Color>, plate: Flo
         // (a sheet of its own, wider than the row: the cable runs out past both sides)
         val room = 30.dp.toPx()
         drawContext.canvas.saveLayer(Rect(-room, -room, size.width + room, size.height + room), sheet)
-        cable(kept[1] as Way, colors, sig, still, thick.toPx(), plate, kick, gone)
+        cable(kept[1] as Way, colors, sig, still, thick.toPx(), plate, kick, gone())
         drawContext.canvas.restore()
         // where it goes out: the TV, on the sheet's edge
         if (end) (kept[1] as Way).pts.last().let { e ->
@@ -371,7 +371,7 @@ internal fun BoardPage(accent: Color, board: JamBoard, give: JamPress, width: Dp
         LaunchedEffect(board.stomp) { if (board.stomp >= 0) { kick = board.stomp; kicks++ } }
         LaunchedEffect(kicks) { if (kicks > 0) { gone.snapTo(0f); gone.animateTo(1f, tween(620)) } }
         Box(Modifier.fillMaxWidth().height(BOX_H * 2 + between)) {
-            Cable(Modifier.fillMaxWidth().height(BOX_H * 2 + between), 5.dp, wins, 0f, kick, gone.value, end = true) { size ->
+            Cable(Modifier.fillMaxWidth().height(BOX_H * 2 + between), 5.dp, wins, 0f, kick, { gone.value }, end = true) { size ->
                 val y1 = JACK.toPx()
                 val y2 = (BOX_H + between + JACK).toPx()
                 val turn = (BOX_H + between / 2).toPx()

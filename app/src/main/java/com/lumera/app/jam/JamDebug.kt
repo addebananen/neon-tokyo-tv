@@ -41,6 +41,19 @@ internal object JamDebug {
             Jam.pickInstrument(parts[0] == "guitar")
             parts.getOrNull(1)?.toIntOrNull()?.let { Jam.pickMode(it - 1) }
         }
+        // the player's own bass or guitar: `--es axe bass:sunburst,0,rosewood,5` (finish, body, board, strings)
+        intent.getStringExtra("axe")?.let { a ->
+            val v = a.substringAfter(':').split(',')
+            val g = a.startsWith("guitar")
+            val was = MyAxe.of(g)
+            MyAxe.set(g, Axe(
+                AxeFinish.values().firstOrNull { it.id == v.getOrNull(0) } ?: was.finish,
+                v.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 2) ?: was.shape,
+                AxeBoard.values().firstOrNull { it.id == v.getOrNull(2) } ?: was.board,
+                v.getOrNull(3)?.toIntOrNull()?.takeIf { it in MyAxe.counts(g) } ?: was.strings,
+            ))
+        }
+        intent.getIntExtra("played", -1).takeIf { it >= 0 }?.let { MyAxe.debugPlayed(false, it.toLong(), System.currentTimeMillis() - 23L * 86_400_000L) }
         // Bass Dojo's progress for the CI's pictures: `--es dojo "fresh;xp:240;stars:notes:0:3,...;saves"`
         intent.getStringExtra("dojo")?.let { com.lumera.app.dojo.DojoProgress.debug(c, it) }
         when (intent.getStringExtra("jam")) {
@@ -72,7 +85,7 @@ internal object JamDebug {
             com.lumera.app.launcher.HomeToday.setAdded(c, id, if (on == "on") had + "dojo" else had - "dojo")
         }
         intent.getStringExtra("page")?.let { p ->
-            val page = when (p) { "board" -> JamPage.Board; "amp" -> JamPage.Amp; "output" -> JamPage.Output; else -> JamPage.Main }
+            val page = when (p) { "board" -> JamPage.Board; "amp" -> JamPage.Amp; "output" -> JamPage.Output; "axe" -> JamPage.Axe; else -> JamPage.Main }
             JamPanel.show(page, intent.getIntExtra("focus", if (page == JamPage.Main) JamRow.Modes.ordinal else 0))
         }
         // the song's chords: `--es song demo` plays the demo song (C Am F G) into their ear, `off` stops it
