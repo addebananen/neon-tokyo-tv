@@ -4,6 +4,7 @@ import android.util.Log
 import android.view.KeyEvent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +75,8 @@ internal object BoardStart {
 }
 
 private const val SCALE = 0.72f
+/** A board of two rows has the room of three: it stands larger, in the middle of it. */
+private const val SCALE_TWO = 0.86f
 
 @Composable
 internal fun StartPage(room: BoardRoom, photos: Boolean, people: Int, onDone: (List<BoardItem>, own: Boolean) -> Unit, onOne: () -> Unit, onClose: () -> Unit) {
@@ -125,10 +128,18 @@ internal fun StartPage(room: BoardRoom, photos: Boolean, people: Int, onDone: (L
         BoardWords("Make Home yours", 15f, Modifier.align(Alignment.TopCenter).padding(top = 34.dp), alpha = 0.7f)
         val places = remember(made) { BoardRules.lay(made).orEmpty() }
         val (wide, tall) = (BoardCell * 4 + BoardGap * 3) to boardHeight(BoardRules.ROWS)
-        Box(Modifier.align(Alignment.TopCenter).padding(top = 72.dp).size(wide * SCALE, tall * SCALE)) {
+        val rows = places.maxOfOrNull { it.row + it.size.rows } ?: 0
+        val few by animateFloatAsState(if (rows <= 2) 1f else 0f, if (OsAccess.still) tween(1) else spring(dampingRatio = 0.9f, stiffness = 320f), label = "StartFew")
+        Box(Modifier.align(Alignment.TopCenter).padding(top = 72.dp).requiredSize(wide, tall).graphicsLayer {
+            val k = SCALE + (SCALE_TWO - SCALE) * few
+            scaleX = k
+            scaleY = k
+            transformOrigin = TransformOrigin(0.5f, 0f)
+            translationY = few * (tall.toPx() * SCALE - boardHeight(2).toPx() * SCALE_TWO) / 2f
+        }) {
             made.zip(places).forEach { (item, place) ->
                 key(item.id) {
-                    val to = with(LocalDensity.current) { Offset(((BoardCell + BoardGap) * SCALE).toPx() * place.col, ((BoardRowHeight + BoardGap) * SCALE).toPx() * place.row) }
+                    val to = with(LocalDensity.current) { Offset((BoardCell + BoardGap).toPx() * place.col, (BoardRowHeight + BoardGap).toPx() * place.row) }
                     val spot = remember { Animatable(to, Offset.VectorConverter) }
                     val here = remember { Animatable(0f) }
                     LaunchedEffect(to) { if (spot.value != to) { if (OsAccess.still) spot.snapTo(to) else spot.animateTo(to, spring(dampingRatio = 0.86f, stiffness = 380f)) } }
@@ -136,17 +147,17 @@ internal fun StartPage(room: BoardRoom, photos: Boolean, people: Int, onDone: (L
                     LaunchedEffect(Unit) { delay(if (OsAccess.still) 0L else 40L * (place.row * 2 + place.col / 2)); here.animateTo(1f, tween(220)) }
                     Box(
                         Modifier.offset { IntOffset(spot.value.x.roundToInt(), spot.value.y.roundToInt()) }
-                            .graphicsLayer { scaleX = SCALE; scaleY = SCALE; transformOrigin = TransformOrigin(0f, 0f); alpha = here.value }
+                            .graphicsLayer { alpha = here.value }
                     ) { BoardStand(item, sample) }
                 }
             }
         }
         Row(Modifier.align(Alignment.TopCenter).padding(top = 322.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PageDial("Evenings are for", StartEvenings.entries[evenings].title, at == 0, turns = true)
-            PageDial("Someone far away", cities[city]?.title ?: "Nobody", at == 1, turns = true)
-            PageDial("Waiting for", waits[day]?.title ?: "Nothing", at == 2, turns = true)
-            PageDial(null, "Put it up", at == 3)
-            PageDial(null, "One by one", at == 4)
+            PageDial("Evenings are for", StartEvenings.entries[evenings].title, at == 0, turns = true, all = StartEvenings.entries.map { it.title }, tight = true)
+            PageDial("Someone far away", cities[city]?.title ?: "Nobody", at == 1, turns = true, all = cities.map { it?.title ?: "Nobody" }, tight = true)
+            PageDial("Waiting for", waits[day]?.title ?: "Nothing", at == 2, turns = true, all = waits.map { it?.title ?: "Nothing" }, tight = true)
+            PageDial(null, "Use this Home", at == 3, tight = true)
+            PageDial(null, "One by one", at == 4, tight = true)
         }
         BoardWords(
             when (at) {
@@ -160,7 +171,7 @@ internal fun StartPage(room: BoardRoom, photos: Boolean, people: Int, onDone: (L
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
             SheetHint("\u25C0 \u25B6", "Choose")
             if (at < 3) SheetHint("\u25B2 \u25BC", "Turn")
-            SheetHint("OK", if (at < 3) "Next" else if (at == 4) "Open" else "Put it up")
+            SheetHint("OK", if (at < 3) "Next" else if (at == 4) "Open" else "Use it")
             SheetHint("Back", "Cancel")
         }
     }

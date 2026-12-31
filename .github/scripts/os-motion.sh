@@ -163,8 +163,9 @@ if want a; then
 # The app switcher: the newest card shrinks out of the whole screen, cards glide, Up throws one
 # away, holding Up throws them all away (made-up apps: the preview never closes real ones)
 # The Top Shelf: the Neon Tokyo tile in focus turns the picture behind Home into what you were
-# watching (three well-known films stand in for a history here)
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf demo > /dev/null 2>&1
+# watching (three well-known films stand in for a history here; the sea at its plain night: with New
+# Year's fireworks on it Android ended the app over the emulator's slow drawing, run 1040)
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide night --es shelf demo > /dev/null 2>&1
 sleep 15
 record top-shelf 40
 shelf_base=$(adb logcat -d -s TopShelf:I | grep -c showing || true)
@@ -176,7 +177,7 @@ shelf_wait() { local i; for i in $(seq 1 40); do adb logcat -d -s TopShelf:I | g
 # stood in every shot, run 773: started once more then)
 if ! adb shell dumpsys activity activities 2>/dev/null | grep -m1 "ResumedActivity" | grep -q NeonHomeActivity; then
   echo "Home is gone from the front: started again"
-  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf demo > /dev/null 2>&1
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide night --es shelf demo > /dev/null 2>&1
   sleep 20
   for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; do adb shell input keyevent $k; sleep 1.2; done
 fi
@@ -197,7 +198,7 @@ record_end top-shelf
 # The music shelf: YT Music in focus while it plays turns the picture into the song (a painted
 # cover and a made-up song here); Spotify, which plays nothing, brings the home film back
 adb shell am force-stop "$PKG"
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf music > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide night --es shelf music > /dev/null 2>&1
 sleep 15
 record music-shelf 24
 adb shell input keyevent DPAD_RIGHT

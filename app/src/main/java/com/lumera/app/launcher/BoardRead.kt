@@ -141,11 +141,12 @@ internal fun rememberEvening(room: BoardRoom): Evening {
     val minute = rememberMinute()
     val hockey = if (HomeToday.demo) null else rememberHockey(room.hockey)
     val real = room.watching?.entries.orEmpty()
-    val entries = if (TopShelfDemo.on || HomeBoard.demo || (room.sample && real.isEmpty())) BoardSamples.evening else real
-    return remember(entries, minute, hockey) {
+    val saved = room.watching?.saved.orEmpty()
+    val entries = if (TopShelfDemo.on || HomeBoard.demo || (room.sample && real.isEmpty() && saved.isEmpty())) BoardSamples.evening else real
+    return remember(entries, saved, minute, hockey) {
         val match = hockey?.let { h -> HomeHockey.pick(h.games, h.team, minute) }?.game?.takeIf { it.coming }
         // (nothing begun yet: how late a film and an episode would make it, h14)
-        Evening.of(entries, minute, match?.let { it.start to "${it.home.short} \u2013 ${it.away.short}" }).orAny()
+        Evening.of(entries, minute, match?.let { it.start to "${it.home.short} \u2013 ${it.away.short}" }, saved).orAny()
     }.let { e ->
         // (the moon stands on the widget's own line too, once somebody has said when they go to bed)
         val context = LocalContext.current
@@ -240,7 +241,7 @@ private fun Photo.print() = Print(id, w.toFloat() / h, fx, fy, Color(tone), smal
 
 /** Pictures of the OS's own in the photos' place, where the gallery shows what they look like on Home. */
 private fun examples(context: Context): List<Print> = listOf<Pair<Int, Float>>(
-    com.lumera.app.R.drawable.home_style_nature to 1.5f, com.lumera.app.R.drawable.home_style_icelake to 1.78f, com.lumera.app.R.drawable.home_style_clean to 1.33f
+    com.lumera.app.R.drawable.home_style_nature to 1.5f, com.lumera.app.R.drawable.home_style_icelake to 1.78f, com.lumera.app.R.drawable.home_style_aurora to 1.33f
 ).map { (res, shape) ->
     Print("example$res", shape, 0.5f, 0.5f, Color(0xFF2A4A5E)) { _, _ ->
         android.graphics.BitmapFactory.decodeResource(context.resources, res, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2; inScaled = false })

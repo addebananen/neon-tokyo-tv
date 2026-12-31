@@ -754,7 +754,7 @@ private fun Words(
 @Composable
 private fun BoxScope.SkyCard(sky: SkyDay, color: Color, focused: Boolean, wide: Boolean = false, roomy: Boolean = false, narrow: Boolean = false) {
     val next = sky.next
-    val moon = "Moon ${(sky.moon * 100).toInt()}% lit"
+    val moon = "Moon ${(sky.moon * 100).roundToInt()}% lit"
     // The next light, and the sun times not already said by it (round 19: "Dawn at 07:40" over
     // "Sunrise 07:40" said the same time twice)
     val toSunrise = next.look == "dawn" && kotlin.math.abs(next.at % 24 - sky.rise) < 0.02
@@ -817,7 +817,7 @@ internal fun SkyPanel(sky: SkyDay, onDismiss: () -> Unit) {
                 PanelNote(
                     listOfNotNull(
                         "Sunrise ${OsSky.clock(sky.rise)}", "Sunset ${OsSky.clock(sky.set)}",
-                        "$hours h $minutes min of daylight", "Moon ${(sky.moon * 100).toInt()}% lit"
+                        "$hours h $minutes min of daylight", "Moon ${(sky.moon * 100).roundToInt()}% lit"
                     ).joinToString("  ·  "),
                     look
                 )

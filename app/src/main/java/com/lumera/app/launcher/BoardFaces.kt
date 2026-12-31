@@ -217,14 +217,16 @@ internal fun BoxScope.TonightFace(e: Evening, size: BoardSize, focused: Boolean)
         BoardHush(Glyph.Moon, "Nothing begun", if (size == BoardSize.Small) "OK for films" else "What you start watching shows here, and how late it gets", size)
         return
     }
-    val title = pick?.title ?: match!!.second
+    // (nothing begun or saved: what there is room for, said as that and not as a film called "A film", h16)
+    val any = pick != null && pick.entry == null && pick.title in Evening.ANY
+    val title = if (any) "Time for ${pick!!.title.replaceFirstChar { it.lowercase() }}" else pick?.title ?: match!!.second
     val at = pick?.let { e.end(it) } ?: match!!.first
-    val said = if (pick != null) "ends" else "starts"
+    val said = if (any) "until" else if (pick != null) "ends" else "starts"
     val time = pick?.let { e.endWords(it) } ?: boardClock(match!!.first)
     when (size) {
         BoardSize.Small -> Column(Modifier.fillMaxSize().padding(start = Pad, end = Pad, top = 11.dp, bottom = 9.dp)) {
             BoardWords(title, 16f, bold = true)
-            BoardWords(if (pick != null) "Start now, $said $time" else "$said $time", 13.5f, Modifier.padding(top = 1.dp), alpha = 0.8f)
+            BoardWords(if (any) "until $time" else if (pick != null) "Start now, $said $time" else "$said $time", 13.5f, Modifier.padding(top = 1.dp), alpha = 0.8f)
             Spacer(Modifier.weight(1f))
             EveningLine(e, e.share(at), Modifier.fillMaxWidth().height(12.dp), 4f, glint)
         }
@@ -477,16 +479,15 @@ internal fun BoxScope.CityFace(c: CityNow, size: BoardSize, who: String? = null,
     ) { BoardWords(it, size, alpha = alpha, bold = bold, shade = true) }
     when (size) {
         BoardSize.Small -> Column(Modifier.align(Alignment.TopStart).padding(start = Pad, top = 8.dp)) {
-            said(if (who != null) "$who \u00B7 ${c.city.title}" else c.city.title, 14.5f, 0.95f, bold = true)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                BoardWords(c.clock, 30f, bold = true, shade = true)
-                // (when the box will say that it is time to call)
+                said(if (who == null) c.city.title else if (call != null) who else "$who \u00B7 ${c.city.title}", 14.5f, 0.95f, bold = true)
+                // (when the box will say that it is time to call: beside the name, clear of the tower, h16)
                 if (call != null) {
-                    Spacer(Modifier.width(11.dp))
-                    NeonGlyph(Glyph.Bell, Color.White, Modifier.size(15.dp), plain = true)
-                    BoardWords(call, 14f, Modifier.padding(start = 4.dp), bold = true, shade = true)
+                    NeonGlyph(Glyph.Bell, BoardWarm, Modifier.padding(start = 9.dp).size(13.dp), plain = true)
+                    BoardWords(call, 14.5f, Modifier.padding(start = 4.dp), bold = true, color = BoardWarm, shade = true)
                 }
             }
+            BoardWords(c.clock, 30f, bold = true, shade = true)
         }
         BoardSize.Wide -> Column(Modifier.align(Alignment.CenterStart).padding(start = 16.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
@@ -530,7 +531,7 @@ internal fun BoxScope.BoardSkyFace(sky: SkyDay, size: BoardSize) {
             Column(Modifier.width(178.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 BoardWords(OsSky.name(sky.look), 18f, bold = true)
                 BoardWords(nextLine, 13.5f, alpha = 0.8f)
-                BoardWords(if (sky.up) "$light of daylight" else "Moon ${(sky.moon * 100).roundToInt()} % lit", 13.5f, alpha = 0.8f)
+                BoardWords(if (sky.up) "$light of daylight" else "Moon ${(sky.moon * 100).roundToInt()}% lit", 13.5f, alpha = 0.8f)
             }
             SkyArc(sky, Modifier.weight(1f).fillMaxHeight(), marks = true)
         }

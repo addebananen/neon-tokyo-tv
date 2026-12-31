@@ -260,11 +260,37 @@ internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Long
     LaunchedEffect(Unit) { drawn.animateTo(1f, tween(560, delayMillis = 60, easing = FastOutSlowInEasing)) }
     val mine = remember(plan) { DaySky.of(plan, plan.here, plan.lat, plan.lon, 11L) }
     val theirs = remember(plan) { DaySky.of(plan, plan.city.timeZone, plan.city.lat, plan.city.lon, 29L) }
-    BoardWords(if (who != null) "When to call $who" else "Here and in ${plan.city.title}", 15f, Modifier.align(Alignment.TopCenter).padding(top = 34.dp), alpha = 0.7f)
+    BoardWords(if (who != null) "When to call $who" else "When to call ${plan.city.title}", 15f, Modifier.align(Alignment.TopCenter).padding(top = 34.dp), alpha = 0.7f)
     // (on their own, so the hand on its way draws nothing of them again)
     Canvas(Modifier.fillMaxSize().graphicsLayer { }) {
         mine.draw(this, HoursSide.toPx(), SkyOne.toPx(), HoursWide.toPx(), SkyTall.toPx(), drawn.value)
         theirs.draw(this, HoursSide.toPx(), SkyTwo.toPx(), HoursWide.toPx(), SkyTall.toPx(), drawn.value)
+        // Where both are up: light from the one day to the other, soft at its ends, and on the two edges it leaves
+        val left = HoursSide.toPx()
+        val under = (SkyOne + SkyTall).toPx()
+        val two = SkyTwo.toPx()
+        val soft = 22.dp.toPx()
+        val lip = 16.dp.toPx()
+        plan.stretches.forEach { s ->
+            val a = left + HoursWide.toPx() * s.start
+            val b = left + HoursWide.toPx() * minOf(s.endInclusive, drawn.value)
+            if (b <= a) return@forEach
+            val all = Rect((a - soft / 2).coerceAtLeast(left), under - lip, (b + soft / 2).coerceAtMost(left + HoursWide.toPx()), two + lip)
+            drawContext.canvas.saveLayer(all.inflate(2f), Paint())
+            val h = all.height
+            drawRect(
+                Brush.verticalGradient(
+                    0f to Color.Transparent, lip / h to BoardWarm.copy(alpha = 0.62f), 0.5f to BoardWarm.copy(alpha = 0.3f), 1f - lip / h to BoardWarm.copy(alpha = 0.62f), 1f to Color.Transparent,
+                    startY = all.top, endY = all.bottom
+                ), all.topLeft, all.size
+            )
+            val k = (soft / all.width).coerceAtMost(0.5f)
+            // (one that goes on past the line's own end is cut there, not let out)
+            val first = if (s.start <= 0.001f) Color.Black else Color.Transparent
+            val last = if (s.endInclusive >= 0.999f) Color.Black else Color.Transparent
+            drawRect(Brush.horizontalGradient(0f to first, k to Color.Black, 1f - k to Color.Black, 1f to last, startX = all.left, endX = all.right), all.topLeft - Offset(2f, 2f), Size(all.width + 4f, all.height + 4f), blendMode = BlendMode.DstIn)
+            drawContext.canvas.restore()
+        }
     }
     Canvas(Modifier.fillMaxSize()) {
         val left = HoursSide.toPx()
@@ -272,14 +298,6 @@ internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Long
         val tall = SkyTall.toPx()
         val one = SkyOne.toPx()
         val two = SkyTwo.toPx()
-        // Where both are up: light from the one day to the other
-        plan.stretches.forEach { s ->
-            val a = left + wide * s.start
-            val b = left + wide * minOf(s.endInclusive, drawn.value)
-            if (b <= a) return@forEach
-            val under = one + tall
-            drawRect(Brush.verticalGradient(0f to BoardWarm.copy(alpha = 0.62f), 0.5f to BoardWarm.copy(alpha = 0.4f), 1f to BoardWarm.copy(alpha = 0.62f), startY = under, endY = two), Offset(a, under), Size(b - a, two - under))
-        }
         // The hand, through both days
         val x = left + wide * hand
         val ink = lerp(Color.White, BoardWarm, lit)
@@ -299,7 +317,10 @@ internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Long
     fun sky(top: androidx.compose.ui.unit.Dp, name: String, zone: TimeZone) = Box(Modifier.padding(start = HoursSide, top = top).width(HoursWide)) {
         BoardWords(name, 15f, Modifier.padding(start = 14.dp, top = 8.dp), bold = true, shade = true)
         val hours = remember(plan, zone) { plan.hours(zone) }
-        Along(hours.map { it.second }, Modifier.fillMaxWidth().padding(top = SkyTall - 23.dp)) { hours.forEach { BoardWords(it.first, 13f, alpha = 0.9f, shade = true) } }
+        Along(hours.map { it.second }, Modifier.fillMaxWidth().padding(top = SkyTall - 23.dp)) { 
+            // (none under the hand: it struck the hour through, h16)
+            hours.forEach { BoardWords(it.first, 13f, alpha = if (kotlin.math.abs(it.second - plan.share(moment)) < 0.016f) 0f else 0.9f, shade = true) }
+        }
     }
     sky(SkyOne, "Here", plan.here)
     sky(SkyTwo, if (who != null) "$who \u00B7 ${plan.city.title}" else plan.city.title, plan.city.timeZone)
@@ -365,7 +386,9 @@ private class DaySky(val top: List<Color>, val low: List<Color>, val dark: List<
                 skies.map { lerp(it[0], it[1], 0.35f) }, skies.map { it[2] },
                 suns.map { (1f - ((it + 7) / 12).toFloat()).coerceIn(0f, 1f) },
                 (high.toFloat() / N).takeIf { suns[high] > 0 && it in 0.02f..0.98f },
-                List(90) { Triple(r.nextFloat(), 0.08f + r.nextFloat() * 0.6f, 0.35f + r.nextFloat() * 0.65f) }
+                List(96) { Triple(r.nextFloat(), 0.08f + r.nextFloat() * 0.6f, 0.35f + r.nextFloat() * 0.65f) }
+                    // (none in the name at its start)
+                    .filter { (x, y, _) -> x > 0.24f || y > 0.4f }
             )
         }
     }

@@ -104,7 +104,7 @@ internal fun BoxScope.MailView(note: BoardNote, now: Long, answers: List<NoteAns
     val shape = RoundedCornerShape(22.dp)
     val ink = note.who?.let { faceLight(it) } ?: Color(0xFF8FD0FF)
     Row(
-        Modifier.align(Alignment.TopCenter).padding(top = 84.dp).width(640.dp).height(214.dp)
+        Modifier.align(Alignment.TopCenter).padding(top = 84.dp).width(672.dp).height(214.dp)
             .graphicsLayer { alpha = 1f - gone(); translationY = -46.dp.toPx() * gone(); scaleX = 1f - 0.06f * gone(); scaleY = scaleX }
             .clip(shape)
             .background(Brush.verticalGradient(listOf(Color(0xC24A6AA6), Color(0xC22A4378))))

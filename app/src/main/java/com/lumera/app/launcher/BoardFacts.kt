@@ -44,7 +44,7 @@ internal fun dayOf(at: Long, zone: TimeZone = TimeZone.getDefault()): Long = Mat
 // ---- Tonight ----
 
 /** One thing the evening could be: [minutes] of it left, so it ends [Evening.end]; [sure] when its length is known. */
-internal data class EveningPick(val title: String, val part: String?, val minutes: Int, val sure: Boolean, val progress: Float, val art: String?, val entry: ContinueEntry? = null) {
+internal data class EveningPick(val title: String, val part: String?, val minutes: Int, val sure: Boolean, val progress: Float, val art: String?, val entry: ContinueEntry? = null, /** From the watchlist: not begun, so OK opens its page. */ val saved: Boolean = false) {
     val key: String get() = entry?.let { "${it.type}:${it.id}" } ?: title
     val series: Boolean get() = entry?.type == "series"
     /** A whole one of it, from how much of it is left: what the episode after it takes. */
@@ -98,20 +98,24 @@ internal data class Evening(val now: Long, val picks: List<EveningPick>, val mat
 
     /** The same with a match on: what else there would be time for ([EveningPlan]). */
     fun withAny(): Evening = if (picks.isNotEmpty()) this else copy(picks = listOf(
-        EveningPick("A film", null, 115, false, 0f, null), EveningPick("An episode", null, 50, false, 0f, null)
+        EveningPick(ANY[0], null, 115, false, 0f, null), EveningPick(ANY[1], null, 50, false, 0f, null)
     ))
 
     companion object {
+        /** What an evening has room for with nothing begun and nothing saved. */
+        val ANY = listOf("A film", "An episode")
+
         /** The evening [entries] (what a profile is in the middle of) make from [now]. */
-        fun of(entries: List<ContinueEntry>, now: Long, match: Pair<Long, String>? = null): Evening = Evening(
+        fun of(entries: List<ContinueEntry>, now: Long, match: Pair<Long, String>? = null, saved: List<ContinueEntry> = emptyList()): Evening = Evening(
             now,
-            entries.take(4).map { e ->
+            // (what is begun comes first; what one has saved fills the evening up to three)
+            (entries.take(4) + saved.take((3 - entries.size).coerceAtLeast(0))).mapIndexed { i, e ->
                 val known = (e.leftMs / MIN).toInt()
                 EveningPick(
                     e.name, episodeLabel(e),
                     // (a next episode not begun has no length yet: an hour less a little for an episode, two for a film)
                     if (known > 0) known else if (e.type == "series") 50 else 115,
-                    known > 0, e.progress, e.background ?: e.poster, e
+                    known > 0, e.progress, e.background ?: e.poster, e, saved = i >= minOf(entries.size, 4)
                 )
             },
             match?.takeIf { it.first in now - 2 * HOUR..now + 6 * HOUR }

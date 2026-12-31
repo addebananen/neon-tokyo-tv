@@ -2,10 +2,12 @@
 # notifications as banners and in the Control Center (the Home & Control Center thread's own part).
 # os-4k.sh sources this for part h after its setup (the emulator at 3840x2160 and density 640, the
 # app installed, the log cleared); its helpers (shot, glass_caught_up, fail) and $OUT/$PKG are set.
+# (every start holds the sea at its plain night: New Year's fireworks took the software emulator 15
+# to 50 s behind, and shots showed the step before, run 1040; the looks themselves are part a3's)
 step=150
 h_log="$OUT/home-cc.txt"
 : > "$h_log"
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide night > /dev/null 2>&1
 sleep 14
 shot h-home
 
@@ -238,7 +240,7 @@ key BACK; sleep 3
 # An app inside Neon Tokyo (the bass thread's Dojo registers itself; a stand-in here): its own tile
 # after the four on Home, a place in All apps, and a card of its own in the app switcher
 adb shell am force-stop "$PKG"
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es extra demo > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide night --es extra demo > /dev/null 2>&1
 sleep 16
 shot home-extra
 key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; sleep 3
@@ -249,7 +251,7 @@ adb logcat -d -s HomeExtraApps:I | tail -n 2 >> "$h_log"
 adb logcat -d -s HomeExtraApps:I | grep -q "stand-in registered" || echo "::warning::the stand-in app inside Neon Tokyo never registered"
 adb shell am force-stop "$PKG"
 sw0=$(adb logcat -d -s AppSwitcher:I | grep -c "shown")
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es extra demo --es switcher "com.android.tv.settings,neon.demo" > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide night --es extra demo --es switcher "com.android.tv.settings,neon.dojo" > /dev/null 2>&1
 h_switcher "$sw0"
 shot switcher-extra
 key BACK; sleep 3
@@ -262,7 +264,7 @@ if [ "$PART" = h2 ]; then step=185; adb shell settings delete secure enabled_acc
 # becomes YouTube's (four of Blender's open films stand in for a feed here)
 adb shell am force-stop "$PKG"
 yt0=$(adb logcat -d -s TopShelf:I | grep -c "showing")
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf youtube > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide night --es shelf youtube > /dev/null 2>&1
 sleep 16
 # (Left more than once: run 51255346954's system dialog took a key and left the focus on YT Music)
 key DPAD_RIGHT; sleep 2; key DPAD_LEFT DPAD_LEFT
@@ -309,7 +311,7 @@ key BACK; sleep 3
 # YouTube Music's Top Shelf: the tile in focus (a song's cover and light, stand-ins here)
 adb shell am force-stop "$PKG"
 mu0=$(adb logcat -d -s TopShelf:I MusicShelf:I | grep -c "showing")
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf music > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide night --es shelf music > /dev/null 2>&1
 sleep 16
 key DPAD_RIGHT; sleep 2; key DPAD_LEFT DPAD_LEFT; sleep 2; key DPAD_RIGHT
 for _ in $(seq 1 30); do [ "$(adb logcat -d -s TopShelf:I MusicShelf:I | grep -c "showing")" -gt "$mu0" ] && break; sleep 0.5; done
@@ -319,7 +321,7 @@ h_shot music-shelf
 # The widgets on Home: chosen, moved, sized, taken away and put back with the remote alone
 b_home() { # <board>: that board (stand-ins for a family's own), the focus on the apps
   adb shell am force-stop "$PKG"; sleep 1
-  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 12
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide night > /dev/null 2>&1; sleep 12
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es os_board "$1" > /dev/null 2>&1
   local _; for _ in $(seq 1 60); do adb logcat -d -s OsCiHooks:I | grep -q "board $1:" && break; sleep 0.5; done
   # (run 962 shot each board before the emulator had drawn it: it is a dozen seconds behind here)

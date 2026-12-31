@@ -46,7 +46,9 @@ internal fun BoxScope.CityView(c: CityNow, size: BoardSize, dim: Float = 0f, hom
         val ink = lerp(lerp(haze, Color(0xFF101A3C), 0.72f), Color(0xFF060A1E), dark)
         val brush = Brush.verticalGradient(0f to sky[0], 0.58f to sky[1], 1f to sky[2])
         val rnd = Random(c.city.ordinal * 13L + 5)
-        val stars = List(if (size == BoardSize.Small) 14 else 34) { Triple(rnd.nextFloat() * w, rnd.nextFloat() * h * 0.62f, 0.35f + rnd.nextFloat() * 0.65f) }
+        val stars = List(if (size == BoardSize.Small) 26 else 48) { Triple(rnd.nextFloat() * w, rnd.nextFloat() * h * 0.62f, 0.35f + rnd.nextFloat() * 0.65f) }
+            // (none among the words: one on the y of "Tokyo" read as part of it, h16)
+            .filter { (x, _, _) -> x > (if (size == BoardSize.Small) 122f else 236f) * d }
         val tall = when (size) { BoardSize.Small -> h * 0.84f; BoardSize.Wide -> h * 0.88f; BoardSize.Large -> h * 0.86f } * mark.height
         val mx = w * when (size) { BoardSize.Small -> 0.77f; BoardSize.Wide -> 0.76f; BoardSize.Large -> 0.75f }
         val glowAt = Offset(mx, ground - tall * 0.4f)

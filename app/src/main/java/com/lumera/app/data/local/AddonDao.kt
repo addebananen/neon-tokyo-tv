@@ -350,6 +350,10 @@ interface AddonDao {
     @Query("SELECT * FROM watch_history WHERE profileId = :profileId AND lastWatched > :since")
     suspend fun getHistorySinceOf(profileId: Int, since: Long): List<WatchHistoryEntity>
 
+    /** Neon Tokyo OS: what one profile saved last, whichever profile is watching (Tonight on Home). */
+    @Query("SELECT * FROM watchlist WHERE profileId = :profileId ORDER BY addedAt DESC LIMIT 4")
+    fun getSavedFlowOf(profileId: Int): Flow<List<WatchlistEntity>>
+
     @Query("SELECT * FROM watchlist WHERE profileId = :profileId")
     suspend fun getWatchlistOf(profileId: Int): List<WatchlistEntity>
 

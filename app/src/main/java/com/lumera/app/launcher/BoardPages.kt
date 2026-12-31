@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -129,6 +130,9 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
                 Log.i(TAG, "started anew, ${made.joinToString { "${it.id} ${it.size}" }}")
                 ui.before = items
                 ui.anew = true
+                // (an hour set for a city that is no longer there is not told of another one)
+                items.filter { was -> was.kind == BoardKind.City && made.none { it.id == was.id && it.opts["city"] == was.opts["city"] } }
+                    .forEach { HomeCalls.drop(context, HomeCalls.keyOf(room.profile.id, it.id)) }
                 keep(made)
                 ui.focused = made.firstOrNull()?.id
                 ui.panel = null
@@ -513,20 +517,23 @@ private val DialHeight = 58.dp
 
 /** One of a page's dials: what it is ([title]) over what it stands at; without a title a plain button as tall as they are. */
 @Composable
-internal fun PageDial(title: String?, value: String, lit: Boolean, modifier: Modifier = Modifier, turns: Boolean = false) {
+internal fun PageDial(title: String?, value: String, lit: Boolean, modifier: Modifier = Modifier, turns: Boolean = false, /** Every answer it has: it is as wide as the longest, so nothing beside it moves as it turns (h16). */ all: List<String> = emptyList(), /** A little closer, where five stand in a row. */ tight: Boolean = false) {
     val on by animateFloatAsState(if (lit) 1f else 0f, tween(120), label = "PageDial")
     val ink = androidx.compose.ui.graphics.lerp(Color.White, Color(0xFF0A1530), on)
     if (title == null) Box(
-        modifier.height(DialHeight).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.16f + 0.78f * on)).padding(horizontal = 26.dp),
+        modifier.height(DialHeight).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.16f + 0.78f * on)).padding(horizontal = if (tight) 20.dp else 26.dp),
         contentAlignment = Alignment.Center
-    ) { BoardWords(value, 18f, color = ink, bold = true) }
+    ) { BoardWords(value, if (tight) 17f else 18f, color = ink, bold = true) }
     else Column(
-        modifier.height(DialHeight).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f + 0.87f * on)).padding(horizontal = 18.dp),
+        modifier.height(DialHeight).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f + 0.87f * on)).padding(horizontal = if (tight) 15.dp else 18.dp),
         verticalArrangement = Arrangement.Center
     ) {
         BoardWords(title, 13f, color = ink, alpha = 0.7f)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BoardWords(value, 20f, Modifier.widthIn(max = 220.dp), color = ink, bold = true)
+            Box {
+                remember(all) { all.sortedByDescending { it.length }.take(3) }.forEach { BoardWords(it, if (tight) 18f else 20f, Modifier.widthIn(max = 220.dp).graphicsLayer { alpha = 0f }.clearAndSetSemantics { }, bold = true) }
+                BoardWords(value, if (tight) 18f else 20f, Modifier.widthIn(max = 220.dp), color = ink, bold = true)
+            }
             if (turns) { Spacer(Modifier.width(10.dp)); DialMark(ink.copy(alpha = 0.3f + 0.55f * on)) }
         }
     }

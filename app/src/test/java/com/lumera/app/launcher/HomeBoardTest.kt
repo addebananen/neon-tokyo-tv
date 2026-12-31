@@ -150,6 +150,30 @@ class HomeBoardTest {
     }
 
     @Test
+    fun anEveningWithNothingBegunTakesFromTheWatchlist() = inSweden {
+        val now = at("2026-12-31 20:00")
+        fun film(id: String, left: Long = 0L, progress: Float = 0f) = com.lumera.app.domain.ContinueEntry(id, "movie", id, null, null, null, progress, false, null, null, 0L, left)
+        val saved = listOf(film("s1"), film("s2"), film("s3"), film("s4"))
+        assertEquals(listOf("s1", "s2", "s3"), Evening.of(emptyList(), now, null, saved).orAny().picks.map { it.title })
+        assertTrue(Evening.of(emptyList(), now, null, saved).picks.all { it.saved })
+        // (what is begun comes first, and is played; the rest is opened)
+        val mixed = Evening.of(listOf(film("a", 40 * 60_000L, 0.5f)), now, null, saved).picks
+        assertEquals(listOf("a" to false, "s1" to true, "s2" to true), mixed.map { it.title to it.saved })
+        assertEquals(4, Evening.of((1..5).map { film("a$it", 60_000L, 0.5f) }, now, null, saved).picks.size)
+    }
+
+    @Test
+    fun theMoonMovesAndTheFilmsStay() = inSweden {
+        val e = Evening(at("2026-12-31 20:00"), listOf(EveningPick("A", null, 90, true, 0f, null)))
+        val first = EveningPlan(e, at("2026-12-31 23:30"))
+        val earlier = EveningPlan(e, at("2026-12-31 22:30"), first.span)
+        assertEquals(first.span, earlier.span)
+        assertEquals(first.share(e.end(e.picks[0])), earlier.share(e.end(e.picks[0])), 0.0001f)
+        // (past the line's end it goes further out)
+        assertTrue(EveningPlan(e, at("2027-01-01 02:00"), first.span).span > first.span)
+    }
+
+    @Test
     fun citiesHaveTheirOwnHourAndLight() = inSweden {
         val c = CityNow.of(BoardCity.Tokyo, at("2026-12-31 20:14"))
         assertEquals("04:14", c.clock)

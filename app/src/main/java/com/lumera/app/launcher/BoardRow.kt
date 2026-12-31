@@ -184,7 +184,7 @@ internal fun BoardMapHint(ui: BoardUi, on: Boolean, lit: () -> Float, modifier: 
     // pane was on its way up; speed critic round 28)
     // (gone at once when the widgets themselves come into sight: they stand where it stood, round 64)
     if (ui.inSight) return
-    val hint = animateFloatAsState(if (on) 1f else 0f, tween(220), label = "BoardMap")
+    val hint = animateFloatAsState(if (on) 1f else 0f, if (on) tween(220, delayMillis = 170) else tween(120), label = "BoardMap")
     val there by remember { derivedStateOf { hint.value > 0.01f } }
     if (there) Column(modifier.graphicsLayer { alpha = 0.6f * hint.value * lit() }, horizontalAlignment = Alignment.CenterHorizontally) {
         BoardMap(ui.places, cell = 14.dp, tall = 6.dp)
@@ -429,6 +429,9 @@ internal fun HomeBoardRow(
     // (what was here from the start is just there; what comes later comes in)
     val settled = remember { booleanArrayOf(false) }
     LaunchedEffect(Unit) { settled[0] = true }
+    // (the plus stands where another widget is going: it is let out first, none slides over its words, h16)
+    val plusWas = remember { arrayOf(plus) }
+    val clears = remember(shown, plus) { (plusWas[0]?.let { p -> p != plus && places.any { it.covers(p.col, p.row) } } == true).also { plusWas[0] = plus } }
     Box(
         Modifier
             .size(BoardCell * 4 + BoardGap * 3, boardHeight(ui.rows))
@@ -450,7 +453,7 @@ internal fun HomeBoardRow(
                     // (at rest a large one stands as its wide self, and unfolds as Home rises)
                     folded = !open && inSight && place.row == 0 && item.size == BoardSize.Large,
                     alpha = { if (place.row == 0) maxOf(sightK, shownK) else shownK },
-                    comesIn = settled[0], goes = goes, after = if (leaving.isEmpty()) 0L else 90L,
+                    comesIn = settled[0], goes = goes, after = if (leaving.isNotEmpty()) 90L else if (clears) 80L else 0L,
                     onFocus = onFocus,
                     onHold = {
                         if (ui.edit == null && !item.id.startsWith("guest-")) {
@@ -467,7 +470,7 @@ internal fun HomeBoardRow(
         if (plus != null) key(BoardRules.PLUS) {
             // (a board nobody has touched is made one's own from three questions)
             val new = remember(setup) { HomeBoard.untouched(context, profile.id) }
-            PlusTile(plus, ui, shape, if (new) "Make it yours" else "Add a widget", { shownK }, onFocus, onAdd = { if (new) ui.panel = BoardPanel.Start else ui.gallery = true }, onHold = { armed[1] = false; ui.edit = BoardEdit(BoardRules.PLUS, if (ui.before != null) 1 else 0) })
+            PlusTile(plus, ui, shape, if (new) "Make it yours" else "Add a widget", { shownK }, onFocus, late = settled[0], onAdd = { if (new) ui.panel = BoardPanel.Start else ui.gallery = true }, onHold = { armed[1] = false; ui.edit = BoardEdit(BoardRules.PLUS, if (ui.before != null) 1 else 0) })
         }
     }
 
@@ -488,18 +491,20 @@ private class Placed(val at: () -> IntOffset, val there: () -> Float)
  * other as one took more room (critic h15).
  */
 @Composable
-private fun placedAt(place: BoardPlace, moving: Boolean, after: Long = 0L, hops: Boolean = false): Placed {
+private fun placedAt(place: BoardPlace, moving: Boolean, after: Long = 0L, hops: Boolean = false, late: Boolean = false): Placed {
     val density = LocalDensity.current
     val to = with(density) { Offset((BoardCell + BoardGap).toPx() * place.col, (BoardRowHeight + BoardGap).toPx() * place.row) }
     val at = remember { Animatable(to, Offset.VectorConverter) }
-    val there = remember { Animatable(1f) }
+    // ([late]: it comes in where another may still be on its way out)
+    val there = remember { Animatable(if (late && !OsAccess.still) 0f else 1f) }
     LaunchedEffect(to) {
-        if (at.value == to) { if (there.value < 1f) there.animateTo(1f, tween(120)); return@LaunchedEffect }
+        if (at.value == to) { if (late && there.value == 0f) delay(460); if (there.value < 1f) there.animateTo(1f, tween(120)); return@LaunchedEffect }
         if (OsAccess.still) { at.snapTo(to); there.snapTo(1f); return@LaunchedEffect }
         if (!moving && (hops || at.targetValue.y != to.y)) {
             there.animateTo(0f, tween(80))
             at.snapTo(to)
-            delay(if (hops) 280 else 60)
+            // (the plus waits until the last of the others has slid away from where it goes)
+            delay(if (hops) 460 else 60)
             there.animateTo(1f, tween(160))
             return@LaunchedEffect
         }
@@ -570,13 +575,13 @@ private fun BoxScope.BoardTile(
         focusRequester = ui.requester(item.id),
         onFocus = { ui.focused = item.id; onFocus(fact.label, fact.color) },
         lift = if (edit == null) Lift.None else if (!mine) Lift.Other else if (edit.moving != null) Lift.Lifted else Lift.None,
+        // (the one being changed is outlined for as long as it is, wherever the focus is on its way: one
+        // line, in the place of the focus's own; two of them made white corners, h16)
+        ringed = mine,
         onGlass = { BoardFold(size, shape, item.kind == BoardKind.Photo) { s -> fact.under?.invoke(this, s) } }
     ) { focused ->
         BoardFold(size, shape, item.kind == BoardKind.Photo) { s -> fact.face(this, s, focused && ui.edit == null) }
         if (fact.whole) Box(Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 0.22f), shape))
-        // (the one being changed is outlined for as long as it is, wherever the focus is on its way)
-        val outlined by animateFloatAsState(if (mine) 1f else 0f, tween(140), label = "BoardMine")
-        if (outlined > 0.01f) Box(Modifier.fillMaxSize().border(2.5.dp, Color.White.copy(alpha = outlined), shape))
     }
 }
 
@@ -599,8 +604,8 @@ internal fun BoardFold(size: BoardSize, shape: RoundedCornerShape, flows: Boolea
 }
 
 @Composable
-private fun PlusTile(place: BoardPlace, ui: BoardUi, shape: RoundedCornerShape, words: String, alpha: () -> Float, onFocus: (String, Color) -> Unit, onAdd: () -> Unit, onHold: () -> Unit) {
-    val placed = placedAt(place, false, hops = true)
+private fun PlusTile(place: BoardPlace, ui: BoardUi, shape: RoundedCornerShape, words: String, alpha: () -> Float, onFocus: (String, Color) -> Unit, late: Boolean, onAdd: () -> Unit, onHold: () -> Unit) {
+    val placed = placedAt(place, false, hops = true, late = late)
     val (w, h) = boardDims(BoardSize.Small)
     val edit = ui.edit
     NeonTile(

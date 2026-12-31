@@ -1149,7 +1149,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             val sea = com.lumera.app.os.NeonOs.active && style == HomeStyle.DeepBlue
             // (widgets that wait under the apps leave room at the foot for their small map)
             val waits = board?.waits == true
-            val foot = if (board?.inSight == true) BoardFoot else if (sea) 62.dp else if (waits) 66.dp else 30.dp
+            val foot = if (board?.inSight == true) BoardFoot else if (sea) (if (waits) 70.dp else 62.dp) else if (waits) 78.dp else 30.dp
             val lowest = with(density) { (maxHeight - foot - (rowsTop - tabsTop)).toPx() }
             // (the widgets' first row stands under the apps where it is kept in sight)
             val inSight = if (board?.inSight == true) with(density) { (11.dp + BoardRowHeight).toPx() } else 0f
@@ -2469,7 +2469,7 @@ private fun AllApps(
  * so in light instead: the glass brightens from the top and a clear white rim goes round it
  * (round 32: the Today card in focus read the same as the ones beside it)
  */
-private fun Modifier.wideFocus(shape: Shape, lit: () -> Float): Modifier = drawWithCache {
+private fun Modifier.wideFocus(shape: Shape, rim: () -> Float, lit: () -> Float): Modifier = drawWithCache {
     val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
     val body = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.16f), 0.55f to Color.White.copy(alpha = 0.06f), 1f to Color.White.copy(alpha = 0.03f))
     val w = 2.5.dp.toPx()
@@ -2479,7 +2479,7 @@ private fun Modifier.wideFocus(shape: Shape, lit: () -> Float): Modifier = drawW
         if (l > 0f) drawPath(path, body, alpha = l)
         drawContent()
         // (over what lies on the glass: a widget that is all picture hid it, h14)
-        if (l > 0f) clipPath(path) { drawPath(path, Color.White, style = ring, alpha = 0.9f * l) }
+        if (l > 0f) clipPath(path) { drawPath(path, Color.White, style = ring, alpha = 0.9f * l * rim()) }
     }
 }
 
@@ -2526,8 +2526,11 @@ internal fun NeonTile(
     // How far a wide card comes out each side in focus at most (the Games tab's Continue card
     // grows from its middle by less, so both its sides move as every other card's do)
     wideGrow: Dp = 10.dp,
+    // One clear white line round it instead of the focus's own rim (a widget being changed)
+    ringed: Boolean = false,
     content: @Composable BoxScope.(focused: Boolean) -> Unit
 ) {
+    val ring by animateFloatAsState(if (ringed) 1f else 0f, tween(140), label = "TileRing")
     // (a card of another part's own on Home's board: held, it opens the board's tools)
     val onLongClick = onLongClick ?: LocalTileHold.current
     val look = LocalHomeLook.current
@@ -2770,7 +2773,7 @@ internal fun NeonTile(
                         look.glassMode, shape, lit = { tube }, dim = look.shade == null,
                         glow = breath?.let { b -> { tube * b.value } }
                     )
-                    .then(if (com.lumera.app.os.NeonOs.active && width > 200.dp && !com.lumera.app.os.OsAccess.contrast) Modifier.wideFocus(shape) { tube } else Modifier)
+                    .then(if (com.lumera.app.os.NeonOs.active && width > 200.dp && !com.lumera.app.os.OsAccess.contrast) Modifier.wideFocus(shape, { 1f - ring }) { tube } else Modifier)
                     // Increase contrast: the tile in focus wears a plain white ring, the one sure
                     // sign over any picture (round 51: with it on, only a faint glow told it apart)
                     .then(if (com.lumera.app.os.NeonOs.active && com.lumera.app.os.OsAccess.contrast) Modifier.drawWithContent {
@@ -2849,7 +2852,7 @@ internal fun NeonTile(
                                 // The icon lifts off the glass
                                 GlassFocus.Layers -> {
                                     // (a wide card's words fill it: they rise, and stay the card's own size)
-                                    val l = tube * (if (com.lumera.app.os.NeonOs.active && width > 200.dp) 0.15f else 1f)
+                                    val l = tube * (if (com.lumera.app.os.NeonOs.active && width > 200.dp) 0.15f else 1f) * (1f - ring)
                                     scaleX = 1f + 0.1f * l
                                     scaleY = 1f + 0.1f * l
                                     translationY = -4.dp.toPx() * l
@@ -2881,6 +2884,7 @@ internal fun NeonTile(
         }
         if (glass) {
             Box(Modifier.size(width, height)) {
+                if (ringed || ring > 0f) Box(Modifier.fillMaxSize().border(2.5.dp, Color.White.copy(alpha = ring), shape))
                 if (onHold != null) HoldLight(shape, Color.White, progress = { holdLight.value })
                 if (isLifted) LiftArrows(Color.White)
             }
