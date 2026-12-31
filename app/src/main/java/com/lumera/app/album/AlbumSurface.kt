@@ -58,6 +58,8 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     private var awake = false
     private var view = given ?: AlbumStore.setup.value.view
     private var pin: Photo? = null
+    @Volatile private var hushed = false
+    private var paused = false
 
     /** Told on the main thread as the view on the screen, or the picture leading it, becomes another. */
     var onNow: ((AlbumView, Photo?) -> Unit)? = null
@@ -85,8 +87,8 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         super.onDetachedFromWindow()
     }
 
-    fun onPause() { awake = false; settle() }
-    fun onResume() { awake = true; settle() }
+    fun onPause() { paused = true; settle() }
+    fun onResume() { paused = false; settle() }
 
     override fun surfaceCreated(holder: SurfaceHolder) {}
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
@@ -98,7 +100,7 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
 
     /** Starts or stops the drawing as the surface and the page come and go. */
     private fun settle() {
-        val go = there && awake
+        val go = there && awake && !paused
         if (go == (thread != null)) return
         if (go) {
             val holder = surface.holder
@@ -138,6 +140,7 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
             clockWords = { osClock(app) to osDate(System.currentTimeMillis()) },
             dateWords = { month.format(Date(it)) }
         )
+        st.hushed = hushed
         stage = st
         show = AlbumShow(st, view).also { s -> pin?.let { s.pin(it) } }
         beat = Choreographer.getInstance()
@@ -199,6 +202,9 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
 
     /** [photo] by itself, or null: back to the view. */
     fun pin(photo: Photo?) { if (photo == pin) return; pin = photo; on { it.pin(photo) } }
+
+    /** The page's words lie over it, or no longer do. */
+    fun hush(on: Boolean) { if (on == hushed) return; hushed = on; handler?.post { stage?.hushed = on } }
 
     fun turn(by: Int) = on { it.turn(by) }
 

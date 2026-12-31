@@ -106,6 +106,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
             return first
         }
         val before = curtain
+        val told = stage.breathe(dt)
         if (closing) {
             curtain = (curtain + dt / (if (pinned != null) 0.16f else if (wanted != null) 0.35f else 0.9f)).coerceAtMost(1f)
             if (curtain >= 1f) {
@@ -129,7 +130,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
             curtain = (curtain - dt / (if (pinned != null) 0.3f else 1.4f)).coerceAtLeast(0f)
         }
         if (view == AlbumView.Mix && pinned == null && round.size > 1 && !closing && began >= 0 && time - began > stage.hold(MIX)) closing = true
-        return s.moving || curtain != before || curtain > 0f
+        return s.moving || told || curtain != before || curtain > 0f
     }
 
     fun draw(c: Canvas) {

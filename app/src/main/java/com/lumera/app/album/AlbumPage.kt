@@ -112,6 +112,7 @@ internal fun AlbumPage(ui: AlbumUi) {
         val rise = remember { Animatable(0f) }
         val up = !ui.watching && !ui.adding && photos.isNotEmpty()
         LaunchedEffect(up) { rise.animateTo(if (up) 1f else 0f, tween(if (up) 240 else 200, easing = LinearOutSlowInEasing)) }
+        LaunchedEffect(up) { ui.surface.hush(up) }
         if (rise.value > 0.001f || up) Shelf(ui, photos, setup) { rise.value }
         if (ui.adding) Adding(ui, photos.size)
     }
@@ -134,8 +135,10 @@ private fun BoxScope.Shelf(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup, 
     // Night under the foot of the screen, so the words and the cards read on any picture
     Box(
         Modifier.fillMaxSize().graphicsLayer { alpha = rise() }.drawBehind {
-            drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.34f to Color.Transparent, 0.62f to Night.copy(alpha = 0.80f), 1f to Night.copy(alpha = 0.96f)))
-            drawRect(Brush.horizontalGradient(0f to Night.copy(alpha = 0.45f), 0.5f to Color.Transparent), topLeft = Offset(0f, size.height * 0.4f), size = Size(size.width, size.height * 0.6f))
+            drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.28f to Color.Transparent, 0.46f to Night.copy(alpha = 0.50f), 0.62f to Night.copy(alpha = 0.82f), 1f to Night.copy(alpha = 0.96f)))
+            // (and a pool of it behind the words at the left, without an edge anywhere)
+            val o = Offset(size.width * 0.12f, size.height * 0.62f)
+            drawRect(Brush.radialGradient(0f to Night.copy(alpha = 0.55f), 0.5f to Night.copy(alpha = 0.32f), 1f to Color.Transparent, center = o, radius = size.width * 0.42f))
         }
     )
     Column(
@@ -151,7 +154,10 @@ private fun BoxScope.Shelf(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup, 
                 AlbumUi.Tab.entries.forEach { t -> TabWord(t.title, open = t == ui.tab, lit = t == ui.tab && ui.row == AlbumUi.Row.Tabs) }
             }
             Spacer(Modifier.weight(1f))
-            BasicText(if (photos.size == 1) "1 picture" else "${photos.size} pictures", style = words(12.5f, 0.66f))
+            BasicText(
+                if (photos.size == 1) "1 picture" else "${photos.size} pictures", style = words(12.5f, 0.8f),
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xB8060C1C)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp)
+            )
         }
         Spacer(Modifier.height(22.dp))
         val said = said(ui, photos, setup)
@@ -224,7 +230,7 @@ private fun said(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup): Said = wh
                     listOf("${p.w} \u00D7 ${p.h}", if (whole) "Fills the screen" else if (p.upright) "Upright" else "Its real size") + (if (p.id == ui.worn) listOf("On Home") else emptyList()),
                     if (ui.row == AlbumUi.Row.Actions && ui.acts().getOrNull(ui.actAt) == AlbumUi.Act.Home) (if (whole) "Behind Home, pixel for pixel, with the clock and the rows over it." else "Behind Home at its real size, in the upper corner, melting into its own light.")
                     else if (whole) "Has the pixels for the whole screen, shown one for one."
-                    else "Never drawn larger than it is: $share % of the screen in its own pixels, and a frame or a collage that suits it round the rest.",
+                    else "Its own pixels cover $share % of the screen. It is never enlarged: a frame or a collage that suits it fills the rest.",
                     if (ui.row == AlbumUi.Row.Actions) listOf("OK" to "Do it", "Back" to "Back to the pictures") else listOf("OK" to "Put on Home, or take out", "Play" to "Watch the album", "Back" to "Close")
                 )
             }
@@ -280,14 +286,14 @@ private fun CardRow(at: Int, count: Int, name: (Int) -> Any, card: @Composable (
 
 /** A card as the theme picker's: lifted and ringed in white in focus, the others a step back. */
 @Composable
-private fun Card(label: String?, lit: Boolean, wide: Dp = 164.dp, inUse: Boolean = false, picture: @Composable BoxScope.() -> Unit) {
+private fun Card(label: String?, lit: Boolean, wide: Dp = 164.dp, inUse: Boolean = false, ground: Color = Color(0xFF0A1424), picture: @Composable BoxScope.() -> Unit) {
     val k by animateFloatAsState(if (lit) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "albumCard")
     val shape = RoundedCornerShape(13.dp)
     Column {
         Box(
             Modifier.size(wide, 92.dp)
                 .graphicsLayer { val s = 1f + 0.1f * k; scaleX = s; scaleY = s; shadowElevation = 18.dp.toPx() * k; this.shape = shape; clip = true }
-                .background(Color(0xFF0A1424))
+                .background(ground)
         ) {
             picture()
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.32f * (1f - k) }.background(Night))
@@ -356,7 +362,7 @@ private fun Pictures(ui: AlbumUi, photos: List<Photo>) {
         } else {
             val p = photos[i - 1]
             // (in its own shape: nothing of it is cut on the shelf either)
-            Card(null, lit, (92f * p.aspect).coerceIn(46f, 230f).dp, inUse = p.id == ui.worn) { Arriving(smallPicture(p)) }
+            Card(null, lit, (92f * p.aspect).coerceIn(46f, 230f).dp, inUse = p.id == ui.worn, ground = Color(p.tone or 0xFF000000.toInt())) { Arriving(smallPicture(p)) }
         }
     }
 }
@@ -412,7 +418,7 @@ private fun BoxScope.Adding(ui: AlbumUi, count: Int) {
             override fun onPhone() { main.post { ui.phone = true } }
             override fun onLeft(left: Int) { main.post { ui.left = left } }
             override fun onPicture(photo: Photo, twice: Boolean) { main.post {
-                ui.arrived++
+                if (ui.came.add(photo.id)) ui.arrived++
                 ui.landed.removeAll { it.id == photo.id }
                 ui.landed.add(photo)
                 while (ui.landed.size > 15) ui.landed.removeAt(0)
@@ -504,7 +510,9 @@ private fun Table(prints: List<Photo>, modifier: Modifier) {
                         compositingStrategy = CompositingStrategy.ModulateAlpha
                         alpha = (f * 3f).coerceAtMost(1f)
                     },
-                    lift = { 1f - fall.value }
+                    lift = { 1f - fall.value },
+                    // (its own colour until its small picture is read)
+                    ground = Color(p.tone or 0xFF000000.toInt())
                 ) { Arriving(picture) }
             }
         }
@@ -517,7 +525,7 @@ private val SPOTS = listOf(
 )
 
 @Composable
-private fun Print(at: Offset, turn: Float, aspect: Float, modifier: Modifier, lift: () -> Float = { 0f }, picture: @Composable () -> Unit) {
+private fun Print(at: Offset, turn: Float, aspect: Float, modifier: Modifier, lift: () -> Float = { 0f }, ground: Color = Color(0xFFD9D5CB), picture: @Composable () -> Unit) {
     // (of about the same area whatever its shape)
     val h = (140f / kotlin.math.sqrt(aspect.coerceIn(0.4f, 2.6f))).dp
     val w = h * aspect.coerceIn(0.4f, 2.6f)
@@ -525,5 +533,5 @@ private fun Print(at: Offset, turn: Float, aspect: Float, modifier: Modifier, li
         modifier.offset(x = 560.dp * at.x, y = 500.dp * at.y)
             .graphicsLayer { rotationZ = turn; shadowElevation = (10f + 26f * lift()).dp.toPx(); shape = RoundedCornerShape(2.dp); clip = true }
             .background(Color(0xFFF4F1EA)).padding(5.dp)
-    ) { Box(Modifier.size(w, h).background(Color(0xFFD9D5CB))) { picture() } }
+    ) { Box(Modifier.size(w, h).background(ground)) { picture() } }
 }

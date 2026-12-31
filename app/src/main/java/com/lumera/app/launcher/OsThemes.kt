@@ -1407,7 +1407,8 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                                     if (pick === groups.last().second.last()) right = FocusRequester.Cancel
                                                 },
                                                 waiting = here && !reached,
-                                                onFocus = { reached = true; lastOn[0] = pick.key; focused = pick },
+                                                // (a window with the focus to give puts it on the first card: that is not yet the one in use)
+                                                onFocus = { if (settled || pick.key == inUsePick.key) reached = true; lastOn[0] = pick.key; focused = pick },
                                                 onPick = { choose(pick) },
                                                 // (a wake played full screen, as the box will wake)
                                                 onHold = pick.wake?.takeIf { tab == ThemeTab.Wake && it != "off" }?.let { w -> { previewWake = w } }

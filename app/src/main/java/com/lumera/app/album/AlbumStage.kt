@@ -14,6 +14,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import java.util.concurrent.Executor
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -100,6 +101,18 @@ internal class AlbumStage(
     val wf = w.toFloat()
     val hf = h.toFloat()
     var frame = 0L
+
+    /** The album's page lies over the show: the clock steps aside for its words, and a picture alone hangs clear of them. */
+    var hushed = false
+    private var voice = -1f
+    /** The clock on its way out or in; true while it is. */
+    fun breathe(dt: Float): Boolean {
+        val to = if (hushed) 0f else 1f
+        if (voice < 0f) voice = to
+        if (voice == to) return false
+        voice = if (to > voice) (voice + dt / 0.5f).coerceAtMost(1f) else (voice - dt / 0.2f).coerceAtLeast(0f)
+        return true
+    }
 
     fun hold(seconds: Float) = seconds * look.pace
     val drift: Float get() = (if (look.still) 0.3f else 1f) / look.pace.coerceAtLeast(0.5f)
@@ -225,7 +238,8 @@ internal class AlbumStage(
      * The time and the date in a corner, white over a breath of night or, on a calm bright sky, night
      * on the sky itself; [caption]: when the picture was taken, under the date.
      */
-    fun clock(c: Canvas, corner: Corner, alpha: Float, dark: Boolean = false, shade: Float = 0.5f, caption: String? = null) {
+    fun clock(c: Canvas, corner: Corner, shown: Float, dark: Boolean = false, shade: Float = 0.5f, caption: String? = null) {
+        val alpha = shown * abs(voice)
         if (alpha <= 0.01f || (!look.clock && caption == null)) return
         val (time, date) = clockWords()
         val margin = 116f * s

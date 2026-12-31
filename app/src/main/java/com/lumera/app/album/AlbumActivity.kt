@@ -49,6 +49,8 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     // ---- What a phone is sending ----
     val landed: SnapshotStateList<Photo> = mutableStateListOf()
     var arrived by mutableIntStateOf(0)
+    /** Those that came this time: the same one sent again is one all the same. */
+    val came = HashSet<String>()
     var left by mutableIntStateOf(0)
     var phone by mutableStateOf(false)
 
@@ -69,7 +71,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     }
 
     private fun startAdding() {
-        landed.clear(); arrived = 0; left = 0; phone = false
+        landed.clear(); came.clear(); arrived = 0; left = 0; phone = false
         adding = true
         surface.onPause()
         Log.i(TAG, "adding")
@@ -77,6 +79,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
 
     private fun stopAdding() {
         adding = false
+        surface.again()
         surface.onResume()
         Log.i(TAG, "added $arrived")
         if (photos.isEmpty()) { close(); return }

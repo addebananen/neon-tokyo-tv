@@ -31,7 +31,7 @@ internal object AlbumCards {
         val k = key(view, photos)
         cache.get(k)?.let { return it }
         val folder = File(context.cacheDir, "album_cards").apply { mkdirs() }
-        val file = File(folder, "$k-2.jpg")
+        val file = File(folder, "$k-3.jpg")
         val kept = android.graphics.BitmapFactory.decodeFile(file.path)
         if (kept != null) { cache.put(k, kept); return kept }
         val medium = runCatching { ResourcesCompat.getFont(context, R.font.outfit_medium) }.getOrNull() ?: Typeface.DEFAULT
@@ -75,7 +75,8 @@ internal object AlbumCards {
         val rnd = java.util.Random(small.size * 31L + view.ordinal)
         val stage = AlbumStage(
             W, H, AlbumDeck(small, AlbumOrder.Moments, System.currentTimeMillis(), rnd), AlbumLoader({ it.run() }) { p, w, h -> AlbumRead.picture(p, w, h, shown = false) },
-            AlbumLook(), medium, regular, rnd, { clock }, month
+            // (no clock: the card is kept for days and would tell the hour it was made)
+            AlbumLook(clock = false, dates = false), medium, regular, rnd, { clock }, month
         )
         val show = AlbumShow(stage, if (view == AlbumView.Mix) AlbumView.Full else view)
         var t = 0f

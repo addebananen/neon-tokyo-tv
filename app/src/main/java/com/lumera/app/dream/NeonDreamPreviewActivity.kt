@@ -27,6 +27,7 @@ class NeonDreamPreviewActivity : Activity() {
             ?: intent.getStringExtra("dream")?.let { NeonDreamStyle.view(this, it) }
             ?: NeonDreamStyle.view(this)
         setContentView(DreamWidgetsView.wrap(this, scene))
+        if (scene is com.lumera.app.album.AlbumSurface) com.lumera.app.os.NeonOs.fullScreen(this)
         @Suppress("DEPRECATION")
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
     }
