@@ -37,44 +37,7 @@ grep -q "NeonDreamService" "$OUT/rest-start.txt" || fail "Home's start didn't ma
 # minutes): t = the picker, the quiet clock, the wakes, the welcome and accessibility; u (os-4k-u.sh)
 # = Settings and Day & night
 T_HALF=${T_HALF:-themes}
-# (New Year's Eve has fireworks over the sea from dusk, which the emulator draws so slowly that its keys
-# are lost (runs 1021, 1028, 1035): those two days are walked by their own hours in a plain November)
-TIDE_CLOCK=clock
-case "$(date -u +%m%d)" in 1231|0101) TIDE_CLOCK=now@330; t_home --es tide "$TIDE_CLOCK"; sleep 4 ;; esac
-if [ "$T_HALF" = settings ]; then
-  # (what the first half set up for Settings: the profile named, a second one)
-  t_home --es os_profile_name Adrian; sleep 3
-  t_home --es os_profiles two; sleep 3
-  t_home --es bold on; sleep 3
-fi
-
-if [ "$T_HALF" = themes ]; then
-# Right a press at a time until the picker says it tries $1
-# ($3: another key than Right)
-t_walk() {
-  local i n
-  for i in $(seq 1 "${2:-10}"); do
-    adb logcat -d -s OsThemes:I | grep "trying" | tail -n 1 | grep -qw "trying $1" && return 0
-    adb shell dumpsys window windows 2>/dev/null | grep -qE "Application Not Responding|isn't responding" && { sleep 4; continue; }
-    n=$(t_count OsThemes "trying")
-    key "${3:-DPAD_RIGHT}"
-    for _ in $(seq 1 24); do [ "$(t_count OsThemes "trying")" -gt "$n" ] && break; sleep 0.5; done
-  done
-  adb logcat -d -s OsThemes:I | grep "trying" | tail -n 1 | grep -qw "trying $1" || echo "::warning::the theme picker never tried $1"
-}
-t_open_tab() {
-  local w0 a
-  for a in 1 2; do
-    key BACK; sleep 4
-    w0=$(t_count OsThemes "shown")
-    t_home --es panel "themes:$1"
-    t_wait OsThemes "shown" "$w0" 45 && break
-    [ "$a" = 2 ] && echo "::warning::the picker never opened on its $1 tab"
-  done
-  sleep 6
-}
-# (in four pieces: t1 the picker's tabs, t4 its Films and Looks, t2 the quiet clock, the wakes, the welcome and accessibility, t3 looks of photos)
-# ---- Settings ----
+# ---- Settings: opened, walked and closed (by both halves: defined before either) ----
 t_settings() {
   local n0 v0
   n0=$(t_count OsSettings "in focus"); v0=$(t_count NeonHome "veiled$")
@@ -116,6 +79,43 @@ t_ok_until() {
   echo "::warning::Settings never showed $1"
 }
 
+# (New Year's Eve has fireworks over the sea from dusk, which the emulator draws so slowly that its keys
+# are lost (runs 1021, 1028, 1035): those two days are walked by their own hours in a plain November)
+TIDE_CLOCK=clock
+case "$(date -u +%m%d)" in 1231|0101) TIDE_CLOCK=now@330; t_home --es tide "$TIDE_CLOCK"; sleep 4 ;; esac
+if [ "$T_HALF" = settings ]; then
+  # (what the first half set up for Settings: the profile named, a second one)
+  t_home --es os_profile_name Adrian; sleep 3
+  t_home --es os_profiles two; sleep 3
+  t_home --es bold on; sleep 3
+fi
+
+if [ "$T_HALF" = themes ]; then
+# Right a press at a time until the picker says it tries $1
+# ($3: another key than Right)
+t_walk() {
+  local i n
+  for i in $(seq 1 "${2:-10}"); do
+    adb logcat -d -s OsThemes:I | grep "trying" | tail -n 1 | grep -qw "trying $1" && return 0
+    adb shell dumpsys window windows 2>/dev/null | grep -qE "Application Not Responding|isn't responding" && { sleep 4; continue; }
+    n=$(t_count OsThemes "trying")
+    key "${3:-DPAD_RIGHT}"
+    for _ in $(seq 1 24); do [ "$(t_count OsThemes "trying")" -gt "$n" ] && break; sleep 0.5; done
+  done
+  adb logcat -d -s OsThemes:I | grep "trying" | tail -n 1 | grep -qw "trying $1" || echo "::warning::the theme picker never tried $1"
+}
+t_open_tab() {
+  local w0 a
+  for a in 1 2; do
+    key BACK; sleep 4
+    w0=$(t_count OsThemes "shown")
+    t_home --es panel "themes:$1"
+    t_wait OsThemes "shown" "$w0" 45 && break
+    [ "$a" = 2 ] && echo "::warning::the picker never opened on its $1 tab"
+  done
+  sleep 6
+}
+# (in four pieces: t1 the picker's tabs, t4 its Films and Looks, t2 the quiet clock, the wakes, the welcome and accessibility, t3 looks of photos)
 if piece t1; then
 # ---- The theme picker: every tab, the card in focus tried on Home behind it ----
 n0=$(t_count OsThemes "shown")
@@ -399,7 +399,7 @@ if t_photos; then
   shot settings-look-photo
   key BACK; sleep 3
   # After sunset's own list: the looks of one's photos first in it
-  t_home --es os_daynight follow; sleep 12
+  t_home --es os_daynight on; sleep 6
   t_settings settings:daynight
   t_to_row look:night 6
   t_ok_until "values look:night"

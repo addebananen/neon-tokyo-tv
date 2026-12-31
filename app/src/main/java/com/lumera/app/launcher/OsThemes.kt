@@ -432,7 +432,8 @@ internal fun wornLookName(context: android.content.Context, profile: HomeProfile
     OsMyLooks.load(app)
     val inUse = OsThemes.firstOrNull { it.style == profile.style && (it.light == null || it.light == DeepBlueTide.hold) }
         ?: OsThemes.first { it.style == profile.style || it.style == HomeStyle.DeepBlue }
-    lookPicks().firstOrNull { wears(app, profile, inUse, it) }?.label
+    if (com.lumera.app.os.NeonOs.box) OsPhotoLooks.load(app)
+    (lookPicks() + madeOfPhotos()).firstOrNull { wears(app, profile, inUse, it) }?.label
 }.getOrNull()
 
 /** A look is in use only when everything it puts on is what the box has now. */
@@ -475,7 +476,9 @@ internal fun wornOn(context: Context, profile: HomeProfile, tab: String): String
     com.lumera.app.os.OsAppLooks.load(app)
     OsMyLooks.load(app)
     val inUse = inUseOf(profile)
-    val picks = picksOf(app, t, profile, inUse)
+    // (a look made of one's photo is a look like any other: Settings said "Your own mix" of one, run 1039)
+    if (t == ThemeTab.Looks && com.lumera.app.os.NeonOs.box) OsPhotoLooks.load(app)
+    val picks = picksOf(app, t, profile, inUse).let { if (t == ThemeTab.Looks) it + madeOfPhotos() else it }
     if (t == ThemeTab.Looks && picks.none { wears(app, profile, inUse, it) }) return@runCatching null
     inUseOn(app, profile, inUse, t, picks).label
 }.getOrNull()
@@ -1197,14 +1200,15 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         if (tab != ThemeTab.Looks) all else {
             val (own, rest) = all.partition { it.group == YOURS }
             // What Home wears now, when that is no look: the first card, OK keeps it under a name
-            val now = if (all.any { wears(context, profile, inUse, it) }) null
+            val made = photoLookPicks(photoLooks, anyPhoto)
+            val now = if (all.any { wears(context, profile, inUse, it) } || made.any { it.look && wears(context, profile, inUse, it) }) null
                 else savedPick(OsMyLooks.worn(context, profile, inUse.key), "Put together by you:", "Your mix")
             // (the card that mixes, and beside it the mix as a look like any other: OK wears a look on every
             // card but the one that says it mixes, round 63)
             val dealtNow = "Dealt for you, its parts chosen to go together:"
             listOfNotNull(now) + own + listOfNotNull(
                 savedPick(mix, dealtNow, "New each time"), savedPick(mix.called(OsMyLooks.DEALT, mix.name), dealtNow, "Just mixed")
-            ) + photoLookPicks(photoLooks, anyPhoto) + rest
+            ) + made + rest
         }
     }
     // The card the focus was on last on this tab, found again as the cards are dealt or renamed

@@ -196,9 +196,14 @@ internal object OsPhotoLooks {
 
     /** What the look of a photo is called: the month it was taken in, or its light's own words, and its colour. */
     internal fun nameOf(taken: Long, light: String, taken2: List<String>, random: Random): String {
-        val colour = when (light) { "warm" -> "Gold"; "ice" -> "Frost"; "violet" -> "Violet"; "pink" -> "Rose"; "green" -> "Green"; "silver" -> "Silver"; else -> "Blue" }
+        // (three words for each: a second photo of the same month was "December Gold 2")
+        val colours = when (light) {
+            "warm" -> listOf("Gold", "Amber", "Honey"); "ice" -> listOf("Frost", "Ice", "Mist"); "violet" -> listOf("Violet", "Dusk", "Lilac")
+            "pink" -> listOf("Rose", "Blush", "Blossom"); "green" -> listOf("Green", "Moss", "Fern"); "silver" -> listOf("Silver", "Pearl", "Ash")
+            else -> listOf("Blue", "Tide", "Indigo")
+        }
         val month = if (taken <= 0L) null else java.text.SimpleDateFormat("MMMM", Locale.ENGLISH).format(taken)
-        val name = if (month != null) "$month $colour" else OsLookMix.word(light, random) + " Days"
+        val name = if (month != null) colours.map { "$month $it" }.let { all -> all.firstOrNull { n -> taken2.none { it.equals(n, ignoreCase = true) } } ?: all.first() } else OsLookMix.word(light, random) + " Days"
         return OsMyLooks.freeName(name, taken2)
     }
 

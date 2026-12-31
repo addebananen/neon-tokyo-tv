@@ -46,7 +46,8 @@ class OsPhotoLooksTest {
     @Test fun `it is named by its month and colour, or by its colour alone`() {
         val july = java.util.GregorianCalendar(2026, java.util.Calendar.JULY, 14, 20, 0).timeInMillis
         assertEquals("July Gold", OsPhotoLooks.nameOf(july, "warm", emptyList(), Random(1)))
-        assertEquals("July Gold 2", OsPhotoLooks.nameOf(july, "warm", listOf("July Gold"), Random(1)))
+        assertEquals("July Amber", OsPhotoLooks.nameOf(july, "warm", listOf("July Gold"), Random(1)))
+        assertEquals("July Gold 2", OsPhotoLooks.nameOf(july, "warm", listOf("July Gold", "July Amber", "July Honey"), Random(1)))
         assertTrue(OsPhotoLooks.nameOf(0L, "ice", emptyList(), Random(1)).endsWith(" Days"))
     }
 
