@@ -1,0 +1,227 @@
+package com.lumera.app.launcher
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import org.json.JSONArray
+import org.json.JSONObject
+import com.lumera.app.os.prefsOf
+import kotlin.math.abs
+
+/** How much of Home's board a widget takes: one place, two side by side, or two by two. */
+enum class BoardSize(val cols: Int, val rows: Int, val title: String) {
+    Small(1, 1, "Small"),
+    Wide(2, 1, "Wide"),
+    Large(2, 2, "Large");
+
+    val cells get() = cols * rows
+}
+
+/** What can stand on Home's board, with the one line that says what it is for. */
+enum class BoardKind(val title: String, val says: String, val first: BoardSize, val many: Boolean = false, val sizes: List<BoardSize> = BoardSize.entries) {
+    Tonight("Tonight", "What you are in the middle of, and how late it gets if you start now", BoardSize.Wide),
+    Countdown("Countdown", "The days left to something you look forward to", BoardSize.Small, many = true),
+    Photo("Photo", "A picture of your own from the album, another one every day", BoardSize.Large, many = true),
+    Household("Everyone", "What each person here watched last", BoardSize.Wide),
+    Note("Note", "A few words for whoever sits down next", BoardSize.Wide, many = true),
+    City("Elsewhere", "The time and the light in another city right now", BoardSize.Small, many = true),
+    Music("Now playing", "What plays. OK pauses it and starts it again", BoardSize.Wide),
+    Lights("Lights", "The lamps at home, all out in one press", BoardSize.Wide),
+    Sky("Sky", "The sun's way over the day, and tonight's moon", BoardSize.Wide),
+    Weather("Weather", "Now, the hours to come and the days after", BoardSize.Small),
+    Hockey("Hockey", "The next match of the team you follow", BoardSize.Wide),
+    /** A card another part of the OS lends the board ([TodayExtra]): the Bass Dojo's day. */
+    Extra("", "", BoardSize.Wide, sizes = listOf(BoardSize.Wide))
+}
+
+/** One widget on the board: its own [id], what it is, how large, and what it was told ([opts]). */
+data class BoardItem(val id: String, val kind: BoardKind, val size: BoardSize = kind.first, val opts: Map<String, String> = emptyMap()) {
+    fun with(key: String, value: String?): BoardItem = copy(opts = if (value == null) opts - key else opts + (key to value))
+}
+
+/** A profile's board: its widgets in order, and whether the first row stands on Home at rest. */
+data class BoardSetup(val items: List<BoardItem>, val inSight: Boolean = false)
+
+/** Where a widget stands: its first column and row, and its size. */
+data class BoardPlace(val id: String, val col: Int, val row: Int, val size: BoardSize) {
+    val right get() = col + size.cols
+    val foot get() = row + size.rows
+    fun covers(c: Int, r: Int) = c in col until right && r in row until foot
+}
+
+/**
+ * How the board lays itself out: four columns, three rows, no holes left on purpose. The widgets
+ * are only an order; each takes the first place it fits in, so one that grows, moves or goes makes
+ * the others step aside by the same rule every time, and nothing ever lies over anything.
+ */
+internal object BoardRules {
+    const val COLS = 4
+    const val ROWS = 3
+
+    /** Where [items] stand, or null when they don't all fit. */
+    fun lay(items: List<BoardItem>): List<BoardPlace>? {
+        val taken = Array(ROWS) { BooleanArray(COLS) }
+        return items.map { item ->
+            place(taken, item.id, item.size) ?: return null
+        }
+    }
+
+    private fun place(taken: Array<BooleanArray>, id: String, size: BoardSize): BoardPlace? {
+        for (row in 0..ROWS - size.rows) for (col in 0..COLS - size.cols) {
+            val free = (row until row + size.rows).all { r -> (col until col + size.cols).all { c -> !taken[r][c] } }
+            if (!free) continue
+            for (r in row until row + size.rows) for (c in col until col + size.cols) taken[r][c] = true
+            return BoardPlace(id, col, row, size)
+        }
+        return null
+    }
+
+    fun fits(items: List<BoardItem>): Boolean = lay(items) != null
+
+    /** The first free single place, where the plus stands, or null on a full board. */
+    fun free(items: List<BoardItem>): BoardPlace? = lay(items + BoardItem(PLUS, BoardKind.City, BoardSize.Small))?.last()
+
+    /** [items] with [id] moved one step ([dx], [dy]): the order that puts it nearest there; the same list when there is no such place. */
+    fun moved(items: List<BoardItem>, id: String, dx: Int, dy: Int): List<BoardItem> {
+        val me = items.firstOrNull { it.id == id } ?: return items
+        val before = lay(items) ?: return items
+        val at = before.first { it.id == id }
+        val rest = items - me
+        return (0..rest.size).mapNotNull { i ->
+            val order = rest.toMutableList().apply { add(i, me) }
+            val places = lay(order) ?: return@mapNotNull null
+            val to = places.first { it.id == id }
+            val along = if (dx != 0) (to.col - at.col) * dx else (to.row - at.row) * dy
+            val aside = if (dx != 0) abs(to.row - at.row) else abs(to.col - at.col)
+            // (a step along a row stays in the row; a step up or down may slide a column)
+            if (along <= 0 || (dx != 0 && aside > 0)) return@mapNotNull null
+            val stir = places.count { p -> p.id != id && before.first { it.id == p.id }.let { it.col != p.col || it.row != p.row } }
+            Triple(along * 100 + aside * 10 + stir, i, order)
+        }.minWithOrNull(compareBy({ it.first }, { it.second }))?.third ?: items
+    }
+
+    /** [items] with [id] in the next size it comes in ([step] 1 larger, -1 smaller) that still fits, or the same list. */
+    fun resized(items: List<BoardItem>, id: String, step: Int): List<BoardItem> {
+        val me = items.firstOrNull { it.id == id } ?: return items
+        var at = me.kind.sizes.indexOf(me.size)
+        while (true) {
+            at += step
+            val size = me.kind.sizes.getOrNull(at) ?: return items
+            val next = items.map { if (it.id == id) it.copy(size = size) else it }
+            if (fits(next)) return next
+        }
+    }
+
+    /** Which of [places] an arrow ([dx], [dy]) goes to from [from]; null past the board's edge. */
+    fun next(places: List<BoardPlace>, from: String, dx: Int, dy: Int, wasCol: Int = -1): String? {
+        val me = places.firstOrNull { it.id == from } ?: return null
+        // (coming down a column of a wide widget goes on down that column)
+        val col = if (wasCol in me.col until me.right) wasCol else me.col
+        return places.filter { it.id != from }.mapNotNull { p ->
+            val along = when {
+                dx > 0 -> p.col - me.right
+                dx < 0 -> me.col - p.right
+                dy > 0 -> p.row - me.foot
+                else -> me.row - p.foot
+            }
+            if (along < 0) return@mapNotNull null
+            val aside = if (dx != 0) gap(me.row, me.foot, p.row, p.foot) else gap(col, col + 1, p.col, p.right)
+            // (sideways only along the rows it stands on; up and down to the nearest)
+            if (dx != 0 && aside > 0) return@mapNotNull null
+            val far = if (dx != 0) abs(p.row - me.row) else abs(p.col - col)
+            p.id to along * 100 + aside * 10 + far
+        }.minByOrNull { it.second }?.first
+    }
+
+    private fun gap(a0: Int, a1: Int, b0: Int, b1: Int): Int = maxOf(b0 - a1 + 1, a0 - b1 + 1, 0)
+
+    const val PLUS = "plus"
+}
+
+/**
+ * Each profile's board on Home (Neon Tokyo OS on the box): which widgets, in what order, how large,
+ * and what each was told. Nobody has to choose any: a new profile starts with its evening and the
+ * hour in Tokyo, kept out of sight under the apps until Down is pressed.
+ */
+internal object HomeBoard {
+    private const val PREFS = "neon_home_board"
+    private val _version = MutableStateFlow(0)
+    /** Goes up on every change, for Home to read the board again. */
+    val version: StateFlow<Int> = _version.asStateFlow()
+
+    fun get(context: Context, profileId: String): BoardSetup {
+        val text = context.prefsOf(PREFS).getString(profileId, null) ?: return started(context, profileId)
+        return runCatching { read(text) }.getOrNull() ?: started(context, profileId)
+    }
+
+    fun set(context: Context, profileId: String, setup: BoardSetup) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(profileId, write(setup)).apply()
+        _version.update { it + 1 }
+    }
+
+    fun reset(context: Context, profileId: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(profileId).apply()
+        _version.update { it + 1 }
+    }
+
+    fun changed() = _version.update { it + 1 }
+
+    /** A new widget of [kind]: an id nobody on [items] has. */
+    fun fresh(items: List<BoardItem>, kind: BoardKind, opts: Map<String, String> = emptyMap()): BoardItem {
+        val used = items.map { it.id }.toSet()
+        val name = kind.name.lowercase()
+        val id = generateSequence(1) { it + 1 }.map { "$name$it" }.first { it !in used }
+        return BoardItem(id, kind, kind.first, opts)
+    }
+
+    /**
+     * The board of a profile that has not touched it: its evening and Tokyo's hour, and first of all
+     * what it had chosen as Today cards before there was a board, which then stay in sight.
+     */
+    private fun started(context: Context, profileId: String): BoardSetup =
+        starting(HomeToday.chosen(context, profileId), HomeToday.added(context, profileId))
+
+    internal fun starting(cards: Set<TodayCard>?, added: Set<String>): BoardSetup {
+        val had = buildList {
+            if (cards != null) {
+                if (TodayCard.Weather in cards) { add(BoardItem("weather1", BoardKind.Weather)); add(BoardItem("sky1", BoardKind.Sky, BoardSize.Small)) }
+                if (TodayCard.Hockey in cards) add(BoardItem("hockey1", BoardKind.Hockey))
+            }
+            added.forEach { add(BoardItem("extra-$it", BoardKind.Extra, opts = mapOf("key" to it))) }
+        }
+        val own = listOf(BoardItem("tonight1", BoardKind.Tonight), BoardItem("city1", BoardKind.City, opts = mapOf("city" to "tokyo")))
+        val items = (had + own).let { all -> all.filterIndexed { i, _ -> BoardRules.fits(all.take(i + 1)) } }
+        return BoardSetup(items, inSight = had.isNotEmpty())
+    }
+
+    internal fun write(setup: BoardSetup): String = JSONObject()
+        .put("sight", setup.inSight)
+        .put("items", JSONArray().also { a ->
+            setup.items.forEach { i ->
+                a.put(JSONObject().put("id", i.id).put("kind", i.kind.name).put("size", i.size.name).put("opts", JSONObject(i.opts as Map<*, *>)))
+            }
+        }).toString()
+
+    /** What [write] wrote; a widget this version doesn't know is left out, never the whole board. */
+    internal fun read(text: String): BoardSetup {
+        val o = JSONObject(text)
+        val a = o.optJSONArray("items") ?: JSONArray()
+        val items = (0 until a.length()).mapNotNull { n ->
+            val i = a.optJSONObject(n) ?: return@mapNotNull null
+            val kind = BoardKind.entries.firstOrNull { it.name == i.optString("kind") } ?: return@mapNotNull null
+            val size = BoardSize.entries.firstOrNull { it.name == i.optString("size") && it in kind.sizes } ?: kind.first
+            val opts = i.optJSONObject("opts")?.let { p -> p.keys().asSequence().associateWith { p.getString(it) } }.orEmpty()
+            BoardItem(i.optString("id").ifBlank { return@mapNotNull null }, kind, size, opts)
+        }.distinctBy { it.id }
+        // (a board another version could hold more on: what doesn't fit is left out from the end)
+        return BoardSetup(items.fold(emptyList()) { kept, i -> if (BoardRules.fits(kept + i)) kept + i else kept }, o.optBoolean("sight"))
+    }
+
+    /** Made-up evenings, people and lamps, for the emulator's shots. */
+    var demo by mutableStateOf(false)
+}
