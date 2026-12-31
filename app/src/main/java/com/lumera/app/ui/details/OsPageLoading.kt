@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -113,13 +114,14 @@ internal fun OsPageLoading(card: MetaItem, resume: String?, waits: Boolean, earl
             }
         }
         Spacer(Modifier.height(16.dp))
-        if (story.isNotEmpty()) Text(
+        // (cut for its "More" as the page's own is, so the third line does not change under it)
+        if (story.isNotEmpty()) com.lumera.app.os.OsMoreText(
             text = story,
+            heading = card.name,
             style = MaterialTheme.typography.bodyLarge.copy(shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 10f)),
             color = text,
             maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 500.dp)
+            modifier = Modifier.widthIn(max = 500.dp).focusProperties { canFocus = false }
         ) else {
             val breath = rememberOsBreath()
             Column(Modifier.graphicsLayer { alpha = ghosts.value }) {

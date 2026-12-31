@@ -950,6 +950,17 @@ fun LiveTvPlayer(
             // (a goal: once round the screen's edge in the side's own colour)
             if (os) OsGoalRim(goalBy?.takeIf { by -> matchOn?.title?.let { goalLights(it, by) } != false })
 
+            // (whose goal it was, while the light still runs and the match's lines have gone: a light
+            // round the screen alone said nothing, critic film round 68)
+            var goalLit by remember { mutableStateOf(false) }
+            LaunchedEffect(goalBy) { goalLit = goalBy != null; if (goalLit) { delay(2_600); goalLit = false } }
+            AnimatedVisibility(
+                visible = os && goalLit && !banner && !listOpen && score != null && goalBy != null,
+                enter = fadeIn(androidx.compose.animation.core.tween(160)),
+                exit = fadeOut(androidx.compose.animation.core.tween(260)),
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 44.dp)
+            ) { score?.let { OsScoreChip(it, goalBy = goalBy) } }
+
             AnimatedVisibility(
                 visible = banner,
                 enter = fadeIn() + slideInVertically { it / 3 },

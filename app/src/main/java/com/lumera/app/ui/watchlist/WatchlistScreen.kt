@@ -42,7 +42,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import com.lumera.app.livetv.okPress
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.verticalScroll
@@ -744,15 +743,13 @@ private fun OsWatchedRow(
                     with = with[w.item.id],
                     colours = colours[w.item.id],
                     onClick = { onOpen(w.item) },
+                    onHold = { menu = i to w },
                     modifier = Modifier
                             .focusRequester(requesters[i])
                             .then(if (i == 0 && !yearFirst && entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
                             .then(if (i == 0 && !yearFirst) Modifier.focusProperties { left = drawerRequester } else Modifier)
                             .onFocusChanged { f -> if (f.isFocused) focusedAt = i else if (focusedAt == i) focusedAt = -1 }
                             .osAhead { this.title(w.item.type, w.item.id, w.item.addonBaseUrl, w.item.name, w.item.background, w.item.poster, card = w.item) }
-                            // (the release of a held OK comes here too as the menu's window takes the keys:
-                            // left to the ticket's own click it opened the title's page under the menu)
-                            .okPress(onClick = { onOpen(w.item) }, onHold = { menu = i to w })
                 )
             }
             if (year != null && !yearFirst) item(key = "year") { OsYearCard(year, onYear) }

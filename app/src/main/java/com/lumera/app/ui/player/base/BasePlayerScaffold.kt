@@ -3715,9 +3715,15 @@ private fun ProgressBar(
         0f
     }
 
+    // (a step of its own glides; playing on, the line is where the film is: a new place before the
+    // last glide had drawn a frame began it anew each time, so on a busy box the knob stood still
+    // seconds behind its own time, critic film round 68)
+    val lastAt = remember { floatArrayOf(progress) }
+    val jumped = kotlin.math.abs(progress - lastAt[0]) > 0.004f
+    androidx.compose.runtime.SideEffect { lastAt[0] = progress }
     val animatedProgress = animateFloatAsState(
         targetValue = progress,
-        animationSpec = tween(100),
+        animationSpec = if (jumped || glow == null) tween(100) else androidx.compose.animation.core.snap(),
         label = "progress"
     )
     val focus = animateFloatAsState(

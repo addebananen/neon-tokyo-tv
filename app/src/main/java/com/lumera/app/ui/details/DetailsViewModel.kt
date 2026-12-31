@@ -116,6 +116,9 @@ class DetailsViewModel @Inject constructor(
         titleRatings.set(meta.id, if (meta.type == "series") "series" else "movie", com.lumera.app.data.ratings.TitleRatings.Rating.of(key), viewModelScope)
     }
 
+    /** Where a film or an episode was left: how far in, 0 to 1, how much of it is to come, and for whom its colours are kept. */
+    data class LeftAt(val id: String, val share: Float, val leftMs: Long, val profile: Int?)
+
     /** Per-episode watch progress for the episodes sidebar. */
     data class EpisodeProgress(
         val progress: Float,  // 0.0–1.0
@@ -149,6 +152,8 @@ class DetailsViewModel @Inject constructor(
         val isMovieWatched: Boolean = false,
         /** A film started and not finished: how much of it is left, for "Ends at" on the page */
         val movieLeftMs: Long? = null,
+        /** Neon Tokyo OS: where what Resume starts was left */
+        val left: LeftAt? = null,
         val autoPlayStream: Stream? = null,
         val addonSubtitles: List<AddonSubtitle> = emptyList(),
         val availableStreams: List<Stream> = emptyList(),
@@ -278,6 +283,7 @@ class DetailsViewModel @Inject constructor(
                     buildEpisodeProgressMap(streamFetchId)
                 } else emptyMap()
 
+                val left = leftAt(resumePlaybackId)
                 _state.update { now -> now.copy(
                     meta = details,
                     resolvedId = streamFetchId,
@@ -286,6 +292,7 @@ class DetailsViewModel @Inject constructor(
                     resumePlaybackId = resumePlaybackId,
                     isMovieWatched = isMovieWatched,
                     movieLeftMs = movieLeft(movieRecord),
+                    left = left,
                     episodeProgressMap = episodeProgressMap,
                     autoPlayStream = null,
                     addonSubtitles = emptyList(),
@@ -349,6 +356,14 @@ class DetailsViewModel @Inject constructor(
         return (record.duration - record.position).takeIf { it > 60_000L }
     }
 
+    /** Neon Tokyo OS: where [id], what Resume starts, was left; null for one not begun. */
+    private suspend fun leftAt(id: String?): LeftAt? {
+        if (id == null || !com.lumera.app.os.NeonOs.active) return null
+        val r = dao.getHistoryItem(id)?.takeIf { !it.watched && !it.isShare && it.duration > 0L } ?: return null
+        val share = (r.position.toFloat() / r.duration).coerceIn(0f, 1f)
+        return if (share < 0.01f) null else LeftAt(id, share, (r.duration - r.position).coerceAtLeast(0L), profileConfigurationManager.getLastActiveProfileId())
+    }
+
     private fun refreshResumeStateIfNeeded(meta: MetaItem?) {
         if (meta == null) {
             if (_state.value.resumePlaybackId != null) {
@@ -385,10 +400,12 @@ class DetailsViewModel @Inject constructor(
                     buildEpisodeProgressMap(historyId)
                 } else emptyMap()
                 val previousResume = _state.value.resumePlaybackId
+                val left = leftAt(resumePlaybackId)
                 _state.update { now -> now.copy(
                     resumePlaybackId = resumePlaybackId,
                     isMovieWatched = isMovieWatched,
                     movieLeftMs = movieLeft(movieRecord),
+                    left = left,
                     autoPlayStream = null,
                     episodeProgressMap = episodeProgressMap
                 ) }
@@ -667,7 +684,7 @@ class DetailsViewModel @Inject constructor(
         val isCurrentlyWatched = _state.value.isMovieWatched
 
         // (shown at the press; the button waited for Trakt's answer before it turned)
-        _state.update { now -> now.copy(isMovieWatched = !isCurrentlyWatched, resumePlaybackId = null) }
+        _state.update { now -> now.copy(isMovieWatched = !isCurrentlyWatched, resumePlaybackId = null, left = null) }
         viewModelScope.launch(Dispatchers.IO + NonCancellable) { marking.withLock {
             if (isCurrentlyWatched) {
                 dao.deleteHistoryItem(itemId)
@@ -1229,7 +1246,7 @@ class DetailsViewModel @Inject constructor(
 
         // (gone from the page at the press; it stood there until Trakt had taken every one back)
         val mine = ++marks
-        _state.update { now -> now.copy(resumePlaybackId = null, isMovieWatched = false, movieLeftMs = null, episodeProgressMap = emptyMap()) }
+        _state.update { now -> now.copy(resumePlaybackId = null, isMovieWatched = false, movieLeftMs = null, left = null, episodeProgressMap = emptyMap()) }
         viewModelScope.launch(Dispatchers.IO + NonCancellable) { marking.withLock {
             // Collect items to clear
             val historyItems = if (meta.type == "series") {
@@ -1272,6 +1289,7 @@ class DetailsViewModel @Inject constructor(
                 resumePlaybackId = null,
                 isMovieWatched = false,
                 movieLeftMs = null,
+                left = null,
                 episodeProgressMap = updatedMap
             ) }
         } }

@@ -503,8 +503,9 @@ internal fun OsYearPage(
                     )
                 }
             }
-            // (the month's posters over its own roof, as signs on it where it is the tallest;
-            // further ones come in from the right as they are walked to)
+            // (the month's posters: over its roof where there is room for them, else beside the tower
+            // at its shoulder, never over it: October's covered its own top floors and red light,
+            // critic film round 68. Further ones come in from the right as they are walked to)
             val from = (pick - (POSTERS - 1)).coerceAtLeast(0)
             val signs = here.titles.drop(from).take(POSTERS)
             key(month) {
@@ -517,10 +518,18 @@ internal fun OsYearPage(
                             val roof = GROUND.toPx() - OsYearCity.height(towers[month].floors, floor)
                             val wide = signs.size * POSTER_W.toPx() + (signs.size - 1) * POSTER_GAP.toPx()
                             val mid = 48.dp.toPx() + (month + 0.5f) * PITCH.toPx()
-                            androidx.compose.ui.unit.IntOffset(
-                                (mid - wide / 2).coerceAtMost(912.dp.toPx() - wide).coerceAtLeast(48.dp.toPx()).toInt(),
-                                (roof - 26.dp.toPx() - POSTER_H.toPx()).coerceAtLeast(POSTER_TOP.toPx()).toInt()
-                            )
+                            val over = roof - (if (month == busiest) floor * 1.1f + 12.dp.toPx() else 26.dp.toPx()) - POSTER_H.toPx()
+                            if (over >= POSTER_TOP.toPx()) androidx.compose.ui.unit.IntOffset(
+                                (mid - wide / 2).coerceAtMost(912.dp.toPx() - wide).coerceAtLeast(48.dp.toPx()).toInt(), over.toInt()
+                            ) else {
+                                val aside = towerWide(month).toPx() / 2 + 20.dp.toPx()
+                                val left = mid - aside - wide
+                                val right = mid + aside
+                                androidx.compose.ui.unit.IntOffset(
+                                    (if (left >= 48.dp.toPx()) left else right.coerceAtMost(912.dp.toPx() - wide)).toInt(),
+                                    (roof + 6.dp.toPx()).coerceAtLeast(POSTER_TOP.toPx()).toInt()
+                                )
+                            }
                         }
                         .graphicsLayer { alpha = up.value; translationY = (1f - up.value) * 10.dp.toPx() },
                     horizontalArrangement = Arrangement.spacedBy(POSTER_GAP)

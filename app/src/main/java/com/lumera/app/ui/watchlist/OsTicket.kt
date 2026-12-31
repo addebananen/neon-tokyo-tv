@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import com.lumera.app.livetv.okPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -137,7 +138,9 @@ internal fun OsTicket(
     /** Whom it was seen with, [OsTickets.GUEST] for one with no profile here. */
     with: String? = null,
     /** The film's own colours along its foot ([com.lumera.app.ui.player.os.OsFilmColours]), what wasn't seen blank. */
-    colours: IntArray? = null
+    colours: IntArray? = null,
+    /** OK held on it: what to do about it. */
+    onHold: (() -> Unit)? = null
 ) {
     val band = remember(colours) { colours?.let { com.lumera.app.ui.player.os.OsFilmColours.picture(it) } }
     var focused by remember { mutableStateOf(false) }
@@ -160,6 +163,9 @@ internal fun OsTicket(
                 transformOrigin = TransformOrigin(if (first) 0f else 0.5f, 0.5f)
             }
             .onFocusChanged { focused = it.isFocused }
+            // (the release of a held OK comes here too, as the menu's window takes the keys: left to
+            // the click it opened the title's page under the menu)
+            .okPress(onClick = { PosterFlight.launch(w.item.poster, anchor); onClick() }, onHold = onHold)
             .clickable(remember { MutableInteractionSource() }, indication = null) {
                 PosterFlight.launch(w.item.poster, anchor)
                 onClick()

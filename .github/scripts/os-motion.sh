@@ -1782,6 +1782,10 @@ if [ "$(adb shell date +%m | tr -dc 0-9)" = 12 ] || [ "$(adb shell date +%m | tr
 fi
 key DPAD_RIGHT DPAD_RIGHT; sleep 1.5
 shot watchlist-ticket-stub
+# (its page: Resume says where it was left, in the colours of what was seen; a bare cap)
+key DPAD_CENTER; sleep 9
+adb exec-out screencap -p > "$OUT/page-resume-colours.png"
+key BACK; sleep 2
 fi
 [ -n "${SRV:-}" ] && { adb reverse --remove tcp:8090 > /dev/null 2>&1; kill "$SRV" 2> /dev/null; }
 key HOME; sleep 2

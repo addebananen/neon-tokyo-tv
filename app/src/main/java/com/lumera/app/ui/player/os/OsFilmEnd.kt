@@ -104,6 +104,18 @@ internal fun OsFilmEnd(
             colours, width = 960.dp * FILM_END_SCALE, height = 9.dp,
             modifier = Modifier.padding(start = PlayerEdge, top = FilmEndTop + 540.dp * FILM_END_SCALE + 10.dp)
         )
+        // (named the first few times, at the end of the row's own head: a bare band read as a second
+        // progress bar, critic film round 68)
+        if (colours != null) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val named = remember { OsFilmColours.named(context) }
+            if (named) Text(
+                "The film\u2019s colours",
+                color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                modifier = Modifier.padding(start = PlayerEdge, top = FilmEndTop + 540.dp * FILM_END_SCALE + 44.dp).width(960.dp * FILM_END_SCALE)
+            )
+        }
         // Beside the film: what is ending and what the viewer thought of it, then the pick in
         // focus below (its name, facts and story, critic film round 5: the column stood half
         // empty and "OK Open its page" under the film's own title read as that film's page)

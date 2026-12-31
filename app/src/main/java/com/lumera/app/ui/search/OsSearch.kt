@@ -552,6 +552,18 @@ internal fun OsSearch(
                     kotlinx.coroutines.delay(400)
                     state.results.take(15).forEach { viewModel.notOutOf(it) }
                 }
+                // (and which of them is on the household's channels today: Dune: Part Two on Cinema
+                // Blue at 07:22 went unsaid under the results, critic film round 68; a name two
+                // results share says nothing, the guide does not tell them apart)
+                LaunchedEffect(resultIds, channels, guide) {
+                    if (resultIds.isEmpty() || channels.isEmpty() || guide.isEmpty()) { OsSearchAirs.chips = emptyMap(); return@LaunchedEffect }
+                    kotlinx.coroutines.delay(300)
+                    val items = state.results.take(15)
+                    OsSearchAirs.chips = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        OsSearchAirs.of(items, channels, guide, System.currentTimeMillis())
+                    }
+                    if (OsSearchAirs.chips.isNotEmpty()) android.util.Log.i("OsSearch", "on tv today: ${OsSearchAirs.chips.values.joinToString()}")
+                }
                 // (games, programmes and people that fit too stand under the best match, not over it: what
                 // one looks for in the film app's search first is a film, Home+CC's critic, 31 Dec.
                 // With no best match, or a search read as a wish, they lead as before)
@@ -1453,7 +1465,7 @@ private fun OsPosterCell(
             onClick = { onClick(m) },
             isWatched = m.id in watchedIds,
             // (one not out at home says so at its top, as the title page's rows do: "In cinemas")
-            badge = com.lumera.app.os.OsComingSoon.searchChips[m.id]?.takeIf { it.isNotEmpty() }?.let { com.lumera.app.os.OsComingSoon.TOP + it },
+            badge = (OsSearchAirs.chips[m.id] ?: com.lumera.app.os.OsComingSoon.searchChips[m.id]?.takeIf { it.isNotEmpty() })?.let { com.lumera.app.os.OsComingSoon.TOP + it },
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
@@ -1538,6 +1550,29 @@ private fun OsPosterCell(
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 2.dp)
         )
+    }
+}
+
+/** Neon Tokyo OS: which of the results are on the household's channels today, by id: "On TV 21:00", "On TV now". */
+internal object OsSearchAirs {
+    var chips by mutableStateOf<Map<String, String>>(emptyMap())
+
+    fun of(
+        items: List<MetaItem>, channels: List<com.lumera.app.livetv.IptvChannel>,
+        guide: Map<String, List<com.lumera.app.livetv.Programme>>, now: Long,
+        zone: java.util.TimeZone = java.util.TimeZone.getDefault()
+    ): Map<String, String> {
+        val twice = items.groupingBy { com.lumera.app.livetv.osTitleKey(it.name) }.eachCount().filterValues { it > 1 }.keys
+        val out = HashMap<String, String>()
+        for (m in items) {
+            if (com.lumera.app.livetv.osTitleKey(m.name) in twice) continue
+            val (_, p) = com.lumera.app.livetv.osTvAiring(channels, guide, m.name, now) ?: continue
+            if (p.start <= now) { out[m.id] = "On TV now"; continue }
+            // (today's alone: a day's name with it no longer fits a poster)
+            val at = com.lumera.app.livetv.osAiringWhen(p.start, now, zone).removePrefix("Tonight ").removePrefix("Today ")
+            if (at.length == 5) out[m.id] = "On TV $at"
+        }
+        return out
     }
 }
 

@@ -51,6 +51,8 @@ import com.lumera.app.ui.theme.LocalRoundCorners
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.HistoryToggleOff
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -562,7 +564,7 @@ private fun DetailsScreenBody(
         } else if (!contentReady && !osFailed) {
             com.lumera.app.ui.components.DetailsLoadingSweep()
         }
-        if (osFailed) OsPageFailed(onRetry = { viewModel.loadDetails(type, id, addonBaseUrl) })
+        if (osFailed) OsPageFailed(title = osCard?.name, onRetry = { viewModel.loadDetails(type, id, addonBaseUrl) })
         if (showMovieContent && !tmdbPending) {
             val currentMovie = requireNotNull(movie)
             val detailsContext = LocalContext.current
@@ -1248,7 +1250,8 @@ private fun DetailsScreenBody(
                         if (resumePlaybackId != null) {
                             ExpandableIconButton(
                                 label = "Clear progress",
-                                icon = Icons.Default.Close,
+                                // (OS: a clock let go of: an × said nothing until it had the focus, critic film round 68)
+                                icon = if (com.lumera.app.os.NeonOs.active) Icons.Rounded.HistoryToggleOff else Icons.Default.Close,
                                 onClick = { showClearProgressDialog = true }
                             )
                         }
@@ -1397,7 +1400,8 @@ private fun DetailsScreenBody(
                         if (resumePlaybackId != null) {
                             ExpandableIconButton(
                                 label = "Clear progress",
-                                icon = Icons.Default.Close,
+                                // (OS: a clock let go of: an × said nothing until it had the focus, critic film round 68)
+                                icon = if (com.lumera.app.os.NeonOs.active) Icons.Rounded.HistoryToggleOff else Icons.Default.Close,
                                 onClick = { showClearProgressDialog = true }
                             )
                         }
@@ -1425,6 +1429,9 @@ private fun DetailsScreenBody(
                 ) {
                     Column(Modifier.osSign(signsOut, OsSignsOut.SOURCE).wrapContentHeight(Alignment.Top, unbounded = true)) {
                         Spacer(modifier = Modifier.height(14.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        val airing = osOnTvLine.value?.takeIf { com.lumera.app.os.NeonOs.active && (osHoldWho.value in OS_ON_TV_HOLDS || osOnTvMenu.value) }
+                        state.left?.takeIf { resumePlaybackId == it.id && airing == null }?.let { OsLeftAt(it, series = type == "series", ink = textColor) }
                         BestSourceLine(
                             best = state.bestSource,
                             finding = state.findingBestSource,
@@ -1432,8 +1439,9 @@ private fun DetailsScreenBody(
                             accent = accentColor,
                             none = state.sourcesNone && !osNotOut,
                             likely = state.likelySource,
-                            airing = osOnTvLine.value?.takeIf { com.lumera.app.os.NeonOs.active && (osHoldWho.value in OS_ON_TV_HOLDS || osOnTvMenu.value) }
+                            airing = airing
                         )
+                        }
                     }
                 }
             }
@@ -3255,6 +3263,45 @@ private fun BestSourceLine(
             }
         }
     }
+}
+
+/**
+ * Neon Tokyo OS: where Resume picks up, at the head of the line under it: how far in as a small band
+ * in the film's own colours, what was seen of it in its stripes and the rest blank, as its ticket
+ * carries it (white where too little of it was watched here to know them); an episode's says how long
+ * is left too, a film's facts already do.
+ */
+@Composable
+private fun OsLeftAt(at: DetailsViewModel.LeftAt, series: Boolean, ink: Color) {
+    val context = LocalContext.current
+    val band by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, at) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.lumera.app.ui.player.os.OsFilmColours.let { of -> of.of(context, at.profile, at.id)?.takeIf { of.known(it, at.share) }?.let { of.picture(it) } }
+        }
+    }
+    val come = remember(at) { Animatable(if (com.lumera.app.os.OsAccess.reduceMotion) 1f else 0f) }
+    LaunchedEffect(at) { come.animateTo(1f, tween(620)) }
+    Box(
+        Modifier.size(width = 96.dp, height = 6.dp).clip(RoundedCornerShape(3.dp)).drawBehind {
+            drawRect(Color.White.copy(alpha = 0.24f))
+            val to = size.width * at.share * come.value
+            val stripes = band
+            if (stripes == null) drawRect(Color.White.copy(alpha = 0.92f), size = Size(to, size.height))
+            else clipRect(right = to) {
+                drawImage(
+                    stripes, dstSize = androidx.compose.ui.unit.IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.None
+                )
+            }
+        }
+    )
+    if (series && at.leftMs > 60_000L) {
+        Spacer(Modifier.width(10.dp))
+        Text(com.lumera.app.ui.player.base.durationWords(at.leftMs) + " left", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 8f)), color = ink.copy(alpha = 0.92f), maxLines = 1, softWrap = false)
+    }
+    Spacer(Modifier.width(16.dp))
+    Box(Modifier.size(width = 1.dp, height = 16.dp).background(ink.copy(alpha = 0.28f)))
+    Spacer(Modifier.width(16.dp))
 }
 
 /** Neon Tokyo OS: one thing a source is ("4K", "Atmos 7.1") in the line under Play: outlined, a filled plate is a key of the remote (critic film round 9). */

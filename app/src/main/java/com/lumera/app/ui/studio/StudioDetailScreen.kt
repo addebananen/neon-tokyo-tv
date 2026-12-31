@@ -176,7 +176,7 @@ private fun OsStudioComing(name: String, textColor: Color) {
             com.lumera.app.os.OsGhostLine(breath, 170.dp, 16.dp)
             Spacer(Modifier.height(16.dp))
             com.lumera.app.os.OsGhostPosters(
-                breath, gap = 10.dp, captions = false,
+                breath, gap = 22.dp, captions = false,
                 modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
             )
         }
@@ -244,7 +244,7 @@ private fun StudioContent(
                 .padding(start = 48.dp, end = 48.dp, top = 48.dp),
             contentAlignment = Alignment.CenterStart
         ) {
-            HeroSection(entity, accentColor, textColor)
+            HeroSection(entity, accentColor, textColor, inFocus)
         }
 
         // Scrollable rails section (60%)
@@ -281,7 +281,7 @@ private fun StudioContent(
 }
 
 @Composable
-private fun HeroSection(entity: TmdbEntityDetail, accentColor: Color, textColor: Color) {
+private fun HeroSection(entity: TmdbEntityDetail, accentColor: Color, textColor: Color, inFocus: TmdbMetaPreview? = null) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -302,6 +302,8 @@ private fun HeroSection(entity: TmdbEntityDetail, accentColor: Color, textColor:
                     model = if (com.lumera.app.os.NeonOs.active) remember(entity.logo) { com.lumera.app.ui.components.logoRequest(logoContext, entity.logo) } else entity.logo,
                     contentDescription = entity.name,
                     contentScale = ContentScale.Fit,
+                    // (OS: on the page's line, its rows' and the title's under it)
+                    alignment = if (com.lumera.app.os.NeonOs.active) Alignment.CenterStart else Alignment.Center,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -318,6 +320,30 @@ private fun HeroSection(entity: TmdbEntityDetail, accentColor: Color, textColor:
         // Info column
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val kindLabel = if (entity.kind == "network") "Network" else if (com.lumera.app.os.NeonOs.active) "Studio" else "Production Company"
+            // (OS: the title in focus named beside the mark, as the film home names it: the posters
+            // carry no words, and a studio's town said nothing one looks for, critic film round 68)
+            if (com.lumera.app.os.NeonOs.active) {
+                Text(
+                    listOfNotNull(kindLabel, entity.originCountry).joinToString("  \u00B7  "),
+                    style = MaterialTheme.typography.bodyMedium, color = textColor.copy(alpha = 0.66f), maxLines = 1
+                )
+                androidx.compose.animation.Crossfade(inFocus, animationSpec = androidx.compose.animation.core.tween(160), label = "studioTitle") { film ->
+                    Column {
+                        Text(
+                            film?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold), color = textColor
+                        )
+                        Text(
+                            listOfNotNull(
+                                film?.let { if (it.type == "series") "Series" else "Film" },
+                                film?.releaseInfo?.take(4)?.takeIf { it.isNotBlank() },
+                                film?.rating?.takeIf { it > 0.0 }?.let { "TMDB " + String.format(java.util.Locale.ROOT, "%.1f", it) }
+                            ).joinToString("  \u00B7  "),
+                            style = MaterialTheme.typography.bodyMedium, color = textColor.copy(alpha = 0.78f), maxLines = 1
+                        )
+                    }
+                }
+            } else {
             Text(
                 text = kindLabel,
                 style = MaterialTheme.typography.bodySmall,
@@ -344,6 +370,7 @@ private fun HeroSection(entity: TmdbEntityDetail, accentColor: Color, textColor:
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
             }
         }
     }
@@ -406,12 +433,12 @@ private fun DiscoverRailSection(
             modifier = Modifier.padding(start = 48.dp)
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(if (com.lumera.app.os.NeonOs.active) 14.dp else 8.dp))
 
         CompositionLocalProvider(LocalBringIntoViewSpec provides pivotSpec) {
             LazyRow(
                 state = rowState,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 22.dp else 10.dp),
                 contentPadding = PaddingValues(start = startPad, end = endPadding)
             ) {
                 itemsIndexed(rail.items, key = { i, it -> "${it.tmdbId}_$i" }) { index, item ->

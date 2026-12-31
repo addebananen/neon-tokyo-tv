@@ -85,6 +85,20 @@ internal object OsFilmColours {
     /** Enough of it to be worth showing: a tenth of the film. */
     fun enough(colours: IntArray?): Boolean = colours != null && colours.count { it != 0 } >= STRIPES / 10
 
+    /** Enough of what was seen up to [share] of it to draw that part in its own colours: half its stripes. */
+    fun known(colours: IntArray, share: Float): Boolean {
+        val upTo = (share.coerceIn(0f, 1f) * STRIPES).toInt()
+        return upTo > 0 && (0 until upTo).count { colours[it] != 0 } * 2 >= upTo
+    }
+
+    /** The band is new to the viewer: its name stands by it the first [times] times. */
+    fun named(context: Context, times: Int = 4): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val n = prefs.getInt("named", 0)
+        if (n < times) prefs.edit().putInt("named", n + 1).apply()
+        return n < times
+    }
+
     /** Between two looks at a film [length] long: a stripe's time, a minute at most. */
     fun everyMs(length: Long): Long = (length / STRIPES).coerceIn(1_000L, 60_000L)
 
