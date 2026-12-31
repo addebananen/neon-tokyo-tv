@@ -2326,7 +2326,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                     }
                 }
             } }
-            ChannelLine(model, screen, headAway, inRows)
+            ChannelLine(model, whose, headAway, inRows)
         }
         }
         return
@@ -2371,8 +2371,8 @@ private fun BoxScope.ChannelLine(model: YtModel, screen: YtScreen.Channel, away:
             CardReading(model, away && inRows, { it.kind != YtVideo.Kind.Channel }, Modifier.fillMaxWidth()) { v ->
                 // (the name alone stands in the middle of the picture beside it)
                 Column(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalArrangement = Arrangement.Center) {
-                    Text(if (v == null) whose.title else remember(v.title) { playerTitle(v.title) }, style = Yt.body(22.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    if (v != null) Text(remember(v) { (listOf(whose.title) + com.lumera.app.youtube.HomeLead.facts(v).split("  \u00B7  ").filter { it.isNotBlank() && !it.equals(whose.title, ignoreCase = true) }).joinToString("  \u00B7  ") }, style = Yt.body(13.5.sp, Yt.Muted), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
+                    Text(if (v == null) screen.title else remember(v.title) { playerTitle(v.title) }, style = Yt.body(22.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    if (v != null) Text(remember(v) { (listOf(screen.title) + com.lumera.app.youtube.HomeLead.facts(v).split("  \u00B7  ").filter { it.isNotBlank() && !it.equals(screen.title, ignoreCase = true) }).joinToString("  \u00B7  ") }, style = Yt.body(13.5.sp, Yt.Muted), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
                 }
             }
         }
