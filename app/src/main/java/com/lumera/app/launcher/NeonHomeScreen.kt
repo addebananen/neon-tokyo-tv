@@ -775,8 +775,6 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             val was = runCatching { android.os.Process.getThreadPriority(tid) }.getOrDefault(android.os.Process.THREAD_PRIORITY_DEFAULT)
             runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
             try {
-                // (your album's list too: Look & feel and the album read it as they opened, critic round 27)
-                if (com.lumera.app.os.NeonOs.box) runCatching { com.lumera.app.album.AlbumStore.load(appContext) }
                 runCatching { warmThemeThumbs(appContext) }
             } finally {
                 runCatching { android.os.Process.setThreadPriority(was) }

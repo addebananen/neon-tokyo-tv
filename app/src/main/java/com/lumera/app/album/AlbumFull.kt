@@ -216,43 +216,46 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
                 if (alpha >= 1f) c.drawColor(0xFF05070C.toInt()) else c.drawColor(Color.argb((alpha * 255).toInt(), 5, 7, 12))
                 p.pieces.forEach { stage.picture(c, it.pic, it.r, alpha) }
             }
+            // (a page on its way in: each part drawn that much through, none of them on another. A
+            // layer of the whole 4K screen was made and laid down in every frame; speed critic, 29)
             Kind.Tall -> {
                 val piece = p.pieces[0]
-                val a = if (alpha >= 1f) -1 else c.saveLayerAlpha(null, (alpha * 255).toInt())
-                ground(c, p)
+                ground(c, p, alpha)
                 r.set(piece.r)
-                stage.shadow(c, r, 190f * s, 0f, 0f, 0.42f)
-                stage.picture(c, piece.pic, r)
-                if (a >= 0) c.restoreToCount(a)
+                stage.shadow(c, r, 190f * s, 0f, 0f, 0.42f * alpha)
+                stage.picture(c, piece.pic, r, alpha)
             }
             Kind.Hung -> {
                 val piece = p.pieces[0]
-                val a = if (alpha >= 1f) -1 else c.saveLayerAlpha(null, (alpha * 255).toInt())
-                ground(c, p)
+                ground(c, p, alpha)
                 r.set(piece.r)
                 val t = now - p.since
                 // The picture hangs still; it is its light that breathes
                 val breath = if (stage.look.still) 0f else sin(t * 2 * PI / 11).toFloat()
-                stage.glow(c, r.centerX(), r.centerY() - 60 * s, r.width() * (0.95f + 0.05f * breath), r.height() * (1.15f + 0.05f * breath), piece.pic.photo.tone, 0.38f + 0.06f * breath)
+                stage.glow(c, r.centerX(), r.centerY() - 60 * s, r.width() * (0.95f + 0.05f * breath), r.height() * (1.15f + 0.05f * breath), piece.pic.photo.tone, (0.38f + 0.06f * breath) * alpha)
                 val edge = 26f * s
                 r.inset(-edge, -edge)
-                stage.shadow(c, r, 150f * s, 0f, 46f * s, 0.6f)
+                stage.shadow(c, r, 150f * s, 0f, 46f * s, 0.6f * alpha)
                 border.color = 0xFFF4F1EA.toInt()
+                border.alpha = (alpha * 255).toInt().coerceIn(0, 255)
+                c.save()
+                if (alpha < 1f) c.clipOutRect(piece.r)
                 c.drawRect(r, border)
+                c.restore()
                 r.inset(edge, edge)
-                stage.picture(c, piece.pic, r)
-                if (a >= 0) c.restoreToCount(a)
+                stage.picture(c, piece.pic, r, alpha)
             }
         }
     }
 
     private val soft = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
     private val all = RectF(0f, 0f, w, h)
-    private fun ground(c: Canvas, p: Page) {
+    private fun ground(c: Canvas, p: Page, alpha: Float) {
         val light = p.light?.value
-        if (light == null) { stage.night(c, p.lead.tone); return }
+        if (light == null) { stage.night(c, p.lead.tone, alpha = alpha); return }
+        soft.alpha = (alpha * 255).toInt().coerceIn(0, 255)
         c.drawBitmap(light, null, all, soft)
-        stage.grain(c, all)
+        stage.grain(c, all, alpha = alpha)
     }
 
     override fun stands(p: Photo, now: Double, out: AlbumStage.Stand): Boolean {

@@ -103,11 +103,11 @@ RULES = [
       "third_party/airplay/*", "web/remote/*"], "k:c2"),
     # the Control Center, banners, what plays
     ([J + "control/*", J + "overlay/*", J + "os/OsNotices*", J + "os/OsAppNotices*", J + "launcher/NowPlaying*",
-      J + "launcher/SoundOutputs*", J + "launcher/NowGuess*", J + "launcher/HomeBluetooth*", J + "launcher/BluetoothHelper*"], "k:c1,h"),
+      J + "launcher/SoundOutputs*", J + "launcher/NowGuess*", J + "launcher/HomeBluetooth*", J + "launcher/BluetoothHelper*"], "k:c1,h1"),
     ([J + "launcher/AppSwitcher*", J + "launcher/RecentApps*", J + "launcher/AppLeave*", J + "launcher/HomeBackTo*",
       J + "launcher/MusicShelf*", J + "launcher/TopShelf*", J + "launcher/YtShelf*", J + "launcher/HomeExtraApps*"], "k:h m:a"),
     # the widgets on Home
-    ([J + "launcher/Board*", J + "launcher/HomeBoard*"], "k:a1,h m:a"),
+    ([J + "launcher/Board*", J + "launcher/HomeBoard*"], "k:a1,h2 m:a"),
     # Home itself (the light on Deep Blue; the picker's own files are above)
     ([J + "launcher/glass/*", "app/src/os/assets/tide/*"], "k:a1,a3"),
     ([J + "launcher/*"], "k:a1 m:a"),
@@ -126,9 +126,9 @@ RULES = [
     ([".github/scripts/os-4k-g.sh"], "k:g"),
     ([".github/scripts/os-4k-u.sh"], "k:u"), ([".github/scripts/yt-standin.sh", ".github/scripts/yt-serve.py"], "m:c1"),
 ]
-WALKS = {".github/scripts/os-4k.sh": ("k", "a1"), ".github/scripts/os-4k-t.sh": ("k", "t1"), ".github/scripts/os-motion.sh": ("m", "a")}
+WALKS = {".github/scripts/os-4k.sh": ("k", "a1"), ".github/scripts/os-4k-t.sh": ("k", "t1"), ".github/scripts/os-4k-h.sh": ("k", "h"), ".github/scripts/os-motion.sh": ("m", "a")}
 # A letter alone means all of its pieces
-PIECES = {"k": {"a": ["a1", "a2", "a3"], "b": ["b1", "b2"], "c": ["c1", "c2"], "t": ["t1", "t2", "t3", "t4"]},
+PIECES = {"k": {"a": ["a1", "a2", "a3"], "b": ["b1", "b2"], "c": ["c1", "c2"], "t": ["t1", "t2", "t3", "t4"], "h": ["h1", "h2"]},
           "m": {"b": ["b1", "b2", "b3", "b4"], "c": ["c1", "c2", "c3"], "m": ["m1", "m2"]}}
 # (b1 walks what t2 and u walk on the SK3, so the OS's full set leaves it out)
 # (l times every press on every screen: with the blocks each button is made of, and in the full set)
@@ -136,7 +136,7 @@ FULL = {"os": {"k": "a,b2,c,g,t,u,h,j,o", "m": "a,b,c,l,m"}, "tv": {"k": "a,b,c"
 # The Google TV app's walks have no sound system, themes, settings or notices parts of their own
 # (what those show is in these of its own)
 TV_PARTS = {"k": {"a1", "a2", "a3", "b1", "b2", "c1", "c2"}, "m": {"a", "b1", "b2", "b3", "b4", "c1", "c2", "c3", "l"}}
-TV_FOR = {"k": {"t1": "a2", "t2": "b1", "t3": "a2", "t4": "a2", "u": "b1", "h": "c1"}, "m": {"m1": "c2", "m2": "c3"}}
+TV_FOR = {"k": {"t1": "a2", "t2": "b1", "t3": "a2", "t4": "a2", "u": "b1", "h1": "c1", "h2": "c1"}, "m": {"m1": "c2", "m2": "c3"}}
 APK_PATHS = ["app", "native", "third_party", "web/remote", "gradle", "gradle.properties", "build.gradle.kts", "settings.gradle.kts"]
 BUILT_BY = "1"  # raise when a workflow builds the APK another way, so that no earlier one is taken
 
