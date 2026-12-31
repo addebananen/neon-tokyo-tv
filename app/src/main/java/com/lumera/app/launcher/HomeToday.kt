@@ -1396,7 +1396,7 @@ internal fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () ->
         val coming = games.filter { (it.live(now) || (it.coming && it.start > now)) && !(os && it == upNext) }.take(rows)
         val played = games.filter { it.played }.takeLast(rows).asReversed()
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (os) 10.dp else 6.dp)) {
                 PanelNote("COMING", look)
                 if (coming.isEmpty()) Words("No games left this season", 12.sp, alpha = 0.6f)
                 coming.forEach { game ->
@@ -1409,13 +1409,14 @@ internal fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () ->
                             if (os) "LIVE  $mine\u2013$theirs" else "LIVE  $mine – $theirs"
                         } else if (live) "LIVE" else HomeHockey.whenText(game.start, now)
                         Words(score, 12.sp, Modifier.width(118.dp), color = if (live) LiveRed else null, alpha = 0.85f, bold = live)
-                        TeamBadge(game.other(team), Modifier.size(20.dp))
-                        Spacer(Modifier.width(7.dp))
+                        // (Neon Tokyo OS: on its plate of light 25 dp across, clear of the one over it: round 63)
+                        TeamBadge(game.other(team), Modifier.size(if (os) 17.dp else 20.dp))
+                        Spacer(Modifier.width(if (os) 11.dp else 7.dp))
                         Words((if (home) "vs " else "@ ") + game.other(team).short, 13.sp, Modifier.weight(1f))
                     }
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (os) 10.dp else 6.dp)) {
                 PanelNote("PLAYED", look)
                 played.forEach { game ->
                     val won = game.won(team)
@@ -1431,8 +1432,8 @@ internal fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () ->
                         Words(if (os) "$mineScore\u2013$theirs" else "$mineScore – $theirs", 13.sp, Modifier.width(54.dp), bold = true)
                         // Neon Tokyo OS: the crest beside the name, as the games coming have it
                         if (os) {
-                            TeamBadge(game.other(team), Modifier.size(20.dp))
-                            Spacer(Modifier.width(7.dp))
+                            TeamBadge(game.other(team), Modifier.size(17.dp))
+                            Spacer(Modifier.width(11.dp))
                         }
                         Words(
                             (if (game.home.code == team) "vs " else "@ ") + game.other(team).short +
