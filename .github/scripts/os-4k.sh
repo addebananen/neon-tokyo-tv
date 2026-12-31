@@ -1800,12 +1800,13 @@ if [ -n "$rkey" ]; then
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 4
   # A picture from the phone for the wall: it comes up as a print while Home's picture is made of
   # it, hangs there, and Home is as it was when the phone takes it down again
+  python3 -c 'import PIL' 2> /dev/null || timeout 120 pip install -q --break-system-packages pillow || true
   pd=$(mktemp -d); timeout 120 python3 "$(dirname "$0")/album-photos.py" "$pd" 8 > /dev/null 2>&1
   pic=$(python3 -c "
 import glob,sys
 from PIL import Image
 a=[f for f in sorted(glob.glob(sys.argv[1]+'/*.jpg')) if Image.open(f).size[0]>=3840 and Image.open(f).size[0]>Image.open(f).size[1]*1.3]
-print(a[0] if a else sys.argv[2])" "$pd" "$(dirname "$0")/photo-fixture.jpg")
+print(a[0] if a else sys.argv[2])" "$pd" "$(dirname "$0")/photo-fixture.jpg"); [ -s "$pic" ] || pic="$(dirname "$0")/photo-fixture.jpg"
   rp=$(curl -s -m 60 -H "Expect:" -H "X-Neon-Key: $rkey" -H "Content-Type: application/octet-stream" -H "X-Name: $(basename "$pic")" --data-binary @"$pic" "http://127.0.0.1:18765/api/photo")
   pid_=$(echo "$rp" | sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p')
   echo "a picture for the wall: $(basename "$pic") $rp" >> "$pc"

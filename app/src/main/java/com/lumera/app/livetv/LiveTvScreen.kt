@@ -64,6 +64,8 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RemoveDone
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.outlined.NotificationAdd
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.Replay
@@ -824,6 +826,11 @@ fun LiveTvScreen(
                         runCatching { pageRequester(id).requestFocus() }
                         android.util.Log.i("NeonLive", "back in the guide on ${list[at].name}")
                     }
+                    // (a list of one country's channels does not say it on every row)
+                    val plainNames = remember(list) { osGuide && OsChannelNames.oneCountry(list) }
+                    // (a reminder that is due has a band of its own at the rows' foot: over them it
+                    // hid the last row and its programme, whole-OS critic round 63)
+                    val dueRoom by androidx.compose.animation.core.animateDpAsState(if (dueLine != null) 62.dp else 0.dp, androidx.compose.animation.core.tween(220), label = "dueRoom")
                     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides bringSpec) {
                         LazyColumn(
                             state = listState,
@@ -836,7 +843,7 @@ fun LiveTvScreen(
                                 // top as further down, where they stood 6 dp lower, critic film round 66)
                                 .then(if (osGuide) Modifier.osTopFade(6.dp, clear = 0.5f) { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } else Modifier)
                                 // ...and the rows going on below the screen's foot melt into it
-                                .then(if (osGuide) Modifier.osBottomFade(56.dp) { listState.canScrollForward } else Modifier)
+                                .then(if (osGuide) Modifier.padding(bottom = dueRoom).osBottomFade(56.dp) { listState.canScrollForward } else Modifier)
                                 .then(
                                     if (osGuide) Modifier
                                         .onFocusChanged {
@@ -932,6 +939,7 @@ fun LiveTvScreen(
                                 if (osGuide) OsGuideRow(
                                     modifier = (if (index == 0) Modifier.focusRequester(firstRow) else Modifier).focusRequester(pageRequester(channel.id)),
                                     channel = channel,
+                                    name = if (plainNames) OsChannelNames.plain(channel.name) else channel.name,
                                     programmes = guide[channel.epgId],
                                     now = now,
                                     favourite = channel.id in favouriteSet,
@@ -963,9 +971,7 @@ fun LiveTvScreen(
                             it, clock,
                             Modifier
                                 .align(Alignment.End)
-                                // (takes no height of its own: drawn up over the last row's foot,
-                                // 16 dp in from the right and above the screen's foot line, so no
-                                // row moves when it comes, critic film round 27)
+                                // (takes no height of its own: it stands in the room the rows give it)
                                 .layout { m, c ->
                                     val p = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
                                     layout(p.width, 0) { p.place(-4.dp.roundToPx(), -p.height - 22.dp.roundToPx()) }
@@ -2441,6 +2447,10 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
         label == "Like it" -> com.lumera.app.ui.player.os.OsThumbs.UpOpen
         label == "Not for me" -> com.lumera.app.ui.player.os.OsThumbs.DownOpen
         label == "Remove rating" -> Icons.Rounded.Close
+        // (a ticket's menu: whom it was seen with)
+        label.startsWith("Watched with ") -> Icons.Outlined.PersonAdd
+        label.startsWith("Not with ") -> Icons.Outlined.PersonRemove
+        label.startsWith("Clear from ") -> Icons.Rounded.Close
         // (a recording's lines, OS on the box)
         // (every airing: a dot in its ring, one airing the dot alone: the two read the same,
         // critic film round 25)

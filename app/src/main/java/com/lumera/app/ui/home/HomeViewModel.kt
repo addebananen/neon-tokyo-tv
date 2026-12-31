@@ -52,7 +52,7 @@ class HomeViewModel @Inject constructor(
     /** Neon Tokyo OS: [item] has the focus: its page is read ahead once the focus rests on it. */
     fun aheadOf(item: MetaItem?) {
         hubRest.on(null) {}
-        if (item != null) ahead.title(item.type, item.id, item.addonBaseUrl, item.name, item.background, item.poster)
+        if (item != null) ahead.title(item.type, item.id, item.addonBaseUrl, item.name, item.background, item.poster, card = item)
     }
 
     // ── Neon Tokyo OS: the title menu (hold OK on a title) ──

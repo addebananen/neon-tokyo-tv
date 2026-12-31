@@ -51,6 +51,8 @@ import com.lumera.app.ui.theme.LocalRoundCorners
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.HistoryToggleOff
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -425,7 +427,9 @@ private fun DetailsScreenBody(
                 restoreIndex = -1
             } else {
                 // First load: focus hero button
-                runCatching { firstButtonFocusRequester.requestFocus() }
+                // (the OS: from the stand-in's Play, which has it until this one is there)
+                if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsFocus.whenThere(firstButtonFocusRequester)
+                else runCatching { firstButtonFocusRequester.requestFocus() }
             }
         }
     }
@@ -462,9 +466,19 @@ private fun DetailsScreenBody(
         label = "backdrop_settle"
     )
     // The title, facts and story come in one after another, once per page
-    val heroPlayed = remember(type, id) { mutableStateOf(false) }
+    // (the OS: not a page whose card had its words. They stand from the first frame, and stay)
+    val osCard = remember(type, id) {
+        if (!com.lumera.app.os.NeonOs.active) null
+        else com.lumera.app.ui.components.DetailsHint.card("$type:$id")
+            ?: com.lumera.app.ui.components.DetailsHint.name("$type:$id")?.let { com.lumera.app.data.model.stremio.MetaItem(id = id, type = type, name = it) }
+    }
+    // (OK pressed on the stand-in's Play: the film starts as the page is there to start it)
+    val osEarlyPlay = remember(type, id) { mutableStateOf(false) }
+    val heroPlayed = remember(type, id) { mutableStateOf(osCard?.description?.isNotBlank() == true) }
+    var pageSaidUp by remember(type, id) { mutableStateOf(false) }
     LaunchedEffect(contentReady) {
-        if (contentReady && !heroPlayed.value) {
+        if (contentReady && !pageSaidUp) {
+            pageSaidUp = true
             delay(1_000L)
             heroPlayed.value = true
             // (the 4K pass shoots a page opened from a phone once it stands drawn, not the way to it)
@@ -540,13 +554,17 @@ private fun DetailsScreenBody(
             // Neon Tokyo OS: the page's shade is there from the first frame with the picture, and
             // hands over to the page's own as that fades in
             Box(modifier = Modifier.graphicsLayer { alpha = 1f - contentAlpha }.then(heroShade))
-            // (and, opened from outside the app, its name and a dimmed Play on the way: whole-OS round 58)
-            val loadingName = remember(type, id) { com.lumera.app.ui.components.DetailsHint.name("$type:$id") }
-            if (com.lumera.app.os.NeonOs.active && !osFailed && loadingName != null) OsPageLoading(loadingName) { contentAlpha }
+            // (and its name, its facts, its story and Play, as the pressed card knew them)
+            if (osCard != null && !osFailed) OsPageLoading(
+                osCard,
+                resume = resumePlaybackHint?.takeIf { type != "series" || playbackIdBelongsToSeries(id, it) },
+                waits = !contentReady,
+                early = osEarlyPlay
+            ) { contentAlpha }
         } else if (!contentReady && !osFailed) {
             com.lumera.app.ui.components.DetailsLoadingSweep()
         }
-        if (osFailed) OsPageFailed(onRetry = { viewModel.loadDetails(type, id, addonBaseUrl) })
+        if (osFailed) OsPageFailed(title = osCard?.name, onRetry = { viewModel.loadDetails(type, id, addonBaseUrl) })
         if (showMovieContent && !tmdbPending) {
             val currentMovie = requireNotNull(movie)
             val detailsContext = LocalContext.current
@@ -1047,9 +1065,10 @@ private fun DetailsScreenBody(
                 val isInWatchlist by viewModel.isInWatchlist.collectAsState()
 
                 if (type == "series") {
-                    // (nothing to play: the button says what it does then, it asks again and opens the
-                    // list, critic film round 66)
-                    val playLabel = if (state.sourcesNone) "Find sources" else if (resumePlaybackId != null) {
+                    // (it keeps its word and its width when nothing is found: it turned into "Find
+                    // sources" under the finger. The line below says there is none and that OK looks
+                    // again, whole-OS critic round 63)
+                    val playLabel = if (resumePlaybackId != null) {
                         val resumeSeason = resumeEpisode?.season?.takeIf { it > 0 } ?: parsedResumeSeasonEpisode?.first
                         val resumeNumber = resumeEpisode?.episode?.takeIf { it > 0 } ?: parsedResumeSeasonEpisode?.second
                         if (resumeSeason != null && resumeNumber != null) {
@@ -1097,6 +1116,12 @@ private fun DetailsScreenBody(
                             if (!autoPlay) return@LaunchedEffect
                             onAutoPlayStarted()
                             playEpisode(choose = false, pickBest = true)
+                        }
+                        LaunchedEffect(osEarlyPlay.value) {
+                            if (!osEarlyPlay.value) return@LaunchedEffect
+                            osEarlyPlay.value = false
+                            android.util.Log.i("NeonFilm", "play pressed before the page was there")
+                            playEpisode(choose = false)
                         }
                         ExpandableIconButton(
                             label = playLabel,
@@ -1225,7 +1250,8 @@ private fun DetailsScreenBody(
                         if (resumePlaybackId != null) {
                             ExpandableIconButton(
                                 label = "Clear progress",
-                                icon = Icons.Default.Close,
+                                // (OS: a clock let go of: an × said nothing until it had the focus, critic film round 68)
+                                icon = if (com.lumera.app.os.NeonOs.active) Icons.Rounded.HistoryToggleOff else Icons.Default.Close,
                                 onClick = { showClearProgressDialog = true }
                             )
                         }
@@ -1256,6 +1282,16 @@ private fun DetailsScreenBody(
                             pendingPlaybackType = type
                             pendingPlaybackTitle = currentMovie.name
                             viewModel.loadStreams(type, streamId, currentMovie.name, autoSelectSource = true, rememberSourceSelection = rememberSourceSelection)
+                        }
+                        LaunchedEffect(osEarlyPlay.value) {
+                            if (!osEarlyPlay.value) return@LaunchedEffect
+                            osEarlyPlay.value = false
+                            if (osComingDay != null) return@LaunchedEffect
+                            android.util.Log.i("NeonFilm", "play pressed before the page was there")
+                            pendingPlaybackId = streamId
+                            pendingPlaybackType = type
+                            pendingPlaybackTitle = currentMovie.name
+                            viewModel.loadStreams(type, streamId, currentMovie.name, autoSelectSource = autoSelectSource, rememberSourceSelection = rememberSourceSelection)
                         }
                         if (osComingDay != null) {
                             val waiting = com.lumera.app.os.OsComingSoon.list.any { it.id == currentMovie.id }
@@ -1299,9 +1335,8 @@ private fun DetailsScreenBody(
                                 }
                             )
                         } else ExpandableIconButton(
-                            label = if (state.sourcesNone) "Find sources" else if (resumePlaybackId != null) "Resume" else "Play",
-                            // (what it does: a play mark on a button that plays nothing, critic film round 67)
-                            icon = if (com.lumera.app.os.NeonOs.active && state.sourcesNone) Icons.Default.Search else Icons.Default.PlayArrow,
+                            label = if (resumePlaybackId != null) "Resume" else "Play",
+                            icon = Icons.Default.PlayArrow,
                             alwaysLabel = com.lumera.app.os.NeonOs.active,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
                             pinLeft = com.lumera.app.os.NeonOs.active,
@@ -1365,7 +1400,8 @@ private fun DetailsScreenBody(
                         if (resumePlaybackId != null) {
                             ExpandableIconButton(
                                 label = "Clear progress",
-                                icon = Icons.Default.Close,
+                                // (OS: a clock let go of: an × said nothing until it had the focus, critic film round 68)
+                                icon = if (com.lumera.app.os.NeonOs.active) Icons.Rounded.HistoryToggleOff else Icons.Default.Close,
                                 onClick = { showClearProgressDialog = true }
                             )
                         }
@@ -1393,6 +1429,9 @@ private fun DetailsScreenBody(
                 ) {
                     Column(Modifier.osSign(signsOut, OsSignsOut.SOURCE).wrapContentHeight(Alignment.Top, unbounded = true)) {
                         Spacer(modifier = Modifier.height(14.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        val airing = osOnTvLine.value?.takeIf { com.lumera.app.os.NeonOs.active && (osHoldWho.value in OS_ON_TV_HOLDS || osOnTvMenu.value) }
+                        state.left?.takeIf { resumePlaybackId == it.id && airing == null }?.let { OsLeftAt(it, series = type == "series", ink = textColor) }
                         BestSourceLine(
                             best = state.bestSource,
                             finding = state.findingBestSource,
@@ -1400,8 +1439,9 @@ private fun DetailsScreenBody(
                             accent = accentColor,
                             none = state.sourcesNone && !osNotOut,
                             likely = state.likelySource,
-                            airing = osOnTvLine.value?.takeIf { com.lumera.app.os.NeonOs.active && (osHoldWho.value in OS_ON_TV_HOLDS || osOnTvMenu.value) }
+                            airing = airing
                         )
+                        }
                     }
                 }
             }
@@ -2106,7 +2146,7 @@ private fun OsOnTvButton(title: String) {
 }
 
 @Composable
-private fun ExpandableIconButton(
+internal fun ExpandableIconButton(
     label: String,
     icon: ImageVector,
     onClick: () -> Unit,
@@ -2396,7 +2436,7 @@ private fun DialogButton(
 }
 
 @Composable
-private fun MetaDot(@Suppress("UNUSED_PARAMETER") textColor: Color) {
+internal fun MetaDot(@Suppress("UNUSED_PARAMETER") textColor: Color) {
     NeonMetaDot(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f))
 }
 
@@ -3001,7 +3041,7 @@ private fun RecommendationCard(item: TmdbMetaPreview, accentColor: Color, modifi
     }
 }
 
-private fun extractPrimaryYear(releaseInfo: String?): String {
+internal fun extractPrimaryYear(releaseInfo: String?): String {
     if (releaseInfo.isNullOrBlank()) return "----"
     return Regex("\\d{4}").find(releaseInfo)?.value ?: releaseInfo.take(4)
 }
@@ -3033,7 +3073,7 @@ private fun resolveEpisodeForPlaybackId(
     return episodeList.firstOrNull { it.season == parsed.first && it.episode == parsed.second }
 }
 
-private fun parseSeasonEpisodeFromPlaybackId(playbackId: String?): Pair<Int, Int>? {
+internal fun parseSeasonEpisodeFromPlaybackId(playbackId: String?): Pair<Int, Int>? {
     val id = playbackId ?: return null
     val parts = id.split(":")
     if (parts.size < 3) return null
@@ -3161,7 +3201,7 @@ private fun BestSourceLine(
                     maxLines = 1
                 )
                 Text(
-                    text = "  \u00B7  None of your add-ons has it now",
+                    text = "  \u00B7  OK looks again",
                     style = MaterialTheme.typography.bodyMedium.copy(shadow = shade),
                     color = textColor.copy(alpha = 0.55f),
                     maxLines = 1
@@ -3223,6 +3263,45 @@ private fun BestSourceLine(
             }
         }
     }
+}
+
+/**
+ * Neon Tokyo OS: where Resume picks up, at the head of the line under it: how far in as a small band
+ * in the film's own colours, what was seen of it in its stripes and the rest blank, as its ticket
+ * carries it (white where too little of it was watched here to know them); an episode's says how long
+ * is left too, a film's facts already do.
+ */
+@Composable
+private fun OsLeftAt(at: DetailsViewModel.LeftAt, series: Boolean, ink: Color) {
+    val context = LocalContext.current
+    val band by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, at) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.lumera.app.ui.player.os.OsFilmColours.let { of -> of.of(context, at.profile, at.id)?.takeIf { of.known(it, at.share) }?.let { of.picture(it) } }
+        }
+    }
+    val come = remember(at) { Animatable(if (com.lumera.app.os.OsAccess.reduceMotion) 1f else 0f) }
+    LaunchedEffect(at) { come.animateTo(1f, tween(620)) }
+    Box(
+        Modifier.size(width = 96.dp, height = 6.dp).clip(RoundedCornerShape(3.dp)).drawBehind {
+            drawRect(Color.White.copy(alpha = 0.24f))
+            val to = size.width * at.share * come.value
+            val stripes = band
+            if (stripes == null) drawRect(Color.White.copy(alpha = 0.92f), size = Size(to, size.height))
+            else clipRect(right = to) {
+                drawImage(
+                    stripes, dstSize = androidx.compose.ui.unit.IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.None
+                )
+            }
+        }
+    )
+    if (series && at.leftMs > 60_000L) {
+        Spacer(Modifier.width(10.dp))
+        Text(com.lumera.app.ui.player.base.durationWords(at.leftMs) + " left", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 8f)), color = ink.copy(alpha = 0.92f), maxLines = 1, softWrap = false)
+    }
+    Spacer(Modifier.width(16.dp))
+    Box(Modifier.size(width = 1.dp, height = 16.dp).background(ink.copy(alpha = 0.28f)))
+    Spacer(Modifier.width(16.dp))
 }
 
 /** Neon Tokyo OS: one thing a source is ("4K", "Atmos 7.1") in the line under Play: outlined, a filled plate is a key of the remote (critic film round 9). */

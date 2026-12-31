@@ -389,6 +389,8 @@ internal fun OsGuideHero(
 internal fun OsGuideRow(
     modifier: Modifier = Modifier,
     channel: IptvChannel,
+    /** Its name as this list says it ([OsChannelNames]). */
+    name: String = channel.name,
     programmes: List<Programme>?,
     now: Long,
     favourite: Boolean,
@@ -470,7 +472,7 @@ internal fun OsGuideRow(
             }
             .okPress(onClick, onHold)
             .focusable()
-            .semantics { contentDescription = channel.name },
+            .semantics { contentDescription = name },
         verticalAlignment = Alignment.CenterVertically
     ) {
         // The channel: a lighter glass in focus with white writing; the one ice-white plate in the
@@ -499,32 +501,34 @@ internal fun OsGuideRow(
                 modifier = Modifier.widthIn(min = 24.dp)
             )
             Spacer(Modifier.width(6.dp))
-            Box(
-                Modifier
-                    .size(width = 44.dp, height = 30.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .drawBehind { drawRect(lerp(Color.White.copy(alpha = 0.08f), if (solid) Ink.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.14f), lit)) },
-                contentAlignment = Alignment.Center
-            ) {
-                if (channel.logo.isNotBlank()) {
+            // (no logo, no box of initials: its room goes to the name, which takes two lines there,
+            // whole-OS critic round 63: "SE: Channel …" beside a box saying "SCH")
+            val pictured = channel.logo.isNotBlank()
+            if (pictured) {
+                Box(
+                    Modifier
+                        .size(width = 44.dp, height = 30.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .drawBehind { drawRect(lerp(Color.White.copy(alpha = 0.08f), if (solid) Ink.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.14f), lit)) },
+                    contentAlignment = Alignment.Center
+                ) {
                     AsyncImage(
                         model = channel.logo,
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize().padding(3.dp)
                     )
-                } else {
-                    Text(osChannelLetters(channel.name), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
-            }
-            Spacer(Modifier.width(9.dp))
+                Spacer(Modifier.width(9.dp))
+            } else Spacer(Modifier.width(4.dp))
             Column(Modifier.weight(1f)) {
                 LitText(
-                    channel.name + (if (favourite) "  ★" else ""),
+                    name + (if (favourite) "  ★" else ""),
                     color = { lerp(Color.White.copy(alpha = 0.92f), if (solid) Ink else Color.White, lit) },
                     fontSize = 14.sp,
+                    lineHeight = 17.sp,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 1,
+                    maxLines = if (playingOn || last) 1 else 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 // (the channel watched last says so in a word under its name: a bare cyan dot said

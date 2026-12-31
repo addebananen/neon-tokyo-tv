@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import kotlinx.coroutines.delay
@@ -196,12 +197,18 @@ internal fun BoxScope.OsMiniShadow(k: Float) {
                 size.width - (OsMini.RIGHT + OsMini.WIDTH / 2).toPx(), (OsMini.TOP + OsMini.HEIGHT / 2).toPx()
             )
             val night = Color(0xFF050B1E)
-            drawRect(
-                Brush.radialGradient(
-                    0f to night.copy(alpha = 0.78f), 0.52f to night.copy(alpha = 0.72f), 0.76f to night.copy(alpha = 0.34f), 1f to Color.Transparent,
-                    center = mid, radius = OsMini.WIDTH.toPx() * 1.12f
+            // (a flat ellipse, off the hero's words on the left and the row's posters below: round,
+            // it greyed "Frölunda" and two posters, critic film round 68)
+            val r = OsMini.WIDTH.toPx() * 0.92f
+            scale(1f, 0.6f, pivot = mid) {
+                drawRect(
+                    Brush.radialGradient(
+                        0f to night.copy(alpha = 0.78f), 0.5f to night.copy(alpha = 0.72f), 0.74f to night.copy(alpha = 0.34f), 1f to Color.Transparent,
+                        center = mid, radius = r
+                    ),
+                    topLeft = androidx.compose.ui.geometry.Offset(mid.x - r, mid.y - r), size = androidx.compose.ui.geometry.Size(2 * r, 2 * r)
                 )
-            )
+            }
         }
     )
     Box(

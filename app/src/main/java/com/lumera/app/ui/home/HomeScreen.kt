@@ -732,6 +732,9 @@ fun CinematicLayout(
                 // the focus alone: inside the folder words' AnimatedContent it never showed, CI
                 // run 663)
                 val liveHero = OsOnTvFocus.live?.takeIf { focusedHub?.rowId == OsOnTvFocus.ROW_ID }
+                // (the focus gone on to a film whose picture is on its way: the programme's words step
+                // back in the frame of the press, as a film's do, critic film round 68)
+                val liveWords = animateFloatAsState(if (instantFocusItem == null) 1f else 0.22f, tween(if (instantFocusItem == null) 140 else 90), label = "liveWords")
                 androidx.compose.animation.AnimatedVisibility(
                     visible = liveHero != null,
                     enter = fadeIn(tween(320, delayMillis = 120)),
@@ -739,7 +742,7 @@ fun CinematicLayout(
                     modifier = Modifier.offset(x = -NeonGlowRoom)
                 ) {
                     val shownLive = liveHero ?: OsOnTvFocus.live
-                    if (shownLive != null) OsOnTvHero(shownLive, liveNow, modifier = Modifier.padding(horizontal = NeonGlowRoom))
+                    if (shownLive != null) OsOnTvHero(shownLive, liveNow, modifier = Modifier.graphicsLayer { alpha = liveWords.value }.padding(horizontal = NeonGlowRoom))
                 }
             }
 

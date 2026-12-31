@@ -178,7 +178,7 @@ private fun OsMoreSheet(heading: String, subheading: String?, text: String, onCl
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
         // (85 %: at 70 the page's logo and buttons competed with the sheet, critic film round 27)
-        Box(Modifier.fillMaxSize().background(Color(0xD9040812)), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().background(Color(0xAD040812)), contentAlignment = Alignment.Center) {
             val shape = RoundedCornerShape(24.dp)
             Column(
                 Modifier
