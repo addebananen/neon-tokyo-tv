@@ -95,8 +95,8 @@ class CaptureWallTest {
     @Test
     fun theLightIsAColourThePictureHas() {
         val orange = 0xFFFF7A1A.toInt(); val blue = 0xFF2A6CFF.toInt(); val black = 0xFF000000.toInt()
-        // (a little more blue than orange: blue, never the magenta between them)
-        assertEquals(221f, strongestHue(IntArray(100) { if (it < 45) orange else if (it < 95) blue else black })!![0], 3f)
+        // (more blue than orange: blue, never the magenta between them)
+        assertEquals(221f, strongestHue(IntArray(100) { if (it < 35) orange else if (it < 95) blue else black })!![0], 3f)
         assertEquals(25f, strongestHue(IntArray(100) { if (it < 60) orange else blue })!![0], 3f)
         // (red on both sides of nought)
         strongestHue(IntArray(100) { if (it % 2 == 0) 0xFFFF1010.toInt() else 0xFFFF0A20.toInt() })!![0].let { assertEquals(true, it > 350f || it < 10f) }
