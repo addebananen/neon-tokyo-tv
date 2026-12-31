@@ -1,7 +1,6 @@
 package com.lumera.app.launcher
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,16 +24,8 @@ class NightFrameTest {
     }
 
     @Test
-    fun `an app's street is its own and the same every time`() {
-        val a = NightStreet.of("Play Store")
-        val b = NightStreet.of("Play Store")
-        assertEquals(a.map { it.h }, b.map { it.h })
-        assertEquals(a.map { it.lit }, b.map { it.lit })
-        assertNotEquals(a.map { it.h }, NightStreet.of("Settings").map { it.h })
-        // across the whole card, none above its half
-        assertTrue(a.last().x + a.last().w >= 0.99f)
-        assertTrue(a.all { it.h in 0.05f..0.4f })
-        assertEquals(NightStreet.sign("Demo"), NightStreet.sign("demo"))
+    fun `an app with no colour of its own always has the same light`() {
+        assertEquals(NightSign.of("Demo"), NightSign.of("demo"))
     }
 
     @Test

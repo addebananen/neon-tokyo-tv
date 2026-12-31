@@ -215,7 +215,7 @@ internal fun TopShelf(
                                 .drawWithContent {
                                     drawContent()
                                     drawRect(
-                                        Brush.verticalGradient(0.62f to Color.Black, 0.84f to Color.Black.copy(alpha = 0.42f), 1f to Color.Transparent),
+                                        Brush.verticalGradient((if (video) 0.7f else 0.62f) to Color.Black, (if (video) 0.88f else 0.84f) to Color.Black.copy(alpha = 0.42f), 1f to Color.Transparent),
                                         blendMode = BlendMode.DstIn
                                     )
                                     // (a video's thumbnail carries its title in big letters, most often
@@ -243,7 +243,12 @@ internal fun TopShelf(
                             art(Modifier.layout { measurable, constraints ->
                                 val placed = measurable.measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight * 2))
                                 layout(constraints.maxWidth, constraints.maxHeight) { placed.place(0, 0) }
-                            }.graphicsLayer { translationX = -size.width * (if (video) ShelfAim.MOST else shelfAims[shown.background.orEmpty()] ?: (ShelfAim.MOST / 2f)) })
+                            }.graphicsLayer {
+                                // (a video's an eighth further up: its lettering along the top went under
+                                // the round buttons, and a face gave way at the mouth, h15)
+                                if (video) translationY = -size.height * 2f * 0.12f
+                                translationX = -size.width * (if (video) ShelfAim.MOST else shelfAims[shown.background.orEmpty()] ?: (ShelfAim.MOST / 2f))
+                            })
                         }
                     } else art(Modifier.fillMaxSize())
                 } else if (com.lumera.app.os.NeonOs.active && !shown.poster.isNullOrBlank()) {

@@ -468,18 +468,36 @@ private const val TAG = "HomeBoard"
 private val BoardOk = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A)
 internal val Dials = setOf(BoardTool.Size, BoardTool.City, BoardTool.Lamp, BoardTool.Every, BoardTool.For, BoardTool.Sight)
 
-/** Slides to its place on the board; where it first stands shows at once. */
+/** Where a tile stands just now, and how much of it is there ([placedAt]). */
+private class Placed(val at: () -> IntOffset, val there: () -> Float)
+
+/**
+ * To its place on the board; where it first stands shows at once. Along its own row it slides; to
+ * another it goes out where it stood and comes in where it stands (unless it is the one in the
+ * hand, or [hops] always): sliding, three panes one sees through crossed with their words over each
+ * other as one took more room (critic h15).
+ */
 @Composable
-private fun placedAt(place: BoardPlace, moving: Boolean, after: Long = 0L): () -> IntOffset {
+private fun placedAt(place: BoardPlace, moving: Boolean, after: Long = 0L, hops: Boolean = false): Placed {
     val density = LocalDensity.current
     val to = with(density) { Offset((BoardCell + BoardGap).toPx() * place.col, (BoardRowHeight + BoardGap).toPx() * place.row) }
     val at = remember { Animatable(to, Offset.VectorConverter) }
+    val there = remember { Animatable(1f) }
     LaunchedEffect(to) {
-        if (at.value == to) return@LaunchedEffect
-        if (after > 0L && !OsAccess.still) delay(after)
-        if (OsAccess.still) at.snapTo(to) else at.animateTo(to, spring(dampingRatio = 0.82f, stiffness = if (moving) 520f else 340f))
+        if (at.value == to) { if (there.value < 1f) there.animateTo(1f, tween(120)); return@LaunchedEffect }
+        if (OsAccess.still) { at.snapTo(to); there.snapTo(1f); return@LaunchedEffect }
+        if (!moving && (hops || at.targetValue.y != to.y)) {
+            there.animateTo(0f, tween(80))
+            at.snapTo(to)
+            delay(if (hops) 280 else 60)
+            there.animateTo(1f, tween(160))
+            return@LaunchedEffect
+        }
+        launch { there.animateTo(1f, tween(120)) }
+        if (after > 0L) delay(after)
+        at.animateTo(to, spring(dampingRatio = 0.82f, stiffness = if (moving) 520f else 340f))
     }
-    return { IntOffset(at.value.x.roundToInt(), at.value.y.roundToInt()) }
+    return remember { Placed({ IntOffset(at.value.x.roundToInt(), at.value.y.roundToInt()) }, { there.value }) }
 }
 
 @Composable
@@ -500,21 +518,23 @@ private fun BoxScope.BoardTile(
     val edit = ui.edit
     val mine = edit?.id == item.id
     // (the others close up once what went is gone, so none passes over its words)
-    val at = placedAt(place, mine, after)
+    val placed = placedAt(place, mine, after)
     // One put up while the board stands comes in once the others have stepped aside for it
     val here = remember { Animatable(if (comesIn && !OsAccess.still) 0f else 1f) }
     LaunchedEffect(goes) {
         val to = if (goes) 0f else 1f
         if (here.value != to) { if (OsAccess.still) here.snapTo(to) else here.animateTo(to, if (goes) tween(120) else tween(260, delayMillis = 120)) }
     }
-    fun light() = alpha() * here.value
+    fun light() = alpha() * here.value * placed.there()
     val size = if (folded) BoardSize.Wide else item.size
     val (w, h) = boardDims(size)
     val width by animateDpAsState(w, spring(dampingRatio = 0.86f, stiffness = 380f), label = "BoardWidth")
     val height by animateDpAsState(h, spring(dampingRatio = 0.86f, stiffness = 380f), label = "BoardHeight")
     // (the one in the hand passes over the others)
-    val place0 = Modifier.zIndex(if (mine) 1f else if (goes) -1f else 0f).offset { at() }.panesAt { light() }.graphicsLayer {
+    val place0 = Modifier.zIndex(if (mine) 1f else if (goes) -1f else 0f).offset { placed.at() }.panesAt { light() }.graphicsLayer {
         this.alpha = light()
+        // (cut to its own round corners as it fades: the layer it fades in has square ones)
+        if (goes) { this.shape = shape; clip = true }
         scaleX = 0.94f + 0.06f * here.value
         scaleY = scaleX
     }
@@ -567,12 +587,12 @@ internal fun BoardFold(size: BoardSize, shape: RoundedCornerShape, flows: Boolea
 
 @Composable
 private fun PlusTile(place: BoardPlace, ui: BoardUi, shape: RoundedCornerShape, alpha: () -> Float, onFocus: (String, Color) -> Unit, onAdd: () -> Unit, onHold: () -> Unit) {
-    val at = placedAt(place, false)
+    val placed = placedAt(place, false, hops = true)
     val (w, h) = boardDims(BoardSize.Small)
     val edit = ui.edit
     NeonTile(
         width = w, height = h, shape = shape, color = Color(0xFF9FC4FF),
-        modifier = Modifier.offset { at() }.panesAt(alpha).graphicsLayer { this.alpha = alpha() * (if (ui.focused == BoardRules.PLUS) 1f else 0.62f) },
+        modifier = Modifier.offset { placed.at() }.panesAt { alpha() * placed.there() }.graphicsLayer { this.alpha = alpha() * placed.there() * (if (ui.focused == BoardRules.PLUS) 1f else 0.62f) },
         onClick = { if (ui.edit == null) onAdd() },
         onLongClick = onHold,
         focusRequester = ui.requester(BoardRules.PLUS),
@@ -595,11 +615,11 @@ private fun PlusTile(place: BoardPlace, ui: BoardUi, shape: RoundedCornerShape, 
 
 /** The words of [tool] for [item]: its name (empty where the value says it all), and what a dial stands at. */
 private fun toolWords(tool: BoardTool, item: BoardItem?, inSight: Boolean, lamps: List<HomeLight>, noteFor: String?): Pair<String, String?> = when (tool) {
-    BoardTool.Undo -> "Put it back" to null
+    BoardTool.Undo -> "Undo" to null
     BoardTool.Move -> "Move" to null
     BoardTool.Size -> "Size" to item?.size?.title
     BoardTool.City -> "" to BoardCity.of(item?.opts?.get("city")).title
-    BoardTool.Who -> (item?.opts?.get("who")?.let { "$it lives there" } ?: "Who lives there?") to null
+    BoardTool.Who -> (item?.opts?.get("who") ?: "Who lives there?") to null
     BoardTool.Lamp -> "Lamp" to (lamps.firstOrNull { it.key == item?.opts?.get("lamp") } ?: lamps.firstOrNull())?.name
     BoardTool.Every -> "New photo" to if (item?.opts?.get("every") == "hour") "Every hour" else "Every day"
     BoardTool.For -> "For" to (noteFor ?: "Everyone")

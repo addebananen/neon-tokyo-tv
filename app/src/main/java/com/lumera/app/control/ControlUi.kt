@@ -84,6 +84,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lumera.app.R
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.lumera.app.launcher.Glyph
 import com.lumera.app.launcher.GlassInk
@@ -659,6 +660,15 @@ private fun ListPage(model: CcModel, page: CcPage) {
         val dense = androidx.compose.ui.platform.LocalDensity.current
         // (notices whatever is left of them: cleared all, the panel fell to half its height, h12)
         var tallest by remember(page, if (page == CcPage.Notices) 0 else rows.size) { mutableIntStateOf(0) }
+        // (and once the clearing is over it closes to what is left, softly: h15 saw 360 px of empty
+        // glass under the word that all were cleared)
+        val had = remember(page) { intArrayOf(rows.size) }
+        LaunchedEffect(page, rows.size) {
+            val fewer = rows.size < had[0]
+            had[0] = rows.size
+            if (Os && page == CcPage.Notices && fewer) { delay(700); tallest = 0 }
+        }
+        val stands by androidx.compose.animation.core.animateIntAsState(tallest, tween(if (tallest == 0) 240 else 0), label = "CcListTall")
         // Neon Tokyo OS: Up next is a night line of the metro, its train where the song is
         val night = if (Os && page == CcPage.Queue) model.track?.let { rememberNightLine(model, it) } else null
         LazyColumn(
@@ -668,7 +678,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
             // (Neon Tokyo OS: 6 dp wider than the page on each side, so the rows at rest span the
             // front page's tiles and the one in focus grows past them as a tile does, not clipped
             // by the fade's layer: h5 measured rows 831-1183 against tiles 825-1187)
-            modifier = (if (Os) Modifier.requiredWidth((LIST_W + 12).dp) else Modifier.fillMaxWidth()).heightIn(min = if (Os) with(dense) { tallest.toDp() } else 0.dp, max = if (Os) 400.dp else 320.dp)
+            modifier = (if (Os) Modifier.requiredWidth((LIST_W + 12).dp) else Modifier.fillMaxWidth()).heightIn(min = if (Os) with(dense) { stands.toDp() } else 0.dp, max = if (Os) 400.dp else 320.dp)
                 .then(if (Os) Modifier.onSizeChanged { if (it.height > tallest) tallest = it.height } else Modifier)
                 // Rows that go on below the panel's foot fade out there instead of being cut
                 .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }

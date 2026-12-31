@@ -747,7 +747,7 @@ internal fun BoxScope.BoardHockeyFace(n: HockeyNow, coming: List<HockeyGame>, no
             coming.filter { it.id != g.id }.take(2).forEach { c ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     crest(c.other(n.team), Modifier.size(20.dp))
-                    BoardWords((if (c.home.code.equals(n.team, true)) "" else "at ") + c.other(n.team).short, 14.5f, Modifier.weight(1f).padding(start = 9.dp), bold = true)
+                    BoardWords((if (c.home.code.equals(n.team, true)) "vs " else "at ") + c.other(n.team).short, 14.5f, Modifier.weight(1f).padding(start = 9.dp), bold = true)
                     BoardWords(HomeHockey.whenText(c.start, now), 13.5f, alpha = 0.78f)
                 }
             }

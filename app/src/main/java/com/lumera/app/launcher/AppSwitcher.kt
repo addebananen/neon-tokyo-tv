@@ -640,7 +640,7 @@ private fun CardHeader(app: SwitcherEntry, now: Track? = null, front: () -> Floa
                     modifier = Modifier.align(Alignment.Center).graphicsLayer { alpha = shownIcon },
                     style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = Color.White)
                 )
-                if (ownMark) NeonGlyph(Glyph.YouTube, YOUTUBE_RED, Modifier.fillMaxSize().padding(9.dp), plain = true)
+                if (ownMark) YouTubePlate(40.dp, Modifier.graphicsLayer { alpha = shownIcon })
                 if (extra != null) ExtraIcon(extra, 40.dp, Modifier.graphicsLayer { alpha = shownIcon })
             }
             Spacer(Modifier.width(14.dp))
@@ -1010,96 +1010,33 @@ private fun StandIn(art: ImageBitmap, icon: ImageBitmap?, size: Modifier, corner
     }
 }
 
-/**
- * Neon Tokyo OS: the street an app with no picture stands in: a row of dark houses with a few lit
- * windows along the card's foot, the app's sign over it (round 61: such a card was one letter on
- * teal). Each app has its own street, the same every time.
- */
-internal object NightStreet {
-    class House(val x: Float, val w: Float, val h: Float, val rows: Int, val cols: Int, val lit: Set<Int>)
-
-    /** The houses of [name]'s street, left to right across the card's whole width (0 to 1, heights too). */
-    fun of(name: String): List<House> {
-        val dice = java.util.Random(name.hashCode().toLong() * 31 + 7)
-        val houses = mutableListOf<House>()
-        var x = 0f
-        while (x < 1f) {
-            val w = 0.06f + dice.nextFloat() * 0.06f
-            // (lower in the middle, where the sign hangs)
-            val middle = 1f - 2f * kotlin.math.abs((x + w / 2f) - 0.5f)
-            val h = 0.17f + dice.nextFloat() * 0.2f - 0.07f * middle
-            val cols = (w * 52f).toInt().coerceAtLeast(3)
-            val rows = (h * 26f).toInt().coerceAtLeast(3)
-            val lit = (0 until rows * cols).filter { dice.nextFloat() < 0.36f }.toSet()
-            houses += House(x, w, h, rows, cols, lit)
-            x += w + 0.004f
-        }
-        return houses
-    }
-
-    /** A sign's colour for an app that brings none. */
-    fun sign(name: String): Color = SIGNS[Math.floorMod(name.lowercase().hashCode(), SIGNS.size)]
+/** Neon Tokyo OS: the colour an app that brings none is lit in, always the same for it. */
+internal object NightSign {
+    fun of(name: String): Color = SIGNS[Math.floorMod(name.lowercase().hashCode(), SIGNS.size)]
 
     private val SIGNS = listOf(Color(0xFF7B5CFF), Color(0xFFFF5FA2), Color(0xFF3C8BFF), Color(0xFFFF8A4C), Color(0xFF27C3E8), Color(0xFFB65CFF))
 }
 
-private fun Modifier.nightStreet(tone: Color, name: String): Modifier = drawWithCache {
-    val houses = NightStreet.of(name)
-    val wall = lerp(tone, Color(0xFF040914), 0.86f)
-    val far = lerp(tone, Color(0xFF040914), 0.74f)
-    // (h13: large grey panes read as an unlit street: small ones, in lamplight, one in five in the sign's colour)
-    val lamp = Color(0xFFFFC979)
-    val neon = lerp(tone, Color.White, 0.35f)
-    val gap = size.height * 0.011f
-    val wet = size.height * 0.055f
-    onDrawBehind {
-        // The street behind it, a shade lighter and half a house along
-        houses.forEach { b ->
-            val h = size.height * (b.h * 0.8f + 0.12f)
-            drawRect(far.copy(alpha = 0.55f), Offset(size.width * (b.x - 0.035f), size.height - wet - h), Size(size.width * b.w * 0.8f, h))
-        }
-        houses.forEach { b ->
-            val w = size.width * b.w
-            val h = size.height * b.h
-            val left = size.width * b.x
-            val top = size.height - wet - h
-            drawRect(wall, Offset(left, top), Size(w, h))
-            val cw = (w - gap * (b.cols + 1)) / b.cols
-            val rh = (h - gap) / b.rows
-            b.lit.forEach { i ->
-                drawRect((if (i % 5 == 2) neon else lamp).copy(alpha = if (i % 3 == 0) 0.9f else 0.62f), Offset(left + gap + (i % b.cols) * (cw + gap), top + gap + (i / b.cols) * rh), Size(cw, rh * 0.5f))
-            }
-        }
-        // The wet street at their feet, the windows' and the sign's light lying in it
-        val ground = size.height - wet
-        drawRect(Brush.verticalGradient(listOf(lerp(wall, Color.Black, 0.35f), lerp(wall, tone, 0.12f)), startY = ground, endY = size.height), Offset(0f, ground), Size(size.width, wet))
-        houses.forEach { b ->
-            b.lit.filter { it / b.cols >= b.rows - 3 }.map { it % b.cols }.distinct().forEach { col ->
-                val cw = (size.width * b.w - gap * (b.cols + 1)) / b.cols
-                drawRect(
-                    Brush.verticalGradient(listOf(lamp.copy(alpha = 0.34f), Color.Transparent), startY = ground, endY = size.height),
-                    Offset(size.width * b.x + gap + col * (cw + gap), ground), Size(cw, wet)
-                )
-            }
-        }
-        drawRect(
-            Brush.radialGradient(listOf(neon.copy(alpha = 0.42f), Color.Transparent), center = Offset(size.width / 2f, ground), radius = size.width * 0.17f),
-            Offset(size.width * 0.33f, ground), Size(size.width * 0.34f, wet)
-        )
-    }
-}
+/** YouTube's sign as Home's tile has it, for the OS's own YouTube on a box without Google's app. */
+@Composable
+private fun YouTubePlate(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) = Box(
+    modifier.size(size).clip(RoundedCornerShape(size * 0.24f))
+        .background(Brush.verticalGradient(listOf(Color(0xFFFF8A9C), YOUTUBE_RED, Color(0xFFC23A55))))
+        .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(size * 0.24f)),
+    contentAlignment = Alignment.Center
+) { NeonGlyph(Glyph.YouTube, Color.White, Modifier.size(size * 0.56f), plain = true) }
 
 /** The night a stand-in card is lit by: [tone] darkened toward the deep blue, pooled brightest in the middle. */
 private fun Modifier.toneNight(tone: Color): Modifier {
     val night = Color(0xFF040914)
-    return background(Brush.linearGradient(listOf(lerp(tone, night, 0.42f), lerp(tone, night, 0.62f), lerp(tone, night, 0.76f))))
+    return background(Brush.linearGradient(listOf(lerp(tone, night, 0.66f), lerp(tone, night, 0.78f), lerp(tone, night, 0.88f))))
         .drawBehind {
             // The colour pooled behind the art, as if it lit the glass from within
             drawRect(
                 Brush.radialGradient(
-                    listOf(tone.copy(alpha = 0.28f), Color.Transparent),
+                    listOf(tone.copy(alpha = 0.5f), tone.copy(alpha = 0.2f), Color.Transparent),
                     center = Offset(size.width / 2, size.height / 2),
-                    radius = size.height * 0.75f
+                    radius = size.height * 0.8f
                 )
             )
         }
@@ -1115,12 +1052,13 @@ private fun Modifier.toneNight(tone: Color): Modifier {
 private fun IconStandIn(icon: ImageBitmap?, mark: String?, ownYouTube: Boolean = false, shrink: () -> Float = { 0f }, extra: ExtraApp? = null) {
     val look = LocalHomeLook.current
     // (an app with no colour of its own to take: one of the city's signs, always the same for it)
-    val tone = remember(icon) { icon?.let { iconTone(it) } } ?: extra?.color ?: if (ownYouTube) YOUTUBE_RED else mark?.let { NightStreet.sign(it) } ?: look.accent
+    val tone = remember(icon) { icon?.let { iconTone(it) } } ?: extra?.color ?: if (ownYouTube) YOUTUBE_RED else mark?.let { NightSign.of(it) } ?: look.accent
     Box(
         Modifier
             .fillMaxSize()
-            .toneNight(tone)
-            .nightStreet(tone, mark ?: extra?.key ?: if (ownYouTube) "YouTube" else "app"),
+            // (one light in the app's colour behind its sign, and night: the street of lit windows that
+            // stood here made every app nearly the same picture, a game's more than a TV's, h15)
+            .toneNight(tone),
         contentAlignment = Alignment.Center
     ) {
         if (icon != null) {
@@ -1143,7 +1081,7 @@ private fun IconStandIn(icon: ImageBitmap?, mark: String?, ownYouTube: Boolean =
             )
         } else if (ownYouTube) {
             // The OS's own YouTube with Google's app not on the box: YouTube's sign, as on its Home tile
-            NeonGlyph(Glyph.YouTube, YOUTUBE_RED, Modifier.size(ICON_FACE).graphicsLayer { val k = 1f - shrink(); scaleX = k; scaleY = k })
+            YouTubePlate(ICON_FACE, Modifier.graphicsLayer { val k = 1f - shrink(); scaleX = k; scaleY = k })
         } else if (extra != null) {
             // An app inside Neon Tokyo: its own icon, as on its Home tile
             ExtraIcon(extra, ICON_FACE, Modifier.graphicsLayer { val k = 1f - shrink(); scaleX = k; scaleY = k })

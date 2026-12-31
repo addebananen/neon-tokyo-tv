@@ -217,7 +217,7 @@ private fun glyphOf(kind: BoardKind): Glyph = when (kind) {
     BoardKind.Lights -> Glyph.Bulb
     BoardKind.Sky -> Glyph.Sun
     BoardKind.Weather -> Glyph.Cloud
-    BoardKind.Hockey -> Glyph.Star
+    BoardKind.Hockey -> Glyph.Match
     BoardKind.Extra -> Glyph.Sparkle
 }
 

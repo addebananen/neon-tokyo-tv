@@ -90,13 +90,21 @@ internal class EveningPlan(val evening: Evening, val bed: Long?) {
         generateSequence(first) { it + h }.takeWhile { it < evening.now + span }.toList().filterIndexed { i, _ -> i % step == 0 }.map { boardClock(it).take(2) to share(it) }
     }
 
-    /** The line under a title: when it ends and what that means for the night; for a series, how many there is time for. */
+    /** The line under a title: how long is left of it and what that means for the night; for a series, how many there is time for. (When it ends stands under its card.) */
     fun words(pick: EveningPick): String {
-        val ends = "Ends ${evening.endWords(pick)}"
-        val bed = bed ?: return ends
+        val n = if (pick.sure) pick.minutes else (pick.minutes + 2) / 5 * 5
+        val long = (if (pick.sure) "" else "About ") + (if (n < 60) "$n min" else if (n % 60 == 0) "${n / 60} h" else "${n / 60} h ${n % 60} min") + (if (pick.sure && pick.progress > 0.01f) " left" else "")
+        val bed = bed ?: return long
         val many = if (pick.series) evening.before(pick, bed) else 0
-        return if (many >= 2) "$ends. Time for ${COUNT[many]} before bed, the last one done ${boardClock(evening.end(pick, many))}"
-        else "$ends, ${Bedtime.words(evening.end(pick), bed)}"
+        return if (many >= 2) "$long. Time for ${COUNT[many]} before bed, the last one done ${boardClock(evening.end(pick, many))}"
+        else "$long, done ${Bedtime.words(evening.end(pick), bed)}"
+    }
+
+    /** What the episodes after the one begun are called ("E8"), each with its place; none past bedtime. */
+    fun after(pick: EveningPick): List<Pair<String, Float>> {
+        val first = pick.part?.substringAfterLast('E', "")?.toIntOrNull()
+        val most = if (pick.series && bed != null) evening.before(pick, bed) else 1
+        return (2..most).map { n -> (first?.let { "E${it + n - 1}" } ?: "") to share(evening.end(pick, n)) }
     }
 
     companion object {
@@ -212,6 +220,10 @@ internal fun BoxScope.EveningView(plan: EveningPlan, at: Int, off: Boolean, goin
     val bedAt by animateFloatAsState(plan.bed?.let { plan.share(it) } ?: 2f, if (OsAccess.still) tween(1) else spring(dampingRatio = 0.9f, stiffness = 420f), label = "EveningBed")
     val wides = plan.stops.map { if (it.pick != null) CardWide.value else MoonSize.value }
     val middles = remember(plan) { EveningPlan.spread(plan.stops.map { plan.share(it.at) * EveningLineWide.value }, wides, 14f, EveningLineWide.value) }
+    // (its place and its card's, moving as one: the cords and the lights on the line had jumped to
+    // where the cards were still on their way, critic h15)
+    val shares = plan.stops.map { s -> key(s.pick?.key ?: BED) { animateFloatAsState(plan.share(s.at), if (OsAccess.still) tween(1) else spring(dampingRatio = 0.9f, stiffness = 420f), label = "EveningAt") } }
+    val xs = plan.stops.mapIndexed { i, s -> key(s.pick?.key ?: BED) { animateFloatAsState(middles[i], if (OsAccess.still) tween(1) else spring(dampingRatio = 0.9f, stiffness = 420f), label = "EveningX") } }
 
     BoardWords("What is there time for?", 15f, Modifier.align(Alignment.TopCenter).padding(top = 34.dp), alpha = 0.7f)
     Canvas(Modifier.fillMaxSize()) {
@@ -223,13 +235,13 @@ internal fun BoxScope.EveningView(plan: EveningPlan, at: Int, off: Boolean, goin
             val k = reached(plan.share(s.at))
             if (k <= 0f) return@forEachIndexed
             val mine = i == at
-            val x = left + wide * (if (s.pick == null) bedAt.coerceAtMost(1f) else plan.share(s.at))
-            val top = (CardTop + (if (s.pick != null) CardTall else MoonSize) + 32.dp).toPx()
-            val from = left + middles[i].dp.toPx()
+            val x = left + wide * shares[i].value
+            val top = (CardTop + CardTall + 32.dp).toPx()
+            val from = left + xs[i].value.dp.toPx()
             val late = plan.bed != null && s.at > plan.bed + 5 * 60_000L
             val ink = if (s.pick == null) MOON else if (late) BoardLate else BoardWarm
             // (its cord: down from the card, over to its own minute)
-            val cord = Path().apply { moveTo(from, top); cubicTo(from, top + (y - top) * 0.62f, x, y - (y - top) * 0.62f, x, y) }
+            val cord = Path().apply { moveTo(from, top); cubicTo(from, top + (y - top) * 0.45f, x, y - (y - top) * 0.45f, x, y) }
             drawPath(cord, lerp(Color.White.copy(alpha = 0.26f), ink.copy(alpha = 0.95f), if (mine) 1f else 0f), alpha = k, style = Stroke((if (mine) 2f else 1.2f).dp.toPx(), cap = StrokeCap.Round))
             val r = (if (mine) 5.5f else 3.6f).dp.toPx()
             drawCircle(Brush.radialGradient(listOf(ink.copy(alpha = (if (mine) 0.6f else 0.3f) * k), Color.Transparent), Offset(x, y), r * 4.4f), r * 4.4f, Offset(x, y))
@@ -258,14 +270,19 @@ internal fun BoxScope.EveningView(plan: EveningPlan, at: Int, off: Boolean, goin
             if (s < 0.98f) Along(listOf(s), Modifier.fillMaxWidth().padding(top = 19.dp)) { BoardWords("$who ${boardClock(start)}", 13f, color = MATCH) }
         }
     }
+    stop.pick?.let { p ->
+        val more = plan.after(p).filter { it.first.isNotEmpty() }
+        if (more.isNotEmpty()) Box(Modifier.padding(start = EveningSide, top = LineAt - 25.dp).width(EveningLineWide)) {
+            Along(more.map { it.second }, Modifier.fillMaxWidth()) { more.forEach { BoardWords(it.first, 12.5f, color = BoardWarm, bold = true) } }
+        }
+    }
     plan.stops.forEachIndexed { i, s ->
         key(s.pick?.key ?: BED) {
             val mine = i == at
             val up by animateFloatAsState(if (mine) 1f else 0f, tween(120), label = "EveningOn")
             val grow by animateFloatAsState(if (mine) (if (going) 1.05f else 1.12f) else 1f, spring(dampingRatio = 0.72f, stiffness = 380f), label = "EveningGrow")
-            val x by animateFloatAsState(middles[i], if (OsAccess.still) tween(1) else spring(dampingRatio = 0.9f, stiffness = 420f), label = "EveningX")
+            val x by xs[i]
             val w = if (s.pick != null) CardWide else MoonSize
-            val h = if (s.pick != null) CardTall else MoonSize
             Column(
                 Modifier
                     .offset { androidx.compose.ui.unit.IntOffset((EveningSide + (x - w.value / 2).dp).roundToPx(), CardTop.roundToPx()) }
@@ -281,7 +298,7 @@ internal fun BoxScope.EveningView(plan: EveningPlan, at: Int, off: Boolean, goin
                     },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (s.pick != null) EveningCard(s.pick, up, Modifier.size(w, h), art) else Moon(off, up, Modifier.size(w))
+                if (s.pick != null) EveningCard(s.pick, up, Modifier.size(w, CardTall), art) else Box(Modifier.height(CardTall), Alignment.Center) { Moon(off, up, Modifier.size(w)) }
                 BoardWords(if (s.pick != null) plan.evening.endWords(s.pick).removePrefix("about ") else boardClock(s.at), 15f, Modifier.padding(top = 5.dp), alpha = 0.78f + 0.22f * up, bold = true)
             }
         }
@@ -299,7 +316,7 @@ internal fun BoxScope.EveningView(plan: EveningPlan, at: Int, off: Boolean, goin
             }
             Spacer(Modifier.height(3.dp))
             BoardWords(
-                if (going) "Starting" else if (pick != null) plan.words(pick) else if (off) "The TV turns itself off then" else "OK has the TV turn itself off then",
+                if (going) "Starting" else if (pick != null) plan.words(pick) else if (off) "The TV turns itself off then" else "The TV stays on",
                 16f, alpha = 0.84f, color = if (pick != null && plan.bed != null && plan.evening.end(pick) > plan.bed + 5 * 60_000L) lerp(BoardLate, Color.White, 0.25f) else null
             )
         }
@@ -361,7 +378,7 @@ private fun EveningCard(pick: EveningPick, up: Float, modifier: Modifier, art: @
     ) {
         art(pick, Modifier.fillMaxSize().graphicsLayer { alpha = 0.78f + 0.22f * up })
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.42f to Color.Transparent, 1f to Color(0xD9050A1E))))
-        BoardWords(pick.title, 13.5f, Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 8.dp), bold = true, shade = true)
+        BoardWords(pick.title, 13.5f, Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 8.dp), alpha = 1f - up, bold = true, shade = true)
         if (pick.progress > 0.01f) Box(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 4.dp).fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.26f), CircleShape)) {
             Box(Modifier.fillMaxWidth(pick.progress.coerceIn(0f, 1f)).height(2.dp).background(Color.White.copy(alpha = 0.92f), CircleShape))
         }

@@ -506,9 +506,6 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
             style = TextStyle(fontFamily = Body, fontSize = 15.sp, lineHeight = 18.sp, color = Color.White, textAlign = TextAlign.Center, shadow = shadeOf(0f))
         )
         Spacer(Modifier.height(2.dp))
-        // (it steps back while the time line has the focus, so the time's chip over the knob
-        // stands alone: h10 found it covering the channel's name)
-        val byHush by animateFloatAsState(if (model.nowScrub) 1f else 0f, tween(150), label = "NowByHush")
         TimeText(
             // (a film or a long video says when it ends, by the box's clock, as tvOS's player does, and
             // while paused that it is: the end time then stood still and wrong as the clock went on
@@ -520,7 +517,7 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
                     else listOf(if (!track.playing) "Paused" else "Ends at " + com.lumera.app.os.osClock(context, System.currentTimeMillis() + (track.duration - pos.longValue).coerceAtLeast(0L)))))
                     .joinToString(" \u00b7 ")
             },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).graphicsLayer { alpha = 1f - byHush },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
             style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.72f), textAlign = TextAlign.Center, shadow = shadeOf(0f))
         )
         if (track.duration > 0 && track.position >= 0) {

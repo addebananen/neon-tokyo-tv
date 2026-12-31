@@ -83,9 +83,9 @@ class HomeBoardTest {
     }
 
     @Test
-    fun aNewBoardIsQuietAndOldCardsComeAlong() {
+    fun aNewBoardIsInSightAndOldCardsComeAlong() {
         val new = HomeBoard.starting(null, emptySet())
-        assertFalse(new.inSight)
+        assertTrue(new.inSight)
         assertEquals(listOf(BoardKind.Tonight, BoardKind.City), new.items.map { it.kind })
         val had = HomeBoard.starting(setOf(TodayCard.Weather, TodayCard.Hockey), setOf("dojo"))
         assertTrue(had.inSight)
@@ -241,7 +241,7 @@ class HomeBoardTest {
         assertEquals(0, e.before(long, at("2026-12-31 22:00")))
         val plan = EveningPlan(e, at("2026-12-31 22:00"))
         assertEquals(listOf("Short", null, "Long"), plan.stops.map { it.pick?.title })
-        assertEquals("Ends 22:30, 30 min past bedtime", plan.words(long))
+        assertEquals("2 h 30 min, done 30 min past bedtime", plan.words(long))
         assertTrue(plan.stops.all { plan.share(it.at) in 0f..1f })
         val wide = listOf(100f, 100f, 60f)
         val x = EveningPlan.spread(listOf(10f, 20f, 395f), wide, 10f, 400f)

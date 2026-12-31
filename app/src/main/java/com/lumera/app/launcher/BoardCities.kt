@@ -67,8 +67,9 @@ internal fun BoxScope.CityView(c: CityNow, size: BoardSize, dim: Float = 0f, hom
             mark.draw(this, mx, ground, tall, ink, dark)
             near.draw(this, ink, dark, u)
             window?.let { r ->
-                drawCircle(Brush.radialGradient(listOf(BoardWarm.copy(alpha = 0.3f + 0.4f * dark), Color.Transparent), r.center, 8f * u), 8f * u, r.center)
-                drawRect(Color(0xFFFFE3B0), Offset(r.left - 0.5f * u, r.top - 0.5f * u), Size(r.width + u, r.height + u))
+                drawCircle(Brush.radialGradient(listOf(BoardWarm.copy(alpha = 0.36f + 0.44f * dark), Color.Transparent), r.center, 14f * u), 14f * u, r.center)
+                // (larger than the town's other lights, which it was lost among: h15)
+                drawRect(Color(0xFFFFE3B0), Offset(r.left - 1.4f * u, r.top - 1.4f * u), Size(r.width + 2.8f * u, r.height + 2.8f * u))
             }
             if (sea) {
                 // The harbour: the sky lying on the water, and the lights in it

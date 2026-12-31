@@ -219,7 +219,9 @@ internal object HomeBoard {
             BoardItem("tonight1", BoardKind.Tonight), BoardItem("city1", BoardKind.City, opts = mapOf("city" to "tokyo"))
         )
         val items = (had + own).let { all -> all.filterIndexed { i, _ -> BoardRules.fits(all.take(i + 1)) } }
-        return BoardSetup(items, inSight = had.isNotEmpty())
+        // (its first row stands under the apps from the start: what makes Home one's own waited unseen
+        // under it, and few would have pressed Down to find it, critic h15)
+        return BoardSetup(items, inSight = true)
     }
 
     internal fun write(setup: BoardSetup): String = JSONObject()

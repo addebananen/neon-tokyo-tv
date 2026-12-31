@@ -1412,7 +1412,7 @@ internal fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () ->
                         // (Neon Tokyo OS: on its plate of light 25 dp across, clear of the one over it: round 63)
                         TeamBadge(game.other(team), Modifier.size(if (os) 17.dp else 20.dp))
                         Spacer(Modifier.width(if (os) 11.dp else 7.dp))
-                        Words((if (home) "vs " else "@ ") + game.other(team).short, 13.sp, Modifier.weight(1f))
+                        Words((if (home) "vs " else if (com.lumera.app.os.NeonOs.active) "at " else "@ ") + game.other(team).short, 13.sp, Modifier.weight(1f))
                     }
                 }
             }
@@ -1436,7 +1436,7 @@ internal fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () ->
                             Spacer(Modifier.width(11.dp))
                         }
                         Words(
-                            (if (game.home.code == team) "vs " else "@ ") + game.other(team).short +
+                            (if (game.home.code == team) "vs " else if (com.lumera.app.os.NeonOs.active) "at " else "@ ") + game.other(team).short +
                                 (if (game.shootout) (if (os) " · SO" else "  SO") else if (game.overtime) (if (os) " · OT" else "  OT") else ""),
                             12.sp, Modifier.weight(1f)
                         )

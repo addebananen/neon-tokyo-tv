@@ -1148,7 +1148,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             val sea = com.lumera.app.os.NeonOs.active && style == HomeStyle.DeepBlue
             // (widgets that wait under the apps leave room at the foot for their small map)
             val waits = board?.waits == true
-            val foot = if (board?.inSight == true) BoardFoot else if (sea) 62.dp else if (waits) 46.dp else 30.dp
+            val foot = if (board?.inSight == true) BoardFoot else if (sea) 62.dp else if (waits) 66.dp else 30.dp
             val lowest = with(density) { (maxHeight - foot - (rowsTop - tabsTop)).toPx() }
             // (the widgets' first row stands under the apps where it is kept in sight)
             val inSight = if (board?.inSight == true) with(density) { (11.dp + BoardRowHeight).toPx() } else 0f

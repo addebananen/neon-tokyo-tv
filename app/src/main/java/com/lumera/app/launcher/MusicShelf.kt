@@ -180,10 +180,9 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                             // (and what the remote's play key does here first of all on the same
                             // line, the cover's foot: h11 found it alone under the cover)
                             Row(Modifier.height(20.dp).riseIn(260, key), verticalAlignment = Alignment.CenterVertically) {
-                                // (the key's own mark says it: with its word the line lay over the picture's middle, h14)
-                                PlayKeyHint(Modifier, label = null)
+                                // (no key here: alone it read as the label of the time beside it, and with
+                                // its word the line lay over the picture's middle; h14, h15)
                                 if (song.duration > 0 && song.position >= 0) {
-                                    Spacer(Modifier.width(16.dp))
                                     Left(song, Modifier)
                                     Spacer(Modifier.width(14.dp))
                                     // (white, as the shelf's words are: h9 read the theme's steel
@@ -345,7 +344,7 @@ private fun Left(song: Track, modifier: Modifier) {
         MusicShelfRules.left(left),
         modifier = modifier,
         style = TextStyle(
-            fontFamily = LocalHomeLook.current.font, fontSize = 16.sp, fontWeight = FontWeight.Normal, color = Color.White.copy(alpha = 0.76f),
+            fontFamily = LocalHomeLook.current.font, fontSize = 16.sp, fontWeight = FontWeight.Normal, color = Color.White.copy(alpha = 0.92f),
             textAlign = androidx.compose.ui.text.style.TextAlign.End, shadow = Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 12f)
         ),
         maxLines = 1

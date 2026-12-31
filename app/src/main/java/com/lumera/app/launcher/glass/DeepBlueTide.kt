@@ -177,10 +177,12 @@ object DeepBlueTide {
             Array(COLS.size) { i ->
                 val own = FILM_WATER[COLS[i]]?.let { toOk(hex(it)) } ?: base.ok[i]
                 val tone = tones[when (COLS[i]) { "S", "M", "far" -> 0; "X", "rim" -> 1; else -> 2 }]
-                val takes = when (COLS[i]) { "S" -> 0.2; "M" -> 0.3; "far" -> 0.0; "Hh" -> 0.85; else -> 0.93 }
+                val takes = when (COLS[i]) { "S" -> 0.25; "M" -> 0.42; "far" -> 0.0; "Hh" -> 0.8; "sun" -> 0.88; else -> 0.86 }
                 val chroma = kotlin.math.hypot(tone[1], tone[2])
-                val k = kotlin.math.hypot(own[1], own[2]) * minOf(0.95, chroma / 0.09) / maxOf(chroma, 1e-6)
-                doubleArrayOf(own[0], own[1] * (1 - takes) + tone[1] * k * takes, own[2] * (1 - takes) + tone[2] * k * takes)
+                val k = kotlin.math.hypot(own[1], own[2]) * 0.72 * minOf(1.0, chroma / 0.09) / maxOf(chroma, 1e-6)
+                // (after a film in black and white the water itself has less colour)
+                val water = (0.45 + 0.55 * minOf(1.0, kotlin.math.hypot(tones[1][1], tones[1][2]) / 0.05)) * (1 - takes)
+                doubleArrayOf(own[0], own[1] * water + tone[1] * k * takes, own[2] * water + tone[2] * k * takes)
             },
             base.nums
         )
