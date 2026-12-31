@@ -77,6 +77,9 @@ internal fun OsNameSheet(
     mark: Glyph = Glyph.Tag,
     /** Over Home itself rather than over Settings (the theme picker): the night over Home is drawn here. */
     night: Boolean = false,
+    /** What stands on the room's TV as the name is typed, where that is neither a face nor words (the cat), and its light. */
+    onTv: (@Composable (String) -> Unit)? = null,
+    tvLight: Color = Color(0xFF4FA8FF),
     onDone: (String) -> Unit,
     onClose: () -> Unit
 ) {
@@ -128,8 +131,8 @@ internal fun OsNameSheet(
                 // (the room where Settings has it, up at its TV: what is typed stands on it as it is typed.
                 // Round 62: the room gave way to a flat disc here)
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    RoomFront(if (face != null) faceLight(face) else Color(0xFF4FA8FF), if (OsAccess.still) 0 else name.length / 3) {
-                        if (face != null) PersonOnTv(face.copy(name = name)) else WordsOnTv(mark, name)
+                    RoomFront(if (face != null) faceLight(face) else tvLight, if (OsAccess.still) 0 else name.length / 3) {
+                        if (onTv != null) onTv(name) else if (face != null) PersonOnTv(face.copy(name = name)) else WordsOnTv(mark, name)
                     }
                     Spacer(Modifier.height(78.dp))
                 }
@@ -187,12 +190,15 @@ internal fun Modifier.typesNames(extra: String, onKey: (Char) -> Unit, onSpace: 
 
 /** The name as it stands, large on one line over a fine rule, the caret blinking after it. */
 @Composable
-internal fun NameLine(name: String, modifier: Modifier) {
+internal fun NameLine(name: String, modifier: Modifier, centred: Boolean = false) {
     val blink = rememberInfiniteTransition(label = "caret")
     // (never quite gone between blinks: round t2's still caught it off and read no caret)
     val on by blink.animateFloat(1f, 0.3f, infiniteRepeatable(tween(560), RepeatMode.Reverse), label = "caretOn")
     Column(modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(44.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (centred) Arrangement.Center else Arrangement.Start,
+            modifier = Modifier.height(44.dp).then(if (centred) Modifier.fillMaxWidth() else Modifier)
+        ) {
             BasicText(
                 name,
                 style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 30.sp, color = Color.White),
@@ -207,7 +213,7 @@ internal fun NameLine(name: String, modifier: Modifier) {
                     .background(Color.White)
             )
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.3f)))
+        if (!centred) Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.3f)))
     }
 }
 

@@ -1005,7 +1005,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         }
     }
     // (a wallpaper being tried in the picker shows over a picture of one's own too)
-    val ownPicture = if (OsThemePreview.style != null) null else profile.background
+    val ownPicture = OsThemePreview.picture ?: if (OsThemePreview.style != null) null else profile.background
     val pictureLight = rememberPictureLight(style, ownPicture)
     val homeStep = remember {
         {

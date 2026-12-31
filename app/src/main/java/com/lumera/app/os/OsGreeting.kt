@@ -8,8 +8,8 @@ import java.util.Calendar
  * the welcome, a minute later, "Good morning").
  *
  * A few days of the year it greets the day itself; otherwise the hour, with a winter afternoon
- * after sunset already an evening, and the small hours still the evening (good night is a goodbye,
- * and the TV has just come on).
+ * after sunset already an evening. From eleven to five it says what it sees, "Up late": good night
+ * is a goodbye, and the TV has just come on (round 63 read "Good evening" at 02:38).
  */
 object OsGreeting {
     /** How long a greeting just said stays the one the welcome repeats. */
@@ -38,7 +38,8 @@ object OsGreeting {
                 set > 12.0 && hour + at.get(Calendar.MINUTE) / 60.0 > set
             }.getOrDefault(false) -> "Good evening"
             hour in 12..17 -> "Good afternoon"
-            else -> "Good evening"
+            hour in 18..22 -> "Good evening"
+            else -> "Up late"
         }
     }
 

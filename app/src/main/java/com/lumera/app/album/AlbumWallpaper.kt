@@ -134,6 +134,11 @@ internal object AlbumWallpaper {
         return said.substringBefore('|').takeIf { said.substringAfter('|') == path }
     }
 
+    /** Home's profile [profile] wears [path] again, a picture kept in a look: the album's [photo] when it is one of its own. */
+    fun wornAgain(context: Context, profile: String, photo: String?, path: String) {
+        prefs(context).edit().apply { if (photo == null) remove("wall:$profile") else putString("wall:$profile", "$photo|$path").putLong("wall_day:$profile", today()) }.apply()
+    }
+
     /** The one just put on, before Home has taken it up. */
     fun lastWorn(context: Context): String? = prefs(context).getString("wall:${HomeProfiles.get(context).active().id}", null)?.substringBefore('|')
 

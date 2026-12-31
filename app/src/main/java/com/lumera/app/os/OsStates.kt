@@ -13,7 +13,7 @@ internal object OsStates {
         val all = listOf<Any>(
             // Home, its Today row and what it says
             com.lumera.app.launcher.HomeToday, com.lumera.app.launcher.TodayExtra, com.lumera.app.launcher.HomeExtraApps,
-            com.lumera.app.launcher.OsMyLooks, com.lumera.app.launcher.QuietClock, com.lumera.app.launcher.PictureStill,
+            com.lumera.app.launcher.OsMyLooks, com.lumera.app.launcher.OsCat, com.lumera.app.launcher.QuietClock, com.lumera.app.launcher.PictureStill,
             com.lumera.app.launcher.HomeGamesHook, com.lumera.app.launcher.AppLeave, com.lumera.app.overlay.OsBanners,
             OsNotices, OsAppLooks, OsAccess, OsRest,
             // the film app and live TV

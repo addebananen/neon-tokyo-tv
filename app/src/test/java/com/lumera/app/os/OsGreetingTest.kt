@@ -22,9 +22,11 @@ class OsGreetingTest {
     }
 
     @Test
-    fun theSmallHoursAreStillTheEvening() {
-        assertEquals("Good evening", OsGreeting.now(at(Calendar.MARCH, 3, 0, 30), winterSet))
-        assertEquals("Good evening", OsGreeting.now(at(Calendar.MARCH, 3, 4, 58), winterSet))
+    fun fromElevenToFiveItIsLate() {
+        assertEquals("Good evening", OsGreeting.now(at(Calendar.MARCH, 3, 22, 59), winterSet))
+        assertEquals("Up late", OsGreeting.now(at(Calendar.MARCH, 3, 23), winterSet))
+        assertEquals("Up late", OsGreeting.now(at(Calendar.MARCH, 3, 2, 38), winterSet))
+        assertEquals("Up late", OsGreeting.now(at(Calendar.MARCH, 3, 4, 58), winterSet))
     }
 
     @Test

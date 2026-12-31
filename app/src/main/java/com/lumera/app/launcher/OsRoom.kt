@@ -177,6 +177,7 @@ internal val ROOM_HEIGHT = 302.dp
 @Composable
 internal fun OsRoom(scene: RoomScene, profile: HomeProfile?, scale: Float = 1f) {
     val context = LocalContext.current
+    remember { OsCat.load(context) }
     val still = OsAccess.still
     val key = profile?.let { roomWallpaper(it) } ?: "deepblue"
     // The TV shows the wallpaper Home wears; the looks' act a few of the others too
@@ -265,6 +266,7 @@ internal fun OsRoom(scene: RoomScene, profile: HomeProfile?, scale: Float = 1f) 
 @Composable
 internal fun RoomFront(glow: androidx.compose.ui.graphics.Color, key: Any?, dark: Float = 0f, content: @Composable () -> Unit) {
     val context = LocalContext.current
+    remember { OsCat.load(context) }
     val still = OsAccess.still
     val spec = tween<Float>(if (still) 160 else 520, easing = FastOutSlowInEasing)
     val dim = animateFloatAsState(dark, spec, label = "frontDark")
@@ -721,7 +723,7 @@ private class RoomPen(context: android.content.Context) {
         // (lit from before it: the TV's light all along its back's edge)
         val edge = mixC(mixC(glow, WHITE, 0.4f), rgb(0x0B0F2A), dark * 0.8f)
         for ((dx, dy) in listOf(-0.75f to -0.5f, 0.75f to -0.5f, 0f to -1.1f)) { c.save(); c.translate(dx, dy); catBody(0f, t, false, edge, 0); c.restore() }
-        catBody(0f, t, false, rgb(0x0B0F2A), 0)
+        catBody(0f, t, false, rim = 0, dusk = 0.3f + 0.4f * dark)
         c.restore()
         c.restore()
     }
@@ -946,31 +948,100 @@ private class RoomPen(context: android.content.Context) {
         }
     }
 
-    private fun cat(asleep: Float, t: Float, now: RoomScene) = at(3.05f, 2.95f, 0.3f) { catBody(asleep, t, now.act.phone || now.act.sound) }
+    private fun cat(asleep: Float, t: Float, now: RoomScene) = at(3.05f, 2.95f, 0.3f) { catBody(asleep, t, now.act.phone || now.act.sound, dusk = 0.42f + 0.2f * asleep) }
 
-    /** The cat, seen from behind, its feet at the pen's place; [follows]: its head goes with what moves on the TV. */
-    private fun catBody(asleep: Float, t: Float, follows: Boolean, ink: Int = rgb(0x0B0F2A), rim: Int = 0xBF82BEFF.toInt()) {
+    private val catShape = Path()
+    private val ringed = floatArrayOf(0.34f, 0.5f, 0.66f)
+
+    /**
+     * The cat, seen from behind, its feet at the pen's place, in the coat it was given;
+     * [follows]: its head goes with what moves on the TV. [flat]: its outline alone in one colour
+     * (the light behind it). [dusk]: how far the room's night lies over its fur.
+     */
+    private fun catBody(asleep: Float, t: Float, follows: Boolean, flat: Int? = null, rim: Int = 0xBF82BEFF.toInt(), dusk: Float = 0.4f, coat: CatCoat = CatCoat.now) {
+        fun fur(k: Int) = mixC(rgb(k), rgb(0x0A1034), dusk * coat.takes)
+        val base = flat ?: fur(coat.base); val mark = fur(coat.mark); val pale = fur(coat.pale)
+        val marked = flat == null && coat != CatCoat.Midnight
         // (down onto the cushion and curled, or up again: a squash between the two)
         val squash = 1f - 0.42f * (1f - abs(asleep * 2f - 1f))
         c.scale(1f + (1f - squash) * 0.4f, squash, 0f, 4f)
         val breath = sin(t * 1.7f) * 0.5f
+        fun stripe(w: Float, k: Int = mark) = line(k, w)
+        /** The marks of its coat within the shape just drawn. */
+        fun within(draw: () -> Unit) { if (!marked) return; c.save(); c.clipPath(catShape); draw(); c.restore() }
         if (asleep > 0.5f) {
-            oval(0f, -6f, 17f, 10f + breath, plain(ink)); c.drawCircle(-11f, -8f, 7f, plain(ink))
-            path.rewind(); path.moveTo(-17f, -10f); path.lineTo(-16.5f, -18f); path.lineTo(-11.5f, -14f); path.lineTo(-7.5f, -18f); path.lineTo(-5.5f, -10f); path.close(); c.drawPath(path, plain(ink))
-            path.rewind(); path.moveTo(15f, -4f); path.quadTo(8f, 5f, -8f, 1f); c.drawPath(path, line(ink, 5f))
+            catShape.rewind(); box.set(-17f, -16f - breath, 17f, 4f + breath); catShape.addOval(box, Path.Direction.CW)
+            c.drawPath(catShape, plain(base))
+            within {
+                when (coat) {
+                    CatCoat.Calico -> { oval(7f, -14f, 9f, 6f, plain(mark)); oval(-3f, -1f, 8f, 5f, plain(fur(coat.second))) }
+                    CatCoat.Snow -> oval(3f, 4f, 17f, 6f, plain(mark))
+                    else -> for (k in 0..3) { val q = -5f + k * 5.4f; path.rewind(); path.moveTo(q, -17f - breath); path.quadTo(q + 4.4f, -11f, q + 1.6f, -5f); c.drawPath(path, stripe(1.9f)) }
+                }
+            }
+            catShape.rewind(); catShape.addCircle(-11f, -8f, 7f, Path.Direction.CW)
+            c.drawPath(catShape, plain(base))
+            path.rewind(); path.moveTo(-17f, -10f); path.lineTo(-16.5f, -18f); path.lineTo(-11.5f, -14f); path.lineTo(-7.5f, -18f); path.lineTo(-5.5f, -10f); path.close(); c.drawPath(path, plain(base))
+            within { if (coat == CatCoat.Calico) oval(-15f, -12f, 5.4f, 6f, plain(fur(coat.second))) else if (coat != CatCoat.Snow) for (k in 0..2) c.drawLine(-13.4f + k * 2.4f, -14.6f, -13f + k * 2f, -11f, stripe(1.1f)) }
+            path.rewind(); path.moveTo(15f, -4f); path.quadTo(8f, 5f, -8f, 1f); c.drawPath(path, line(base, 5f))
+            if (marked) { path.rewind(); path.moveTo(-1f, 2.4f); path.quadTo(-5f, 2f, -8f, 1f); c.drawPath(path, line(if (coat == CatCoat.Calico) fur(coat.second) else mark, 5f)) }
             box.set(-17f, -16f - breath, 17f, 4f + breath); c.drawArc(box, 202f, 108f, false, line(rim, 1.3f))
             if (asleep > 0.98f) for (i in 0..1) { val q = (t * 0.35f + i * 0.5f) % 1f; words("z", -4f + q * 14f, -20f - q * 20f, 7f + q * 5f, rgb(0xCFE4FF), bold = true, alpha = (1f - q) * 0.9f) }
         } else {
-            path.rewind(); path.moveTo(-11f, 3f); path.cubicTo(-14f, -10f, -8f, -19f, -3f, -20f); path.lineTo(3f, -20f); path.cubicTo(9f, -18f, 14f, -8f, 12f, 3f); path.quadTo(0f, 8f, -11f, 3f); path.close()
-            c.drawPath(path, plain(ink))
+            val wag = sin(t * 1.3f) * 3f
+            fun tail(k: Int, w: Float, from: Float = 0f, to: Float = 1f) {
+                path.rewind(); path.moveTo(9f, 2f); path.cubicTo(20f, 4f, 22f, -4f + wag, 18f, -10f + wag)
+                if (from <= 0f) { c.drawPath(path, line(k, w)); return }
+                val m = android.graphics.PathMeasure(path, false); catShape.rewind(); m.getSegment(m.length * from, m.length * to, catShape, true)
+                // (a ring round the tail is cut straight across, its end is round)
+                c.drawPath(catShape, line(k, w).apply { if (to < 1f) strokeCap = Paint.Cap.BUTT })
+            }
+            tail(base, 4.4f)
+            if (marked) when (coat) {
+                CatCoat.Calico -> tail(fur(coat.second), 4.4f, 0.55f)
+                CatCoat.Snow -> tail(mark, 4.4f, 0.72f)
+                else -> { tail(mark, 4.4f, 0.8f); for (q in ringed) tail(mark, 4.4f, q, q + 0.07f) }
+            }
+            catShape.rewind(); catShape.moveTo(-11f, 3f); catShape.cubicTo(-14f, -10f, -8f, -19f, -3f, -20f); catShape.lineTo(3f, -20f); catShape.cubicTo(9f, -18f, 14f, -8f, 12f, 3f); catShape.quadTo(0f, 8f, -11f, 3f); catShape.close()
+            c.drawPath(catShape, plain(base))
+            within {
+                when (coat) {
+                    // (patches large and few, as a calico's are, never spots)
+                    CatCoat.Calico -> { oval(8f, -8f, 8f, 10f, plain(mark)); oval(-9f, -1f, 7f, 7f, plain(fur(coat.second))) }
+                    CatCoat.Snow -> oval(12f, -6f, 7f, 16f, plain(mark))
+                    else -> {
+                        c.drawLine(0.4f, -21f, 0.6f, 2f, stripe(2f))
+                        for (k in 0..2) {
+                            val y = -14f + k * 6f
+                            path.rewind(); path.moveTo(2.6f, y); path.quadTo(8f, y + 0.4f, 13f, y + 4f); path.moveTo(-2f, y); path.quadTo(-7.6f, y + 0.4f, -13f, y + 4f)
+                            c.drawPath(path, stripe(1.8f))
+                        }
+                    }
+                }
+                // (rounder where it turns from the light)
+                oval(0f, 7f, 15f, 5f, plain(a(rgb(0x070B22), 0.32f)))
+            }
             // (its head follows what moves: a phone's sparks, the notes)
             val hx = -2f + (if (follows) sin(t * 1.6f) * 1.6f else 0f)
-            oval(hx, -26f, 8.4f, 7.4f, plain(ink))
             val flick = if (t % 3.1f < 0.18f) 2f else 0f
             path.rewind(); path.moveTo(hx - 8f, -27f); path.lineTo(hx - 7.5f, -37f); path.lineTo(hx - 1.5f, -31.5f); path.lineTo(hx + 2.5f, -31.5f); path.lineTo(hx + 7.5f + flick, -36.5f + flick); path.lineTo(hx + 8f, -26f); path.close()
-            c.drawPath(path, plain(ink))
-            val wag = sin(t * 1.3f) * 3f
-            path.rewind(); path.moveTo(9f, 2f); path.cubicTo(20f, 4f, 22f, -4f + wag, 18f, -10f + wag); c.drawPath(path, line(ink, 4.4f))
+            c.drawPath(path, plain(base))
+            if (marked) {
+                // the ears' backs, a shade apart
+                val ear = if (coat == CatCoat.Calico) fur(coat.second) else mark
+                path.rewind(); path.moveTo(hx - 7.2f, -30f); path.lineTo(hx - 7.3f, -36.4f); path.lineTo(hx - 3f, -32.4f); path.close(); c.drawPath(path, plain(ear))
+                path.rewind(); path.moveTo(hx + 7.2f, -29.6f); path.lineTo(hx + 7.2f + flick, -35.8f + flick); path.lineTo(hx + 3.6f, -32.2f); path.close(); c.drawPath(path, plain(mark))
+            }
+            catShape.rewind(); box.set(hx - 8.4f, -33.4f, hx + 8.4f, -18.6f); catShape.addOval(box, Path.Direction.CW)
+            c.drawPath(catShape, plain(base))
+            within {
+                when (coat) {
+                    CatCoat.Calico -> { oval(hx + 6f, -31f, 7f, 5f, plain(mark)); oval(hx - 8f, -30f, 5.4f, 5.4f, plain(fur(coat.second))) }
+                    CatCoat.Snow -> oval(hx + 9f, -24f, 5f, 9f, plain(mark))
+                    else -> for (k in -1..1) c.drawLine(hx + k * 2.6f, -34f, hx + k * 2f, -27.6f, stripe(1.4f))
+                }
+                oval(hx, -17.4f, 8f, 2.6f, plain(a(rgb(0x070B22), 0.3f)))
+            }
             path.rewind(); path.moveTo(-12f, 1f); path.cubicTo(-14f, -10f, -9f, -18f, -6f, -19.5f); c.drawPath(path, line(rim, 1.3f))
             path.rewind(); path.moveTo(hx - 8.2f, -24f); path.lineTo(hx - 8f, -28f); path.lineTo(hx - 7.5f, -37f); c.drawPath(path, line(rim, 1.3f))
         }
