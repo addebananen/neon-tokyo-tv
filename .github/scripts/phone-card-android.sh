@@ -46,6 +46,7 @@ lock() { adb shell input keyevent KEYCODE_SLEEP; sleep 4; adb shell input keyeve
 adb shell svc wifi enable
 for _ in $(seq 1 30); do adb shell dumpsys wifi | grep -qE 'mWifiInfo SSID: "?AndroidWifi' && break; adb shell cmd -w wifi connect-network AndroidWifi open >/dev/null 2>&1; sleep 2; done
 adb shell dumpsys wifi | grep -m1 -oE 'mWifiInfo SSID: [^,]*'
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb shell "am start -W -a android.intent.action.VIEW -d 'neonremote://join?h=10.0.2.2:8231&k=testkey' $P" | tail -3
 sleep 20; shot 1-remote
@@ -60,7 +61,17 @@ adb shell dumpsys media_session | grep -E "volumeType=REMOTE"; [ "$API" -lt 33 ]
 pressed | grep -q volup && echo "the volume key steers the TV" || fail "the volume key did not reach the box" volume
 # (Android's own volume panel stands beside the card a while, and takes the first tap outside it for its goodbye)
 sleep 6
-for b in "Pause" "On 10 seconds"; do tap "$b" || fail "no '$b' on the lock screen" "$(echo $b | tr ' ' -)"; shot "3-$(echo $b | tr ' ' -)"; sleep 2; echo "after $b: $(pressed)"; done
+# (a slow test phone loses a tap now and then, and Android's guard against a pocket's touches may: pressed
+# again till it counts, and how many it took is said)
+REMOTE=; for _ in 1 2 3 4; do REMOTE=$(spot "Remote"); [ -n "$REMOTE" ] || [ "$API" -lt 33 ] && break; sleep 2; done
+for b in "Pause=pause" "On 10 seconds=fwd10"; do
+  w=${b#*=}; b=${b%=*}; f=$(echo $b | tr ' ' -)
+  for n in 1 2 3 4; do
+    tap "$b" || { fail "no '$b' on the lock screen" "$f"; break; }
+    for _ in 1 2 3 4 5; do sleep 1; pressed | grep -q "\"$w\"" && break 2; done
+  done
+  shot "3-$f"; echo "after $b ($n): $(pressed)"
+done
 shot 3-lock-paused
 P1=$(pressed); echo "pressed: $P1"
 if ! echo "$P1" | grep -q '"pause"'; then
@@ -72,7 +83,7 @@ if ! echo "$P1" | grep -q '"pause"'; then
 fi
 echo "$P1" | grep -q '"pause"' || fail "Pause on the card never reached the box" pause
 echo "$P1" | grep -q 'fwd10' || fail "10 seconds on never reached the box" fwd
-REMOTE=$(spot "Remote"); echo "Remote at $REMOTE"
+echo "Remote at $REMOTE"
 # a video comes on
 said '{"playing":{"title":"Midnight Pretenders","artist":"Tomoko Aran","kind":"youtube","art":"a2","on":true,"duration":265000,"position":83000,"speed":1,"seek":true,"next":true}}'
 sleep 6; shot 4-lock-video
@@ -83,7 +94,7 @@ adb shell dumpsys media_session | grep -q "Midnight Pretenders" || fail "the car
 [ -n "$REMOTE" ] || fail "no Remote button on the card" remote-button
 # (Android's guard against a pocket's touches may not count the first tap on the lock screen; newer ones ask for the phone's code first)
 inside() { adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "$P"; }
-opened=; for n in 1 2 3; do
+opened=; [ -n "$REMOTE" ] && for n in 1 2 3 4; do
   adb shell input tap $REMOTE; sleep 7; shot 5-remote-from-card
   inside && { opened=1; echo "the remote opened over the lock, tap $n"; break; }
   if [ -n "$(spot "Enter your PIN")" ]; then
