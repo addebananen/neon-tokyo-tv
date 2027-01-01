@@ -787,14 +787,17 @@ private fun GameTile(
     val brand = service?.color ?: app.known?.color ?: HomeCatalog.monogramColor(app.label)
     // Where the game was left: its picture from the app switcher, else the last screen kept
     // from it (the game bar's Create), filling the card behind the words, as on a console
-    val picture = if (!wide) null else androidx.compose.runtime.produceState(RecentApps.cachedShot(app.packageName), app.packageName) {
+    val picture = if (!wide) null else androidx.compose.runtime.produceState(RecentApps.cachedShot(app.packageName).takeIf { service?.name != "RetroArch" }, app.packageName) {
         // (set anew for another game: the state outlives the change, and the last one's picture stood under it)
-        value = RecentApps.cachedShot(app.packageName)
-        if (value == null) value = RecentApps.shot(context, app.packageName)
+        val old = service?.name == "RetroArch"
+        val now = RecentApps.cachedShot(app.packageName)
+        value = now.takeIf { !old }
+        // (without the black an old console's picture has at its sides: it stood as a bar at the card's end)
+        if (now == null || old) value = (now ?: RecentApps.shot(context, app.packageName)
             ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 // (a classic game's screens are kept under its own name)
                 com.lumera.app.os.RetroLibrary.playingIn(app.packageName)?.let { lastCapture(context, it) } ?: lastCapture(context, app.name)
-            }
+            })?.let { if (old) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { withoutBars(it) } else it }
     }.value
     // RetroArch says the classic game started last in it from Home: its box in place of
     // RetroArch's mark, and RetroArch under its name (round 36: the card showed RetroArch's mark

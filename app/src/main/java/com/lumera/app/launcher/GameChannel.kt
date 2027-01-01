@@ -577,12 +577,17 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         // (a disc may be copied first, a player fetched, Magisk ask: that is counted as its way there,
         // however long; the five seconds begin when the game itself has been asked for. A PC may have
         // to wake too, but Moonlight's own screen is up long before that)
-        var alone = 0
+        // (by the clock: counted by steps, a box drawing slowly made the five seconds a minute and more)
+        var alone = 0L
+        var last = android.os.SystemClock.uptimeMillis()
         while (alone < 5400) {
             delay(100)
-            if (if (game.classic != null) RetroLibrary.underWay else com.lumera.app.os.MoonlightTune.busy) alone = 0
+            val now = android.os.SystemClock.uptimeMillis()
+            val step = (now - last).coerceAtMost(400)
+            last = now
+            if (if (game.classic != null) RetroLibrary.underWay else com.lumera.app.os.MoonlightTune.busy) alone = 0L
             else if (game.classic != null && !RetroLibrary.opened) break
-            else alone += 100
+            else alone += step
         }
         // Nothing came over it: the channel comes back and says so, rather than a black screen
         Log.w(TAG, "${game.title} didn't open")

@@ -147,17 +147,17 @@ internal fun SavesSheet(onClose: () -> Unit) {
                             style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
                         )
                         Spacer(Modifier.height(26.dp))
-                        // (one line's room kept for it: nothing moves as the phone begins)
-                        Box(Modifier.height(26.dp), contentAlignment = Alignment.CenterStart) {
+                        // (three lines' room kept for it, as long as what came of a file can be: nothing moves as the phone begins)
+                        Box(Modifier.height(64.dp), contentAlignment = Alignment.TopStart) {
                             Crossfade(if (busy && waits) "At it with your phone" else said.orEmpty().ifEmpty { if (opened && !busy) "The page is open on your phone" else "" }, animationSpec = tween(220), label = "SavesSaid") { w ->
                                 if (w.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (busy) { LookingDot(); Spacer(Modifier.width(10.dp)) }
-                                    BasicText(w, style = TextStyle(fontFamily = OutfitFamily, fontSize = 16.sp, color = if (busy) Soft else OsChosen))
+                                    BasicText(w, style = TextStyle(fontFamily = OutfitFamily, fontSize = 16.sp, lineHeight = 21.sp, color = if (busy) Soft else OsChosen), maxLines = 3)
                                 }
                             }
                         }
                         if (address != null) {
-                            Spacer(Modifier.height(26.dp))
+                            Spacer(Modifier.height(14.dp))
                             BasicText("ON A COMPUTER", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
                             Spacer(Modifier.height(4.dp))
                             BasicText(address!!.removePrefix("http://"), style = TextStyle(fontFamily = OutfitFamily, fontSize = 18.sp, color = Color.White))
