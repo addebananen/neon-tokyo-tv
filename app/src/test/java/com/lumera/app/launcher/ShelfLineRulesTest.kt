@@ -55,6 +55,21 @@ class ShelfLineRulesTest {
     }
 
     @Test
+    fun `a golden sky's night goes redder, a green hill's does not`() {
+        val gold = PictureLightRules.nightOf(IntArray(100) { if (it < 55) 0x4A3A20 else 0xF0C85A })
+        assertTrue((gold shr 16 and 255) > 1.7f * (gold shr 8 and 255))
+        val hill = PictureLightRules.nightOf(IntArray(100) { if (it < 55) 0x283E22 else 0x96B050 })
+        assertTrue((hill shr 8 and 255) > (hill shr 16 and 255))
+    }
+
+    @Test
+    fun `the line between two looks goes to the screen's very edges and no further`() {
+        assertEquals(0.55f, LookLine.moved(LookLine.MIDDLE, 0.05f), 0.0001f)
+        assertEquals(0f, LookLine.moved(0.02f, -0.05f), 0f)
+        assertEquals(1f, LookLine.moved(0.98f, 0.05f), 0f)
+    }
+
+    @Test
     fun `one bright spark doesn't make a picture bright, a cloud behind the words does`() {
         assertTrue(PictureLightRules.bright(FloatArray(100) { if (it < 5) 1f else 0.1f }) < 0.2f)
         assertTrue(PictureLightRules.bright(FloatArray(100) { if (it < 40) 0.9f else 0.1f }) > 0.8f)

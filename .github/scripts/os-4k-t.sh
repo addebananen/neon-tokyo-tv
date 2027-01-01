@@ -263,6 +263,16 @@ t_open_tab looks
 key DPAD_RIGHT
 sleep 8
 shot themes-looks
+# That look beside the one worn (Hold OK): the water line in the middle, and moved to the left
+n0=$(t_count OsThemes "beside ")
+adb shell input keyevent --longpress DPAD_CENTER
+t_wait OsThemes "beside " "$n0" 60 || echo "::warning::the look never stood beside the one worn"
+sleep 4
+shot themes-look-beside
+quick DPAD_LEFT DPAD_LEFT DPAD_LEFT
+sleep 4
+shot themes-look-beside-left
+key BACK; sleep 4
 # Day & night, the look that turns with the sun (in focus the sun crosses its arc)
 t_walk look:daynight 4
 sleep 8
@@ -592,28 +602,27 @@ t_welcome 4 ready; sleep 4
 shot welcome-ready
 t_home --es welcome off; sleep 3
 
-# ---- Accessibility: the Motion panel, Reduce motion + Increase contrast, Bold text ----
+# ---- Accessibility: how Home moves (a page of Settings), Reduce motion + Increase contrast, Bold text ----
 t_access() { t_home --es access "$1"; sleep 2; }
-t_motion() {
-  local n0; n0=$(t_count HomeMotion "panel open")
-  t_home --es panel motion
-  t_wait HomeMotion "panel open" "$n0" 20
-  sleep 5
-}
 t_access off
-t_motion
+t_settings motion
 shot motion-panel
+# (a list of its values: the room's TV shows the one in focus)
+t_to_row motion:lean 3
+t_ok_until "values motion:lean"; sleep 5
+key DPAD_DOWN; sleep 4
+shot motion-lean
+key BACK; sleep 4
+t_settings settings:access
 a0=$(t_count OsAccess "reduce motion on, contrast on")
 t_access both
 t_wait OsAccess "reduce motion on, contrast on" "$a0" 15
 sleep 6
 shot motion-panel-access
-n0=$(t_count HomeMotion "panel closed")
-key BACK
-t_wait HomeMotion "panel closed" "$n0" 15 || { key BACK; sleep 3; }
+t_close
 # (round 61 shot it while Home was still blurred under the panel going)
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -o "unveiled\|veiled" | tail -n 1)" = unveiled ] && break; sleep 0.5; done
-sleep 6
+sleep 12
 shot home-contrast
 t_access off; sleep 2
 # Home in each of the SK3's own films, as Settings previews a style (the film needs a few seconds

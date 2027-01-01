@@ -133,8 +133,8 @@ internal object PhotoEvening {
     // lavender (run 1070): green leans on blue here, so what is lit yellow goes amber as it darkens,
     // while white, blue and grass keep their hue
     private val NIGHT = floatArrayOf(
-        0.57f, 0.00f, 0.00f,
-        0.02f, 0.38f, 0.11f,
-        0.02f, 0.03f, 0.40f
+        0.56f, 0.00f, 0.00f,
+        0.00f, 0.44f, 0.06f,
+        0.02f, 0.05f, 0.45f
     )
 }

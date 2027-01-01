@@ -144,7 +144,7 @@ internal fun OsNameSheet(
                 Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                     SheetHint("OK", "Type")
                     SheetHint("Hold OK", "Capital")
-                    SheetHint("Back", if (initial.isBlank()) (if (words || mark == Glyph.Search) "Cancel" else "Leave it without a name") else if (words) "Keep it" else "Keep \u2018$initial\u2019")
+                    SheetHint("Back", if (initial.isBlank() && !words && mark != Glyph.Search) "No name" else "Cancel")
                 }
             }
             Spacer(Modifier.width(40.dp))

@@ -1124,7 +1124,9 @@ internal suspend fun playDayTurn(context: Context) {
             // (a sea that follows the sun stands in the hour that is told of, not in this one)
             if (!own && pick.theme?.style == HomeStyle.DeepBlue && pick.theme.light.isNullOrEmpty()) DeepBlueTide.trying = if (evening) "night" else "day"
             delay(900)
-            LookSign.light(pick.name, signLight(pick))
+            // (behind a picture of one's own it is the hour that shows, no look's own world: "Neon Tokyo" was lit
+            // over a beach at sunset, round 67)
+            LookSign.light(if (own) (if (evening) "Evening" else "Daytime") else pick.name, signLight(pick))
             android.util.Log.i("OsDayNight", "shows the ${if (evening) "evening" else "day"} (${pick.key})")
             delay(if (evening) 6_500 else 4_200)
         }
@@ -1229,8 +1231,11 @@ private fun PhotoLooksShown() {
     }
     var at by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { if (!com.lumera.app.os.OsAccess.still) while (true) { delay(1_900); at = (at + 1) % prints.size } }
-    androidx.compose.animation.Crossfade(at, animationSpec = tween(520), label = "PhotoLooks") { i ->
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(prints[i].first))) { LookHome(HomeGlass.Liquid, IconPack.Original, prints[i].second) }
+    // (all three there from the start, each seen in turn: one put up as its turn came stood with its first
+    // tile empty until the icon was coloured, round 67)
+    prints.forEachIndexed { i, (colours, tint) ->
+        val seen by animateFloatAsState(if (i == at) 1f else 0f, tween(520), label = "PhotoLooks")
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = seen }.background(Brush.verticalGradient(colours))) { LookHome(HomeGlass.Liquid, IconPack.Original, tint) }
     }
 }
 
@@ -1309,6 +1314,8 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
     // A whole day passing over Deep Blue (Hold OK on its card), and whether OK has been let go of since
     var dayPasses by remember { mutableStateOf(false) }
     var dayLetGo by remember { mutableStateOf(0) }
+    // A card's look seen beside the one worn, with the line between them (LookBeside.kt)
+    var beside by remember { mutableStateOf<Pair<ThemePick, LookLine>?>(null) }
     // A look is in use only when everything it puts on is what the box has now
     fun wearing(p: ThemePick): Boolean = wears(context, profile, inUse, p)
     val lookWorn = remember(picks) { tab != ThemeTab.Looks || picks.any { wearing(it) } }
@@ -1359,7 +1366,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
     var previewWake by remember { mutableStateOf<String?>(null) }
     var previewSkip by remember { mutableStateOf(false) }
     LaunchedEffect(previewWake) { previewSkip = false; previewWake?.let { android.util.Log.i("OsThemes", "playing wake $it") } }
-    Dialog(onDismissRequest = { if (dayPasses) dayLetGo++ else if (previewWake != null) previewSkip = true else leave() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = { if (beside != null) beside?.second?.back() else if (dayPasses) dayLetGo++ else if (previewWake != null) previewSkip = true else leave() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         // Home behind stays as bright as it is: it is the preview
         val view = LocalView.current
         DisposableEffect(view) {
@@ -1410,12 +1417,13 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         // (and it is gone under a look's own menu too: the menu's glass lay over the large
         // picture and read as under it, round 63)
         // (gone at once under a name being typed: half faded, its words stood between the keys, round t12)
-        val under by animateFloatAsState(if (SubSheet.on || dayPasses || naming != null || menuOf != null) 0f else 1f, if (naming != null) androidx.compose.animation.core.snap() else tween(200), label = "PickerUnder")
+        val under by animateFloatAsState(if (SubSheet.on || dayPasses || beside != null || naming != null || menuOf != null) 0f else 1f, if (naming != null) androidx.compose.animation.core.snap() else tween(200), label = "PickerUnder")
         Box(
             Modifier
                 .fillMaxSize()
                 // (while a wake plays full screen, the picker is gone and any key ends the wake)
                 .graphicsLayer { alpha = if (previewWake != null) 0f else under }
+                .onPreviewKeyEvent { e -> beside?.second?.key(e.nativeKeyEvent) == true }
                 // (a day passing: letting OK go, or any key pressed anew, takes it home to now)
                 .onPreviewKeyEvent { e ->
                     if (!dayPasses) return@onPreviewKeyEvent false
@@ -1669,6 +1677,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                                     ?: pick.dream?.takeIf { tab == ThemeTab.Screensaver }?.let { d -> { watchDream(context, d) } }
                                                     ?: (if (pick.key == OsMyLooks.DEALT || pick.key.startsWith("mine:") || pick.key.startsWith(OsPhotoLooks.KEY)) ({ menuOf = pick }) else null)
                                                     ?: (if (passesDay(tab, pick, ownPicture(profile))) ({ dayPasses = true }) else null)
+                                                    ?: (if (standsBeside(tab, pick) && !(here && lookWorn)) ({ beside = pick to LookLine() }) else null)
                                             ) { k ->
                                                 OnHomePicture(profile) { CardPicture(pick, inUse, k, worn = here && lookWorn) }
                                             }
@@ -1702,6 +1711,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     if (mine) SheetHint("Hold OK", "Rename or remove")
                     if (focused.key.startsWith(OsPhotoLooks.KEY)) SheetHint("Hold OK", "Another photo, or name it")
                     if (passesDay(tab, focused, ownPicture(profile))) SheetHint("Hold OK", "Watch a day go by")
+                    else if (standsBeside(tab, focused) && !onWorn) SheetHint("Hold OK", "See it beside yours")
                     if (tab == ThemeTab.Wake && focused.wake != "off") SheetHint("Hold OK", "Play it full screen")
                     if (tab == ThemeTab.Screensaver && focused.dream != null) SheetHint("Hold OK", "Play it full screen")
                 }
@@ -1709,6 +1719,15 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         }
         // The wake in focus played over Home as the box will play it, the picker out of the way
         if (dayPasses) DayPasses(letGo = { dayLetGo }) { dayPasses = false; trimDayStills() }
+        beside?.let { (pick, line) ->
+            Box(Modifier.fillMaxSize()) {
+                LookBeside(
+                    line, worn = if (tab == ThemeTab.Looks) wornLookName(context, profile) ?: "What you wear now" else inUsePick.label, name = pick.name, light = signLight(pick),
+                    tried = true, clear = { clear() }, tryIt = { tryOn(pick) },
+                    onKeep = { beside = null; choose(pick) }, onBack = { beside = null }
+                )
+            }
+        }
         previewWake?.let { style -> WakePreview(style, previewSkip) { previewWake = null } }
         // (a look removed takes its card with it: the focus goes to the one in use)
         LaunchedEffect(removed) {
@@ -1722,12 +1741,14 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             mix.name, wallpaper = pick.label.let { _ -> OsThemes.firstOrNull { it.key == mix.theme }?.name.orEmpty() },
             // (what the menu shows now: halves dealt again since it opened are the look that gets the name)
             onName = { menuOf = null; naming = savedPick(mix.called(OsMyLooks.DEALT, mix.name), "") ?: pick },
+            onBeside = { menuOf = null; beside = (savedPick(mix.called(OsMyLooks.DEALT, mix.name), "") ?: pick) to LookLine() },
             // (dealt again under the open menu, Home behind trying it at once: press on until it is right)
             onDeal = { keepWallpaper -> mix = dealAgain(mix, keepWallpaper); savedPick(mix, "")?.let { tryOn(it) }; android.util.Log.i("OsThemes", "dealt again ${mix.name}: ${mix.theme}") },
             onClose = { menuOf = null }
         ) else if (pick.key.startsWith(OsPhotoLooks.KEY)) PhotoLookMenu(
             pick.name, OsPhotoLooks.list.firstOrNull { it.look.key == pick.key }?.day,
             onName = { menuOf = null; naming = pick },
+            onBeside = { menuOf = null; beside = pick to LookLine() },
             onColours = {
                 OsPhotoLooks.recolour(context, pick.key)?.let { l -> photoLooks = OsPhotoLooks.list; savedPick(l, "", group = FROM_PHOTOS)?.let { menuOf = it; tryOn(it) } }
             },
@@ -1741,6 +1762,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         ) else OwnLookMenu(
             pick.name,
             onRename = { menuOf = null; naming = pick },
+            onBeside = { menuOf = null; beside = pick to LookLine() },
             onRemove = { menuOf = null; OsMyLooks.forget(context, pick.key); removed++ },
             onClose = { menuOf = null }
         )
@@ -1775,11 +1797,12 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
 
 /** What can be done with a look of one's own: another name, or gone (asked twice). */
 @Composable
-private fun OwnLookMenu(name: String, onRename: () -> Unit, onRemove: () -> Unit, onClose: () -> Unit) {
+private fun OwnLookMenu(name: String, onRename: () -> Unit, onBeside: () -> Unit, onRemove: () -> Unit, onClose: () -> Unit) {
     var asked by remember { mutableStateOf(false) }
     LaunchedEffect(asked) { if (asked) { delay(4000); asked = false } }
     LookMenu(name, "A look of yours", onClose) { look, first ->
         PanelButton("Rename", look, sheet = true, modifier = first, onClick = onRename)
+        PanelButton("See it beside yours", look, sheet = true, onClick = onBeside)
         PanelButton(if (asked) "OK again to remove it" else "Remove", look, sheet = true) { if (asked) onRemove() else asked = true }
         PanelButton("Back to looks", look, sheet = true, onClick = onClose)
     }
@@ -1787,7 +1810,7 @@ private fun OwnLookMenu(name: String, onRename: () -> Unit, onRemove: () -> Unit
 
 /** What can be done with a look made of a photo: another photo in its place, the rest chosen anew round this one, or a name to keep it by. */
 @Composable
-private fun PhotoLookMenu(name: String, day: String?, onName: () -> Unit, onColours: () -> Unit, onPhoto: (said: (Boolean) -> Unit) -> Unit, onClose: () -> Unit) {
+private fun PhotoLookMenu(name: String, day: String?, onName: () -> Unit, onBeside: () -> Unit, onColours: () -> Unit, onPhoto: (said: (Boolean) -> Unit) -> Unit, onClose: () -> Unit) {
     // (a photo made ready takes a second or two: the button says so at the press)
     var busy by remember { mutableStateOf(false) }
     var none by remember { mutableStateOf(false) }
@@ -1797,17 +1820,19 @@ private fun PhotoLookMenu(name: String, day: String?, onName: () -> Unit, onColo
         }
         PanelButton("New colours", look, sheet = true, onClick = onColours)
         PanelButton("Name and wear it", look, sheet = true, onClick = onName)
+        PanelButton("See it beside yours", look, sheet = true, onClick = onBeside)
         PanelButton("Back to looks", look, sheet = true, onClick = onClose)
     }
 }
 
 /** What can be done with a mix: one half of it held while the other is dealt again, seen on Home behind at each press, or a name. */
 @Composable
-private fun MixMenu(name: String, wallpaper: String, onName: () -> Unit, onDeal: (keepWallpaper: Boolean) -> Unit, onClose: () -> Unit) {
+private fun MixMenu(name: String, wallpaper: String, onName: () -> Unit, onBeside: () -> Unit, onDeal: (keepWallpaper: Boolean) -> Unit, onClose: () -> Unit) {
     LookMenu(name, "On $wallpaper. Keep one half and deal the other again", onClose) { look, first ->
         PanelButton("New wallpaper", look, sheet = true, modifier = first) { onDeal(false) }
         PanelButton("New colours", look, sheet = true) { onDeal(true) }
         PanelButton("Name and wear it", look, sheet = true, onClick = onName)
+        PanelButton("See it beside yours", look, sheet = true, onClick = onBeside)
         PanelButton("Back to looks", look, sheet = true, onClick = onClose)
     }
 }
@@ -2217,11 +2242,21 @@ private fun HintWords(what: String) {
         style = TextStyle(
             fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp,
             color = Color.White.copy(alpha = if (com.lumera.app.os.OsAccess.contrast) 0.85f else 0.62f)
-        )
+        ),
+        // (always beside its key: a long one broke onto a second line under it, round 67)
+        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis
     )
 }
 
 private val HintCap = 20.dp
+
+/** Whether [pick] is seen on Home itself, so that Home can show it beside what is worn; looks with a menu of their own on Hold OK have it there. */
+private fun standsBeside(tab: ThemeTab, pick: ThemePick): Boolean = com.lumera.app.os.NeonOs.box && when (tab) {
+    ThemeTab.Looks -> pick.look && pick.key !in listOf(OsMyLooks.MIX, OsMyLooks.WORN, OsMyLooks.DEALT, OWN_PHOTO) && !pick.key.startsWith("mine:") && !pick.key.startsWith(OsPhotoLooks.KEY)
+    ThemeTab.Wallpaper -> pick.key != OWN_PHOTO && pick.key != OWN_ALBUM
+    ThemeTab.Glass, ThemeTab.Icons -> true
+    else -> false
+}
 
 /** Deep Blue as it follows the sun: the one wallpaper with a day to watch go by. */
 private fun passesDay(tab: ThemeTab, pick: ThemePick, /** A photo of one's own is on Home: it has its evening too. */ own: Boolean = false): Boolean =

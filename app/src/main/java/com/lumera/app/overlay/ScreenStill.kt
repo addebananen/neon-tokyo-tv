@@ -38,12 +38,12 @@ internal object ScreenStill {
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "screen-still").apply { isDaemon = true } }
 
     /** Takes the still; [done] runs on the main thread with it, or with null. */
-    fun take(service: AccessibilityService, done: (ImageBitmap?) -> Unit) {
+    fun take(service: AccessibilityService, wide: Int = WIDTH, done: (ImageBitmap?) -> Unit) {
         if (Build.VERSION.SDK_INT < 30) return done(null)
         // (asked from the worker: the system can sit on the question itself, 5 s on a busy emulator in
         // run 784, and on the main thread the panel then missed its own "a moment later without it")
         worker.execute {
-            runCatching { capture(service, done) }.onFailure {
+            runCatching { capture(service, wide, done) }.onFailure {
                 Log.w(TAG, "No still: ${it.javaClass.simpleName}")
                 main.post { done(null) }
             }
@@ -51,13 +51,13 @@ internal object ScreenStill {
     }
 
     @RequiresApi(30)
-    private fun capture(service: AccessibilityService, done: (ImageBitmap?) -> Unit) {
+    private fun capture(service: AccessibilityService, wide: Int, done: (ImageBitmap?) -> Unit) {
         service.takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : AccessibilityService.TakeScreenshotCallback {
             override fun onSuccess(shot: AccessibilityService.ScreenshotResult) {
                 val buffer = shot.hardwareBuffer
                 val still = try {
                     val whole = Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace)
-                    val small = whole?.let { shrink(it) }
+                    val small = whole?.let { shrink(it, wide) }
                     whole?.recycle()
                     small?.takeUnless { blank(it) }?.asImageBitmap()
                 } catch (e: Throwable) {
@@ -78,8 +78,8 @@ internal object ScreenStill {
     }
 
     @RequiresApi(30)
-    private fun shrink(hardware: Bitmap): Bitmap? {
-        val w = WIDTH.coerceAtMost(hardware.width)
+    private fun shrink(hardware: Bitmap, wide: Int): Bitmap? {
+        val w = wide.coerceAtMost(hardware.width)
         val h = (w * hardware.height / hardware.width.coerceAtLeast(1)).coerceAtLeast(1)
         return runCatching { shrinkOnChip(hardware, w, h) }.getOrNull()
             ?: runCatching {

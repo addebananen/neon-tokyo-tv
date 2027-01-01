@@ -45,6 +45,7 @@ import com.lumera.app.os.OsAccess
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.sin
@@ -80,7 +81,9 @@ internal enum class RoomAct(
     val lift: Boolean = false
 ) {
     Home, Text(rest = 2.9f), Bold(rest = 2.6f), Contrast(rest = 2.6f), Still(rest = 0f),
-    Looks(0xFFFF7AC0.toInt(), rest = 0f, plays = 12.6f), Glass, Icons(rest = 0.6f), Tiles, Undo(rest = 2.6f), Star,
+    Looks(0xFFFF7AC0.toInt(), rest = 0f, plays = 12.6f), Glass, Icons(rest = 0.6f), Tiles,
+    /** How Home moves: the picture leaning as the focus goes, a tile landing, an app's icon at play; the value says how much. */
+    Lean(rest = 1.5f), Pop(rest = 0.3f), Alive(rest = 0.55f), Undo(rest = 2.6f), Star,
     Quiet(rest = 3f), Saver(0xFFFF7D73.toInt(), rest = 2f, dark = 0.4f, asleep = true),
     Sleep(rest = 4.4f, dark = 0.9f, asleep = true, hour = 1f), Clocks(rest = 2.2f),
     Banner(rest = 1.2f), People(0xFF3F78F0.toInt(), rest = 0.2f), Greet(0xFF3EF0FF.toInt(), rest = 2.6f),
@@ -119,6 +122,7 @@ internal fun roomOf(key: String, on: Boolean, value: String? = null): RoomScene 
             OsSetPage.Profiles, OsSetPage.Profile -> RoomAct.People
             OsSetPage.Look -> RoomAct.Looks
             OsSetPage.Cat -> RoomAct.Home
+            OsSetPage.Motion -> RoomAct.Tiles
             OsSetPage.Video -> RoomAct.Sharp
             OsSetPage.Network -> RoomAct.Net
             OsSetPage.Phone -> RoomAct.Share
@@ -168,6 +172,11 @@ internal fun roomOf(key: String, on: Boolean, value: String? = null): RoomScene 
             "still" -> if (on) RoomAct.Still else RoomAct.Tiles
             "contrast" -> RoomAct.Contrast; "bold" -> RoomAct.Bold; "colour" -> RoomAct.Filter; "captions" -> RoomAct.Captions
             "sounds" -> RoomAct.Notes; else -> RoomAct.Text
+        })
+        "motion" -> s(when (at) {
+            "still" -> if (on) RoomAct.Still else RoomAct.Tiles
+            "lean" -> RoomAct.Lean; "pop" -> RoomAct.Pop; "icons" -> RoomAct.Alive
+            else -> if (on) RoomAct.Greet else RoomAct.Home
         })
         "notices" -> s(RoomAct.Banner)
         "system" -> s(when (at) {
@@ -1080,7 +1089,13 @@ private class RoomPen(context: android.content.Context) {
 
     private fun tick(t: Float, round: Float) = (t % round) / round
 
-    private fun picture(b: android.graphics.Bitmap?) {
+    private fun picture(b: android.graphics.Bitmap?, lean: Float = 0f) {
+        if (lean != 0f) {
+            // (a little larger than the screen, so its edge never shows as it leans)
+            c.save(); c.clipRect(0f, 0f, TV_W, TV_H); c.translate(TV_W / 2 + lean, TV_H / 2); c.scale(1.14f, 1.14f); c.translate(-TV_W / 2, -TV_H / 2)
+            picture(b); c.restore()
+            return
+        }
         if (b == null || b.isRecycled) {
             c.drawRect(0f, 0f, TV_W, TV_H, lin(0f, 0f, 0f, TV_H, rgb(0x123B9A), rgb(0x061238)))
             c.drawCircle(TV_W * 0.56f, TV_H * 0.3f, TV_H * 0.8f, rad(TV_W * 0.56f, TV_H * 0.3f, TV_H * 0.8f, 0xB45ABEFF.toInt(), 0x00286EDC))
@@ -1108,9 +1123,11 @@ private class RoomPen(context: android.content.Context) {
         st: RoomState, focus: Int = 0, size: Float = 1f, bold: Boolean = false, rows: Float = 1f, clockIn: Float = 1f, strong: Boolean = false, tiles: Int = 4, down: Boolean = false,
         names: Boolean = false, cards: Float = 1f, consoles: Boolean = false, grow: Float = 2f, behind: android.graphics.Bitmap? = st.worn, hues: IntArray? = null,
         /** Only the name of the tile in focus. */
-        only: Boolean = false
+        only: Boolean = false,
+        /** How far the picture behind leans (never quite 0 while it may), and the icon in focus at play: how much, and when. */
+        lean: Float = 0f, play: Float = 0f, at: Float = 0f
     ) {
-        picture(behind)
+        picture(behind, lean)
         veil(0x2E040A24, 0x73040A24)
         if (clockIn > 0f) words(clock.format(java.util.Date()), 16f, 34f + 8f * (size - 1f), 24f * size, WHITE, bold = bold, alpha = clockIn)
         if (rows <= 0f) return
@@ -1121,11 +1138,29 @@ private class RoomPen(context: android.content.Context) {
         for (i in 0 until tiles) {
             val l = 16f + i * (tw + gap)
             tile(l, y0, tw, th, i == focus, strong = strong, grow = grow)
-            if (hues != null) rr(l + tw / 2 - 9f, y0 + th / 2 - 9f, 18f, 18f, 5f, plain(hues[i % hues.size]))
+            if (hues != null && i == focus && play > 0f) alive(l + tw / 2, y0 + th / 2, hues[i % hues.size], play, at)
+            else if (hues != null) rr(l + tw / 2 - 9f, y0 + th / 2 - 9f, 18f, 18f, 5f, plain(hues[i % hues.size]))
             else if (consoles && i >= tiles - 2) { c.drawCircle(l + tw / 2 - 7f, y0 + th / 2, 4f, line(WHITE, 2f)); c.drawCircle(l + tw / 2 + 7f, y0 + th / 2, 2f, plain(WHITE)) }
             if (names && (!only || i == focus)) rr(l + tw * (0.5f - 0.22f * size), y0 + th + 5f, tw * 0.44f * size, (if (bold) 6f else 3.4f) * size, (if (bold) 3f else 1.7f) * size, plain(if (i == focus) WHITE else 0xB3FFFFFF.toInt()))
         }
         if (n >= 0) c.restoreToCount(n)
+    }
+
+    /** An app's icon at play: it hops and turns, a ring and a few sparks going out from it, by [k] of the whole. */
+    private fun alive(cx: Float, cy: Float, color: Int, k: Float, t: Float) {
+        val q = (t / 1.5f) % 1f
+        val out = ease(q * 1.6f)
+        c.drawCircle(cx, cy, 9f + 15f * k * out, line(a(color, 0.85f * (1f - out)), 2f))
+        for (i in 0..4) {
+            val w = i * 1.2566f - 1.57f
+            val far = (9f + 17f * k * out)
+            c.drawCircle(cx + cos(w) * far, cy + sin(w) * far * 0.8f, 1.7f * k * (1f - out), plain(a(WHITE, 1f - out)))
+        }
+        c.save()
+        c.translate(cx, cy - 5f * k * sin((q * 2f).coerceAtMost(1f) * PI.toFloat()))
+        c.rotate(16f * k * sin(q * 2f * PI.toFloat()) * (1f - q))
+        rr(-9f, -9f, 18f, 18f, 5f, plain(color))
+        c.restore()
     }
 
     private fun night() = c.drawRect(0f, 0f, TV_W, TV_H, lin(0f, 0f, 0f, TV_H, rgb(0x04071C), rgb(0x101A4E)))
@@ -1153,6 +1188,21 @@ private class RoomPen(context: android.content.Context) {
             RoomAct.Home -> home(st, focus = (t * 0.9f).toInt() % 4)
             RoomAct.Still -> home(st, focus = 1, grow = 0f)
             RoomAct.Tiles -> { val i = (t * 1.1f).toInt() % 4; val q = (t * 1.1f) % 1f; home(st, focus = i, grow = if (sc.on || sc.act == RoomAct.Tiles) 2f + 4.5f * sin((q * 2.4f).coerceAtMost(1f) * PI.toFloat() * 0.62f) * (1f - 0.35f * ease(q * 2f - 0.6f)) else 0f) }
+            RoomAct.Lean -> {
+                // (the focus goes along the row and back, the picture after it; larger than life, or the small TV couldn't show it)
+                val far = when (sc.value) { "off" -> 0f; "subtle" -> 5f; "strong" -> 17f; else -> 10.5f }
+                val q = (t * 0.55f) % 2f; val along = if (q < 1f) ease(q * 1.25f) else 1f - ease((q - 1f) * 1.25f)
+                home(st, focus = (along * 3f + 0.5f).toInt(), lean = far * (1f - 2f * along) + 0.01f)
+            }
+            RoomAct.Pop -> {
+                val i = (t * 0.8f).toInt() % 4; val q = ((t * 0.8f) % 1f) * 2.6f
+                home(st, focus = i, grow = when (sc.value) {
+                    "still" -> 1f
+                    "soft" -> 4.2f * ease(q)
+                    else -> 5f * (1f - kotlin.math.exp(-4.2f * q) * cos(q * 7.5f))
+                })
+            }
+            RoomAct.Alive -> home(st, focus = (t / 3f).toInt() % 4, hues = hueSets[0], play = when (sc.value) { "off" -> 0f; "calm" -> 0.5f; else -> 1f }, at = t)
             RoomAct.Text -> home(st, size = mix(1f, 1.75f, ease(tick(t, 3.4f) * 2.4f)), focus = 0, names = true)
             RoomAct.Bold -> home(st, size = 1.25f, bold = sc.on, focus = 0, names = true)
             RoomAct.Contrast -> home(st, focus = 0, strong = sc.on, bold = sc.on)

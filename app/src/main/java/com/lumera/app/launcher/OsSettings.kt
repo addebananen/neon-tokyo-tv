@@ -131,6 +131,9 @@ internal enum class OsSetPage(val title: String, val glyph: Glyph, val blurb: St
     // The cat before the TV: its name and its coat (round 63: "a cat that never becomes yours")
     Cat("The cat", Glyph.Cat, "Somebody has always sat before that TV. Give it a name, and the coat it has", parent = Look),
     // The box alone: every version before this one, each a press from being the box's again
+    // How much Home moves: one page, opened from Look & feel, from Accessibility and from the Control Center
+    // (round 67: an older panel of pills stood for it, unlike the rest of the OS)
+    Motion("How Home moves", Glyph.Motion, "How far the picture leans, how tiles grow, the apps’ own icons and the wake", parent = Look),
     Versions("Earlier versions", Glyph.Restart, "Every version before this one. Choose one and the whole box goes back to it", parent = System),
     // (one profile's own page, titled by its name: round t1 found the old chip editor unlike the rest of Settings)
     Profile("Profile", Glyph.Person, "Their name, their photo and their own Home", parent = Profiles);
@@ -313,6 +316,8 @@ internal fun OsSettingsSheet(
     // The row whose values are listed in place of the page (tvOS's value lists), and its name
     var choosing by remember { mutableStateOf<String?>(null) }
     var choosingTitle by remember { mutableStateOf("") }
+    // Where a page was opened from, and on which row: Back goes there, whichever page that was
+    val openedFrom = remember { HashMap<OsSetPage, Pair<OsSetPage?, String?>>() }
     // Back on a list, the focus lands on the row just left (a page, a sub-page or a value list)
     // (and back from a panel a row opened, the picker or the evening shown on Home, on that row)
     var cameFromRow by remember { mutableStateOf(OsSetBack.take()) }
@@ -367,6 +372,7 @@ internal fun OsSettingsSheet(
             p == null -> leaving = true
             // (back on Profiles, on the profile's own row)
             p == OsSetPage.Profile -> { cameFromRow = "profile:$profileId"; page = p.parent }
+            openedFrom[p] != null -> openedFrom.remove(p)?.let { (from, row) -> cameFromRow = row; page = from }
             else -> { cameFromRow = "page:${p.name}"; page = p.parent }
         }
     }
@@ -376,7 +382,7 @@ internal fun OsSettingsSheet(
     }
     // Asked for another page while open (the Control Center's Settings pages): that page, not the
     // one still shown (run 50456553880: Settings stayed on Remotes when System was asked for)
-    LaunchedEffect(start) { if (page != start) { cameFromRow = null; choosing = null; page = start } }
+    LaunchedEffect(start) { if (page != start) { openedFrom.clear(); cameFromRow = null; choosing = null; page = start } }
     DisposableEffect(Unit) { onDispose { Log.i("OsSettings", "closed") } }
 
     Dialog(
@@ -489,7 +495,7 @@ internal fun OsSettingsSheet(
                         if (com.lumera.app.os.OsVersions.going !is com.lumera.app.os.OsVersions.Going.Readying) SheetHint("Back", when {
                             choosing != null -> titleOf(page)
                             page == null -> "Close"
-                            else -> page?.parent?.title ?: "Settings"
+                            else -> (openedFrom[page]?.first ?: page?.parent)?.title ?: "Settings"
                         })
                     }
                 }
@@ -527,7 +533,7 @@ internal fun OsSettingsSheet(
                         // (any page's rows: the one shown, and every page's for Find a setting)
                         val rowsFor: @Composable (OsSetPage?) -> List<OsSetRow> = { pg -> rowsOf(
                             context, pg, tick, lookName, links, pads, profileList, activeProfile,
-                            open = { cameFromRow = null; page = it },
+                            open = { openedFrom[it] = pg to focusedKey; cameFromRow = null; page = it },
                             panel = { OsSetBack.row = focusedKey; onPanel(it, pg) },
                             control = { cc ->
                                 if (!NeonOverlayService.openControlPage(cc)) {
@@ -578,7 +584,7 @@ internal fun OsSettingsSheet(
                             val q = found.lowercase()
                             val hits = OsSetPage.entries.filter { it != OsSetPage.Profile && it != OsSetPage.Versions }.flatMap { pg ->
                                 rowsFor(pg).filter { r ->
-                                    r.kind != RowKind.Info && r.key != "undo" && r.key != "wayback" && r.key != FIND &&
+                                    r.kind != RowKind.Info && r.key != "undo" && r.key != "wayback" && r.key != FIND && r.key != "motion:still" &&
                                         (r.title.lowercase().contains(q) || r.note?.lowercase()?.contains(q) == true || r.value?.lowercase()?.contains(q) == true)
                                 }.map { r ->
                                     // (its own value at the right, as on its page, and the page it is on
@@ -672,6 +678,10 @@ internal fun OsSettingsSheet(
                                         value = when {
                                             about == "profiles:wake" || about == "look:wakelate" -> value.ifEmpty { if (about == "look:wakelate") HomeMotion.wakeLate else if (com.lumera.app.os.OsProfilesWake.ask(context)) "ask" else "last" }
                                             about == "page:Rest" || about == "look:saver" || (about.startsWith("rest:") && about != "rest:sleep") -> dream
+                                            // (what Home does now: what is chosen, unless Reduce motion holds it)
+                                            about == "motion:lean" -> value.ifEmpty { HomeMotion.lean.key }
+                                            about == "motion:pop" -> value.ifEmpty { HomeMotion.pop.key }
+                                            about == "motion:icons" -> value.ifEmpty { HomeMotion.icons.key }
                                             else -> value.ifEmpty { null }
                                         }
                                     ).let { if (about == "look:turn" && value.isNotEmpty()) it.copy(label = OsDayNight.clockOf(value))
@@ -808,6 +818,23 @@ internal fun openProfileSettings(id: String?) {
 private const val NEW_PROFILE = "+"
 
 
+/** What the updater knows now, for its row's value; nothing said until it has looked. */
+@Composable
+private fun updatesSay(context: Context): String? {
+    val state by remember { homeUpdates(context.applicationContext) }.state.collectAsState()
+    return when (val s = state) {
+        is com.lumera.app.data.update.UpdateState.UpdateAvailable -> "${s.info.versionName.substringAfterLast('-')} is out"
+        is com.lumera.app.data.update.UpdateState.Downloading -> "Coming in"
+        is com.lumera.app.data.update.UpdateState.ReadyToInstall -> "Ready"
+        com.lumera.app.data.update.UpdateState.UpToDate -> "Newest"
+        else -> null
+    }
+}
+
+/** The way to the page for how much Home moves, the same row on each page that has it. */
+private fun motionRow(key: String, still: Boolean, open: () -> Unit) =
+    OsSetRow(key, OsSetPage.Motion.title, if (still) "Held still" else HomeMotion.pop.title, glyph = Glyph.Pulse, note = OsSetPage.Motion.blurb, act = open)
+
 /** The rows of a page ([page] null: the main list), each read as it is now. */
 @Composable
 private fun rowsOf(
@@ -923,7 +950,7 @@ private fun rowsOf(
                 }
                 OsSetPage.Notices -> if (unread > 0) "$unread new" else "Nothing new"
                 OsSetPage.System -> "Neon Tokyo ${BuildConfig.VERSION_NAME}"
-                OsSetPage.Rest, OsSetPage.Profile, OsSetPage.Versions, OsSetPage.DayNight, OsSetPage.Cat -> null
+                OsSetPage.Rest, OsSetPage.Profile, OsSetPage.Versions, OsSetPage.DayNight, OsSetPage.Cat, OsSetPage.Motion -> null
             }
             OsSetRow("page:${p.name}", p.title, value, glyph = p.glyph, note = p.blurb, act = { open(p) })
         }
@@ -1153,7 +1180,7 @@ private fun rowsOf(
                 OsSetRow("look:youtube", "YouTube", worn("YouTube"), glyph = Glyph.YouTube, note = part(osTv("YouTube’s night and its light in focus, for the whole box"))) { themes("YouTube") },
                 OsSetRow("look:films", "Films", worn("Films"), glyph = Glyph.Clapper, note = part("Deep Blue’s glass in the film app, in another light")) { themes("Films") },
                 OsSetRow("page:Cat", OsCat.called(), if (OsCat.name.isEmpty()) "No name yet" else OsCat.coat.title, glyph = Glyph.Cat, note = OsSetPage.Cat.blurb) { open(OsSetPage.Cat) },
-                OsSetRow("look:motion", "How Home moves", null, glyph = Glyph.Motion, note = "How far Home’s picture leans, how tiles grow, the apps\u2019 own icons, the intro") { panel("motion") },
+                motionRow("look:motion", still) { open(OsSetPage.Motion) },
                 // (forgetting a look of your own stands at the foot with the other way back, asked
                 // twice: round t6 found it second on the page, one press under the Look row)
                 if (mine != null) OsSetRow("look:forget", if (forgetting) "OK again to forget it" else "Forget \u2018${mine.name}\u2019", null, kind = RowKind.Act, glyph = Glyph.Bin,
@@ -1326,6 +1353,7 @@ private fun rowsOf(
                 note = "Fades instead of zooms; Home and film starts held still") {
                 OsAccess.set(context, reduceMotion = !still)
             },
+            motionRow("access:motion", still) { open(OsSetPage.Motion) },
             OsSetRow("access:contrast", "Increase contrast", if (contrast) "On" else "Off", kind = RowKind.Toggle, on = contrast, glyph = Glyph.Contrast,
                 note = "Solid menus behind the words, and small writing brighter") {
                 OsAccess.set(context, moreContrast = !contrast)
@@ -1387,6 +1415,47 @@ private fun rowsOf(
                 openAndroid(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             }
         )
+        OsSetPage.Motion -> {
+            remember { HomeMotion.load(context); 0 }
+            // (with Reduce motion on the choices stay, to be there when it goes off; the page says so once, on top)
+            fun now(title: String) = if (still) "$title, held" else title
+            fun says(note: String) = if (still) "Held still by Reduce motion. $note" else note
+            listOf(
+                OsSetRow("motion:still", "Reduce motion", if (still) "On" else "Off", kind = RowKind.Toggle, on = still, glyph = Glyph.Motion,
+                    note = if (still) "Home holds still, whatever is chosen below. Off, it moves as chosen again" else "Everything below held still at once, and fades instead of zooms all through the OS") {
+                    OsAccess.set(context, reduceMotion = !still)
+                },
+                OsSetRow("motion:lean", "Picture behind Home", now(HomeMotion.lean.title), glyph = Glyph.Layers,
+                    note = says("The picture leans a little the way you go, as if it lay deeper than the tiles"),
+                    choices = listOf(
+                        SetChoice("off", "Off", "The picture stays where it is"),
+                        SetChoice("subtle", "Subtle", "Felt more than seen"),
+                        SetChoice("normal", "Normal", "A window you move past"),
+                        SetChoice("strong", "Strong", "Deep behind the tiles, and far to lean")
+                    ), chosen = HomeMotion.lean.key,
+                    choose = { k -> HomeMotion.Lean.entries.firstOrNull { it.key == k }?.let { HomeMotion.set(context, lean = it) }; changed() }),
+                OsSetRow("motion:pop", "Tiles in focus", now(HomeMotion.pop.title), glyph = Glyph.Grid,
+                    note = says("How a tile comes up to you as you land on it"),
+                    choices = listOf(
+                        SetChoice("still", "Still", "It lights, and hardly grows"),
+                        SetChoice("soft", "Soft", "It comes up and settles"),
+                        SetChoice("bouncy", "Bouncy", "It comes up a little too far, and springs back")
+                    ), chosen = HomeMotion.pop.key,
+                    choose = { k -> HomeMotion.Pop.entries.firstOrNull { it.key == k }?.let { HomeMotion.set(context, pop = it) }; changed() }),
+                OsSetRow("motion:icons", "App icons", now(HomeMotion.icons.title), glyph = Glyph.Sparkle,
+                    note = says("The small scene each app’s own icon plays as you rest on it"),
+                    choices = listOf(
+                        SetChoice("off", "Off", "The icons stand still"),
+                        SetChoice("calm", "Calm", "The same scenes, half as large"),
+                        SetChoice("full", "Full", "Every scene as it was drawn")
+                    ), chosen = HomeMotion.icons.key,
+                    choose = { k -> HomeMotion.Icons.entries.firstOrNull { it.key == k }?.let { HomeMotion.set(context, icons = it) }; changed() }),
+                OsSetRow("motion:wake", "Wake animation", null, kind = RowKind.Toggle, on = HomeMotion.wakeIntro, glyph = Glyph.Sunrise,
+                    note = osTv("The box comes on with the wake your look brings. Off, it goes straight to Home")) {
+                    HomeMotion.set(context, wakeIntro = !HomeMotion.wakeIntro); changed()
+                }
+            )
+        }
         OsSetPage.Notices -> listOf(
             OsSetRow("notices:list", "Notifications", if (unread > 0) "$unread new" else if (notices > 0) "$notices this week" else "Nothing new", glyph = Glyph.Bell,
                 note = osTv("Headphones, controllers, low batteries, captures: everything the box has said")) { control(CcPage.Notices) },
@@ -1396,8 +1465,8 @@ private fun rowsOf(
         )
         OsSetPage.Versions -> versionRows(context)
         OsSetPage.System -> listOfNotNull(
-            OsSetRow("system:updates", "Updates", null, glyph = Glyph.Update, note = "New versions of Neon Tokyo, and what each brings") { panel("updates") },
-            if (com.lumera.app.os.NeonOs.box) OsSetRow("system:versions", "Earlier versions", null, glyph = Glyph.Restart,
+            OsSetRow("system:updates", "Updates", updatesSay(context), glyph = Glyph.Update, note = "New versions of Neon Tokyo, and what each brings") { panel("updates") },
+            if (com.lumera.app.os.NeonOs.box) OsSetRow("system:versions", "Earlier versions", com.lumera.app.os.OsVersions.list.size.takeIf { it > 0 }?.toString(), glyph = Glyph.Restart,
                 note = "Go back to the whole box as it was before an update. Your profiles and history come along") { open(OsSetPage.Versions) } else null,
             OsSetRow("system:backup", "Back up & restore", null, glyph = Glyph.Archive, note = osTv("This box’s settings as one file on your phone, and back again")) { backup() },
             // (what the box is, after what one can do about it: critic t11 met three rows that do nothing first)

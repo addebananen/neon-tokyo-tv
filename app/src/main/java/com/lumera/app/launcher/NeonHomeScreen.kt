@@ -927,9 +927,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             if (panel != "themes") showThemes = false
             if (panel != "inputs") showInputs = false
             if (panel != "bluetooth") showBluetooth = false
-            if (panel != "motion") showMotion = false
+            showMotion = false
             if (panel != "updates") showUpdates = false
-            if (!panel.startsWith("settings")) showSettings = false
+            if (!panel.startsWith("settings") && panel != "motion") showSettings = false
             showToday = false
             showProfiles = false
             if (panel != "watch") showWatch = false
@@ -948,7 +948,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             "profiles" -> if (com.lumera.app.os.NeonOs.active) showProfiles = true
             "inputs" -> showInputs = true
             "bluetooth" -> showBluetooth = true
-            "motion" -> showMotion = true
+            // (the OS has it as a page of its own Settings, round 67; the classic Home keeps its panel)
+            "motion" -> if (com.lumera.app.os.NeonOs.active) { settingsReturning = false; settingsAt = OsSetPage.Motion; showSettings = true } else showMotion = true
             "updates" -> showUpdates = true
             // "settings", or "settings:video" for a page of it
             else -> if (com.lumera.app.os.NeonOs.active && panel.startsWith("settings")) {
@@ -1255,7 +1256,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                                 drawRect(contrast)
                             }
                             drawRect(breath)
-                            nightLeft(0.66f * litSide, 0.6f, ownNight ?: NightFrame.Night)
+                            // (a picture of one's own is dimmed where the words are and no further: round 67 found
+                            // its sky mustard to the middle of the screen)
+                            nightLeft(0.66f * litSide, if (ownNight != null) 0.46f else 0.6f, ownNight ?: NightFrame.Night)
                         }
                     })
                     TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() }, now = filmNow)
@@ -1840,7 +1843,6 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     showSettings = false
                     when (which) {
                         "themes" -> showThemes = true
-                        "motion" -> showMotion = true
                         "bluetooth" -> showBluetooth = true
                         "updates" -> showUpdates = true
                         "today" -> showToday = true
@@ -2859,7 +2861,7 @@ internal fun NeonTile(
                             from[0] = if (last.isNaN() || last == x) 0f else if (x > last) 1f else -1f
                             GlassFocus.lastX = x
                             // Neon Tokyo OS: Deep Blue's water rings out from the tile (only its relit film draws it)
-                            if (com.lumera.app.os.NeonOs.active) com.lumera.app.launcher.glass.NeonGlass.ripple(at.x, at.y)
+                            if (com.lumera.app.os.NeonOs.active) com.lumera.app.launcher.glass.NeonGlass.ripple(at.x, at.y, if (glass && caption != null && width <= 200.dp) placed[0]?.size?.width?.toFloat() ?: 0f else 0f)
                         }
                         onFocus()
                         tellWhere(always = true)

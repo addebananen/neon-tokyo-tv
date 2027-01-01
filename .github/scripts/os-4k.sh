@@ -1024,9 +1024,9 @@ adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es welco
 # and Increase contrast on (the panel's rows for how Home moves step aside), and Home under it
 access() { adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es access "$1" > /dev/null 2>&1; sleep 2; }
 motion_panel() {
-  local n0; n0=$(adb logcat -d -s HomeMotion:I | grep -c "panel open")
+  local n0; n0=$(adb logcat -d -s OsSettings:I | grep -c "in focus motion:")
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel motion > /dev/null 2>&1
-  for _ in $(seq 1 20); do [ "$(adb logcat -d -s HomeMotion:I | grep -c "panel open")" -gt "$n0" ] && break; sleep 1; done
+  for _ in $(seq 1 20); do [ "$(adb logcat -d -s OsSettings:I | grep -c "in focus motion:")" -gt "$n0" ] && break; sleep 1; done
   sleep 5
 }
 access off
@@ -1041,11 +1041,13 @@ shot motion-panel-access
 # (round 34's shot stood as the one before: did the setting arrive, and did the panel redraw)
 adb logcat -d | grep -E "OsAccess|HomeMotion" | tail -n 8 > "$OUT/access.txt" || true
 # (Home itself in Increase contrast: once the panel has gone, at most 15 s; round 28 shot the panel)
-n0=$(adb logcat -d -s HomeMotion:I | grep -c "panel closed")
+n0=$(adb logcat -d -s OsSettings:I | grep -c "closed")
 u0=$(adb logcat -d -s NeonHome:I | grep -c "unveiled")
-key BACK
-for _ in $(seq 1 30); do [ "$(adb logcat -d -s HomeMotion:I | grep -c "panel closed")" -gt "$n0" ] && break; sleep 0.5; done
-[ "$(adb logcat -d -s HomeMotion:I | grep -c "panel closed")" -gt "$n0" ] || { key BACK; sleep 3; }
+# (a page of Settings: Back to Look & feel, to the main list, and out)
+for _ in 1 2 3 4; do
+  key BACK
+  for _ in $(seq 1 12); do [ "$(adb logcat -d -s OsSettings:I | grep -c "closed")" -gt "$n0" ] && break 2; sleep 0.5; done
+done
 # (and Home out from under its blur: round 41's shot stood as an empty blur)
 for _ in $(seq 1 30); do [ "$(adb logcat -d -s NeonHome:I | grep -c "unveiled")" -gt "$u0" ] && break; sleep 0.5; done
 sleep 4
