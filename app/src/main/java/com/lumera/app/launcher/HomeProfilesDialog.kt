@@ -520,6 +520,37 @@ internal fun decodeSampled(file: File, size: Int): ImageBitmap? = runCatching {
     BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
 }.getOrNull()
 
+/**
+ * A picture that is to fill [w] by [h] of the screen, no larger than that takes: halving alone left one
+ * of nearly twice the size in memory (99 MB for a photo behind Home, 256 for a panorama, more than a
+ * canvas draws at all; speed critic, round 33). [crop] reads only the middle that shows, of a very wide
+ * or very tall one. Never made larger than it is.
+ */
+internal fun decodeCover(file: File, w: Int, h: Int, crop: Boolean = false): android.graphics.Bitmap? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.path, bounds)
+    val (bw, bh) = bounds.outWidth to bounds.outHeight
+    if (bw <= 0 || bh <= 0) return@runCatching null
+    val scale = maxOf(w.toFloat() / bw, h.toFloat() / bh).coerceAtMost(1f)
+    val options = BitmapFactory.Options().apply {
+        while (inSampleSize * 2 * scale <= 1f || inSampleSize == 0) inSampleSize = if (inSampleSize == 0) 1 else inSampleSize * 2
+    }
+    val left = scale * options.inSampleSize
+    if (crop && bw.toFloat() * bh * scale * scale > w.toFloat() * h * 1.7f) {
+        val across = w.toFloat() / h
+        val (cw, ch) = if (bw > bh * across) (bh * across).toInt() to bh else bw to (bw / across).toInt()
+        val middle = android.graphics.Rect((bw - cw) / 2, (bh - ch) / 2, (bw + cw) / 2, (bh + ch) / 2)
+        @Suppress("DEPRECATION")
+        val part = runCatching {
+            val reader = android.graphics.BitmapRegionDecoder.newInstance(file.path, false)
+            try { reader?.decodeRegion(middle, options) } finally { reader?.recycle() }
+        }.getOrNull()
+        if (part != null) return@runCatching part
+    }
+    if (left < 0.95f) options.apply { inScaled = true; inDensity = 10_000; inTargetDensity = (10_000 * left).toInt() + 1 }
+    BitmapFactory.decodeFile(file.path, options)?.also { it.density = android.graphics.Bitmap.DENSITY_NONE }
+}.getOrNull()
+
 @Composable
 private fun ProfileEditor(
     profile: HomeProfile,

@@ -87,6 +87,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import com.lumera.app.data.model.stremio.MetaItem
 import com.lumera.app.ui.components.LumeraBackground
@@ -226,12 +227,16 @@ internal fun OsSearch(
         val q = state.query.trim()
         if (q.length < 3) { tube = emptyList(); return@LaunchedEffect }
         kotlinx.coroutines.delay(450)
-        tube = runCatching {
+        // (a letter typed meanwhile ends this: what stands is left standing till the next answer is in.
+        // It was emptied, the rows under it jumped up, and a second later it was back, critic round 33)
+        val got = runCatching {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 com.lumera.app.youtube.YtEngine.init(context, warm = false)
                 kotlinx.coroutines.withTimeoutOrNull(12_000) { com.lumera.app.youtube.YtEngine.search(q).first { it.isNotEmpty() } }.orEmpty()
             }
-        }.getOrDefault(emptyList()).flatMap { it.items }.filter { it.playable && !it.isShorts && aboutQuery(it, q) }.distinctBy { it.id }.take(10)
+        }.getOrDefault(emptyList())
+        kotlin.coroutines.coroutineContext.ensureActive()
+        tube = got.flatMap { it.items }.filter { it.playable && !it.isShorts && aboutQuery(it, q) }.distinctBy { it.id }.take(10)
         android.util.Log.i("OsSearch", "youtube: ${tube.size} for $q")
     }
     // The people whose name fits (an actor, a director), each opening their page with what they
@@ -242,7 +247,9 @@ internal fun OsSearch(
         val q = state.query.trim()
         if (q.length < 3) { people = emptyList(); return@LaunchedEffect }
         kotlinx.coroutines.delay(350)
-        people = runCatching { viewModel.people(q) }.getOrDefault(emptyList())
+        val got = runCatching { viewModel.people(q) }.getOrDefault(emptyList())
+        kotlin.coroutines.coroutineContext.ensureActive()
+        people = got
         if (people.isNotEmpty()) android.util.Log.i("OsSearch", "people: ${people.joinToString { it.name }}")
     }
     // The live channels whose name fits, from the household's service (read from the box, never

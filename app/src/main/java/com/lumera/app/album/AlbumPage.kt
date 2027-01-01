@@ -385,7 +385,7 @@ private fun Arriving(picture: ImageBitmap?) {
 
 /** The shelf's small pictures; as many are kept as a few screens of the row show. */
 private object SmallPictures {
-    private val kept = object : LruCache<String, ImageBitmap>(40 * 1024) { override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 / 1024 }
+    private val kept = object : LruCache<String, ImageBitmap>(40 * 1024) { override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 / 1024 }.let(com.lumera.app.os.OsMemory::keep)
     fun ready(p: Photo): ImageBitmap? = kept.get(p.id)
     fun read(context: android.content.Context, p: Photo): ImageBitmap? = kept.get(p.id)
         ?: (BitmapFactory.decodeFile(AlbumStore.thumb(context, p).path) ?: AlbumRead.picture(p, (p.w * 368f / p.h).roundToInt().coerceAtLeast(1), 368, shown = false))

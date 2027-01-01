@@ -22,7 +22,7 @@ internal object AlbumCards {
     const val H = 441
     /** And the large picture beside the theme picker's cards. */
     const val LARGE = 1112
-    private val cache = object : LruCache<String, Bitmap>(24 * 1024) { override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024 }
+    private val cache = object : LruCache<String, Bitmap>(24 * 1024) { override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024 }.let(com.lumera.app.os.OsMemory::keep)
 
     /** What of the album a card shows: with another picture in it, it is another card. */
     // (what On This Day says of them is true today alone)

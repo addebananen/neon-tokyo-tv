@@ -506,6 +506,15 @@ t_wait NeonHome "unveiled" "$u0" 20; sleep 20
 shot guide-home
 # (a new profile thought better of: Back on its first page, and who was there before is back)
 g0=$(t_count OsWelcome "in focus person"); t_home --es guide new; t_focus person "$g0"; sleep 2
+# (the plug pulled on its second page: it goes on there, and Home pressed in it doesn't end it)
+g0=$(t_count OsWelcome "in focus you"); key DPAD_CENTER; t_focus you "$g0"; sleep 3
+adb shell am force-stop "$PKG"; sleep 2; g0=$(t_count OsWelcome "in focus you")
+n0=$(t_count OsWelcome "begins: Person, at .* again"); t_home --es guide resume
+t_wait OsWelcome "begins: Person, at .* again" "$n0" 30 || fail "a guide cut off didn't go on where it was"
+t_focus you "$g0"; sleep 4; shot guide-resumed
+n0=$(t_count OsWelcome "stays: not finished"); t_home; t_wait OsWelcome "stays: not finished" "$n0" 15 || echo "::warning::Home in the unfinished guide was not heard"
+sleep 1; SHOT_NOW=1 shot guide-home-pressed
+g0=$(t_count OsWelcome "in focus person"); key BACK; t_focus person "$g0"; sleep 2
 n0=$(t_count OsWelcome "never mind"); key BACK; t_wait OsWelcome "never mind" "$n0" 15 || fail "Back didn't take the new profile away again"
 sleep 24; shot guide-never
 t_settings settings:profiles; shot guide-settings-profiles; t_close

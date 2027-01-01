@@ -1327,10 +1327,14 @@ private fun rowsOf(
                     note = if (forgetArmed) "Every phone will need the code on the TV again" else "For a lost or sold phone: each phone needs the code again") {
                     if (!forgetArmed) forgetArmed = true
                     else {
-                        com.lumera.app.remote_input.phone.PhoneRemote.forgetPhones(context)
+                        // (the row at once; the note once it is so: it writes to the disk twice and hangs up on every phone)
                         forgetArmed = false
-                        com.lumera.app.os.OsNote.say(context, "Every phone is forgotten: connect each with the code again")
                         changed()
+                        val app = context.applicationContext
+                        kotlin.concurrent.thread(name = "phones-forgotten") {
+                            com.lumera.app.remote_input.phone.PhoneRemote.forgetPhones(app)
+                            com.lumera.app.os.OsNote.say(app, "Every phone is forgotten: connect each with the code again")
+                        }
                     }
                 }
             // (the TCL edition: Google TV's own Chromecast takes the phone's Cast and its screen;

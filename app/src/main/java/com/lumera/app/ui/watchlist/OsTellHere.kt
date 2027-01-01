@@ -89,7 +89,9 @@ internal object OsTellHere {
         val profileId: Int, val type: String, val play: String, val id: String, val name: String, val year: Int? = null,
         val poster: String? = null, val background: String? = null, val logo: String? = null, val found: List<String>? = null,
         /** Its name has been lit on Home. */
-        val lit: Boolean = false
+        val lit: Boolean = false,
+        /** When the sources were last asked for it. */
+        val at: Long = 0L
     )
 
     @EntryPoint
@@ -115,7 +117,8 @@ internal object OsTellHere {
     fun toggle(context: Context, ask: Ask): Boolean {
         load(context)
         val on = !has(ask.profileId, ask.play)
-        list = toggled(list, ask)
+        // (its page has just asked them all)
+        list = toggled(list, ask.copy(at = System.currentTimeMillis()))
         save(context)
         android.util.Log.i(TAG, "tell me when it's here: ${if (on) "asked" else "taken back"} ${ask.name} (${ask.play})")
         return on
@@ -141,21 +144,23 @@ internal object OsTellHere {
 
     /** Home is in front: asks what is due, and lays [profile]'s on the board. Gives how long to the next time. */
     suspend fun look(context: Context, profile: HomeProfile): Long {
-        load(context)
+        withContext(Dispatchers.IO) { load(context) }
         if (list.isEmpty()) { TodayExtra.remove(KEY); return EVERY }
         val entry = EntryPointAccessors.fromApplication(context.applicationContext, HomeWatchingEntryPoint::class.java)
         val mine = withContext(Dispatchers.IO) { runCatching { HomeWatchingSource.match(profile.name, entry.dao().getProfiles().first()) ?: entry.dao().getProfiles().first().firstOrNull().takeIf { now } }.getOrNull() }
         show(mine?.id)
-        val p = prefs(context)
-        val left = if (now) 0L else wait(p.getLong("asked", 0L), System.currentTimeMillis())
-        if (left > 0L) return left
+        // (each by its own clock, the one longest unasked first, and that set as its answer is in: Home
+        // left in the middle had all of them wait six hours, and began with the same ones again, so the
+        // last of a long list might never be asked for. Speed critic, round 33)
+        val t = System.currentTimeMillis()
+        val due = list.filter { it.found == null && (now || wait(it.at, t) == 0L) }.sortedBy { it.at }
+        if (due.isEmpty()) return next()
         // (no network is no answer: asked again soon)
         if (!Online.connected(context)) return 10 * 60_000L
         now = false
-        p.edit().putLong("asked", System.currentTimeMillis()).apply()
         val addons = EntryPointAccessors.fromApplication(context.applicationContext, Sources::class.java).addons()
         // (one at a time: nobody waits for it, and Home has the box to itself)
-        for (a in list.filter { it.found == null }) {
+        for (a in due) {
             val labels = withContext(Dispatchers.IO) {
                 val all = runCatching { addons.getStreams(a.type, a.play) }.getOrDefault(emptyList()) +
                     runCatching { VodLibrary.streams(context, a.type, a.play, a.name, a.year, null) }.getOrDefault(emptyList())
@@ -163,14 +168,17 @@ internal object OsTellHere {
                     .map { SourceRanker.features(it) }.minByOrNull { it.quality.ordinal }?.let { SourceRanker.labels(it).take(2) }
             }
             android.util.Log.i(TAG, "tell me when it's here: ${a.name} ${if (labels == null) "not yet" else "is here, ${labels.joinToString(" ")}"}")
-            if (labels == null || !has(a.profileId, a.play)) continue
-            list = list.map { if (it.profileId == a.profileId && it.play == a.play) it.copy(found = labels) else it }
+            if (!has(a.profileId, a.play)) continue
+            list = list.map { if (it.profileId == a.profileId && it.play == a.play) it.copy(found = labels, at = System.currentTimeMillis()) else it }
             save(context)
+            if (labels == null) continue
             OsNotices.add(context, Glyph.Ticket, "It\u2019s here: ${a.name}", "You asked to hear when it could be played \u00B7 ${if (a.type == "series") "Series" else "Films"}")
         }
         show(mine?.id)
-        return EVERY
+        return next()
     }
+
+    private fun next(): Long = System.currentTimeMillis().let { t -> list.filter { it.found == null }.minOfOrNull { wait(it.at, t) } ?: EVERY }
 
     private fun show(profileId: Int?) {
         val here = list.lastOrNull { it.profileId == profileId && it.found != null }
@@ -211,7 +219,7 @@ internal object OsTellHere {
             Ask(
                 o.optInt("profile"), o.optString("type", "movie"), o.word("play") ?: return@mapNotNull null, o.word("id") ?: return@mapNotNull null, o.optString("name"),
                 o.optInt("year").takeIf { it > 0 }, o.word("poster"), o.word("background"), o.word("logo"),
-                o.optJSONArray("found")?.let { f -> (0 until f.length()).map { f.optString(it) } }, o.optBoolean("lit")
+                o.optJSONArray("found")?.let { f -> (0 until f.length()).map { f.optString(it) } }, o.optBoolean("lit"), o.optLong("at")
             )
         }
     }
@@ -220,7 +228,7 @@ internal object OsTellHere {
         val arr = JSONArray()
         list.forEach { a ->
             arr.put(JSONObject().put("profile", a.profileId).put("type", a.type).put("play", a.play).put("id", a.id).put("name", a.name).put("year", a.year ?: 0)
-                .put("poster", a.poster.orEmpty()).put("background", a.background.orEmpty()).put("logo", a.logo.orEmpty()).put("lit", a.lit)
+                .put("poster", a.poster.orEmpty()).put("background", a.background.orEmpty()).put("logo", a.logo.orEmpty()).put("lit", a.lit).put("at", a.at)
                 .apply { a.found?.let { put("found", JSONArray(it)) } })
         }
         prefs(context).edit().putString("list", arr.toString()).apply()

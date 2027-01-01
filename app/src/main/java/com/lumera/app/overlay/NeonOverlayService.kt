@@ -442,6 +442,7 @@ class NeonOverlayService : AccessibilityService() {
         if (event.action == KeyEvent.ACTION_DOWN && com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtNight.boxKey()
         // (and what opens under a held picture is seen as soon as they press on: Home, Back, an arrow)
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && OpeningHold.up) OpeningHold.key(code)
+        if (OpeningHold.takes(event)) return true
         // Neon Tokyo OS: Home going down over an app has the app's screen taken at once, for Home
         // to zoom out of (before the system acts on the key, while the app still shows)
         if (code == KeyEvent.KEYCODE_HOME && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
