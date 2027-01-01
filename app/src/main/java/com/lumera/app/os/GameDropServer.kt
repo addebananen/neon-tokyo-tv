@@ -87,6 +87,7 @@ class GameDropServer(
             // (every classic save as one file to keep, and back from it: a box that breaks loses none)
             "/saves" -> json(saves())
             "/saves.zip" -> takeSaves()
+            "/change" -> if (session.method == Method.POST) change(session.parameters.containsKey("undo")) else plain(Response.Status.NOT_FOUND, "Not found")
             "/putback" -> if (session.method == Method.POST) putBack(session) else plain(Response.Status.NOT_FOUND, "Not found")
             "/skyline.webp" -> resource(R.drawable.nt_skyline, "image/webp")
             "/outfit.ttf" -> resource(R.font.outfit_medium, "font/ttf")
@@ -196,30 +197,20 @@ class GameDropServer(
         return JSONObject().put("able", true).put("games", s.sum.games).put("bytes", s.sum.bytes).put("newest", s.sum.newest).put("taken", s.taken).put("newer", s.newer).toString()
     }
 
-    /** Every save as one zip; noted as taken once its last byte has gone. */
-    private fun takeSaves(): Response = awake {
+    /** Every save as one zip, sent as it is packed ([RetroBags.take]): noted as taken once its last byte has gone. */
+    private fun takeSaves(): Response {
         main.post { listener.onSaves("") }
-        val newest = RetroBags.state(context)?.sum?.newest ?: 0L
-        val zip = RetroBags.take(context)
-        if (zip == null) {
-            main.post { listener.onSaves("They couldn\u2019t be read just now") }
-            plain(Response.Status.INTERNAL_ERROR, "The box couldn't read its saves just now. Go back and try again.")
-        } else {
-            val size = zip.length()
-            val body = object : java.io.FilterInputStream(zip.inputStream()) {
-                private var sent = 0L
-                override fun read(): Int = super.read().also { if (it >= 0) sent++ }
-                override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { if (it > 0) { sent += it; listener.onRequest() } }
-                override fun close() {
-                    super.close()
-                    if (!zip.delete()) return
-                    if (sent >= size) RetroBags.arrived(context, newest)
-                    main.post { listener.onSaves(if (sent >= size) "A copy is on your phone or computer" else "The copy was broken off. Take it again") }
-                }
-            }
-            val name = "Neon Tokyo saves ${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())}.zip"
-            newFixedLengthResponse(Response.Status.OK, "application/zip", body, size).apply { addHeader("Content-Disposition", "attachment; filename=\"$name\""); addHeader("Cache-Control", "no-store") }
-        }
+        val body = RetroBags.take(context, heard = { listener.onRequest() }) { why -> main.post { listener.onSaves(why ?: "A copy is on your phone or computer") } }
+        val name = "Neon Tokyo saves ${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())}.zip"
+        return newChunkedResponse(Response.Status.OK, "application/zip", body).apply { addHeader("Content-Disposition", "attachment; filename=\"$name\""); addHeader("Cache-Control", "no-store") }
+    }
+
+    /** What the box had another of than the file last put back, changed for the file's, or back again. */
+    private fun change(undo: Boolean): Response = awake {
+        main.post { listener.onSaves("") }
+        val (ok, said) = RetroBags.change(context, undo)
+        main.post { listener.onSaves(said) }
+        json(JSONObject().put("ok", ok).put("said", said).toString())
     }
 
     /** The saves in the zip sent put among the box's own ([RetroBags.putBack]). */
@@ -233,9 +224,14 @@ class GameDropServer(
             override fun read(b: ByteArray, off: Int, len: Int): Int = if (left <= 0) -1 else session.inputStream.read(b, off, minOf(len.toLong(), left).toInt()).also { if (it > 0) { left -= it; listener.onRequest() } }
         }
         val r = RetroBags.putBack(context, body)
-        val said = listOfNotNull(r.merged?.let(RetroBags::words), r.problem).joinToString(" \u00B7 ")
+        // (what wasn't read of it read first: answered over it, a phone's connection is cut before the answer)
+        runCatching { val buf = ByteArray(1 shl 16); var n = 0L; while (n < 256_000_000L) { val k = body.read(buf); if (k < 0) break; n += k } }
+        val said = listOfNotNull(r.plan?.let(RetroBags::words), r.problem).joinToString(" \u00B7 ")
         main.post { listener.onSaves(said) }
-        early(json(JSONObject().put("ok", r.merged != null).put("said", said).toString()))
+        fun row(name: String, console: String, what: String) = JSONObject().put("name", name).put("console", console).put("what", what)
+        early(json(JSONObject().put("ok", r.plan != null).put("said", said)
+            .put("rows", JSONArray().apply { r.plan?.rows?.take(200)?.forEach { put(row(it.name, it.console, it.what)) } })
+            .put("others", JSONArray().apply { r.plan?.left?.filter { it.puts.isNotEmpty() }?.take(200)?.forEach { put(row(it.name, it.console, "The box has another")) } }).toString()))
     }
 
     private fun have(name: String, size: Long, path: String? = null): String {

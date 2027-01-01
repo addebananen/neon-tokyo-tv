@@ -337,7 +337,9 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     val dusk = remember { Animatable(0f) }
     // The room plays itself once nobody has touched it for a while: what stands on the large screen of it
     var played by remember(game.own) { mutableStateOf<ReelShot?>(null) }
-    var touched by remember { mutableIntStateOf(0) }
+    // (when it was last touched, and how often the reel was sent away: a key only writes a number, and nothing is drawn anew for it)
+    val touched = remember { longArrayOf(android.os.SystemClock.uptimeMillis()) }
+    var away by remember { mutableStateOf(false) }
     // Its picture as it stands at the start's end, held over the game until that has drawn ([GameHold])
     val holds = remember { arrayOfNulls<() -> GameHold.Look?>(1) }
     fun hold() {
@@ -599,8 +601,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     DisposableEffect(owner) {
         val eye = LifecycleEventObserver { _, e ->
             when (e) {
-                Lifecycle.Event.ON_PAUSE -> { player.pause(); if (starting && sent() && !HomeGamesHook.channelFails) hold() }
-                Lifecycle.Event.ON_RESUME -> { touched++; if (!starting) player.goOn() }
+                Lifecycle.Event.ON_PAUSE -> { away = true; player.pause(); if (starting && sent() && !HomeGamesHook.channelFails) hold() }
+                Lifecycle.Event.ON_RESUME -> { touched[0] = android.os.SystemClock.uptimeMillis(); away = false; if (!starting && !viewing) player.goOn() }
                 // (the game has the sound and the memory: nothing of the channel's is kept under it)
                 // (the screensaver over a long copy is no game: the channel stays for it)
                 // (Home pressed while the PC wakes: nothing opens over what is there later)
@@ -639,11 +641,14 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
 
     // Nothing touched for a while, and the game has pictures of its last evening: the lights go down and the
     // large screen goes through them, a clip first. Any press brings the room back as it stood, and does what it does
-    val rests = hung.isNotEmpty() && !still && !starting && !closing && !music && !choosing && !options && !pictures && !viewing && waking == null && looking == null && failed == null
-    LaunchedEffect(touched, rests, game.own, hung) {
+    val rests = hung.isNotEmpty() && !still && !starting && !closing && !music && !choosing && !options && !pictures && !viewing && waking == null && looking == null && failed == null && !away
+    var reels by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reels, rests, game.own, hung) {
         played = null
         if (!rests) return@LaunchedEffect
-        delay(HomeGamesHook.reelAfter?.let { (it * 1000f).toLong() } ?: 14_000L)
+        val after = HomeGamesHook.reelAfter?.let { (it * 1000f).toLong() } ?: 14_000L
+        touched[0] = maxOf(touched[0], android.os.SystemClock.uptimeMillis() - 1)
+        while (true) { val left = touched[0] + after - android.os.SystemClock.uptimeMillis(); if (left <= 0) break; delay(left) }
         val reel = withContext(Dispatchers.IO) { reelOf(context, hung) }
         if (reel.isEmpty()) return@LaunchedEffect
         Log.i(TAG, "plays itself: ${reel.size}")
@@ -774,7 +779,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         Box(
             Modifier
                 .fillMaxSize()
-                .onPreviewKeyEvent { e -> if (e.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) { if (played != null) Log.i(TAG, "the room again"); touched++ }; false }
+                .onPreviewKeyEvent { e -> if (e.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) { touched[0] = android.os.SystemClock.uptimeMillis(); if (played != null) { Log.i(TAG, "the room again"); reels++ } }; false }
                 .graphicsLayer { alpha = away }
                 .drawBehind { drawRect(Night.copy(alpha = 0.72f * open.value)) }
         ) {

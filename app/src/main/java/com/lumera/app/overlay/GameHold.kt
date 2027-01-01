@@ -106,11 +106,12 @@ internal object GameHold {
         val cls = className.orEmpty()
         if (pkg == own) {
             // (Home's own last words as it is left, and this very window, are not Home come back)
-            if (cls.endsWith("Activity") && SystemClock.uptimeMillis() - since > 900L && came) lift("$cls came")
+            if (cls.endsWith("Activity") && SystemClock.uptimeMillis() - since > 900L) lift("$cls came")
             return
         }
         // Android's own word over it (a question of Magisk's, a crash) is never covered
-        if (pkg == "android" || cls.endsWith("AlertDialog") || pkg.contains("magisk")) { lift("$pkg $cls came"); return }
+        // (and nothing else that isn't the player: a permission asked for, a Magisk by another name)
+        if (pkg !in players(game) || cls.endsWith("AlertDialog")) { lift("$pkg $cls came"); return }
         val first = !came
         came = true
         val of = game
@@ -121,10 +122,17 @@ internal object GameHold {
         }
         // Moonlight: the stream's own window, under "Establishing connection" until the picture comes
         when {
-            cls.endsWith("ProgressDialog") || cls.contains("Spinner") -> { connecting = true; main.removeCallbacks(drawn) }
+            cls.endsWith("ProgressDialog") || cls.contains("Spinner") -> {
+                // (the stream's window may say nothing as its dialog goes: then not for long)
+                connecting = true; main.removeCallbacks(drawn); main.removeCallbacks(tooLong); main.postDelayed(tooLong, LONGEST_MS)
+            }
             cls.endsWith(".Game") -> { main.removeCallbacks(drawn); main.postDelayed(drawn, if (connecting) 160L else 2_600L) }
         }
     }
+
+    /** The apps that may play what is held: for [of], RetroArch and Dolphin; for a PC's game, Moonlight. */
+    private fun players(of: RetroLibrary.Game?): Set<String> =
+        OsGames.services.filter { if (of == null) it.name == "Moonlight" else it.name == "RetroArch" || it.name == "Dolphin" }.flatMap { it.packages }.toSet()
 
     fun lift(why: String) {
         main.removeCallbacks(tooLong)

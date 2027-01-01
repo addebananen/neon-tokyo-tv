@@ -97,6 +97,7 @@ internal fun ClassicOptions(game: com.lumera.app.os.RetroLibrary.Game, onPlay: (
     }
     var pictures by remember { mutableStateOf(false) }
     if (pictures) GamePictures(anyGameOf(game)) { pictures = false }
+    if (HomeGamesHook.savesAway) SavesSheet { HomeGamesHook.savesAway = false }
     val line = "${game.console.name}  \u00B7  ${com.lumera.app.os.RetroLibrary.engineName(game)}"
     OptionsSheet(game.name, Glyph.Gamepad, "open classic ${game.name}", onDone, cover, face, restLine = line) { _, changed ->
         classicRows(context, game, onPlay, changed, onDone, onFresh) { pictures = true }

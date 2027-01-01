@@ -25,6 +25,9 @@ internal object RetroBags {
 
     /** The saves beside the games; the CI's own few, in the app's folder. */
     private fun copy(context: Context): String = if (OsGames.demo) demo(context).path else RetroStage.lower("${GameDrop.ROOT_PATH}/${RetroCommand.SAVES_FOLDER}")
+    /** Dolphin's own folder: its memory cards and the Wii's memory are in it. Null where there is no Dolphin. */
+    private fun dolphin(context: Context): String? = if (OsGames.demo) null else
+        OsGames.services.firstOrNull { it.name == "Dolphin" }?.packages?.firstOrNull { p -> runCatching { context.packageManager.getPackageInfo(p, 0) }.isSuccess }?.let { DolphinPads.configDir(it).substringBeforeLast('/') }
 
     private fun shell(script: String, waitMs: Long): String? = if (!OsGames.demo) RootShell.run(script, waitMs) else runCatching {
         ProcessBuilder("/system/bin/sh", "-c", script).redirectErrorStream(true).start().let { p -> p.inputStream.bufferedReader().readText().also { p.waitFor() } }
@@ -33,88 +36,157 @@ internal object RetroBags {
     /** RetroArch's own newest saves copied beside the games first, so the file has this minute's. */
     private fun fresh(context: Context) {
         if (OsGames.demo) return
-        for (pkg in players(context)) synchronized(RetroPeople.files) { RootShell.run(RetroStage.savesSync(pkg, copy(context), restore = false) + "echo synced", 120_000) }
+        for (pkg in players) if (RetroLibrary.savesAreIn(context, pkg)) synchronized(RetroPeople.files) { RootShell.run(RetroStage.savesSync(pkg, copy(context), restore = false) + "echo synced", 120_000) }
     }
 
-    /** The RetroArchs here whose saves the box keeps in their own data. */
-    private fun players(context: Context): List<String> = OsGames.services.first { it.name == "RetroArch" }.packages.filter { RetroLibrary.savesAreIn(context, it) }
+    /** Every RetroArch there may be here, a game started in it yet or not. */
+    private val players: List<String> get() = OsGames.services.first { it.name == "RetroArch" }.packages
 
     /** What there is to take; null where the box can't reach the saves. */
     fun state(context: Context): State? {
-        val sum = RetroBag.sumOf(shell(RetroBag.sumScript(copy(context)), 20_000)) ?: return null
+        val sum = RetroBag.sumOf(shell(RetroBag.sumScript(copy(context), dolphin(context)), 20_000)) ?: return null
         val at = prefs(context).getLong("taken", 0L)
         // (a minute either way: a game left just before is copied beside the games with its own time)
         return State(sum, at, sum.newest > prefs(context).getLong("newest", 0L) + 60_000L)
     }
 
-    /** Every save on the box as one zip in the app's own folder, or null: the caller deletes it once it is sent. */
-    fun take(context: Context): File? = synchronized(lane) {
-        fresh(context)
-        val dir = File(home(context), "out")
-        val zip = File(home(context), "saves-${System.nanoTime()}.zip")
-        // (what an earlier one left behind, should the app have gone in the middle of it)
-        home(context).listFiles()?.forEach { if (it.name.startsWith("saves-") && System.currentTimeMillis() - it.lastModified() > 60 * 60_000L) it.delete() }
-        try {
-            val said = synchronized(RetroPeople.files) { shell(RetroBag.outScript(copy(context), dir.path, home(context).path), 180_000) }
-            if (said?.contains("bagged") != true) { Log.w(TAG, "the saves couldn't be read: ${said?.take(120)}"); return null }
-            zip.outputStream().use { RetroBag.pack(dir, it, people(context)) }
-            Log.i(TAG, "taken: ${zip.length() / 1024} KB")
-            return zip
-        } catch (e: Exception) {
-            Log.w(TAG, "taking them: ${e.message}")
-            zip.delete()
-            return null
-        } finally {
-            dir.deleteRecursively()
+    /**
+     * Every save on the box as one zip, sent as it is made: a console at a time is copied to the app's own
+     * folder and packed, so the phone has its first bytes at once, the box needs room for one console, and a
+     * game started meanwhile waits for one at most. [ended] says how it went: null with the last byte sent,
+     * else why not. A file broken off breaks off for the phone too, never one that looks whole.
+     */
+    fun take(context: Context, heard: () -> Unit, ended: (String?) -> Unit): InputStream {
+        val out = java.io.PipedOutputStream()
+        val pipe = java.io.PipedInputStream(out, 1 shl 17)
+        var whole = false
+        var newest = 0L
+        var why: String? = null
+        kotlin.concurrent.thread(name = "saves-pack") {
+            val dir = File(home(context), "out")
+            try {
+                synchronized(lane) {
+                    RetroBag.Packer(out, people(context)).use { zip ->
+                        fresh(context)
+                        val parts = shell(RetroBag.partsScript(copy(context), dolphin(context)), 20_000)?.takeIf { "parts" in it } ?: throw java.io.IOException("the saves can't be read")
+                        for (part in parts.lines().filter { it.startsWith("part|") }.map { it.removePrefix("part|").trim() }.distinct()) {
+                            val said = synchronized(RetroPeople.files) { shell(RetroBag.outScript(copy(context), dolphin(context), part, dir.path, home(context).path), 180_000) }?.trim()
+                            if (said?.endsWith("bagged") != true) { if (said == "full") why = "The box is too full to pack them"; throw java.io.IOException("$part: ${said?.take(80)}") }
+                            zip.add(dir)
+                            dir.deleteRecursively()
+                        }
+                        newest = zip.newest
+                        whole = true
+                    }
+                }
+                Log.i(TAG, "taken")
+            } catch (e: Exception) {
+                whole = false
+                Log.w(TAG, "taking them: ${e.message}")
+                runCatching { out.close() }
+            } finally {
+                dir.deleteRecursively()
+            }
+        }
+        return object : java.io.FilterInputStream(pipe) {
+            private var done = false
+            private fun end(n: Int): Int {
+                if (n >= 0) { heard(); return n }
+                if (!whole) throw java.io.IOException("broken off")
+                if (!done) { done = true; prefs(context).edit().putLong("taken", System.currentTimeMillis()).putLong("newest", newest).apply(); ended(null) }
+                return n
+            }
+            override fun read(): Int = end(super.read())
+            override fun read(b: ByteArray, off: Int, len: Int): Int = end(super.read(b, off, len))
+            override fun close() { super.close(); if (!done) { done = true; ended(why ?: "The copy was broken off. Take it again") } }
         }
     }
 
-    /** The file reached the phone whole: noted, so the sheet can say when, and whether there is newer since. */
-    fun arrived(context: Context, newest: Long) {
-        prefs(context).edit().putLong("taken", System.currentTimeMillis()).putLong("newest", newest).apply()
-    }
+    /** What came of a file put back: [plan] as it was done, or why not in [problem]. */
+    data class Back(val plan: RetroBag.Plan?, val problem: String?)
 
-    /** What came of a file put back: [merged], or why not in [problem]. */
-    data class Back(val merged: RetroBag.Merged?, val problem: String?)
+    /** What the last file put back had another of, to change for the file's ([change]); and how to change it back. */
+    private var others: List<RetroBag.Other> = emptyList()
+    private var changed: List<RetroBag.Put> = emptyList()
 
     /** Puts the saves in the zip [input] among the box's own; nothing here is written over. */
     fun putBack(context: Context, input: InputStream): Back = synchronized(lane) {
         val dir = File(home(context), "in")
+        others = emptyList(); changed = emptyList()
         try {
             dir.deleteRecursively()
             dir.mkdirs()
-            val n = RetroBag.unpack(input, dir) { was, name -> numberFor(context, was, name) } ?: return Back(null, "This isn\u2019t a file of saves from the box")
-            if (n == 0) return Back(null, "There are no saves in it")
+            val bag = try {
+                RetroBag.unpack(input, dir) { was, name, alone -> numberFor(context, was, name, alone) } ?: return Back(null, "This isn\u2019t a file of saves from the box")
+            } catch (e: java.io.IOException) {
+                Log.w(TAG, "putting them back: ${e.message}")
+                return Back(null, if (home(context).usableSpace < 20_000_000L) "The box is too full for it. Nothing was changed" else "It stopped arriving. Nothing was changed")
+            }
+            if (bag.box.files.isEmpty()) return Back(null, "There are no saves in it")
+            if (bag.box.files.keys.any { it.startsWith("${RetroBag.DOLPHIN}/") } && running(dolphinPackages)) return Back(null, "Close Dolphin on the TV first, then put it back again")
             fresh(context)
-            val said = synchronized(RetroPeople.files) { shell(RetroBag.inScript(dir.path, copy(context)), 180_000) }
-            val merged = RetroBag.mergedOf(said) ?: return Back(null, "The box couldn\u2019t put them all back. Nothing here was written over")
-            for ((game, who) in RetroBag.tookOf(said)) players(context).forEach { RetroPeople.leftBy(context, it, game, who) }
-            Log.i(TAG, "put back $n files: $merged")
-            if (merged.any && !OsGames.demo) RetroLibrary.dropped(context)
-            return Back(merged, if (RetroBag.short(said)) "The box is full: not all of them had room" else null)
+            val first = RetroPeople.household(context)
+            val done = synchronized(RetroPeople.files) {
+                val box = RetroBag.boxOf(shell(RetroBag.listScript(copy(context), dolphin(context)), 120_000)) ?: return Back(null, "The box couldn\u2019t read its own saves. Nothing was changed")
+                val plan = RetroBag.plan(bag.box, box, first, bag.first ?: first, { g -> players.firstNotNullOfOrNull { RetroPeople.noted(context, it, g) } }) { n -> RetroPeople.nameOf(context, RetroSaveFiles.by(n)) }
+                plan to put(context, dir, plan.puts, null)
+            }
+            val (plan, said) = done
+            if (RetroBag.putOf(said) == null) return Back(null, "The box couldn\u2019t put them all back. Nothing here was written over")
+            for ((game, who) in plan.took) players.forEach { RetroPeople.leftBy(context, it, game, who) }
+            others = plan.left.filter { it.puts.isNotEmpty() }
+            Log.i(TAG, "put back ${plan.puts.size} files: ${plan.games} games, ${plan.beside} beside, ${plan.same} same, ${plan.left.size} left")
+            if (plan.puts.isNotEmpty() && !OsGames.demo) { RetroLibrary.dropped(context) }
+            return Back(plan, if (RetroBag.short(said)) "The box is full: not all of them had room" else null)
         } catch (e: Exception) {
-            Log.w(TAG, "putting them back: ${e.message}")
-            return Back(null, "It stopped arriving. Nothing was changed")
+            Log.w(TAG, "putting them back: $e")
+            return Back(null, "The box couldn\u2019t put them all back. Nothing here was written over")
         } finally {
-            dir.deleteRecursively()
+            // (kept while there is something in it to change for, until the next one or the app's end)
+            if (others.isEmpty()) dir.deleteRecursively()
         }
     }
 
-    private fun people(context: Context): Map<Int, String> = HomeProfiles.get(context).profiles.value.mapNotNull { p -> RetroPeople.knownNumber(context, p.id)?.let { it to p.name } }.toMap()
+    private fun put(context: Context, from: File, puts: List<RetroBag.Put>, keep: Long?): String? {
+        val list = File(home(context), "list").apply { writeText(RetroBag.lines(puts, keep)) }
+        val own = if (keep == null || OsGames.demo) emptyList() else players.filter { RetroLibrary.savesAreIn(context, it) }.map { RetroStage.saves(it) }
+        return shell(RetroBag.putScript(from.path, list.path, copy(context), dolphin(context), own, if (keep == null || OsGames.demo) emptyList() else players + dolphinPackages), 180_000).also { list.delete() }
+    }
+    private val dolphinPackages: List<String> get() = OsGames.services.firstOrNull { it.name == "Dolphin" }?.packages.orEmpty()
+    private fun running(pkgs: List<String>): Boolean = !OsGames.demo && pkgs.any { RootShell.run("pidof ${RootShell.quote(it)} >/dev/null && echo runs || echo no", 4_000)?.contains("runs") == true }
 
-    /** The number here of the one called [name] there: the profile of that name, else one of their own nobody here has. */
-    private fun numberFor(context: Context, was: Int, name: String?): Int {
+    /** The file's own of what the box had another of, in the box's place; the box's kept, and back again with [undo]. What to say. */
+    fun change(context: Context, undo: Boolean): Pair<Boolean, String> = synchronized(lane) {
+        val puts = if (undo) changed else others.flatMap { it.puts }
+        if (puts.isEmpty()) return false to "Send the file again first"
+        val keep = System.currentTimeMillis() / 1000
+        val said = synchronized(RetroPeople.files) { put(context, if (undo) File(copy(context)) else File(home(context), "in"), puts, keep) }
+        if (said?.trim() == "busy") return false to "Close the game on the TV first, then press it again"
+        if ((RetroBag.putOf(said) ?: 0) == 0) return false to "The box couldn\u2019t change them. They are as they were"
+        changed = RetroBag.back(puts, keep)
+        Log.i(TAG, "changed ${puts.size} files, undo=$undo")
+        return true to if (undo) "The box\u2019s own are back" else "Changed for the file\u2019s. The box\u2019s own are kept"
+    }
+
+    private fun people(context: Context): List<Pair<Int, String>> {
+        val first = RetroPeople.household(context)
+        return HomeProfiles.get(context).profiles.value.mapNotNull { p -> RetroPeople.knownNumber(context, p.id)?.let { it to p.name } }.sortedBy { it.first != first }
+    }
+
+    /** The number here of the one called [name] there: the profile of that name, the only one here for the only one there, else one that waits for a profile of that name. */
+    private fun numberFor(context: Context, was: Int, name: String?, alone: Boolean): Int {
         val all = HomeProfiles.get(context).profiles.value
-        val p = all.firstOrNull { name != null && it.name.equals(name, ignoreCase = true) } ?: all.singleOrNull()
+        val p = all.firstOrNull { name != null && it.name.trim().equals(name.trim(), ignoreCase = true) } ?: all.singleOrNull()?.takeIf { alone }
         return if (p != null) RetroPeople.numberOf(context, p.id) else RetroPeople.stranger(context, was, name)
     }
 
-    /** What the merge said, in the page's and the sheet's words. */
-    fun words(m: RetroBag.Merged): String {
+    /** What it came to, in the page's and the sheet's words. */
+    fun words(p: RetroBag.Plan): String {
         fun games(n: Int) = if (n == 1) "1 game" else "$n games"
         val parts = listOfNotNull(
-            (m.games + m.folders).takeIf { it > 0 }?.let { "${games(it)} put back" },
-            m.earlier.takeIf { it > 0 }?.let { "${if (it == 1) "1 older save" else "$it older saves"} set under Saves" }
+            p.games.takeIf { it > 0 }?.let { "${games(it)} put back" },
+            p.beside.takeIf { it > 0 }?.let { "${if (it == 1) "1 older save" else "$it older saves"} set under Saves" },
+            p.left.size.takeIf { it > 0 }?.let { "${if (it == 1) "1 differs" else "$it differ"} from the box\u2019s own, which stay" }
         )
         return if (parts.isEmpty()) "Everything in it is already here" else parts.joinToString(" \u00B7 ")
     }

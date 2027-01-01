@@ -85,6 +85,11 @@ main { display: flex; flex-direction: column; }
 .saves .buttons { justify-content: flex-start; margin-top: 16px; }
 .saves .btn { text-decoration: none; }
 .saves .btn.busy { opacity: 0.6; pointer-events: none; }
+.saves .came { margin-top: 18px; display: flex; flex-direction: column; gap: 10px; }
+.saves .came div { display: flex; justify-content: space-between; gap: 14px; font-size: 15px; }
+.saves .came span { color: var(--faint); font-size: 13px; text-align: right; }
+.saves .others { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--rim); }
+.saves .others p { margin-top: 0; }
 body.savesfirst .saves { order: -1; margin-top: 0; }
 body.savesfirst .saves h2 { font-size: 30px; letter-spacing: -0.3px; margin-top: 8px; }
 body.savesfirst .saves::before { content: "NEON TOKYO"; font-size: 12px; letter-spacing: 3px; color: var(--cyan); }
@@ -122,6 +127,11 @@ body.savesfirst h1 { font-size: 20px; margin-top: 38px; }
         <button class="btn" id="savesPut">Put a copy back</button>
       </div>
       <input type="file" id="savesFile" accept=".zip,application/zip">
+      <div class="came" id="savesCame" hidden></div>
+      <div class="others" id="savesOthers" hidden>
+        <p id="savesOthersSaid"></p>
+        <div class="buttons"><button class="btn" id="savesChange">Use the file's instead</button></div>
+      </div>
     </div>
   </section>
   <div class="shots-head" id="shotsHead" hidden><h2>Captures from the TV</h2><span id="shotsCount"></span></div>
@@ -385,6 +395,34 @@ document.getElementById("savesTake").onclick = e => {
   }).catch(() => { if (++n < 90) setTimeout(ask, 2000); else b.classList.remove("busy"); });
   setTimeout(ask, 2000);
 };
+// What came of each game, and what the box had another of: that stays until it is asked to change
+function came(rows, others) {
+  const list = document.getElementById("savesCame");
+  list.textContent = "";
+  for (const r of rows.concat(others)) {
+    const row = document.createElement("div"), what = document.createElement("span");
+    row.append(r.name + " \u00b7 " + r.console);
+    what.textContent = r.what;
+    row.appendChild(what);
+    list.appendChild(row);
+  }
+  list.hidden = !list.children.length;
+  const box = document.getElementById("savesOthers");
+  box.hidden = !others.length;
+  document.getElementById("savesOthersSaid").textContent = (others.length === 1 ? "The box has another save of one of them, and keeps it." : "The box has other saves of " + others.length + " of them, and keeps those.") + " Was the file's the right one?";
+  const b = document.getElementById("savesChange");
+  const use = others.length === 1 ? "Use the file's instead" : "Use the file's for those";
+  let back = false;
+  b.textContent = use;
+  b.onclick = () => {
+    b.classList.add("busy");
+    fetch(BASE + "/change" + (back ? "?undo=1" : ""), { method: "POST" }).then(r => r.json()).then(r => {
+      b.classList.remove("busy");
+      document.getElementById("savesOthersSaid").textContent = r.said;
+      if (r.ok) { back = !back; b.textContent = back ? "Undo" : use; }
+    }).catch(() => { b.classList.remove("busy"); document.getElementById("savesOthersSaid").textContent = "The TV couldn't be reached. Try again"; });
+  };
+}
 document.getElementById("savesPut").onclick = () => document.getElementById("savesFile").click();
 document.getElementById("savesFile").onchange = e => {
   const f = e.target.files[0];
@@ -401,6 +439,7 @@ document.getElementById("savesFile").onchange = e => {
     let r = {};
     try { r = JSON.parse(xhr.responseText); } catch (err) {}
     saves(r.said || "They couldn't be put back");
+    came(r.rows || [], r.others || []);
   };
   xhr.onerror = () => { b.classList.remove("busy"); savesWhen.textContent = "The TV couldn't be reached. Try again"; };
   xhr.send(f);

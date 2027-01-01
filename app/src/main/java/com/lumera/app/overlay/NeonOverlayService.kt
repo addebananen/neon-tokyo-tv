@@ -432,6 +432,7 @@ class NeonOverlayService : AccessibilityService() {
             com.lumera.app.os.NeonOs.active
         ) {
             switcherShots.leaving()
+            if (GameHold.up) onMain { GameHold.lift("Home pressed") }
             // One press or two, counted as the remote's own presses go down: a remote of its own, or
             // the TV's remote over HDMI-CEC; not the Home presses this service makes for the TV,
             // which come back through here as a keyboard of no device

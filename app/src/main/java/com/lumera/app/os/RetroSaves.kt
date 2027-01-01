@@ -106,7 +106,7 @@ object RetroSaves {
             }
             return (out?.lineSequence()?.lastOrNull { it.isNotBlank() }?.trim() == "set").also { Log.i(TAG, "${game.name}: opens with an earlier memory=$it") }
         }
-        val out = RootShell.run(RetroSaveFiles.startAtScript(RetroStage.lower(RetroLibrary.savesFolder(context, game)), RetroSaveFiles.base(game.path), slot, game.pkg.takeIf { stop && it.isNotEmpty() }, listOf(RetroStage.lower(RetroLibrary.savesCopy(game)))), 12_000)
+        val out = synchronized(RetroPeople.files) { RootShell.run(RetroSaveFiles.startAtScript(RetroStage.lower(RetroLibrary.savesFolder(context, game)), RetroSaveFiles.base(game.path), slot, game.pkg.takeIf { stop && it.isNotEmpty() }, listOf(RetroStage.lower(RetroLibrary.savesCopy(game)))), 12_000) }
         return (out?.lineSequence()?.lastOrNull { it.isNotBlank() }?.trim() == "set").also { Log.i(TAG, "${game.name}: opens at slot $slot=$it") }
     }
 
@@ -115,9 +115,9 @@ object RetroSaves {
         if (OsGames.demo) return true
         if (RootShell.possible) {
             // (the copy underneath, where root sees the shared storage whatever view it was given)
-            val out = RootShell.run(
+            val out = synchronized(RetroPeople.files) { RootShell.run(
                 RetroSaveFiles.asideScript(RetroStage.lower(RetroLibrary.savesFolder(context, game)), listOf(RetroStage.lower(RetroLibrary.savesCopy(game))), RetroSaveFiles.base(game.path), game.pkg.takeIf { it.isNotEmpty() }), 12_000
-            )
+            ) }
             // (never taken off instead: then the game is started over once it runs, and where it was left stands)
             return (out?.lineSequence()?.lastOrNull { it.isNotBlank() }?.trim() == "aside").also { Log.i(TAG, "${game.name}: set aside=$it") }
         }

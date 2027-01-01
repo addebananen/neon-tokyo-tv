@@ -105,7 +105,7 @@ internal fun SavesSheet(onClose: () -> Unit) {
             Column(Modifier.fillMaxSize().sheetWords(rise).padding(start = Side, end = Side, top = 40.dp, bottom = 32.dp)) {
                 BasicText("Your saves, on your phone too", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
-                BasicText("Every classic game\u2019s saves as one file. Should the box break or start over, they come back from it.", style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft))
+                BasicText("Every classic game\u2019s saves as one file, GameCube and Wii too. Should the box break or start over, they come back from it.", style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft))
                 Spacer(Modifier.height(34.dp))
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     Row(Modifier.width(440.dp), verticalAlignment = Alignment.Top) {
