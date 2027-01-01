@@ -164,6 +164,11 @@ internal object AlbumWallpaper {
             val v = worth(photo, at, w, h) - 0.3f * (1f - k / most)
             if (v > top + 0.02f) { top = v; best = at }
         }
+        // Nobody in it is seen even so: smaller still, up over the tiles (a cat's face sat behind a widget)
+        if (photo.faces != null && !anybody(photo, best, w, h)) for (i in 1..4) {
+            val at = best(photo, min(most, h.toFloat() / photo.h) * (1f - 0.07f * i), w, h)
+            if (anybody(photo, at, w, h)) return at
+        }
         return best
     }
 
@@ -232,20 +237,27 @@ internal object AlbumWallpaper {
 
     /** Everybody in [photo] at [at] is seen: no head off the screen, behind Home's tiles or under its words. */
     fun clear(photo: Photo, at: Place, w: Int = W, h: Int = H, part: ClosedFloatingPointRange<Float> = 0f..1f): Boolean {
-        val f = photo.faces ?: return true
+        return seen(photo, at, w, h, part).all { it }
+    }
+
+    /** Whether anybody at all in it is seen whole there. */
+    private fun anybody(photo: Photo, at: Place, w: Int, h: Int) = seen(photo, at, w, h, 0f..1f).any { it }
+
+    /** For each face in [photo] whether it is seen there. */
+    private fun seen(photo: Photo, at: Place, w: Int, h: Int, part: ClosedFloatingPointRange<Float>): List<Boolean> {
+        val f = photo.faces ?: return emptyList()
         val left = (w - photo.w * at.k) * at.x / w
         val top = (h - photo.h * at.k) * at.y / h
         val pw = photo.w * at.k / w
         val ph = photo.h * at.k / h
-        for (i in 0 until f.size / 3) {
+        return (0 until f.size / 3).map { i ->
             val d = f[i * 3 + 2] * photo.w
             val x = left + f[i * 3] * pw
             val y = top + f[i * 3 + 1] * ph
             val rx = 0.8f * d / photo.w * pw
             val ry = 1.1f * d / photo.h * ph
-            if (x - rx < part.start || x + rx > part.endInclusive || y - ry < 0f || y + ry > homeTabs + TILES + 0.01f || worded(x - rx, y - ry, x + rx, y + ry)) return false
+            !(x - rx < part.start || x + rx > part.endInclusive || y - ry < 0f || y + ry > homeTabs + TILES + 0.01f || worded(x - rx, y - ry, x + rx, y + ry))
         }
-        return true
     }
 
     /** What a place on Home is worth to a picture behind it: 1 where nothing of Home's lies over it. */

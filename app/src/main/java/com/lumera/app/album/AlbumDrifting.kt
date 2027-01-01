@@ -158,9 +158,13 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
         }
         c.drawRect(0f, 0f, w, h, ends)
         // (within the first column: its words crossed over to the next, critic round 64)
+        c.save()
+        // (close to the side, where the column is narrow, but as far up from the foot as in any other view)
+        c.translate(0f, (if (rivers.size == 3) -22f else -96f) * s)
         if (rivers.size == 3) stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0.72f, margin = 150f * s)
         else if (rivers.size == 5) stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0.72f, margin = 76f * s, narrow = true)
         else { c.save(); c.scale(0.92f, 0.92f, 0f, h); stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0.72f, margin = 72f * s, narrow = true); c.restore() }
+        c.restore()
     }
 
     override fun turn(by: Int, now: Double) {

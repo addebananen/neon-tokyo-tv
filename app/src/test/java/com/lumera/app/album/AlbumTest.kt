@@ -358,4 +358,10 @@ class AlbumTest {
         val next = AlbumDeck(photos, AlbumOrder.Time, 0L).standing(old)
         assertTrue(next.ahead(8).none { it in on })
     }
+
+    @Test
+    fun `a face low in a square picture comes up over the tiles`() {
+        val cat = people(8, 3024, 3024, 0.54f, 0.68f, 0.036f)
+        assertTrue(AlbumWallpaper.clear(cat, AlbumWallpaper.placed(cat)))
+    }
 }
