@@ -1,0 +1,75 @@
+--------- beginning of main
+--------- beginning of system
+01-01 02:17:28.916 10711 10711 I PlaneSurface: let go
+01-01 02:17:29.016 10711 10787 I NeonGlass: surface gone
+01-01 02:17:29.021 10711 10711 I PlaneSurface: let go
+01-01 02:17:30.340 10711 10711 I NeonOverlay: Connected, chords on, keys on their own thread
+01-01 02:17:31.364 10711 10711 I NeonOverlay: in front as the service came up: com.android.tv.settings
+01-01 02:17:32.740 10711 10711 I SwitcherShots: In front: com.google.android.youtube.tv
+01-01 02:17:47.626 10711 10711 I SwitcherShots: Home over com.google.android.youtube.tv: its picture now
+01-01 02:17:47.667 10711 10711 I AppLeave: Home down, a first
+01-01 02:17:47.737 10711 10711 I AppLeave: Home zooms out of com.google.android.youtube.tv (waited 5 ms)
+01-01 02:17:47.737 10711 10711 I AppLeave: no system transition
+01-01 02:17:47.867 10711 15655 I NeonGlass: drawn by Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)) (a still redrawn when its light changes)
+01-01 02:17:47.891 10711 15653 I NeonGlass: NeonGlass running (set up in 179 ms, the film waited 8 ms, off the main thread)
+01-01 02:17:47.915 10711 15655 I NeonGlass: tide shaders ready
+01-01 02:17:48.211 10711 10711 I SwitcherShots: In front: com.neontokyo.os (no card)
+01-01 02:17:48.585 10711 15655 I NeonGlass: surface 1920x1080
+01-01 02:17:51.698 10711 15655 I NeonGlass: first frame on the surface (relit true)
+01-01 02:17:52.516 10711 10711 I PlaneSurface: showing 2131755026 (the glass drew it after 50 ms)
+01-01 02:17:53.000 10711 15655 I NeonGlass: tide depth asked (1302 ms after the first frame)
+01-01 02:18:00.306 10711 15655 I NeonGlass: tide depth ready (16 strips)
+01-01 02:18:11.422 10711 10711 I SwitcherShots: In front: com.google.android.youtube.tv
+01-01 02:18:14.105 10711 10711 I PlaneSurface: let go
+01-01 02:18:14.298 10711 10711 I PlaneSurface: let go
+01-01 02:18:14.309 10711 15655 I NeonGlass: surface gone
+01-01 02:18:21.238 10711 10711 I SwitcherShots: Home over com.google.android.youtube.tv: its picture now
+01-01 02:18:21.278 10711 10711 I AppLeave: Home down, a first (33611 ms after the last)
+01-01 02:18:21.302 10711 10711 I AppLeave: Home press one (as pressed)
+01-01 02:18:21.302 10711 10711 I AppLeave: Home zooms out of com.google.android.youtube.tv (waited 0 ms)
+01-01 02:18:21.302 10711 10711 I AppLeave: no system transition
+01-01 02:18:21.369 10711 15655 I NeonGlass: surface 1920x1080
+01-01 02:18:21.416 10711 15655 I NeonGlass: first frame on the surface (relit true)
+01-01 02:18:22.977 10711 10711 I SwitcherShots: In front: com.neontokyo.os (no card)
+01-01 02:18:22.977 10711 10711 I AppLeave: Home down, the second (260 ms after the last)
+01-01 02:18:24.607 10711 10711 I AppLeave: Home press two (as pressed)
+01-01 02:18:24.608 10711 10711 I AppLeave: no system transition
+01-01 02:18:29.195 10711 10711 I PlaneSurface: showing 2131755026
+--------- beginning of crash
+01-01 02:18:35.681 10711 10711 W PlaneSurface: can't play the backdrop
+01-01 02:18:35.681 10711 10711 W PlaneSurface: androidx.media3.exoplayer.ExoPlaybackException: MediaCodecVideoRenderer error, index=0, format=Format(1, null, video/mp4, video/hevc, hvc1.1.6.L153.90, 5978262, und, [3840, 2160, 60.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1]), format_supported=NO_EXCEEDS_CAPABILITIES
+01-01 02:18:35.681 10711 10711 W PlaneSurface: 	at androidx.media3.exoplayer.BaseRenderer.createRendererException(SourceFile:10)
+01-01 02:18:35.681 10711 10711 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.render(Unknown Source:180)
+01-01 02:18:35.681 10711 10711 W PlaneSurface: 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.render(Unknown Source:18)
+01-01 02:18:35.681 10711 10711 W PlaneSurface: 	at androidx.media3.exoplayer.RendererHolder.render(Unknown Source:10)
+01-01 02:18:35.681 10711 10711 W PlaneSurface: 	at androidx.media3.exoplayer.ExoPlayerImplInternal.doSomeWork(Unknown Source:115)
+01-01 02:18:35.681 10711 10711 W PlaneSurface: 	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(Unknown Source:378)
+01-01 02:18:35.681 10711 10711 W PlaneSurface: 	at android.os.Handler.dispatchMessage(Handler.java:102)
+01-01 02:18:35.681 10711 10711 W PlaneSurface: 	at android.os.Looper.loop(Looper.java:223)
+01-01 02:18:35.681 10711 10711 W PlaneSurface: 	at android.os.HandlerThread.run(HandlerThread.java:67)
+01-01 02:18:35.681 10711 10711 W PlaneSurface: Caused by: androidx.media3.exoplayer.video.MediaCodecVideoDecoderException: Decoder failed: OMX.google.hevc.decoder
+01-01 02:18:35.681 10711 10711 W PlaneSurface: 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.createDecoderException(Unknown Source:4)
+01-01 02:18:35.681 10711 10711 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.render(Unknown Source:163)
+01-01 02:18:35.681 10711 10711 W PlaneSurface: 	... 7 more
+01-01 02:18:35.681 10711 10711 W PlaneSurface: Caused by: java.lang.IllegalStateException
+01-01 02:18:35.681 10711 10711 W PlaneSurface: 	at android.media.MediaCodec.native_dequeueOutputBuffer(Native Method)
+01-01 02:18:35.681 10711 10711 W PlaneSurface: 	at android.media.MediaCodec.dequeueOutputBuffer(MediaCodec.java:3452)
+01-01 02:18:35.681 10711 10711 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.SynchronousMediaCodecAdapter.dequeueOutputBufferIndex(Unknown Source:4)
+01-01 02:18:35.681 10711 10711 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.drainOutputBuffer(Unknown Source:23)
+01-01 02:18:35.681 10711 10711 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.render(Unknown Source:81)
+01-01 02:18:35.681 10711 10711 W PlaneSurface: 	... 7 more
+01-01 02:18:35.681 10711 10711 I PlaneSurface: beyond the decoder: its painting on the glass
+01-01 02:18:37.120 10711 10711 I PlaneSurface: showing its painting on the glass
+01-01 02:19:09.714 10711 10711 I SwitcherShots: In front: com.neontokyo.os
+01-01 02:19:09.781 10711 10711 I PlaneSurface: let go
+01-01 02:19:10.841 10711 15655 I NeonGlass: surface gone
+01-01 02:19:11.942 10711 10711 I PlaneSurface: let go
+01-01 02:19:16.853 10711 10711 I SwitcherShots: Home over com.neontokyo.os: its picture now
+01-01 02:19:16.894 10711 10711 I AppLeave: Home down, a first
+01-01 02:19:16.906 10711 10711 I AppLeave: Home press one (as pressed)
+01-01 02:19:16.908 10711 10711 I AppLeave: Home zooms out of com.neontokyo.os (waited 2 ms)
+01-01 02:19:16.908 10711 10711 I AppLeave: no system transition
+01-01 02:19:16.976 10711 15655 I NeonGlass: surface 1920x1080
+01-01 02:19:17.037 10711 15655 I NeonGlass: first frame on the surface (relit true)
+01-01 02:19:19.531 10711 10711 I SwitcherShots: In front: com.neontokyo.os (no card)
+01-01 02:19:23.832 10711 10711 I PlaneSurface: showing its painting on the glass

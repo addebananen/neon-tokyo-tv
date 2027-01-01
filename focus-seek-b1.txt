@@ -1,0 +1,6 @@
+seek Comedy: focus on d
+seek Comedy: focus on e
+seek Comedy: focus on f
+seek Comedy: focus on Comedy | Leave out Comedy
+seek 1990s: focus on Comedy | Leave out Comedy
+seek 1990s: focus on 1990s | Leave out 1990s

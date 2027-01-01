@@ -1,0 +1,15 @@
+12-31 12:54:36.968 14766 14766 I NeonYouTube: opening: 9bZkp7q19f0 waits on plain night
+12-31 12:54:37.882 14766 14766 I NeonYouTube: opening: first frame of 9bZkp7q19f0 after 981 ms, cold
+12-31 12:54:51.551 14766 14766 I NeonYouTube: opening: rFZHOHl-L8A waits on plain night
+12-31 12:54:52.585 14766 14766 I NeonYouTube: opening: first frame of rFZHOHl-L8A after 1060 ms, cold
+12-31 12:57:47.110 22376 22376 I NeonYouTube: opening: u0M0FpOHxNk waits on plain night
+12-31 12:57:48.036 22376 22376 I NeonYouTube: opening: first frame of u0M0FpOHxNk after 1033 ms, cold
+12-31 12:58:49.478 25914 25914 I NeonYouTube: warm: weFN8_Ah6CI asked for, its card is rested on
+12-31 12:58:54.959 25914 25914 I NeonYouTube: opening: weFN8_Ah6CI grows from its card, 373x209 at 237,248
+12-31 12:58:55.230 25914 25914 I NeonYouTube: opening: weFN8_Ah6CI waits on plain night
+12-31 12:58:55.877 25914 25914 I NeonYouTube: opening: held at 0.4
+12-31 12:58:56.138 25914 25914 I NeonYouTube: opening: first frame of weFN8_Ah6CI after 1109 ms, cold
+12-31 12:58:59.160 25914 25914 I NeonYouTube: warm: weFN8_Ah6CI not to be had after 9683 ms
+12-31 12:54:53.033 14766 14766 I YtPlayer: opening: rFZHOHl-L8A with its name over it
+12-31 12:57:48.379 22376 22376 I YtPlayer: opening: u0M0FpOHxNk with its name over it
+12-31 12:58:56.236 25914 25914 I YtPlayer: opening: weFN8_Ah6CI with its name over it

@@ -1,0 +1,3 @@
+seek Sound to: focus on Picture | Fit
+seek Sound to: focus on Match frame rate | On  ·  24 Hz
+seek Sound to: focus on Sound to | TV

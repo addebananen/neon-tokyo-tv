@@ -1,0 +1,8 @@
+12-31 12:51:01.833  3872  3918 I NeonYouTube: diary: 0 plays, 0 songs, 1 ms
+12-31 12:51:02.886  3872  3996 I NeonYouTube: diary: 0 evenings
+12-31 13:05:50.347 11792 11879 I NeonYouTube: diary: 7 plays, 6 songs, 3 ms
+12-31 13:05:50.679 11792 11877 I NeonYouTube: diary: 0 evenings
+12-31 13:06:36.524 11792 12051 I NeonYouTube: diary: 0 evenings
+12-31 13:06:39.402 11792 12065 I NeonYouTube: diary: tested with 63 songs
+12-31 13:06:43.021 12431 12460 I NeonYouTube: diary: 62 plays, 30 songs, 9 ms
+12-31 13:06:43.688 12431 12462 I NeonYouTube: diary: 4 evenings, one a year ago

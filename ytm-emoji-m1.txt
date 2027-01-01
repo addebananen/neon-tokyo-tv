@@ -1,0 +1,2 @@
+12-31 12:50:48.002  3448  3448 I NeonEmoji: bundled emoji font loaded
+12-31 12:51:02.794  3872  3872 I NeonEmoji: bundled emoji font loaded

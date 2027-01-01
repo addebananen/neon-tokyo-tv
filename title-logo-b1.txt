@@ -1,0 +1,7 @@
+--------- beginning of main
+--------- beginning of system
+12-31 12:51:02.418  3168  4165 I TitleLogo: 500x88: dark false, half clear false, gain 1.00
+12-31 12:51:05.553  3168  4164 I TitleLogo: 498x105: dark false, half clear false, gain 1.00
+12-31 12:51:09.503  3168  4159 I TitleLogo: 499x279: dark false, half clear false, gain 1.12
+12-31 12:51:12.882  3168  4121 I TitleLogo: 498x81: dark false, half clear false, gain 1.00
+12-31 12:51:16.308  3168  4122 I TitleLogo: 500x151: dark true, half clear false, gain 1.00

@@ -1,0 +1,2 @@
+12-31 12:52:32.205  3431  3431 I YtPlayer: scrub: picture at 54 s of 222 s, sheet ready
+12-31 12:52:34.147  3431  3431 I YtPlayer: scrub: picture at 64 s of 222 s, sheet ready
