@@ -51,7 +51,7 @@ class H(http.server.BaseHTTPRequestHandler):
                     self.wfile.write(door_says()); self.wfile.flush()
                     with DOOR_LOCK: DOOR_LOCK.wait(timeout=20)
             except Exception: return
-        if p=="/api/hello": return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=True,pairing=False,version="x",links=True,watch=True,share=True,os=True,find=True,photos=True,sound=True,me="#ff6ad5",invite=True,**(dict(local=f"neontokyo.local:{os.environ.get('NAME_PORT') or PORT}") if KIND=="os" else {})) if KIND!="tv" else dict(name="Living room TV",paired=True,pairing=False,version="x")).encode())
+        if p=="/api/hello": return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=True,pairing=False,version="x",links=True,watch=True,share=True,os=True,find=True,photos=True,sound=True,timer=True,me="#ff6ad5",invite=True,**(dict(local=f"neontokyo.local:{os.environ.get('NAME_PORT') or PORT}") if KIND=="os" else {})) if KIND!="tv" else dict(name="Living room TV",paired=True,pairing=False,version="x")).encode())
         if p=="/api/invite":
             # (a real code, made by QrSvg for a made-up address, so a test can read it back)
             qr=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"invite-qr.svg")).read()
@@ -101,6 +101,13 @@ class H(http.server.BaseHTTPRequestHandler):
             body=dict(q="dune",channels=CH,shows=SH,apps=[],games=[dict(key="pc:spice",title="Dune: Spice Wars",where="Gaming PC",pc=True),dict(key="retro:md:dune2",title="Dune II: Battle for Arrakis",where="Mega Drive",pc=False)],titles=[dict(id=i,type=t,name=n,year=y,poster="/mockimg?c="+c[1:]+"&w=200&h=300",link="https://www.imdb.com/title/"+i+"/") for i,t,n,y,c in T],
                       videos=[dict(id=i,title=n,channel=ch,thumb="/mockimg?c="+c[1:]+"&w=320&h=180",length=l,link="https://youtu.be/"+i) for i,n,ch,l,c in V])
             return self.send(200,"application/json",json.dumps(body).encode())
+        if p=="/api/icon":
+            # (drawn stand-ins: most apps have a wide banner, some only a square icon, one none at all)
+            from urllib.parse import parse_qs
+            pkg=parse_qs(self.path.split("?",1)[1]).get("pkg",[""])[0]; c=["#c4302b","#1db954","#7a5cff","#1f6fd1","#e5a00d","#3a7d8c"][sum(pkg.encode())%6]
+            if "plex" in pkg: return self.send(404,"text/plain",b"no")
+            w,h=(192,192) if "retro" in pkg or "moonlight" in pkg.lower() or "limelight" in pkg else (320,180)
+            return self.send(200,"image/svg+xml",f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}"><rect width="{w}" height="{h}" rx="{0 if w>h else 40}" fill="#10131c"/><rect width="{w}" height="{h}" rx="{0 if w>h else 40}" fill="{c}" opacity=".85"/><circle cx="{w/2}" cy="{h/2}" r="{h*.27}" fill="#fff"/><path d="M{w/2-h*.08} {h/2-h*.13}l{h*.24} {h*.13}l-{h*.24} {h*.13}z" fill="{c}"/></svg>'.encode())
         if p=="/mockimg":
             from urllib.parse import parse_qs
             a=parse_qs(self.path.split("?",1)[1]); c="#"+a["c"][0]; w=int(a["w"][0]); h=int(a["h"][0]); r=min(w,h)*0.28

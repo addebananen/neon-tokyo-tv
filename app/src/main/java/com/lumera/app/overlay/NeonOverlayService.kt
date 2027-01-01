@@ -1562,6 +1562,17 @@ class NeonOverlayService : AccessibilityService() {
             return true
         }
 
+        /** The same from a phone, on any thread: the TV says when it turns off, as from its own panel. */
+        fun sleepFromPhone(minutes: Int): Boolean {
+            val service = instance ?: return false
+            if (service.control == null) return false
+            service.handler.post {
+                service.control?.setSleep(minutes, quiet = minutes <= 0)
+                android.util.Log.i("PhoneRemote", "sleep timer from a phone: $minutes min")
+            }
+            return true
+        }
+
         /** How long is left of the sleep timer (ms), or null while none is set. */
         fun sleepsIn(): Long? = instance?.control?.sleepLeftNow()
 

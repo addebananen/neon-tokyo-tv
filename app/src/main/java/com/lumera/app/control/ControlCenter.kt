@@ -1927,9 +1927,11 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             model.sleepLeft = -1L
             warning?.hide()
             warning = null
+            com.lumera.app.remote_input.phone.PhoneRemote.fieldChanged()
             return
         }
         sleepEndsAt[0] = SystemClock.elapsedRealtime() + minutes * 60_000L
+        com.lumera.app.remote_input.phone.PhoneRemote.fieldChanged()
         model.sleepLeft = minutes * 60_000L
         if (!quiet) com.lumera.app.os.OsNote.say(service, "The TV turns off in ${SleepRules.label(minutes)}")
         handler.post(sleepTick)

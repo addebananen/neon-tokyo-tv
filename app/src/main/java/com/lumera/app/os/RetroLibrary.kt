@@ -222,6 +222,8 @@ object RetroLibrary {
     }.getOrElse { e -> Log.w(TAG, "playlist $db: ${e.message}"); emptyList() }
 
     @Volatile private var readAt = 0L
+    /** Whether the last reading was of the test's made-up games: turned on or off, it is read again. */
+    @Volatile private var readDemo = false
 
     /**
      * Reads every console's playlist and the games played last, unless read in the last
@@ -230,8 +232,10 @@ object RetroLibrary {
     fun load(context: Context, freshMs: Long = 10 * 60_000L): Library {
         if (!NeonOs.active) return now
         val at = android.os.SystemClock.elapsedRealtime()
-        if (readAt != 0L && at - readAt < freshMs) return now
+        val made = OsGames.demo
+        if (readAt != 0L && at - readAt < freshMs && made == readDemo) return now
         readAt = at
+        readDemo = made
         // The games sent to the box from a phone or a computer ("Add games"), RetroArch's to play
         val sent = sentGames(context)
         if (OsGames.demo && installed(context).isEmpty()) {

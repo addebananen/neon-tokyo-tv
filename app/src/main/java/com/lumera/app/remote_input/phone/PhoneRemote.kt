@@ -413,6 +413,8 @@ object PhoneRemote {
         if (com.lumera.app.os.NeonOs.active && com.lumera.app.os.WatchMatchServer.address != null) addProperty("room", true)
         // Everyone's pictures lie on the TV (OS): one more goes there first
         if (com.lumera.app.os.NeonOs.active && com.lumera.app.launcher.PhotoTable.stands) addProperty("table", true)
+        // The sleep timer, while one runs (OS): a phone's own button counts its minutes
+        if (com.lumera.app.os.NeonOs.active) NeonOverlayService.sleepsIn()?.let { addProperty("timer", it) }
         // What plays can be heard on a phone too (OS), or goes past to the soundbar still packed
         if (com.lumera.app.os.NeonOs.box) {
             if (PhoneSound.can) addProperty("sound", true) else if (PhoneSound.packed) addProperty("sound", false)

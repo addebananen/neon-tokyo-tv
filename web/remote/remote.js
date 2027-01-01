@@ -85,6 +85,7 @@
     search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
     apps: '<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>',
     close: '<path d="M6 6l12 12M18 6L6 18"/>',
+    moon: '<path d="M19.5 14.2A8 8 0 019.8 4.5a8 8 0 109.7 9.7z"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.5v.01"/>',
     tv: '<rect x="2.5" y="4.5" width="19" height="13" rx="2.5"/><path d="M8 21h8"/>',
@@ -510,6 +511,7 @@
               <div class="chev">${svg('up')}</div>
               <div class="hint">Swipe to move · tap to select</div>
             </div>
+            ${hello.os ? '<div class="mine" id="mine" role="group" aria-label="Your buttons" hidden></div>' : ''}
             ${hello.os ? `<div class="keys labelled one">
               <button class="key" data-key="back" aria-label="Back">${svg('back')}<span class="lab">Back</span></button>
               <button class="key" data-key="home" aria-label="Home">${svg('home')}<span class="lab">Home</span></button>
@@ -587,6 +589,13 @@
             <button class="al-lamp mine" id="al-me"><i>${svg('along')}</i><b>This phone</b><small></small></button>
           </div>
           <div class="note" id="al-note" aria-live="polite"></div>
+        </div>` : ''}
+        ${hello.os ? `<div class="sheet mine-sheet" id="mine-sheet" role="dialog" aria-label="Your buttons">
+          <i class="grab"></i>
+          <div class="head"><h2>Your buttons</h2><button class="round" id="ms-close" aria-label="Close">${svg('close')}</button></div>
+          <div class="mine-set" id="mine-set"></div>
+          <div class="note" id="mine-say" aria-live="polite"></div>
+          <div class="mine-all" id="mine-all"></div>
         </div>` : ''}
         <div class="sheet voice" id="voice" role="dialog" aria-label="Listening">
           <div class="orb" id="orb"><i>${svg('mic')}</i></div>
@@ -899,12 +908,14 @@
           vol.querySelector('i').style.width = `${Math.round((s.volume.muted ? 0 : s.volume.level / s.volume.max) * 100)}%`;
         }
         $$apps.mark(s.app);
+        mine?.paint(s);
         nowPlaying(s.playing);
       }
 
       function show(s) {
         state = s;
         if (s.playing) s.playing.got = Date.now();
+        s.timerAt = Date.now();
         told = s;
         // (somebody at the TV turned it up: it is quiet there no more)
         if (along.on && along.here && along.quiet && !s.quiet && Date.now() - along.asked > 2500) along.quiet = false;
@@ -1725,23 +1736,161 @@
           document.querySelectorAll('.app-tile').forEach((t) => t.classList.toggle('now', t.dataset.pkg === pkg));
         },
       };
+      // (the remote is up with the app's name before the TV has drawn it)
+      const openApp = async (pkg, name) => {
+        const g = guess('app', { app: pkg, appLabel: name }, (s) => s.app === pkg, 6000);
+        toast(`Opening ${name}`);
+        const r = outcome(await send('open', { pkg }));
+        if (r?.result !== 'ok') { g?.no(); if (r?.result && r.result !== 'service') toast(`The TV couldn’t open ${name}`, true); }
+      };
       $('#apps').addEventListener('click', async (e) => {
         const t = e.target.closest('.app-tile');
         if (!t) return;
         haptic(true);
-        if (isOs()) {
-          // (the remote is up with the app's name before the TV has drawn it)
-          const name = t.querySelector('.name').textContent, pkg = t.dataset.pkg;
-          const g = guess('app', { app: pkg, appLabel: name }, (s) => s.app === pkg, 6000);
-          toast(`Opening ${name}`);
-          switchTo('remote');
-          const r = outcome(await send('open', { pkg }));
-          if (r?.result !== 'ok') { g?.no(); if (r?.result && r.result !== 'service') toast(`The TV couldn’t open ${name}`, true); }
-          return;
-        }
+        if (isOs()) { switchTo('remote'); openApp(t.dataset.pkg, t.querySelector('.name').textContent); return; }
         const r = outcome(await send('open', { pkg: t.dataset.pkg }));
         if (r?.result === 'ok') { toast(`Opening ${t.querySelector('.name').textContent}`); switchTo('remote'); }
       });
+
+      // ---------- Your buttons (Neon Tokyo OS) ----------
+      // Up to five under the pad, this phone's own: apps, channels and games found in Search, and
+      // the sleep timer. They start as the TV's first apps; hold one to change them, hold an app,
+      // a channel or a game anywhere on the page to put it among them.
+      const mine = hello.os ? makeMine() : null;
+      function makeMine() {
+        const MINE = 'nt.mine', MAX = 5, row = $('#mine'), sheet = $('#mine-sheet'), set = $('#mine-set'), all = $('#mine-all');
+        const good = (b) => b && ['app', 'live', 'game', 'timer'].includes(b.t) && typeof b.label === 'string';
+        let list = (store.get(MINE, null) || []).filter(good).slice(0, MAX), apps = store.get(APPS, []), own = store.get(MINE, null) !== null, last = {};
+        const first = () => { if (!own) list = [...apps.slice(0, 3).map((a) => ({ t: 'app', id: a.pkg, label: a.label })), ...(hello.timer && !guest && apps.length ? [{ t: 'timer', id: 'timer', label: 'Sleep timer' }] : [])]; };
+        const at = (b) => list.findIndex((x) => x.t === b.t && x.id === b.id);
+        const left = () => (last.timer > 0 ? Math.max(0, Math.ceil((last.timer - (Date.now() - last.timerAt)) / 60_000)) : 0);
+        const face = (b) => (b.t === 'timer' ? `${svg('moon')}<em></em>`
+          : b.t === 'game' ? `<b class="name">${esc(b.label)}</b>`
+          : `<b class="${b.t === 'app' ? 'letter' : 'name'}">${esc(b.t === 'app' ? (b.label || '?').slice(0, 1) : b.label)}</b>${b.t === 'app' || b.logo ? `<img alt="" decoding="async" draggable="false" src="${esc(b.t === 'app' ? `/api/icon?pkg=${encodeURIComponent(b.id)}&k=${encodeURIComponent(key)}` : b.logo)}">` : ''}`);
+        const tile = (b, i) => `<button class="mb ${b.t}" data-i="${i}" aria-label="${esc(b.label)}">${face(b)}</button>`;
+        const lit = (box) => box.querySelectorAll('img').forEach((img) => {
+          const done = () => { if (!img.naturalWidth) return; if (img.naturalWidth / img.naturalHeight < 1.3) img.classList.add('icon'); img.classList.add('in'); };
+          img.addEventListener('error', () => img.remove(), { once: true });
+          if (img.complete && img.naturalWidth) done(); else img.addEventListener('load', done, { once: true });
+        });
+        const draw = () => {
+          row.hidden = !list.length && !apps.length;
+          row.innerHTML = list.map(tile).join('') + (list.length < MAX ? `<button class="mb more" aria-label="Add a button">${svg('plus')}</button>` : '');
+          lit(row); paint(last);
+          if (!sheet.classList.contains('on')) return;
+          set.innerHTML = list.map((b, i) => `<div class="ms" data-i="${i}">${tile(b, i)}<i class="off">${svg('close')}</i></div>`).join('') + '<div class="ms free"></div>'.repeat(MAX - list.length);
+          lit(set); marks();
+        };
+        const choices = () => [...(hello.timer && !guest ? [{ t: 'timer', id: 'timer', label: 'Sleep timer' }] : []), ...apps.map((a) => ({ t: 'app', id: a.pkg, label: a.label }))];
+        const marks = () => { const c = choices(); all.querySelectorAll('.ma').forEach((el) => { const on = at(c[el.dataset.i] || {}) >= 0; el.classList.toggle('on', on); el.setAttribute('aria-pressed', String(on)); }); };
+        const keep = () => { own = true; store.set(MINE, list); draw(); };
+        const say = (t) => { $('#mine-say').textContent = t; };
+        const HOW = 'Drag to change their order, tap to take one away. A channel or a game: hold it in Search.';
+        // true when it lies there afterwards
+        const add = (b) => {
+          if (at(b) >= 0) return true;
+          if (list.length >= MAX) return false;
+          list.push(b); keep(); return true;
+        };
+        const paint = (s) => {
+          last = s;
+          row.querySelectorAll('.mb.app').forEach((b) => b.classList.toggle('now', !!s.app && list[b.dataset.i]?.id === s.app));
+          const m = left();
+          document.querySelectorAll('.mb.timer').forEach((b) => { b.classList.toggle('set', m > 0); b.querySelector('em').textContent = m > 0 ? `${m} min` : ''; b.setAttribute('aria-label', m > 0 ? `Sleep timer, ${m} minutes left` : 'Sleep timer'); });
+        };
+        setInterval(() => { if (last.timer > 0 && !document.hidden) paint(last); }, 15_000);
+        // Held: [what] under the finger, and the tap that ends the hold does nothing more
+        const held = (box, sel, what) => {
+          let timer = 0, x = 0, y = 0, was = false;
+          const stop = () => { clearTimeout(timer); };
+          box.addEventListener('pointerdown', (e) => {
+            const el = e.target.closest(sel); was = false; stop();
+            if (!el) return;
+            x = e.clientX; y = e.clientY;
+            timer = setTimeout(() => { was = true; haptic(true); what(el); }, 480);
+          });
+          box.addEventListener('pointermove', (e) => { if (Math.hypot(e.clientX - x, e.clientY - y) > 9) stop(); });
+          for (const k of ['pointerup', 'pointercancel', 'pointerleave', 'scroll']) box.addEventListener(k, stop);
+          box.addEventListener('click', (e) => { if (!was) return; was = false; e.stopImmediatePropagation(); e.preventDefault(); }, true);
+          box.addEventListener('contextmenu', (e) => { if (e.target.closest(sel)) e.preventDefault(); });
+        };
+        const put = (b) => {
+          const there = at(b) >= 0;
+          if (!add(b)) { toast('Your remote has five already. Hold one of them to change it', true, 3200); return; }
+          toast(there ? `${b.label} is on your remote already` : `${b.label} is on your remote`);
+          const t = tabs.querySelector('.tab[data-page="remote"]');
+          if (!there) { t.classList.remove('got'); void t.offsetWidth; t.classList.add('got'); }
+        };
+        held($('#apps'), '.app-tile', (el) => put({ t: 'app', id: el.dataset.pkg, label: el.querySelector('.name').textContent }));
+        held($('#found'), '.f-app, .f-live, .f-game', (el) => put(el.matches('.f-app') ? { t: 'app', id: el.dataset.pkg, label: el.dataset.label }
+          : el.matches('.f-game') ? { t: 'game', id: el.dataset.game, label: el.dataset.label }
+          : { t: 'live', id: el.dataset.live, label: el.dataset.label, logo: el.querySelector('.logo img')?.getAttribute('src') || '' }));
+        held(row, '.mb', () => open());
+        row.addEventListener('click', (e) => {
+          const b = e.target.closest('.mb'); if (!b) return;
+          haptic(true);
+          if (b.matches('.more')) { open(); return; }
+          const it = list[b.dataset.i]; if (!it) return;
+          if (it.t === 'app') { openApp(it.id, it.label); return; }
+          if (it.t === 'timer') {
+            const m = left(), min = m <= 0 ? 30 : m <= 30 ? 60 : m <= 60 ? 90 : 0;
+            const g = guess('timer', { timer: min * 60_000, timerAt: Date.now() }, (s) => (min ? Math.abs((s.timer || 0) - min * 60_000) < 90_000 : !s.timer), 4000);
+            toast(min ? `The TV turns off in ${min} min` : 'The TV stays on');
+            send('timer', { min }).then((r) => { if (outcome(r)?.result !== 'ok') { g?.no(); if (r?.result && r.result !== 'service') toast('The TV couldn’t set it', true); } });
+            return;
+          }
+          b.classList.add('going'); toast(it.t === 'live' ? `Tuning in ${it.label}` : `Opening ${it.label}`);
+          send(it.t === 'live' ? 'live' : 'play', it.t === 'live' ? { id: it.id } : { key: it.id }).then((r) => {
+            b.classList.remove('going');
+            if (outcome(r)?.result !== 'ok' && r?.result && r.result !== 'service') toast(`The TV couldn’t open ${it.label}`, true);
+          });
+        });
+        function open() {
+          sheet.classList.add('on'); scrim.classList.add('on'); say(HOW);
+          const c = choices();
+          all.innerHTML = c.map((b, i) => `<button class="ma" data-i="${i}"><span class="mb ${b.t}">${face(b)}</span><span class="name">${esc(b.label)}</span></button>`).join('');
+          lit(all); draw();
+        }
+        const close = () => { if (!sheet.classList.contains('on')) return; sheet.classList.remove('on'); scrim.classList.remove('on'); };
+        $('#ms-close').addEventListener('click', () => { haptic(); close(); });
+        scrim.addEventListener('click', close);
+        all.addEventListener('click', (e) => {
+          const el = e.target.closest('.ma'); if (!el) return;
+          const b = choices()[el.dataset.i], i = at(b);
+          haptic(true);
+          if (i >= 0) { list.splice(i, 1); keep(); say(HOW); } else say(add(b) ? HOW : 'Five is what fits. Take one away first.');
+        });
+        // Dragged along the row, the others make room; only tapped, it goes
+        set.addEventListener('pointerdown', (e) => {
+          const el = e.target.closest('.ms:not(.free)'); if (!el || list.length !== set.querySelectorAll('.ms:not(.free)').length) return;
+          e.preventDefault();
+          const from = Number(el.dataset.i), x = e.clientX, step = set.children[1].offsetLeft - set.children[0].offsetLeft;
+          let to = from, moved = false;
+          el.setPointerCapture(e.pointerId);
+          const move = (m) => {
+            const dx = m.clientX - x;
+            if (!moved && Math.abs(dx) < 7) return;
+            if (!moved) { moved = true; haptic(); el.classList.add('held'); }
+            const was = to;
+            to = Math.max(0, Math.min(list.length - 1, Math.round(from + dx / step)));
+            if (to !== was) haptic();
+            el.style.transform = `translateX(${dx}px) scale(1.08)`;
+            [...set.children].forEach((o, i) => { if (o !== el) o.style.transform = i > from && i <= to ? `translateX(${-step}px)` : i < from && i >= to ? `translateX(${step}px)` : ''; });
+          };
+          const end = (u) => {
+            el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end);
+            if (u.type === 'pointercancel') { draw(); return; }
+            if (moved) { if (to !== from) { list.splice(to, 0, list.splice(from, 1)[0]); keep(); } else draw(); return; }
+            haptic(true); list.splice(from, 1); keep();
+          };
+          el.addEventListener('pointermove', move); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+        });
+        const know = (l) => { apps = l; first(); draw(); };
+        if (apps.length) know(apps); else draw();
+        // (what the TV has now: an app gone from it leaves the row's first choice, never one chosen here)
+        api('apps').then((r) => { const l = (r.apps || []).map((a) => ({ pkg: a.pkg, label: a.label })); if (l.length) { store.set(APPS, l); know(l); } }).catch(() => {});
+        return { paint, close };
+      }
     }
   }
 

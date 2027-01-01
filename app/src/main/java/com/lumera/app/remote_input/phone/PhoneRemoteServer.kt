@@ -78,6 +78,8 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 addProperty("invite", com.lumera.app.os.NeonOs.active && guest == null)
                 // Neon Tokyo OS: a picture off the phone, for the TV's wall or its album
                 addProperty("photos", com.lumera.app.os.NeonOs.active)
+                // Neon Tokyo OS: the sleep timer can stand among the phone's own buttons
+                addProperty("timer", com.lumera.app.os.NeonOs.active)
                 // Neon Tokyo OS: what the box plays can be heard on this phone (PhoneSound)
                 if (com.lumera.app.os.NeonOs.box) addProperty("sound", true)
                 // Neon Tokyo OS: this phone's own colour, on what it sends and where that lands
@@ -141,6 +143,12 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 if (!com.lumera.app.os.NeonOs.box || session.method != Method.POST) return notFound()
                 val b = body(session) ?: return bad()
                 result(if (PhoneSound.still(b.get("who")?.asStringOrNull(), b.get("on")?.asBooleanOrNull() == true)) "ok" else "none")
+            }
+            // Neon Tokyo OS: the box's sleep timer from a phone's own button; 0 minutes leaves it on
+            "timer" -> {
+                if (!com.lumera.app.os.NeonOs.active || session.method != Method.POST) return notFound()
+                val min = runCatching { body(session)?.get("min")?.asInt }.getOrNull()?.takeIf { it in 0..240 } ?: return bad()
+                result(if (com.lumera.app.overlay.NeonOverlayService.sleepFromPhone(min)) "ok" else "service")
             }
             "state" -> json(Response.Status.OK, PhoneRemote.state())
             "key" -> {
@@ -530,7 +538,7 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
         /** (the house's phones and its guests' at once) */
         private const val MAX_STREAMS_OS = 12
         /** What only the house's own phones may ask. */
-        private val HOUSE = setOf("invite", "door", "wall", "quiet")
+        private val HOUSE = setOf("invite", "door", "wall", "quiet", "timer")
         private val PING = ": ping\n\n".toByteArray()
         private val SAFE_PATH = Regex("[A-Za-z0-9._/-]{1,80}")
         private val PKG = Regex("[A-Za-z0-9._]{1,120}")

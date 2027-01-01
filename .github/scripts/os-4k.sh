@@ -1800,6 +1800,14 @@ if [ -n "$rkey" ]; then
   adb shell input keyevent KEYCODE_WAKEUP > /dev/null 2>&1; sleep 1
   adb shell wm dismiss-keyguard > /dev/null 2>&1; sleep 1
   adb shell "pkill -f com.lumera.app.siri.SiriBridge" > /dev/null 2>&1
+  # The sleep timer from a phone's own button: set, told back with its minutes, and off again
+  tm=$(curl -s -m 15 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"min":30}' "http://127.0.0.1:18765/api/timer"); ts=
+  for _ in $(seq 1 15); do ts=$(curl -s -m 8 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/state" | grep -o '"timer":[0-9]*'); [ -n "$ts" ] && break; sleep 1; done
+  echo "sleep timer from the phone: $tm, told back $ts" >> "$pc"
+  [ -n "$ts" ] || fail "the phone's sleep timer was not set ($tm)"
+  curl -s -m 15 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"min":0}' "http://127.0.0.1:18765/api/timer" > /dev/null; ts=on
+  for _ in $(seq 1 15); do ts=$(curl -s -m 8 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/state" | grep -o '"timer":[0-9]*'); [ -z "$ts" ] && break; sleep 1; done
+  [ -z "$ts" ] || fail "the phone's sleep timer did not go off ($ts)"
   # "Share my screen" from the phone: an Android phone on a box with no Miracast receiver (the
   # emulator has no com.rockchip.wfd) is told what works instead; an iPhone gets the TV's page
   ra=$(curl -s -m 15 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"phone":"android"}' "http://127.0.0.1:18765/api/share")

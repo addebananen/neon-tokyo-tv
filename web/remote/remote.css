@@ -736,3 +736,62 @@ html.os .page.with-room.with-np .np.has-along .np-keys { order: 3; }
 @keyframes al-flow { to { transform: translateX(240%); } }
 .along .note { text-align: center; font-size: 15px; line-height: 1.4; min-height: 42px; padding: 0 12px; text-wrap: balance; }
 @media (prefers-reduced-motion: reduce) { .along.flows .al-way i { animation: none; transform: none; width: 100%; background: var(--c); } .al-lamp.coming i::before { animation: none; opacity: .6; } }
+
+/* ---------- Your buttons (Neon Tokyo OS) ---------- */
+/* Five at most, each over one of the keys below: the apps' own pictures, a channel's logo, a game's
+   name, the sleep timer with its minutes while it runs */
+.mine { display: grid; grid-template-columns: repeat(5, 1fr); gap: 9px; }
+.mine[hidden] { display: none; }
+.mb { position: relative; padding: 0; grid-template: 100% / 100%; width: 100%; height: 42px; border-radius: 13px; overflow: hidden; display: grid; place-items: center; min-width: 0;
+  background: linear-gradient(160deg, rgba(242, 247, 255, .1), rgba(var(--deep), .6)); box-shadow: inset 0 0 0 1px rgba(242, 247, 255, .1);
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation;
+  transition: transform .45s var(--pop), box-shadow .25s, background .25s, opacity .25s; }
+.mb > * { grid-area: 1 / 1; }
+.mb img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .25s; pointer-events: none; }
+.mb img.icon { width: 28px; height: 28px; object-fit: contain; border-radius: 7px; }
+.mb.live img { width: 68%; height: 64%; object-fit: contain; }
+.mb img.in { opacity: 1; }
+.mb b { font-weight: 500; line-height: 1; transition: opacity .2s; }
+.mb b.letter { font-size: 17px; color: var(--muted); }
+.mb b.name { font-size: 10.5px; line-height: 1.15; padding: 0 6px; text-align: center; max-height: 2.3em; overflow: hidden; overflow-wrap: anywhere; }
+.mb:has(img.in) b { opacity: 0; }
+.mb svg { width: 20px; height: 20px; }
+.mb.timer em { font-style: normal; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.mb.timer em:empty { display: none; }
+.mb.timer.set { display: flex; align-items: center; justify-content: center; gap: 4px; color: #06101f; background: rgb(var(--lit)); box-shadow: 0 0 20px rgba(var(--lit), .4); }
+.mb.timer.set svg { width: 14px; height: 14px; fill: currentColor; }
+.mb.now { box-shadow: 0 0 0 1.5px rgba(var(--lit), .9), 0 0 16px rgba(var(--lit), .35); }
+.mb.more { background: none; color: var(--muted); box-shadow: inset 0 0 0 1px rgba(242, 247, 255, .08); opacity: .7; }
+.mb.more svg { width: 17px; height: 17px; }
+.mine .mb:active { transform: scale(.92); transition-duration: .07s; box-shadow: 0 0 0 1.5px rgba(var(--lit), .7), 0 0 20px rgba(var(--lit), .4); }
+/* (a room to join and something playing above, on a short phone: the pad keeps the room) */
+@media (max-height: 700px) { html.os .page.with-room.with-np .mine { display: none; } }
+/* (and with only the song above it, that closes up instead) */
+@media (max-height: 700px) {
+  html.os .page.with-np:not(.with-room) { gap: 10px; }
+  html.os .page.with-np:not(.with-room) .np { padding-top: 9px; padding-bottom: 5px; gap: 4px; }
+  html.os .page.with-np:not(.with-room) .np-keys .nk { height: 42px; }
+  html.os .page.with-np:not(.with-room) .np-keys .nk.big { width: 42px; height: 42px; }
+  html.os .page.with-np .mb { height: 38px; }
+}
+.tab.got svg { animation: got .7s var(--pop); }
+@keyframes got { 35% { transform: scale(1.32); color: var(--cyan); filter: drop-shadow(0 0 10px var(--cyan)); } }
+.mine-set { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; touch-action: none; padding-top: 6px; }
+.ms { position: relative; height: 46px; border-radius: 13px; transition: transform .28s var(--settle); cursor: grab; }
+.ms .mb { height: 46px; pointer-events: none; }
+.ms.free { box-shadow: inset 0 0 0 1px rgba(242, 247, 255, .07); background: rgba(0, 0, 0, .14); cursor: default; }
+.ms.held { z-index: 2; transition: none; cursor: grabbing; }
+.ms.held .mb { box-shadow: 0 14px 30px rgba(0, 0, 0, .55), 0 0 0 1.5px rgba(var(--lit), .8); }
+.ms .off { position: absolute; top: -7px; right: -5px; width: 19px; height: 19px; border-radius: 50%; display: grid; place-items: center; background: rgb(var(--deep)); box-shadow: 0 0 0 1px rgba(242, 247, 255, .22); transition: opacity .15s; }
+.ms .off svg { width: 11px; height: 11px; stroke-width: 2.4; }
+.ms.held .off { opacity: 0; }
+.mine-all { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 10px; max-height: 42vh; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 6px 2px 18px; margin: 0 -2px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 8px, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 8px, #000 calc(100% - 22px), transparent); }
+.ma { display: flex; flex-direction: column; gap: 6px; min-width: 0; text-align: left; transition: opacity .2s; }
+.ma .mb { height: 46px; }
+.ma > .name { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ma.on .mb:not(.set) { box-shadow: 0 0 0 2px rgb(var(--lit)); }
+.ma.on > .name { color: var(--text); }
+.ma:active .mb { transform: scale(.94); transition-duration: .07s; }
+.app-tile, .f-app, .f-live, .f-game { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+@media (prefers-reduced-motion: reduce) { .ms, .mb { transition: none; } .tab.got svg { animation: none; } }

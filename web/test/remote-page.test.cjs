@@ -265,6 +265,43 @@ async function answers(browser, port, phone) {
   }
 }
 
+// Your buttons: the row under the pad, this phone's own (made, moved, held in from Search, the timer's minutes)
+async function ownButtons(browser, port, phone) {
+  const name = `os box, ${phone}`;
+  const context = await browser.newContext({ ...devices[phone] });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => fail(`${name}: your buttons: ${e.message}`));
+  const kept = () => page.evaluate(() => (JSON.parse(localStorage.getItem('nt.mine') || 'null') || []).map((b) => b.label).join(','));
+  try {
+    await page.goto(`http://127.0.0.1:${port}/#k=test`);
+    await page.waitForSelector('#mine .mb.timer', { timeout: 8000, state: 'attached' });
+    await page.evaluate(() => { document.querySelector('#room-note').hidden = true; document.querySelector('#room-note').parentElement.classList.remove('with-room'); });
+    const pad = await page.$eval('#pad', (e) => e.offsetHeight);
+    if (pad < 180) fail(`${name}: the pad is ${pad} px tall under the song and over the buttons`); else ok(`${name}: three apps, the timer and a plus, and the pad keeps its room`);
+    await page.click('#mine .mb.timer');
+    if (await page.textContent('#mine .mb.timer em') !== '30 min') fail(`${name}: the sleep timer says "${await page.textContent('#mine .mb.timer em')}" on the press`); else ok(`${name}: the sleep timer counts from the press`);
+    if (await kept()) fail(`${name}: the first buttons were kept before anyone chose them`);
+    await page.click('#mine .mb.more');
+    await page.waitForTimeout(500);
+    const was = await page.$$eval('#mine-set .ms:not(.free) .mb', (l) => l.map((b) => b.getAttribute('aria-label')));
+    const box = await (await page.$('#mine-set .ms')).boundingBox();
+    await page.mouse.move(box.x + 20, box.y + 20); await page.mouse.down(); await page.mouse.move(box.x + 30 + box.width * 1.15, box.y + 20, { steps: 6 }); await page.mouse.up();
+    const now = await kept();
+    if (!now.startsWith(`${was[1]},${was[0]},`)) fail(`${name}: dragged past its neighbour the row is "${now}"`); else ok(`${name}: a button is moved along the row`);
+    await page.click('#ms-close'); await page.waitForTimeout(450);
+    await page.click('.tab[data-page="search"]'); await page.fill('#q', 'dune');
+    await page.waitForSelector('#f-live .f-live', { timeout: 6000 }); await page.waitForTimeout(2600);
+    // (the full answer has drawn the list again by now)
+    const ch = await page.$('#f-live .f-live');
+    await ch.scrollIntoViewIfNeeded(); const at = await ch.boundingBox();
+    await page.mouse.move(at.x + 60, at.y + 18); await page.mouse.down(); await page.waitForTimeout(620); await page.mouse.up();
+    if (!/,SVT1 HD$/.test(await kept()) || await page.$('.going')) fail(`${name}: a channel held in Search: "${await kept()}"`); else ok(`${name}: a channel held in Search lies on the remote, and isn't tuned in`);
+    await page.click('.tab[data-page="remote"]'); await page.waitForTimeout(350);
+    const cut = await page.$$eval('#mine .mb', (l) => l.length !== 5 || l.some((b) => b.getBoundingClientRect().right > innerWidth - 8));
+    if (cut) fail(`${name}: the five buttons don't stand whole`);
+  } catch (e) { fail(`${name}: your buttons: ${e.message.split('\n')[0]}`); } finally { await context.close(); }
+}
+
 // Typing journeys on an OS box (fc4): a sign-in's password field after Go on the email, and Talk
 // over an app's letter grid (Netflix) with no speech in the browser
 /** The TV's sound along on the phone: a tap and it plays, the living room quiet, and back again. */
@@ -364,7 +401,7 @@ async function typing(browser, port, kind, phone) {
     const box = await serve(++port, kind);
     try {
       for (const phone of PHONES) await visit(browser, port, kind, phone);
-      if (kind === 'os') for (const phone of PHONES) { await answers(browser, port, phone); await goesAlong(browser, port, phone); }
+      if (kind === 'os') for (const phone of PHONES) { await answers(browser, port, phone); await goesAlong(browser, port, phone); await ownButtons(browser, port, phone); }
     } finally {
       box.kill();
     }
