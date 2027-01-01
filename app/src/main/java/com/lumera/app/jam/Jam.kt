@@ -175,6 +175,8 @@ internal object Jam {
         JamDebug.register(c)
         watchScreen(c)
         JamSong.init(c, handle)
+        JamSongs.init(c)
+        JamKnock.init(sp)
         JamWidgets.publish()
     }
 
@@ -204,6 +206,8 @@ internal object Jam {
             c.registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF).apply { addAction(android.content.Intent.ACTION_SCREEN_ON) }, null, main)
         }.onFailure { Log.w(TAG, "screen", it) }
     }
+
+    internal val context: Context? get() = app
 
     /** Runs [block] on the engine's own thread (heavy reads off the main thread). */
     internal fun onEngine(block: () -> Unit) = work.execute(block)
@@ -734,6 +738,7 @@ internal object Jam {
     fun playedWithin(ms: Long): Boolean = live && (simulated || SystemClock.uptimeMillis() - playedAt < ms)
 
     private fun poll() {
+        JamKnock.fresh()
         if (polling) return
         polling = true
         main.post(object : Runnable {
@@ -750,6 +755,7 @@ internal object Jam {
         fun db(v: Float) = if (v <= 1e-6f) -120f else 20f * kotlin.math.log10(v)
         meters = JamMeters(db(m[JamP.M_IN_PEAK]), db(m[JamP.M_OUT_PEAK]), m[JamP.M_OUT_RMS_DB], -m[JamP.M_LIMIT_DB], -m[JamP.M_COMP_DB], m[JamP.M_GATE] > 0.5f, m[JamP.M_DUCK_DB], m[JamP.M_CPU])
         if (watching > 0) tuneLater()
+        JamKnock.read()
         val st = JamNative.nativeState(handle)
         if (!simulated && !recovering && !starting && (st and JamP.S_DISCONNECTED != 0 || st and JamP.S_ERROR != 0)) {
             // (a stream lost: once more on the same card, or stop if it is gone)
@@ -794,7 +800,7 @@ internal object Jam {
         val plucks = counters[JamP.C_ONSETS]
         if (plucks != seenOnsets) {
             // (the time between plucks while it is being played: what the instrument remembers)
-            if (!simulated && seenOnsets >= 0L) MyAxe.played(guitar, (now - playedAt).coerceIn(0L, 6_000L))
+            if (!simulated && seenOnsets >= 0L) (now - playedAt).coerceIn(0L, 6_000L).let { more -> MyAxe.played(guitar, more); if (JamSong.chord != null) JamSongs.played(more) }
             seenOnsets = plucks; playedAt = now
             wearDue = !simulated
         }

@@ -28,6 +28,6 @@ internal object OsStates {
         )
         if (!NeonOs.box) return all.size
         OsGames.states()
-        return all.size + listOf<Any>(com.lumera.app.jam.JamSong, com.lumera.app.launcher.glass.DeepBlueTide, OsVersions, GameFaces, RetroLeft, com.lumera.app.launcher.CaptureUse, com.lumera.app.launcher.LastKept, com.lumera.app.launcher.CaptureShapes).size
+        return all.size + listOf<Any>(com.lumera.app.jam.JamSong, com.lumera.app.jam.JamSongs, com.lumera.app.jam.JamKnock, com.lumera.app.launcher.glass.DeepBlueTide, OsVersions, GameFaces, RetroLeft, com.lumera.app.launcher.CaptureUse, com.lumera.app.launcher.LastKept, com.lumera.app.launcher.CaptureShapes).size
     }
 }

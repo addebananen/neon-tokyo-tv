@@ -117,7 +117,7 @@ internal fun LessonScreen(lesson: Lesson) {
         )
         // (gone behind the result: its bright words were read through the veil, round 66)
         val away = animateFloatAsState(if (lesson.result != null) 0f else 1f, tween(240), label = "DojoAway")
-        Column(Modifier.fillMaxSize().graphicsLayer { alpha = away.value }.padding(horizontal = 48.dp, vertical = 30.dp)) {
+        Column(Modifier.fillMaxSize().graphicsLayer { alpha = away.value }.padding(horizontal = SIDE, vertical = 30.dp)) {
             LessonHeader(lesson)
             Spacer(Modifier.height(10.dp))
             Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -1554,7 +1554,7 @@ internal fun TunerScreen(t: Tuner) {
     Box(Modifier.fillMaxSize()) {
         // (the wave rises under the string plucked, where its circle stands)
         DojoBackdrop(accent, place = { (t.string.coerceIn(0, t.strings.lastIndex) - t.strings.lastIndex / 2f) * 104f / 480f })
-        Column(Modifier.fillMaxSize().padding(start = 48.dp, end = 48.dp, top = 30.dp, bottom = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().padding(start = SIDE, end = SIDE, top = 30.dp, bottom = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Box(Modifier.size(44.dp).drawBehind { drawCircle(accent.copy(alpha = 0.14f)); skillMark("tune", accent) })
                 Spacer(Modifier.width(12.dp))
@@ -1647,7 +1647,7 @@ internal fun TunerScreen(t: Tuner) {
             Spacer(Modifier.height(6.dp))
             TunerHead(t, if (s < 0) first else -1, now, Modifier.fillMaxWidth().weight(1f))
         }
-        if (t.allAt == 0L) DojoKeys("Back" to "Skills", modifier = Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = 42.dp))
+        if (t.allAt == 0L) DojoKeys("Back" to "Skills", modifier = Modifier.align(Alignment.BottomEnd).padding(end = SIDE, bottom = 42.dp))
     }
 }
 

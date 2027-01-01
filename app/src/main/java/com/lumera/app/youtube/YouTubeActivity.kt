@@ -2385,6 +2385,15 @@ class YouTubeActivity : ComponentActivity() {
             makeWay(video = false)
             YtPlayback.play(this, known(id), queue, music = true)
             model.push(YtScreen.NowPlaying)
+            // (Bass Dojo's "Your songs": at rest from the start, where the roots lie under the record)
+            if (com.lumera.app.os.NeonOs.box && intent?.getBooleanExtra("playalong", false) == true) {
+                intent.removeExtra("playalong")
+                lifecycleScope.launch {
+                    com.lumera.app.youtube.ui.restAsked.subscriptionCount.first { it > 0 }
+                    delay(400)
+                    com.lumera.app.youtube.ui.restAsked.tryEmit(Unit)
+                }
+            }
         }
     }
 

@@ -93,7 +93,7 @@ internal fun DuetScreen(d: Duet) {
     LetRingLoop(d.phase to d.kind, if (d.phase == Duet.Phase.Play || kept) 0 else if (d.phase == Duet.Phase.Ready) d.choices().size.coerceAtMost(2) else if (d.mine.isEmpty()) 1 else 2, { d.focus = it }) { i -> d.choices().getOrNull(i)?.second?.invoke() }
     Box(Modifier.fillMaxSize()) {
         DojoBackdrop(own)
-        Column(Modifier.fillMaxSize().padding(start = 48.dp, end = 48.dp, top = 26.dp, bottom = 30.dp)) {
+        Column(Modifier.fillMaxSize().padding(start = SIDE, end = SIDE, top = 26.dp, bottom = 30.dp)) {
             DuetHead(d)
             Spacer(Modifier.height(14.dp))
             Box(Modifier.fillMaxWidth().height(164.dp)) {

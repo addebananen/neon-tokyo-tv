@@ -111,6 +111,28 @@ internal object JamDebug {
         }
         // the roots under the resting record: `--es roots play`, the demo bass (`--es jam notes`) plays each one
         intent.getStringExtra("roots")?.let { JamRoots.selfPlay = it == "play" }
+        // how much of the neck's help has gone, held for a picture: `--ei help 2`, -1 as it is
+        if (intent.hasExtra("help")) JamRoots.posed = intent.getIntExtra("help", -1).coerceIn(-1, 3)
+        // the songs played along to: `--es songs "id~title~artist~minutes~clean rounds~0:0,9:1,5:0,7:0~0,7|…"`
+        // (the chords, then the roots that sit), or `none`
+        intent.getStringExtra("songs")?.let { v ->
+            JamSongs.debug(v.split('|').mapIndexedNotNull { i, line ->
+                val b = line.split('~').takeIf { it.size >= 7 } ?: return@mapIndexedNotNull null
+                JamTune(b[0], b[1], b[2], "https://i.ytimg.com/vi/${b[0]}/hq720.jpg", (b[3].toLongOrNull() ?: 0L) * 60_000L, System.currentTimeMillis() - i * 86_400_000L, 12, b[4].toIntOrNull() ?: 0,
+                    b[5].split(',').mapNotNull { c -> c.split(':').mapNotNull { it.toIntOrNull() }.takeIf { it.size == 2 }?.let { it[0] to it[1] } },
+                    b[6].split(',').mapNotNull { it.toIntOrNull() }.associateWith { 18 to 20 })
+            })
+        }
+        // the player's knock: `--es knock "dojo:28:0,31:300,33:620"` (what it does, its notes and their ms),
+        // `learn` asks for one, `learn:28:0,31:300` with what was played of it, `play` plays it on the demo bass
+        intent.getStringExtra("knock")?.let { v ->
+            val line = v.substringAfter(':', "")
+            when {
+                v == "play" -> JamKnock.knock?.notes?.forEach { Jam.testNote((it.midi - MyAxe.down(Jam.guitar)).toFloat(), Jam.frame() + 96_000L + (it.at * Jam.sampleRate()).toLong()) }
+                v.startsWith("learn") -> JamKnock.debug(KnockFor.Dojo, null, line.split(',').mapNotNull { p -> p.split(':').mapNotNull { it.toIntOrNull() }.takeIf { it.size == 2 }?.let { Knock.Note(it[0], it[1] / 1000f) } })
+                else -> JamKnock.debug(KnockFor.values().firstOrNull { it.id == v.substringBefore(':') } ?: KnockFor.Off, line)
+            }
+        }
         when (intent.getStringExtra("chords")) {
             "on" -> JamSong.setChords(true)
             "off" -> JamSong.setChords(false)

@@ -38,6 +38,8 @@ internal object DojoNav {
         data object Bass : Screen()
         /** The other player: the player, the day before. */
         data class Other(val duet: Duet) : Screen()
+        /** The songs they have played along to. */
+        data object Songs : Screen()
     }
 
     var screen by mutableStateOf<Screen>(Screen.Home)
@@ -50,7 +52,11 @@ internal object DojoNav {
     const val BASS = -2
     /** The other player, beside it. */
     const val OTHER = -3
-    val axe = com.lumera.app.jam.AxeEditor(strung = { DojoSound.strum() }) { OsSounds.play(it, claim = true) }
+    /** The player's own songs, between the two. */
+    const val SONGS = -4
+    /** The doors at the head of the page, as they stand. */
+    fun doors() = if (DojoProgress.continueAt() != null) listOf(CONTINUE, SONGS, OTHER) else listOf(SONGS, OTHER)
+    val axe = com.lumera.app.jam.AxeEditor(strung = { DojoSound.strum() }, knocks = true) { OsSounds.play(it, claim = true) }
     var levelFocus by mutableIntStateOf(0)
     var resultFocus by mutableIntStateOf(0)
 
@@ -60,7 +66,8 @@ internal object DojoNav {
     /** The remote's last press (uptime). */
     var keyAt = 0L
     /** The other player's place among what the strings choose on the Dojo's home. */
-    val OTHER_STRING: Int get() = if (DojoProgress.continueAt() != null) 1 else 0
+    val OTHER_STRING: Int get() = if (DojoProgress.continueAt() != null) 2 else 1
+    val SONGS_STRING: Int get() = OTHER_STRING - 1
     /** The note the bass was left on another day, and how many days ago, while it is given back. */
     var left by mutableStateOf<Pair<Int, Int>?>(null)
     /** The bass sound just picked with a number key, and when: said briefly at the bottom. */
@@ -188,6 +195,7 @@ class DojoActivity : ComponentActivity() {
         // (the last note played goes on dying away on the Dojo's tile)
         com.lumera.app.jam.JamEcho.ring(false, com.lumera.app.jam.MyAxe.lastWithin(false, 60_000L))
         com.lumera.app.jam.JamWidgets.ownFlash = false
+        com.lumera.app.jam.JamKnock.leave()
         DojoSound.release()
         if (wasGuitar) { Jam.pickInstrument(true); wasGuitar = false }
         if (startedSim && Jam.simulated) Jam.stop("Bass Dojo left")
@@ -214,7 +222,7 @@ class DojoActivity : ComponentActivity() {
     private fun handle(i: Intent?) {
         i ?: return
         val skill = i.getStringExtra("skill")?.let { id -> DojoData.SKILLS.firstOrNull { it.id == id } }
-        if (i.hasExtra("focus")) DojoNav.homeFocus = i.getIntExtra("focus", 1).coerceIn(DojoNav.OTHER, DojoData.SKILLS.size - 1)
+        if (i.hasExtra("focus")) DojoNav.homeFocus = i.getIntExtra("focus", 1).coerceIn(DojoNav.SONGS, DojoData.SKILLS.size - 1)
         when (i.getStringExtra("open")) {
             "home" -> DojoNav.screen = DojoNav.Screen.Home
             // (the activity is exported: a level that isn't there is ignored, never a crash)
@@ -226,6 +234,7 @@ class DojoActivity : ComponentActivity() {
             "tuner" -> tune()
             "sync" -> sync()
             "other" -> other()
+            "songs" -> { DojoSongs.at = i.getIntExtra("level", 0).coerceAtLeast(0); DojoNav.screen = DojoNav.Screen.Songs }
             "bass" -> { DojoNav.axe.begin(); DojoNav.screen = DojoNav.Screen.Bass }
         }
     }
@@ -262,7 +271,10 @@ class DojoActivity : ComponentActivity() {
         Log.i(TAG, "sync")
     }
 
-    private fun bassDone() { com.lumera.app.jam.MyAxe.keepSet(); DojoNav.homeFocus = DojoNav.BASS; DojoNav.screen = DojoNav.Screen.Home }
+    /** The player's own songs, the latest in front. */
+    fun songs() { DojoSongs.at = 0; DojoNav.screen = DojoNav.Screen.Songs }
+
+    private fun bassDone() { com.lumera.app.jam.JamKnock.leave(); com.lumera.app.jam.MyAxe.keepSet(); DojoNav.homeFocus = DojoNav.BASS; DojoNav.screen = DojoNav.Screen.Home }
 
     /** The other player's page. */
     fun other() {
@@ -341,34 +353,34 @@ class DojoActivity : ComponentActivity() {
                 // the player's own bass, at the head of the page
                 if (f == DojoNav.BASS) {
                     when (code) {
-                        KeyEvent.KEYCODE_DPAD_DOWN -> { DojoNav.homeFocus = if (go != null) DojoNav.CONTINUE else DojoNav.OTHER; snd(OsSounds.Kind.Move); return true }
+                        KeyEvent.KEYCODE_DPAD_DOWN -> { DojoNav.homeFocus = DojoNav.doors()[0]; snd(OsSounds.Kind.Move); return true }
                         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> { snd(OsSounds.Kind.Edge); return true }
                     }
                     if (ok && repeat == 0) { DojoNav.axe.begin(); DojoNav.screen = DojoNav.Screen.Bass; snd(OsSounds.Kind.Select); return true }
                     return false
                 }
-                // the other player, beside Continue
-                if (f == DojoNav.OTHER) {
+                // the doors over the skills: Continue, the songs, the other player (Down goes back to the
+                // skill it came from)
+                if (f < 0) {
+                    val doors = DojoNav.doors()
+                    val at = doors.indexOf(f)
                     when (code) {
-                        KeyEvent.KEYCODE_DPAD_LEFT -> { if (go != null) DojoNav.homeFocus = DojoNav.CONTINUE; snd(if (go != null) OsSounds.Kind.Move else OsSounds.Kind.Edge); return true }
+                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            val to = doors.getOrNull(at + if (code == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1)
+                            if (to != null) DojoNav.homeFocus = to
+                            snd(if (to != null) OsSounds.Kind.Move else OsSounds.Kind.Edge)
+                            return true
+                        }
                         KeyEvent.KEYCODE_DPAD_UP -> { DojoNav.homeFocus = DojoNav.BASS; snd(OsSounds.Kind.Move); return true }
                         KeyEvent.KEYCODE_DPAD_DOWN -> { DojoNav.homeFocus = DojoNav.homeLast.coerceIn(0, minOf(4, n - 1)); snd(OsSounds.Kind.Move); return true }
-                        KeyEvent.KEYCODE_DPAD_RIGHT -> { snd(OsSounds.Kind.Edge); return true }
-                    }
-                    if (ok && repeat == 0) { other(); snd(OsSounds.Kind.Select); return true }
-                    return false
-                }
-                // Continue: the card over the skills (Down goes back to the skill it came from)
-                if (f == DojoNav.CONTINUE) {
-                    when (code) {
-                        KeyEvent.KEYCODE_DPAD_DOWN -> { DojoNav.homeFocus = DojoNav.homeLast.coerceIn(0, minOf(4, n - 1)); snd(OsSounds.Kind.Move); return true }
-                        KeyEvent.KEYCODE_DPAD_UP -> { DojoNav.homeFocus = DojoNav.BASS; snd(OsSounds.Kind.Move); return true }
-                        KeyEvent.KEYCODE_DPAD_RIGHT -> { DojoNav.homeFocus = DojoNav.OTHER; snd(OsSounds.Kind.Move); return true }
-                        KeyEvent.KEYCODE_DPAD_LEFT -> { snd(OsSounds.Kind.Edge); return true }
                     }
                     if (ok && repeat == 0) {
-                        if (go != null) { play(go.first, go.second); snd(OsSounds.Kind.Select) }
-                        else { DojoNav.homeFocus = 0; snd(OsSounds.Kind.Edge) }
+                        when {
+                            f == DojoNav.SONGS -> { songs(); snd(OsSounds.Kind.Select) }
+                            f == DojoNav.OTHER -> { other(); snd(OsSounds.Kind.Select) }
+                            go != null -> { play(go.first, go.second); snd(OsSounds.Kind.Select) }
+                            else -> { DojoNav.homeFocus = 0; snd(OsSounds.Kind.Edge) }
+                        }
                         return true
                     }
                     return false
@@ -380,7 +392,7 @@ class DojoActivity : ComponentActivity() {
                     KeyEvent.KEYCODE_DPAD_UP -> if (f >= 5) f - 5 else -3
                     else -> -2
                 }
-                if (to == -3) { DojoNav.homeLast = f; DojoNav.homeFocus = if (go != null && f < 2) DojoNav.CONTINUE else DojoNav.OTHER; snd(OsSounds.Kind.Move); return true }
+                if (to == -3) { DojoNav.homeLast = f; DojoNav.homeFocus = if (f < 2) DojoNav.doors()[0] else if (f == 2) DojoNav.SONGS else DojoNav.OTHER; snd(OsSounds.Kind.Move); return true }
                 if (to >= 0) { DojoNav.homeFocus = to; snd(OsSounds.Kind.Move); return true }
                 if (to == -1) { snd(OsSounds.Kind.Edge); return true }
                 if (ok && repeat == 0) {
@@ -408,6 +420,20 @@ class DojoActivity : ComponentActivity() {
                     // (what is tried on is worn already: OK and Back both leave with it)
                     KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { bassDone(); snd(OsSounds.Kind.Back) }
                     else -> { if (!ok) return false; if (repeat == 0) DojoNav.axe.okDown() }
+                }
+                return true
+            }
+            is DojoNav.Screen.Songs -> {
+                val all = com.lumera.app.jam.JamSongs.all
+                when (code) {
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        val to = DojoSongs.at + if (code == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
+                        if (to in all.indices) DojoSongs.at = to
+                        snd(if (to in all.indices) OsSounds.Kind.Move else OsSounds.Kind.Edge)
+                    }
+                    KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { DojoNav.homeFocus = DojoNav.SONGS; DojoNav.screen = DojoNav.Screen.Home; snd(OsSounds.Kind.Back) }
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> snd(OsSounds.Kind.Edge)
+                    else -> { if (!ok) return false; if (repeat == 0) { snd(OsSounds.Kind.Select); all.getOrNull(DojoSongs.at)?.let { DojoSongs.play(this, it) } ?: DojoSongs.music(this) } }
                 }
                 return true
             }
@@ -519,6 +545,7 @@ private fun DojoRoot() = Box(Modifier.fillMaxSize()) {
                 is DojoNav.Screen.Play -> { LessonLoop(s.lesson); LessonScreen(s.lesson) }
                 is DojoNav.Screen.Tune -> { TunerLoop(s.tuner); TunerScreen(s.tuner) }
                 is DojoNav.Screen.Bass -> AxeScreen()
+                is DojoNav.Screen.Songs -> SongsScreen()
                 is DojoNav.Screen.Other -> { DuetLoop(s.duet); DuetScreen(s.duet) }
                 is DojoNav.Screen.Sync -> { SyncLoop(s.test); SyncScreen(s.test) }
             }
