@@ -1160,6 +1160,8 @@ internal fun WelcomeButton(
     tight: Boolean = false,
     /** The one that is on now: a tick before its word. */
     chosen: Boolean = false,
+    /** One of a grid, all of them as wide as this. */
+    wide: androidx.compose.ui.unit.Dp? = null,
     onFocus: (Boolean) -> Unit = {},
     onClick: () -> Unit
 ) {
@@ -1181,7 +1183,7 @@ internal fun WelcomeButton(
         )
     ) {
         Box(
-            Modifier.fillMaxHeight().btPane(shape, { lit }, rest = if (primary) 0.14f else 0f).padding(horizontal = if (tight) 20.dp else 26.dp),
+            Modifier.fillMaxHeight().then(if (wide != null) Modifier.width(wide) else Modifier).btPane(shape, { lit }, rest = if (primary) 0.14f else 0f).padding(horizontal = if (tight) 20.dp else 26.dp),
             contentAlignment = Alignment.Center
         ) {
             val ink = lerp(Color.White, Color(0xFF0A1222), lit)

@@ -50,10 +50,10 @@ internal object OsGuide {
 
     /** What is where on Home, each lit on the small TV as it is told. */
     fun tour(widgets: Boolean): List<GuidePlace> = listOf(
-        GuidePlace(GuideSpot.Tabs, Glyph.Grid, "The tabs", "Every app you have, your games, and whatever is plugged into the TV."),
-        GuidePlace(GuideSpot.Apps, Glyph.Tiles, "Your apps", "The ones you use most. OK opens the one that is lit."),
-        if (widgets) GuidePlace(GuideSpot.Widgets, Glyph.Note, "Your widgets", "Small cards to look at, under your apps. Press Down to go there.")
-        else GuidePlace(GuideSpot.Widgets, Glyph.Note, "Room for widgets", "Empty for now. Press Down, then the plus, the day you want one."),
+        GuidePlace(GuideSpot.Tabs, Glyph.Layers, "The tabs", "All your apps, your games, and what is plugged in."),
+        GuidePlace(GuideSpot.Apps, Glyph.Grid, "Your apps", "The ones you use most. OK opens the one that is lit."),
+        if (widgets) GuidePlace(GuideSpot.Widgets, Glyph.Tiles, "Your widgets", "Small cards to look at, under your apps. Press Down to go there.")
+        else GuidePlace(GuideSpot.Widgets, Glyph.Tiles, "Room for widgets", "Empty for now. Press Down, then the plus, to add one."),
         GuidePlace(GuideSpot.Face, Glyph.Person, "Who is watching", "That is you. OK here changes to somebody else on this TV."),
         GuidePlace(GuideSpot.Search, Glyph.Search, "Search", "One search for films, series, YouTube, apps and channels."),
         GuidePlace(GuideSpot.Gear, Glyph.Gear, "Settings", "Everything you choose today can be changed here.")

@@ -250,7 +250,7 @@ internal fun MiniHome(
                         val k = own.of(motion, i, focus()).lit
                         val r = CornerRadius(7.dp.toPx())
                         drawRoundRect(Color(0xFF0E1A30).copy(alpha = 0.34f), cornerRadius = r)
-                        drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.2f + 0.3f * k), Color.White.copy(alpha = 0.05f + 0.15f * k))), cornerRadius = r)
+                        drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.2f + 0.14f * k), Color.White.copy(alpha = 0.05f + 0.07f * k))), cornerRadius = r)
                         drawRoundRect(Color.White.copy(alpha = 0.3f + 0.65f * k), cornerRadius = r, style = Stroke((0.8f + 0.7f * k).dp.toPx()))
                     }
                     val at = remember { MiniPose() }

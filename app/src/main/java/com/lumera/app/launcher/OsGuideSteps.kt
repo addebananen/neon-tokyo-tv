@@ -363,9 +363,8 @@ internal fun WidgetsStep(profile: HomeProfile, hands: GuideHands, onNext: () -> 
                 offers.chunked(3).forEachIndexed { r, line ->
                     Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                         line.forEachIndexed { c, w ->
-                            val on = board.items.any { it.kind == w.kind }
                             WidgetCard(
-                                w, on, room, waiting = r == 0 && c == 0 && !has && at == null,
+                                w, board.items.firstOrNull { it.kind == w.kind }, room, waiting = r == 0 && c == 0 && !has && at == null,
                                 modifier = if (w == asked) Modifier.focusRequester(again) else if (r == 0 && c == 0) Modifier.focusRequester(first) else Modifier,
                                 onFocus = { if (it) { has = true; at = w } }
                             ) { turn(w) }
@@ -419,7 +418,7 @@ private fun AskWhich(w: GuideWidget, now: Map<String, String>, modifier: Modifie
                     line.forEach { (name, opts) ->
                         val mine = opts == start && name != "One of my own"
                         WelcomeButton(
-                            name, Modifier.width(210.dp).then(if (mine) Modifier.focusRequester(first) else Modifier), primary = true, first = mine,
+                            name, if (mine) Modifier.focusRequester(first) else Modifier, primary = true, first = mine, wide = 210.dp,
                             onFocus = { if (it) { at = name; onTry(opts) } }
                         ) { onPick(opts) }
                     }
@@ -438,13 +437,13 @@ private fun AskWhich(w: GuideWidget, now: Map<String, String>, modifier: Modifie
 /** A widget to add: itself, small, with what it shows; lit and ticked once it is on Home. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun WidgetCard(w: GuideWidget, on: Boolean, room: BoardRoom, waiting: Boolean, modifier: Modifier, onFocus: (Boolean) -> Unit, onPick: () -> Unit) {
+private fun WidgetCard(w: GuideWidget, /** As it stands on Home, once it does. */ mine: BoardItem?, room: BoardRoom, waiting: Boolean, modifier: Modifier, onFocus: (Boolean) -> Unit, onPick: () -> Unit) {
+    val on = mine != null
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(150), label = "WidgetCard")
     val there by animateFloatAsState(if (on) 1f else 0f, tween(180), label = "WidgetOn")
-    val item = remember(w) {
-        BoardItem("offer-${w.kind.name}", w.kind, BoardSize.Small, offerOpts(w.kind))
-    }
+    // (the day and the city that were chosen, not the ones it was offered with)
+    val item = remember(w, mine?.opts) { BoardItem("offer-${w.kind.name}", w.kind, BoardSize.Small, mine?.opts ?: offerOpts(w.kind)) }
     val k = OfferWide / BoardCell
     Column {
         Surface(
@@ -608,7 +607,7 @@ internal fun PracticeStep(profile: HomeProfile, hands: GuideHands, onNext: () ->
         ) {
             BasicText(if (done) "Well done" else "Four presses to know", style = WelcomeTitle)
             Spacer(Modifier.height(8.dp))
-            BasicText(if (done) "Arrows move, OK opens, Back goes back. That is all you need." else "Try each one on your own remote. This is only practice, nothing will change.", style = WelcomeWords, modifier = Modifier.widthIn(max = WelcomeWide))
+            BasicText(if (done) "Arrows move, OK opens, Back goes back." else "Try each one on your own remote. This is only practice, nothing will change.", style = WelcomeWords, modifier = Modifier.widthIn(max = WelcomeWide))
             Spacer(Modifier.height(18.dp))
             Column(
                 Modifier.width(WelcomeWide)
@@ -700,7 +699,7 @@ internal fun GuideReady(profile: HomeProfile, room: Modifier, /** The look as it
         Column(Modifier.weight(1f).fillMaxHeight()) {
             BasicText(who?.let { "All yours, $it" } ?: "All yours", style = WelcomeTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(8.dp))
-            BasicText("This is the Home you made. Change any of it in Settings \u203a Look & feel.", style = WelcomeWords, modifier = Modifier.widthIn(max = WelcomeWide))
+            BasicText("You made this. Change it in Settings \u203a Look & feel.", style = WelcomeWords, modifier = Modifier.widthIn(max = WelcomeWide))
             Spacer(Modifier.height(24.dp))
             Column(Modifier.width(WelcomeWide), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 MadeLine(Glyph.Palette, "Look", look)

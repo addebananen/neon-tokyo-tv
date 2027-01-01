@@ -502,7 +502,7 @@ key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 5; shot guide-more-phone
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 5; shot guide-more-games
 g0=$(t_count OsWelcome "in focus ready"); key BACK; t_focus ready "$g0"; sleep 2
 u0=$(t_count NeonHome "unveiled"); d0=$(t_count OsWelcome "done"); key DPAD_CENTER; t_wait OsWelcome "done" "$d0" 20 || fail "the guide never let go of Home"
-t_wait NeonHome "unveiled" "$u0" 20; sleep 8
+t_wait NeonHome "unveiled" "$u0" 20; sleep 20
 shot guide-home
 # (a new profile thought better of: Back on its first page, and who was there before is back)
 g0=$(t_count OsWelcome "in focus person"); t_home --es guide new; t_focus person "$g0"; sleep 2
