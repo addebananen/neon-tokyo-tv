@@ -15,6 +15,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.border
@@ -530,13 +531,20 @@ internal fun CaptureViewer(
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = out.value }.background(Brush.verticalGradient(0.8f to Color.Transparent, 1f to Color(0xFF04070F).copy(alpha = 0.62f))))
             val band = 78.dp
             val words = 214.dp
-            val w = minOf(maxWidth - Side * 2 - words - 24.dp, (maxHeight - 88.dp - band) * (16f / 9f))
+            val beside = 40.dp
+            val w = minOf(maxWidth - Side * 2 - words - beside, (maxHeight - 88.dp - band) * (16f / 9f))
             val h = w * (9f / 16f)
             val top = ((maxHeight - band - h) / 2).coerceAtLeast(32.dp)
             val tallest = minOf(405.dp, maxHeight - top - 72.dp).coerceAtLeast(h)
             val shape = RoundedCornerShape(16.dp)
+            CaptureShapes.changed
+            // (the picture and its words stand together in the middle of the TV, whatever the picture's shape: an old
+            // console's had a hole between the two; visual critic 17)
+            val of = captures.getOrNull(at)?.takeIf { !it.clip }?.let(CaptureShapes::of)
+            val wideNow = if (of == null) w else minOf(w, (if (of.aspect < 1.5f) tallest else h) * of.aspect)
+            val across by androidx.compose.animation.core.animateDpAsState(wideNow, if (still) androidx.compose.animation.core.snap() else tween(260), label = "captureWide")
             Row(
-                Modifier.fillMaxSize().padding(top = top, start = Side, end = Side),
+                Modifier.fillMaxSize().padding(top = top, start = ((maxWidth - across - beside - words) / 2).coerceAtLeast(Side)),
                 verticalAlignment = Alignment.Top
             ) {
                 Column {
@@ -546,7 +554,7 @@ internal fun CaptureViewer(
                 val square = captures.getOrNull(at)?.takeIf { !it.clip }?.let(CaptureShapes::of)?.let { it.aspect < 1.5f } == true
                 val most = if (square) tallest else h
                 Box(
-                    Modifier.size(w, most)
+                    Modifier.width(across).height(most).wrapContentWidth(Alignment.Start, unbounded = true).width(w)
                 ) {
                     // Each picture decoded whole at the screen's width, off the main thread; the one
                     // beside it is read ahead so browsing never waits (run 164: the viewer stood black
@@ -648,11 +656,11 @@ internal fun CaptureViewer(
                     }
                 }
                 }
-                Spacer(Modifier.width(24.dp))
+                Spacer(Modifier.width(beside))
                 // The game and when, and where this one is among them (always: run 50379615568 showed
                 // the picture but never the words that were to fade in with it)
                 val c = captures[at.coerceIn(0, captures.size - 1)]
-                Column(Modifier.weight(1f).height(h).graphicsLayer { alpha = words() }) {
+                Column(Modifier.width(words).height(h).graphicsLayer { alpha = words() }) {
                     BasicText(c.game, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 24.sp, lineHeight = 28.sp, color = Color.White, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(8.dp))
                     val quiet = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, lineHeight = 21.sp, color = Color.White.copy(alpha = 0.66f))

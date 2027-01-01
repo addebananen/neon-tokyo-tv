@@ -49,7 +49,7 @@ internal object GameHold {
     private val Night = Color(0xFF050A1A)
 
     /** What is held: [picture] where the channel has it ([at], in pixels of the screen), [sharp] its pixels whole, [words] over it ([late]: only once it takes its time). */
-    class Look(val picture: ImageBitmap, val at: Rect, val sharp: Boolean, val late: Boolean, val words: @Composable () -> Unit)
+    class Look(val picture: ImageBitmap, val at: Rect, val sharp: Boolean, val late: Boolean, val words: @Composable (shown: () -> Float) -> Unit)
 
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var window: OverlayWindow? = null
@@ -159,7 +159,7 @@ internal object GameHold {
                     filterQuality = if (look.sharp) androidx.compose.ui.graphics.FilterQuality.None else androidx.compose.ui.graphics.FilterQuality.Medium
                 )
             }
-            if (slow) Box(Modifier.fillMaxSize().graphicsLayer { alpha = said }) { look.words() }
+            if (slow) look.words { said }
         }
     }
 }

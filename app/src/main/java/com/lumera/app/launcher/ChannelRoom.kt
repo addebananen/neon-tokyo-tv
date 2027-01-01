@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
@@ -127,12 +128,12 @@ internal fun MyScreen(picture: ImageBitmap?, /** What it opens with, for one who
                 picture, null, contentScale = if (picture.width / picture.height.toFloat() in 1.05f..1.45f) ContentScale.FillBounds else ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.6f + 0.36f * p }
             ) else {
-                // (not begun: its title screen in the dark, and the word for it. An empty one read as a picture that failed; whole-OS round 67)
+                // (not begun: its title screen in the dark, and the word for it, the large screen has it lit. An empty one read as a picture that failed; whole-OS round 67)
                 if (opening != null) Image(
                     opening, null, contentScale = if (opening.width / opening.height.toFloat() in 1.05f..1.45f) ContentScale.FillBounds else ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.35f }
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.2f }
                 ) else Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(listOf(color.copy(alpha = 0.16f + 0.3f * p), Color.Transparent), radius = size.width * 0.7f)) })
-                BasicText("New", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White, shadow = Shadow(Color(0xE0000000), blurRadius = 10f)), maxLines = 1, modifier = Modifier.align(Alignment.Center))
+                BasicText("New", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Color.White, shadow = Shadow(Color(0xE0000000), blurRadius = 10f)), maxLines = 1, modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 6.dp))
             }
         }
         Box(Modifier.fillMaxSize().drawBehind { drawRoundRect(lerp(Color.White.copy(alpha = 0.2f), lerp(color, Color.White, 0.5f), p), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()), cornerRadius = CornerRadius(10.dp.toPx())) })
@@ -150,7 +151,7 @@ internal fun TurnFace(seat: Seat, start: () -> Float) {
         if (OsAccess.still) return@graphicsLayer
         val s = 0.26f + 0.74f * go
         scaleX = s; scaleY = s
-        translationX = 150.dp.toPx() * (1f - go); translationY = 176.dp.toPx() * (1f - go)
+        translationX = 150.dp.toPx() * (1f - go); translationY = 176.dp.toPx() * (1f - go) + 23.dp.toPx() * go
     }, contentAlignment = Alignment.Center) {
         // (in a pool of night: the name was lost over a bright picture)
         Column(Modifier.drawBehind {
@@ -300,13 +301,21 @@ internal fun ReelClip(c: GameCapture.Capture, modifier: Modifier) {
  * light of the button gone on as a thin line, in a pool of night where the words stand.
  */
 @Composable
-internal fun StartsThere(said: String, color: Color, clock: () -> Float, name: @Composable () -> Unit) {
+internal fun StartsThere(said: String, color: Color, clock: () -> Float, /** How far it has come. */ shown: () -> Float = { 1f }, name: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().drawBehind {
+        val a = shown()
+        if (a <= 0f) return@drawBehind
         val night = Color(0xFF050A1A)
-        val at = Offset(size.width * 0.14f, size.height * 0.84f)
-        val r = size.width * 0.44f
-        drawRect(Brush.radialGradient(0f to night.copy(alpha = 0.9f), 0.45f to night.copy(alpha = 0.76f), 0.75f to night.copy(alpha = 0.3f), 1f to night.copy(alpha = 0f), center = at, radius = r))
-    }) {
+        // (out of the picture's own corner, flat as a floor's shadow is. The colours there go first: laid straight
+        // over a yellow the night was an olive stain; visual critic 17)
+        val at = Offset(0f, size.height)
+        val across = size.width * 0.66f
+        withTransform({ scale(1f, size.height * 0.66f / across, at) }) {
+            val blue = Color(0xFF0B1A3A)
+            drawCircle(Brush.radialGradient(0f to blue.copy(alpha = a), 0.72f to blue.copy(alpha = a), 1f to blue.copy(alpha = 0f), center = at, radius = across), across, at, blendMode = androidx.compose.ui.graphics.BlendMode.Color)
+            drawCircle(Brush.radialGradient(0f to night.copy(alpha = 0.9f * a), 0.5f to night.copy(alpha = 0.82f * a), 0.74f to night.copy(alpha = 0.42f * a), 0.9f to night.copy(alpha = 0.1f * a), 1f to night.copy(alpha = 0f), center = at, radius = across), across, at)
+        }
+    }.graphicsLayer { alpha = shown() }) {
         Box(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = NameFoot)) { name() }
         Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = NameFoot - 58.dp)) {
             BasicText(said, style = TextStyle(fontFamily = OutfitFamily, fontSize = 16.sp, color = Color.White.copy(alpha = 0.92f), shadow = Shadow(Color(0xB0000000), blurRadius = 12f)), maxLines = 1)

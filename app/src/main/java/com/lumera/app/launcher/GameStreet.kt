@@ -142,9 +142,9 @@ internal fun NeonSign(s: GameSign, last: com.lumera.app.overlay.GameCapture.Capt
                     pic, CaptureShapes.of(last),
                     Modifier.fillMaxSize().graphicsLayer { alpha = 0.5f + 0.4f * power.value }.drawWithContent {
                         drawContent()
-                        val words = (wordsEnd.toPx() / size.width).coerceIn(0.3f, 0.86f)
+                        val words = (wordsEnd.toPx() / size.width).coerceIn(0.3f, 0.8f)
                         val night = Color(0xFF050A1A)
-                        drawRect(Brush.horizontalGradient(0f to night.copy(alpha = 0.86f), words * 0.9f to night.copy(alpha = 0.78f), (words + 0.16f).coerceAtMost(0.97f) to night.copy(alpha = 0.24f), 1f to night.copy(alpha = 0.1f)))
+                        drawRect(Brush.horizontalGradient(0f to night.copy(alpha = 0.86f), words + 0.04f to night.copy(alpha = 0.84f), (words + 0.26f).coerceAtMost(0.98f) to night.copy(alpha = 0.24f), 1f to night.copy(alpha = 0.1f)))
                     }
                 )
                 Box(Modifier.fillMaxSize().drawBehind {

@@ -195,7 +195,7 @@ internal object RetroBags {
         val parts = listOfNotNull(
             p.games.takeIf { it > 0 }?.let { "${games(it)} put back" },
             p.beside.takeIf { it > 0 }?.let { "${if (it == 1) "1 older save" else "$it older saves"} set under Saves" },
-            p.left.size.takeIf { it > 0 }?.let { "${if (it == 1) "1 differs" else "$it differ"} from the box\u2019s own, which stay" }
+            p.left.size.takeIf { it > 0 }?.let { "${if (it == 1) "1\u00A0differs" else "$it\u00A0differ"} from the box\u2019s own, which stay" }
         )
         return if (parts.isEmpty()) "Everything in it is already here" else parts.joinToString(" \u00B7 ")
     }

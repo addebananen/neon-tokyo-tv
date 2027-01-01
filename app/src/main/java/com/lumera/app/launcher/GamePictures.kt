@@ -224,13 +224,23 @@ private fun put(context: android.content.Context, g: AnyGame, s: GameFaces.Slot,
     is Wear.Mine -> {
         val shape = if (s == GameFaces.Slot.Picture) 16f / 9f else 2f / 3f
         val tall = if (s == GameFaces.Slot.Cover) 780 else if (g.classic != null) 720 else 1440
+        // (a wide photo whole across the cover, over its own colours: cut to one it was a slice of it; visual critic 17)
+        if (s == GameFaces.Slot.Cover && w.p.w > w.p.h * WholeFrom) {
+            val k = minOf(1f, tall / w.p.w.toFloat())
+            AlbumRead.picture(w.p, (w.p.w * k).roundToInt().coerceAtLeast(1), (w.p.h * k).roundToInt().coerceAtLeast(1), shown = false)
+                ?.let { GameFaces.put(context, g.title, s, CaptureUse.asCover(it, tall), w.key) } ?: false
+        } else {
         // (read no larger than it takes to fill that)
         val k = minOf(1f, maxOf(tall * shape / w.p.w, tall / w.p.h.toFloat()))
         AlbumRead.picture(w.p, (w.p.w * k).roundToInt().coerceAtLeast(1), (w.p.h * k).roundToInt().coerceAtLeast(1), shown = false)
             ?.let { GameFaces.put(context, g.title, s, cut(it, shape, w.p.fx, w.p.fy, tall), w.key) } ?: false
+        }
     }
     Wear.Phone -> false
 }
+
+/** From how wide (to its height) a photo is worn whole as a cover. */
+private const val WholeFrom = 1.15f
 
 /** [whole] cut to [shape] with ([fx], [fy]) as near its middle as the edges let it, no taller than [tall]. */
 internal fun cut(whole: Bitmap, shape: Float, fx: Float, fy: Float, tall: Int): Bitmap {
@@ -264,7 +274,7 @@ private fun rememberWear(g: AnyGame, slot: GameFaces.Slot, w: Wear, wide: Int): 
         value = withContext(Dispatchers.IO) {
             when (w) {
                 Wear.Found -> found(context, g, slot)
-                is Wear.Mine -> runCatching { android.graphics.BitmapFactory.decodeFile(AlbumStore.thumb(context, w.p).path)?.asImageBitmap() }.getOrNull()
+                is Wear.Mine -> runCatching { android.graphics.BitmapFactory.decodeFile(AlbumStore.thumb(context, w.p).path)?.let { if (slot == GameFaces.Slot.Cover && it.width > it.height * WholeFrom) CaptureUse.asCover(it, 540) else it }?.asImageBitmap() }.getOrNull()
                 else -> null
             }
         }
@@ -391,7 +401,8 @@ private fun WearCard(g: AnyGame, slot: GameFaces.Slot, w: Wear, on: Boolean, mod
         Box(Modifier.fillMaxSize()) {
             // (its found cover whole, as the lists have it: cut to a card, a wide box lost its name)
             if (pic != null && w == Wear.Found && slot == GameFaces.Slot.Cover) CoverFace(g.color, pic, g.classic?.let { cartridgeTag(it.console) } ?: "PC", g.classic?.let { consoleGlyph(it.console) } ?: Glyph.Gamepad, g.title, lit = k, modifier = Modifier.fillMaxSize())
-            else if (pic != null) Image(pic, null, contentScale = ContentScale.Crop, filterQuality = pixelsOf(pic), modifier = Modifier.fillMaxSize())
+            // (an old console's screen whole, in the shape its TV gave it)
+            else if (pic != null) Image(pic, null, contentScale = if (slot == GameFaces.Slot.Picture && g.classic != null && pic.width / pic.height.toFloat() in 1.05f..1.45f) ContentScale.FillBounds else ContentScale.Crop, filterQuality = pixelsOf(pic), modifier = Modifier.fillMaxSize())
             else if (w == Wear.Phone || w == Wear.Found) Column(Modifier.align(Alignment.Center).padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 NeonGlyph(if (w == Wear.Phone) Glyph.Phone else Glyph.Picture, Color.White.copy(alpha = 0.9f), Modifier.size(24.dp), plain = true)
                 Spacer(Modifier.height(8.dp))

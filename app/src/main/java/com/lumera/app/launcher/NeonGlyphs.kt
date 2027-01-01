@@ -68,7 +68,7 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     PadBend("M26 28 H74 A20 20 0 0 1 84 65 Q74 70 66 62 Q50 54 34 62 Q26 70 16 65 A20 20 0 0 1 26 28 Z M27 39 V53 M20 46 H34" + circle(64, 50, 3.4f) + circle(73, 46, 3.4f) + circle(81, 40, 3.4f)),
     // A handheld (a Game Boy, a PSP) and a disc (PlayStation, GameCube, Saturn): a plain classic
     // cover says what kind of machine it is (games visual critic 8: ten of twelve wore one gamepad)
-    Handheld(rect(28, 10, 44, 80, 8) + rect(35, 18, 30, 26, 3) + "M40 60 v14 M33 67 h14" + circle(62, 70, 3.5f) + circle(68, 61, 3.5f)),
+    Handheld(rect(28, 10, 44, 80, 8) + rect(35, 18, 30, 26, 3) + "M40 60 v14 M33 67 h14" + circle(55, 71, 3.2f) + circle(62, 63, 3.2f)),
     Disc(circle(50, 50, 36) + circle(50, 50, 9) + "M50 24 A26 26 0 0 1 76 50"),
     Ball(circle(58, 52, 24) + "M48 58 Q58 66 68 58" + circle(50, 46, 2) + circle(64, 46, 2) + "M10 40 H24 M8 52 H22 M12 64 H26"),
     Download("M50 14 V60 M32 44 L50 62 L68 44 M18 66 V84 H82 V66"),

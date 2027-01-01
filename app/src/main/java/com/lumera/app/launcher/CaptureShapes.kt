@@ -221,7 +221,7 @@ internal fun smallRows(aspects: List<Float>, wide: Float, tall: Float, gap: Floa
     fun high(from: Int, n: Int) = (wide - gap * (n - 1)) / aspects.subList(from, from + n).sum()
     var best: List<WallRow> = if (aspects.isEmpty()) emptyList() else listOf(WallRow(0, 1, high(0, 1)))
     var least = Float.MAX_VALUE
-    for (a in 1..3) for (b in 0..3) {
+    for (a in 1..4) for (b in 0..4) {
         if (a + b > aspects.size || a + b < 2) continue
         val rows = listOfNotNull(WallRow(0, a, high(0, a)), if (b > 0) WallRow(a, b, high(a, b)) else null)
         val over = rows.sumOf { it.high.toDouble() }.toFloat() + gap * (rows.size - 1) - tall

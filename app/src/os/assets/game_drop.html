@@ -89,7 +89,8 @@ main { display: flex; flex-direction: column; }
 .saves .came b { display: block; font-weight: 500; font-size: 15px; }
 .saves .came span { display: block; margin-top: 2px; color: var(--soft); font-size: 13px; }
 .saves .others { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--rim); }
-.saves .others p { margin-top: 0; min-height: 2.9em; }
+.saves .others p { margin-top: 0; }
+.saves .came .other::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ffb454; margin-right: 7px; vertical-align: 2px; }
 body.savesfirst .saves { order: -1; margin-top: 0; }
 body.savesfirst .saves h2 { font-size: 30px; letter-spacing: -0.3px; margin-top: 8px; }
 body.savesfirst .saves::before { content: "NEON TOKYO"; font-size: 12px; letter-spacing: 3px; color: var(--cyan); }
@@ -403,6 +404,7 @@ function came(rows, others) {
     const row = document.createElement("div"), name = document.createElement("b"), what = document.createElement("span");
     name.textContent = r.name;
     what.textContent = r.console + " \u00b7 " + r.what;
+    if (others.includes(r)) what.className = "other";
     row.append(name, what);
     list.appendChild(row);
   }
