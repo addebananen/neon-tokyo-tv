@@ -165,7 +165,7 @@ class VoiceActivity : ComponentActivity() {
             .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, OUT_RATE)
         if (n != 1) intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "sv-SE")
         Log.i(TAG, "voice: recognizer ${listOf("TV, Swedish", "TV, its own language", "on-device")[n]}")
-        rec.startListening(intent)
+        runCatching { rec.startListening(intent) }.onFailure { runCatching { read.close() }; runCatching { write.close() }; throw it }
         sourceForRecognizer = read
         val out = ParcelFileDescriptor.AutoCloseOutputStream(write)
         val t = tap

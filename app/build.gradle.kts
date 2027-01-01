@@ -59,6 +59,7 @@ android {
         // for a frame between an app and Home's zoom out of it); the Google TV app wears the OS
         // too now (NeonOs.lite), so both start the same way
         resValue("bool", "nt_home_no_preview", "true")
+        resValue("bool", "nt_films_no_preview", "$neonOs")
         resValue("color", "nt_home_cover", "#FF040A14")
         // Neon Tokyo OS: the bass & guitar mode and Bass Dojo (com.lumera.app.jam, .dojo) exist only there
         resValue("bool", "nt_os_jam", "$neonOs")

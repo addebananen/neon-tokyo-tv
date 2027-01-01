@@ -645,7 +645,7 @@ tide_check() {
   local crashed1; crashed1=$(adb logcat -d -b crash 2>/dev/null | grep -c "Process: $PKG," || true)
   if [ "${crashed1:-0}" -gt "${crashed0:-0}" ]; then
     tide_note="the OS app crashed with the relit film at half size"
-    fail "$tide_note: $(adb logcat -d -b crash 2>/dev/null | tr -d '\r' | grep -A3 "Process: $PKG," | tail -4 | tr '\n' ' ')"
+    fail "$tide_note: $(adb logcat -d -b crash 2>/dev/null | tr -d '\r' | grep -A12 "Process: $PKG," | tail -13 | tr '\n' ' ')"
   elif [ -z "$seen" ]; then
     tide_note="not checked: the relight was off (or the glass didn't come up) in the time given"
     warn "relit film at half size: $tide_note"

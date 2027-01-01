@@ -88,7 +88,9 @@ internal object AlbumStore {
                     val p = _photos.value.firstOrNull { it.finder < AlbumFaces.FINDER } ?: break
                     // (five hundred pictures through a face finder is minutes of work: never beside a game or a
                     // film, which need the box's cores for themselves; speed critic, round 31)
-                    while (com.lumera.app.os.NeonOs.box && (com.lumera.app.os.OsGames.inFront != null || sound?.isMusicActive == true)) Thread.sleep(5_000)
+                    // (nor while somebody is at the remote or the album itself moves on the screen: round 32)
+                    while (com.lumera.app.os.NeonOs.box && (com.lumera.app.os.OsGames.inFront != null || sound?.isMusicActive == true ||
+                            com.lumera.app.os.OsAnswer.quietFor < 30_000L || com.lumera.app.os.OsAnswer.front == "AlbumActivity" || com.lumera.app.dream.NeonDreamService.up)) Thread.sleep(5_000)
                     lookInto(p, folk)
                     if (++n % 20 == 0) write(context)
                     Thread.sleep(60)
@@ -107,7 +109,11 @@ internal object AlbumStore {
     private val again = Any()
     private var looking = false
 
-    private fun lookInto(p: Photo, folk: AlbumFolk) {
+    private val one = Any()
+
+    private fun lookInto(p: Photo, folk: AlbumFolk) = synchronized(one) {
+        // (one at a time, and never the same one twice: somebody may be asking for it by hand meanwhile)
+        if (p.finder >= AlbumFaces.FINDER) return@synchronized
         // (one that can't be read is not asked again until the finder is another)
         runCatching {
             if (p.finder < AlbumFaces.FACES) AlbumRead.look(p.id, p.file, p.added)?.let { p.seen(it) }

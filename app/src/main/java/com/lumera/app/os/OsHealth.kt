@@ -497,6 +497,7 @@ object OsHealth {
 
             override fun onActivityResumed(activity: Activity) {
                 lastActiveAt = SystemClock.uptimeMillis()
+                OsWay.opened(activity)
                 OsAnswer.frontIs(activity.javaClass.simpleName, activity.window?.decorView)
                 if (!homeMarked && activity.javaClass.name == HOME) {
                     homeMarked = true
@@ -582,7 +583,7 @@ object OsHealth {
                     "sample" -> io.execute { sample(label) }
                     "strict" -> io.execute { strictSummary() }
                     // (how fast every press so far was answered; "from" starts the count again)
-                    "answers" -> io.execute { OsAnswer.summary().forEach { Log.i(TAG, "answers $label: $it") }; if (label == "from") OsAnswer.again() }
+                    "answers" -> io.execute { (OsAnswer.summary() + OsWay.summary()).forEach { Log.i(TAG, "answers $label: $it") }; if (label == "from") OsAnswer.again() }
                     "heap" -> io.execute { heap() }
                     "slowglass" -> slowGlass.set(8_000L)
                     // (a light hub that doesn't answer: Home asks it every 15 s)

@@ -36,6 +36,16 @@ internal object OsWarm {
         "neon_os_versions",
     )
 
+    /**
+     * What YouTube reads before its first frame, by name: one never written yet isn't among the
+     * files found below, and was asked of the disk on the main thread (speed critic, round 32).
+     */
+    private val YOUTUBE = listOf(
+        "yt_guest", "neon_youtube", "yt_dropped", "yt_habits", "yt_passed", "yt_shelves", "yt_follows", "yt_looked", "yt_new_music", "yt_marks",
+        "yt_mine", "yt_reminders", "yt_local_lists", "yt_local_resume", "yt_channel_pictures", "yt_series", "yt_shows", "yt_shorts_seen", "yt_let_go",
+        "yt_session", "yt_evening", "yt_kept_pages", "yt_music_listens", "yt_rates",
+    )
+
     /** Every font of the app, Home's own first (the store holds sixteen). */
     private val LETTERS = listOf(
         com.lumera.app.R.font.outfit_medium,
@@ -64,10 +74,12 @@ internal object OsWarm {
                 if (NeonOs.box) LETTERS.forEach { f -> runCatching { androidx.core.content.res.ResourcesCompat.getFont(app, f) } }
                 // (the name in neon tubes on Who's watching? and the first setup; Android keeps it as it does the others)
                 if (NeonOs.box) runCatching { android.graphics.Typeface.createFromAsset(app.assets, "fonts/tiltneon.ttf") }
+                // (YouTube's own, which Home may be asked for at once)
+                if (NeonOs.box) YOUTUBE.forEach { n -> runCatching { app.getSharedPreferences(n, Context.MODE_PRIVATE).all } }
                 // ...then the rest, one after another on this thread (round 7's every file at
                 // once started up to 80 threads beside Home's first frame, the speed critic, round 8)
                 File(app.dataDir, "shared_prefs").listFiles().orEmpty()
-                    .filter { it.name.endsWith(".xml") && (it.length() in 1..MAX_BYTES || it.name.removeSuffix(".xml") in GROWS) && it.name.removeSuffix(".xml") !in HOME_FIRST }
+                    .filter { it.name.endsWith(".xml") && (it.length() in 1..MAX_BYTES || it.name.removeSuffix(".xml") in GROWS) && it.name.removeSuffix(".xml") !in HOME_FIRST && (!NeonOs.box || it.name.removeSuffix(".xml") !in YOUTUBE) }
                     // (each file's time read once: one written meanwhile put the sort at odds with itself)
                     .map { it to it.lastModified() }.sortedByDescending { it.second }.map { it.first }
                     .take(MAX_FILES)

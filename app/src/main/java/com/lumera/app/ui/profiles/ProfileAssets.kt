@@ -7,6 +7,8 @@ object ProfileAssets {
     // Prefix for custom uploaded avatars
     private const val CUSTOM_PREFIX = "custom:"
     
+    private val there = java.util.concurrent.ConcurrentHashMap<String, File>()
+
     // We map the "Safe String" to the "Unsafe ID"
     val AVATAR_MAP = mapOf(
         "avatar_1" to R.drawable.avatar_1,
@@ -53,8 +55,11 @@ object ProfileAssets {
      */
     private fun getCustomAvatarFile(avatarRef: String): File? {
         val path = getCustomAvatarPath(avatarRef)
+        // (each photo is saved under a name of its own and stays: found once, it is not looked for on
+        // the disk again every time the film app's menu opens)
+        there[path]?.let { return it }
         val file = File(path)
-        return if (file.exists()) file else null
+        return if (file.exists()) file.also { there[path] = it } else null
     }
 
     /**

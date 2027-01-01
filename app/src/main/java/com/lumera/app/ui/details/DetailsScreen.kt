@@ -475,6 +475,18 @@ private fun DetailsScreenBody(
     // Neon Tokyo OS: Play turns the page's signs off one by one (OsSignsOut), from the press on
     // through the wait for a source and the dark before the film
     val finding = state.isLoadingStreams && sidebarState is SidebarState.Closed
+    // Neon Tokyo OS: a title Home asked to play by itself lies under its picture until the player
+    // comes. Looked through and nothing to play, or something to choose: this page is what is seen
+    if (com.lumera.app.os.NeonOs.box) {
+        val looked = remember { booleanArrayOf(false) }
+        val failed = !state.isLoading && movie == null
+        LaunchedEffect(state.isLoadingStreams, sidebarState is SidebarState.Closed, failed) {
+            if (!com.lumera.app.overlay.OpeningHold.up) return@LaunchedEffect
+            if (state.isLoadingStreams) looked[0] = true
+            else if (sidebarState !is SidebarState.Closed || failed) com.lumera.app.overlay.OpeningHold.lift("the page has something to ask")
+            else if (looked[0]) { delay(900); com.lumera.app.overlay.OpeningHold.lift("nothing came to play") }
+        }
+    }
     val signsOut = rememberSignsOut { com.lumera.app.os.NeonOs.active && (finding || com.lumera.app.ui.motion.NeonMotion.leaving) }
     // (an episode picked in the shelf below: the title may be off the top of the screen, so the
     // rows keep some light and the wait is a ring over them)

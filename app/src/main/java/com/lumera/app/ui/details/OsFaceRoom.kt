@@ -114,14 +114,20 @@ internal object OsFaceRoom {
     private const val HIGH = 216
 }
 
+/** A face found this long after its page came up no longer moves the picture. */
+private const val LATE_MS = 700L
+
 /** How far right [url]'s picture stands: at once where it is known, else a slow step aside as it is found. */
 @Composable
 internal fun rememberFaceRoom(url: String?): State<Float> {
     val context = LocalContext.current
     val at = remember(url) { Animatable(OsFaceRoom.of(url) ?: 0f) }
     LaunchedEffect(url) {
+        val began = android.os.SystemClock.uptimeMillis()
         val to = OsFaceRoom.look(context.applicationContext, url)
         if (to == at.value) return@LaunchedEffect
+        // (a page being read stays still: found late it stands right from the next time; speed critic, round 32)
+        if (android.os.SystemClock.uptimeMillis() - began > LATE_MS) return@LaunchedEffect
         if (OsAccess.reduceMotion) at.snapTo(to) else at.animateTo(to, tween(900, easing = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)))
     }
     return at.asState()

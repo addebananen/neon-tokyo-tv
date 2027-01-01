@@ -76,8 +76,14 @@ internal object HomeWatchingSource {
 
     /** Opens [entry] in Neon Tokyo, logged in as [profileId], on its details page. */
     fun open(context: Context, profileId: Int, entry: ContinueEntry) {
-        HomeApps.start(context, openIntent(context, profileId, entry))
+        // (Neon Tokyo OS: the title's own picture comes up at the press and its page stands under it: a
+        // bare violet window grew out of the card before; speed critic, round 32)
+        com.lumera.app.overlay.OpeningHold.open(context, "page ${entry.id}", picturesOf(entry), MainActivity::class.java) { HomeApps.start(context, openIntent(context, profileId, entry)) }
     }
+
+    /** What the page of [entry] opens on, then what Home shows of it. */
+    private fun picturesOf(entry: ContinueEntry): List<String?> =
+        listOf(com.lumera.app.ui.components.DetailsHint.get("${entry.type}:${entry.id}")?.first, entry.background)
 
     /**
      * Neon Tokyo OS: plays [entry] at once from where it was left, the episode it is on for a
@@ -88,10 +94,8 @@ internal object HomeWatchingSource {
         val intent = openIntent(context, profileId, entry)
             .putExtra(MainActivity.EXTRA_OPEN_VIDEO, videoOf(entry))
             .putExtra(MainActivity.EXTRA_OPEN_AUTOPLAY, true)
-        // (the film's picture stays on the glass until its page stands under it)
-        if (com.lumera.app.overlay.OpeningHold.over(context, entry.background, MainActivity::class.java)) {
-            com.lumera.app.overlay.OpeningHold.then { if (!HomeApps.start(context, intent)) com.lumera.app.overlay.OpeningHold.lift("could not open") }
-        } else HomeApps.start(context, intent)
+        // (the film's picture stays on the glass until the player stands under it, or its page where it can't play by itself)
+        com.lumera.app.overlay.OpeningHold.open(context, "play ${entry.id}", listOf(entry.background) + picturesOf(entry), MainActivity::class.java, say = "Picking up where you left off") { HomeApps.start(context, intent) }
     }
 
     /** The video to play for [entry]: a series' episode as Stremio names it ("tt…:2:5"), else the title. */

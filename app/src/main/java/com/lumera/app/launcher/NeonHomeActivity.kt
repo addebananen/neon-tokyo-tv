@@ -73,7 +73,7 @@ class NeonHomeActivity : ComponentActivity() {
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> coverForSleep()
+                Intent.ACTION_SCREEN_OFF -> { com.lumera.app.overlay.OpeningHold.lift("the screen went off"); coverForSleep() }
                 Intent.ACTION_SCREEN_ON -> playWakeIntro()
             }
         }

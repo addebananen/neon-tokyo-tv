@@ -20,6 +20,12 @@
         <item name="android:windowDisablePreview">@bool/nt_home_no_preview</item>
     </style>
 
+    <!-- The film app: on the OS what was on the screen (Home, the picture of what was pressed) stays until
+         it has drawn; an empty violet window grew out of the card first (speed critic, round 32) -->
+    <style name="Theme.NeonFilms" parent="Theme.Lumera">
+        <item name="android:windowDisablePreview">@bool/nt_films_no_preview</item>
+    </style>
+
     <!-- Bass Dojo: it grows out of Home's tile already in its own night, not in the intro's black -->
     <style name="Theme.NeonDojo" parent="Theme.Lumera">
         <item name="android:windowBackground">@drawable/nt_dojo_night</item>

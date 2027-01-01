@@ -419,7 +419,10 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
         private var closed = false
 
         fun send(event: String, data: String) {
-            if (!closed) queue.offer("event: $event\ndata: $data\n\n".toByteArray())
+            if (closed) return
+            // (a phone that sleeps with the page open reads nothing: it comes back by itself and is told all anew)
+            if (queue.size > 400) { close(); return }
+            queue.offer("event: $event\ndata: $data\n\n".toByteArray())
         }
 
         override fun read(): Int {
