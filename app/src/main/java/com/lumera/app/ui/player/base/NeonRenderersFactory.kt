@@ -107,6 +107,18 @@ private class SyncedAudioSink(
     sink: AudioSink,
     private val audioDelayUsProvider: () -> Long
 ) : ForwardingAudioSink(sink) {
+    // (Neon Tokyo OS: while the sound goes along with a phone, Dolby and DTS are decoded here: packed,
+    // straight to the soundbar, there was nothing for the phone to hear)
+    override fun supportsFormat(format: androidx.media3.common.Format): Boolean =
+        if (forPhone(format)) false else super.supportsFormat(format)
+
+    override fun getFormatSupport(format: androidx.media3.common.Format): Int =
+        if (forPhone(format)) AudioSink.SINK_FORMAT_UNSUPPORTED else super.getFormatSupport(format)
+
+    private fun forPhone(format: androidx.media3.common.Format): Boolean =
+        com.lumera.app.os.NeonOs.box && com.lumera.app.remote_input.phone.PhoneSound.wanted &&
+            format.sampleMimeType != androidx.media3.common.MimeTypes.AUDIO_RAW
+
     override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
         val position = super.getCurrentPositionUs(sourceEnded)
         if (position == AudioSink.CURRENT_POSITION_NOT_SET) return position

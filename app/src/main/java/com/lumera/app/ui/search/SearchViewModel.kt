@@ -38,7 +38,9 @@ class SearchViewModel @Inject constructor(
     /** The titles this profile stamped with [word], the last seen first. */
     private suspend fun calledTitles(word: String): List<MetaItem> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val ids = com.lumera.app.ui.watchlist.OsStamps.all(app, profiles.getLastActiveProfileId()).filterValues { it == word }.keys
-        com.lumera.app.ui.watchlist.osWatchedLately(dao.getRecentHistory(4000).first(), max = 4000).map { it.item }.filter { it.id in ids }
+        com.lumera.app.ui.watchlist.osWatchedLately(dao.getRecentHistory(4000).first(), max = 4000).filter { it.item.id in ids }
+            .also { all -> val now = System.currentTimeMillis(); OsCalled.days = all.associate { it.item.id to "Seen " + com.lumera.app.ui.watchlist.osWatchedWhen(it.at, now).let { w -> if (w.startsWith("Today") || w.startsWith("Yesterday") || w.startsWith("Earlier")) w.replaceFirstChar { c -> c.lowercaseChar() } else w } } }
+            .map { it.item }
             .also { android.util.Log.i("OsSearch", "called $word: ${it.size} titles") }
     }
 
@@ -287,6 +289,7 @@ class SearchViewModel @Inject constructor(
         _state.value = _state.value.copy(isLoading = true)
         try {
             // (one's own word for them: what the tickets say, nothing to ask anyone for)
+            OsCalled.days = emptyMap()
             if (com.lumera.app.os.NeonOs.box) OsCalled.of(query)?.let { word ->
                 val own = calledTitles(word)
                 if (own.isNotEmpty()) {

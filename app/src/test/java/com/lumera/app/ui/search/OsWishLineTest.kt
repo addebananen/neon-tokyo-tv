@@ -34,4 +34,9 @@ class OsWishLineTest {
     fun `one's own word is said as one said it`() {
         assertEquals("What you called Beautiful", osWishLine(listOf("Stamped Beautiful")))
     }
+
+    @Test
+    fun `a wish too long for the line gives its place to one that fits`() {
+        assertEquals(listOf("aaaa", "cc", "bbbbbbbb"), osFitFirst(listOf("aaaa", "bbbbbbbb", "cc"), 7f) { it.length.toFloat() })
+    }
 }

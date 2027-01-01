@@ -92,7 +92,9 @@ internal data class OsYear(
     /** The series most of the evenings went to, and its episodes. */
     val most: Pair<String, Int>?,
     /** How late it got at the latest, "02:41". */
-    val latest: String?
+    val latest: String?,
+    /** In January: what the year just begun holds so far, its first plot beside the city. */
+    val next: OsYearMonth? = null
 ) {
     val things: Int get() = films + episodes
     val busiest: Int get() = months.indices.maxByOrNull { months[it].things } ?: 0
@@ -110,9 +112,11 @@ internal fun osYearLeads(now: Long, zone: java.time.ZoneId = java.time.ZoneId.sy
 internal fun osYearOf(rows: List<WatchHistoryEntity>, now: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): OsYear? {
     val year = osYearNow(now, zone)
     // (one begun and left after a few minutes was not seen; the night belongs to the evening before)
+    var begun = emptyList<WatchHistoryEntity>()
     val seen = rows.mapNotNull { r ->
         if (!r.watched && r.progress() < 0.25f) return@mapNotNull null
         val at = java.time.Instant.ofEpochMilli(r.lastWatched - NIGHT_MS).atZone(zone)
+        if (at.year == year + 1) begun = begun + r
         if (at.year != year) null else r to at
     }
     if (seen.size < 5) return null
@@ -136,7 +140,10 @@ internal fun osYearOf(rows: List<WatchHistoryEntity>, now: Long, zone: java.time
     val latest = seen.maxByOrNull { it.second.toLocalTime().toSecondOfDay() }
         ?.takeIf { it.second.hour >= 18 }?.second?.plusHours(NIGHT_MS / 3_600_000L)
         ?.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-    return OsYear(year, seen.count { it.first.type != "series" }, seen.count { it.first.type == "series" }, hours, months, most, latest)
+    val first = java.time.Instant.ofEpochMilli(now - NIGHT_MS).atZone(zone).takeIf { it.year == year + 1 && it.monthValue == 1 }?.let {
+        OsYearMonth(begun.count { it.type != "series" }, begun.count { it.type == "series" }, emptyList())
+    }
+    return OsYear(year, seen.count { it.first.type != "series" }, seen.count { it.first.type == "series" }, hours, months, most, latest, first)
 }
 
 private const val NIGHT_MS = 5L * 3_600_000L
@@ -199,7 +206,9 @@ private class Tower(val floors: Int, val lit: Map<Int, OsYearWindow>, val lights
 internal fun osYearWindowTitles(month: OsYearMonth, film: Boolean): List<Int> =
     month.titles.flatMapIndexed { i, t -> if ((t.item.type != "series") == film) List(t.things) { i } else emptyList() }
 
-private fun towersOf(year: OsYear): List<Tower> = year.months.mapIndexed { m, month ->
+private fun towersOf(year: OsYear): List<Tower> = year.months.mapIndexed { m, month -> towerOf(m, month) }
+
+private fun towerOf(m: Int, month: OsYearMonth): Tower {
     val floors = OsYearCity.floors(month.things)
     val lights = month.things.coerceAtMost(floors * OsYearCity.ACROSS)
     // (films spread among the episodes, so neither fills one end)
@@ -210,7 +219,7 @@ private fun towersOf(year: OsYear): List<Tower> = year.months.mapIndexed { m, mo
     val episodeOf = osYearWindowTitles(month, film = false)
     var f = 0
     var e = 0
-    Tower(floors, OsYearCity.order(m, floors).take(lights).mapIndexed { n, at ->
+    return Tower(floors, OsYearCity.order(m, floors).take(lights).mapIndexed { n, at ->
         val film = left > 0 && (n % step == 0 || lights - n <= left)
         if (film) left--
         at to OsYearWindow(n, film, (if (film) filmOf.getOrNull(f++) else episodeOf.getOrNull(e++)) ?: -1)
@@ -380,6 +389,8 @@ internal object OsYearSeen {
 }
 
 private val PITCH: Dp = 72.dp
+/** With the new year's first plot beside December: thirteen in the same room. */
+private val PITCH_NEXT: Dp = 66.4.dp
 /** The ground the city stands on, from the screen's top, and how tall its tallest stands. */
 private val GROUND: Dp = 462.dp
 private val TALLEST: Dp = 188.dp
@@ -392,8 +403,8 @@ private val POSTER_TOP: Dp = 112.dp
 private const val POSTERS = 6
 
 /** Where [month]'s posters begin, [wide] in all: over its tower, within the page's margins. */
-private fun androidx.compose.ui.unit.Density.signsLeft(month: Int, wide: Float): Float =
-    (48.dp.toPx() + (month + 0.5f) * PITCH.toPx() - wide / 2).coerceAtMost(912.dp.toPx() - wide).coerceAtLeast(48.dp.toPx())
+private fun androidx.compose.ui.unit.Density.signsLeft(month: Int, wide: Float, pitch: Dp): Float =
+    (48.dp.toPx() + (month + 0.5f) * pitch.toPx() - wide / 2).coerceAtMost(912.dp.toPx() - wide).coerceAtLeast(48.dp.toPx())
 
 /** A month's tower: its width, and with it the room it leaves its neighbours. */
 private fun towerWide(m: Int): Dp = when (m % 4) { 0 -> 54.dp; 1 -> 48.dp; 2 -> 58.dp; else -> 51.dp }
@@ -419,6 +430,8 @@ internal fun OsYearPage(
         val focus = remember { FocusRequester() }
         val towers = remember(year) { towersOf(year) }
         val busiest = remember(year) { year.busiest }
+        val plot = if (year.next == null) PITCH else PITCH_NEXT
+        val first = remember(year) { year.next?.takeIf { it.things > 0 }?.let { towerOf(12, it) } }
         val context = androidx.compose.ui.platform.LocalContext.current
         val words = remember(year, profile) { year.months.flatMap { it.titles }.associate { it.item.id to OsStamps.of(context, profile, it.item.id) } }
         var month by remember { mutableIntStateOf(at?.first ?: year.months.indexOfLast { it.things > 0 }.coerceAtLeast(0)) }
@@ -473,7 +486,7 @@ internal fun OsYearPage(
                     }
                     // (and the haze between it and the year's own)
                     drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99432C6B)), startY = ground - deep * 0.7f, endY = ground), Offset(0f, ground - deep * 0.7f), Size(size.width, deep * 0.7f))
-                    val pitch = PITCH.toPx()
+                    val pitch = plot.toPx()
                     val left = 48.dp.toPx()
                     val e = evening.value
                     fun x(m: Int) = left + m * pitch + (pitch - towerWide(m).toPx()) / 2
@@ -482,6 +495,24 @@ internal fun OsYearPage(
                         // (the lights come on from January on, one month a step behind the other)
                         val lights = ((e * (1f + 11 * 0.09f) - m * 0.09f)).coerceIn(0f, 1f)
                         tower(t, x(m), ground, towerWide(m).toPx(), floor, near, lights, m == busiest, only = if (m == month) pick else -1, roof = if (m == busiest) 0 else m * 2)
+                    }
+                    // January: the new year's city is one plot, staked out beside December until its first
+                    // evening has been seen to its end (critic film round 72)
+                    if (year.next != null) {
+                        val w = 44.dp.toPx()
+                        val nx = left + 12 * pitch + (pitch - w) / 2
+                        val comes = ((e * 2f) - 1f).coerceIn(0f, 1f)
+                        if (first != null) tower(first, nx, ground, w, floor, 0.35f, comes, false, roof = 1)
+                        else {
+                            val h = OsYearCity.height(2, floor)
+                            drawRect(
+                                Color.White.copy(alpha = 0.34f * comes), Offset(nx, ground - h), Size(w, h),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
+                            )
+                            // (the one window that waits)
+                            val ww = w * 0.13f
+                            drawRect(FilmLight.copy(alpha = 0.5f * comes), Offset(nx + w / 2 - ww / 2, ground - h * 0.55f), Size(ww, floor * 0.56f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                        }
                     }
                     // the bay the city stands on
                     drawRect(
@@ -550,7 +581,7 @@ internal fun OsYearPage(
                         else {
                             val wide = shown * POSTER_W.toPx() + (shown - 1) * POSTER_GAP.toPx()
                             // (never into the year's own words)
-                            androidx.compose.ui.unit.IntOffset((signsLeft(month, wide) + wide - 912.dp.toPx()).coerceIn(-120.dp.toPx(), 0f).toInt(), 0)
+                            androidx.compose.ui.unit.IntOffset((signsLeft(month, wide, plot) + wide - 912.dp.toPx()).coerceIn(-120.dp.toPx(), 0f).toInt(), 0)
                         }
                     },
                     horizontalAlignment = Alignment.End
@@ -588,9 +619,9 @@ internal fun OsYearPage(
                         .offset {
                             val floor = OsYearCity.floor(most, TALLEST.toPx(), FLOOR_MOST.toPx())
                             val wide = signs.size * POSTER_W.toPx() + (signs.size - 1) * POSTER_GAP.toPx()
-                            val left = signsLeft(month, wide)
+                            val left = signsLeft(month, wide, plot)
                             val roof = (0..11).filter { m ->
-                                val x = 48.dp.toPx() + (m + 0.5f) * PITCH.toPx()
+                                val x = 48.dp.toPx() + (m + 0.5f) * plot.toPx()
                                 x + towerWide(m).toPx() / 2 > left && x - towerWide(m).toPx() / 2 < left + wide
                             }.minOfOrNull { m ->
                                 GROUND.toPx() - OsYearCity.height(towers[m].floors, floor) - (if (m == busiest) floor * 1.1f + 12.dp.toPx() else 26.dp.toPx())
@@ -606,12 +637,16 @@ internal fun OsYearPage(
             Row(Modifier.offset(x = 48.dp, y = GROUND + 9.dp)) {
                 MONTHS.forEachIndexed { m, word ->
                     Text(
-                        word.take(3), Modifier.width(PITCH), fontFamily = GlassFamily, fontSize = 13.sp, lineHeight = 17.sp,
+                        word.take(3), Modifier.width(plot), fontFamily = GlassFamily, fontSize = 13.sp, lineHeight = 17.sp,
                         fontWeight = if (m == month) FontWeight.SemiBold else FontWeight.Normal,
                         color = Color.White.copy(alpha = if (m == month) 0.96f else if (year.months[m].things == 0) 0.36f else 0.6f),
                         textAlign = TextAlign.Center, maxLines = 1
                     )
                 }
+                if (year.next != null) Text(
+                    "${year.year + 1}", Modifier.width(plot), fontFamily = GlassFamily, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold,
+                    color = com.lumera.app.os.OsOn.lit.copy(alpha = 0.92f), textAlign = TextAlign.Center, maxLines = 1
+                )
             }
             Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 48.dp, end = 48.dp, bottom = 22.dp), verticalAlignment = Alignment.CenterVertically) {
                 LightKey("Film", FilmLight)

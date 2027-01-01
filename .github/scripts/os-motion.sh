@@ -1936,6 +1936,10 @@ if focus_seek "Beautiful" DPAD_UP 3 || focus_seek "Beautiful" DPAD_LEFT 3; then
   adb exec-out screencap -p > "$OUT/search-called.png"
   key DPAD_CENTER; sleep 4
   adb exec-out screencap -p > "$OUT/search-called-found.png"
+  # (one of them: its page carries the word)
+  key DPAD_RIGHT; sleep 0.8; key DPAD_CENTER; sleep 9
+  adb exec-out screencap -p > "$OUT/page-stamped.png"
+  key BACK; sleep 2
 else
   echo "::warning::the search never offered the ones called Beautiful"
   adb exec-out screencap -p > "$OUT/search-called.png"
@@ -1997,19 +2001,23 @@ for i in $(seq 1 8); do
   sleep 6
   [ "$(adb logcat -d -s NeonHealth:* | grep -c "STALL")" = "$n" ] && [ "$i" -ge 4 ] && break
 done
-key DPAD_DOWN; sleep 2.5
+# (and as the film that came stands whole for the first time, its name lights, once)
+adb shell settings put global animator_duration_scale 4; sleep 0.5
+adb shell input keyevent DPAD_DOWN; sleep 2; slow_caps slow-here 5
+adb shell settings put global animator_duration_scale 0; sleep 2
 adb exec-out screencap -p > "$OUT/home-morning-stub-lifted.png"
 key DPAD_DOWN; sleep 2.5
 adb exec-out screencap -p > "$OUT/home-morning-stub-focus.png"
-# (beside it the match left midway, its stub face down: OK turns the result over)
-key DPAD_RIGHT; sleep 2
+# (beside it the match left midway, its stub face down: OK turns the result over. The film that came
+# stands first, so the ticket is the second and the match on the line under them)
+key DPAD_DOWN; sleep 2
 adb exec-out screencap -p > "$OUT/home-covered-match.png"
 key DPAD_CENTER; sleep 1.5
 adb exec-out screencap -p > "$OUT/home-covered-turned.png"
 adb logcat -d -s NeonFilm:* | grep "covered match" | tail -n 4 > "$OUT/covered-match-log.txt"
 grep -q "covered match: " "$OUT/covered-match-log.txt" || echo "::warning::the match left midway never came to Home"
-# (and the film that came: the next card; OK opens its page, which has a source now)
-key DPAD_RIGHT; sleep 2.5
+# (and the film that came: the first card of them all; OK opens its page, which has a source now)
+key DPAD_UP; sleep 2.5
 adb exec-out screencap -p > "$OUT/home-its-here.png"
 key DPAD_CENTER; sleep 12
 adb exec-out screencap -p > "$OUT/home-its-here-page.png"

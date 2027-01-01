@@ -24,7 +24,8 @@ import java.util.concurrent.TimeUnit
  * the radio. The living room keeps its own sound, or goes quiet until they are back.
  *
  * The samples come from [PhoneEar], in the box's own players; nothing is copied while no phone
- * listens. Sound that goes to a soundbar still packed (Dolby, DTS) never passes here ([packed]).
+ * listens. Sound that goes to a soundbar still packed (Dolby, DTS) never passes here ([packed]): a
+ * film's is decoded on the box for as long as a phone has it ([opener]).
  */
 internal object PhoneSound {
     private const val TAG = "PhoneSound"
@@ -51,7 +52,13 @@ internal object PhoneSound {
         private set
 
     /** What plays now can be taken along. */
-    val can: Boolean get() = ears.isNotEmpty() && !packed
+    val can: Boolean get() = if (packed) opener != null else ears.isNotEmpty()
+
+    /**
+     * The film's player, which can unpack its sound for a phone (true), and let it go straight to the
+     * soundbar again once none listens (false). Called from any thread.
+     */
+    @Volatile var opener: ((Boolean) -> Unit)? = null
 
     /** A film's sound goes to the soundbar as it is in the file: there is nothing here to hear. */
     val packed: Boolean get() = PlaybackSignal.current?.let { it.playing && it.audioPassthrough == true } == true
@@ -105,7 +112,9 @@ internal object PhoneSound {
     }
 
     private fun changed() {
+        val was = wanted
         wanted = takers.isNotEmpty()
+        if (was != wanted) opener?.invoke(wanted)
         quiet = takers.any { it.still }
         PhoneRemote.fieldChanged()
     }

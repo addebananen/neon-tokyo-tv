@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -178,7 +179,8 @@ private fun StubCard(s: OsMorningStub.Stub, modifier: Modifier) {
         onFocus = {},
         modifier = modifier,
         onGlass = {
-            Row(Modifier.fillMaxSize()) {
+            // (in the card's own shape: its corners stood out past the focus's white rim, critic film round 72)
+            Row(Modifier.fillMaxSize().clip(shape)) {
                 Box(Modifier.width(64.dp).fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xFF274B78), Color(0xFF0B1530))))) {
                     if (!s.entry.poster.isNullOrBlank()) AsyncImage(
                         model = s.entry.poster, contentDescription = null, contentScale = ContentScale.Crop,
@@ -196,7 +198,7 @@ private fun StubCard(s: OsMorningStub.Stub, modifier: Modifier) {
             Modifier.fillMaxSize().padding(start = 78.dp, end = STUB_OFF + 12.dp, bottom = if (band != null) 5.dp else 0.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
         ) {
-            BoardWords(if (ended.hour in 5..16) "SEEN" else "LAST NIGHT", 10.5f, alpha = 0.72f, bold = true)
+            BoardWords(if (ended.hour in 5..16) "SEEN" else "LAST NIGHT", 10.5f, alpha = 0.72f, bold = true, spaced = true)
             Spacer(Modifier.height(1.dp))
             BoardWords(s.entry.name, 19f, bold = true)
             Spacer(Modifier.height(1.dp))

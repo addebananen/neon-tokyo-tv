@@ -188,6 +188,8 @@ class DetailsViewModel @Inject constructor(
         val lookingAgain: Boolean = false,
         /** OS: ...and they still had none. */
         val lookedAgain: Boolean = false,
+        /** OS: nobody had it at the last visit either, so the page opens on "Look again" and not on a Play that changes its mind. */
+        val noneLast: Boolean = false,
     )
 
     private val _state = MutableStateFlow(DetailsState())
@@ -888,10 +890,11 @@ class DetailsViewModel @Inject constructor(
         prefetchedStreams = null
         prefetchedSubtitles = null
         prefetchedSelectionId = selectionId
-        _state.update { now -> now.copy(bestSource = null, findingBestSource = true, sourcesNone = false) }
+        _state.update { now -> now.copy(bestSource = null, findingBestSource = true, sourcesNone = false, noneLast = false) }
         if (com.lumera.app.os.NeonOs.active) viewModelScope.launch {
             val likely = withContext(Dispatchers.IO) { OsSourceNews.likely(appContext, key) }
-            if (prefetchedStreamKey == key) _state.update { now -> now.copy(likelySource = likely) }
+            val none = withContext(Dispatchers.IO) { OsSourceNews.noneLast(appContext, key) }
+            if (prefetchedStreamKey == key) _state.update { now -> now.copy(likelySource = if (none) emptyList() else likely, noneLast = none) }
         }
         val coming = SourcesSoFar()
         prefetchSoFar = coming
@@ -1015,6 +1018,8 @@ class DetailsViewModel @Inject constructor(
         } else best
         if (prefetchedStreamKey != key) return
         if (com.lumera.app.os.NeonOs.active && best != null) com.lumera.app.ui.watchlist.OsTellHere.done(appContext, osProfile, key.substringAfter(':'))
+        // (offline nobody was asked)
+        if (com.lumera.app.os.NeonOs.active && (raw.isNotEmpty() || com.lumera.app.data.Online.connected(appContext))) withContext(Dispatchers.IO) { OsSourceNews.none(appContext, key, raw.isEmpty()) }
         val names = if (com.lumera.app.os.NeonOs.active) raw.map { st -> st.description ?: st.title ?: st.name ?: "" } else emptyList()
         _state.update { now -> now.copy(bestSource = shown, findingBestSource = false, sourceNames = names, sourcesNone = com.lumera.app.os.NeonOs.active && raw.isEmpty()) }
         warmBestSource(key)

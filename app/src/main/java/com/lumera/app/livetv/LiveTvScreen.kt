@@ -46,6 +46,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Approval
+import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.FiberSmartRecord
@@ -2507,6 +2508,9 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
         label == "Stamp it with a word" || label == "Another word for it" -> Icons.Rounded.Approval
         label.startsWith("Not with ") -> Icons.Outlined.PersonRemove
         label.startsWith("Clear from ") -> Icons.Rounded.Close
+        // (and a match's: how it went, and the match again)
+        label == "Tell me how it ended" -> Icons.Rounded.Flip
+        label == "Watch it again" -> Icons.Rounded.Replay
         // (a recording's lines, OS on the box)
         // (every airing: a dot in its ring, one airing the dot alone: the two read the same,
         // critic film round 25)

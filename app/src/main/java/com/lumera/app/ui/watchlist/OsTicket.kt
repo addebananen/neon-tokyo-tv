@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -116,9 +117,39 @@ internal object OsTickets {
     private const val PREFS = "os_tickets_with"
     fun with(context: android.content.Context, profile: Int?, title: String): String? =
         context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getString("${profile ?: 0}|$title", null)
-    fun setWith(context: android.content.Context, profile: Int?, title: String, name: String?) {
+    fun setWith(context: android.content.Context, profile: Int?, title: String, name: String?, seat: Int? = null) {
         context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
-            .apply { if (name == null) remove("${profile ?: 0}|$title") else putString("${profile ?: 0}|$title", name) }.apply()
+            .apply { if (name == null) remove("${profile ?: 0}|$title") else putString("${profile ?: 0}|$title", name) }
+            .apply { if (seat == null) remove("seat|${profile ?: 0}|$title") else putInt("seat|${profile ?: 0}|$title", seat) }
+            .apply()
+    }
+
+    /** The colour of the guest's phone it was seen with (an index in the phones' own colours), null for anyone else. */
+    fun seat(context: android.content.Context, profile: Int?, title: String): Int? =
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getInt("seat|${profile ?: 0}|$title", -1).takeIf { it >= 0 }
+
+    /** A guest whose phone was let in tonight: their name and its colour. */
+    data class Here(val name: String, val seat: Int)
+
+    private val inNow: List<Here> get() = com.lumera.app.remote_input.phone.PhoneGuests.lights.value
+        .mapNotNull { g -> g.name.trim().takeIf { it.isNotEmpty() }?.let { Here(it, g.seat) } }.distinctBy { it.name }
+
+    /** While [id] plays: whose phones are in, kept with it, so its ticket can name them when they have gone home. */
+    fun company(context: android.content.Context, profile: Int?, id: String) {
+        val here = inNow.ifEmpty { return }
+        val key = "in|${profile ?: 0}|${id.substringBefore(':')}"
+        val p = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        val all = (here + guestsOf(p.getString(key, null))).distinctBy { it.name }.take(4)
+        p.edit().putString(key, all.joinToString("\n") { "${it.seat} ${it.name}" }).apply()
+    }
+
+    /** The guests to ask about for [title]: those in as it played, then those in now. */
+    fun guests(context: android.content.Context, profile: Int?, title: String): List<Here> =
+        (guestsOf(context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getString("in|${profile ?: 0}|$title", null)) + inNow).distinctBy { it.name }.take(4)
+
+    fun guestsOf(kept: String?): List<Here> = kept.orEmpty().split('\n').mapNotNull { l ->
+        val seat = l.substringBefore(' ').toIntOrNull() ?: return@mapNotNull null
+        l.substringAfter(' ', "").trim().takeIf { it.isNotEmpty() }?.let { Here(it, seat) }
     }
 }
 
@@ -137,6 +168,8 @@ internal fun OsTicket(
     first: Boolean = false,
     /** Whom it was seen with, [OsTickets.GUEST] for one with no profile here. */
     with: String? = null,
+    /** The colour of that guest's phone ([OsTickets.seat]), a small light after their name. */
+    seat: Int? = null,
     /** The film's own colours along its foot ([com.lumera.app.ui.player.os.OsFilmColours]), what wasn't seen blank. */
     colours: IntArray? = null,
     /** The one word said about it, stamped on the paper ([OsStamps]). */
@@ -254,10 +287,26 @@ internal fun OsTicket(
                 head, litNow,
                 rest = com.lumera.app.os.OsOn.lit.copy(alpha = 0.92f), on = com.lumera.app.os.OsOn.ink, size = 10.5f, line = 14f, weight = FontWeight.Bold, spacing = 1.4f
             )
-            if (names != null) Line(
-                names, litNow,
-                rest = Color.White.copy(alpha = 0.86f), on = Ink.copy(alpha = 0.86f), size = 10.5f, line = 14f, weight = FontWeight.Bold, spacing = 1.2f
-            )
+            if (names != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f, fill = false)) {
+                    Line(
+                        names, litNow,
+                        rest = Color.White.copy(alpha = 0.86f), on = Ink.copy(alpha = 0.86f), size = 10.5f, line = 14f, weight = FontWeight.Bold, spacing = 1.2f
+                    )
+                }
+                // (the light their phone has in this house: on Home's foot, at the door, and here)
+                if (seat != null) {
+                    val theirs = com.lumera.app.launcher.SeatColours[seat % com.lumera.app.launcher.SeatColours.size]
+                    Box(
+                        Modifier.padding(start = 6.dp).width(8.dp).height(8.dp).drawBehind {
+                            drawCircle(theirs.copy(alpha = 0.28f), radius = size.minDimension * 0.85f)
+                            // (a pale one keeps an edge on the white paper)
+                            drawCircle(lerp(theirs, lerp(theirs, Ink, 0.35f), litNow.value))
+                            drawCircle(theirs, radius = size.minDimension * 0.5f - 1.dp.toPx() * litNow.value)
+                        }
+                    )
+                }
+            }
             Spacer(Modifier.height(if (names != null) 4.dp else 7.dp))
             Line(
                 w.item.name, litNow, rest = Color.White.copy(alpha = 0.96f), on = Ink,

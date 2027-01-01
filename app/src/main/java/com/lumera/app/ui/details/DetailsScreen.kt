@@ -1114,7 +1114,7 @@ private fun DetailsScreenBody(
                     } else {
                         "Play S${firstEpisodeSeason} E${firstEpisodeNumber}"
                     }
-                    val lookAgain = com.lumera.app.os.NeonOs.active && (state.sourcesNone || state.lookingAgain) && !osNotOut
+                    val lookAgain = com.lumera.app.os.NeonOs.active && (state.sourcesNone || state.lookingAgain || (state.noneLast && state.findingBestSource)) && !osNotOut
                     val tell = osTellWord(lookAgain && !state.lookingAgain, state.lookedAgain, viewModel)
                     val playLabel = tell?.first ?: if (lookAgain) "Look again" else playWord
 
@@ -1339,7 +1339,7 @@ private fun DetailsScreenBody(
                             pendingPlaybackTitle = currentMovie.name
                             viewModel.loadStreams(type, streamId, currentMovie.name, autoSelectSource = autoSelectSource, rememberSourceSelection = rememberSourceSelection)
                         }
-                        val lookAgain = com.lumera.app.os.NeonOs.active && (state.sourcesNone || state.lookingAgain) && !osNotOut
+                        val lookAgain = com.lumera.app.os.NeonOs.active && (state.sourcesNone || state.lookingAgain || (state.noneLast && state.findingBestSource)) && !osNotOut
                         val tell = osTellWord(lookAgain && !state.lookingAgain, state.lookedAgain, viewModel)
                         if (osComingDay != null) {
                             val waiting = com.lumera.app.os.OsComingSoon.list.any { it.id == currentMovie.id }
@@ -1469,6 +1469,8 @@ private fun DetailsScreenBody(
                             viewModel.loadStreams(type, streamId, currentMovie.name, autoSelectSource = autoSelectSource, rememberSourceSelection = rememberSourceSelection)
                         }
 
+                        if (com.lumera.app.os.NeonOs.active) OsPageStamp(viewModel.osProfile, currentMovie.id)
+
                         // Works around a Compose focus-tree bug where requestFocus()
                         // silently fails when a container has a single focusable child.
                         if (resumePlaybackId == null && !isInWatchlist) {
@@ -1498,6 +1500,7 @@ private fun DetailsScreenBody(
                         BestSourceLine(
                             best = state.bestSource,
                             finding = state.findingBestSource || state.lookingAgain,
+                            noneLast = state.noneLast || state.lookingAgain,
                             textColor = textColor,
                             accent = accentColor,
                             none = state.sourcesNone && !state.lookingAgain && !osNotOut,
@@ -3207,6 +3210,8 @@ private fun BestSourceLine(
     none: Boolean = false,
     /** OS: they were asked once more, by "Look again" */
     still: Boolean = false,
+    /** OS: nobody had it last time: the line asks, and promises nothing for Play */
+    noneLast: Boolean = false,
     /** OS: the box is to say when one has it */
     told: Boolean = false,
     /** OS: what the best source most likely is, from the last visit or the last title of its kind */
@@ -3262,14 +3267,14 @@ private fun BestSourceLine(
                 BreathingDot(accent)
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = "Finding the best source…",
+                    text = if (noneLast) "Asking your add-ons again\u2026" else "Finding the best source…",
                     style = MaterialTheme.typography.bodyMedium.copy(shadow = shade),
                     color = textColor.copy(alpha = 0.6f),
                     maxLines = 1
                 )
                 // (what Play does meanwhile: it shone over a line that said there was nothing yet,
                 // whole-OS critic round 66)
-                if (com.lumera.app.os.NeonOs.active) Text(
+                if (com.lumera.app.os.NeonOs.active && !noneLast) Text(
                     text = "  \u00B7  Play starts it once found",
                     style = MaterialTheme.typography.bodyMedium.copy(shadow = shade),
                     color = textColor.copy(alpha = 0.6f),
@@ -3283,7 +3288,7 @@ private fun BestSourceLine(
                 Spacer(Modifier.width(10.dp))
                 Text(
                     // (and why: the button's "Look again" gave no reason, whole-OS critic round 67)
-                    text = if (told) "No source yet: the box asks a few times a day, and says so on Home" else if (still) "Asked again just now: still no source" else "No source yet: none of your add-ons has it",
+                    text = if (told) "No source yet: the box asks a few times a day  \u00B7  OK stops it" else if (still) "Asked again just now: still no source" else "No source yet: none of your add-ons has it",
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, shadow = shade),
                     color = textColor.copy(alpha = 0.8f),
                     maxLines = 1
@@ -3351,6 +3356,33 @@ private fun BestSourceLine(
 private const val OS_HOLD_LOOK = "Hold to look again"
 
 /**
+ * Neon Tokyo OS: the one word this viewer stamped on the title's ticket, on its page too, and whom they
+ * saw it with: the page is theirs, not the catalogue's (critic film rounds 71 and 72).
+ */
+@Composable
+private fun OsPageStamp(profile: Int?, id: String) {
+    val context = LocalContext.current
+    val said by androidx.compose.runtime.produceState<Triple<String, String?, Int?>?>(null, profile, id) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val t = com.lumera.app.ui.watchlist.OsTickets
+            com.lumera.app.ui.watchlist.OsStamps.of(context, profile, id)?.let { Triple(it, t.with(context, profile, id), t.seat(context, profile, id)) }
+        }
+    }
+    val (word, with, seat) = said ?: return
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(40.dp).padding(start = 6.dp)) {
+        com.lumera.app.ui.watchlist.OsStamp(word, lit = { 0f })
+        if (with != null) {
+            Spacer(Modifier.width(12.dp))
+            Text(
+                "with " + if (with == com.lumera.app.ui.watchlist.OsTickets.GUEST) "a guest" else with,
+                style = MaterialTheme.typography.bodyMedium.copy(shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 8f)), color = Color.White.copy(alpha = 0.7f), maxLines = 1, softWrap = false
+            )
+            if (seat != null) Box(Modifier.padding(start = 7.dp).size(7.dp).background(com.lumera.app.launcher.SeatColours[seat % com.lumera.app.launcher.SeatColours.size], CircleShape))
+        }
+    }
+}
+
+/**
  * Neon Tokyo OS: what the main button says and the other it can say, once nobody had the title and
  * they were asked again ([again]), or the box was asked to tell of it already; null for its usual
  * words. Without a network there is nobody to ask: "Look again" stays.
@@ -3370,7 +3402,7 @@ private fun osTellWord(none: Boolean, again: Boolean, viewModel: DetailsViewMode
 }
 
 private const val OS_TELL = "Tell me when it\u2019s here"
-private const val OS_TELL_ON = "On Home when it\u2019s here"
+private const val OS_TELL_ON = "Waiting for it"
 
 private fun osTellIcon(tell: Pair<String, String>?): ImageVector? =
     tell?.let { if (it.first == OS_TELL_ON) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone }
@@ -3469,4 +3501,6 @@ internal object OsPageTop {
     var scrolled by mutableStateOf(false)
     /** A person's page is open (their photo stands where the profile badge would). */
     var person by mutableStateOf(false)
+    /** Play was pressed: the page's signs are going out, and the badge with them. */
+    var dark by mutableStateOf(false)
 }

@@ -34,4 +34,10 @@ class OsTellHereTest {
         assertEquals(OsTellHere.EVERY - 1_000L, OsTellHere.wait(1_000_000L, 1_001_000L))
         assertEquals(0L, OsTellHere.wait(2_000_000L, 1_000_000L))
     }
+
+    @Test
+    fun `a long name in two parts says both`() {
+        assertEquals("Pirates of the Caribbean" to "The Curse of the Black Pearl", OsTellHere.parts("Pirates of the Caribbean: The Curse of the Black Pearl"))
+        assertEquals("Dune: Part Two" to null, OsTellHere.parts("Dune: Part Two"))
+    }
 }

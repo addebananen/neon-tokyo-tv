@@ -2486,8 +2486,8 @@ class MainActivity : ComponentActivity() {
                             currentNav == NavDestination.Search && com.lumera.app.remote_input.phone.RemoteSearch.alone
                         if (view == "grid" || view == "details" || searchAlone) {
                             // (Neon Tokyo OS: it steps aside while a title's page is scrolled up)
-                            val badgeAway = view == "details" && com.lumera.app.os.NeonOs.active && (com.lumera.app.ui.details.OsPageTop.scrolled || com.lumera.app.ui.details.OsPageTop.person)
-                            val badge by androidx.compose.animation.core.animateFloatAsState(if (badgeAway) 0f else 1f, androidx.compose.animation.core.tween(220), label = "profileBadge")
+                            val badgeAway = view == "details" && com.lumera.app.os.NeonOs.active && (com.lumera.app.ui.details.OsPageTop.scrolled || com.lumera.app.ui.details.OsPageTop.person || com.lumera.app.ui.details.OsPageTop.dark)
+                            val badge by androidx.compose.animation.core.animateFloatAsState(if (badgeAway) 0f else 1f, androidx.compose.animation.core.tween(if (com.lumera.app.ui.details.OsPageTop.dark) 120 else 220), label = "profileBadge")
                             com.lumera.app.ui.navigation.ProfileBadge(currentProfile, Modifier.graphicsLayer { alpha = badge })
                         }
                         // A picked poster flies into its page, above everything for half a second

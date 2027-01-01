@@ -641,7 +641,19 @@ internal fun OsSearch(
                     val rest = androidx.compose.runtime.rememberCoroutineScope()
                     val rested = remember { com.lumera.app.os.OsRested(rest) }
                     LaunchedEffect(wishes) { android.util.Log.i("OsSearch", "tonight: ${OsTonight.head(evening)}: ${wishes.joinToString { it.said }}") }
-                    OsHitLine(OsTonight.head(evening), wishes, first = firstWish, whole = true, pill = { w, focused ->
+                    // (one too long for what is left of the line gives its place to the next that fits:
+                    // "You called it Beautiful" stood alone on New Year's Day, critic film round 72)
+                    val ruler = androidx.compose.ui.text.rememberTextMeasurer()
+                    val dense = androidx.compose.ui.platform.LocalDensity.current
+                    androidx.compose.foundation.layout.BoxWithConstraints {
+                    val placed = remember(wishes, maxWidth) {
+                        with(dense) {
+                            fun wide(s: String, size: Float, w: FontWeight) = ruler.measure(s, androidx.compose.ui.text.TextStyle(fontFamily = GlassFamily, fontSize = size.sp, fontWeight = w), maxLines = 1, softWrap = false).size.width.toDp()
+                            val line = maxWidth - 20.dp - wide(OsTonight.head(evening), 16f, FontWeight.SemiBold).coerceAtLeast(72.dp)
+                            osFitFirst(wishes, line.value) { wide(it.said, 14f, FontWeight.Medium).value + 30f + 8f }
+                        }
+                    }
+                    OsHitLine(OsTonight.head(evening), placed, first = firstWish, whole = true, pill = { w, focused ->
                         Text(
                             w.said, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1, softWrap = false,
                             modifier = Modifier.padding(start = 9.dp)
@@ -652,6 +664,7 @@ internal fun OsSearch(
                         runCatching { entryRequester.requestFocus() }
                         asked = w.query
                         viewModel.searchNow(w.query)
+                    }
                     }
                     Spacer(Modifier.height(8.dp))
                 }
@@ -979,6 +992,13 @@ private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (co
 }
 
 /** One line of hits over the titles: its kind in small caps, then pills that melt out at the page's margin. */
+/** [all] with those that fit whole side by side in [room] first, each in its turn, and the rest after them. */
+internal fun <T> osFitFirst(all: List<T>, room: Float, wide: (T) -> Float): List<T> {
+    var left = room
+    val (now, later) = all.partition { val w = wide(it); (w <= left).also { fits -> if (fits) left -= w } }
+    return now + later
+}
+
 @Composable
 private fun <T> OsHitLine(label: String, hits: List<T>, first: FocusRequester? = null, whole: Boolean = false, pill: @Composable (T, Boolean) -> Unit, onFocus: (T) -> Unit = {}, onOpen: (T) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
@@ -1605,7 +1625,8 @@ private fun OsPosterCell(
             // (a long part by its first name, "2019 · Rue", so it never ends in "Rue Be…", round 13)
             // (the kind only where the titles are of both: "Film · 2021" under every poster of a
             // Films search said nothing, critic film round 23)
-            (if (part != null) listOfNotNull(year, osShortPart(part, year))
+            // (one's own stamped ones: the day they were seen, critic film round 72)
+            OsCalled.days[m.id] ?: (if (part != null) listOfNotNull(year, osShortPart(part, year))
             else listOfNotNull((if (m.type == "series" || m.type == "anime") "Series" else "Film").takeIf { kindShown || year == null }, year)).joinToString(" · "),
             overflow = TextOverflow.Ellipsis,
             fontFamily = GlassFamily, fontSize = 11.sp, lineHeight = 14.sp,

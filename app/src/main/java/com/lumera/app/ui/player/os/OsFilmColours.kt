@@ -181,6 +181,7 @@ internal fun rememberFilmColours(on: Boolean, profile: Int?, id: String, at: () 
                         colours[OsFilmColours.stripe(now, length)] = OsFilmColours.colourOf(frame)
                         state.value = colours.copyOf()
                         if (++fresh % 5 == 0) OsFilmColours.keep(context, profile, id, colours)
+                        if (fresh % 5 == 1) com.lumera.app.ui.watchlist.OsTickets.company(context, profile, id)
                     }
                 }
                 delay(if (surface == null) 2_000L else OsFilmColours.everyMs(length))

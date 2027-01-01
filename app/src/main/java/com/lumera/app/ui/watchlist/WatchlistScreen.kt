@@ -752,6 +752,7 @@ private fun OsWatchedRow(
     // (whom each was seen with, and its film's colours: read with the list, and as one is changed)
     var said by remember { mutableStateOf(0) }
     val with = remember(list, profileId, said) { list.associate { it.item.id to OsTickets.with(context, profileId, it.item.id) } }
+    val seats = remember(list, profileId, said) { list.associate { it.item.id to OsTickets.seat(context, profileId, it.item.id) } }
     // (off the main thread: a year of films is a file of a hundred kilobytes)
     val colours by androidx.compose.runtime.produceState(emptyMap<String, IntArray?>(), list, profileId) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -770,7 +771,7 @@ private fun OsWatchedRow(
         val hide = com.lumera.app.livetv.OsLiveScore.hidden
         OsTicket(
             w, admit = admit, whenLine = osTicketWhen(w.at, now), onClick = onClick, modifier = modifier, first = first,
-            with = with[w.item.id], colours = if (m == null) colours[w.item.id] else null, word = word, stamp = stamp, held = held, onHold = onHold,
+            with = with[w.item.id], seat = seats[w.item.id], colours = if (m == null) colours[w.item.id] else null, word = word, stamp = stamp, held = held, onHold = onHold,
             art = if (m == null) null else { { com.lumera.app.livetv.OsMatchArt(m.first, m.second) } },
             foot = if (m == null) null else remember(m, hide) { com.lumera.app.livetv.OsMatchTickets.foot(m, hide) }
         )
@@ -790,8 +791,9 @@ private fun OsWatchedRow(
     var menu by remember { mutableStateOf<Pair<Int, OsWatched>?>(null) }
     menu?.let { (at, w) ->
         val now0 = with[w.item.id]
-        fun say(name: String?) {
-            OsTickets.setWith(context, profileId, w.item.id, name)
+        val guests = remember(w) { OsTickets.guests(context, profileId, w.item.id).filter { g -> others.none { it.equals(g.name, ignoreCase = true) } } }
+        fun say(name: String?, seat: Int? = null) {
+            OsTickets.setWith(context, profileId, w.item.id, name, seat)
             android.util.Log.i("NeonWatched", "seen with ${if (name == null) "no one" else if (name == OsTickets.GUEST) "a guest" else "another profile"}: ${w.item.name}")
             said++
         }
@@ -811,6 +813,10 @@ private fun OsWatchedRow(
                         add("Tell me how it ended" to { com.lumera.app.livetv.OsMatchTickets.tell(context, profileId ?: 0, m, games); android.util.Log.i("NeonWatched", "match: told how it ended") })
                 }
                 add((if (stamped[w.item.id] == null) "Stamp it with a word" else "Another word for it") to { wording = w })
+                // (a guest whose phone was in as it played, by name; one already on the ticket can be taken off it)
+                (guests + listOfNotNull(seats[w.item.id]?.let { s -> now0?.let { OsTickets.Here(it, s) } })).distinctBy { it.name }.forEach { g ->
+                    if (now0 == g.name) add("Not with ${g.name}" to { say(null) }) else add("Watched with ${g.name}" to { say(g.name, g.seat) })
+                }
                 others.take(5).forEach { name ->
                     if (now0 == name) add("Not with $name" to { say(null) }) else add("Watched with $name" to { say(name) })
                 }

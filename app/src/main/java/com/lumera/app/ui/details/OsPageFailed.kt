@@ -170,7 +170,7 @@ internal fun OsPageFailed(
                 color = Color.White
             )
             Text(
-                text = if (offline) com.lumera.app.os.osTv((if (title.isNullOrBlank()) "It" else if (logo.isNullOrBlank()) "It" else title) + " opens by itself once the box is online.") + (still?.let { "  \u00B7  Looked again at $it" } ?: "")
+                text = if (offline) com.lumera.app.os.osTv((if (title.isNullOrBlank()) "It" else if (logo.isNullOrBlank()) "It" else title) + " opens by itself once the box is online" + (if (still == null) "." else "")) + (still?.let { "  \u00B7  Looked again at $it" } ?: "")
                 else why + (still?.takeIf { !asks }?.let { "  \u00B7  Asked again at $it" } ?: ""),
                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp).themed(),
                 color = Color.White.copy(alpha = 0.72f)

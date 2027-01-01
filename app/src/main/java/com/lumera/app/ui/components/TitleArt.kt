@@ -91,6 +91,8 @@ fun TitleLogo(
     modifier: Modifier = Modifier,
     /** Neon Tokyo OS: size it by its look (see [LogoFit]) instead of filling [modifier]'s box. */
     fit: LogoFit? = null,
+    /** Neon Tokyo OS: the name stands in at once, not after a moment (a page with nothing else on it yet). */
+    named: Boolean = false,
     fallback: @Composable () -> Unit
 ) {
     var failed by remember(url) { mutableStateOf(false) }
@@ -107,7 +109,7 @@ fun TitleLogo(
         // its words and no title above them)
         var loaded by remember(url) { mutableStateOf(false) }
         var fitted by remember(url) { mutableStateOf<androidx.compose.ui.unit.DpSize?>(null) }
-        var slow by remember(url) { mutableStateOf(false) }
+        var slow by remember(url) { mutableStateOf(named) }
         androidx.compose.runtime.LaunchedEffect(url) { kotlinx.coroutines.delay(260); if (!loaded) slow = true }
         val shown by androidx.compose.animation.core.animateFloatAsState(if (loaded) 1f else 0f, androidx.compose.animation.core.tween(280), label = "logoIn")
         androidx.compose.foundation.layout.Box(contentAlignment = Alignment.BottomStart) {

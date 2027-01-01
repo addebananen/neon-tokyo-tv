@@ -1,6 +1,8 @@
 package com.lumera.app.ui.watchlist
 
 import android.content.Context
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,16 +15,29 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.lumera.app.data.Online
 import com.lumera.app.data.repository.AddonRepository
@@ -38,13 +53,16 @@ import com.lumera.app.launcher.NeonTile
 import com.lumera.app.launcher.TodayExtra
 import com.lumera.app.livetv.VodLibrary
 import com.lumera.app.os.NeonOs
+import com.lumera.app.os.OsAccess
 import com.lumera.app.os.OsNotices
 import com.lumera.app.os.OsOn
+import com.lumera.app.ui.components.NeonPalette
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -69,7 +87,9 @@ internal object OsTellHere {
      */
     data class Ask(
         val profileId: Int, val type: String, val play: String, val id: String, val name: String, val year: Int? = null,
-        val poster: String? = null, val background: String? = null, val logo: String? = null, val found: List<String>? = null
+        val poster: String? = null, val background: String? = null, val logo: String? = null, val found: List<String>? = null,
+        /** Its name has been lit on Home. */
+        val lit: Boolean = false
     )
 
     @EntryPoint
@@ -155,10 +175,22 @@ internal object OsTellHere {
     private fun show(profileId: Int?) {
         val here = list.lastOrNull { it.profileId == profileId && it.found != null }
         if (here == null) { TodayExtra.remove(KEY); return }
-        TodayExtra.put(TodayExtra.Card(KEY, "It\u2019s here") { m -> HereCard(here, m) })
+        TodayExtra.put(TodayExtra.Card(KEY, "It\u2019s here") { m -> HereCard(here, m) }, first = true)
     }
 
     fun away() = TodayExtra.remove(KEY)
+
+    /** "Pirates of the Caribbean" and "The Curse of the Black Pearl": a name in two parts says both. */
+    fun parts(name: String): Pair<String, String?> {
+        val at = name.indexOf(": ")
+        return if (at < 3 || name.length < 24) name to null else name.take(at) to name.drop(at + 2).trim().ifEmpty { null }
+    }
+
+    /** Its name was lit: once, the first time it is seen. (The card on the board is not made again for it.) */
+    fun wasLit(context: Context, a: Ask) {
+        list = list.map { if (it.profileId == a.profileId && it.play == a.play) it.copy(lit = true) else it }
+        save(context)
+    }
 
     fun open(context: Context, a: Ask) {
         android.util.Log.i(TAG, "tell me when it's here: open ${a.name}")
@@ -179,7 +211,7 @@ internal object OsTellHere {
             Ask(
                 o.optInt("profile"), o.optString("type", "movie"), o.word("play") ?: return@mapNotNull null, o.word("id") ?: return@mapNotNull null, o.optString("name"),
                 o.optInt("year").takeIf { it > 0 }, o.word("poster"), o.word("background"), o.word("logo"),
-                o.optJSONArray("found")?.let { f -> (0 until f.length()).map { f.optString(it) } }
+                o.optJSONArray("found")?.let { f -> (0 until f.length()).map { f.optString(it) } }, o.optBoolean("lit")
             )
         }
     }
@@ -188,7 +220,7 @@ internal object OsTellHere {
         val arr = JSONArray()
         list.forEach { a ->
             arr.put(JSONObject().put("profile", a.profileId).put("type", a.type).put("play", a.play).put("id", a.id).put("name", a.name).put("year", a.year ?: 0)
-                .put("poster", a.poster.orEmpty()).put("background", a.background.orEmpty()).put("logo", a.logo.orEmpty())
+                .put("poster", a.poster.orEmpty()).put("background", a.background.orEmpty()).put("logo", a.logo.orEmpty()).put("lit", a.lit)
                 .apply { a.found?.let { put("found", JSONArray(it)) } })
         }
         prefs(context).edit().putString("list", arr.toString()).apply()
@@ -199,13 +231,27 @@ internal object OsTellHere {
 @Composable
 private fun HereCard(a: OsTellHere.Ask, modifier: Modifier) {
     val context = LocalContext.current
+    val (name, rest) = remember(a.name) { OsTellHere.parts(a.name) }
+    // The first time Home shows it, its name lights as the film's own does at its start: a tube that
+    // catches, stands, and goes over into the card's plain letters
+    val glow = remember(a.play) { Animatable(0f) }
+    var whole by remember(a.play) { mutableStateOf(a.lit || OsAccess.reduceMotion) }
+    var seen by remember(a.play) { mutableStateOf(false) }
+    val screen = LocalView.current
+    LaunchedEffect(seen) {
+        if (!seen || whole) return@LaunchedEffect
+        delay(700)
+        glow.animateTo(0f, keyframes { durationMillis = 2_600; 0f at 0; 0.9f at 70; 0.15f at 150; 0.7f at 240; 0.3f at 310; 1f at 460; 1f at 1_700; 0f at 2_600 })
+        whole = true
+        OsTellHere.wasLit(context, a)
+    }
     NeonTile(
         width = STUB_WIDE, height = STUB_HIGH, shape = RoundedCornerShape(LocalHomeLook.current.corner), color = OsOn.light,
         onClick = { OsTellHere.open(context, a) },
         onFocus = {},
-        modifier = modifier,
+        modifier = modifier.onGloballyPositioned { c -> if (!seen && !whole) { val b = c.boundsInWindow(); seen = b.height >= c.size.height * 0.98f && b.bottom <= screen.height } },
         onGlass = {
-            Row(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize().clip(RoundedCornerShape(LocalHomeLook.current.corner))) {
                 Box(Modifier.width(64.dp).fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xFF274B78), Color(0xFF0B1530))))) {
                     if (!a.poster.isNullOrBlank()) AsyncImage(
                         model = a.poster, contentDescription = null, contentScale = ContentScale.Crop,
@@ -217,11 +263,20 @@ private fun HereCard(a: OsTellHere.Ask, modifier: Modifier) {
         }
     ) { _ ->
         Column(Modifier.fillMaxSize().padding(start = 78.dp, end = 16.dp), verticalArrangement = Arrangement.Center) {
-            BoardWords("IT\u2019S HERE", 10.5f, alpha = 0.72f, bold = true)
+            BoardWords("IT\u2019S HERE", 10.5f, bold = true, spaced = true, color = OsOn.lit)
             Spacer(Modifier.height(1.dp))
-            BoardWords(a.name, 19f, bold = true)
+            Box {
+                BoardWords(name, 19f, bold = true)
+                if (!whole) BasicText(
+                    name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = glow.value },
+                    style = TextStyle(
+                        fontFamily = LocalHomeLook.current.font, fontWeight = FontWeight.SemiBold, fontSize = 19.sp,
+                        color = Color(0xFFE9FBFF), shadow = Shadow(NeonPalette.Cyan, blurRadius = 34f)
+                    )
+                )
+            }
             Spacer(Modifier.height(1.dp))
-            BoardWords((listOfNotNull(OsTickets.episode(a.play)) + a.found.orEmpty() + "You asked for it").joinToString("  \u00B7  "), 12.5f, alpha = 0.74f)
+            BoardWords((listOfNotNull(rest, OsTickets.episode(a.play)) + a.found.orEmpty() + listOfNotNull("You asked for it".takeIf { rest == null })).joinToString("  \u00B7  "), 12.5f, alpha = 0.74f)
         }
     }
 }

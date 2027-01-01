@@ -65,7 +65,7 @@ import kotlinx.coroutines.delay
  * the very same words ([page], 0 to 1).
  */
 @Composable
-internal fun OsPageLoading(card: MetaItem, resume: String?, waits: Boolean, early: MutableState<Boolean>, /** An arrow pressed before there was anywhere to go: the page takes it as it stands. */ turned: Array<Key?>, page: () -> Float) {
+internal fun OsPageLoading(card: MetaItem, resume: String?, waits: Boolean, early: MutableState<Boolean>, /** An arrow pressed before there was anywhere to go: the page takes it as it stands. */ turned: Array<Key?>, /** Its name from the very first frame, its logo over it once that is here. */ named: Boolean = false, page: () -> Float) {
     val ghosts = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         delay(OsSteady.AFTER)
@@ -99,7 +99,7 @@ internal fun OsPageLoading(card: MetaItem, resume: String?, waits: Boolean, earl
             )
         }
         if (card.logo.isNullOrBlank()) name()
-        else TitleLogo(card.logo, card.name, Modifier.widthIn(max = 450.dp).heightIn(max = 90.dp), fit = OsHeroLogoFit, fallback = name)
+        else TitleLogo(card.logo, card.name, Modifier.widthIn(max = 450.dp).heightIn(max = 90.dp), fit = OsHeroLogoFit, named = named, fallback = name)
         Spacer(Modifier.height(14.dp))
         // (type, genre and year, which lead the page's line; what comes after them there comes after)
         val facts = remember(card, coming) {
@@ -193,6 +193,7 @@ internal fun OsPageOnItsWay(card: MetaItem) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val bg = MaterialTheme.colorScheme.background
     val art = remember(card.id) { com.lumera.app.ui.components.backdropRequest(context, card.background, card.poster) }
+    val soft = remember(card.id) { if (card.background.isNullOrBlank()) null else com.lumera.app.ui.components.backdropRequest(context, null, card.poster) }
     val play = remember(card.id) { mutableStateOf(false) }
     val turned = remember(card.id) { arrayOfNulls<Key>(1) }
     LaunchedEffect(play.value) {
@@ -200,11 +201,17 @@ internal fun OsPageOnItsWay(card: MetaItem) {
     }
     LaunchedEffect(card.id) { android.util.Log.i("NeonFilm", "page on its way: ${card.name}") }
     Box(Modifier.fillMaxSize().background(bg)) {
+        // (the poster's colours first: the banner over it has the poster already, and the page was bare navy
+        // until its picture came, critic film round 72)
+        if (soft != null) coil.compose.AsyncImage(
+            model = soft.request, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.5f }
+        )
         if (art != null) coil.compose.AsyncImage(
             model = art.request, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (art.wash) 0.5f else 0.84f }
         )
         Box(Modifier.fillMaxSize().background(osHeroShade(bg)).background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to bg.copy(alpha = 0.78f))))
-        OsPageLoading(card, resume = null, waits = true, early = play, turned = turned) { 0f }
+        OsPageLoading(card, resume = null, waits = true, early = play, turned = turned, named = true) { 0f }
     }
 }

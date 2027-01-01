@@ -10,6 +10,9 @@ internal data class OsTonightWish(val said: String, val query: String)
 internal object OsCalled {
     private val SAID = Regex("^\\s*(?:show me |find )?(?:the |all )?(?:ones|films|movies|series|everything|what) (?:that )?(?:i|we|you) (?:called|said was|said were|stamped)\\s+(.+?)\\s*$", RegexOption.IGNORE_CASE)
 
+    /** When each of the titles last asked for so was seen, "15 Dec", by id: under its poster in place of a year the tickets don't know. */
+    @Volatile var days: Map<String, String> = emptyMap()
+
     fun query(word: String): String = "the ones I called ${word.lowercase()}"
 
     /** The stamp's word [query] asks for, null when it asks for something else. */

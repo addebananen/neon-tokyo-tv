@@ -66,4 +66,11 @@ class OsYearTest {
         assertEquals("1 film and 52 episodes", osYearWords(1, 52))
         assertEquals("3 films", osYearWords(3, 0))
     }
+
+    @Test fun `in January the new year has a plot of its own`() {
+        val seen = (1..5).map { row("f$it", "movie", at(2026, 3, it)) }
+        assertEquals(0, osYearOf(seen, at(2027, 1, 1), zone)!!.next!!.things)
+        assertEquals(1, osYearOf(seen + row("new", "movie", at(2027, 1, 1)), at(2027, 1, 2), zone)!!.next!!.films)
+        assertNull(osYearOf(seen, now, zone)!!.next)
+    }
 }

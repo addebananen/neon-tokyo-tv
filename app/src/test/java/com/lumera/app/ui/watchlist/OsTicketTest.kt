@@ -46,4 +46,10 @@ class OsTicketTest {
         assertEquals("ADMIT TWO" to "ADRIAN + 1", OsTickets.admit("Adrian", OsTickets.GUEST))
         assertEquals("ADMIT ONE" to null, OsTickets.admit("", null))
     }
+
+    @Test
+    fun `a guest's name and colour are kept as they were`() {
+        assertEquals(listOf(OsTickets.Here("Sara", 1), OsTickets.Here("Anna Maria", 4)), OsTickets.guestsOf("1 Sara\n4 Anna Maria\nbroken\n3 "))
+        assertEquals(emptyList<OsTickets.Here>(), OsTickets.guestsOf(null))
+    }
 }
