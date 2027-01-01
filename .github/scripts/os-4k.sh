@@ -1871,10 +1871,12 @@ print(a[0] if a else sys.argv[2])" "$pd" "$(dirname "$0")/photo-fixture.jpg"); [
     ask wall '{"off":true}' "$gk" | grep -q '"guest"' || fail "the door: a guest may change the wall"
     ( curl -s -m 60 "http://127.0.0.1:18765/api/events?k=$gk" > /dev/null ) & evp=$!
     rk=$(ask knock "{\"g\":\"$g\",\"who\":\"johansphone\",\"name\":\"Johan\"}" ""); gid2=$(echo "$rk" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
+    ( for _ in $(seq 1 90); do ask knock "{\"id\":\"$gid2\"}" "" | grep -q '"in"' && break; sleep 1; done ) & askp=$!
     door_log "the window is up" 2 || fail "the door: the second guest has no window"
     sleep 2; adb shell input keyevent 20; sleep 2; SHOT_NOW=1 shot phone-door-aside
     ask door "{\"id\":\"$gid2\",\"yes\":true}" "$rkey" | grep -q '"ok"' || fail "the door: the house's phone couldn't let them in"
     door_log "light is at Home" 2; sleep 9; SHOT_NOW=1 shot phone-door-two
+    kill "$askp" 2> /dev/null
     for i in "$gid" "$gid2"; do ask door "{\"bye\":\"$i\"}" "$rkey" > /dev/null; done
     kill "$evp" 2> /dev/null; adb logcat -d -s HomeDoor:I PhoneGuests:I | tail -n 12 >> "$pc"
     sleep 5; key DPAD_UP
