@@ -5,9 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
-import android.graphics.PointF
 import android.media.ExifInterface
-import android.media.FaceDetector
 import android.os.Build
 import java.io.File
 import java.text.SimpleDateFormat
@@ -63,11 +61,14 @@ internal object AlbumRead {
         val h = if (turned) bounds.outWidth else bounds.outHeight
         val plain = Photo(id, file, w, h, takenOf(file), now, shot = shotAt(file))
         val k = min(1f, 480f / max(w, h))
-        // (an even width: the face finder takes no other)
-        val sw = ((w * k).roundToInt() / 2 * 2).coerceAtLeast(2)
+        val sw = (w * k).roundToInt().coerceAtLeast(2)
         val sh = (h * k).roundToInt().coerceAtLeast(2)
         val small = picture(plain, sw, sh, shown = false) ?: return null
-        return judged(plain, small).also { small.recycle() }
+        return judged(plain, small) {
+            // (people a little way off are too small to be found at that size: looked for once more, twice as near)
+            val n = min(1f, 960f / max(w, h))
+            if (n < k * 1.3f) null else picture(plain, (w * n).roundToInt(), (h * n).roundToInt(), shown = false)
+        }.also { small.recycle() }
     }
 
     private fun shotAt(file: File): Boolean = runCatching { ExifInterface(file.path).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) != null }.getOrDefault(false)
@@ -79,7 +80,7 @@ internal object AlbumRead {
     }.getOrDefault(0L)
 
     /** [p] with what [small], a small reading of it, tells: where its faces are, its light, how sharp it is, its quiet corners. */
-    private fun judged(p: Photo, small: Bitmap): Photo {
+    private fun judged(p: Photo, small: Bitmap, nearer: () -> Bitmap?): Photo {
         val w = small.width
         val h = small.height
         val px = IntArray(w * h)
@@ -139,7 +140,14 @@ internal object AlbumRead {
             val sum = busy.sum()
             for (i in busy.indices) busy[i] = if (sum > 0f) busy[i] / sum else 1f / busy.size
         }
-        val faces = faces(small)
+        val faces = runCatching {
+            val first = AlbumFaces.find(px, w, h)
+            if (first != null && (0 until first.size / 3).maxOf { first[it * 3 + 2] } > 0.026f) first
+            else nearer()?.let { b ->
+                val near = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+                AlbumFaces.find(near, b.width, b.height, sure = 0.66f).also { b.recycle() }
+            } ?: first
+        }.onFailure { android.util.Log.w("Album", "faces: ${it.message}") }.getOrNull()
         if (faces != null) {
             // The middle of them, and whoever is in it is what it is of: each face counts for itself,
             // with what is under it (one point between them all left a father without his head on Home)
@@ -173,19 +181,6 @@ internal object AlbumRead {
             corners[k] = (kotlin.math.sqrt(max(0.0, m2 / n - m * m)) * 1.6 + edge / n * 6).toFloat().coerceIn(0f, 1f)
             corners[k + 4] = m.toFloat()
         }
-        return Photo(p.id, p.file, p.w, p.h, p.taken, p.added, fx, fy, tone, sharp.toFloat(), corners, p.shot, busy, faces, hues)
+        return Photo(p.id, p.file, p.w, p.h, p.taken, p.added, fx, fy, tone, sharp.toFloat(), corners, p.shot, busy, faces, hues, AlbumFaces.FINDER)
     }
-
-    /** The faces in [small] as [Photo.faces] keeps them, or null: Android's own finder, on the box itself. */
-    private fun faces(small: Bitmap): FloatArray? = runCatching {
-        val plain = small.copy(Bitmap.Config.RGB_565, false)
-        val found = arrayOfNulls<FaceDetector.Face>(8)
-        val n = FaceDetector(plain.width, plain.height, found.size).findFaces(plain, found)
-        plain.recycle()
-        val at = PointF()
-        (0 until n).mapNotNull { found[it] }.filter { it.confidence() >= 0.51f }.flatMap { f ->
-            f.getMidPoint(at)
-            listOf(at.x / small.width, at.y / small.height, f.eyesDistance() / small.width)
-        }.toFloatArray().takeIf { it.isNotEmpty() }
-    }.getOrNull()
 }

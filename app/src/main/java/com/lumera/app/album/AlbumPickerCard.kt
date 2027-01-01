@@ -53,8 +53,9 @@ private fun onHome(context: Context): String? = HomeProfiles.get(context).active
 
 /** (the one on Home read once in small and kept: it is 4K, and the card read it anew each time it came by, critic round 27) */
 private fun ownPicture(context: Context, on: String?): Bitmap? =
-    if (on != null) AlbumCards.small(on) ?: BitmapFactory.decodeFile(on, BitmapFactory.Options().apply { inSampleSize = 4 })?.also { AlbumCards.keep(on, it) }
-    else AlbumStore.load(context).let { all -> all.firstOrNull { AlbumWallpaper.fills(it) } ?: all.firstOrNull() }?.let { BitmapFactory.decodeFile(AlbumStore.thumb(context, it).path) }
+    (if (on != null) AlbumCards.small(on) ?: BitmapFactory.decodeFile(on, BitmapFactory.Options().apply { inSampleSize = 4 })?.also { AlbumCards.keep(on, it) } else null)
+        // (or the newest there is, when that file can't be read)
+        ?: AlbumStore.load(context).let { all -> all.firstOrNull { AlbumWallpaper.fills(it) } ?: all.firstOrNull() }?.let { BitmapFactory.decodeFile(AlbumStore.thumb(context, it).path) }
 
 @Composable
 private fun FromFile(of: Any?, ready: Bitmap?, read: suspend () -> Bitmap?) {

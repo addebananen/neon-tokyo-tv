@@ -55,29 +55,55 @@ internal object AlbumWallpaper {
     // ---- Two upright ones side by side ----
 
     /** Whether [photo] fills half of the screen with its own pixels. */
-    fun halves(photo: Photo, w: Int = W, h: Int = H) = photo.aspect in 0.4f..(w * 0.5f / h) && photo.w >= w * 0.498f && photo.h >= h * 0.996f
+    fun halves(photo: Photo, w: Int = W, h: Int = H) = photo.aspect in 0.4f..(w * 0.5f / h) && photo.w >= w * (0.5f + SEAM / 2) && photo.h >= h * 0.996f
 
-    private fun half(photo: Photo, w: Int, h: Int) = max(w * 0.5f / photo.w, h.toFloat() / photo.h).coerceAtMost(1f)
+    /** How wide the two go over into each other, of the screen: a dark line between them split the wall (whole-OS critic, round 66). */
+    const val SEAM = 0.05f
+
+    private fun half(photo: Photo, w: Int, h: Int) = max(w * (0.5f + SEAM / 2) / photo.w, h.toFloat() / photo.h).coerceAtMost(1f)
 
     /** [photo] in the right half, where most of it is seen, with [mate] in the left. */
-    fun paired(photo: Photo, mate: Photo, w: Int = W, h: Int = H): Place = high(photo, 1f, w, h).copy(beside = mate)
+    fun paired(photo: Photo, mate: Photo, w: Int = W, h: Int = H): Place = high(photo, true, w, h).copy(beside = mate)
 
     /** Where the one in the left half stands. */
-    fun beside(mate: Photo, w: Int = W, h: Int = H): Place = high(mate, 0f, w, h)
+    fun beside(mate: Photo, w: Int = W, h: Int = H): Place = high(mate, false, w, h)
 
-    private fun high(photo: Photo, x: Float, w: Int, h: Int): Place {
+    /** Where [photo] stands best in its own half: as far to the sides and up and down as it has more than that half takes. */
+    private fun high(photo: Photo, right: Boolean, w: Int, h: Int): Place {
         val k = half(photo, w, h)
-        return (0..12).map { Place(x, it / 12f, k) }.maxByOrNull { worth(photo, it, w, h) }!!
+        val pw = photo.w * k / w
+        val inner = 0.5f + SEAM / 2
+        val ends = if (right) 1f - pw to 1f - inner else inner - pw to 0f
+        val steps = if (pw > inner + 0.01f) 6 else 0
+        var best = Place(if (right) 1f else 0f, 0f, k)
+        var most = -99f
+        for (i in 0..steps) for (j in 0..16) {
+            // (a place is told by what is left over beside it: one that reaches past the middle is beyond its own ends)
+            val x = (ends.first + (ends.second - ends.first) * (if (steps == 0) 0f else i / steps.toFloat())) / (1f - pw)
+            val at = Place(x, j / 16f, k)
+            val v = worth(photo, at, w, h, side(right)) + (if (clear(photo, at, w, h, side(right))) 1f else 0f)
+            if (v > most + 0.0005f) { most = v; best = at }
+        }
+        return best
     }
+
+    /** What is seen of the one in the [right] half, or the left, from where the two begin to go over into each other. */
+    private fun side(right: Boolean) = if (right) 0.5f + SEAM / 4..1f else 0f..0.5f - SEAM / 4
 
     /** Those of [all] that can stand beside [photo], the ones taken nearest it first; none when it isn't one for that itself. */
     fun mates(photo: Photo, all: List<Photo>, w: Int = W, h: Int = H): List<Photo> {
-        if (!halves(photo, w, h)) return emptyList()
+        if (!halves(photo, w, h) || !clear(photo, high(photo, true, w, h), w, h, side(true))) return emptyList()
         // (the other of a burst is no company)
         fun apart(p: Photo) = kotlin.math.abs(p.taken - photo.taken)
-        return all.filter { it.id != photo.id && halves(it, w, h) && !(it.taken > 0 && photo.taken > 0 && apart(it) < 4_000L) }
-            .sortedBy { if (it.taken > 0 && photo.taken > 0) apart(it) else Long.MAX_VALUE }.take(12)
+        return all.filter { it.id != photo.id && halves(it, w, h) && !(it.taken > 0 && photo.taken > 0 && apart(it) < 4_000L) && leftOf(it, w, h) }
+            // (of the same day first, then the same week; among those the one as bright as this where they meet)
+            .sortedWith(compareBy<Photo> { if (it.taken <= 0 || photo.taken <= 0) 9L else when (apart(it) / 3_600_000L) { in 0L..19L -> 0L; in 20L..191L -> 1L; else -> 9L } }
+                .thenBy { kotlin.math.abs(it.corners[5] - photo.corners[4]) + kotlin.math.abs(it.corners[7] - photo.corners[6]) }.thenBy { apart(it) }).take(12)
     }
+
+    /** Whether everybody in [p] is seen with it in the left half; kept, an album has hundreds to ask of. */
+    private val lefts = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    private fun leftOf(p: Photo, w: Int, h: Int) = p.faces == null || lefts.getOrPut("${p.id}|${p.finder}|$w|$homeTabs") { clear(p, beside(p, w, h), w, h, side(false)) }
 
     /** What two that stand side by side have in common, in words. */
     fun together(a: Photo, b: Photo): String {
@@ -113,6 +139,17 @@ internal object AlbumWallpaper {
                 val v = worth(photo, at, w, h) - 0.5f * (k / cover - 1f)
                 if (v > most + 0.02f) { most = v; best = at }
             }
+            // Somebody is hidden wherever it stands: a little smaller, let go at the left and the foot as one that
+            // hasn't the pixels is (a boy's mouth was behind a tile, and a guest's whole face under the clock, critic 5)
+            // (for somebody the picture is of: not for a poster over a street)
+            if ((photo.faces?.let { f -> (0 until f.size / 3).maxOf { f[it * 3 + 2] } } ?: 0f) >= 0.03f && !clear(photo, best, w, h)) for (i in 1..5) {
+                val k = cover * (1f - 0.05f * i)
+                val at = best(photo, k, w, h)
+                val free = clear(photo, at, w, h)
+                val v = worth(photo, at, w, h) - 0.9f * (1f - k / cover)
+                if (free || v > most + 0.12f) { most = v; best = at }
+                if (free) break
+            }
             return best
         }
         // As large as it is and the screen allows, at the right edge: one let go on all four sides floats
@@ -126,6 +163,11 @@ internal object AlbumWallpaper {
             val at = best(photo, k, w, h)
             val v = worth(photo, at, w, h) - 0.3f * (1f - k / most)
             if (v > top + 0.02f) { top = v; best = at }
+        }
+        // Nobody in it is seen even so: smaller still, up over the tiles (a cat's face sat behind a widget)
+        if (photo.faces != null && !anybody(photo, best, w, h)) for (i in 1..4) {
+            val at = best(photo, min(most, h.toFloat() / photo.h) * (1f - 0.07f * i), w, h)
+            if (anybody(photo, at, w, h)) return at
         }
         return best
     }
@@ -153,7 +195,7 @@ internal object AlbumWallpaper {
     }
 
     /** How much of what there is to see in [photo] is seen on Home with it at [at]: up to 1. */
-    fun worth(photo: Photo, at: Place, w: Int = W, h: Int = H): Float {
+    fun worth(photo: Photo, at: Place, w: Int = W, h: Int = H, /** From where to where across the screen it is seen. */ part: ClosedFloatingPointRange<Float> = 0f..1f): Float {
         val n = Photo.EYES
         val left = (w - photo.w * at.k) * at.x / w
         val top = (h - photo.h * at.k) * at.y / h
@@ -168,7 +210,7 @@ internal object AlbumWallpaper {
             // (nobody misses the ground they stand on as much as the heads they lost: the lower in it, the less)
             val of = seen * (1.25f - 0.75f * v)
             all += of
-            sum += of * free(left + u * pw, top + v * ph)
+            sum += of * (if (left + u * pw in part) free(left + u * pw, top + v * ph) else -0.35f)
         }
         var worth = if (all > 0f) sum / all else 0f
         // A head off the screen, or behind something of Home's, is worse than any amount of nothing
@@ -178,13 +220,44 @@ internal object AlbumWallpaper {
                 val d = f[i * 3 + 2] * photo.w
                 val x0 = left + (f[i * 3] - 1.1f * d / photo.w) * pw; val x1 = left + (f[i * 3] + 1.1f * d / photo.w) * pw
                 val y0 = top + (f[i * 3 + 1] - 1.7f * d / photo.h) * ph; val y1 = top + (f[i * 3 + 1] + 1.7f * d / photo.h) * ph
-                val seen = max(0f, min(1f, x1) - max(0f, x0)) * max(0f, min(1f, y1) - max(0f, y0)) / max(1e-6f, (x1 - x0) * (y1 - y0))
+                val seen = max(0f, min(part.endInclusive, x1) - max(part.start, x0)) * max(0f, min(1f, y1) - max(0f, y0)) / max(1e-6f, (x1 - x0) * (y1 - y0))
                 val behind = max(0f, y1 - max(y0, homeTabs + TILES)) / max(1e-6f, y1 - y0)
-                val buttons = if (x1 > 0.765f && y0 < 0.13f) 0.5f else 0f
-                worth -= each * (1.3f * (1f - seen) + 0.8f * behind.coerceIn(0f, 1f) + buttons)
+                // (a passer-by far off less than somebody the picture is of)
+                worth -= each * (f[i * 3 + 2] / 0.03f).coerceIn(0.35f, 1f) * (1.3f * (1f - seen) + 0.8f * behind.coerceIn(0f, 1f) + (if (worded(x0, y0, x1, y1)) 0.35f else 0f))
             }
         }
         return worth
+    }
+
+    /** Whether something there lies under Home's round buttons, its clock or its tabs, or what is said at the far end of those. */
+    private fun worded(x0: Float, y0: Float, x1: Float, y1: Float): Boolean {
+        fun over(a: Float, b: Float, c: Float, d: Float) = x1 > a && x0 < c && y1 > b && y0 < d
+        return over(0.77f, 0.06f, 0.945f, 0.13f) || over(0.058f, 0.07f, 0.235f, 0.185f) || over(0.058f, homeTabs, 0.34f, homeTabs + 0.05f) || over(0.775f, homeTabs, 0.945f, homeTabs + 0.05f)
+    }
+
+    /** Everybody in [photo] at [at] is seen: no head off the screen, behind Home's tiles or under its words. */
+    fun clear(photo: Photo, at: Place, w: Int = W, h: Int = H, part: ClosedFloatingPointRange<Float> = 0f..1f): Boolean {
+        return seen(photo, at, w, h, part).all { it }
+    }
+
+    /** Whether anybody at all in it is seen whole there. */
+    private fun anybody(photo: Photo, at: Place, w: Int, h: Int) = seen(photo, at, w, h, 0f..1f).any { it }
+
+    /** For each face in [photo] whether it is seen there. */
+    private fun seen(photo: Photo, at: Place, w: Int, h: Int, part: ClosedFloatingPointRange<Float>): List<Boolean> {
+        val f = photo.faces ?: return emptyList()
+        val left = (w - photo.w * at.k) * at.x / w
+        val top = (h - photo.h * at.k) * at.y / h
+        val pw = photo.w * at.k / w
+        val ph = photo.h * at.k / h
+        return (0 until f.size / 3).map { i ->
+            val d = f[i * 3 + 2] * photo.w
+            val x = left + f[i * 3] * pw
+            val y = top + f[i * 3 + 1] * ph
+            val rx = 0.8f * d / photo.w * pw
+            val ry = 1.1f * d / photo.h * ph
+            !(x - rx < part.start || x + rx > part.endInclusive || y - ry < 0f || y + ry > homeTabs + TILES + 0.01f || worded(x - rx, y - ry, x + rx, y + ry))
+        }
     }
 
     /** What a place on Home is worth to a picture behind it: 1 where nothing of Home's lies over it. */
@@ -208,14 +281,13 @@ internal object AlbumWallpaper {
         val own = placed(photo, w, h).k
         // (no larger than a canvas takes in one piece)
         val most = min(1f, kotlin.math.sqrt(MOST / (photo.w.toFloat() * photo.h)))
-        return listOf(whole, own, if (fills(photo, w, h)) own else widest(photo, w, h), min(most, own * 1.45f)).sorted().fold(ArrayList()) { all, k -> if (all.isEmpty() || k > all.last() * 1.03f) all.add(k); all }
+        return listOf(whole, own, if (fills(photo, w, h)) max(own, max(w.toFloat() / photo.w, h.toFloat() / photo.h).coerceAtMost(1f)) else widest(photo, w, h), min(most, own * 1.45f)).sorted().fold(ArrayList()) { all, k -> if (all.isEmpty() || k > all.last() * 1.03f) all.add(k); all }
     }
 
-    /** [at] in the next size; past the largest with one of [mates] beside it, and then the smallest again. */
-    fun sized(photo: Photo, at: Place, w: Int = W, h: Int = H, mates: List<Photo> = emptyList()): Place {
+    /** [at] in the next size, and past the largest the smallest again; one of two side by side alone. */
+    fun sized(photo: Photo, at: Place, w: Int = W, h: Int = H): Place {
         val all = sizes(photo, w, h)
         if (at.beside != null) return own(photo, all.first(), w, h)
-        if (mates.isNotEmpty() && all.none { it > at.k * 1.03f }) return paired(photo, mates.first(), w, h)
         val k = all.firstOrNull { it > at.k * 1.03f } ?: all.first()
         if (same(at, own(photo, at.k, w, h))) return own(photo, k, w, h)
         // (moved by hand: what is in the middle of the free part stays there)
@@ -234,7 +306,7 @@ internal object AlbumWallpaper {
 
     /** [at] moved by [dx], [dy] pixels of the screen, as far as there is room; the same one where there is none. */
     fun moved(photo: Photo, at: Place, dx: Float, dy: Float, w: Int = W, h: Int = H): Place {
-        fun along(v: Float, room: Float, by: Float) = if (kotlin.math.abs(room) < 2f) v else (v + by / room).coerceIn(0f, 1f)
+        fun along(v: Float, room: Float, by: Float) = if (by == 0f || kotlin.math.abs(room) < 2f) v else (v + by / room).coerceIn(0f, 1f)
         return at.copy(x = along(at.x, w - photo.w * at.k, dx), y = along(at.y, h - photo.h * at.k, dy))
     }
 
@@ -283,8 +355,9 @@ internal object AlbumWallpaper {
         whole.recycle()
         if (!ok) { file.delete(); return false }
         val id = profiles.active().id
-        if (place != null && keep) prefs(app).edit().putString("place:${photo.id}", "${place.x}|${place.y}|${place.k}" + (place.beside?.let { "|${it.id}" } ?: "")).apply()
-        prefs(app).edit().putString("wall:$id", "${photo.id}|${file.absolutePath}").putLong("wall_day:$id", today()).apply()
+        // (where it stands by itself is no choice: kept as one, it stood there still when the box knew better)
+        if (place != null && keep) prefs(app).edit().apply { if (place == placed(photo)) remove("place:${photo.id}") else putString("place:${photo.id}", "${place.x}|${place.y}|${place.k}" + (place.beside?.let { "|${it.id}" } ?: "")) }.apply()
+        prefs(app).edit().putString("wall:$id", "${photo.id}|${file.absolutePath}").putLong("wall_day:$id", today()).apply { stood.beside.let { if (it == null) remove("wall_mate:$id") else putString("wall_mate:$id", "${it.id}|${file.absolutePath}") } }.apply()
         android.os.Handler(android.os.Looper.getMainLooper()).post { profiles.edit(id) { it.copy(background = file.absolutePath) } }
         android.util.Log.i("Album", "on Home: ${photo.w}x${photo.h}, ${if (fills(photo)) "the whole screen" else "at its real size"}, ${android.os.SystemClock.uptimeMillis() - at} ms")
         return true
@@ -296,7 +369,19 @@ internal object AlbumWallpaper {
         val said = told?.take(3)?.mapNotNull { it.toFloatOrNull() }
         if (said?.size != 3 || said[2] !in 0.01f..1f) return placed(photo)
         val mate = told.getOrNull(3)?.let { id -> AlbumStore.photos.value.firstOrNull { it.id == id } ?: return placed(photo) }
-        return Place(said[0].coerceIn(0f, 1f), said[1].coerceIn(0f, 1f), said[2], mate)
+        // (two side by side: only how far down it stands is anybody's to say)
+        if (mate != null) return if (halves(photo) && halves(mate)) paired(photo, mate).copy(y = said[1].coerceIn(0f, 1f)) else placed(photo)
+        return Place(said[0].coerceIn(0f, 1f), said[1].coerceIn(0f, 1f), said[2])
+    }
+
+    /** What puts the picture on Home back where it ought to stand once it has been looked through anew, or null where that is not for the box to say. */
+    fun standing(context: Context): (() -> Unit)? {
+        val id = worn(context) ?: return null
+        val photo = AlbumStore.photos.value.firstOrNull { it.id == id } ?: return null
+        val profile = HomeProfiles.get(context).active()
+        if (prefs(context).contains("place:$id") || prefs(context).getString("wall_mate:${profile.id}", null)?.substringAfter('|') == profile.background) return null
+        val was = placed(photo)
+        return { making { if (worn(context) == id && placed(photo) != was) wear(context, photo) } }
     }
 
     /** Home's own wallpaper again. */
@@ -332,7 +417,9 @@ internal object AlbumWallpaper {
         val best = others.filter { fills(it) || mate(it) != null }.ifEmpty { others }
         // (this week in other years first, whatever its shape: that is the one to wake up to)
         val day = others.filter { AlbumDeck.yearsAgo(it.taken, System.currentTimeMillis()) != null }.let { l -> l.filter { it in best }.ifEmpty { l } }.ifEmpty { best }
-        val p = day.randomOrNull() ?: return false
+        // (one where nobody in it is hidden by what Home has over it, if there is any)
+        val mixed = day.shuffled()
+        val p = mixed.take(60).firstOrNull { clear(it, placed(it)) } ?: mixed.firstOrNull() ?: return false
         val own = prefs(context).contains("place:${p.id}")
         return wear(context, p, if (own || fills(p)) null else mate(p)?.let { paired(p, it) }, keep = false)
     }
@@ -342,6 +429,10 @@ internal object AlbumWallpaper {
         val id = worn(context) ?: return null
         val photo = AlbumStore.load(context).firstOrNull { it.id == id } ?: return null
         if (!AlbumStore.setup.value.dates) return null
-        return AlbumDeck.yearsAgo(photo.taken, System.currentTimeMillis())?.let { AlbumStage.spelt(it) + " ago this week" }
+        val said = AlbumDeck.memory(photo.taken, System.currentTimeMillis())
+        // (two side by side: only what is true of both)
+        val profile = HomeProfiles.get(context).active()
+        val mate = prefs(context).getString("wall_mate:${profile.id}", null)?.takeIf { it.substringAfter('|') == profile.background }?.substringBefore('|')?.let { m -> AlbumStore.photos.value.firstOrNull { it.id == m } }
+        return said?.takeIf { mate == null || AlbumDeck.memory(mate.taken, System.currentTimeMillis()) == it }
     }
 }

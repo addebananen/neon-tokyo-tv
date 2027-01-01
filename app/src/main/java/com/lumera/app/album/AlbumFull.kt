@@ -235,7 +235,7 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
                 // The picture hangs still; it is its light that breathes
                 val breath = if (stage.look.still) 0f else sin(t * 2 * PI / 11).toFloat()
                 stage.glow(c, r.centerX(), r.centerY() - 60 * s, r.width() * (0.95f + 0.05f * breath), r.height() * (1.15f + 0.05f * breath), piece.pic.photo.tone, (0.38f + 0.06f * breath) * alpha)
-                val edge = 26f * s
+                val edge = 30f * s
                 r.inset(-edge, -edge)
                 stage.shadow(c, r, 150f * s, 0f, 46f * s, 0.6f * alpha)
                 border.color = 0xFFF4F1EA.toInt()

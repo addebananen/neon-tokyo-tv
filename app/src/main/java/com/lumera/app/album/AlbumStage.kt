@@ -84,7 +84,11 @@ internal data class AlbumLook(
     /** How long a picture stays, 1 = as made; larger is slower. */
     val pace: Float = 1f,
     /** Reduce motion: everything drifts far slower, and nothing is thrown or turned. */
-    val still: Boolean = false
+    val still: Boolean = false,
+    /** How many pictures stand together: -1 a few large, 0 as made, 1 many small. */
+    val many: Int = 0,
+    /** What the gallery's frames are of. */
+    val frames: AlbumFrames = AlbumFrames.Mixed
 )
 
 internal class AlbumStage(
@@ -107,6 +111,8 @@ internal class AlbumStage(
     val wf = w.toFloat()
     val hf = h.toFloat()
     var frame = 0L
+    /** Where On This Day goes on the next time it comes. */
+    var dayAt = 0
 
     /** The album's page stands round the show, which plays whole on a screen in it ([SCREEN]); else it has the panel to itself. */
     var paged = false
@@ -164,8 +170,10 @@ internal class AlbumStage(
     fun today(): Long = now()
 
     /** How far what stands still all night is moved this minute, in whole pixels: nothing burns in. */
-    val nudgeX: Float get() = Math.round(((now() / 60_000L).toInt() % 7 - 3) * 6f * s).toFloat()
-    val nudgeY: Float get() = Math.round(((now() / 60_000L).toInt() / 7 % 5 - 2) * 6f * s).toFloat()
+    // (there and back again a hair at a time: from the one end straight to the other, all of a view hopped, critic 5)
+    val nudgeX: Float get() = Math.round(sway(now() / 60_000L) * 3f * s).toFloat()
+    val nudgeY: Float get() = Math.round(sway(now() / 60_000L / 5) * 3f * s).toFloat()
+    private fun sway(t: Long): Int = (t % 24).toInt().let { if (it <= 12) it - 6 else 18 - it }
 
     /** The small words are gone on the page's screen, where nobody could read them. */
     val fine: Float get() = 1f - inPage
@@ -355,15 +363,14 @@ internal class AlbumStage(
 
     fun wordsFor(p: Photo): String? {
         if (!look.dates || p.taken <= 0L) return null
-        return when (val y = AlbumDeck.yearsAgo(p.taken, now())) {
-            null -> "Taken in ${dateWords(p.taken)}"
-            else -> "${spelt(y)} $AGO"
-        }
+        return AlbumDeck.memory(p.taken, now()) ?: "Taken in ${dateWords(p.taken)}"
     }
 
     /** The thread of the view being drawn, and how much of its words is there (0..1). */
     var told: AlbumThread? = null
     var toldBy = 1f
+    /** How much is there of what the view says of its pictures: gone before the view itself goes, so no words lie half seen over the next. */
+    var saidBy = 1f
     /** Where the view just drawn had its clock; and how much of it is shown, as one view gives way to another whose clock stands elsewhere. */
     var clockAt: String? = null
     var clockBy = 1f
@@ -375,9 +382,9 @@ internal class AlbumStage(
      * The time and the date in a corner, white over a breath of night or, on a calm bright sky, night
      * on the sky itself; [caption]: when the picture was taken, under the date.
      */
-    fun clock(c: Canvas, corner: Corner, shown: Float, dark: Boolean = false, shade: Float = 0.5f, caption: String? = null, margin: Float = 172f * s) {
+    fun clock(c: Canvas, corner: Corner, shown: Float, dark: Boolean = false, shade: Float = 0.5f, caption: String? = null, margin: Float = 172f * s, /** In a narrow place: the weekday over the date. */ narrow: Boolean = false) {
         // (the thread the view is on, and the month beside it where the thread doesn't say when; the years since say more than either)
-        val thread = told?.takeIf { look.dates && caption?.endsWith(AGO) != true }
+        val thread = told?.takeIf { look.dates && !AlbumDeck.isMemory(caption) }
         // (how much of a line there is under the date: the clock over it moves as that comes and goes, never in one step)
         val said = if (caption != null) 1f else if (thread != null) toldBy else 0f
         val alpha = shown * clockBy
@@ -394,7 +401,8 @@ internal class AlbumStage(
         ink.color = colour
         small.color = colour
         val x = (if (right) wf - margin else margin) + nudgeX
-        val lines = (if (look.clock) 1f else 0f) + said
+        val day = if (narrow && look.clock) date.indexOf(' ') else -1
+        val lines = (if (look.clock) 1f else 0f) + said + (if (day > 0) 0.82f else 0f)
         var y = if (top) margin + (if (look.clock) 118f * s else 30f * s) else hf - margin + 8f * s - (lines - 1f) * 68f * s
         y += nudgeY
         if (look.clock) {
@@ -405,11 +413,11 @@ internal class AlbumStage(
             y = timeY + 74f * s
             small.textSize = 46f * s
             small.alpha = (alpha * 225 * fine).roundToInt()
-            c.drawText(date, x, y, small)
+            if (day > 0) { c.drawText(date, 0, day, x, y, small); y += 56f * s; c.drawText(date, day + 1, date.length, x, y, small) } else c.drawText(date, x, y, small)
             y += 68f * s
         }
         if (thread != null) {
-            val a = alpha * fine
+            val a = alpha * fine * saidBy
             ink.textSize = 52f * s
             ink.alpha = (a * toldBy * 245).roundToInt()
             val name = ink.measureText(thread.title)
@@ -429,9 +437,9 @@ internal class AlbumStage(
             }
         } else if (caption != null) {
             // (the years since, on the very days: the line worth reading aloud)
-            val told = if (caption.endsWith(AGO)) ink else small
+            val told = if (AlbumDeck.isMemory(caption)) ink else small
             told.textSize = (if (told === ink) 54f else 46f) * s
-            told.alpha = (alpha * fine * (if (told === ink) 245 else 215)).roundToInt()
+            told.alpha = (alpha * fine * saidBy * (if (told === ink) 245 else 215)).roundToInt()
             c.drawText(caption, x, y + (if (told === ink) 6f * s else 0f), told)
         }
     }
@@ -440,7 +448,9 @@ internal class AlbumStage(
     fun quietCorner(p: Photo, last: Photo = p): Pair<Corner, Boolean> {
         fun of(i: Int) = if (i % 2 == 0) p else last
         val order = intArrayOf(2, 0, 1, 3)
-        val best = order.minByOrNull { i -> of(i).corners[i] + 0.12f * order.indexOf(i) * 0.5f } ?: 2
+        // (never over anybody's face)
+        fun over(i: Int) = of(i).faces?.let { f -> (0 until f.size / 3).any { k -> val x = f[k * 3]; val y = f[k * 3 + 1]; val d = f[k * 3 + 2]; (if (i % 2 == 0) x - d < 0.26f else x + d > 0.74f) && (if (i < 2) y - d < 0.24f else y + d > 0.72f) } } == true
+        val best = order.minByOrNull { i -> of(i).corners[i] + 0.12f * order.indexOf(i) * 0.5f + (if (over(i)) 2f else 0f) } ?: 2
         val corner = Corner.entries[best]
         return corner to (of(best).corners[best + 4] > 0.74f && of(best).corners[best] < 0.2f)
     }
@@ -462,7 +472,6 @@ internal class AlbumStage(
     }
 
     companion object {
-        private const val AGO = "ago this week"
         private val SPELT = listOf("", "A year", "Two years", "Three years", "Four years", "Five years", "Six years", "Seven years", "Eight years", "Nine years", "Ten years", "Eleven years", "Twelve years")
         /** So many years, as one says it. */
         fun spelt(years: Int): String = SPELT.getOrNull(years) ?: "$years years"

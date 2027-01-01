@@ -39,9 +39,12 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
 
     fun covers(r: RectF) = r.left <= 0.5f && r.top <= 0.5f && r.right >= w - 0.5f && r.bottom >= h - 0.5f
 
-    private val split = Paint().apply { color = 0xFF05070C.toInt() }
-    /** The thin dark between two pictures side by side. */
-    private val gap = w * 7f / 3840f
+    /** Half of how wide two side by side go over into each other. */
+    private val seam = Math.round(w * AlbumWallpaper.SEAM / 2).toFloat()
+    private val over = Paint().apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        shader = LinearGradient(w * 0.5f - seam, 0f, w * 0.5f + seam, 0f, IntArray(9) { val u = 1f - it / 8f; Color.argb((255 * u * u * (3 - 2 * u)).roundToInt(), 0, 0, 0) }, null, Shader.TileMode.CLAMP)
+    }
 
     /** Another upright one in the left half, [m] read to the size of [r]; come [k] (0..1) of its way in from the left. */
     fun mate(c: Canvas, m: Bitmap, r: RectF, k: Float, alpha: Float = 1f) {
@@ -49,10 +52,16 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         val half = w * 0.5f
         c.save()
         c.translate(-(1f - k) * half, 0f)
-        c.drawRect(half - gap, 0f, half + gap, h.toFloat(), split)
-        c.clipRect(0f, 0f, half - gap, h.toFloat())
         paint.alpha = (alpha * 255).roundToInt()
+        c.save()
+        c.clipRect(0f, 0f, half - seam, h.toFloat())
         c.drawBitmap(m, r.left.roundToInt().toFloat(), r.top.roundToInt().toFloat(), paint)
+        c.restore()
+        // (only the strip where the one goes over into the other is a layer)
+        val strip = c.saveLayer(half - seam, 0f, half + seam, h.toFloat(), null)
+        c.drawBitmap(m, r.left.roundToInt().toFloat(), r.top.roundToInt().toFloat(), paint)
+        c.drawRect(half - seam, 0f, half + seam, h.toFloat(), over)
+        c.restoreToCount(strip)
         paint.alpha = 255
         c.restore()
     }
@@ -134,7 +143,11 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
             val l = (r0 * 0.3f + g0 * 0.59f + b0 * 0.11f)
             val k = if (even != null) even * (1f - 0.3f * (i / sw) / sh) else 0.40f + 0.42f * (i % sw) / sw - 0.26f * (i / sw) / sh
             fun one(v: Int, tone: Int) = ((l + (v - l) * 1.5f) * 0.72f + tone * 0.28f * (l / 255f + 0.25f)).let { it * k }.roundToInt().coerceIn(0, 255)
-            px[i] = Color.rgb(one(r0, Color.red(photo.tone)), one(g0, Color.green(photo.tone)), one(b0, Color.blue(photo.tone)))
+            val lit = Color.rgb(one(r0, Color.red(photo.tone)), one(g0, Color.green(photo.tone)), one(b0, Color.blue(photo.tone)))
+            // (a white sky goes on as grey murk: what has next to no colour of its own takes the night's)
+            val top = max(Color.red(lit), max(Color.green(lit), Color.blue(lit)))
+            val has = (top - min(Color.red(lit), min(Color.green(lit), Color.blue(lit)))) / top.coerceAtLeast(1).toFloat()
+            px[i] = if (even != null) lit else AlbumStage.mix(lit, NIGHT, 0.55f * (1f - has / 0.3f).coerceIn(0f, 1f))
         }
         // (straight to the screen from so few would show their grid: once by way of a middle size)
         return Bitmap.createScaledBitmap(Bitmap.createBitmap(px, sw, sh, Bitmap.Config.ARGB_8888), w / 8, h / 8, true)
@@ -155,5 +168,5 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         return pass(pass(px, 1, 0), 0, 1)
     }
 
-    private companion object { const val CALM = 0.40f }
+    private companion object { const val CALM = 0.40f; const val NIGHT = 0xFF16264E.toInt() }
 }
