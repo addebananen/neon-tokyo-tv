@@ -52,14 +52,16 @@ internal object AlbumRead {
     }
 
     /** What there is to know of a file just landed, or null when it isn't a picture that can be shown. */
-    fun look(id: String, file: File, now: Long): Photo? {
+    fun look(id: String, file: File, now: Long, saved: Long = 0L): Photo? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val turned = turnOf(file).let { it == 90 || it == 270 }
         val w = if (turned) bounds.outHeight else bounds.outWidth
         val h = if (turned) bounds.outWidth else bounds.outHeight
-        val plain = Photo(id, file, w, h, takenOf(file), now, shot = shotAt(file))
+        // (what a chat has passed on says nothing of when it was taken: the day the phone had it from is close to it, and
+        // one made this very moment is only the copy it sends)
+        val plain = Photo(id, file, w, h, takenOf(file).let { if (it > 0L) it else saved.takeIf { s -> s in 631_152_000_000L..now - 600_000L } ?: 0L }, now, shot = shotAt(file))
         val k = min(1f, 480f / max(w, h))
         val sw = (w * k).roundToInt().coerceAtLeast(2)
         val sh = (h * k).roundToInt().coerceAtLeast(2)
@@ -148,21 +150,6 @@ internal object AlbumRead {
                 AlbumFaces.find(near, b.width, b.height, sure = 0.66f).also { b.recycle() }
             } ?: first
         }.onFailure { android.util.Log.w("Album", "faces: ${it.message}") }.getOrNull()
-        if (faces != null) {
-            // The middle of them, and whoever is in it is what it is of: each face counts for itself,
-            // with what is under it (one point between them all left a father without his head on Home)
-            val n = faces.size / 3
-            val sizes = (0 until n).map { faces[it * 3 + 2] }
-            fx = (0 until n).sumOf { (faces[it * 3] * sizes[it]).toDouble() }.toFloat() / sizes.sum()
-            fy = (0 until n).sumOf { (faces[it * 3 + 1] * sizes[it]).toDouble() }.toFloat() / sizes.sum()
-            val seen = FloatArray(busy.size)
-            for (k in 0 until n) {
-                var sum = 0f
-                val one = FloatArray(busy.size) { i -> val dx = ((i % eyes + 0.5f) / eyes - faces[k * 3]) / 0.11f; val dy = ((i / eyes + 0.5f) / eyes - faces[k * 3 + 1] - 0.04f) / 0.14f; kotlin.math.exp(-dx * dx - dy * dy).also { sum += it } }
-                for (i in seen.indices) seen[i] += one[i] / sum / n
-            }
-            for (i in busy.indices) busy[i] = busy[i] * 0.35f + seen[i] * 0.65f
-        }
 
         // The corners a clock could stand in: how much they vary, and how bright they are
         val corners = FloatArray(8)
@@ -181,6 +168,47 @@ internal object AlbumRead {
             corners[k] = (kotlin.math.sqrt(max(0.0, m2 / n - m * m)) * 1.6 + edge / n * 6).toFloat().coerceIn(0f, 1f)
             corners[k + 4] = m.toFloat()
         }
-        return Photo(p.id, p.file, p.w, p.h, p.taken, p.added, fx, fy, tone, sharp.toFloat(), corners, p.shot, busy, faces, hues, AlbumFaces.FINDER)
+        return Photo(p.id, p.file, p.w, p.h, p.taken, p.added, fx, fy, tone, sharp.toFloat(), corners, p.shot, busy, faces, hues, AlbumFaces.FACES).also { led(it, faces, 0) }
+    }
+
+    /**
+     * [p] is of [found], as [Photo.faces], who are [before] beside others it was of already. The middle of them all
+     * is what it is of: each counts for itself, with what is under it (one point between them all left a father
+     * without his head on Home).
+     */
+    private fun led(p: Photo, found: FloatArray?, before: Int) {
+        val n = (found ?: return).size / 3
+        val busy = p.busy ?: return
+        val eyes = Photo.EYES
+        val all = p.heads ?: return
+        val sizes = (0 until all.size / 3).map { all[it * 3 + 2] }
+        p.fx = sizes.indices.sumOf { (all[it * 3] * sizes[it]).toDouble() }.toFloat() / sizes.sum()
+        p.fy = sizes.indices.sumOf { (all[it * 3 + 1] * sizes[it]).toDouble() }.toFloat() / sizes.sum()
+        val seen = FloatArray(busy.size)
+        for (k in 0 until n) {
+            var sum = 0f
+            val one = FloatArray(busy.size) { i -> val dx = ((i % eyes + 0.5f) / eyes - found[k * 3]) / 0.11f; val dy = ((i / eyes + 0.5f) / eyes - found[k * 3 + 1] - 0.04f) / 0.14f; kotlin.math.exp(-dx * dx - dy * dy).also { sum += it } }
+            for (i in seen.indices) seen[i] += one[i] / sum / n
+        }
+        val part = if (before == 0) 0.65f else 0.65f * n / (n + before)
+        p.busy = FloatArray(busy.size) { busy[it] * (1f - part) + seen[it] * part }
+    }
+
+    /** [p] looked through once more by [folk], for those in it without a face to be seen. Takes a second or so on the box. */
+    fun folk(p: Photo, folk: AlbumFolk) {
+        val k = min(1f, AlbumFolk.SIDE.toFloat() / max(p.w, p.h))
+        val b = picture(p, (p.w * k).roundToInt().coerceAtLeast(32), (p.h * k).roundToInt().coerceAtLeast(32), shown = false)
+        if (b != null) {
+            val px = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+            val all = folk.find(px, b.width, b.height)
+            p.faces = AlbumFolk.people(all, p.faces)
+            val found = AlbumFolk.heads(all, p.faces, p.aspect, AlbumFolk.Look(px, b.width, b.height))
+            b.recycle()
+            if (found != null) {
+                p.others = found
+                led(p, FloatArray(found.size / 4 * 3) { found[it / 3 * 4 + it % 3] }, (p.faces?.size ?: 0) / 3)
+            }
+        }
+        p.finder = AlbumFaces.FINDER
     }
 }

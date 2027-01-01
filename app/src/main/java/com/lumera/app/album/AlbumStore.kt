@@ -57,7 +57,7 @@ internal object AlbumStore {
                 val a = JSONArray(index(context).readText())
                 (0 until a.length()).mapNotNull { Photo.of(a.getJSONObject(it), folder) }.filter { it.file.length() > 0L }
             }.getOrDefault(emptyList())
-            _look.value = AlbumSetup.read(prefs(context))
+            _look.value = AlbumSetup.read(prefs(context), AlbumWallpaper.changesDaily(context))
             _photos.value = list
             loaded = true
             // (what was taken out last time is gone for good now, and half of a picture never finished)
@@ -68,40 +68,70 @@ internal object AlbumStore {
         }
     }
 
-    /** Pictures that came before the box could find faces as well as it can now are gone through once more, behind everything else. */
+    /**
+     * Each picture is gone through once more behind everything else, for who is in it without a face to be seen
+     * ([AlbumFolk]); and those that came before the box could find faces as well as it can now, for those too.
+     */
     private fun lookAgain(context: Context) {
-        val old = _photos.value.filter { it.finder < AlbumFaces.FINDER }
-        if (old.isEmpty()) return
+        synchronized(again) {
+            if (looking || _photos.value.none { it.finder < AlbumFaces.FINDER }) return
+            looking = true
+        }
         kotlin.concurrent.thread(name = "album-again", isDaemon = true, priority = Thread.MIN_PRIORITY) {
+            var n = 0
             runCatching {
-                // (what opened the album goes first)
+                // (what opened the album goes first, and those still on their way from the phone)
                 Thread.sleep(4_000)
-                // (the one on Home stands again where nobody in it is hidden, unless it was put there by hand)
-                val home = AlbumWallpaper.standing(context)
                 val sound = context.getSystemService(android.media.AudioManager::class.java)
-                old.forEachIndexed { i, p ->
+                val folk = AlbumFolk()
+                while (true) {
+                    val p = _photos.value.firstOrNull { it.finder < AlbumFaces.FINDER } ?: break
                     // (five hundred pictures through a face finder is minutes of work: never beside a game or a
                     // film, which need the box's cores for themselves; speed critic, round 31)
                     while (com.lumera.app.os.NeonOs.box && (com.lumera.app.os.OsGames.inFront != null || sound?.isMusicActive == true)) Thread.sleep(5_000)
-                    AlbumRead.look(p.id, p.file, p.added)?.let { p.seen(it) } ?: run { p.finder = AlbumFaces.FINDER }
-                    if (i % 20 == 19) write(context)
+                    lookInto(p, folk)
+                    if (++n % 20 == 0) write(context)
                     Thread.sleep(60)
                 }
                 write(context)
-                home?.invoke()
-                android.util.Log.i(TAG, "looked through ${old.size} again, ${old.count { it.faces != null }} with faces")
+                AlbumThreads.looked++
+                // (the one on Home, were it put there meanwhile, stands again where nobody in it is hidden, unless it was put there by hand)
+                AlbumWallpaper.standAgain(context)
+                android.util.Log.i(TAG, "looked through $n again, ${_photos.value.count { it.faces != null }} with faces, ${_photos.value.count { it.others != null }} with others")
             }.onFailure { android.util.Log.w(TAG, "looking again stopped: ${it.message}") }
+            synchronized(again) { looking = false }
+            // (one that came in just as it was done)
+            if (n > 0) lookAgain(context)
         }
     }
+    private val again = Any()
+    private var looking = false
+
+    private fun lookInto(p: Photo, folk: AlbumFolk) {
+        // (one that can't be read is not asked again until the finder is another)
+        runCatching {
+            if (p.finder < AlbumFaces.FACES) AlbumRead.look(p.id, p.file, p.added)?.let { p.seen(it) }
+            AlbumRead.folk(p, folk)
+        }.onFailure { android.util.Log.w(TAG, "couldn't look into ${p.id}: ${it.message}") }
+        p.finder = AlbumFaces.FINDER
+    }
+
+    /** All there is to know of [photo] is known after this, before it is put somewhere. Not for the main thread. */
+    fun know(photo: Photo) { if (photo.finder < AlbumFaces.FINDER) lookInto(photo, AlbumFolk()) }
 
     fun set(context: Context, change: (AlbumSetup) -> AlbumSetup) {
         load(context)
-        val next = change(_look.value)
+        val now = AlbumWallpaper.changesDaily(context)
+        val next = change(_look.value.copy(daily = now))
+        if (next.daily != now) AlbumWallpaper.changeDaily(context, next.daily)
         if (next == _look.value) return
         _look.value = next
         next.write(prefs(context))
         android.util.Log.i(TAG, "setup $next")
     }
+
+    /** What is one profile's own among what is set is that of the one there now. */
+    fun settled(context: Context) { load(context); _look.value = _look.value.copy(daily = AlbumWallpaper.changesDaily(context)) }
 
     /** Where a picture lands while it arrives. */
     fun partial(context: Context): File = File.createTempFile("incoming", ".part", dir(context))
@@ -117,12 +147,12 @@ internal object AlbumStore {
     }
 
     /** [file], just arrived whole, put in the album; [file] itself is moved or deleted. Not for the main thread. */
-    fun add(context: Context, file: File, name: String = ""): Added {
+    fun add(context: Context, file: File, name: String = "", /** When the phone says it was saved, for one that doesn't say itself. */ saved: Long = 0L): Added {
         load(context)
         val id = md5(file)
         _photos.value.firstOrNull { it.id == id }?.let { file.delete(); return Added.Twice(it) }
         if (_photos.value.size >= MOST) { file.delete(); return Added.Full }
-        val looked = AlbumRead.look(id, file, System.currentTimeMillis())
+        val looked = AlbumRead.look(id, file, System.currentTimeMillis(), saved)
         if (looked == null) { file.delete(); android.util.Log.w(TAG, "not a picture: $name"); return Added.NotAPicture }
         val ext = name.substringAfterLast('.', "jpg").lowercase().filter { it.isLetterOrDigit() }.take(5).ifEmpty { "jpg" }
         val kept = File(dir(context), "$id.$ext")
@@ -134,6 +164,7 @@ internal object AlbumStore {
             if (_photos.value.none { it.id == id }) _photos.value = listOf(photo) + _photos.value
         }
         write(context)
+        lookAgain(context.applicationContext)
         android.util.Log.i(TAG, "in: ${photo.w}x${photo.h}, ${kept.length() / 1024} kB, taken ${photo.taken}, ${_photos.value.size} in the album")
         return Added.In(photo)
     }
@@ -216,23 +247,25 @@ internal data class AlbumSetup(
     val clock: Boolean = true,
     val dates: Boolean = true,
     val order: AlbumOrder = AlbumOrder.Moments,
-    /** Home takes another picture of the album each day. */
+    /** Home takes another picture of the album each day: for the profile there now ([AlbumWallpaper.changesDaily]). */
     val daily: Boolean = false,
     /** How many pictures stand together in a collage. */
     val many: AlbumMany = AlbumMany.Some,
-    val frames: AlbumFrames = AlbumFrames.Mixed
+    val frames: AlbumFrames = AlbumFrames.Mixed,
+    val mix: AlbumMix = AlbumMix.All
 ) {
-    fun look(still: Boolean) = AlbumLook(clock, dates, pace.k, still, many.k, frames)
+    fun look(still: Boolean) = AlbumLook(clock, dates, pace.k, still, many.k, frames, mix)
 
     fun write(p: android.content.SharedPreferences) = p.edit().putString("view", view.key).putString("pace", pace.key).putBoolean("clock", clock)
-        .putBoolean("dates", dates).putString("order", order.key).putBoolean("daily", daily).putString("many", many.key).putString("frames", frames.key).apply()
+        .putBoolean("dates", dates).putString("order", order.key).putString("many", many.key).putString("frames", frames.key).putString("mix", mix.key).apply()
 
     companion object {
-        fun read(p: android.content.SharedPreferences) = AlbumSetup(
+        fun read(p: android.content.SharedPreferences, daily: Boolean) = AlbumSetup(
             AlbumView.of(p.getString("view", null)), AlbumPace.of(p.getString("pace", null)), p.getBoolean("clock", true),
-            p.getBoolean("dates", true), AlbumOrder.of(p.getString("order", null)), p.getBoolean("daily", false),
+            p.getBoolean("dates", true), AlbumOrder.of(p.getString("order", null)), daily,
             AlbumMany.entries.firstOrNull { it.key == p.getString("many", null) } ?: AlbumMany.Some,
-            AlbumFrames.entries.firstOrNull { it.key == p.getString("frames", null) } ?: AlbumFrames.Mixed
+            AlbumFrames.entries.firstOrNull { it.key == p.getString("frames", null) } ?: AlbumFrames.Mixed,
+            AlbumMix.entries.firstOrNull { it.key == p.getString("mix", null) } ?: AlbumMix.All
         )
     }
 }

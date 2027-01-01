@@ -252,6 +252,9 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         handler?.post { stage?.let { st -> st.look = setup.look(OsAccess.still); minute = -1L; wake() } }
     }
 
+    /** Another choice of what A Little of Each goes through. */
+    fun mixed() = on { it.mixed() }
+
     /** More pictures have come: they are dealt from now on, and what is on the screen stays. */
     fun more() { handler?.post { stage?.let { st -> if (st.deck.size == 0 || AlbumStore.photos.value.isEmpty()) again() else st.deck = AlbumDeck(AlbumStore.photos.value, AlbumStore.setup.value.order, System.currentTimeMillis()).standing(st.deck) } } }
 

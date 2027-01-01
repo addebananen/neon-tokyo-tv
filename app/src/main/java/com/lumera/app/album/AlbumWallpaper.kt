@@ -103,7 +103,7 @@ internal object AlbumWallpaper {
 
     /** Whether everybody in [p] is seen with it in the left half; kept, an album has hundreds to ask of. */
     private val lefts = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
-    private fun leftOf(p: Photo, w: Int, h: Int) = p.faces == null || lefts.getOrPut("${p.id}|${p.finder}|$w|$homeTabs") { clear(p, beside(p, w, h), w, h, side(false)) }
+    private fun leftOf(p: Photo, w: Int, h: Int) = p.heads == null || lefts.getOrPut("${p.id}|${p.finder}|$w|$homeTabs") { clear(p, beside(p, w, h), w, h, side(false)) }
 
     /** What two that stand side by side have in common, in words. */
     fun together(a: Photo, b: Photo): String {
@@ -142,7 +142,7 @@ internal object AlbumWallpaper {
             // Somebody is hidden wherever it stands: a little smaller, let go at the left and the foot as one that
             // hasn't the pixels is (a boy's mouth was behind a tile, and a guest's whole face under the clock, critic 5)
             // (for somebody the picture is of: not for a poster over a street)
-            if ((photo.faces?.let { f -> (0 until f.size / 3).maxOf { f[it * 3 + 2] } } ?: 0f) >= 0.03f && !clear(photo, best, w, h)) for (i in 1..5) {
+            if ((photo.heads?.let { f -> (0 until f.size / 3).maxOf { f[it * 3 + 2] } } ?: 0f) >= 0.03f && !clear(photo, best, w, h)) for (i in 1..5) {
                 val k = cover * (1f - 0.05f * i)
                 val at = best(photo, k, w, h)
                 val free = clear(photo, at, w, h)
@@ -165,7 +165,7 @@ internal object AlbumWallpaper {
             if (v > top + 0.02f) { top = v; best = at }
         }
         // Nobody in it is seen even so: smaller still, up over the tiles (a cat's face sat behind a widget)
-        if (photo.faces != null && !anybody(photo, best, w, h)) for (i in 1..4) {
+        if (photo.heads != null && !anybody(photo, best, w, h)) for (i in 1..6) {
             val at = best(photo, min(most, h.toFloat() / photo.h) * (1f - 0.07f * i), w, h)
             if (anybody(photo, at, w, h)) return at
         }
@@ -179,6 +179,16 @@ internal object AlbumWallpaper {
     @Volatile var homeTabs = 0.409f
     const val TILES = 0.122f
 
+    /**
+     * How far to the right one narrower than the screen stands: at its edge; but one narrower than half of it a
+     * little in from there, and it melts away on both sides (at the edge four fifths of Home were dark, critic 6).
+     */
+    private fun aside(photo: Photo, k: Float, w: Int): Float {
+        val wide = photo.w * k / w
+        // (not a pale one: that was a beam of light with nothing round it)
+        return if (wide >= 0.5f || photo.w * k < w * 0.2f || max(photo.corners[4], photo.corners[5]) > 0.62f) 1f else ((0.66f - wide / 2) / (1f - wide)).coerceIn(0f, 1f)
+    }
+
     /** The best place there is for it at the size [k]. */
     private fun best(photo: Photo, k: Float, w: Int, h: Int): Place {
         val wide = photo.w * k > w + 1f
@@ -186,7 +196,7 @@ internal object AlbumWallpaper {
         var best = Place(1f, 0f, k)
         var most = -9f
         for (i in 0..(if (wide) 12 else 0)) for (j in 0..12) {
-            val at = Place(if (wide) i / 12f else 1f, j / 12f, k)
+            val at = Place(if (wide) i / 12f else aside(photo, k, w), j / 12f, k)
             // (at the top edge it has one side less to melt away)
             val v = worth(photo, at, w, h) + (if (low && j == 0) 0.1f else 0f) - (if (low) j * 0.012f else 0f)
             if (v > most + 0.0005f) { most = v; best = at }
@@ -214,7 +224,7 @@ internal object AlbumWallpaper {
         }
         var worth = if (all > 0f) sum / all else 0f
         // A head off the screen, or behind something of Home's, is worse than any amount of nothing
-        photo.faces?.let { f ->
+        photo.heads?.let { f ->
             val each = max(3f / f.size, 0.34f)
             for (i in 0 until f.size / 3) {
                 val d = f[i * 3 + 2] * photo.w
@@ -245,7 +255,7 @@ internal object AlbumWallpaper {
 
     /** For each face in [photo] whether it is seen there. */
     private fun seen(photo: Photo, at: Place, w: Int, h: Int, part: ClosedFloatingPointRange<Float>): List<Boolean> {
-        val f = photo.faces ?: return emptyList()
+        val f = photo.heads ?: return emptyList()
         val left = (w - photo.w * at.k) * at.x / w
         val top = (h - photo.h * at.k) * at.y / h
         val pw = photo.w * at.k / w
@@ -325,7 +335,7 @@ internal object AlbumWallpaper {
 
     /** Home's profile [profile] wears [path] again, a picture kept in a look: the album's [photo] when it is one of its own. */
     fun wornAgain(context: Context, profile: String, photo: String?, path: String) {
-        prefs(context).edit().apply { if (photo == null) remove("wall:$profile") else putString("wall:$profile", "$photo|$path").putLong("wall_day:$profile", today()) }.apply()
+        prefs(context).edit().apply { if (photo == null) remove("wall:$profile") else putString("wall:$profile", "$photo|$path").putLong("wall_day:$profile", today()); remove("wall_at:$profile") }.apply()
     }
 
     /** The one just put on, before Home has taken it up. */
@@ -333,7 +343,7 @@ internal object AlbumWallpaper {
 
     /** [file], a picture put back on Home by who took it down, is the album's [id] again (null: not one of its). */
     fun noted(context: Context, profile: String, id: String?, file: String) {
-        prefs(context).edit().apply { if (id == null) remove("wall:$profile") else putString("wall:$profile", "$id|$file") }.apply()
+        prefs(context).edit().apply { if (id == null) remove("wall:$profile") else putString("wall:$profile", "$id|$file"); remove("wall_at:$profile") }.apply()
     }
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -347,6 +357,7 @@ internal object AlbumWallpaper {
     fun wear(context: Context, photo: Photo, place: Place? = null, /** Where it was put is remembered as its own place. */ keep: Boolean = true): Boolean {
         val app = context.applicationContext
         val at = android.os.SystemClock.uptimeMillis()
+        if (place == null) AlbumStore.know(photo)
         val stood = place ?: placeOf(app, photo)
         val whole = runCatching { compose(photo, place = stood) { p, w, h -> AlbumRead.picture(p, w, h, shown = false) } }.getOrNull() ?: return false
         val profiles = HomeProfiles.get(app)
@@ -357,7 +368,7 @@ internal object AlbumWallpaper {
         val id = profiles.active().id
         // (where it stands by itself is no choice: kept as one, it stood there still when the box knew better)
         if (place != null && keep) prefs(app).edit().apply { if (place == placed(photo)) remove("place:${photo.id}") else putString("place:${photo.id}", "${place.x}|${place.y}|${place.k}" + (place.beside?.let { "|${it.id}" } ?: "")) }.apply()
-        prefs(app).edit().putString("wall:$id", "${photo.id}|${file.absolutePath}").putLong("wall_day:$id", today()).apply { stood.beside.let { if (it == null) remove("wall_mate:$id") else putString("wall_mate:$id", "${it.id}|${file.absolutePath}") } }.apply()
+        prefs(app).edit().putString("wall:$id", "${photo.id}|${file.absolutePath}").putLong("wall_day:$id", today()).putString("wall_at:$id", stood.told()).apply { stood.beside.let { if (it == null) remove("wall_mate:$id") else putString("wall_mate:$id", "${it.id}|${file.absolutePath}") } }.apply()
         android.os.Handler(android.os.Looper.getMainLooper()).post { profiles.edit(id) { it.copy(background = file.absolutePath) } }
         android.util.Log.i("Album", "on Home: ${photo.w}x${photo.h}, ${if (fills(photo)) "the whole screen" else "at its real size"}, ${android.os.SystemClock.uptimeMillis() - at} ms")
         return true
@@ -374,15 +385,19 @@ internal object AlbumWallpaper {
         return Place(said[0].coerceIn(0f, 1f), said[1].coerceIn(0f, 1f), said[2])
     }
 
-    /** What puts the picture on Home back where it ought to stand once it has been looked through anew, or null where that is not for the box to say. */
-    fun standing(context: Context): (() -> Unit)? {
-        val id = worn(context) ?: return null
-        val photo = AlbumStore.photos.value.firstOrNull { it.id == id } ?: return null
+    /** The picture on Home put where it ought to stand, now that the album has been looked through anew; not where that isn't for the box to say. */
+    fun standAgain(context: Context) = making {
+        val id = worn(context) ?: return@making
+        val photo = AlbumStore.photos.value.firstOrNull { it.id == id } ?: return@making
         val profile = HomeProfiles.get(context).active()
-        if (prefs(context).contains("place:$id") || prefs(context).getString("wall_mate:${profile.id}", null)?.substringAfter('|') == profile.background) return null
-        val was = placed(photo)
-        return { making { if (worn(context) == id && placed(photo) != was) wear(context, photo) } }
+        val p = prefs(context)
+        if (p.contains("place:$id") || p.getString("wall_mate:${profile.id}", null)?.substringAfter('|') == profile.background) return@making
+        val at = placed(photo)
+        val said = p.getString("wall_at:${profile.id}", null)
+        if (if (said == null) photo.heads != null else said != at.told()) wear(context, photo)
     }
+
+    private fun Place.told() = "%.3f|%.3f|%.3f".format(java.util.Locale.ROOT, x, y, k)
 
     /** Home's own wallpaper again. */
     fun takeDown(context: Context) {
@@ -399,13 +414,17 @@ internal object AlbumWallpaper {
     /** A new picture for a new day, where that was asked for: one that fills the screen if the album has any. */
     fun daily(context: Context) {
         val p = prefs(context)
-        if (!p.getBoolean("daily", false) || p.getLong("wall_day:${HomeProfiles.get(context).active().id}", 0L) == today()) return
+        if (!changesDaily(context) || p.getLong("wall_day:${HomeProfiles.get(context).active().id}", 0L) == today()) return
         making {
             if (worn(context) != null) another(context)
         }
     }
 
-    fun changesDaily(context: Context): Boolean = prefs(context).getBoolean("daily", false)
+    // (each profile's own: one took their picture down, and nobody's Home changed any more)
+    fun changesDaily(context: Context): Boolean = prefs(context).let { p -> p.getBoolean("daily:${HomeProfiles.get(context).active().id}", p.getBoolean("daily", false)) }
+
+    /** [AlbumStore.set] asks for this. */
+    fun changeDaily(context: Context, on: Boolean) = prefs(context).edit().putBoolean("daily:${HomeProfiles.get(context).active().id}", on).apply()
 
     /** Another picture of the album on Home; false when there is none to take. */
     fun another(context: Context): Boolean {

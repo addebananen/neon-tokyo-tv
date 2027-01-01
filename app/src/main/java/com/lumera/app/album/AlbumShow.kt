@@ -28,6 +28,17 @@ internal enum class AlbumView(val key: String, val title: String, val blurb: Str
     }
 }
 
+/** What A Little of Each is a little of. */
+internal enum class AlbumMix(val key: String, val title: String, private val views: Set<AlbumView>?) {
+    All("all", "All seven", null),
+    /** Many at once, each time laid out anew. */
+    Collages("collages", "Collages", setOf(AlbumView.Mosaic, AlbumView.Prints, AlbumView.Gallery, AlbumView.Rivers)),
+    /** For a room somebody sits in: nothing streams past. */
+    Quiet("quiet", "The quiet ones", setOf(AlbumView.Full, AlbumView.Day, AlbumView.Gallery, AlbumView.Lanterns));
+
+    operator fun contains(v: AlbumView) = views == null || v in views
+}
+
 /**
  * The album's show: the view chosen, or each in turn. The next one is made ready beside the one on the
  * screen, its pictures read, and only then do the two melt into each other: nothing goes dark on the
@@ -106,15 +117,16 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
     }
 
     /** Whether the mix has [v] in it: enough pictures, and for these days in other years some of those. */
-    private fun fits(v: AlbumView) = stage.deck.size >= v.least && (v != AlbumView.Day || stage.deck.size > 0 && days)
+    private fun fits(v: AlbumView) = v in stage.look.mix && stage.deck.size >= v.least && (v != AlbumView.Day || stage.deck.size > 0 && days)
     private var daysOf: AlbumDeck? = null
     private var days = false
         get() { if (daysOf !== stage.deck) { daysOf = stage.deck; field = AlbumDeck.thisDay(stage.deck.all(), stage.today()).any { it.week && it.ago > 0 } }; return field }
 
     // ---- What the mix's views are made of ----
     private var threadsOf: AlbumDeck? = null
+    private var lookedAt = 0
     private var threads: List<AlbumThread> = emptyList()
-        get() { if (threadsOf !== stage.deck) { threadsOf = stage.deck; field = AlbumThreads.of(stage.deck.all()) }; return field }
+        get() { if (threadsOf !== stage.deck || lookedAt != AlbumThreads.looked) { threadsOf = stage.deck; lookedAt = AlbumThreads.looked; field = AlbumThreads.of(stage.deck.all()) }; return field }
     /** Those told already this evening, the latest last. */
     private val lately = ArrayDeque<String>()
     private fun thread(v: AlbumView, through: Photo?): AlbumThread? =
@@ -220,8 +232,16 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         if (s != null && melt < 0f) { next?.leave(); next = null; s.hold(photo, then) } else ask(AlbumView.Full)
     }
 
+    /** Another choice of what the mix goes through: one that is not of it gives way. */
+    fun mixed() {
+        if (view != AlbumView.Mix || pinned != null || placing != null) return
+        if (sceneView !in stage.look.mix) ask(deal())
+        // (the one waiting for its turn is not of it any more: another is asked for in its stead)
+        else if (next != null && melt < 0f && nextView !in stage.look.mix) { next?.leave(); next = null; hero = null; scene?.keep = null; scene?.closing = false; pace = 1f; waited = 0f }
+    }
+
     /** The album has changed: the view opens again on what is in it now. */
-    fun again() = ask(if (pinned != null || placing != null) AlbumView.Full else if (view == AlbumView.Mix) (if (sceneView.least <= stage.deck.size) sceneView else deal()) else view)
+    fun again() = ask(if (pinned != null || placing != null) AlbumView.Full else if (view == AlbumView.Mix) (if (sceneView.least <= stage.deck.size && sceneView in stage.look.mix) sceneView else deal()) else view)
 
     fun turn(by: Int) { if (melt >= 0f) next?.turn(by, nextTime) else scene?.turn(by, sceneTime) }
 

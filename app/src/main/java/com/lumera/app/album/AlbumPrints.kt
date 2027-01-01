@@ -53,6 +53,9 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         else listOf(0.17f to 0.27f, 0.62f to 0.72f, 0.85f to 0.25f, 0.38f to 0.76f, 0.50f to 0.28f, 0.12f to 0.77f, 0.88f to 0.76f, 0.33f to 0.30f, 0.70f to 0.35f))
         .filter { !stage.look.clock || it.first > 0.15f || it.second < 0.5f }
 
+    /** The places in the order they are laid in, the one that has waited longest first. */
+    private val turns = ArrayList(places.indices.toList())
+
     override val ready get() = prints.size >= min(places.size - 1, stage.deck.size)
     override val leading get() = prints.lastOrNull { it.lifting < 0 }?.pic?.photo
 
@@ -65,10 +68,6 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         val led = lead?.takeIf { dealt >= min(places.size - 1, stage.deck.size) - 1 }
         val p = led ?: ahead(2).let { l -> l.firstOrNull { it != lead } ?: l.first() }
         take(p)
-        val place = dealt % places.size
-        val (px, high) = places[place]
-        // (an upright one lies whole on the table, its white edges too)
-        val py = if (p.upright) (if (stage.look.many < 0) 0.5f else high.coerceIn(0.315f, 0.685f)) else high
         dealt++
         val r = stage.rnd
         // (its longest side about a third of the table, and never more than its own pixels)
@@ -83,16 +82,24 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         var cy = 0f
         var size = 1f
         var least = Float.MAX_VALUE
+        var place = turns.first()
+        // (the next place in turn; if somebody is hidden wherever it lies there, the ones after it, before it is a smaller print)
         for (k in SIZES) {
+            for (t in 0 until (if (prints.size < places.size - 1) 1 else 3)) { val there = turns[t]
+            val (px, high) = places[there]
+            // (an upright one lies whole on the table, its white edges too)
+            val py = if (p.upright) (if (stage.look.many < 0) 0.5f else high.coerceIn(0.315f, 0.685f)) else high
             for (i in 0 until 24) {
                 val far = 0.11f + 0.14f * (i / 24f)
                 val x = (px + (r.nextFloat() - 0.5f) * far) * w
                 val y = (py + (r.nextFloat() - 0.5f) * (if (p.upright) far * 0.6f else far * 1.2f)) * h
-                val hides = hides(x, y, wide * k, tall * k, place) + lost(p, x, y, wide * k, tall * k) + i * 0.003f + (1f - k) * 0.6f
-                if (hides < least) { least = hides; cx = x; cy = y; size = k }
+                val hides = hides(x, y, wide * k, tall * k, there) + lost(p, x, y, wide * k, tall * k, lean) + i * 0.003f + (1f - k) * 0.6f + t * 0.1f
+                if (hides < least) { least = hides; cx = x; cy = y; size = k; place = there }
             }
+            if (least < 0.5f) break }
             if (least < 0.5f) break
         }
+        turns.remove(place); turns.add(place)
         return print(Lie(p, place, cx, cy, lean, wide * size, tall * size, if (stage.look.dates && p.taken > 0) stampOf(p.taken) else null))
     }
 
@@ -104,13 +111,12 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
             val l = p.lie
             if (l.place == place || p.lifting >= 0 || p.leaving >= 0) continue
             if (kotlin.math.abs(l.cx - x) > (l.wide + wide) / 2 || kotlin.math.abs(l.cy - y) > (l.tall + tall) / 2) continue
-            l.photo.faces?.let { f ->
+            l.photo.heads?.let { f ->
                 for (i in 0 until f.size / 3) {
-                    val fx = l.cx + (f[i * 3] - 0.5f) * l.wide
-                    val fy = l.cy + (f[i * 3 + 1] - 0.5f) * l.tall
+                    val (fx, fy) = stands(f, i, l.cx, l.cy, l.wide, l.tall, l.lean)
                     val room = f[i * 3 + 2] * l.wide
                     // (a whole head: more over the eyes than under them, and a little to the sides)
-                    if (kotlin.math.abs(fx - x) < wide / 2 + room * 1.3f && fy - y < tall / 2 + room * 2.1f && y - fy < tall / 2 + room * 1.8f) sum += 1f
+                    if (kotlin.math.abs(fx - x) < wide / 2 + room * 1.3f && fy - y < tall / 2 + room * 2.4f && y - fy < tall / 2 + room * 1.8f) sum += 1f
                 }
             }
             val busy = l.photo.busy ?: continue
@@ -123,16 +129,24 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         return sum
     }
 
+    /** Where head [i] of [f] is on the table, in one that lies there so large and leaning so. */
+    private fun stands(f: FloatArray, i: Int, cx: Float, cy: Float, wide: Float, tall: Float, lean: Float): Pair<Float, Float> {
+        val a = lean * PI.toFloat() / 180f
+        val x = (f[i * 3] - 0.5f) * wide
+        val y = (f[i * 3 + 1] - 0.5f) * tall
+        return cx + x * kotlin.math.cos(a) - y * sin(a) to cy + x * sin(a) + y * kotlin.math.cos(a)
+    }
+
     /** How many of [p]'s own faces would lie outside the screen, or that it would lie on the clock. */
-    private fun lost(p: Photo, x: Float, y: Float, wide: Float, tall: Float): Float {
+    private fun lost(p: Photo, x: Float, y: Float, wide: Float, tall: Float, lean: Float): Float {
         // (and nothing is laid over the clock in its corner)
         var n = if (stage.look.clock && x - wide / 2 < w * 0.205f && y + tall / 2 > h * 0.80f) 1f else 0f
-        val f = p.faces ?: return n
+        val f = p.heads ?: return n
         for (i in 0 until f.size / 3) {
-            val room = f[i * 3 + 2] * wide * 1.6f
-            val fx = x + (f[i * 3] - 0.5f) * wide
-            val fy = y + (f[i * 3 + 1] - 0.5f) * tall
-            if (fx < room || fx > w - room || fy < room || fy > h - room) n += 1f
+            val d = f[i * 3 + 2] * wide
+            val (fx, fy) = stands(f, i, x, y, wide, tall, lean)
+            // (the hair too: a crown was off the screen, critic 6)
+            if (fx < d * 1.5f || fx > w - d * 1.5f || fy < d * 2.4f || fy > h - d * 1.8f) n += 1f
         }
         return n
     }
@@ -243,24 +257,50 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         val out = (if (p.leaving < 0) 1f else 1f - AlbumStage.ease(((now - p.leaving) / FADE).toFloat())) * (if (p.again == PENDING) 0f else if (p.again > 0) AlbumStage.lerp(p.seen, 1f, AlbumStage.ease(((now - p.again) / 0.35).toFloat())) else 1f)
         if (out <= 0f) return
         val up = 1f - k
+        // A hand lays it there from beyond the nearest edge of the table, and draws the one it covers away over it the same
+        // way: paper is never seen through (it came and went as a ghost, critic 6). Nothing travels where nothing is to move
+        val still = stage.look.still
+        val reach = (if (p.lie.wide > p.lie.tall) p.lie.wide else p.lie.tall) * 0.72f + 260f * s
+        val left = p.lie.cx
+        val right = w - p.lie.cx
+        val top = p.lie.cy
+        val foot = h - p.lie.cy
+        val near = minOf(left, right, min(top, foot))
+        val (ex, ey) = when (near) { left -> -(left + reach) to 0f; right -> right + reach to 0f; top -> 0f to -(top + reach); else -> 0f to foot + reach }
+        val away = if (still) 0f else 1f - out
         val edge = 30f * s
         // Let go a hand above the table: larger, turned a little more, its shadow wide and far off
         val scale = 1f + 0.16f * up
         c.save()
-        c.translate(p.lie.cx + up * 130f * s, p.lie.cy - up * 210f * s)
-        c.rotate(p.lie.lean + 7f * up)
+        if (still) c.translate(p.lie.cx, p.lie.cy) else c.translate(p.lie.cx + (up + away) * ex + (if (ex == 0f) up * 90f * s else 0f), p.lie.cy + (up + away) * ey - (if (ey == 0f) up * 120f * s else 0f))
+        c.rotate(p.lie.lean + 9f * up - 5f * away)
         c.scale(scale, scale)
-        val a = AlbumStage.ease(u * 3.2f) * out
+        val a = if (still) AlbumStage.ease(u * 3.2f) * out else 1f
         r.set(-p.lie.wide / 2 - edge, -p.lie.tall / 2 - edge, p.lie.wide / 2 + edge, p.lie.tall / 2 + edge)
         stage.shadow(c, r, (56f + 230f * up) * s, (10f + 90f * up) * s, (20f + 190f * up) * s, (0.62f - 0.3f * up) * a)
+        // (as thick as photographic paper is: its edge in shadow at the right and the foot)
+        paper.color = Color.argb((a * 255).roundToInt(), 176, 171, 160)
+        c.drawRect(r.left + 2f * s, r.top + 2f * s, r.right + 3f * s, r.bottom + 3.4f * s, paper)
         paper.color = Color.argb((a * 255).roundToInt(), 246, 244, 238)
         c.drawRect(r, paper)
         r.inset(edge, edge)
         if (stage.flying == p.lie.photo) { paper.color = 0xFF1A1C22.toInt(); c.drawRect(r, paper) }
         stage.picture(c, p.pic, r, a, askew = true)
         p.lie.stamp?.let { stamp(c, it, r, a) }
+        // The lamp goes over its gloss as it turns on its way down, and is gone as it lies
+        if (up > 0.01f && a > 0f && !stage.look.still) {
+            sheenAt.setScale(r.width() * 0.8f, r.width() * 0.8f)
+            sheenAt.postRotate(18f)
+            sheenAt.postTranslate(r.left + r.width() * (1.15f - 1.9f * up), r.top)
+            sheen.shader.setLocalMatrix(sheenAt)
+            sheen.alpha = (255 * a * sin(PI.toFloat() * min(1f, up * 1.15f)).coerceAtLeast(0f)).roundToInt().coerceIn(0, 255)
+            c.drawRect(r, sheen)
+        }
         c.restore()
     }
+
+    private val sheenAt = android.graphics.Matrix()
+    private val sheen = Paint().apply { shader = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(0x00FFF4E0, 0x1AFFF4E0, 0x66FFF8EC, 0x1AFFF4E0, 0x00FFF4E0), floatArrayOf(0f, 0.3f, 0.5f, 0.7f, 1f), Shader.TileMode.CLAMP) }
 
     // ---- The date stamp, seven strokes to a figure ----
     private val led = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; style = Paint.Style.STROKE }

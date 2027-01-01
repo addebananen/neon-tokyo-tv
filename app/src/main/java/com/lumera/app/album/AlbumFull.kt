@@ -151,6 +151,9 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
                 Piece(want(q, max(r.width(), r.height() * q.aspect), max(r.height(), r.width() / q.aspect)), r)
             }, Kind.Row, 0f, 0f, 1f, 1f)
         }
+        // Some with too few pixels for the screen hang together on one line, each at its real size: one alone left three
+        // quarters of it to its light (critic 6)
+        if (held == null) group(p, near)?.let { return it }
         take(p)
         // One with the lines for it stands as high as the screen, whole; one without hangs at its real size
         val tall = p.h >= h && p.w * h / p.h < w * 0.9f
@@ -160,6 +163,27 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
         // (a wide one steps aside for the clock in the corner rather than hang over it)
         val left = if (stage.look.clock) max((w - pw) / 2, min(716f * s, w - pw - 120f * s)) else (w - pw) / 2
         return Page(listOf(Piece(want(p, pw, ph), AlbumStage.rect(floatArrayOf(left, (h - ph) / 2, left + pw, (h + ph) / 2)))), if (tall) Kind.Tall else Kind.Hung, 0f, 0f, 1f, 1f)
+    }
+
+    /** Whether [p] hangs at its real size with room beside it for another. */
+    private fun small(p: Photo) = p.w <= w * 0.62f && p.h <= h * 0.72f
+
+    private fun group(p: Photo, near: List<Photo>): Page? {
+        if (!small(p)) return null
+        val between = 190f * s
+        val most = w - 2 * 170f * s
+        val all = arrayListOf(p)
+        for (q in near) if (q != p && all.size < 3 && small(q) && all.sumOf { it.w } + q.w + between * all.size <= most) all.add(q)
+        if (all.size < 2) return null
+        // (the one it is of in the middle of three)
+        if (all.size == 3) { all.add(1, all.removeAt(0)) }
+        var x = (w - all.sumOf { it.w } - between * (all.size - 1)) / 2
+        return Page(all.map { q ->
+            take(q)
+            // (a little over the middle, where pictures hang, and clear of the clock under them)
+            val top = h * 0.46f - q.h / 2f
+            Piece(want(q, q.w.toFloat(), q.h.toFloat()), AlbumStage.rect(floatArrayOf(x, top, x + q.w, top + q.h))).also { x += q.w + between }
+        }, Kind.Hung, 0f, 0f, 1f, 1f)
     }
 
     private fun row(p: Photo, near: List<Photo>): Pair<List<Photo>, AlbumCollage.Layout>? {
@@ -188,8 +212,10 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
         if (p == null) { c.drawColor(Color.BLACK); return }
         val k = AlbumStage.ease(p.k)
         val b = before
-        if (b != null && k < 1f) paint(c, b, now, 1f) else if (k < 1f) c.drawColor(Color.BLACK)
-        paint(c, p, now, k)
+        // (two that hang in their own light never through each other: the one is gone as the other comes, the light goes over)
+        val hang = b != null && b.kind in HANGS && p.kind in HANGS
+        if (b != null && k < 1f) paint(c, b, now, 1f, if (hang) 1f - AlbumStage.ease(p.k * 2f) else 1f) else if (k < 1f) c.drawColor(Color.BLACK)
+        paint(c, p, now, k, if (hang && k < 1f) AlbumStage.ease(p.k * 2f - 1f) else k)
         // The clock moves with the picture: gone from one corner as it comes in another
         val same = b != null && b.spot == p.spot && b.caption == p.caption
         if (b != null && k < 1f && !same) stage.clock(c, b.spot.first, 1f - AlbumStage.ease(p.k * 2f), b.spot.second, caption = b.caption)
@@ -199,7 +225,10 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
     private val border = Paint(Paint.ANTI_ALIAS_FLAG)
     private val r = RectF()
 
-    private fun paint(c: Canvas, p: Page, now: Double, alpha: Float) {
+    private val HANGS = setOf(Kind.Tall, Kind.Hung)
+
+    /** [there]: how much of the pictures themselves is seen, apart from what is round them. */
+    private fun paint(c: Canvas, p: Page, now: Double, alpha: Float, there: Float = alpha) {
         val u = ((now - p.since) / p.life).toFloat().coerceIn(0f, 1.2f)
         when (p.kind) {
             Kind.Fill -> {
@@ -224,28 +253,29 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
                 val piece = p.pieces[0]
                 ground(c, p, alpha)
                 r.set(piece.r)
-                stage.shadow(c, r, 190f * s, 0f, 0f, 0.42f * alpha)
-                stage.picture(c, piece.pic, r, alpha)
+                stage.shadow(c, r, 190f * s, 0f, 0f, 0.42f * there)
+                if (there > 0f) stage.picture(c, piece.pic, r, there)
             }
             Kind.Hung -> {
-                val piece = p.pieces[0]
                 ground(c, p, alpha)
+                for (piece in p.pieces) {
                 r.set(piece.r)
                 val t = now - p.since
                 // The picture hangs still; it is its light that breathes
                 val breath = if (stage.look.still) 0f else sin(t * 2 * PI / 11).toFloat()
-                stage.glow(c, r.centerX(), r.centerY() - 60 * s, r.width() * (0.95f + 0.05f * breath), r.height() * (1.15f + 0.05f * breath), piece.pic.photo.tone, (0.38f + 0.06f * breath) * alpha)
+                stage.glow(c, r.centerX(), r.centerY() - 60 * s, r.width() * (0.95f + 0.05f * breath), r.height() * (1.15f + 0.05f * breath), piece.pic.photo.tone, (0.38f + 0.06f * breath) * there)
                 val edge = 30f * s
                 r.inset(-edge, -edge)
-                stage.shadow(c, r, 150f * s, 0f, 46f * s, 0.6f * alpha)
+                stage.shadow(c, r, 150f * s, 0f, 46f * s, 0.6f * there)
                 border.color = 0xFFF4F1EA.toInt()
-                border.alpha = (alpha * 255).toInt().coerceIn(0, 255)
+                border.alpha = (there * 255).toInt().coerceIn(0, 255)
                 c.save()
-                if (alpha < 1f) c.clipOutRect(piece.r)
+                if (there < 1f) c.clipOutRect(piece.r)
                 c.drawRect(r, border)
                 c.restore()
                 r.inset(edge, edge)
-                stage.picture(c, piece.pic, r, alpha)
+                if (there > 0f) stage.picture(c, piece.pic, r, there)
+                }
             }
         }
     }
@@ -291,7 +321,7 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
 
     private companion object {
         const val HOLD = 14f
-        const val FADE = 2.2f
+        const val FADE = 1.3f
         /** How bright the light round a picture is, of the picture's own. */
         const val LIGHT = 0.62f
     }

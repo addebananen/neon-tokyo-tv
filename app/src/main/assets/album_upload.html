@@ -159,6 +159,8 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
     xhr.setRequestHeader("X-Name", encodeURIComponent(item.file.name || "photo.jpg").slice(0, 300));
     xhr.setRequestHeader("X-Key", item.id);
+    // (when the phone has it from, for a picture that doesn't say when it was taken)
+    if (item.file.lastModified) xhr.setRequestHeader("X-Saved", String(item.file.lastModified));
     xhr.setRequestHeader("X-Left", String(queue.length + waiting + going - 1));
     xhr.upload.onprogress = function (e) { moved = Date.now(); if (e.lengthComputable) go.style.strokeDashoffset = String(69.1 * (1 - e.loaded / e.total)); };
     xhr.onload = function () {

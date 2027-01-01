@@ -19,6 +19,8 @@ internal class AlbumThread(
 
 /** The threads that run through an album, found once for as long as it is the same. */
 internal object AlbumThreads {
+    /** One more each time the album has been looked through for who is in it: what runs through it may be more now. */
+    @Volatile var looked = 0
     /** Fewer than this have nothing in common worth telling. */
     const val LEAST = 6
     /** So much of a picture is of one colour before it is one of the blue ones. */
@@ -73,6 +75,9 @@ internal object AlbumThreads {
         fun near(p: Photo, d: Float) = p.faces?.let { f -> (0 until f.size / 3).count { f[it * 3 + 2] >= d } } ?: 0
         add("together", "Together", false, 1.3f, photos.filter { near(it, 0.022f) >= 2 })
         add("faces", "People", false, 0.9f, photos.filter { near(it, 0.03f) >= 1 })
+        // (the cat of the house, and every other animal one stopped for)
+        val beasts = photos.filter { p -> p.others?.let { o -> (0 until o.size / 4).any { o[it * 4 + 3] > 0f } } == true }
+        add("beasts", when { beasts.all { it.many(AlbumFolk.CAT) > 0 } -> "All the cats"; beasts.all { it.many(AlbumFolk.DOG) > 0 } -> "All the dogs"; else -> "The animals" }, false, 1.35f, beasts)
         // Their own light: the colour most of what one sees in them is of, not the mean of it all
         listOf("red" to "The red ones", "golden" to "The golden ones", "green" to "The green ones", "blue" to "The blue ones", "pink" to "The pink ones").forEachIndexed { i, (key, title) ->
             add(key, title, false, 1f, photos.filter { p -> p.hues?.let { h -> h[i] >= MUCH && h[i] >= 1.6f * (h.indices.filter { it != i }.maxOf { h[it] }) } == true })

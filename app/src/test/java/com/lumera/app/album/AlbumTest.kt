@@ -206,7 +206,7 @@ class AlbumTest {
         val at = AlbumWallpaper.Place(0.5f, 0.5f, 0.8f)
         val to = AlbumWallpaper.moved(p, at, 160f, 0f)
         assertEquals(160f, AlbumWallpaper.corner(p, to).first - AlbumWallpaper.corner(p, at).first, 1.5f)
-        val small = photo(2, 1600, 1200)
+        val small = photo(2, 2000, 1500)
         val s = AlbumWallpaper.placed(small)
         assertEquals("no further than the corner it stands in", s, AlbumWallpaper.moved(small, s, 160f, 0f))
         assertEquals(-160f, AlbumWallpaper.corner(small, AlbumWallpaper.moved(small, s, -160f, 0f)).first - AlbumWallpaper.corner(small, s).first, 1.5f)
@@ -363,5 +363,55 @@ class AlbumTest {
     fun `a face low in a square picture comes up over the tiles`() {
         val cat = people(8, 3024, 3024, 0.54f, 0.68f, 0.036f)
         assertTrue(AlbumWallpaper.clear(cat, AlbumWallpaper.placed(cat)))
+    }
+
+    @Test
+    fun `a cat and somebody with their back turned have heads too`() {
+        val cat = AlbumFolk.Body(AlbumFolk.CAT, 0.7f, 0.3f, 0.2f, 0.5f, 0.9f)
+        val back = AlbumFolk.Body(0, 0.8f, 0.6f, 0.2f, 0.75f, 0.9f)
+        val seen = AlbumFolk.Body(0, 0.8f, 0.05f, 0.2f, 0.2f, 0.9f)
+        // (a face in the third of them: that one is known already)
+        val heads = AlbumFolk.heads(listOf(cat, back, seen), floatArrayOf(0.12f, 0.28f, 0.03f), 1.5f)!!
+        assertEquals(8, heads.size)
+        assertEquals(AlbumFolk.CAT, heads[3].toInt())
+        assertEquals(0.4f, heads[0], 0.01f)
+        assertTrue(heads[1] > 0.2f && heads[1] < 0.5f)
+        assertEquals(0, heads[7].toInt())
+        assertNull(AlbumFolk.heads(listOf(seen), floatArrayOf(0.12f, 0.28f, 0.03f), 1.5f))
+    }
+
+    @Test
+    fun `the net is whole, and finds nobody in a grey picture`() {
+        assertEquals(0, AlbumFolk().find(IntArray(96 * 64) { 0xFF808080.toInt() }, 96, 64).size)
+    }
+
+    @Test
+    fun `what is in the mix is what was chosen`() {
+        assertEquals(7, AlbumView.round.count { it in AlbumMix.All })
+        assertTrue(AlbumView.Mosaic in AlbumMix.Collages && AlbumView.Full !in AlbumMix.Collages)
+        assertTrue(AlbumView.Lanterns in AlbumMix.Quiet && AlbumView.Rivers !in AlbumMix.Quiet)
+    }
+
+    @Test
+    fun `a cat's own face is the cat's, unless somebody has it in their arms`() {
+        val cat = AlbumFolk.Body(AlbumFolk.CAT, 0.7f, 0.3f, 0.2f, 0.5f, 0.9f)
+        val face = floatArrayOf(0.4f, 0.3f, 0.05f)
+        assertNull(AlbumFolk.people(listOf(cat), face))
+        assertEquals(3, AlbumFolk.people(listOf(cat, AlbumFolk.Body(0, 0.8f, 0.2f, 0.1f, 0.6f, 1f)), face)!!.size)
+        assertEquals(1, AlbumFolk.heads(listOf(cat), AlbumFolk.people(listOf(cat), face), 1.5f)!!.size / 4)
+    }
+
+    @Test
+    fun `a head is found where it is, not in the middle of the box`() {
+        // (somebody dark against a pale sky: the head at the right, an arm held up at the left)
+        val w = 200; val h = 100
+        val px = IntArray(w * h) { i -> val x = i % w; val y = i / w
+            val head = (x - 120) * (x - 120) + (y - 28) * (y - 28) < 64
+            val body = x in 90..130 && y in 36..95 || x in 82..84 && y in 20..40
+            if (head || body) 0xFF101010.toInt() else 0xFFD0D8E0.toInt() }
+        val body = AlbumFolk.Body(0, 0.8f, 0.4f, 0.2f, 0.66f, 0.96f)
+        val heads = AlbumFolk.heads(listOf(body), null, 2f, AlbumFolk.Look(px, w, h))!!
+        assertTrue("at ${heads[0]}", heads[0] in 0.55f..0.64f)
+        assertTrue("at ${heads[1]}", heads[1] in 0.2f..0.4f)
     }
 }

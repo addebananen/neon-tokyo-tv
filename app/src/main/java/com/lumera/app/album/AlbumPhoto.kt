@@ -36,16 +36,30 @@ internal class Photo(
     /** How much of it is of each colour, by its [LIGHTS]: red, golden, green, blue, pink; null where that was never looked for. */
     val hues: FloatArray? = null,
     /** Which [AlbumFaces.FINDER] looked for its faces: an older one is asked again. */
-    @Volatile var finder: Int = 0
+    @Volatile var finder: Int = 0,
+    /** Those in it whose faces can't be seen, a cat or two with their backs to one, four figures each: as [faces], then the [AlbumFolk.Body.kind]. */
+    @Volatile var others: FloatArray? = null
 ) {
     val aspect: Float get() = w.toFloat() / h
     val upright: Boolean get() = h > w
 
+    /** Everybody in it, as [faces]: those with a face to be seen first, then the [others]. */
+    val heads: FloatArray? get() {
+        val o = others ?: return faces
+        kept?.let { if (it.first === o && it.second === faces) return it.third }
+        val f = faces ?: FloatArray(0)
+        return FloatArray(f.size + o.size / 4 * 3) { i -> if (i < f.size) f[i] else (i - f.size).let { o[it / 3 * 4 + it % 3] } }.also { kept = Triple(o, faces, it) }
+    }
+    @Volatile private var kept: Triple<FloatArray, FloatArray?, FloatArray>? = null
+
+    /** How many of [kind] there are among the [others]. */
+    fun many(kind: Int) = others?.let { o -> (0 until o.size / 4).count { o[it * 4 + 3].toInt() == kind } } ?: 0
+
     /** [other] is the same picture looked through again: what it is about, as that found. */
-    fun seen(other: Photo) { fx = other.fx; fy = other.fy; busy = other.busy; faces = other.faces; finder = other.finder }
+    fun seen(other: Photo) { fx = other.fx; fy = other.fy; busy = other.busy; faces = other.faces; others = other.others; finder = other.finder }
 
     /** The same picture in the file it is kept in, or drawn smaller ([k]) from another file of it. */
-    fun kept(file: File, k: Float = 1f) = Photo(id, file, (w * k).toInt().coerceAtLeast(1), (h * k).toInt().coerceAtLeast(1), taken, added, fx, fy, tone, sharp, corners, shot, busy, faces, hues, finder)
+    fun kept(file: File, k: Float = 1f) = Photo(id, file, (w * k).toInt().coerceAtLeast(1), (h * k).toInt().coerceAtLeast(1), taken, added, fx, fy, tone, sharp, corners, shot, busy, faces, hues, finder, others)
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("file", file.name); put("w", w); put("h", h)
@@ -55,6 +69,7 @@ internal class Photo(
         busy?.let { b -> put("busy", JSONArray().also { a -> b.forEach { a.put((it * 10_000).toInt()) } }) }
         faces?.let { b -> put("faces", JSONArray().also { a -> b.forEach { a.put((it * 10_000).toInt()) } }) }
         hues?.let { b -> put("hues", JSONArray().also { a -> b.forEach { a.put((it * 1000).toInt()) } }) }
+        others?.let { b -> put("others", JSONArray().also { a -> b.forEachIndexed { i, v -> a.put((if (i % 4 == 3) v else v * 10_000).toInt()) } }) }
         put("finder", finder)
         put("tone", tone); put("sharp", sharp.toDouble())
         put("corners", JSONArray().also { a -> corners.forEach { a.put((it * 1000).toInt()) } })
@@ -93,7 +108,8 @@ internal class Photo(
                 o.optJSONArray("busy")?.takeIf { it.length() == EYES * EYES }?.let { b -> FloatArray(EYES * EYES) { b.optInt(it) / 10_000f } },
                 o.optJSONArray("faces")?.takeIf { it.length() >= 3 }?.let { b -> FloatArray(b.length() / 3 * 3) { b.optInt(it) / 10_000f } },
                 o.optJSONArray("hues")?.takeIf { it.length() == LIGHTS }?.let { b -> FloatArray(LIGHTS) { b.optInt(it) / 1000f } },
-                o.optInt("finder")
+                o.optInt("finder"),
+                o.optJSONArray("others")?.takeIf { it.length() >= 4 }?.let { b -> FloatArray(b.length() / 4 * 4) { i -> if (i % 4 == 3) b.optInt(i).toFloat() else b.optInt(i) / 10_000f } }
             )
         }
     }

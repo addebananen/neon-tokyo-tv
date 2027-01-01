@@ -147,7 +147,7 @@ internal object PhotoIntake {
             file.delete()
             return Got.No("It stopped halfway.", again = true)
         }
-        return when (val r = AlbumStore.add(context, file, name)) {
+        return when (val r = AlbumStore.add(context, file, name, session.headers["x-saved"]?.toLongOrNull() ?: 0L)) {
             is AlbumStore.Added.In -> Got.In(r.photo, false)
             is AlbumStore.Added.Twice -> Got.In(r.photo, true)
             AlbumStore.Added.NotAPicture -> Got.No("The box can't read this kind of picture.")
