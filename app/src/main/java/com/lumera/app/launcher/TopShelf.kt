@@ -245,8 +245,8 @@ internal fun TopShelf(
                                 layout(constraints.maxWidth, constraints.maxHeight) { placed.place(0, 0) }
                             }.graphicsLayer {
                                 // (a video's an eighth further up: its lettering along the top went under
-                                // the round buttons, and a face gave way at the mouth, h15)
-                                if (video) translationY = -size.height * 2f * 0.12f
+                                // the round buttons, and a face gave way at the mouth, h15; but not so far that it loses its eyes, h17)
+                                if (video) translationY = -size.height * 2f * 0.065f
                                 translationX = -size.width * (if (video) ShelfAim.MOST else shelfAims[shown.background.orEmpty()] ?: (ShelfAim.MOST / 2f))
                             })
                         }
@@ -254,6 +254,7 @@ internal fun TopShelf(
                 } else if (com.lumera.app.os.NeonOs.active && !shown.poster.isNullOrBlank()) {
                     AsyncImage(
                         model = remember(shown.poster) { shelfSoft(context, shown.poster.orEmpty()) },
+                        onSuccess = { ok -> (ok.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { b -> shelfShades[b]?.let { shelfTints[shown.poster.orEmpty()] = it.first } } },
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -488,8 +489,10 @@ internal fun TopShelf(
                             // The light fades out inside what is drawn, so it has no edge
                             val c = Offset(size.width / 2, size.height * 0.6f)
                             val r = size.height * 0.8f
+                            // (Neon Tokyo OS: in the poster's own light; the look's blue round an amber one was another lamp's, h17)
+                            val own = if (com.lumera.app.os.NeonOs.active) shelfTints[shown.poster.orEmpty()]?.let { posterLight(it) } ?: Color.Transparent else accent.copy(alpha = 0.5f)
                             drawCircle(
-                                Brush.radialGradient(listOf(accent.copy(alpha = 0.5f), Color.Transparent), center = c, radius = r),
+                                Brush.radialGradient(listOf(own, Color.Transparent), center = c, radius = r),
                                 radius = r,
                                 center = c
                             )
@@ -709,6 +712,12 @@ private val shelfShades: MutableMap<android.graphics.Bitmap, Pair<Color, Float>>
     java.util.Collections.synchronizedMap(java.util.WeakHashMap())
 
 /** The same colour by backdrop link, once its soft copy is drawn: the words' pool takes its shade. */
+/** The light a poster whose colours come to [mean] throws: the same hue, as bright as a lamp behind it. */
+private fun posterLight(mean: Color): Color {
+    val k = 0.72f / maxOf(mean.red, mean.green, mean.blue, 0.08f)
+    return Color((mean.red * k).coerceAtMost(1f), (mean.green * k).coerceAtMost(1f), (mean.blue * k).coerceAtMost(1f), 0.38f)
+}
+
 private val shelfTints = androidx.compose.runtime.mutableStateMapOf<String, Color>()
 
 /** How far each backdrop stands to the left, by its link. */

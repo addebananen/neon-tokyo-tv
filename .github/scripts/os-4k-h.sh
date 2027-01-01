@@ -140,8 +140,9 @@ h_shot cc-main-with-notices
 hoff
 h_open control:notices
 h_shot cc-notices-apps
-# OK on the newest (the headphones): the Sound page
+# OK on the headphones (behind the two nobody has read, since h17): the Sound page
 h_fresh
+hkey DPAD_DOWN; sleep 2; hkey DPAD_DOWN; sleep 2
 hkey DPAD_CENTER; sleep 6
 h_shot cc-notice-opened
 hoff
@@ -152,8 +153,7 @@ adb shell cmd notification list >> "$h_log" 2>&1
 
 # A notice's own buttons: Right from a notice into them; OK on Clear takes just that one away
 h_open control:notices
-hkey DPAD_DOWN
-# (run 51078391333 shot it 2 s after Down, before the 4K emulator had moved: the headphones still lit)
+# (the first is the newest one to read, "New episode")
 sleep 6
 # (an app's notice in focus: its app's name and time over the title, all its words under it)
 h_shot cc-notice-focused
@@ -215,6 +215,20 @@ sleep 16
 h_shot cc-sound-connected
 hkey BACK; sleep 3
 h_shot cc-sound-tile
+hoff
+# The round buttons are one's own: OK held picks one up, Up and Down turn it, Left and Right move it
+h_open control:main "" motion
+sleep 3; h_shot cc-round-tip
+hkey HOLD; sleep 2
+h_shot cc-round-held
+hkey DPAD_DOWN; sleep 2
+h_shot cc-round-turned
+hkey DPAD_LEFT DPAD_LEFT; sleep 1
+h_shot cc-round-moved
+hkey DPAD_CENTER; sleep 2
+h_shot cc-round-done
+adb logcat -d -s ControlCenter:I | grep "round button" | tail -n 4 >> "$h_log"
+grep -q "round buttons .*Themes,AirPlay\|round buttons .*Themes,Inputs" "$h_log" || fail "Control Center: a round button could not be changed and moved"
 hoff
 adb logcat -d -s ControlCenter:I | grep "sound: " | tail -n 2 >> "$h_log"
 grep -q "sound: bt:.* done" "$h_log" || fail "Sound output: OK on a pair of headphones did not move the sound there"
@@ -338,17 +352,28 @@ b_home() { # <board>: that board (stand-ins for a family's own), the focus on th
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide night > /dev/null 2>&1; sleep 12
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es os_board "$1" > /dev/null 2>&1
   local _; for _ in $(seq 1 60); do adb logcat -d -s OsCiHooks:I | grep -q "board $1:" && break; sleep 0.5; done
-  # (run 962 shot each board before the emulator had drawn it: it is a dozen seconds behind here)
-  sleep 14
+  # (run 962 shot each board before the emulator had drawn it: it is a dozen seconds behind here,
+  # and run 1071 a board whose widgets still waited for the old ones' places)
+  sleep 24
 }
 b_said() { adb logcat -d -s HomeBoard:I | grep -c "$1"; }
 b_until() { local _; for _ in $(seq 1 40); do [ "$(b_said "$1")" -gt "$2" ] && return 0; sleep 0.5; done; echo "::warning::the widgets never said \"$1\""; return 1; }
 b_up() { local n; n=$(b_said "up, "); key DPAD_DOWN; b_until "up, " "$n"; sleep 12; }
+# OK held on a widget: its tools. (Runs 1077 and 1086: the emulator answered the hold 13 and 19 s
+# late and as a plain OK, which opened Tonight's page, and everything after it went wrong: then
+# what Android did with the keys is written down, that page is closed and OK held once more)
+b_hold() {
+  local n; n=$(b_said "tools for")
+  adb shell input keyevent --longpress DPAD_CENTER; b_until "tools for" "$n" && return 0
+  { echo "== a hold that came through as a press"; adb logcat -d -s InputDispatcher:V | tail -n 12; } >> "$h_log" 2>&1
+  key BACK; sleep 24
+  adb shell input keyevent --longpress DPAD_CENTER; b_until "tools for" "$n"
+}
 b_home family
 h_shot board-family-rest
 b_up
 h_shot board-family
-n=$(b_said "tools for"); adb shell input keyevent --longpress DPAD_CENTER; b_until "tools for" "$n"; sleep 9
+b_hold; sleep 9
 h_shot board-tools
 key DPAD_CENTER; sleep 3; key DPAD_RIGHT; sleep 9
 h_shot board-moving
@@ -374,11 +399,14 @@ h_shot evening-earlier
 key BACK; sleep 3
 # A note written to whoever is on Home waits there, first in line, until it is read
 b_home mail; sleep 14
-h_shot board-mail
+h_shot board-mail-tile
 # (read and answered on its own page; "On my way" goes back to whoever wrote it)
-b_up; n=$(b_said "mail from"); key DPAD_CENTER; b_until "mail from" "$n"; sleep 14
+b_up; n=$(b_said "mail from"); key DPAD_CENTER; b_until "mail from" "$n"; sleep 24
 h_shot mail-page
-key DPAD_RIGHT; sleep 3; n=$(b_said "answered"); key DPAD_CENTER; b_until "answered" "$n"; sleep 14
+key DPAD_RIGHT; sleep 3; n=$(b_said "answered"); key DPAD_CENTER; b_until "answered" "$n"; sleep 16
+# (what was sent stands where the note was for a moment)
+h_shot mail-sent
+sleep 26
 h_shot mail-answered
 b_home morning; b_up; sleep 8
 h_shot board-morning
@@ -390,7 +418,7 @@ h_shot board-new-rest
 b_up
 h_shot board-new
 # (OK on a city: the day here and there, and an hour the box says when it comes)
-n=$(b_said "hours,"); key DPAD_RIGHT; sleep 4; key DPAD_CENTER; b_until "hours," "$n"; sleep 14
+n=$(b_said "hours,"); key DPAD_RIGHT; sleep 4; key DPAD_CENTER; b_until "hours," "$n"; sleep 24
 h_shot city-hours
 key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 2; key DPAD_CENTER; sleep 7
 h_shot city-hours-set
@@ -399,20 +427,20 @@ h_shot board-city-look
 sleep 10
 h_shot board-city-call
 # (the plus of a board nobody has touched: Home made one's own from three questions)
-n=$(b_said "start,"); key DPAD_DOWN; sleep 3; key DPAD_CENTER; b_until "start," "$n"; sleep 14
+n=$(b_said "start,"); key DPAD_DOWN; sleep 3; key DPAD_CENTER; b_until "start," "$n"; sleep 24
 h_shot start-page
 key DPAD_UP; sleep 2; key DPAD_CENTER; sleep 2; key DPAD_UP; sleep 2; key DPAD_CENTER; sleep 2; key DPAD_UP; sleep 9
 h_shot start-answered
-n=$(b_said "started anew"); key DPAD_CENTER; sleep 2; key DPAD_CENTER; b_until "started anew" "$n"; sleep 16
+n=$(b_said "started anew"); key DPAD_CENTER; sleep 2; key DPAD_CENTER; b_until "started anew" "$n"; sleep 26
 h_shot board-made
 adb logcat -d -s HomeBoard:I | tail -n 20 >> "$h_log"
 grep -q "call Tokyo" "$h_log" || fail "widgets: no reminder could be set on a city"
 grep -q "started anew" "$h_log" || fail "widgets: the three questions made no board"
 # (then one at a time, from the gallery: the first row's tools, Add a widget)
-b_home default; b_up
-n=$(b_said "tools for"); adb shell input keyevent --longpress DPAD_CENTER; b_until "tools for" "$n"; sleep 4
+b_home default; b_up; sleep 14
+b_hold; sleep 4
 key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 2
-n=$(b_said "gallery,"); key DPAD_CENTER; b_until "gallery," "$n"; sleep 14
+n=$(b_said "gallery,"); key DPAD_CENTER; b_until "gallery," "$n"; sleep 24
 h_shot board-gallery
 key DPAD_RIGHT; sleep 9
 h_shot board-gallery-photo
@@ -428,10 +456,48 @@ key DPAD_RIGHT; sleep 2; n=$(b_said "added countdown"); key DPAD_CENTER; b_until
 h_shot board-new-with-countdown
 adb logcat -d -s HomeBoard:I | tail -n 12 >> "$h_log"
 grep -q "added countdown" "$h_log" || fail "widgets: a countdown could not be added from the gallery"
+# The week as houses at night, its page, and a Home made from it; then a box lived with for a week
+b_home week; sleep 12
+h_shot week-rest
+b_up; sleep 10
+h_shot week-large
+n=$(b_said "week,"); key DPAD_CENTER; b_until "week," "$n"; sleep 20
+h_shot week-page
+key DPAD_LEFT; sleep 4; key DPAD_DOWN; sleep 5
+h_shot week-page-make
+n=$(b_said "started anew"); key DPAD_CENTER; b_until "started anew" "$n"; sleep 26
+h_shot week-made
+b_home lived; sleep 12
+h_shot week-lived
+adb logcat -d -s HomeBoard:I | tail -n 12 >> "$h_log"
+grep -q "lived in" "$h_log" || fail "widgets: a week of use made no board of its own"
+# The remote's volume on Home: the water rises behind the tiles
+vol() { adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show "volume:$1" > /dev/null 2>&1; }
+# (each force-stop takes the overlay service down, and the volume comes through it)
+a0=$(adb logcat -d -s NeonOverlay:I | grep -c Connected)
+adb shell settings delete secure enabled_accessibility_services > /dev/null; sleep 1
+adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
+adb shell settings put secure accessibility_enabled 1
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonOverlay:I | grep -c Connected)" -gt "$a0" ] && break; sleep 1; done; sleep 4
+adb shell cmd media_session volume --stream 3 --set 5 > /dev/null 2>&1
+vol up; sleep 1; vol up; sleep 7
+h_shot home-volume
+sleep 4; for _ in 1 2 3 4 5 6 7 8 9; do vol up; done; sleep 7
+h_shot home-volume-high
+sleep 4; vol mute; sleep 7
+h_shot home-volume-muted
+vol mute; sleep 4
+adb logcat -d -s WaterLine:I NeonOverlay:I | grep -i "volume" | tail -n 16 >> "$h_log"
+grep -q "WaterLine.*volume [1-9]" "$h_log" || fail "Home: the volume did not raise the water"
 # (OK held on an app's tile: another app in its place; Home is blurred light behind it, no word of it to read)
 b_home default
 adb shell input keyevent --longpress DPAD_CENTER; sleep 14
 h_shot home-change-tile
+key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 6
+h_shot home-change-tile-next
+key DPAD_DOWN; sleep 5
+h_shot home-change-tile-more
+adb logcat -d -s HomeBoard:I | grep -q "tile page" || fail "Home: no page to put another app on a tile"
 key BACK; sleep 3
 
 fi

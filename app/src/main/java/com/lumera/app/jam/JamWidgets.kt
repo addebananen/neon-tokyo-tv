@@ -178,7 +178,7 @@ private fun TodayCard(modifier: Modifier) {
     val accent = accentOf(Jam.guitar)
     val shape = RoundedCornerShape(look.corner)
     NeonTile(
-        width = 236.dp, height = 84.dp, shape = shape, color = accent,
+        width = com.lumera.app.launcher.LocalCardWidth.current ?: 236.dp, height = 84.dp, shape = shape, color = accent,
         onClick = { JamPanel.open(context) },
         onFocus = {},
         modifier = modifier,

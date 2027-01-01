@@ -45,6 +45,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -129,6 +131,10 @@ class CcModel {
     /** The button just pressed, for its little press, with when, so a second press shows again. */
     var pressed by mutableStateOf<Pair<CcItem, Long>?>(null)
     var poweringOff by mutableStateOf(false)
+    /** Neon Tokyo OS: the round button OK is down on, the one picked up to be moved or changed, and that one can be. */
+    var held by mutableStateOf<CcItem?>(null)
+    var edit by mutableStateOf<CcItem?>(null)
+    var tip by mutableStateOf(false)
     /** The equalizer: where the sound goes, the preset it has there, and whether the TV took it. */
     var eqOutput by mutableStateOf(EqOutput.Tv)
     var eqPreset by mutableStateOf("off")
@@ -627,9 +633,100 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                     press(code, event.repeatCount)
                 } else if (action == KeyEvent.ACTION_UP && (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE)) {
                     back()
-                }
+                } else if (action == KeyEvent.ACTION_UP && code in OK_KEYS) okUp()
                 true
             }
+        }
+    }
+
+    // ---- The round buttons, each person's own (CcRounds.kt) ----
+
+    /** OK has been down on a round button long enough: it is in the hand. */
+    private val pickUp = Runnable {
+        val item = model.held ?: return@Runnable
+        model.held = null
+        if (!isOpen || model.page != CcPage.Main || model.focus != item) return@Runnable
+        model.edit = item
+        model.tip = false
+        CcRounds.told(service, known = true)
+        sounds?.select()
+        Log.i(TAG, "round button ${item.name} in the hand")
+    }
+
+    private fun okUp() {
+        handler.removeCallbacks(pickUp)
+        val item = model.held ?: return
+        model.held = null
+        if (isOpen && model.page == CcPage.Main && model.focus == item) select()
+    }
+
+    private fun putDown() {
+        model.edit = null
+        sounds?.back()
+        Log.i(TAG, "round buttons ${CcRoundRules.write(CcRounds.items)}")
+    }
+
+    /** With a button in the hand: Left and Right move it, Up and Down turn it into another. */
+    private fun editMove(item: CcItem, dir: Direction) {
+        when (dir) {
+            Direction.Left, Direction.Right -> {
+                val next = CcRoundRules.move(CcRounds.items, item, if (dir == Direction.Right) 1 else -1) ?: return sounds?.edge() ?: Unit
+                CcRounds.keep(service, next)
+            }
+            Direction.Up, Direction.Down -> {
+                val to = CcRoundRules.turn(CcRounds.items, item, if (dir == Direction.Down) 1 else -1) { CcRounds.can(service, it) } ?: return sounds?.edge() ?: Unit
+                CcRounds.keep(service, CcRounds.items.map { if (it == item) to else it })
+                model.edit = to
+                model.focus = to
+            }
+        }
+        sounds?.move()
+    }
+
+    /** A moment's rest on a round button says that it can be held, the first few times. */
+    private val sayTip = Runnable {
+        if (!isOpen || model.page != CcPage.Main || model.edit != null || !round(model.focus) || !CcRounds.tipLeft(service)) return@Runnable
+        model.tip = true
+        CcRounds.told(service)
+    }
+
+    private fun tipSoon() {
+        handler.removeCallbacks(sayTip)
+        model.tip = false
+        if (NeonOs.active && model.page == CcPage.Main && model.edit == null && round(model.focus)) handler.postDelayed(sayTip, TIP_MS)
+    }
+
+    /** All the home's lamps at once: off when any is lit, on when none is. Shown at the press, the hubs told behind it. */
+    private fun turnLamps() {
+        val was = CcRounds.lampsOn
+        val on = was != true
+        CcRounds.lampsOn = on
+        lampScope.launch {
+            val lamps = com.lumera.app.launcher.TodayCache.allLights.ifEmpty { com.lumera.app.launcher.HomeLights.all(service) }
+            val took = lamps.map { l -> async { com.lumera.app.launcher.HomeLights.set(service, l, on = on) } }.awaitAll()
+            if (took.none { it }) {
+                CcRounds.lampsOn = was
+                com.lumera.app.os.OsNote.say(service, if (lamps.isEmpty()) "No lights answered" else "The lights didn\u2019t answer")
+            } else com.lumera.app.launcher.TodayCache.allLights = lamps.map { it.copy(on = on) }
+        }
+    }
+
+    private val lampScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main + com.lumera.app.os.OsHealth.guard("the lamps")) }
+
+    /** Who is on the box now has their own round buttons; and how the lamps stand, where there are any. */
+    private fun readRounds() {
+        handler.removeCallbacks(pickUp)
+        handler.removeCallbacks(sayTip)
+        model.held = null
+        model.edit = null
+        model.tip = false
+        if (!NeonOs.active) return
+        CcRounds.load(service, HomeProfiles.get(service).active().id)
+        val known = com.lumera.app.launcher.TodayCache.allLights
+        CcRounds.lampsOn = if (known.isEmpty()) null else known.any { it.on }
+        if (CcItem.Lamps in CcRounds.items) lampScope.launch {
+            val all = com.lumera.app.launcher.HomeLights.all(service)
+            if (all.isNotEmpty()) { com.lumera.app.launcher.TodayCache.allLights = all; CcRounds.lampsOn = all.any { it.on } }
         }
     }
 
@@ -819,6 +916,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         model.poweringOff = false
         model.quiet = Quiet.on(service)
         if (scope.coroutineContext[Job]?.isActive != true) scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + com.lumera.app.os.OsHealth.guard("control center"))
+        readRounds()
         refresh()
         NeonEq.refresh()
         startLive()
@@ -888,13 +986,26 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             else -> null
         }
         if (dir != null) {
+            model.edit?.let { return editMove(it, dir) }
+            if (model.held != null) { handler.removeCallbacks(pickUp); model.held = null }
             move(dir)
+            tipSoon()
             // (Left put the panel away: the rest of that press is not the app's under it, where a
             // Left still held wound the film back, the speed critic, round 24)
             if (!isOpen && NeonOs.active) swallowUp = code
             return
         }
         if (repeat > 0) return
+        if (NeonOs.active && code in OK_KEYS && model.page == CcPage.Main) {
+            if (model.edit != null) return putDown()
+            // (pressed in at once, done as it is let go: held, it is picked up)
+            if (round(model.focus) && model.ride < 0) {
+                model.held = model.focus
+                handler.removeCallbacks(pickUp)
+                handler.postDelayed(pickUp, PICK_UP_MS)
+                return
+            }
+        }
         when (code) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> select()
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS -> close()
@@ -961,6 +1072,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     private fun back() {
         if (model.ride >= 0) return
+        if (model.edit != null) return putDown()
         if (model.page == CcPage.Main) return close()
         if (model.page == CcPage.Eq && eqFromAudio) {
             eqFromAudio = false
@@ -1069,6 +1181,10 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 CcItem.Motion -> leaveTo("motion")
                 CcItem.Notices -> show(CcPage.Notices)
                 CcItem.NowPlaying -> show(CcPage.Playing)
+                CcItem.Themes -> leaveTo("themes")
+                CcItem.Photos -> leaving { com.lumera.app.album.AlbumActivity.open(service) }
+                CcItem.Equalizer -> { eqFromAudio = false; show(CcPage.Eq) }
+                CcItem.Lamps -> turnLamps()
                 // (a mode another part of the OS added while it is in use, see CcExtra)
                 CcItem.Extra -> { closeNow(); CcExtra.open?.invoke(service) }
             }
@@ -1115,6 +1231,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             row.key == "themes" -> leaveTo("themes")
             row.key.startsWith("profile:") -> {
                 HomeProfiles.get(service).select(row.key.removePrefix("profile:"))
+                readRounds()
                 com.lumera.app.launcher.OsDayNight.follow(service)
                 refresh()
                 back()
@@ -1153,10 +1270,10 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             }
             row.key == "notices-none" -> back()
             row.key == "notice-undo" -> {
-                model.undo?.let { (n, _) ->
+                model.undo?.let { (n, at) ->
                     Log.i(TAG, "notice restored ${n.title}")
                     model.undo = null
-                    com.lumera.app.os.OsNotices.restore(service, n)
+                    com.lumera.app.os.OsNotices.restore(service, n, at)
                 }
             }
             row.key.startsWith("notice:") -> openNotice(row.key)
@@ -2003,6 +2120,11 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     private fun stopLive() {
+        handler.removeCallbacks(pickUp)
+        handler.removeCallbacks(sayTip)
+        model.held = null
+        model.edit = null
+        model.tip = false
         dropSound()
         handler.removeCallbacks(netRefresh)
         live?.cancel()
@@ -2023,6 +2145,10 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     companion object {
         private const val TAG = "ControlCenter"
+        private val OK_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A)
+        /** As long as the tiles on Home wait before they are picked up. */
+        private const val PICK_UP_MS = 480L
+        private const val TIP_MS = 1_400L
         /** A held arrow's pace along what plays: ten steps of 10 s a second. */
         private const val SEEK_PACE_MS = 95L
         /** How long the time line rests before the app is asked to go there. */

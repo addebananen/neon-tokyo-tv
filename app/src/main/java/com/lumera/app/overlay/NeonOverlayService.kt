@@ -248,13 +248,25 @@ class NeonOverlayService : AccessibilityService() {
                 "banner:hold" -> OsBanners.testHoldMs = intent.getStringExtra("ms")?.toLongOrNull() ?: 0L
                 // Neon Tokyo OS, for the CI: a button of the remote inside the open Control Center
                 // (`--es key DPAD_DOWN`; keys from adb never reach this filter)
-                "control:key" -> if (com.lumera.app.os.NeonOs.active) {
+                // (`--es key HOLD`: OK held, as long as it takes to pick a round button up)
+                "control:key" -> if (com.lumera.app.os.NeonOs.active && intent.getStringExtra("key") == "HOLD") {
+                    val t = SystemClock.uptimeMillis()
+                    control?.onKey(KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+                    handler.postDelayed({ control?.onKey(KeyEvent(t, t + 900, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0)) }, 900L)
+                } else if (com.lumera.app.os.NeonOs.active) {
                     val code = KeyEvent.keyCodeFromString("KEYCODE_" + (intent.getStringExtra("key") ?: ""))
                     if (code != KeyEvent.KEYCODE_UNKNOWN) {
                         val t = SystemClock.uptimeMillis()
                         control?.onKey(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
                         control?.onKey(KeyEvent(t, t + 60, KeyEvent.ACTION_UP, code, 0))
                     }
+                }
+                // The remote's volume over Home, for the CI (its keys skip this filter)
+                "volume:up", "volume:down", "volume:mute" -> if (com.lumera.app.os.NeonOs.box) {
+                    val code = when (intent.getStringExtra("show")) { "volume:up" -> KeyEvent.KEYCODE_VOLUME_UP; "volume:down" -> KeyEvent.KEYCODE_VOLUME_DOWN; else -> KeyEvent.KEYCODE_VOLUME_MUTE }
+                    val took = com.lumera.app.launcher.WaterLine.key(this@NeonOverlayService, KeyEvent(KeyEvent.ACTION_DOWN, code))
+                    com.lumera.app.launcher.WaterLine.key(this@NeonOverlayService, KeyEvent(KeyEvent.ACTION_UP, code))
+                    Log.i(TAG, "volume key: ${if (took) "Home's" else "the system's"}")
                 }
                 // And whose a number key is over what is in front (`--es key 5`), for the CI: its keys
                 // skip this filter, so the film's and Live TV's own were dead on the box only
@@ -468,6 +480,8 @@ class NeonOverlayService : AccessibilityService() {
         // Neon Tokyo OS: an open panel of another part of the OS takes the remote first (the bass &
         // guitar mode's, see keyFirst)
         if (com.lumera.app.os.NeonOs.active) keyFirst?.invoke(event)?.let { return it }
+        // Neon Tokyo OS: on Home the volume is the water's level, not the system's bar over the picture
+        if (com.lumera.app.os.NeonOs.box && gameBar?.isOpen != true && control?.engaged != true && com.lumera.app.launcher.WaterLine.key(this, event)) return true
         // Neon Tokyo OS: a controller's Guide button (the Xbox button, the PS button) is the remote's
         // Home: once goes Home, twice opens the app switcher, as on the remote
         // In a game the button is the game's (Steam Link's Steam button, a menu in RetroArch): there

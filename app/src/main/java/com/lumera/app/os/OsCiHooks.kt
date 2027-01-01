@@ -78,7 +78,7 @@ object OsCiHooks {
             took = true
         }
         // `os_board <what>`: a board of widgets for the shots (HomeBoard.staged), `default` for a new
-        // one's as the evening has it, `morning` as the morning has it, `mail` with a note for whoever is on Home
+        // one's as the evening has it, `morning` as the morning has it, `week`, `lived`, `mail` with a note for whoever is on Home
         // `os_sea film`: Home as it is just after a film (the sea keeps its colours a moment)
         if (intent.getStringExtra("os_sea") == "film") com.lumera.app.launcher.glass.DeepBlueTide.afterFilm(com.lumera.app.ui.player.os.OsFilmColours.made(5))
         intent.getStringExtra("os_board")?.let {
@@ -88,6 +88,13 @@ object OsCiHooks {
             board.asMorning = it == "morning"
             com.lumera.app.launcher.HomeNote.demoMail = it == "mail"
             board.staged(it)?.let { s -> board.set(context, id, s) } ?: board.reset(context, id)
+            // (`lived`: a box that has been used for a week, and the board that makes)
+            if (it == "lived") {
+                val week = com.lumera.app.launcher.HomeWeek
+                week.stage(context, id, com.lumera.app.launcher.BoardSamples.week(com.lumera.app.launcher.WeekRules.day(System.currentTimeMillis())))
+                board.settle(context, id)
+                board.changed()
+            }
             // (an evening whatever the clock says: to bed in a little over three hours)
             if (it == "evening") java.util.Calendar.getInstance().let { c -> board.setBed(context, id, ((c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE) + 200) / 15 * 15) % (24 * 60)) }
             Log.i(TAG, "board $it: ${board.get(context, id).items.joinToString { i -> "${i.id} ${i.size}" }}")

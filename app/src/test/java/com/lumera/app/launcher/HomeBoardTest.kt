@@ -362,9 +362,138 @@ class HomeBoardTest {
     }
 
     @Test
+    fun `OK on an hour asks once, then every week, then not at all`() = inSweden {
+        val hour = at("2027-03-21 18:30")
+        val made = { HomeCalls.made("3", "city1", BoardCity.Tokyo, "Mum", hour) }
+        val once = HomeCalls.turn(null, hour, made)!!
+        assertFalse(once.every)
+        val weekly = HomeCalls.turn(once, hour, made)!!
+        assertTrue(weekly.every)
+        // another day's same hour is the weekly call's hour too, and there it can be taken away
+        assertTrue(HomeCalls.stands(weekly, at("2027-03-24 18:30")))
+        assertFalse(HomeCalls.stands(once, at("2027-03-24 18:30")))
+        assertNull(HomeCalls.turn(weekly, at("2027-03-24 18:30"), made))
+        // the clocks change on the 28th here and not in Tokyo: it stays half past six at home
+        val next = HomeCalls.after(weekly, hour + 60_000L)
+        assertEquals(at("2027-03-28 18:30"), next.at)
+        assertEquals("02:30 in Tokyo", weekly.words)
+        assertEquals("01:30 in Tokyo", next.words)
+        assertEquals("Sun 18:30", HomeCalls.short(next, hour + 60_000L))
+        // a box that slept a month says it once and waits for the next one to come
+        assertTrue(HomeCalls.after(weekly, at("2027-04-20 12:00")).at == at("2027-04-25 18:30"))
+    }
+
+    @Test
+    fun `a board of one's own is put in the order of the week and loses nothing`() {
+        val own = listOf(
+            BoardItem("note1", BoardKind.Note), BoardItem("city1", BoardKind.City, BoardSize.Small, mapOf("city" to "sydney", "who" to "Mum")),
+            BoardItem("music1", BoardKind.Music), BoardItem("day1", BoardKind.Countdown, BoardSize.Small, mapOf("name" to "Japan"))
+        )
+        val made = listOf(BoardItem("tonight1", BoardKind.Tonight), BoardItem("week1", BoardKind.Week, BoardSize.Small), BoardItem("day1", BoardKind.Countdown), BoardItem("music1", BoardKind.Music))
+        val out = WeekRules.ordered(own, made)
+        assertTrue(out.containsAll(own))
+        // one more, the one the evenings mostly go to, and it stands first
+        assertEquals(own.size + 1, out.size)
+        assertEquals(BoardKind.Tonight, out.first().kind)
+        assertTrue(out.indexOfFirst { it.kind == BoardKind.Music } < out.indexOfFirst { it.kind == BoardKind.Note })
+        assertEquals(own.toSet(), WeekRules.ordered(own, emptyList()).toSet())
+    }
+
+    @Test
+    fun `a new countdown offers a day nobody waits for yet`() {
+        val today = Countdown.dayOf(2027, 1, 1)
+        val first = nextDay(emptyList(), today)
+        assertEquals("Valborg", first["name"])
+        assertEquals("Midsummer", nextDay(listOf(BoardItem("a", BoardKind.Countdown, opts = first)), today)["name"])
+    }
+
+    @Test
+    fun `an app put on a tile changes places with the one that had it`() {
+        assertEquals(listOf("b", "a", "c"), placed(listOf("a", "b", "c"), "b", 0))
+        assertEquals(listOf("a", "x", "c"), placed(listOf("a", "b", "c"), "x", 1))
+        assertEquals(listOf("a"), placed(listOf("a"), "x", 4))
+    }
+
+    @Test
+    fun `a city on the same clock is one day, not two`() = inSweden {
+        val plan = TwoDays(at("2026-12-31 18:10"), BoardCity.entries.first { it.timeZone.id == "Europe/Paris" })
+        assertTrue(plan.same)
+        assertEquals("You would both be asleep", plan.words(at("2027-01-01 02:00"), "Anna"))
+        assertFalse(TwoDays(at("2026-12-31 18:10"), BoardCity.Tokyo).same)
+    }
+
+    @Test
     fun `an answer says what it answers`() {
         val sara = HomeProfile("1", "Sara", HomeStyle.DeepBlue)
         val now = 1_800_000_000_000L
         assertTrue(BoardNote("On my way", sara, now, sara, re = "Dinner at six").under(now, mine = true).startsWith("Sara, to \u201CDinner at six\u201D"))
+    }
+
+    @Test
+    fun `an evening past midnight is still that evening, hour by hour`() = inSweden {
+        val zone = TimeZone.getTimeZone("Europe/Stockholm")
+        // (Thursday 31 December 2026, 22:40 to 01:10)
+        val from = java.util.GregorianCalendar(zone).apply { clear(); set(2026, 11, 31, 22, 40) }.timeInMillis
+        val bits = WeekRules.add(emptyList(), from, from + 150 * 60_000L, WeekKind.Films, zone)
+        assertEquals(listOf(22 to 1200, 23 to 3600, 0 to 3600, 1 to 600), bits.map { it.hour to it.seconds })
+        assertEquals(1, bits.map { it.day }.distinct().size)
+        // the same again in the same hours is added up, never over the hour
+        val twice = WeekRules.add(bits, from, from + 20 * 60_000L, WeekKind.Films, zone)
+        assertEquals(4, twice.size)
+        assertEquals(2400, twice.first().seconds)
+        assertEquals(bits, WeekRules.read(WeekRules.write(bits)))
+        assertEquals(emptyList<WeekBit>(), WeekRules.read("1,2;x,1,Films,3;4,55,Music,10"))
+        // what is older than two weeks goes
+        assertEquals(1, WeekRules.add(bits, from + 20 * 86_400_000L, from + 20 * 86_400_000L + 600_000L, WeekKind.Music, zone).size)
+    }
+
+    @Test
+    fun `a window is lit for every half hour, in the order it went`() {
+        fun day(vararg b: Triple<Int, WeekKind, Int>) = WeekRules.week(b.map { (h, k, min) -> WeekBit(100, h, k, min * 60) }, 100).last()
+        assertEquals(0, day(Triple(20, WeekKind.Films, 10)).windows.size)
+        assertEquals(1, day(Triple(20, WeekKind.Films, 16)).windows.size)
+        val evening = day(Triple(0, WeekKind.Films, 30), Triple(18, WeekKind.Music, 60), Triple(21, WeekKind.Films, 60))
+        assertEquals(listOf(WeekKind.Music, WeekKind.Music, WeekKind.Films, WeekKind.Films, WeekKind.Films), evening.windows)
+        assertEquals(WeekDay.MOST, day(*Array(20) { Triple((it + 5) % 24, WeekKind.Games, 60) }).windows.size)
+        assertEquals("1 h 30 min", WeekRules.long(5400))
+        assertEquals("45 min", WeekRules.long(2700))
+        assertEquals("2 h", WeekRules.long(7190))
+    }
+
+    @Test
+    fun `a board is made from a week only when it says something, and it always fits`() {
+        val week = BoardSamples.week(200)
+        assertTrue(WeekRules.known(week))
+        assertFalse(WeekRules.known(week.filter { it.day >= 199 }))
+        for (people in 1..3) for (photos in listOf(true, false)) for (lights in listOf(true, false)) for (city in listOf(null, BoardCity.Sydney)) {
+            val made = WeekRules.board(week, photos, people, lights, city = city)
+            assertTrue(BoardRules.fits(made))
+            assertEquals(BoardKind.Tonight, made.first().kind)
+            assertTrue(made.any { it.kind == BoardKind.Week })
+            assertEquals(made.size, made.map { it.id }.distinct().size)
+            assertEquals(photos, made.any { it.kind == BoardKind.Photo })
+        }
+        // somebody who mostly listens has the music first
+        val music = (0L..5L).map { WeekBit(200 - it, 18, WeekKind.Music, 3600) }
+        assertEquals(BoardKind.Music, WeekRules.board(music, photos = false, people = 1, lights = false).first().kind)
+    }
+
+    @Test
+    fun `a widget waits while another is over its place`() {
+        assertTrue(BoardSpots.apart(0f, 100f, 50f, 100f) < 0f)
+        assertTrue(BoardSpots.apart(0f, 100f, 112f, 100f) > 0f)
+        // (by a hair is beside, not over)
+        assertTrue(BoardSpots.apart(0f, 100f, 97f, 100f) > 0f)
+    }
+
+    @Test
+    fun `the water stands where the sound is, and nowhere when the sound is the TV's`() {
+        assertTrue(WaterRules.height(1f) > 0.2f)
+        assertTrue(WaterRules.height(0f) < 0.98f)
+        assertTrue(WaterRules.height(0.7f) < WaterRules.height(0.3f))
+        assertEquals(0.4f, WaterRules.after(5, 6, 15, up = true, muted = false, press = 1)!!.level, 0.001f)
+        assertNull(WaterRules.after(6, 6, 15, up = true, muted = false, press = 2))
+        assertNotNull(WaterRules.after(15, 15, 15, up = true, muted = false, press = 3))
+        assertTrue(WaterRules.after(1, 0, 15, up = false, muted = false, press = 4)!!.muted)
     }
 }

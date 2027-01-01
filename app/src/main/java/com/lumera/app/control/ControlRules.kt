@@ -70,7 +70,7 @@ class HomeHold(private val holdMs: Long = HOLD_MS) {
 }
 
 /** The buttons of the Control Center's front page. */
-enum class CcItem { Profile, Power, Wifi, Quiet, Audio, Sleep, Screensaver, Diagnostics, Gaming, Settings, AirPlay, Inputs, Bluetooth, Motion, Notices, NowPlaying, Extra }
+enum class CcItem { Profile, Power, Wifi, Quiet, Audio, Sleep, Screensaver, Diagnostics, Gaming, Settings, AirPlay, Inputs, Bluetooth, Motion, Notices, NowPlaying, Extra, Themes, Photos, Equalizer, Lamps }
 
 /** Where a button sits on the page's grid, in cells: four across, the header a row above. */
 data class CcCell(val item: CcItem, val x: Float, val y: Float, val w: Float, val h: Float) {
@@ -89,7 +89,7 @@ enum class Direction { Up, Down, Left, Right }
  */
 object CcLayout {
     /** The page's buttons; Neon Tokyo OS adds a row for what left Home's top bar (Apple's layout). */
-    val CELLS: List<CcCell> get() = if (com.lumera.app.os.NeonOs.active) withNow(OS_BASE + OS_ROW, playing, CcExtra.shown) else BASE
+    val CELLS: List<CcCell> get() = if (com.lumera.app.os.NeonOs.active) withNow(OS_BASE + CcRoundRules.cells(CcRounds.items) + OS_FOOT, playing, CcExtra.shown) else BASE
 
     /**
      * Neon Tokyo OS: something plays on the box (a film, YouTube, music in any app), so Now Playing
@@ -114,11 +114,7 @@ object CcLayout {
         return head + cells.map { if (it.y >= 0f) it.copy(y = it.y + top) else it }
     }
 
-    private val OS_ROW = listOf(
-        CcCell(CcItem.AirPlay, 0f, 4f, 1f, 1f),
-        CcCell(CcItem.Inputs, 1f, 4f, 1f, 1f),
-        CcCell(CcItem.Bluetooth, 2f, 4f, 1f, 1f),
-        CcCell(CcItem.Motion, 3f, 4f, 1f, 1f),
+    private val OS_FOOT = listOf(
         // what happened that may have been missed, across the foot of the panel (the page steps it
         // down while a round button above it has the focus, so the button's name has its room)
         CcCell(CcItem.Notices, 0f, 5f, 4f, 1f)
@@ -131,11 +127,7 @@ object CcLayout {
         CcCell(CcItem.Wifi, 2f, 0f, 2f, 1f),
         CcCell(CcItem.Quiet, 2f, 1f, 2f, 1f),
         CcCell(CcItem.Sleep, 0f, 2f, 2f, 1f),
-        CcCell(CcItem.Power, 2f, 2f, 2f, 1f),
-        CcCell(CcItem.Screensaver, 0f, 3f, 1f, 1f),
-        CcCell(CcItem.Diagnostics, 1f, 3f, 1f, 1f),
-        CcCell(CcItem.Gaming, 2f, 3f, 1f, 1f),
-        CcCell(CcItem.Settings, 3f, 3f, 1f, 1f)
+        CcCell(CcItem.Power, 2f, 2f, 2f, 1f)
     )
 
     private val BASE = listOf(

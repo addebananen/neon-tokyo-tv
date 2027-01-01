@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -70,7 +72,7 @@ internal fun MailPage(note: BoardNote, now: Long, face: @Composable (HomeProfile
     LaunchedEffect(Unit) { Log.i("HomeBoard", "mail from ${from?.name}, ${answers.size} answers") }
     LaunchedEffect(sent) {
         val s = sent ?: return@LaunchedEffect
-        if (s != NoteAnswer.Read) gone.animateTo(1f, tween(if (OsAccess.still) 120 else 260))
+        gone.animateTo(1f, tween(if (OsAccess.still) 120 else 240, delayMillis = 170))
         onAnswer(s)
     }
     BoardPage("A note for you", onClose, onKey = { e, down ->
@@ -95,12 +97,14 @@ internal fun MailPage(note: BoardNote, now: Long, face: @Composable (HomeProfile
             }
             else -> false
         }
-    }) { MailView(note, now, answers, at, { gone.value }, face) }
+    }) { MailView(note, now, answers, at, { gone.value }, face, sent = sent != null) }
 }
 
 @Composable
-internal fun BoxScope.MailView(note: BoardNote, now: Long, answers: List<NoteAnswer>, at: Int, gone: () -> Float, face: @Composable (HomeProfile, Dp) -> Unit) {
-    BoardWords("A note for you", 15f, Modifier.align(Alignment.TopCenter).padding(top = 34.dp), alpha = 0.7f)
+internal fun BoxScope.MailView(note: BoardNote, now: Long, answers: List<NoteAnswer>, at: Int, gone: () -> Float, face: @Composable (HomeProfile, Dp) -> Unit, sent: Boolean = false) {
+    BoardTitle("A note for you")
+    // (the press is answered where it was made: its pill takes a tick and the others go, before the note flies off, h17)
+    val told by animateFloatAsState(if (sent) 1f else 0f, tween(90), label = "Told")
     val shape = RoundedCornerShape(22.dp)
     val ink = note.who?.let { faceLight(it) } ?: Color(0xFF8FD0FF)
     Row(
@@ -125,16 +129,21 @@ internal fun BoxScope.MailView(note: BoardNote, now: Long, answers: List<NoteAns
             key(a) {
                 val on by animateFloatAsState(if (i == at) 1f else 0f, tween(120), label = "Answer")
                 Box(
-                    Modifier.height(54.dp).clip(RoundedCornerShape(27.dp)).background(Color.White.copy(alpha = 0.1f + 0.84f * on)).padding(horizontal = 24.dp),
+                    Modifier.graphicsLayer { alpha = (if (i == at) 1f else 1f - 0.8f * told) * (1f - gone()) }.height(54.dp).clip(RoundedCornerShape(27.dp)).background(Color.White.copy(alpha = 0.1f + 0.84f * on)).padding(horizontal = 24.dp),
                     contentAlignment = Alignment.Center
-                ) { BoardWords(a.words, 18f, color = lerp(Color.White, Color(0xFF0A1530), on), bold = true) }
+                ) {
+                    if (i == at && told > 0f) Canvas(Modifier.size(20.dp)) {
+                        val p = androidx.compose.ui.graphics.Path().apply { moveTo(size.width * 0.14f, size.height * 0.54f); lineTo(size.width * 0.4f, size.height * 0.78f); lineTo(size.width * 0.88f, size.height * 0.24f) }
+                        drawPath(p, Color(0xFF0A1530), alpha = told, style = androidx.compose.ui.graphics.drawscope.Stroke(2.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                    }
+                    BoardWords(a.words, 18f, if (i == at) Modifier.graphicsLayer { alpha = 1f - told } else Modifier, color = lerp(Color.White, Color(0xFF0A1530), on), bold = true) }
             }
         }
     }
     BoardWords(answers[at].says(note.who?.name ?: "Whoever wrote it"), 16f, Modifier.align(Alignment.TopCenter).padding(top = 408.dp), alpha = 0.82f)
     Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
         if (answers.size > 1) SheetHint("\u25C0 \u25B6", "Choose")
-        SheetHint("OK", if (answers[at] == NoteAnswer.Write) "Write" else if (answers[at] == NoteAnswer.Read) "Done" else "Send")
+        SheetHint("OK", if (answers[at] == NoteAnswer.Write) "Write" else "Send")
         SheetHint("Back", "Leave it for later")
     }
 }

@@ -232,7 +232,7 @@ internal fun BoxScope.EveningView(plan: EveningPlan, at: Int, off: Boolean, goin
     val shares = plan.stops.map { s -> key(s.pick?.key ?: BED) { animateFloatAsState(plan.share(s.at), if (OsAccess.still) tween(1) else spring(dampingRatio = 0.9f, stiffness = 420f), label = "EveningAt") } }
     val xs = plan.stops.mapIndexed { i, s -> key(s.pick?.key ?: BED) { animateFloatAsState(middles[i], if (OsAccess.still) tween(1) else spring(dampingRatio = 0.9f, stiffness = 420f), label = "EveningX") } }
 
-    BoardWords("What is there time for?", 15f, Modifier.align(Alignment.TopCenter).padding(top = 34.dp), alpha = 0.7f)
+    BoardTitle("What is there time for?")
     Canvas(Modifier.fillMaxSize()) {
         val left = EveningSide.toPx()
         val wide = EveningLineWide.toPx()

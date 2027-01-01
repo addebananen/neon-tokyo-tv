@@ -68,6 +68,8 @@ internal sealed class BoardPanel {
     data object Hockey : BoardPanel()
     data object Listen : BoardPanel()
     data object Note : BoardPanel()
+    /** What the last seven days held ([WeekPage]). */
+    data object Week : BoardPanel()
     /** What there is time for tonight ([EveningPage]). */
     data object Evening : BoardPanel()
     /** A Home of one's own from three questions ([StartPage]). */
@@ -90,6 +92,8 @@ internal class BoardRoom(
     val hockey: Boolean,
     /** In the gallery a widget with nothing of its own yet shows what it will be like. */
     val sample: Boolean = false,
+    /** An answer just given, said where the note was. */
+    val said: BoardSaid? = null,
     val change: (BoardItem) -> Unit = {},
     val open: (BoardPanel) -> Unit = {}
 )
@@ -112,6 +116,7 @@ internal fun boardFact(item: BoardItem, room: BoardRoom): BoardFact = when (item
     BoardKind.Countdown -> countdownFact(item, room)
     BoardKind.Photo -> photoFact(item, room)
     BoardKind.Household -> householdFact(room)
+    BoardKind.Week -> weekFact(room)
     BoardKind.Note -> noteFact(item, room)
     BoardKind.City -> cityFact(item, room)
     BoardKind.Music -> musicFact(room)
@@ -351,6 +356,27 @@ internal fun BoardPerson(who: HomeProfile, d: androidx.compose.ui.unit.Dp) {
     }
 }
 
+// ---- The week ----
+
+/** The last seven days of whoever is on Home, as they are now. */
+@Composable
+internal fun rememberWeek(room: BoardRoom): List<WeekDay> {
+    val context = LocalContext.current
+    val version by HomeWeek.version.collectAsState()
+    val today = WeekRules.day(rememberMinute())
+    val real = remember(version, today, room.profile.id) { HomeWeek.get(context, room.profile.id) }
+    return remember(real, today, room.sample) { WeekRules.week(if (HomeBoard.demo || (room.sample && real.sumOf { it.seconds } < 3600)) BoardSamples.week(today) else real, today) }
+}
+
+@Composable
+private fun weekFact(room: BoardRoom): BoardFact {
+    val days = rememberWeek(room)
+    return BoardFact(
+        days.flatMap { it.bits }.groupBy { it.kind }.maxByOrNull { (_, b) -> b.sumOf { it.seconds } }?.key?.light ?: BoardWarm, "This week",
+        act = { room.open(BoardPanel.Week) }, under = { size -> WeekView(days, size) }, whole = true
+    ) { size, _ -> WeekFace(days, size) }
+}
+
 // ---- Note ----
 
 /**
@@ -418,9 +444,22 @@ internal object HomeNote {
     const val MOST = 90
 }
 
+/** "Sent to Sara", with what was said, where her note stood. */
+@Composable
+private fun saidFact(said: BoardSaid): BoardFact = BoardFact(faceLight(said.to), "Sent to ${said.to.name}", act = {}) { _, _ -> SaidFace(said) { who, d -> BoardPerson(who, d) } }
+
 @Composable
 private fun noteFact(item: BoardItem, room: BoardRoom): BoardFact {
     val context = LocalContext.current
+    // (what was sent stands until the tile is gone: the note under it is one's own by then, and
+    // would be read for a moment as if somebody had written it, h17)
+    val sent = remember { arrayOfNulls<BoardSaid>(1) }
+    if (room.said != null) sent[0] = room.said
+    if (item.id == BoardUi.MAIL) sent[0]?.let { said ->
+        HomeNote.version.collectAsState().value
+        if (room.said != null || !HomeNote.waits(context, room.profile.id)) return saidFact(said)
+        sent[0] = null
+    }
     val minute = rememberMinute()
     val people by HomeProfiles.get(context).profiles.collectAsState()
     val version by HomeNote.version.collectAsState()
@@ -454,7 +493,7 @@ private fun cityFact(item: BoardItem, room: BoardRoom): BoardFact {
     val who = item.opts["who"]?.takeIf { it.isNotBlank() }
     val context = LocalContext.current
     val told by HomeCalls.version.collectAsState()
-    val call = remember(told, item.id, room.profile.id, minute) { HomeCalls.of(context, HomeCalls.keyOf(room.profile.id, item.id))?.at?.takeIf { it > minute && !room.sample } }
+    val call = remember(told, item.id, room.profile.id, minute) { HomeCalls.of(context, HomeCalls.keyOf(room.profile.id, item.id))?.takeIf { it.at > minute && !room.sample } }
     val evening = rememberSky(room.sea)?.up == false
     return BoardFact(
         skyColours(now.sun, now.rising).last(), listOfNotNull(who, city.title, now.clock).joinToString(", "),
@@ -464,7 +503,7 @@ private fun cityFact(item: BoardItem, room: BoardRoom): BoardFact {
         // (a noon sky at midnight outshone the whole of Home)
         under = { size -> CityView(now, size, dim = if (evening && now.sun > 0) 0.24f else 0f, home = who != null) },
         whole = true
-    ) { size, _ -> CityFace(now, size, who = who, call = call?.let { boardClock(it) }) }
+    ) { size, _ -> CityFace(now, size, who = who, call = call?.let { HomeCalls.short(it, minute) }) }
 }
 
 // ---- Now playing ----
@@ -622,6 +661,19 @@ internal object BoardSamples {
         Seen(me, "Slow Horses", "S4 \u00B7 E2", now - 26 * H),
         Seen(HomeProfile("sample2", "Leo", HomeStyle.DeepBlue), "Spirited Away", null, now - 74 * H),
     )
+
+    /** A week of evenings: films most, music while cooking, a long Friday, a Saturday with a game on. */
+    fun week(today: Long): List<WeekBit> {
+        fun b(ago: Int, hour: Int, kind: WeekKind, min: Int) = WeekBit(today - ago, hour, kind, min * 60)
+        return listOf(
+            b(6, 17, WeekKind.Music, 50), b(6, 20, WeekKind.Films, 55), b(6, 21, WeekKind.Films, 50),
+            b(5, 20, WeekKind.Clips, 40), b(5, 21, WeekKind.Films, 60), b(5, 22, WeekKind.Films, 20),
+            b(4, 18, WeekKind.Bass, 45), b(4, 21, WeekKind.Films, 58),
+            b(2, 17, WeekKind.Music, 60), b(2, 18, WeekKind.Music, 35), b(2, 19, WeekKind.Clips, 30), b(2, 20, WeekKind.Films, 60), b(2, 21, WeekKind.Films, 60), b(2, 22, WeekKind.Films, 60), b(2, 23, WeekKind.Films, 40),
+            b(1, 11, WeekKind.Music, 55), b(1, 14, WeekKind.Games, 60), b(1, 15, WeekKind.Games, 60), b(1, 16, WeekKind.Games, 30), b(1, 20, WeekKind.Films, 60), b(1, 21, WeekKind.Films, 60),
+            b(0, 17, WeekKind.Music, 40), b(0, 19, WeekKind.Clips, 30)
+        )
+    }
 
     fun note(me: HomeProfile, now: Long) = BoardNote("Pizza in the fridge. Home at nine, start without me", me, now - 70 * 60_000L)
 

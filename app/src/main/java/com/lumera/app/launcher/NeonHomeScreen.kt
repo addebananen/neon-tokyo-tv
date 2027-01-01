@@ -1172,6 +1172,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             val rowsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.45f else 0.485f)
             // With Watch & listen down at the foot, the tabs and the rows of Home sit low under the
             // picture, and rise to their usual place for the other tabs, which need the room
+            val water = rememberWater()
             val density = LocalDensity.current
             // (Deep Blue: a little higher, so the light of the tile in focus has water to lie on; and
             // with Today under it, or rows of one's own, it stands where it always stood)
@@ -1196,7 +1197,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             // (and of their tools, when one is being changed)
             val riseTo = if (board == null || !board.up || tab != HomeTab.Home) 0f else with(density) {
                 val end = maxHeight - BoardFoot - (if (board.edit != null) BoardToolsRoom else 0.dp)
-                (rowsTop.toPx() + dropTo + homeRowsHeight + 11.dp.toPx() + boardHeight(board.rows).toPx() - end.toPx()).coerceAtLeast(0f)
+                (rowsTop.toPx() + dropTo + homeRowsHeight + 11.dp.toPx() + board.tall.toPx() - end.toPx()).coerceAtLeast(0f)
             }
             LaunchedEffect(riseTo) {
                 if (com.lumera.app.os.OsAccess.still) rise.snapTo(riseTo) else rise.animateTo(riseTo, spring(dampingRatio = 0.92f, stiffness = 300f))
@@ -1258,6 +1259,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             nightLeft(0.66f * litSide, 0.6f, ownNight ?: NightFrame.Night)
                         }
                     })
+                    // The remote's volume as the water's own level, behind all that stands on Home
+                    if (com.lumera.app.os.NeonOs.box) WaterUnder(water, { shown() })
                     TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() }, now = filmNow)
                     MusicShelf(musicShelf, tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
                     val ytEntries by YtShelf.entries.collectAsState()
@@ -1608,8 +1611,11 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
 
                 if (board != null) {
                     BoardMapHint(board, on = waits && tab == HomeTab.Home && !board.up, lit = { shown() * (1f - maxOf(ccHush, switchBack)) }, Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp))
+                    BoardPageGoes(board)
                     BoardTools(board, Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp))
                 }
+
+                if (com.lumera.app.os.NeonOs.box) WaterSays(water, { shown() })
 
                 AnimatedVisibility(
                     visible = lifted != null,
@@ -1872,7 +1878,13 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         }
         changing?.let { index ->
             slots.getOrNull(index)?.let { slot ->
-                ChangeHomeTileDialog(
+                if (com.lumera.app.os.NeonOs.active) HomeTilePage(
+                    slots, index, orderedApps,
+                    onPick = { key -> placeOnHome(key, index); changing = null; focusFirst++ },
+                    onMove = { changing = null; lift(HomeOrder.Row.Favourites, slot.key) },
+                    onReset = { resetHome(); changing = null; focusFirst++ },
+                    onClose = { changing = null }
+                ) else ChangeHomeTileDialog(
                     slot = slot,
                     apps = orderedApps,
                     onPick = { app ->
@@ -3156,6 +3168,7 @@ private fun RoundButton(
     // Neon Tokyo OS: the buttons never move. The word shows under the button in focus instead of
     // opening the button wider, which pushed every button beside it along
     val under = com.lumera.app.os.NeonOs.active && !labelled
+    val sun = if (com.lumera.app.os.NeonOs.active && look.glassy) LocalPictureLight.current.buttons else 0f
     Box(modifier) {
     if (under) {
         BasicText(
@@ -3212,6 +3225,11 @@ private fun RoundButton(
                     else if (look.glassy) Modifier.glassPane(look.glassMode, shape, lit = { lit.value }, white = turnsWhite)
                     else Modifier.flairPane(look.pill, look.accent, look.accent2, shape, lit = { lit.value })
                 )
+                // Neon Tokyo OS: over a bright picture (a sun, snow) the pane alone left its white sign
+                // on light: night in the pane itself, as deep as the picture asks for, gone on the white plate
+                .then(if (sun <= 0.02f) Modifier else Modifier.drawBehind {
+                    drawRoundRect(Color(0xFF06101F).copy(alpha = 0.58f * sun * (1f - lit.value)), cornerRadius = CornerRadius(size.height / 2f))
+                })
                 .glassSheen(shape) { sheen.value }
                 .height(32.dp)
                 .defaultMinSize(minWidth = 32.dp)

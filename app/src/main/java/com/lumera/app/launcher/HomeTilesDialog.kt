@@ -222,7 +222,8 @@ private fun SlotChoice(slot: HomeSlot, caption: String?, modifier: Modifier = Mo
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val known = slot.known
-                if (known != null) NeonGlyph(known.glyph, color, Modifier.size(24.dp)) else Monogram(slot.label, color, Modifier.size(24.dp))
+                // (Neon Tokyo OS: the app's own icon, as on its tile)
+                if (com.lumera.app.os.NeonOs.active) SlotSign(slot, 26.dp) else if (known != null) NeonGlyph(known.glyph, color, Modifier.size(24.dp)) else Monogram(slot.label, color, Modifier.size(24.dp))
                 Spacer(Modifier.width(8.dp))
                 BasicText(
                     slot.name,
