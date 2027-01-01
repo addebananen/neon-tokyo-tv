@@ -354,11 +354,40 @@
       const tv = hello.name || 'the TV';
       let id = '', timer = 0, turn = 0;
       app.innerHTML = `<div class="center door" data-step="name">
-        <div class="porthole" id="porthole"><i class="bell"></i><i class="bell two"></i><div class="pane">${SOMEONE}</div></div>
+        <label class="porthole" id="porthole"><i class="bell"></i><i class="bell two"></i><div class="pane">${SOMEONE}</div>
+          <input type="file" id="door-face" accept="image/*" capture="user" hidden><span class="face-say" id="face-say">Add your face</span></label>
         <div class="door-words"><h2 id="door-h">${esc(tv)}</h2><p class="say" id="door-say" aria-live="polite">You’re at the door. Say who you are, and ring.</p></div>
         <input class="pic-name" id="door-name" type="text" maxlength="18" autocomplete="given-name" autocapitalize="words" enterkeyhint="go" placeholder="Your name" aria-label="Your name">
         <button class="go ring" id="door-go">Ring</button></div>`;
       const box = $('.door'), name = $('#door-name'), go = $('#door-go');
+      // Their own face in the window, if they like: a small square made here, which the TV holds in
+      // its memory for the evening and never writes down
+      let face = '';
+      $('#porthole').addEventListener('click', (e) => { if (box.dataset.step !== 'name') e.preventDefault(); });
+      $('#door-face').addEventListener('change', async (e) => {
+        const f = e.target.files?.[0]; e.target.value = '';
+        if (!f) return;
+        const url = URL.createObjectURL(f), img = new Image();
+        try {
+          img.src = url; await img.decode();
+          const n = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement('canvas');
+          // (a face is above the middle of a picture taken standing up)
+          const top = (img.naturalHeight - n) * (img.naturalHeight > img.naturalWidth ? 0.35 : 0.5);
+          let out = '';
+          for (const [side, q] of [[256, 0.72], [224, 0.66], [192, 0.6], [160, 0.55], [128, 0.5]]) {
+            c.width = c.height = side;
+            const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+            g.drawImage(img, (img.naturalWidth - n) / 2, top, n, n, 0, 0, side, side);
+            out = c.toDataURL('image/jpeg', q).split(',')[1] || '';
+            if (out && out.length <= 13600) break;
+          }
+          if (!out || out.length > 13600) throw new Error('size');
+          face = out;
+          const pane = $('.door .pane'); pane.innerHTML = `<img alt="Your face" src="data:image/jpeg;base64,${face}">`; $('#face-say').textContent = 'Take another';
+          haptic(true);
+        } catch { toast('This phone couldn’t read that picture', true); }
+        URL.revokeObjectURL(url);
+      });
       name.value = store.get('nt.name', '');
       const step = (st, head, text, button) => { box.dataset.step = st; $('#door-h').textContent = head; $('#door-say').textContent = text; go.hidden = !button; go.textContent = button || ''; name.hidden = st !== 'name'; };
       const knock = async (body) => (await fetch('/api/knock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' })).json();
@@ -386,7 +415,7 @@
         store.set('nt.name', name.value.trim());
         const mine = ++turn;
         step('ring', 'Ringing', `Someone at ${tv} lets you in.`, '');
-        hear(await knock({ g: guestWord, who, name: name.value.trim() }).catch(() => ({ result: 'late' })), mine);
+        hear(await knock({ g: guestWord, who, name: name.value.trim(), ...(face ? { pic: face } : {}) }).catch(() => ({ result: 'late' })), mine);
       };
       go.addEventListener('click', ring);
       name.addEventListener('keydown', (e) => { if (e.key === 'Enter') ring(); });
@@ -641,7 +670,7 @@
             const el = document.createElement('div');
             el.className = 'ringing'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-label', 'Someone at the door');
             el.style.setProperty('--her', color(ring.color));
-            el.innerHTML = `<div class="porthole small"><i class="bell"></i><div class="pane">${SOMEONE}</div></div>
+            el.innerHTML = `<div class="porthole small"><i class="bell"></i><div class="pane">${/^[A-Za-z0-9+/=]{100,14000}$/.test(ring.pic || '') ? `<img alt="" src="data:image/jpeg;base64,${ring.pic}">` : SOMEONE}</div></div>
               <span class="words"><b>${esc(ring.name || 'Someone')}</b><small>is at the door</small></span>
               <button class="round no" aria-label="Not now">${svg('close')}</button><button class="pill yes">Let in</button>`;
             document.body.append(el);

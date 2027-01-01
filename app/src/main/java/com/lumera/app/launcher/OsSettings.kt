@@ -566,7 +566,9 @@ internal fun OsSettingsSheet(
                             ) { cameFromRow = null; choosingTitle = r.version?.let { v ->
                                 // (by when it was, as one remembers it; its number says nothing to anyone, critic round 65)
                                 val at = v.used.takeIf { it > 0L } ?: v.at
-                                "${if (r.glyph == Glyph.Update) "Go" else "Go back"} to ${if (at > 0L) com.lumera.app.os.OsVersions.moment(at) else v.short}?"
+                                // (the one before the last update is that, not "today at 03:59": one had to work out which was meant, critic 67)
+                                if (r.title == BEFORE_UPDATE) "Go back to before the update?"
+                                else "${if (r.glyph == Glyph.Update) "Go" else "Go back"} to ${if (at > 0L) com.lumera.app.os.OsVersions.moment(at) else v.short}?"
                             } ?: r.title; choosing = r.key }
                         }
                         val boxScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
@@ -1428,6 +1430,8 @@ private fun rowsOf(
     }
 }
 
+private const val BEFORE_UPDATE = "Before the last update"
+
 /**
  * Settings › System › Earlier versions: the version in use, every one before it under it, newest
  * first, by the day the box was last on it, with Home as it looked then on the left; one newer than
@@ -1452,7 +1456,7 @@ private fun versionRows(context: Context): List<OsSetRow> {
         val day = if (at > 0L) v.day(at) else null
         // (the one left behind by going back is named for what it is, its time at the right: round 61
         // read "Today, 11:32" as its name)
-        val title = if (one == before) "Before the last update" else if (one == after) "The newer version" else day ?: one.short
+        val title = if (one == before) BEFORE_UPDATE else if (one == after) "The newer version" else day ?: one.short
         val size = ((one.zip.takeIf { one.apk == null || v.restarts(one) } ?: one.apk)?.size ?: 0L) / 1_000_000
         val said = listOfNotNull(if (title == day || title == one.short) null else day, one.short.takeIf { title != it }, if (one.kept) (if (newer && one != after) "Newer" else null) else "$size MB").joinToString(" \u00b7 ").ifEmpty { null }
         val no = (going as? com.lumera.app.os.OsVersions.Going.No)?.takeIf { it.code == one.code }?.why

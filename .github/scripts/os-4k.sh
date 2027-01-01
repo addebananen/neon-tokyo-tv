@@ -1870,10 +1870,17 @@ print(a[0] if a else sys.argv[2])" "$pd" "$(dirname "$0")/photo-fixture.jpg"); [
     [ -n "$gk" ] || fail "the door: the guest never got a key ($(cat /tmp/door.txt))"
     ask wall '{"off":true}' "$gk" | grep -q '"guest"' || fail "the door: a guest may change the wall"
     ( curl -s -m 60 "http://127.0.0.1:18765/api/events?k=$gk" > /dev/null ) & evp=$!
-    rk=$(ask knock "{\"g\":\"$g\",\"who\":\"johansphone\",\"name\":\"Johan\"}" ""); gid2=$(echo "$rk" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
+    # (this one took a picture of himself at the door: a small square, as the phone's page makes it)
+    fc=$(python3 -c "
+import base64,io,sys
+from PIL import Image
+i=Image.open(sys.argv[1]).convert('RGB');n=min(i.size);x=(i.size[0]-n)//2
+b=io.BytesIO();i.crop((x,0,x+n,n)).resize((192,192)).save(b,'JPEG',quality=55);print(base64.b64encode(b.getvalue()).decode())" "$pic")
+    rk=$(ask knock "{\"g\":\"$g\",\"who\":\"johansphone\",\"name\":\"Johan\",\"pic\":\"$fc\"}" ""); gid2=$(echo "$rk" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
     ( for _ in $(seq 1 90); do ask knock "{\"id\":\"$gid2\"}" "" | grep -q '"in"' && break; sleep 1; done ) & askp=$!
     door_log "the window is up" 2 || fail "the door: the second guest has no window"
-    sleep 2; adb shell input keyevent 20; sleep 2; SHOT_NOW=1 shot phone-door-aside
+    sleep 3; SHOT_NOW=1 shot phone-door-face; adb shell input keyevent 20
+    sleep 4; SHOT_NOW=1 shot phone-door-aside
     ask door "{\"id\":\"$gid2\",\"yes\":true}" "$rkey" | grep -q '"ok"' || fail "the door: the house's phone couldn't let them in"
     door_log "light is at Home" 2; sleep 9; SHOT_NOW=1 shot phone-door-two
     kill "$askp" 2> /dev/null

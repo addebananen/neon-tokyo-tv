@@ -99,7 +99,7 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
         if (call == "knock" && com.lumera.app.os.NeonOs.active && session.method == Method.POST) {
             val b = body(session) ?: return bad()
             val id = b.get("id")?.asStringOrNull()
-            return json(Response.Status.OK, if (id != null) PhoneGuests.asked(id) else PhoneGuests.knock(context, b.get("g")?.asStringOrNull(), b.get("who")?.asStringOrNull(), b.get("name")?.asStringOrNull()))
+            return json(Response.Status.OK, if (id != null) PhoneGuests.asked(id) else PhoneGuests.knock(context, b.get("g")?.asStringOrNull(), b.get("who")?.asStringOrNull(), b.get("name")?.asStringOrNull(), b.get("pic")?.asStringOrNull()))
         }
         if (guest != null && call in HOUSE) return json(Response.Status.FORBIDDEN, JsonObject().apply { addProperty("error", "guest") })
         if (guest == null && !PhoneRemote.tokenMatches(context, key(session))) {

@@ -1,6 +1,8 @@
 package com.lumera.app.remote_input.phone
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.util.Log
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
@@ -21,10 +23,12 @@ import java.util.Calendar
  */
 internal object PhoneGuests {
     /** Someone who was let in. [key] is theirs alone: it goes out and the house's own stays. */
-    class Guest(val id: String, val key: String, val who: String, val name: String, val seat: Int, val since: Long, @Volatile var seen: Long)
+    class Guest(val id: String, val key: String, val who: String, val name: String, val seat: Int, val since: Long, @Volatile var seen: Long, /** As in [Ring.pic]; never written down. */ val pic: Bitmap? = null)
 
     /** Someone at the door. */
-    class Ring(val id: String, val who: String, val name: String, val seat: Int, val at: Long) {
+    class Ring(val id: String, val who: String, val name: String, val seat: Int, val at: Long,
+        /** The picture they took of themselves at the door, if they did. It is in memory alone and goes as they do. */
+        val pic: Bitmap? = null, val picSaid: String? = null) {
         @Volatile var answer = WAIT
         @Volatile var key: String? = null
         /** When their page last asked: one that is closed has left the door. */
@@ -36,7 +40,7 @@ internal object PhoneGuests {
     val ringing: StateFlow<Ring?> = _ringing.asStateFlow()
 
     /** A guest as Home's foot shows them: [awake] while their phone has the remote open. */
-    data class Light(val id: String, val name: String, val seat: Int, val awake: Boolean)
+    data class Light(val id: String, val name: String, val seat: Int, val awake: Boolean, val pic: Bitmap? = null)
 
     private val _lights = MutableStateFlow<List<Light>>(emptyList())
     val lights: StateFlow<List<Light>> = _lights.asStateFlow()
@@ -79,7 +83,7 @@ internal object PhoneGuests {
 
     /** A phone that scanned the code rings. What it is told, and the word it asks again with. */
     @Synchronized
-    fun knock(context: Context, said: String?, who: String?, name: String?): JsonObject {
+    fun knock(context: Context, said: String?, who: String?, name: String?, pic: String? = null): JsonObject {
         begin(context)
         val t = now()
         fun says(answer: String) = JsonObject().apply { addProperty("result", answer) }
@@ -88,10 +92,11 @@ internal object PhoneGuests {
         if (who == null || !PhoneSeats.WHO.matches(who)) return says(OLD)
         guests.firstOrNull { it.who == who && alive(it, t) }?.let { g -> return says(IN).apply { addProperty("k", g.key) } }
         refused[who]?.let { if (t - it < REFUSED_MS) return says(NO) }
+        val face = face(pic)
         val ring = (queue.firstOrNull { it.who == who } ?: run {
             if (queue.size >= QUEUE) return says(LATE)
             val taken = guests.map { it.seat } + queue.map { it.seat }
-            Ring(word(16), who, Handed.name(name), seat(PhoneSeats.kept(context), taken), t).also { queue += it; Log.i(TAG, "a guest at the door: ${it.name.ifEmpty { "no name" }}, seat ${it.seat}") }
+            Ring(word(16), who, Handed.name(name), seat(PhoneSeats.kept(context), taken), t, face, pic.takeIf { face != null }).also { queue += it; Log.i(TAG, "a guest at the door: ${it.name.ifEmpty { "no name" }}, seat ${it.seat}") }
         }).also { it.heard = t }
         next(context)
         tick(context)
@@ -113,7 +118,7 @@ internal object PhoneGuests {
         val ring = queue.firstOrNull { it.id == id } ?: return false
         val t = now()
         if (yes) {
-            val g = Guest(ring.id, "$MARK${word(24)}", ring.who, ring.name, ring.seat, t, t)
+            val g = Guest(ring.id, "$MARK${word(24)}", ring.who, ring.name, ring.seat, t, t, ring.pic)
             guests.removeAll { it.who == ring.who || it.seat == ring.seat }
             guests += g
             ring.key = g.key
@@ -179,7 +184,7 @@ internal object PhoneGuests {
         begin(context)
         return JsonObject().apply {
             _ringing.value?.let { r ->
-                add("ring", JsonObject().apply { addProperty("id", r.id); addProperty("name", r.name); addProperty("color", PhoneSeats.css(r.seat)) })
+                add("ring", JsonObject().apply { addProperty("id", r.id); addProperty("name", r.name); addProperty("color", PhoneSeats.css(r.seat)); r.picSaid?.let { addProperty("pic", it) } })
             }
             add("guests", JsonArray().apply {
                 _lights.value.forEach { l -> add(JsonObject().apply { addProperty("id", l.id); addProperty("name", l.name); addProperty("color", PhoneSeats.css(l.seat)); addProperty("awake", l.awake) }) }
@@ -228,7 +233,7 @@ internal object PhoneGuests {
     }
 
     private fun shown() {
-        _lights.value = guests.map { Light(it.id, it.name, it.seat, (open[it.key] ?: 0) > 0) }
+        _lights.value = guests.map { Light(it.id, it.name, it.seat, (open[it.key] ?: 0) > 0, it.pic) }
         PhoneRemote.doorChanged()
     }
 
@@ -249,6 +254,18 @@ internal object PhoneGuests {
         }.also { PhoneRemote.worker.postDelayed(it, if (queue.isNotEmpty()) 1_000L else 60_000L) }
     }
 
+    /** A small square JPEG as the guest's page made it (at most [PIC] letters of it), or none. */
+    private fun face(said: String?): Bitmap? {
+        if (said == null || said.length > PIC || !PIC_WORD.matches(said)) return null
+        return runCatching {
+            val bytes = android.util.Base64.decode(said, android.util.Base64.DEFAULT)
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+            if (o.outMimeType != "image/jpeg" || o.outWidth !in 32..512 || o.outHeight !in 32..512) null
+            else BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        }.getOrNull()
+    }
+
     private fun keep(context: Context) = prefs(context).edit().putString(KEPT, write(guests)).apply()
 
     private fun word(n: Int): String { val r = SecureRandom(); return String(CharArray(n) { WORD[r.nextInt(WORD.length)] }) }
@@ -262,6 +279,8 @@ internal object PhoneGuests {
     private const val MARK = "g."
     private const val WORD = "abcdefghijkmnpqrstuvwxyz23456789"
     private const val QUEUE = 4
+    private const val PIC = 14_000
+    private val PIC_WORD = Regex("[A-Za-z0-9+/=]+")
     private const val RING_MS = 120_000L
     private const val GONE_MS = 15_000L
     private const val REFUSED_MS = 5 * 60_000L

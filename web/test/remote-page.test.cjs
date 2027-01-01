@@ -428,9 +428,12 @@ async function typing(browser, port, kind, phone) {
       await her.goto('about:blank');
       await her.goto(`${at}/#g=tonight`);
       await her.fill('#door-name', 'Emma');
+      await shot(her, 'phone-door-plain', 1200);
+      await her.setInputFiles('#door-face', PHOTO);
+      if (!await there(her, '.door .pane img')) fail('door box: a face taken at the door is not in the window');
       await shot(her, 'phone-door', 1200);
       await her.click('#door-go');
-      const rang = await there(host, '.ringing') && /Emma/.test(await host.textContent('.ringing .words'));
+      const rang = await there(host, '.ringing') && /Emma/.test(await host.textContent('.ringing .words')) && await there(host, '.ringing .pane img');
       if (!rang || !await there(her, '.door[data-step="ring"]')) fail("door box: the ring didn't reach the house's phone"); else ok('door box: a guest rings, and the phone of the house says who');
       await shot(her, 'phone-door-ring', 500); await shot(host, 'phone-door-host', 300);
       await host.click('.ringing .no');

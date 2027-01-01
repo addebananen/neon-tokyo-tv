@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
@@ -51,7 +52,9 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -124,7 +127,9 @@ internal object HomeDoorKeys {
 /** Where the lights stand: along Home's foot, in its middle, each [LAMP_GAP] from the next. */
 private fun lampX(i: Int, n: Int): Float = (i - (n - 1) / 2f) * LAMP_GAP
 private const val LAMP_GAP = 46f
-private const val LAMP_FOOT = 13f
+private const val LAMP_FOOT = 15f
+/** The window's middle, down the screen: clear of the tiles and of the round buttons. */
+private const val MIDDLE = 0.335f
 /** The window's own radius. */
 private const val PANE = 88f
 
@@ -157,6 +162,7 @@ private fun Window(ring: PhoneGuests.Ring, here: Boolean, place: () -> Float, le
     val fall = remember { Animatable(0f) }
     val rings = remember { Animatable(1f) }
     val breath = remember { Animatable(0f) }
+    val words = rememberTextMeasurer()
     val small = animateFloatAsState(if (aside) 1f else 0f, if (still) tween(0) else spring(dampingRatio = 0.9f, stiffness = 260f), label = "doorAside")
 
     DisposableEffect(Unit) { onDispose { HomeDoorKeys.shows(null) } }
@@ -201,7 +207,7 @@ private fun Window(ring: PhoneGuests.Ring, here: Boolean, place: () -> Float, le
         // (Home behind is dimmed towards the window alone: what one was looking at stays as it was)
         Box(
             Modifier.fillMaxSize().drawWithCache {
-                val shade = Brush.radialGradient(0f to Color.Black.copy(alpha = 0.78f), 0.5f to Color.Black.copy(alpha = 0.5f), 1f to Color.Transparent, center = Offset(w - 210f * dp, h * 0.47f), radius = 430f * dp)
+                val shade = Brush.radialGradient(0f to Color.Black.copy(alpha = 0.78f), 0.5f to Color.Black.copy(alpha = 0.5f), 1f to Color.Transparent, center = Offset(w - 210f * dp, h * MIDDLE), radius = 430f * dp)
                 onDrawBehind { val a = open.value.coerceIn(0f, 1f) * (1f - small.value) * (1f - fall.value); if (a > 0f) drawRect(shade, alpha = a) }
             }
         )
@@ -215,7 +221,7 @@ private fun Window(ring: PhoneGuests.Ring, here: Boolean, place: () -> Float, le
                 scaleY = scaleX
                 // (down to the foot in a bow: across first, then down)
                 val x = w - (PANE + 42f - (PANE + 8f) * s) * dp
-                val y = h * 0.47f
+                val y = h * MIDDLE
                 val tx = w / 2f + place() * dp
                 val ty = h - LAMP_FOOT * dp
                 translationX = x + (tx - x) * f - size.width / 2f
@@ -229,6 +235,11 @@ private fun Window(ring: PhoneGuests.Ring, here: Boolean, place: () -> Float, le
                 val lamp = Brush.radialGradient(0f to lerp(colour, Color.White, 0.35f).copy(alpha = 0.95f), 0.34f to colour.copy(alpha = 0.62f), 1f to colour.copy(alpha = 0.04f), center = Offset(c.x, c.y - r * 0.2f), radius = r * 1.15f)
                 val room = Brush.radialGradient(0f to Color(0xFFFFE9C9), 0.5f to lerp(colour, Color(0xFFFFD9A0), 0.5f), 1f to colour.copy(alpha = 0.5f), center = Offset(c.x, c.y), radius = r * 1.2f)
                 val someone = person(c, r)
+                // Their own face where they took a picture of it, else who they are on a dark shape
+                val face = ring.pic?.asImageBitmap()
+                val letter = if (face != null || ring.name.isEmpty()) null else words.measure(ring.name.take(1).uppercase(),
+                    TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.SemiBold, fontSize = (r * 0.36f / dp).sp, color = Color.White))
+                val round = Brush.radialGradient(0.55f to Color.Transparent, 0.86f to colour.copy(alpha = 0.34f), 1f to colour.copy(alpha = 0.8f), center = c, radius = r)
                 val sheen = Brush.linearGradient(0f to Color.White.copy(alpha = 0.2f), 0.42f to Color.Transparent, start = Offset(c.x - r, c.y - r), end = Offset(c.x + r * 0.5f, c.y + r))
                 onDrawBehind {
                     val on = lit.value
@@ -245,10 +256,18 @@ private fun Window(ring: PhoneGuests.Ring, here: Boolean, place: () -> Float, le
                         if (on > 0f) drawPath(pane, room, alpha = on)
                         val walk = 1f - steps.value
                         translate(left = walk * r * 1.5f, top = kotlin.math.abs(kotlin.math.sin(walk * 9.4f)) * -r * 0.035f - breath.value * r * 0.012f) {
+                            if (face != null) {
+                                drawImage(face, dstOffset = androidx.compose.ui.unit.IntOffset((c.x - r).toInt(), (c.y - r).toInt()), dstSize = androidx.compose.ui.unit.IntSize((r * 2f).toInt() + 1, (r * 2f).toInt() + 1), filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
+                                // (out in the dark until they are let in)
+                                drawCircle(Color(0xFF050A16), r, c, alpha = 0.3f * (1f - on.coerceIn(0f, 1f)) + 0.6f * (-on).coerceIn(0f, 1f))
+                                drawCircle(round, r, c, alpha = 1f + on.coerceAtMost(0f))
+                                return@translate
+                            }
                             // (light from behind them round the edge, then themselves against it)
                             drawPath(someone, lerp(colour, Color.White, 0.55f), alpha = 0.30f * (1f + on.coerceAtMost(0f)), style = Stroke(r * 0.09f))
                             drawPath(someone, lerp(colour, Color.White, 0.7f), alpha = 0.75f * (1f + on.coerceAtMost(0f)), style = Stroke(r * 0.03f))
                             drawPath(someone, lerp(Color(0xFF070A14), lerp(colour, Color(0xFF2A1B14), 0.55f), on.coerceIn(0f, 1f)))
+                            letter?.let { drawText(it, lerp(colour, Color.White, 0.5f), Offset(c.x - it.size.width / 2f, c.y + r * 0.62f - it.size.height / 2f), alpha = 0.92f * (1f + on.coerceAtMost(0f))) }
                         }
                         drawPath(pane, sheen)
                     }
@@ -260,7 +279,7 @@ private fun Window(ring: PhoneGuests.Ring, here: Boolean, place: () -> Float, le
         )
         // Who it is, beside the window
         Column(
-            Modifier.align(Alignment.CenterEnd).offset(y = (-16).dp).padding(end = (PANE * 2f + 42f + 26f).dp).width(230.dp)
+            Modifier.align(Alignment.TopEnd).offset(y = (h / dp * MIDDLE - 42f).dp).padding(end = (PANE * 2f + 42f + 26f).dp).width(230.dp)
                 .graphicsLayer { alpha = steps.value * open.value.coerceIn(0f, 1f) * (1f - small.value * 1.6f).coerceIn(0f, 1f) * (1f - (fall.value * 4f).coerceIn(0f, 1f)) },
             horizontalAlignment = Alignment.End
         ) {
@@ -305,6 +324,7 @@ private fun Lamps(lights: List<PhoneGuests.Light>) {
     }
     if (all.isEmpty()) return
     val still = OsAccess.still
+    val pen = rememberTextMeasurer()
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         all.forEachIndexed { i, l ->
             key(l.id) {
@@ -329,18 +349,29 @@ private fun Lamps(lights: List<PhoneGuests.Light>) {
                 val last = remember { arrayOf("") }
                 words?.let { last[0] = it }
                 Box(Modifier.graphicsLayer { translationX = x * density }, contentAlignment = Alignment.BottomCenter) {
+                    val letter = remember(l.name) { if (l.pic != null || l.name.isEmpty()) null else pen.measure(l.name.take(1).uppercase(), TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.SemiBold, fontSize = 10.sp)) }
+                    val face = remember(l.pic) { l.pic?.asImageBitmap() }
                     Box(
-                        Modifier.size(56.dp, 40.dp).drawBehind {
-                            val g = glow.value
-                            if (g <= 0f) return@drawBehind
+                        Modifier.size(56.dp, 40.dp).drawWithCache {
+                            val r = 8.5.dp.toPx()
                             val c = Offset(size.width / 2f, size.height - LAMP_FOOT.dp.toPx())
-                            drawCircle(Brush.radialGradient(0f to colour.copy(alpha = 0.62f), 0.3f to colour.copy(alpha = 0.22f), 1f to Color.Transparent, center = c, radius = 24.dp.toPx()), 24.dp.toPx(), c, alpha = g)
-                            drawCircle(lerp(colour, Color.White, 0.6f), 3.dp.toPx(), c, alpha = 0.35f + 0.65f * g)
+                            val pane = Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }
+                            val halo = Brush.radialGradient(0f to colour.copy(alpha = 0.6f), 0.36f to colour.copy(alpha = 0.3f), 1f to Color.Transparent, center = c, radius = 24.dp.toPx())
+                            onDrawBehind {
+                            val g = glow.value
+                            if (g <= 0f) return@onDrawBehind
+                            // (the window, small: whoever it is can still be made out in it from the sofa)
+                            drawCircle(halo, 24.dp.toPx(), c, alpha = g)
+                            drawCircle(lerp(Color(0xFF060B18), colour, 0.28f * g), r, c, alpha = (g * 3f).coerceAtMost(1f))
+                            if (face != null) clipPath(pane) { drawImage(face, dstOffset = androidx.compose.ui.unit.IntOffset((c.x - r).toInt(), (c.y - r).toInt()), dstSize = androidx.compose.ui.unit.IntSize((r * 2f).toInt() + 1, (r * 2f).toInt() + 1), alpha = 0.3f + 0.7f * g, filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium) }
+                            drawCircle(colour, r, c, alpha = 0.4f * (g * 3f).coerceAtMost(1f) + 0.6f * g, style = Stroke(1.2.dp.toPx()))
+                            letter?.let { drawText(it, Color.White, Offset(c.x - it.size.width / 2f, c.y - it.size.height / 2f), alpha = (0.35f + 0.65f * g) * (g * 3f).coerceAtMost(1f)) }
+                            }
                         }
                     )
                     if (words != null || told.value > 0f) BasicText(
                         words ?: last[0], maxLines = 1, softWrap = false,
-                        modifier = Modifier.padding(bottom = 32.dp).graphicsLayer { alpha = told.value; translationY = (1f - told.value) * 6.dp.toPx() },
+                        modifier = Modifier.padding(bottom = 36.dp).graphicsLayer { alpha = told.value; translationY = (1f - told.value) * 6.dp.toPx() },
                         style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White, shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 14f))
                     )
                 }

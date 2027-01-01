@@ -109,7 +109,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 if self.path=="/api/knock" and "id" in b: out=dict(result=DOOR["answer"],**(dict(k="g.emma") if DOOR["answer"]=="in" else {}))
                 elif self.path=="/api/knock":
                     if b.get("g")!="tonight": out=dict(result="old")
-                    else: DOOR.update(ring=dict(id="r1",name=b.get("name",""),color="#86ff6a"),answer="wait"); out=dict(result="wait",id="r1",color="#86ff6a")
+                    else: DOOR.update(ring=dict(id="r1",name=b.get("name",""),color="#86ff6a",**(dict(pic=b["pic"]) if len(b.get("pic",""))<14000 and b.get("pic") else {})),answer="wait"); out=dict(result="wait",id="r1",color="#86ff6a")
                 elif self.path=="/api/bye" or "bye" in b: DOOR["guests"]=[]
                 elif DOOR["ring"]:
                     if b.get("yes"): DOOR["guests"]=[dict(DOOR["ring"],awake=True)]
