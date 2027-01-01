@@ -1430,7 +1430,7 @@ private fun rowsOf(
         OsSetPage.Motion -> {
             remember { HomeMotion.load(context); 0 }
             // (with Reduce motion on the choices stay, to be there when it goes off; the page says so once, on top)
-            fun now(title: String) = if (still) "$title, held" else title
+            fun now(title: String) = if (still) "Still for now" else title
             fun says(note: String) = if (still) "Held still by Reduce motion. $note" else note
             listOf(
                 OsSetRow("motion:still", "Reduce motion", if (still) "On" else "Off", kind = RowKind.Toggle, on = still, glyph = Glyph.Motion,
@@ -1721,7 +1721,7 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = fa
             .fillMaxWidth()
             // (the lit plate reaches 6 dp past the row each side: it stands that far in from the
             // keyline at rest, so in focus its pill ends on the keyline, not past it; round 38)
-            .padding(end = if (OsAccess.still) 0.dp else 6.dp)
+            .padding(end = 6.dp)
             .height(50.dp)
             .onFocusChanged {
                 focused = it.isFocused
@@ -1732,7 +1732,7 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = fa
             // (only the plate grows, the words stand still: round 61 measured every focused row's
             // text 4 to 8 px left of its place)
             .drawBehind {
-                val more = if (OsAccess.still) 0f else lit
+                val more = if (OsAccess.still) 1f else lit
                 val w = 6.dp.toPx() * more
                 val h = 1.dp.toPx() * more
                 val at = Offset(-w, -h)
