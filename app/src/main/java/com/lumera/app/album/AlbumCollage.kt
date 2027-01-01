@@ -111,7 +111,7 @@ internal object AlbumCollage {
         }
         clockOut[0]?.let {
             val part = (it[2] - it[0]) * (it[3] - it[1]) / area
-            if (part < 0.035f || part > 0.13f || it[2] - it[0] < w * 0.15f || it[3] - it[1] < h * 0.13f) return null
+            if (part < 0.035f || part > 0.085f || it[2] - it[0] < w * 0.15f || it[3] - it[1] < h * 0.13f) return null
         }
         // One picture leads and none is a stamp: about a third of the screen for the largest
         val n = aspects.size

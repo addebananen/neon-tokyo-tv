@@ -44,7 +44,7 @@ internal object AlbumCards {
         val k = key(view, photos)
         cache.get(k)?.let { return it }
         val folder = File(context.cacheDir, "album_cards").apply { mkdirs() }
-        val file = File(folder, "$k-7.jpg")
+        val file = File(folder, "$k-8.jpg")
         val kept = android.graphics.BitmapFactory.decodeFile(file.path)
         if (kept != null) { cache.put(k, kept); return kept }
         val medium = runCatching { ResourcesCompat.getFont(context, R.font.outfit_medium) }.getOrNull() ?: Typeface.DEFAULT
@@ -102,7 +102,8 @@ internal object AlbumCards {
         val show = AlbumShow(stage, view)
         var t = 0f
         val until = if (view == AlbumView.Prints) 26f else 5f
-        while (t < until) { show.step(0.05f); t += 0.05f }
+        // (and not while one is fading: it stayed a grey ghost on the card)
+        while (t < until || (t < until + 8f && !show.calm)) { show.step(0.05f); t += 0.05f }
         val b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         show.draw(Canvas(b))
         show.leave()

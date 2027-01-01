@@ -165,8 +165,9 @@ private fun BoxScope.Shelf(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup, 
             BasicText(said.name, style = words(29f, 1f, 33f), maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                said.tags.forEach { tag ->
-                    BasicText(tag, style = words(10.5f, 0.86f), maxLines = 1, softWrap = false, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.11f)).padding(horizontal = 9.dp, vertical = 3.dp))
+                said.tags.forEachIndexed { i, tag ->
+                    val on = i == said.on
+                    BasicText(tag, style = words(10.5f, if (said.on >= 0 && !on) 0.66f else 0.86f).let { if (on) it.copy(color = Color(0xFF0A1530)) else it }, maxLines = 1, softWrap = false, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = if (on) 0.9f else 0.11f)).padding(horizontal = 9.dp, vertical = 3.dp))
                 }
             }
             Spacer(Modifier.height(11.dp))
@@ -204,7 +205,7 @@ private fun BoxScope.Shelf(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup, 
     }
 }
 
-private class Said(val name: String, val tags: List<String>, val blurb: String, val hints: List<Pair<String, String>>)
+private class Said(val name: String, val tags: List<String>, val blurb: String, val hints: List<Pair<String, String>>, /** Which of the tags it is now, where they are what it can be. */ val on: Int = -1)
 
 private var manyOf: List<Photo>? = null
 private var manyAre = 0
@@ -259,7 +260,7 @@ private fun said(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup): Said = wh
     }
     AlbumUi.Tab.Details -> {
         val d = AlbumUi.Detail.entries[ui.detailAt]
-        Said(d.title, listOf(d.value(setup)), d.blurb, listOf("OK" to "Change it", "Play" to "Watch the album", "Back" to "Close"))
+        d.choices(setup).let { (all, on) -> Said(d.title, all, d.blurb, listOf("OK" to "Change it", "Play" to "Watch the album", "Back" to "Close"), on) }
     }
 }
 
@@ -490,7 +491,7 @@ private fun BoxScope.HomeOver(ui: AlbumUi) {
         BasicText(clock, style = words(46f), modifier = Modifier.offset(56.dp, 30.dp))
         BasicText(today, style = words(13f, 0.78f).copy(letterSpacing = 0.6.sp), modifier = Modifier.offset(56.dp, 86.dp))
         // (and what Home says of a picture of these very days)
-        now.first?.let { p -> AlbumDeck.memory(p.taken, System.currentTimeMillis()) }?.takeIf { AlbumStore.setup.value.dates }?.let { MemoryWords(it, null, Modifier.align(Alignment.TopEnd).padding(end = 55.dp).offset(y = (tabs + 4f).dp)) }
+        now.first?.let { p -> AlbumDeck.memory(p.taken, System.currentTimeMillis())?.takeIf { said -> now.second?.beside.let { m -> m == null || AlbumDeck.memory(m.taken, System.currentTimeMillis()) == said } } }?.takeIf { AlbumStore.setup.value.dates }?.let { MemoryWords(it, null, Modifier.align(Alignment.TopEnd).padding(end = 55.dp).offset(y = (tabs + 4f).dp)) }
         listOf("Home" to 68, "All apps" to 135, "Games" to 214, "Inputs" to 288).forEach { (t, x) -> BasicText(t, style = words(13.5f, 0.85f), modifier = Modifier.offset(x.dp, (tabs + 4f).dp)) }
         Row(
             Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp).clip(RoundedCornerShape(50)).background(Color(0xD0060C1C)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(50)).padding(horizontal = 20.dp, vertical = 9.dp),
@@ -501,7 +502,7 @@ private fun BoxScope.HomeOver(ui: AlbumUi) {
             BasicText(if (photo != null && place != null) (place.beside?.let { AlbumWallpaper.together(photo, it) } ?: sizeOf(photo, place.k, sizes)) else "", style = words(13f))
             if (place?.beside != null) { if (ui.mates.size > 1) SheetHint("Left, right", "Another beside it"); SheetHint("Up, down", "Move it") }
             else if (photo != null && AlbumWallpaper.moves(photo)) SheetHint("Arrows", "Move it")
-            if (sizes.size > 1 || ui.mates.isNotEmpty()) SheetHint("Hold OK", "Size")
+            if (place?.beside != null) SheetHint("Hold OK", "This one alone") else if (sizes.size > 1) SheetHint("Hold OK", "Size")
             SheetHint("OK", "Put it there")
             SheetHint("Back", "Cancel")
         }
@@ -512,7 +513,7 @@ private fun BoxScope.HomeOver(ui: AlbumUi) {
 private fun sizeOf(p: Photo, k: Float, sizes: List<Float>): String = when {
     k > 0.995f -> "Every pixel its own"
     k <= sizes.first() * 1.01f -> "The whole picture"
-    k == AlbumWallpaper.placed(p).k -> if (AlbumWallpaper.fills(p)) "Fills the screen" else "Shows the most of it"
+    k == AlbumWallpaper.placed(p).k -> if (AlbumWallpaper.fills(p) && p.w * k >= AlbumWallpaper.W * 0.99f && p.h * k >= AlbumWallpaper.H * 0.99f) "Fills the screen" else "Everyone in sight".takeIf { p.faces != null && AlbumWallpaper.clear(p, AlbumWallpaper.placed(p)) } ?: "Shows the most of it"
     else -> "Nearer"
 }
 

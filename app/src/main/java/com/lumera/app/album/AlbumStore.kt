@@ -76,12 +76,15 @@ internal object AlbumStore {
             runCatching {
                 // (what opened the album goes first)
                 Thread.sleep(4_000)
+                // (the one on Home stands again where nobody in it is hidden, unless it was put there by hand)
+                val home = AlbumWallpaper.standing(context)
                 old.forEachIndexed { i, p ->
                     AlbumRead.look(p.id, p.file, p.added)?.let { p.seen(it) } ?: run { p.finder = AlbumFaces.FINDER }
                     if (i % 20 == 19) write(context)
                     Thread.sleep(60)
                 }
                 write(context)
+                home?.invoke()
                 android.util.Log.i(TAG, "looked through ${old.size} again, ${old.count { it.faces != null }} with faces")
             }.onFailure { android.util.Log.w(TAG, "looking again stopped: ${it.message}") }
         }
@@ -234,7 +237,7 @@ internal enum class AlbumMany(val key: String, val title: String, val k: Int) { 
 
 /** What the frames on the gallery's wall are of: the wood, and the card round the picture. */
 internal enum class AlbumFrames(val key: String, val title: String, val woods: IntArray, val card: Int) {
-    Mixed("mixed", "Mixed", intArrayOf(0xFF14151A.toInt(), 0xFF14151A.toInt(), 0xFFB99B74.toInt(), 0xFF14151A.toInt(), 0xFF5B4030.toInt()), 0xFFF1EEE6.toInt()),
+    Mixed("mixed", "Mixed", intArrayOf(0xFFB99B74.toInt(), 0xFF14151A.toInt(), 0xFF6B4A36.toInt(), 0xFF14151A.toInt()), 0xFFF1EEE6.toInt()),
     Black("black", "Black", intArrayOf(0xFF14151A.toInt()), 0xFFF1EEE6.toInt()),
     Oak("oak", "Oak", intArrayOf(0xFFB99B74.toInt()), 0xFFF3EFE5.toInt()),
     White("white", "White", intArrayOf(0xFFE9E7E1.toInt()), 0xFFF6F4EE.toInt()),

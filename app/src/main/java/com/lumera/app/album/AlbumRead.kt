@@ -64,7 +64,11 @@ internal object AlbumRead {
         val sw = (w * k).roundToInt().coerceAtLeast(2)
         val sh = (h * k).roundToInt().coerceAtLeast(2)
         val small = picture(plain, sw, sh, shown = false) ?: return null
-        return judged(plain, small).also { small.recycle() }
+        return judged(plain, small) {
+            // (people a little way off are too small to be found at that size: looked for once more, twice as near)
+            val n = min(1f, 960f / max(w, h))
+            if (n < k * 1.3f) null else picture(plain, (w * n).roundToInt(), (h * n).roundToInt(), shown = false)
+        }.also { small.recycle() }
     }
 
     private fun shotAt(file: File): Boolean = runCatching { ExifInterface(file.path).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) != null }.getOrDefault(false)
@@ -76,7 +80,7 @@ internal object AlbumRead {
     }.getOrDefault(0L)
 
     /** [p] with what [small], a small reading of it, tells: where its faces are, its light, how sharp it is, its quiet corners. */
-    private fun judged(p: Photo, small: Bitmap): Photo {
+    private fun judged(p: Photo, small: Bitmap, nearer: () -> Bitmap?): Photo {
         val w = small.width
         val h = small.height
         val px = IntArray(w * h)
@@ -136,7 +140,14 @@ internal object AlbumRead {
             val sum = busy.sum()
             for (i in busy.indices) busy[i] = if (sum > 0f) busy[i] / sum else 1f / busy.size
         }
-        val faces = runCatching { AlbumFaces.find(px, w, h) }.onFailure { android.util.Log.w("Album", "faces: ${it.message}") }.getOrNull()
+        val faces = runCatching {
+            val first = AlbumFaces.find(px, w, h)
+            if (first != null && (0 until first.size / 3).maxOf { first[it * 3 + 2] } > 0.026f) first
+            else nearer()?.let { b ->
+                val near = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+                AlbumFaces.find(near, b.width, b.height, sure = 0.66f).also { b.recycle() }
+            } ?: first
+        }.onFailure { android.util.Log.w("Album", "faces: ${it.message}") }.getOrNull()
         if (faces != null) {
             // The middle of them, and whoever is in it is what it is of: each face counts for itself,
             // with what is under it (one point between them all left a father without his head on Home)

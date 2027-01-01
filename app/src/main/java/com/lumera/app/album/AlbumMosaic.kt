@@ -319,7 +319,7 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
         ink.textSize = 100f
         val fit = 100f * (r.width() - 2 * pad) / ink.measureText(time)
         // (about the same from collage to collage, however large its part)
-        ink.textSize = min(min(fit * 0.86f, r.height() * 0.42f), 200f * s)
+        ink.textSize = min(min(fit * 0.86f, r.height() * 0.42f), 164f * s)
         small.textSize = 100f
         small.textSize = min(100f * (r.width() - 2 * pad) / small.measureText(date), min(ink.textSize * 0.27f, 52f * s))
         // (what they have in common stands at the plate's head)
@@ -328,7 +328,7 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
             if (r.height() - 2 * pad - ink.textSize * 0.8f - small.textSize * 1.6f > size * 1.3f) {
                 val time = ink.textSize
                 ink.textSize = size
-                ink.alpha = (245 * stage.toldBy * stage.fine * stage.clockBy).toInt()
+                ink.alpha = (245 * stage.toldBy * stage.fine * stage.clockBy * stage.saidBy).toInt()
                 c.drawText(t.title, r.left + pad, r.top + pad + size * 0.8f, ink)
                 ink.textSize = time
             }

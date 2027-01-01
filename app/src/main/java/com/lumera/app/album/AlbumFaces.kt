@@ -16,7 +16,7 @@ import kotlin.math.sqrt
  */
 internal object AlbumFaces {
     /** Raised when the finder gets better: the album's pictures are then gone through again. */
-    const val FINDER = 2
+    const val FINDER = 3
     private const val SURE = 0.6f
     private const val MOST = 12
 
@@ -47,7 +47,7 @@ internal object AlbumFaces {
      * The faces in [px], a picture of [w] x [h], as [Photo.faces] keeps them (the middle of the eyes, and how
      * far apart they are, as parts of it), the surest first; null when there are none.
      */
-    fun find(px: IntArray, w: Int, h: Int): FloatArray? {
+    fun find(px: IntArray, w: Int, h: Int, sure: Float = SURE): FloatArray? {
         val net = layers()
         val pw = (w + 31) / 32 * 32
         val ph = (h + 31) / 32 * 32
@@ -84,8 +84,8 @@ internal object AlbumFaces {
             val cls = heads[0][k]; val box = heads[1][k]; val obj = heads[2][k]; val kps = heads[3][k]
             val n = cls.w * cls.h
             for (i in 0 until n) {
-                val sure = sqrt(sig(cls.v[i]) * sig(obj.v[i]))
-                if (sure < SURE) continue
+                val how = sqrt(sig(cls.v[i]) * sig(obj.v[i]))
+                if (how < sure) continue
                 val cx = (i % cls.w).toFloat()
                 val cy = (i / cls.w).toFloat()
                 fun eye(j: Int) = (if (j % 2 == 0) cx else cy).plus(kps.v[j * n + i]) * step
@@ -93,7 +93,7 @@ internal object AlbumFaces {
                 val bh = exp(box.v[3 * n + i]) * step
                 // (in profile the eyes stand close together though the head is as large)
                 val apart = max(abs(eye(2) - eye(0)), bw * 0.42f)
-                found += Face(sure, (cx + box.v[i]) * step, (cy + box.v[n + i]) * step, bw, bh, (eye(0) + eye(2)) / 2, (eye(1) + eye(3)) / 2, apart)
+                found += Face(how, (cx + box.v[i]) * step, (cy + box.v[n + i]) * step, bw, bh, (eye(0) + eye(2)) / 2, (eye(1) + eye(3)) / 2, apart)
             }
         }
         val kept = ArrayList<Face>()

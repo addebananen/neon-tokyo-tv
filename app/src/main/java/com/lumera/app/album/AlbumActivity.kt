@@ -87,7 +87,14 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     var shelf by mutableStateOf(AlbumShelf(emptyList()))
         private set
     val photo: Photo? get() = shelf.order.getOrNull(photoAt - 1)
-    private fun two() = if (photo?.let { AlbumWallpaper.mates(it, photos).isNotEmpty() } == true) listOf(Act.Pair) else emptyList()
+    // (asked at every press and every drawing of the row: worked out once for a picture)
+    private var twoFor: Triple<Photo, List<Photo>, Boolean>? = null
+    private fun two(): List<Act> {
+        val p = photo ?: return emptyList()
+        val all = photos
+        val can = twoFor?.takeIf { it.first === p && it.second === all }?.third ?: AlbumWallpaper.mates(p, all).isNotEmpty().also { twoFor = Triple(p, all, it) }
+        return if (can) listOf(Act.Pair) else emptyList()
+    }
     fun acts(): List<Act> = if (removed != null) listOf(Act.PutBack) else if (photo?.id == worn) listOf(Act.Move) + two() + listOf(Act.Down, Act.Look, Act.Remove) else listOf(Act.Home) + two() + listOf(Act.Look, Act.Remove)
 
     /** The shelf laid out for the album as it is now, the focus still on the same picture though others have come before it. */
@@ -303,7 +310,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         return if (repeat == 0) OsSounds.Kind.Move else null
     }
 
-    private fun size(p: Photo) { place?.let { at -> stand(p, AlbumWallpaper.sized(p, at, mates = mates)); if (place?.beside != null) Log.i(TAG, "side by side") } }
+    private fun size(p: Photo) { place?.let { at -> stand(p, AlbumWallpaper.sized(p, at)) } }
 
     private fun stand(p: Photo, to: AlbumWallpaper.Place) { place = to; surface.place(p, to) }
 
@@ -471,6 +478,15 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
             Frames -> AlbumView.Gallery
             else -> view
         }.of(count)
+
+        /** All it can be, and which of them it is. */
+        fun choices(s: AlbumSetup): Pair<List<String>, Int> = when (this) {
+            Pace -> AlbumPace.entries.map { it.title } to s.pace.ordinal
+            Order -> listOf("By moment", "By date") to (if (s.order == AlbumOrder.Moments) 0 else 1)
+            Many -> AlbumMany.entries.map { it.title } to s.many.ordinal
+            Frames -> AlbumFrames.entries.map { it.title } to s.frames.ordinal
+            else -> listOf("On", "Off") to (if (value(s) == "On") 0 else 1)
+        }
 
         fun value(s: AlbumSetup): String = when (this) {
             Pace -> s.pace.title

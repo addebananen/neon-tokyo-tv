@@ -202,13 +202,9 @@ shot home-own-photo-small
 o_page --es tab photos --es photo pair
 sleep 12
 key DPAD_CENTER
-sleep 1
-key DPAD_CENTER
+sleep 2
+key DPAD_RIGHT DPAD_CENTER
 sleep 6
-for _ in 1 2 3 4 5; do
-  [ "$(o_count AlbumPage "side by side")" -gt 0 ] && break
-  adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 3
-done
 [ "$(o_count AlbumPage "side by side")" -gt 0 ] || fail "no two pictures could stand side by side on Home"
 sleep 4
 shot album-placing-pair

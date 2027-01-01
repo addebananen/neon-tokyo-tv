@@ -137,6 +137,9 @@ internal class AlbumDeck(photos: List<Photo>, order: AlbumOrder, now: Long, priv
 
     fun take(): Photo = take(ahead(1).first())
 
+    /** What stands on the screen from the pack [other], before this one took its place. */
+    fun standing(other: AlbumDeck) = apply { standing.putAll(other.standing) }
+
     fun take(photo: Photo): Photo {
         standing[photo.id] = (standing[photo.id] ?: 0) + 1
         // (one just taken out of the album, or a burst's other, is shown where it was asked for and never dealt)
@@ -168,6 +171,7 @@ internal class AlbumDeck(photos: List<Photo>, order: AlbumOrder, now: Long, priv
         /** So close they are one press of the button: the sharpest of them stands for all. */
         private const val BURST = 2_500L
         private const val MOMENT_MOST = 6
+        private val DAYS_TO = intArrayOf(0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
 
         fun arrange(photos: List<Photo>, order: AlbumOrder, now: Long, rnd: java.util.Random): List<Photo> {
             val timed = photos.filter { it.taken > 0L }.sortedBy { it.taken }
@@ -236,7 +240,8 @@ internal class AlbumDeck(photos: List<Photo>, order: AlbumOrder, now: Long, priv
          */
         fun thisDay(photos: List<Photo>, now: Long): List<Then> {
             val cal = java.util.Calendar.getInstance()
-            fun on(t: Long): Pair<Int, Int> { cal.timeInMillis = t; return cal.get(java.util.Calendar.YEAR) to cal.get(java.util.Calendar.DAY_OF_YEAR) }
+            // (the day by its date, as if no year had a 29 February: by its number this week was another one after a leap year)
+            fun on(t: Long): Pair<Int, Int> { cal.timeInMillis = t; val m = cal.get(java.util.Calendar.MONTH); return cal.get(java.util.Calendar.YEAR) to DAYS_TO[m] + cal.get(java.util.Calendar.DAY_OF_MONTH).let { if (m == 1) min(it, 28) else it } }
             val (year, day) = on(now)
             class Dated(val p: Photo, val year: Int, val off: Int)
             val dated = photos.filter { it.taken in 1..now }.map { p ->
