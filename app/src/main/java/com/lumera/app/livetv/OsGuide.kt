@@ -348,12 +348,15 @@ internal fun OsGuideHero(
     // (three lines with air between them: the group, the programme, and its channel and times on
     // one line; the channel had a line of its own and the story a fifth, 5 to 10 px apart, whole-OS
     // critic round 62. The story is a press away, in the channel's menu and on its banner)
-    Column(modifier.fillMaxWidth().padding(top = 14.dp)) {
+    // (the room it has: a size found too large while the groups stood beside it stayed small once they
+    // were gone, and the same match was written in two sizes, critic film round 71)
+    var room by remember { mutableStateOf(0) }
+    Column(modifier.fillMaxWidth().onSizeChanged { room = it.width }.padding(top = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // (a size smaller before it is cut: beside the groups the hero read "SHL: Luleå –
             // Frölu…", critic film round 48)
             val heroTitle = on?.title ?: channel?.name ?: " "
-            var titleSmaller by remember(heroTitle) { mutableStateOf(false) }
+            var titleSmaller by remember(heroTitle, room) { mutableStateOf(false) }
             Text(
                 heroTitle,
                 color = Color.White,

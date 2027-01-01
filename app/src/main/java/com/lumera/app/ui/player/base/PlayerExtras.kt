@@ -86,6 +86,7 @@ import coil.compose.AsyncImage
 import com.lumera.app.data.model.stremio.MetaItem
 import com.lumera.app.overlay.PlaybackSignal
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Date
 import kotlin.math.roundToInt
@@ -276,8 +277,8 @@ internal fun CinematicPauseOverlay(
     positionMs: Long,
     durationMs: Long,
     accent: Color,
-    /** OS: the film's frame as a print, over the veil and under the words ([com.lumera.app.ui.player.os.OsPausePrintLayer]). */
-    print: (@Composable () -> Unit)? = null
+    /** OS: the film's frame as a print, over the veil and under the words ([com.lumera.app.ui.player.os.OsPausePrintLayer]), which tells how far it has come. */
+    print: (@Composable ((Float) -> Unit) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val remaining = (durationMs - positionMs).coerceAtLeast(0L)
@@ -291,12 +292,19 @@ internal fun CinematicPauseOverlay(
     val endsAt = remember(remaining / 60_000L, nowClock) { clockIn(context, remaining) }
     // The veil and each line arrive on their own beat
     val steps = remember { List(6) { Animatable(0f) } }
+    // (how far the print has come: the words follow it, not a clock of their own, and come once it all
+    // but lies in its place: they showed through it on a slow picture, critic film round 71)
+    val way = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         steps.forEachIndexed { i, a ->
             launch {
                 // (with a print leaving the picture the words wait till it has cleared their places: its
                 // white edge went through the cast's names, critic film round 70)
-                delay(if (print == null || i == 0) 70L * i else 400L + 45L * i)
+                if (print == null || i == 0) delay(70L * i) else {
+                    // (no picture to print: the words come all the same)
+                    kotlinx.coroutines.withTimeoutOrNull(1_200L) { androidx.compose.runtime.snapshotFlow { way.floatValue >= 0.93f }.first { it } }
+                    delay(45L * (i - 1))
+                }
                 a.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 210f))
             }
         }
@@ -326,7 +334,7 @@ internal fun CinematicPauseOverlay(
                 )
             )
     ) {
-        print?.invoke()
+        print?.invoke { way.floatValue = it }
         Text(
             text = nowClock,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),

@@ -325,7 +325,9 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
             val lastGoal = if (focused) com.lumera.app.livetv.OsLiveScore.marks(l.show.title, l.show.start, l.show.stop).maxByOrNull { it.at } else null
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    l.show.title,
+                    // (the hero over it has the name, in letters three times as large: with a goal to tell of
+                    // the tile tells of that, critic film round 71)
+                    if (lastGoal != null) "Last goal  \u00B7  ${listOfNotNull(lastGoal.by?.short, hhmm(lastGoal.at)).joinToString(" ")}" else l.show.title,
                     fontFamily = GlassFamily,
                     fontSize = 18.sp,
                     lineHeight = 23.sp,
@@ -344,7 +346,6 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
             Text(
                 "${hhmm(l.show.start)} \u2013 ${hhmm(l.show.stop)}" + when {
                     !focused -> "  \u00B7  ${osLeftWords(l.show.stop, now)}"
-                    lastGoal != null -> "  \u00B7  Last goal ${listOfNotNull(lastGoal.by?.short, hhmm(lastGoal.at)).joinToString(" ")}"
                     else -> ""
                 },
                 fontFamily = GlassFamily,

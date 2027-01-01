@@ -100,6 +100,20 @@ internal fun OsPageFailed(
         retry()
     }
 
+    // (pressed without a network nothing on the page changed at all, critic film round 71: it looks for
+    // a moment one can see, then says that it did, and when)
+    var tries by remember { mutableStateOf(0) }
+    var trying by remember { mutableStateOf(false) }
+    var still by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(tries) {
+        if (tries == 0) return@LaunchedEffect
+        trying = true
+        delay(700L)
+        trying = false
+        still = com.lumera.app.livetv.hhmm(System.currentTimeMillis())
+    }
+    val asks = looking || trying
+
     val playKept = LocalOsPlayKept.current
     val kept by androidx.compose.runtime.produceState(emptyList<LiveRecordings.Recording>()) {
         if (!offline || playKept == null) return@produceState
@@ -147,8 +161,8 @@ internal fun OsPageFailed(
                 color = Color.White
             )
             Text(
-                text = if (offline) com.lumera.app.os.osTv((if (title.isNullOrBlank()) "It" else if (logo.isNullOrBlank()) "It" else title) + " opens by itself once the box is online.")
-                else why,
+                text = if (offline) com.lumera.app.os.osTv((if (title.isNullOrBlank()) "It" else if (logo.isNullOrBlank()) "It" else title) + " opens by itself once the box is online.") + (still?.let { "  \u00B7  Looked again at $it" } ?: "")
+                else why + (still?.takeIf { !asks }?.let { "  \u00B7  Asked again at $it" } ?: ""),
                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp).themed(),
                 color = Color.White.copy(alpha = 0.72f)
             )
@@ -165,11 +179,11 @@ internal fun OsPageFailed(
                     .background(lerp(Color.White.copy(alpha = 0.16f), Glass.PaneFocused, lit))
                     .focusRequester(button)
                     .onFocusChanged { focused = it.isFocused }
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (!looking) retry() }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (!asks) { tries++; retry() } }
                     .padding(horizontal = 30.dp)
             ) {
                 Text(
-                    text = if (looking) "Looking\u2026" else "Try again",
+                    text = if (asks) "Looking\u2026" else "Try again",
                     style = MaterialTheme.typography.labelLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold).themed(),
                     color = lerp(Color.White, Glass.OnFocused, lit)
                 )

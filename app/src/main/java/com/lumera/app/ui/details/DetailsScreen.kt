@@ -2323,7 +2323,9 @@ internal fun ExpandableIconButton(
     // Bubble width: icon-only → icon + label
     val bubbleWidth = animateDpAsState(
         targetValue = if (showText) expandedWidth else 42.dp,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        // (a label that changes has its width at once: "Look again" came in Play's width as "Look a…",
+        // critic film round 71)
+        animationSpec = if (alwaysLabel && com.lumera.app.os.NeonOs.active) androidx.compose.animation.core.snap() else spring(stiffness = Spring.StiffnessMedium),
         label = "bubbleWidth"
     )
 

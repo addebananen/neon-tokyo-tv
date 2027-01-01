@@ -635,7 +635,7 @@ internal fun OsSearch(
                     val rest = androidx.compose.runtime.rememberCoroutineScope()
                     val rested = remember { com.lumera.app.os.OsRested(rest) }
                     LaunchedEffect(wishes) { android.util.Log.i("OsSearch", "tonight: ${OsTonight.head(evening)}: ${wishes.joinToString { it.said }}") }
-                    OsHitLine(OsTonight.head(evening), wishes, first = firstWish, pill = { w, focused ->
+                    OsHitLine(OsTonight.head(evening), wishes, first = firstWish, whole = true, pill = { w, focused ->
                         Text(
                             w.said, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1, softWrap = false,
                             modifier = Modifier.padding(start = 9.dp)
@@ -973,19 +973,26 @@ private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (co
 
 /** One line of hits over the titles: its kind in small caps, then pills that melt out at the page's margin. */
 @Composable
-private fun <T> OsHitLine(label: String, hits: List<T>, first: FocusRequester? = null, pill: @Composable (T, Boolean) -> Unit, onFocus: (T) -> Unit = {}, onOpen: (T) -> Unit) {
+private fun <T> OsHitLine(label: String, hits: List<T>, first: FocusRequester? = null, whole: Boolean = false, pill: @Composable (T, Boolean) -> Unit, onFocus: (T) -> Unit = {}, onOpen: (T) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
         // (every line's pills start at one x, whatever its label: "Live TV" and "On TV" set them
         // 10 px apart, whole-OS round 56)
         Text(label, fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 72.dp))
         Spacer(Modifier.width(14.dp))
         val row = androidx.compose.foundation.lazy.rememberLazyListState()
-        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.hitRowFade(row)) {
+        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = if (whole) Modifier else Modifier.hitRowFade(row)) {
             itemsIndexed(hits) { i, hit ->
                 var focused by remember { mutableStateOf(false) }
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
+                        // ([whole]: one that stands partly past the edge waits out of sight till the focus
+                        // brings it in: a wish cut mid-word is none, critic film round 71)
+                        .then(if (!whole) Modifier else Modifier.graphicsLayer {
+                            val info = row.layoutInfo
+                            val me = info.visibleItemsInfo.firstOrNull { it.index == i }
+                            alpha = if (me == null || (me.offset >= info.viewportStartOffset - 1 && me.offset + me.size <= info.viewportEndOffset + 1)) 1f else 0f
+                        })
                         .then(if (i == hits.lastIndex) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
                         .then(if (i == 0 && first != null) Modifier.focusRequester(first) else Modifier)
                         .height(32.dp)

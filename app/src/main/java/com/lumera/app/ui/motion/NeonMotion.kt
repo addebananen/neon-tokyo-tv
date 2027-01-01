@@ -366,7 +366,11 @@ fun LightsOutLayer() {
                 val lit = com.lumera.app.ui.player.os.NeonStartAhead.lit
                 if (!NeonOs.active) NeonMotion.dark.animateTo(1f, tween(ms, easing = LinearEasing)) else {
                     val whole = kotlinx.coroutines.coroutineScope {
-                        val down = launch { NeonMotion.dark.animateTo(1f, tween(ms, easing = LinearEasing)) { lit?.way(value) } }
+                        val down = launch { NeonMotion.dark.animateTo(1f, tween(ms, easing = LinearEasing)) {
+                            // (from a page with signs the tube waits till they are out: it burned through the
+                            // buttons with the page's words half lit, critic film rounds 69 to 71)
+                            lit?.way(if (NeonMotion.signsLeft) ((value - SIGNS_GO) / (1f - SIGNS_GO)).coerceIn(0f, 1f) else value)
+                        } }
                         NeonMotion.goesDown(down)
                         try { down.join() } finally { NeonMotion.isDown() }
                         !down.isCancelled
@@ -414,7 +418,9 @@ fun LightsOutLayer() {
         val ahead = com.lumera.app.ui.player.os.NeonStartAhead.lit
         val street = ahead?.scene
         if (street != null) {
-            drawIntoCanvas { street.drawOver(it.nativeCanvas, size.width, size.height, ahead.clock.floatValue, ((d - 0.2f) / 0.55f).coerceIn(0f, 1f)) }
+            drawIntoCanvas { street.drawOver(it.nativeCanvas, size.width, size.height, ahead.clock.floatValue,
+                if (NeonMotion.signsLeft) ((d - SIGNS_GO) / 0.4f).coerceIn(0f, 1f) else ((d - 0.2f) / 0.55f).coerceIn(0f, 1f),
+                tube = if (NeonMotion.signsLeft) ((d - SIGNS_GO) / 0.12f).coerceIn(0f, 1f) else 1f) }
             return@drawBehind
         }
         if (NeonMotion.signs) {
@@ -442,6 +448,9 @@ fun LightsOutLayer() {
         if (veil > 0f) drawRect(Color.Black, alpha = veil)
     })
 }
+
+/** How far down the lights are when the last of a page's signs is out ([com.lumera.app.ui.details.OsSignsOut.OUT_MS] of its way). */
+private const val SIGNS_GO = 0.46f
 
 /**
  * The page behind the veil sinks back a little as the lights go down. Put it on the page's root.

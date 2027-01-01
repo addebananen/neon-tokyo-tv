@@ -17,7 +17,7 @@ internal object OsStates {
             com.lumera.app.launcher.HomeGamesHook, com.lumera.app.launcher.AppLeave, com.lumera.app.overlay.OsBanners,
             OsNotices, OsAppLooks, OsAccess, OsRest,
             // the film app and live TV
-            com.lumera.app.livetv.OsLiveScore, com.lumera.app.livetv.OsTeams, com.lumera.app.livetv.LiveRecordings,
+            com.lumera.app.livetv.OsLiveScore, com.lumera.app.livetv.OsMatchTickets, com.lumera.app.livetv.OsTeams, com.lumera.app.livetv.LiveRecordings,
             com.lumera.app.livetv.LiveReminders, OsComingSoon, com.lumera.app.ui.home.OsHomeSeasons,
             com.lumera.app.ui.details.OsSpoilers, com.lumera.app.remote_input.phone.RemoteSearch,
             com.lumera.app.ui.search.OsSearchAirs,

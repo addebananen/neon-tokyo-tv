@@ -1971,6 +1971,13 @@ adb exec-out screencap -p > "$OUT/home-morning-stub.png"
 key DPAD_DOWN; sleep 2.5
 key DPAD_DOWN; sleep 2.5
 adb exec-out screencap -p > "$OUT/home-morning-stub-focus.png"
+# (beside it the match left midway, its stub face down: OK turns the result over)
+key DPAD_RIGHT; sleep 2
+adb exec-out screencap -p > "$OUT/home-covered-match.png"
+key DPAD_CENTER; sleep 1.5
+adb exec-out screencap -p > "$OUT/home-covered-turned.png"
+adb logcat -d -s NeonFilm:* | grep "covered match" | tail -n 4 > "$OUT/covered-match-log.txt"
+grep -q "covered match: " "$OUT/covered-match-log.txt" || echo "::warning::the match left midway never came to Home"
 adb logcat -d -s NeonFilm:* | grep "morning stub" | tail -n 3 > "$OUT/morning-stub-log.txt"
 # (what fell, if anything did: the crash log whole, the app's own and the system's)
 adb logcat -d -b crash 2>/dev/null | tail -n 160 > "$OUT/crash-log.txt"

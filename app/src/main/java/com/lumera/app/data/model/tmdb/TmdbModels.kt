@@ -275,6 +275,8 @@ data class TmdbPersonCreditsResponse(
 
 data class TmdbPersonCreditCast(
     @SerializedName("id") val id: Int,
+    /** Where in the cast list: 0 the lead. */
+    @SerializedName("order") val order: Int? = null,
     @SerializedName("title") val title: String? = null,
     @SerializedName("name") val name: String? = null,
     @SerializedName("media_type") val mediaType: String? = null,

@@ -32,6 +32,8 @@ internal object OsTonight {
         // (the evenings with a name of their own: the last of the year was "Thursday night", critic film
         // round 70)
         eve(now)?.let { return it }
+        // (and the year's first day, which said only "Friday morning", critic film round 71)
+        if (firstDay(now)) return "New Year\u2019s Day"
         val day = (if (now.hour < 5) now.minusDays(1) else now).dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }
         return day + when (now.hour) {
             in 5..11 -> " morning"
@@ -40,6 +42,8 @@ internal object OsTonight {
             else -> " night"
         }
     }
+
+    private fun firstDay(now: ZonedDateTime): Boolean = now.dayOfYear == 1 && now.hour in 5..23
 
     /** The two evenings a year that are called something else than their day; the night after midnight is still theirs. */
     internal fun eve(now: ZonedDateTime): String? {
@@ -53,13 +57,14 @@ internal object OsTonight {
     // has said oneself comes back as a wish, critic film round 70)
     fun wishes(now: ZonedDateTime, favourites: List<String>, called: String? = null): List<OsTonightWish> = buildList {
         overBy(now)?.let { add(it) }
-        called?.let { add(OsTonightWish("The ones you called $it", OsCalled.query(it))) }
+        called?.let { add(OsTonightWish("You called it $it", OsCalled.query(it))) }
         val taken = HashSet<String>()
         favourites.firstNotNullOfOrNull { g -> SAID[g]?.let { g to it } }?.let { (g, w) ->
             taken += g
             add(OsTonightWish("Your kind of ${w.first}", w.second))
         }
         val (genre, wish) = when {
+            firstDay(now) && now.hour < 22 -> "Comedy" to OsTonightWish("Start the year laughing", "funny films")
             now.hour >= 22 || now.hour < 5 -> "Horror" to OsTonightWish("Something scary", "scary films")
             now.dayOfWeek == DayOfWeek.SUNDAY -> "Family" to OsTonightWish("For the whole sofa", "family films")
             now.dayOfWeek == DayOfWeek.FRIDAY || now.dayOfWeek == DayOfWeek.SATURDAY -> "Thriller" to OsTonightWish("Edge of your seat", "tense thrillers")

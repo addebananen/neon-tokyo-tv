@@ -428,7 +428,8 @@ class SearchViewModel @Inject constructor(
         resetDiscoverBuffer()
         _state.value = _state.value.copy(
             selectedType = type,
-            availableTypes = allCatalogs.map { it.type }.distinct().sorted(),
+            // (the OS: films, series, then the rest, as every other page has them, critic film round 71)
+            availableTypes = allCatalogs.map { it.type }.distinct().sorted().let { all -> if (com.lumera.app.os.NeonOs.active) all.sortedBy { when (it) { "movie" -> 0; "series" -> 1; else -> 2 } } else all },
             availableCatalogs = filtered,
             selectedCatalog = defaultCatalog,
             availableGenres = buildGenreList(defaultCatalog),

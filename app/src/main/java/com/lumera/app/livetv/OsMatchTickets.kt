@@ -124,6 +124,10 @@ internal object OsMatchTickets {
     /** The CI's OS pass: one left midway, a few days ago. */
     fun made(context: Context, profile: Int, now: Long) {
         val start = now - 75 * 3_600_000L
+        OsLiveScore.made = HockeyGame(
+            id = "ci-made", start = start, state = "post-game", home = team("Luleå"), away = team("Skellefteå"),
+            homeScore = 3, awayScore = 2, overtime = true, shootout = false, venue = null, round = null
+        )
         keep(context, profile, listOf(OsMatchSeen(
             "SHL: Luleå \u2013 Skellefteå", team("Luleå"), team("Skellefteå"), start, start + 150 * 60_000L, start + 96 * 60_000L, 82 * 60_000L, "ci",
             score = OsLiveScore.Score(2, 1, live = true), goals = listOf(0.19f to 1, 0.33f to 0, 0.58f to 0)
@@ -160,8 +164,25 @@ internal object OsMatchTickets {
             val at = (share * n).toInt().coerceIn(1, n - 3)
             for (i in at - 1..at + 1) px[i] = c
         }
+        // (and those that fell before one looked on, fainter, together where one came in: "3 – 1" stood
+        // over a single mark, critic film round 71)
+        if (!hidden) m.score?.let { s ->
+            var x = (from - 3).coerceAtLeast(1)
+            val before = before(m, s)
+            if (before.size * 4 > x) x = (before.size * 4).coerceAtMost(n - 3)
+            for (side in before.asReversed()) {
+                if (x < 1) break
+                val c = bright(teamColour((if (side == 0) m.first else m.second).code)).copy(alpha = 0.55f).toArgb()
+                for (i in x..x + 1) px[i] = c
+                x -= 4
+            }
+        }
         return Bitmap.createBitmap(px, n, 1, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
+
+    /** Whose the goals were that stood on the board before the first one seen (0 the first side, 1 the other). */
+    internal fun before(m: OsMatchSeen, s: OsLiveScore.Score): List<Int> =
+        List((s.first - m.goals.count { it.second == 0 }).coerceIn(0, 12)) { 0 } + List((s.second - m.goals.count { it.second == 1 }).coerceIn(0, 12)) { 1 }
 
     private fun bright(c: Color): Color = lerp(c, Color.White, 0.22f)
 
@@ -192,7 +213,10 @@ internal object OsMatchTickets {
 
 /** The ticket's art: the two sides' colours met along a slant of light, a crest (or its letter) on each. */
 @Composable
-internal fun OsMatchArt(first: HockeyTeam, second: HockeyTeam, modifier: Modifier = Modifier) {
+internal fun OsMatchArt(first: HockeyTeam, second: HockeyTeam, modifier: Modifier = Modifier, small: Boolean = false) {
+    val crest = if (small) 26.dp else 36.dp
+    val edgeX = if (small) 7.dp else 13.dp
+    val edgeY = if (small) 8.dp else 15.dp
     val a = teamColour(first.code)
     val b = teamColour(second.code)
     Box(
@@ -207,7 +231,7 @@ internal fun OsMatchArt(first: HockeyTeam, second: HockeyTeam, modifier: Modifie
             drawLine(Color.White.copy(alpha = 0.92f), Offset(0f, high), Offset(size.width, low), 1.5.dp.toPx())
         }
     ) {
-        TeamBadge(first, Modifier.align(Alignment.TopStart).offset(13.dp, 15.dp).size(36.dp))
-        TeamBadge(second, Modifier.align(Alignment.BottomEnd).offset((-13).dp, (-15).dp).size(36.dp))
+        TeamBadge(first, Modifier.align(Alignment.TopStart).offset(edgeX, edgeY).size(crest))
+        TeamBadge(second, Modifier.align(Alignment.BottomEnd).offset(-edgeX, -edgeY).size(crest))
     }
 }

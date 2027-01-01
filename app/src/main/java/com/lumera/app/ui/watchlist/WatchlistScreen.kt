@@ -629,14 +629,14 @@ fun WatchlistScreen(
 
 /**
  * A match among what was watched: its score on the ticket as it was seen. Left midway the score stands
- * on the stub, over "SO FAR"; with scores hidden neither says it.
+ * on the stub, over "SO FAR" while it is played and "WHEN YOU LEFT" after; with scores hidden neither says it.
  */
-internal fun osMatchWatched(m: com.lumera.app.livetv.OsMatchSeen, hidden: Boolean): OsWatched {
+internal fun osMatchWatched(m: com.lumera.app.livetv.OsMatchSeen, hidden: Boolean, now: Long = System.currentTimeMillis()): OsWatched {
     val score = m.score?.takeIf { !hidden }
     return OsWatched(
         item = MetaItem(id = m.id, type = "match", name = m.name, poster = null),
         at = m.at, ids = emptyList(), done = m.done,
-        left = if (m.done) null else score?.let { it.words to "SO FAR" }
+        left = if (m.done) null else score?.let { it.words to (if (now < m.stop) "SO FAR" else "WHEN\nYOU LEFT") }
             ?: (com.lumera.app.ui.player.base.durationWords(m.seenMs.coerceAtLeast(60_000L)) to "SEEN"),
         episode = if (!m.done) m.league else listOfNotNull(score?.let { it.words + (it.extra?.let { x -> " $x" } ?: "") }, m.league).joinToString("  \u00B7  ").ifEmpty { null }
     )
@@ -795,14 +795,17 @@ private fun OsWatchedRow(
             android.util.Log.i("NeonWatched", "seen with ${if (name == null) "no one" else if (name == OsTickets.GUEST) "a guest" else "another profile"}: ${w.item.name}")
             said++
         }
+        val seenMatch = matchOf[w.item.id]
+        val its = seenMatch?.let { m -> (com.lumera.app.livetv.LiveTv.state.value as? com.lumera.app.livetv.LiveTv.State.Ready)?.index?.byId?.get(m.channel) }
+        val again = seenMatch != null && its != null && com.lumera.app.livetv.Catchup.canReplay(its, com.lumera.app.livetv.Programme(seenMatch.start, seenMatch.stop, seenMatch.title), System.currentTimeMillis())
         com.lumera.app.livetv.ChoiceDialog(
             title = w.item.name,
-            subtitle = "Watched " + osTicketWhen(w.at, now).let { it.replaceFirstChar { c -> if (it.startsWith("Today") || it.startsWith("Yesterday") || it.startsWith("Last") || it.startsWith("Earlier")) c.lowercaseChar() else c } },
+            // (a match the channel no longer keeps says so: its menu held nothing to watch, critic film round 71)
+            subtitle = (if (seenMatch != null && its != null && !again && now > seenMatch.stop) "No longer in ${its.name}\u2019s archive  \u00B7  watched " else "Watched ") + osTicketWhen(w.at, now).let { it.replaceFirstChar { c -> if (it.startsWith("Today") || it.startsWith("Yesterday") || it.startsWith("Last") || it.startsWith("Earlier")) c.lowercaseChar() else c } },
             choices = buildList<Pair<String, () -> Unit>> {
                 // (a match: seen again off the channel's archive while it keeps it, and how it ended only when asked)
                 matchOf[w.item.id]?.let { m ->
-                    val c = (com.lumera.app.livetv.LiveTv.state.value as? com.lumera.app.livetv.LiveTv.State.Ready)?.index?.byId?.get(m.channel)
-                    if (c != null && com.lumera.app.livetv.Catchup.canReplay(c, com.lumera.app.livetv.Programme(m.start, m.stop, m.title), System.currentTimeMillis()))
+                    if (again)
                         add("Watch it again" to { com.lumera.app.livetv.LiveTv.wantAgain(m.channel, m.start) })
                     if (!m.done && !m.told && com.lumera.app.livetv.OsMatchTickets.ended(m, games, System.currentTimeMillis()) != null)
                         add("Tell me how it ended" to { com.lumera.app.livetv.OsMatchTickets.tell(context, profileId ?: 0, m, games); android.util.Log.i("NeonWatched", "match: told how it ended") })

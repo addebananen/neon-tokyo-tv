@@ -38,6 +38,8 @@ import java.text.Normalizer
 object OsLiveScore {
     /** The CI's OS pass: a made-up game on now, "Luleå 2–1 Frölunda" (nt_score). */
     @Volatile var fake: String? = null
+    /** And one played out, for a ticket left midway. */
+    @Volatile var made: HockeyGame? = null
 
     /** A match's score, its first number the side the title names first. */
     data class Score(val first: Int, val second: Int, val live: Boolean, val extra: String? = null) {
@@ -76,7 +78,7 @@ object OsLiveScore {
     /** The games the score can come from: the followed team's season (or the CI's made-up one). */
     suspend fun games(context: Context, now: Long = System.currentTimeMillis()): List<HockeyGame>? {
         readHidden(context)
-        val got = fake?.let { f -> listOfNotNull(fakeGame(f, now)) } ?: HomeHockey.games(context, now)
+        val got = (fake?.let { f -> listOfNotNull(fakeGame(f, now)) } ?: HomeHockey.games(context, now)).let { all -> made?.let { all.orEmpty() + it } ?: all }
         if (got != null) {
             val fresh = newGoals(seen, got, if (fake != null) now else now - SEEN_LATE_MS)
             if (fresh.isNotEmpty()) goals = (goals + fresh).takeLast(60)

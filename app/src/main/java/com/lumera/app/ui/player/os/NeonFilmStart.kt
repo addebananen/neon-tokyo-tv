@@ -565,14 +565,14 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
      * The start over the page it was pressed on: the street [night] of the way there (0 the page
      * alone, 1 the street alone), the spark and the tube lit from the first frame.
      */
-    fun drawOver(c: Canvas, w: Float, h: Float, t: Float, night: Float) {
+    fun drawOver(c: Canvas, w: Float, h: Float, t: Float, night: Float, tube: Float = 1f) {
         if (night >= .996f) { draw(c, w, h, t, Float.POSITIVE_INFINITY); return }
         if (night > 0f) {
             val layer = c.saveLayerAlpha(0f, 0f, w, h, (night * 255f).toInt())
             draw(c, w, h, t, Float.POSITIVE_INFINITY)
             c.restoreToCount(layer)
         }
-        val left = 1f - night
+        val left = (1f - night) * tube
         val reach = tubeReach(t)
         val bright = tubeBright(t)
         val sp = if (t >= IGN) clamp(1f - (t - IGN) / .35f) else clamp((t - IGN + .012f) / .012f) * .6f

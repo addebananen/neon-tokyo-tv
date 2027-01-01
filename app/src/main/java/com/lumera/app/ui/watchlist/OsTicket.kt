@@ -281,7 +281,7 @@ internal fun OsTicket(
                 verticalArrangement = Arrangement.Center
             ) {
                 Line(big, litNow, rest = Color.White.copy(alpha = 0.94f), on = Ink, size = 14f, line = 18f, weight = FontWeight.SemiBold, centre = true)
-                Line(small, litNow, rest = Color.White.copy(alpha = 0.6f), on = Ink.copy(alpha = 0.66f), size = 9.5f, line = 13f, weight = FontWeight.Bold, spacing = 1.2f, centre = true)
+                Line(small, litNow, lines = if ('\n' in small) 2 else 1, rest = Color.White.copy(alpha = 0.6f), on = Ink.copy(alpha = 0.66f), size = 9.5f, line = 13f, weight = FontWeight.Bold, spacing = 1.2f, centre = true)
             }
         }
     }

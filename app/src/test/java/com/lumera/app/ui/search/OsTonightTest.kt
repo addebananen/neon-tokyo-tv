@@ -26,6 +26,15 @@ class OsTonightTest {
         assertNotNull(osMoodOf("films under 140 minutes"))
     }
 
+    @Test fun theFirstDayOfTheYearToo() {
+        val day = ZonedDateTime.of(2027, 1, 1, 10, 0, 0, 0, ZoneId.of("Europe/Stockholm"))
+        assertEquals("New Year\u2019s Day", OsTonight.head(day))
+        // (one in the morning it is still the evening before)
+        assertEquals("New Year\u2019s Eve", OsTonight.head(day.withHour(1)))
+        assertTrue(OsTonight.wishes(day, emptyList()).any { it.said == "Start the year laughing" })
+        assertTrue(OsTonight.wishes(day, listOf("Comedy")).let { all -> all.map { it.query }.distinct().size == all.size })
+    }
+
     @Test fun everyWishIsOneTheSearchUnderstands() {
         val genres = com.lumera.app.domain.SmartHome.ROW_GENRES
         for (day in 1..14) for (hour in 0..23) for (g in genres) {
@@ -52,6 +61,6 @@ class OsTonightTest {
         assertEquals("Too long", OsCalled.of("films I called too long"))
         assertEquals(null, OsCalled.of("the ones who walk away"))
         val all = OsTonight.wishes(at(30, 21, 25), emptyList(), "Beautiful")
-        assertEquals(OsTonightWish("The ones you called Beautiful", "the ones I called beautiful"), all[1])
+        assertEquals(OsTonightWish("You called it Beautiful", "the ones I called beautiful"), all[1])
     }
 }

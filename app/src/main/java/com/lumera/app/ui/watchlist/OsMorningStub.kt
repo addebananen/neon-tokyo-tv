@@ -108,13 +108,14 @@ internal object OsMorningStub {
                 while (true) {
                     val stub = withContext(Dispatchers.IO) { runCatching { find(context, profile) }.onFailure { android.util.Log.w("NeonFilm", "morning stub", it) }.getOrNull() }
                     show(context, stub)
+                    OsCoveredMatch.look(context, profile)
                     // (to the next turn, five or noon, so nobody's board moves under them in between)
                     delay(untilTurn(ZonedDateTime.now()))
                 }
             }
         }
         // (one list for the whole box: another profile's ticket is not theirs)
-        DisposableEffect(profile.id) { onDispose { TodayExtra.remove(KEY) } }
+        DisposableEffect(profile.id) { onDispose { TodayExtra.remove(KEY); OsCoveredMatch.away() } }
     }
 
     fun untilTurn(now: ZonedDateTime): Long {
@@ -196,7 +197,7 @@ private fun StubCard(s: OsMorningStub.Stub, modifier: Modifier) {
                 !s.with.isNullOrBlank() -> "${s.admit.trim()} and ${s.with.trim()}"
                 else -> s.admit.trim()
             }
-            BoardWords(listOfNotNull(OsTickets.episode(s.row.id), "Admit $who").joinToString("  \u00B7  "), 12.5f, alpha = 0.74f)
+            BoardWords(listOfNotNull(OsTickets.episode(s.row.id), "ADMIT ${who.uppercase()}").joinToString("  \u00B7  "), 12.5f, alpha = 0.74f)
         }
         // (the stub: its own piece of the paper, torn along the same edge)
         Box(
@@ -216,12 +217,12 @@ private fun StubCard(s: OsMorningStub.Stub, modifier: Modifier) {
     }
 }
 
-private val STUB_WIDE = 417.5.dp
-private val STUB_HIGH = 84.dp
-private val STUB_OFF = 92.dp
+internal val STUB_WIDE = 417.5.dp
+internal val STUB_HIGH = 84.dp
+internal val STUB_OFF = 92.dp
 
 /** The torn stub's paper: a ragged edge at the left, [id]'s own tear, round corners at the right. */
-private fun DrawScope.drawStub(id: String) {
+internal fun DrawScope.drawStub(id: String) {
     val r = 6.dp.toPx()
     val bite = 4.dp.toPx()
     val teeth = 9
