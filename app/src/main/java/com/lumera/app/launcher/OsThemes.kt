@@ -563,8 +563,8 @@ private fun picksOf(context: Context, tab: ThemeTab, profile: HomeProfile, inUse
 }
 
 /** The name a profile's theme goes by in the OS, with Deep Blue's held light. */
-internal fun osThemeName(style: HomeStyle): String = OsThemes.firstOrNull {
-    it.style == style && (it.light == null || it.light == DeepBlueTide.hold)
+internal fun osThemeName(style: HomeStyle, light: String = DeepBlueTide.hold): String = OsThemes.firstOrNull {
+    it.style == style && (it.light == null || it.light == light)
 }?.name ?: style.title
 
 /** The kinds of theme the picker offers, one tab each. */
@@ -1018,7 +1018,7 @@ private fun motionPicks(liquid: Boolean): List<ThemePick> {
 
 /** The wallpaper card [profile] wears now (Deep Blue with its held light). */
 private fun inUseOf(profile: HomeProfile): OsTheme =
-    OsThemes.firstOrNull { it.style == profile.style && (it.light == null || it.light == DeepBlueTide.hold) }
+    OsThemes.firstOrNull { it.style == profile.style && (it.light == null || it.light == ProfileOwn.light(profile)) }
         ?: OsThemes.first { it.style == profile.style || it.style == HomeStyle.DeepBlue }
 
 /** The wallpaper [profile] wears, by its card's key, and that card's small picture ([context] null: only if it is read already). */

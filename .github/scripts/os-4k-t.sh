@@ -452,7 +452,7 @@ t_welcome() {
 }
 # t_focus NAME BEFORE: the step NAME has the focus (again)
 t_focus() { t_wait OsWelcome "in focus $1" "$2" 30 || echo "::warning::the guide's $1 step never had the focus"; }
-g0=$(t_count OsWelcome "in focus person"); t_home --es guide new; t_focus person "$g0"; sleep 7
+g0=$(t_count OsWelcome "in focus person"); t_home --es guide new; t_focus person "$g0"; sleep 16
 shot guide-hello
 sleep 7; shot guide-hello-widgets
 g0=$(t_count OsWelcome "in focus you"); key DPAD_CENTER; t_focus you "$g0"; sleep 3
@@ -502,8 +502,8 @@ sleep 12; shot guide-never
 t_settings settings:profiles; shot guide-settings-profiles; t_close
 t_settings settings:general; t_to_row general:more; sleep 5; shot guide-settings-more; t_close
 # (and with Reduce motion on: nothing moves, each choice still told apart)
-t_home --es access still; sleep 2; t_welcome person:motion motion; sleep 4; shot guide-motion-still; t_home --es access off; sleep 2
-adb logcat -d -s OsWelcome:I OsGuide:I HomeVeil:I HomeVeil:W NeonHome:I NeonGlass:I PlaneSurface:I > "$OUT/guide.txt" 2>&1
+t_home --es access still; sleep 2; t_welcome person:motion motion; sleep 14; shot guide-motion-still; t_home --es access off; sleep 2
+adb logcat -d -s OsWelcome:I OsGuide:I HomeVeil:I NeonHome:I NeonGlass:I PlaneSurface:I > "$OUT/guide.txt" 2>&1
 t_welcome 0 hello; sleep 4
 shot welcome-hello
 t_welcome 1 network; sleep 4

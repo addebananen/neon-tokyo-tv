@@ -1026,7 +1026,8 @@ private fun rowsOf(
             )
         }
         OsSetPage.Profiles -> profileList.map { pr ->
-            val look = wornLookName(context, pr) ?: osThemeName(pr.style)
+            // (what only the one here wears is read for them alone: the clock, the sounds and the light are the box's as it stands)
+            val look = (if (pr.id == active?.id) wornLookName(context, pr) else null) ?: osThemeName(pr.style, ProfileOwn.light(pr))
             OsSetRow(
                 // (one meaning in the value column, the look; who is in use said after it, round t3)
                 "profile:${pr.id}", pr.name, look + if (pr.id == active?.id) " \u00b7 In use" else "", face = pr,

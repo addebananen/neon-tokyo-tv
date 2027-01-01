@@ -111,6 +111,7 @@ class HomeProfiles private constructor(private val context: Context) {
     private val _activeId = MutableStateFlow(prefs.getString(KEY_ACTIVE, null))
 
     init {
+        ProfileOwn.begin(context, active().id)
         // A video that stopped arriving halfway, or a file a removed profile left: nothing points at
         // it, and a phone video can be large on a TV's small storage
         val kept = _profiles.value.flatMap { listOf(it.photo, it.background, it.background?.let { b -> PictureStill.still(b).absolutePath }, it.dreamVideo) }

@@ -288,6 +288,14 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
         // behind puts a look on seconds later (and the emulator's never showed it: rounds 33-35
         // found the same light behind every look)
         val tried = WelcomeLookShown.theme
+        // (and on every other step of one's own the Home it is for, from its picture as the TV here shows
+        // it: Home itself, a moment ago somebody else's, can be seconds from having put it on)
+        if (run == OsWelcome.Run.Person || at > steps.indexOf(WelcomeStep.Look) && steps.contains(WelcomeStep.Look)) {
+            val lit = remember(roomWallpaper(profile), com.lumera.app.launcher.glass.DeepBlueTide.changes.intValue) { profile }
+            Crossfade(targetState = lit, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 200 else 520), label = "WelcomeHomeLight") { p ->
+                LookLight({ rise.value * (1f - clear) }) { HomePictureOf(p) }
+            }
+        }
         if (clear > 0f && tried != null) {
             Crossfade(targetState = tried, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 200 else 520), label = "WelcomeLookLight") { t ->
                 LookLight(t) { clear * rise.value }

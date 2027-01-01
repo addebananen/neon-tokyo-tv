@@ -570,7 +570,7 @@ private fun ProfileEditor(
         // A style brings its own glass and layout, or the ones this profile chose for it before; the rows under it then change them
         // Neon Tokyo OS: the themes have a picker of their own that tries each one on Home
         if (onThemes != null) OptionRow("Theme", look) {
-            PanelButton(osThemeName(profile.style), look, primary = true, modifier = Modifier.focusRequester(styleList)) { saveName(); onThemes() }
+            PanelButton(osThemeName(profile.style, ProfileOwn.light(profile)), look, primary = true, modifier = Modifier.focusRequester(styleList)) { saveName(); onThemes() }
             PanelButton("Browse themes", look) { saveName(); onThemes() }
         } else OptionRow("Style", look) {
             HomeStyle.choices.forEach { style ->

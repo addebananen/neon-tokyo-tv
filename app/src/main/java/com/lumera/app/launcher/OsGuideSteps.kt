@@ -416,7 +416,8 @@ internal fun PracticeStep(profile: HomeProfile, onNext: () -> Unit) {
             else -> null
         }
     }
-    val hears by rememberUpdatedState(::hear)
+    // (a lambda, not ::hear: references to one local function are equal whatever they hold, and the first was kept)
+    val hears by rememberUpdatedState<(GuidePress?) -> Unit> { hear(it) }
     LaunchedEffect(won, at) { if (won) { delay(2_800); next() } }
     LaunchedEffect(done) { if (done) { delay(60); runCatching { onward.requestFocus() } } }
     // The remote's Home is heard here for as long as this is what one sees
