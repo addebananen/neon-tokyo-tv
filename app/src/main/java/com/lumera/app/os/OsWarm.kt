@@ -34,6 +34,21 @@ internal object OsWarm {
         "neon_retro_people",
     )
 
+    /** Every font of the app, Home's own first (the store holds sixteen). */
+    private val LETTERS = listOf(
+        com.lumera.app.R.font.outfit_medium,
+        com.lumera.app.R.font.outfit_semibold,
+        com.lumera.app.R.font.outfit_bold,
+        com.lumera.app.R.font.outfit_regular,
+        com.lumera.app.R.font.neon_jp,
+        com.lumera.app.R.font.nunito_bold,
+        com.lumera.app.R.font.nunito_bold_italic,
+        com.lumera.app.R.font.kanit_medium,
+        com.lumera.app.R.font.kanit_semibold_italic,
+        com.lumera.app.R.font.kanit_medium_italic,
+        com.lumera.app.R.font.oswald_medium,
+    )
+
     fun start(app: Context) {
         if (!NeonOs.active) return
         thread(name = "neon-prefs-warm", isDaemon = true) {
@@ -42,6 +57,9 @@ internal object OsWarm {
                 // thread of its own as it is first named: a handful here), then waited for...
                 val first = HOME_FIRST.mapNotNull { n -> runCatching { app.getSharedPreferences(n, Context.MODE_PRIVATE) }.getOrNull() }
                 first.forEach { p -> runCatching { p.all } }
+                // (and the letters: each font's file was read on the main thread by the first words set in
+                // it, Compose asking the same store these go into; the bass thread found it in StrictMode)
+                if (NeonOs.box) LETTERS.forEach { f -> runCatching { androidx.core.content.res.ResourcesCompat.getFont(app, f) } }
                 // ...then the rest, one after another on this thread (round 7's every file at
                 // once started up to 80 threads beside Home's first frame, the speed critic, round 8)
                 File(app.dataDir, "shared_prefs").listFiles().orEmpty()
@@ -77,8 +95,6 @@ internal object OsWarm {
             runCatching { com.lumera.app.launcher.HomeLights.warm(app) }
             // Then the letters a film's start is lit in
             runCatching { com.lumera.app.ui.player.os.NeonStartFaces.warm(app) }
-            // (and the room on Settings' first page writes in)
-            if (NeonOs.box) listOf(com.lumera.app.R.font.outfit_medium, com.lumera.app.R.font.outfit_bold, com.lumera.app.R.font.neon_jp).forEach { f -> runCatching { androidx.core.content.res.ResourcesCompat.getFont(app, f) } }
         }
     }
 }
