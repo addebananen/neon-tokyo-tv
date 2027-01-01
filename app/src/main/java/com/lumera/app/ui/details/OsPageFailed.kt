@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /** Plays a recording kept on the box (its file's address) on the whole screen; null where none are kept. */
 val LocalOsPlayKept = androidx.compose.runtime.staticCompositionLocalOf<((String) -> Unit)?> { null }
@@ -80,6 +81,7 @@ internal fun OsPageFailed(
 ) {
     val context = LocalContext.current
     val retry by rememberUpdatedState(onRetry)
+    val looked by rememberUpdatedState(looking)
     val offline = remember { !Online.connected(context) }
     val button = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
@@ -94,10 +96,17 @@ internal fun OsPageFailed(
     }
     LaunchedEffect(Unit) {
         if (!offline) return@LaunchedEffect
-        while (!Online.connected(context)) delay(1_000L)
-        // (a network's first moment has no names looked up yet)
-        delay(1_000L)
-        retry()
+        // (a network's first moment has no names looked up yet; and this page stays up while it looks,
+        // so an ask that came too soon is asked again from here: it stood for good, health run 1079)
+        var wait = 1_000L
+        while (true) {
+            while (!Online.connected(context)) delay(1_000L)
+            delay(wait)
+            retry()
+            delay(300L)
+            androidx.compose.runtime.snapshotFlow { looked }.first { !it }
+            wait = (wait * 2).coerceAtMost(30_000L)
+        }
     }
 
     // (pressed without a network nothing on the page changed at all, critic film round 71: it looks for

@@ -1930,8 +1930,7 @@ fi
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search dune > /dev/null 2>&1; sleep 6
 for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.4; done; sleep 5
 key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; key DPAD_UP; sleep 0.5
-focus_seek "Anime" DPAD_LEFT 5 && key DPAD_UP; sleep 0.6
-if focus_seek "Beautiful" DPAD_LEFT 3; then
+if focus_seek "Beautiful" DPAD_UP 3 || focus_seek "Beautiful" DPAD_LEFT 3; then
   adb exec-out screencap -p > "$OUT/search-called.png"
   key DPAD_CENTER; sleep 4
   adb exec-out screencap -p > "$OUT/search-called-found.png"
@@ -1968,9 +1967,13 @@ for i in $(seq 1 30); do adb logcat -d -s NeonFilm:* | grep -q "morning stub: " 
 sleep 6
 adb exec-out screencap -p > "$OUT/home-morning-stub.png"
 # (the first Down lifts Home so the widgets stand whole, the next goes to them)
+# (Home has fallen to Google's launcher about here three rounds running: who died, if anyone)
+adb shell ps -A -o PID,NAME > "$OUT/home-fell-ps.txt" 2>/dev/null
 key DPAD_DOWN; sleep 2.5
+adb exec-out screencap -p > "$OUT/home-morning-stub-lifted.png"
 key DPAD_DOWN; sleep 2.5
 adb exec-out screencap -p > "$OUT/home-morning-stub-focus.png"
+adb logcat -d -b main,system,crash 2>/dev/null | grep -iE " F |FATAL|Fatal signal|surfaceflinger.*(died|crash|abort)|ABORT|has died|Zygote|lowmemorykiller|OutOfMemory" | tail -n 120 > "$OUT/home-fell-log.txt"
 # (beside it the match left midway, its stub face down: OK turns the result over)
 key DPAD_RIGHT; sleep 2
 adb exec-out screencap -p > "$OUT/home-covered-match.png"

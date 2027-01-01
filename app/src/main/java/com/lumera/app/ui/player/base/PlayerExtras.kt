@@ -302,7 +302,7 @@ internal fun CinematicPauseOverlay(
                 // white edge went through the cast's names, critic film round 70)
                 if (print == null || i == 0) delay(70L * i) else {
                     // (no picture to print: the words come all the same)
-                    kotlinx.coroutines.withTimeoutOrNull(1_200L) { androidx.compose.runtime.snapshotFlow { way.floatValue >= 0.93f }.first { it } }
+                    kotlinx.coroutines.withTimeoutOrNull(1_200L) { androidx.compose.runtime.snapshotFlow { way.floatValue >= 0.97f }.first { it } }
                     delay(45L * (i - 1))
                 }
                 a.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 210f))

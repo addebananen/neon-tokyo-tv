@@ -838,7 +838,8 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
                         else Modifier
                     )
                     .then(if (i == chips.lastIndex) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
-                    .then(if (i == 0 && over != null) Modifier.focusProperties { up = over } else Modifier)
+                    // (from any of them: a wish past the edge is out of sight, and Up never goes to one)
+                    .then(if (over != null) Modifier.focusProperties { up = over } else Modifier)
                     .height(32.dp)
                     .clip(shape)
                     // Chosen as everywhere else in the OS: a filled grey pill, never a coloured ring
