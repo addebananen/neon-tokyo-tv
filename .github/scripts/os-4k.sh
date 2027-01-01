@@ -1804,6 +1804,10 @@ if [ -n "$rkey" ]; then
   echo "share from an Android phone: $ra" >> "$pc"
   echo "$ra" | grep -q '"result":"none"' && echo "$ra" | grep -q "YouTube" \
     || fail "share my screen: an Android phone with no receiver was not told what works ($ra)"
+  # (from Home: with Android's own Settings left in front by the step before, the page came first when
+  # Home did, and lay over the guest at the door: runs 1115 and 1121)
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide night > /dev/null 2>&1
+  for _ in $(seq 1 30); do adb shell dumpsys activity activities 2>/dev/null | grep -m 1 mResumedActivity | grep -q NeonHomeActivity && break; sleep 1; done; sleep 2
   s0=$(adb logcat -d -s ScreenShare:I | grep -c "drawn ready")
   ri=$(curl -s -m 15 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"phone":"iphone"}' "http://127.0.0.1:18765/api/share")
   echo "share from an iPhone: $ri" >> "$pc"
@@ -1850,6 +1854,11 @@ print(a[0] if a else sys.argv[2])" "$pd" "$(dirname "$0")/photo-fixture.jpg"); [
     adb logcat -d -s PhotoArrival:I | tail -n 4 >> "$pc"
     sleep 6
   fi
+  # (nothing may lie over Home here)
+  for _ in 1 2 3; do
+    adb shell dumpsys activity activities 2>/dev/null | grep -m 1 mResumedActivity | grep -q NeonHomeActivity && break
+    adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide night > /dev/null 2>&1; sleep 5
+  done
   # A guest's phone scans tonight's code and rings: the round window at Home's edge, OK lets them in
   # and they are a small light along Home's foot; another one is let in from a phone of the house
   ask() { curl -s -m 15 -X POST -H "X-Neon-Key: $3" -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:18765/api/$1"; }
