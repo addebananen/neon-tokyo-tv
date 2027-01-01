@@ -115,12 +115,12 @@ internal val THREAD_FOOT = 46.dp
 private const val THREAD_REST = 0.26f
 
 /** Neon Tokyo OS: the short red line under a video's card in focus, drawn out from its middle as the focus comes: YouTube's one mark in a calm page. */
-internal fun Modifier.ytThread(lit: () -> Float): Modifier = if (!NeonOs.active) this else drawBehind {
+internal fun Modifier.ytThread(/** the colour one gave its channel ([com.lumera.app.youtube.YtMine.tintOf]) */ ink: Color = LitRed, lit: () -> Float): Modifier = if (!NeonOs.active) this else drawBehind {
     val a = lit().coerceIn(0f, 1f)
     if (a < 0.02f) return@drawBehind
     val h = THREAD.toPx()
     val w = THREAD_SHORT.toPx() * a
-    drawRoundRect(LitRed, Offset((size.width - w) / 2f, size.height + THREAD_UNDER.toPx()), Size(w, h), CornerRadius(h / 2f), alpha = a)
+    drawRoundRect(ink, Offset((size.width - w) / 2f, size.height + THREAD_UNDER.toPx()), Size(w, h), CornerRadius(h / 2f), alpha = a)
 }
 
 /** The picture on its way, over the page it leaves and the player it becomes. */
@@ -199,12 +199,15 @@ internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null, /
     // (a Short that came with no picture: the upright middle of the still every video has)
     val small = card?.url ?: thumb?.takeIf { it.isNotBlank() } ?: if (upright) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else null
     val pictured = remember(id) { mutableStateOf(false) }
-    androidx.compose.runtime.DisposableEffect(id, pictured.value) {
+    // (only once the wait for a picture is a wait: its words came up on the night and then lay across the
+    // picture's own lettering as that landed; looks critic round 77)
+    androidx.compose.runtime.LaunchedEffect(id, pictured.value) {
+        if (!pictured.value) kotlinx.coroutines.delay(900)
         val before = OpeningBare.value
         OpeningBare.value = !pictured.value
         if (before != OpeningBare.value) Log.i("NeonYouTube", "opening: $id ${if (pictured.value) "has its picture" else "waits on plain night"}")
-        onDispose { OpeningBare.value = false }
     }
+    androidx.compose.runtime.DisposableEffect(id) { onDispose { OpeningBare.value = false } }
     Box(Modifier.fillMaxSize()) {
         // (under everything a night lit faintly in the channel's own colour: a picture known but not here
         // yet stood black, two seconds on a slow line; looks critic round 73)

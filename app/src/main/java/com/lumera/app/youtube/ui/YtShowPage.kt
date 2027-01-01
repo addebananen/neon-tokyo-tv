@@ -88,6 +88,9 @@ internal fun YtShowScreen(
         looking = !YtShows.complete(show)
         YtShows.find(show)
         looking = false
+        // (YouTube didn't answer: asked again by itself, a little later each time; the page stood with
+        // "1 episode" as if that was all there is, run 1056; critic round 77)
+        if (!YtShows.complete(show) && again < 3) { delay(20_000L * (again + 1)); again++ }
     }
     // (the network back: what it couldn't find then is looked for again)
     LaunchedEffect(show.id) { model.networkBack.collect { if (!YtShows.complete(show)) again++ } }
@@ -153,7 +156,7 @@ internal fun YtShowScreen(
                 val seen = whole.items.count { it.watchedPercent >= 95 }
                 val facts = listOfNotNull(
                         channel.takeIf { it.isNotEmpty() },
-                        if (looking && whole.items.size < 2) " " else if (looking) "${whole.items.size}+ $word" else "${whole.items.size} ${if (whole.items.size == 1) word.removeSuffix("s") else word}",
+                        if (looking && whole.items.size < 2) " " else if (looking) "${whole.items.size}+ $word" else if (!YtShows.complete(show)) "The rest didn\u2019t come" else "${whole.items.size} ${if (whole.items.size == 1) word.removeSuffix("s") else word}",
                         if (seen > 0 && seen == whole.items.size && !looking) "All seen" else if (seen > 0) "$seen seen" else null
                     ).joinToString("  \u00B7  ")
                 AnimatedContent(
@@ -177,6 +180,7 @@ internal fun YtShowScreen(
                     TextChip("${if (on == null) "Play again from" else if (v.watchedPercent >= 1 && !com.lumera.app.youtube.YtLists.over(v.watchedPercent, v.durationMs)) "Continue" else "Play"} ${said(v.title)}", lit = true, icon = Icons.Rounded.PlayArrow) { play(v, whole, false) }
                 }
                 if (on != null && first != null && first.id != on.id) TextChip("Start from ${said(first.title)}") { play(first, whole, false) }
+                if (!looking && !YtShows.complete(show)) TextChip("Try again") { looking = true; again++ }
             }
             if (season != null) {
                 val spots = remember(seasons) { seasons.associateWith { FocusRequester() } }

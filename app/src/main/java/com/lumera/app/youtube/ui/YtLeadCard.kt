@@ -77,11 +77,12 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
     // (with Play in focus the picture grows into the player, as a card's does: [YtFlight])
     var playLit by remember(v.id) { mutableStateOf(false) }
     // (what Home leads with is what is most likely played: its streams are asked for as it shows)
-    androidx.compose.runtime.LaunchedEffect(v.id) { restThenWarm(v) }
+    androidx.compose.runtime.LaunchedEffect(v.id, playLit) { restThenWarm(v) }
+    // (and OK going down on it asks again, whatever has run out since; critic round 77)
     LeadFrame(lead, v.title.let { playerTitle(it) }, first, bare = true, picture = {}, words = 0.52f, hint = if (holdHintOn.value && playLit) "Hold OK: play next, save" else null) {
         val word = when (lead.kind) { HomeLead.Kind.Resume -> "Continue"; HomeLead.Kind.Live -> "Watch live"; else -> "Play" }
         // (OK held on them opens the video's own menu, as on its card in a row)
-        LeadChip(word, Icons.Rounded.PlayArrow, first, onFocused, last = onSomething == null && goOn == null && onTime == null, onHold = { YtCardMenu.ask(v) }, onLit = { playLit = it; onStage(it) }, onClick = onPlay)
+        LeadChip(word, Icons.Rounded.PlayArrow, first, onFocused, last = onSomething == null && goOn == null && onTime == null, onHold = { YtCardMenu.ask(v) }, onPress = { com.lumera.app.youtube.YtPlayback.warm(v) }, seen = if (lead.kind == HomeLead.Kind.Resume) v.watchedPercent else 0, onLit = { playLit = it; onStage(it) }, onClick = onPlay)
         // (an evening dealt before and not over goes on, and a new one is a chip of its own beside it:
         // behind OK held nobody found it; both critics, round 46)
         if (goOn != null) LeadChip(goOn, Icons.AutoMirrored.Rounded.PlaylistPlay, null, onFocused, last = onSomething == null && onTime == null, onClick = onGoOn)
@@ -179,7 +180,8 @@ private fun LeadPicture(v: com.lumera.app.youtube.YtVideo, at: LeadStill) {
     // (its card's small still first: on a slow line, or first after a start, the large one took
     // so long that the card stood with no picture at all; run 766's m-71 and m-153)
     // (where a frame is on its way, only once that has taken its time: two pictures in a second is a blink)
-    if (late || frame?.isEmpty() == true) v.thumb?.takeIf { it.isNotBlank() && (frame == null || it !in stills) }?.let { u -> AsyncImage(remember(u) { coil.request.ImageRequest.Builder(context).data(u).noBars().build() }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+    // (its colours alone, never its lettering: that stood behind the name until the frame came; looks critic round 77)
+    if (late || frame?.isEmpty() == true) v.thumb?.takeIf { it.isNotBlank() && (frame == null || it !in stills) }?.let { u -> AsyncImage(remember(u) { coil.request.ImageRequest.Builder(context).data(u).size(16, 9).memoryCacheKey("lead-soft:$u").noBars().build() }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.4f }) }
     if (frame != null) AsyncImage(
         // (its card's small still at once where it is in memory, the large one over it)
         remember(v.id, at.tried, frame) {
@@ -280,7 +282,8 @@ private fun LeadFrame(lead: HomeLead.Lead, title: String, play: FocusRequester, 
             }
         }
         // How far one got, along the card's foot
-        if (v.watchedPercent in 1..99 && (lead.kind == HomeLead.Kind.Resume || lead.kind == HomeLead.Kind.Session)) Box(
+        // (on Home it lies in the button that goes on with it: under them it belonged to nothing; looks critic round 77)
+        if (!bare && v.watchedPercent in 1..99 && (lead.kind == HomeLead.Kind.Resume || lead.kind == HomeLead.Kind.Session)) Box(
             (if (bare) Modifier.align(Alignment.BottomStart).width(300.dp).height(3.dp).clip(RoundedCornerShape(2.dp)) else Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp)).drawBehind {
                 drawRect(Color.White.copy(alpha = 0.16f))
                 drawRect(Yt.Red, Offset.Zero, Size(size.width * v.watchedPercent / 100f, size.height))
@@ -298,7 +301,7 @@ private val LeadDim = androidx.compose.runtime.staticCompositionLocalOf<() -> Fl
  * lettering (looks critic round 66, m-143).
  */
 @Composable
-private fun LeadChip(text: String, icon: ImageVector?, requester: FocusRequester?, onFocused: () -> Unit, last: Boolean, onHold: (() -> Unit)? = null, onLit: (Boolean) -> Unit = {}, folds: Boolean = false, onClick: () -> Unit) {
+private fun LeadChip(text: String, icon: ImageVector?, requester: FocusRequester?, onFocused: () -> Unit, last: Boolean, onHold: (() -> Unit)? = null, onPress: () -> Unit = {}, /** how far it was seen, a line in the button's own foot */ seen: Int = 0, onLit: (Boolean) -> Unit = {}, folds: Boolean = false, onClick: () -> Unit) {
     val sink = LocalFocusSink.current
     val self = remember { FocusRequester() }
     val dim = LeadDim.current
@@ -311,7 +314,15 @@ private fun LeadChip(text: String, icon: ImageVector?, requester: FocusRequester
             .focusRequester(self)
             .then(if (last) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
             .onFocusChanged { here = it.isFocused; onLit(it.isFocused); if (it.isFocused) { sink(self); onFocused() } }
-            .then(if (onHold != null) Modifier.holdForMenu(onHold = onHold) else Modifier),
+            .then(if (onHold != null) Modifier.holdForMenu(onPress = onPress, onHold = onHold) else Modifier)
+            .then(if (seen !in 1..99) Modifier else Modifier.drawWithContent {
+                drawContent()
+                val side = 16.dp.toPx(); val h = 2.dp.toPx()
+                val y = size.height - 18.dp.toPx() - 5.dp.toPx() - h
+                val r = androidx.compose.ui.geometry.CornerRadius(h / 2f)
+                drawRoundRect(if (here) Yt.Night.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.2f), Offset(side, y), Size(size.width - 2 * side, h), r)
+                drawRoundRect(Yt.Red, Offset(side, y), Size((size.width - 2 * side) * seen / 100f, h), r)
+            }),
         onClick = onClick
     )
 }

@@ -182,8 +182,10 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
             // (Neon Tokyo OS: the artist's own wide picture far behind the words, dim, on the same slow
             // drift: the cover stood on a wash of one colour, however long the music played)
             if (com.lumera.app.os.NeonOs.active) RestPicture(picture, light, { whole.value }, { 1f - wall.value }) { t }
+            // (its lowest sleeves give way to the names of the looks while one is chosen; looks critic round 77)
+            val wallFoot = androidx.compose.animation.core.animateFloatAsState(if (choosing) 0f else 1f, tween(160), label = "wallFoot")
             val walled by remember { derivedStateOf { wall.value > 0f } }
-            if (walled) RestWall(covers, cover?.let(::coverOf), light, 96.dp, 110.dp, 320.dp, { wall.value }) { translationX = driftX(t).toPx(); translationY = driftY(t).toPx() - lift.toPx() }
+            if (walled) RestWall(covers, cover?.let(::coverOf), light, 96.dp, 110.dp, 320.dp, { wall.value }, foot = { wallFoot.value }) { translationX = driftX(t).toPx(); translationY = driftY(t).toPx() - lift.toPx() }
         }
             // (Neon Tokyo OS: the song's own light: as its refrain comes round the sleeve lights the room a
             // little, and lets it sink again; three times in a song at most, and never asked for on a clock)
@@ -262,7 +264,9 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                             .crossfade(240)
                             .build()
                     }
+                    val lamp = os && !wide && partyNow == null && (look == RestLook.Sleeve || look == RestLook.Wall)
                     AsyncImage(restCover, null, colorFilter = light, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { if (wide && com.lumera.app.os.NeonOs.active) { scaleX = 1.02f; scaleY = 1.02f } })
+                    if (lamp) ListeningLamp(face.id, pos, dur, playing, warm = light != null)
                 }
                 }
             }
@@ -759,4 +763,46 @@ private fun RestPartyCard(p: com.lumera.app.youtube.YtParty.Info, modifier: Modi
             androidx.compose.foundation.Image(qr.asImageBitmap(), null, Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)))
         }
     }
+}
+
+/** How much of the sleeve the lamp's light is wide, and how far it leans. */
+private const val LAMP_WIDE = 0.42f
+private val LAMP_LEAN = Math.toRadians(12.0)
+
+/**
+ * Neon Tokyo OS: one lamp for listening: a soft light lying over the sleeve, at its left edge as the
+ * song begins and at its right as it ends, so how far it has come is seen from across the room with
+ * no number. It moves once a second and is read as it is drawn. Paused it sinks, over the last
+ * seconds it rises a little, and late in the evening it is a warm lamp (looks critic round 77).
+ */
+@Composable
+private fun ListeningLamp(song: String?, pos: () -> Long, dur: () -> Long, playing: Boolean, warm: Boolean) {
+    val at = remember(song) { androidx.compose.animation.core.Animatable(0f) }
+    val come = remember(song) { androidx.compose.animation.core.Animatable(0f) }
+    var last by remember(song) { androidx.compose.runtime.mutableStateOf(false) }
+    val now by androidx.compose.runtime.rememberUpdatedState(playing)
+    androidx.compose.runtime.LaunchedEffect(song) {
+        var known = false
+        while (true) {
+            val d = dur()
+            if (d > 20_000L) {
+                val p = pos().coerceIn(0L, d)
+                val to = p.toFloat() / d
+                last = d - p < 8_000L
+                // (a step of a second is too small to see; a seek glides)
+                if (!known) { at.snapTo(to); known = true; launch { come.animateTo(1f, tween(600)) } }
+                else if (kotlin.math.abs(to - at.value) * d > 4_000f) at.animateTo(to, tween(400, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                else if (now) at.snapTo(to)
+            }
+            com.lumera.app.youtube.delayInFront(1_000)
+        }
+    }
+    val peak = androidx.compose.animation.core.animateFloatAsState(if (!playing) 0.05f else if (last) 0.16f else 0.11f, tween(400), label = "lamp")
+    val ink = if (warm) Color(0xFFFFE2B8) else Color.White
+    Box(Modifier.fillMaxSize().drawBehind {
+        val half = size.width * LAMP_WIDE / 2f
+        val c = Offset(size.width * at.value, size.height / 2f)
+        val by = Offset(cos(LAMP_LEAN).toFloat() * half, sin(LAMP_LEAN).toFloat() * half)
+        drawRect(Brush.linearGradient(0f to ink.copy(alpha = 0f), 0.5f to ink, 1f to ink.copy(alpha = 0f), start = c - by, end = c + by), alpha = peak.value * come.value)
+    })
 }

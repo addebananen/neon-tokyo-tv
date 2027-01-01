@@ -35,6 +35,8 @@ internal object HomeLead {
      */
     fun pick(rows: List<YtRow>, extras: HomeExtras, now: Long, seenAt: (String) -> Long, seen: (String) -> Boolean, next: (YtVideo) -> Boolean, led: (String) -> Boolean = { false }, /** an evening like this one: what fits in it leads before what doesn't */ usual: YtUsual.Evening? = null): Lead? {
         fun ok(v: YtVideo) = v.playable && v.kind == YtVideo.Kind.Video && !v.isShorts && !v.isUpcoming && v.title.isNotBlank() && v.id.length == 11
+        // (what one let lead Home, as long as it has something not begun here; critic round 77)
+        extras.chosen?.let { (card, v) -> if (ok(v) && !seen(v.id)) return Lead(Kind.New, v, YtLists.nameOf(card), facts(v), null) }
         extras.resume?.let { r ->
             // (the first that leads, not the row's first alone: one nearly over, or left days ago,
             // stood in the way of the episode after it; function critic round 45)
@@ -115,7 +117,7 @@ internal object HomeLead {
         if (left?.kind == Kind.Session && ready(YtSession.now()?.song?.id.orEmpty())) return left
         val n = row.items.size
         val min = (row.items.sumOf { it.durationMs } + 30_000L) / 60_000L
-        return Lead(Kind.Disk, YtVideo.bare(YtAhead.CARD, if (n == 1) "1 song is on this TV" else "$n songs are on this TV"), "No network",
+        return Lead(Kind.Disk, YtVideo.bare(YtAhead.CARD, if (n == 1) "1 song is on this TV" else "$n songs are on this TV"), "Ready to play",
             (if (n == 1) "It plays" else "They play") + " without the internet" + if (min >= 2) "  \u00B7  about " + (if (min >= 90) "${(min + 30) / 60} h" else "$min min") else "", row)
     }
 

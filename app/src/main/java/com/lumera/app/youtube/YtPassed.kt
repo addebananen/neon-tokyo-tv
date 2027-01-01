@@ -1,6 +1,7 @@
 package com.lumera.app.youtube
 
 import android.content.Context
+import android.util.Log
 import org.json.JSONObject
 
 /**
@@ -18,19 +19,25 @@ internal object YtPassed {
     /** For this many days. */
     const val DAYS = 14
     private const val MAX = 1500
+    private const val ROWS = "r"
 
     /** Seen on [before] evenings before [day], the last one it was seen on. */
     internal data class Seen(val before: Int, val day: Int)
 
     @Volatile private var app: Context? = null
     private var kept: LinkedHashMap<String, Seen>? = null
+    /** The rows seen on evenings and never gone along; before = [SAID]: told of once, never again. */
+    private var rows: LinkedHashMap<String, Seen>? = null
+    private const val SAID = 1_000
+    /** CI hook: every row counts as passed over. */
+    @Volatile var rowForTest = false
     /** What led, and the evening it did. */
     private var led: LinkedHashMap<String, Int>? = null
 
     fun init(context: Context) { if (app == null) app = context.applicationContext }
 
     /** Another's from now on ([YtGuest]). */
-    @Synchronized fun turned() { kept = null; led = null }
+    @Synchronized fun turned() { kept = null; led = null; rows = null }
 
     /** The evening [ms] (wall clock) belongs to, counted in days. */
     internal fun evening(ms: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): Int =
@@ -81,6 +88,45 @@ internal object YtPassed {
         m.entries.removeAll { today - it.value.day > DAYS }
         while (m.size > MAX) m.remove(m.keys.first())
         write(KEY, JSONObject().apply { m.forEach { (k, s) -> put(k, "${s.before}:${s.day}") } })
+    }
+
+    private fun readRows(): LinkedHashMap<String, Seen> = rows ?: LinkedHashMap<String, Seen>().also { a ->
+        app?.let { ctx -> runCatching { JSONObject(YtGuest.prefs(ctx, PREFS).getString(ROWS, "{}") ?: "{}").let { o -> o.keys().forEach { k -> o.getString(k).split(':').let { a[k] = Seen(it[0].toInt(), it[1].toInt()) } } } } }
+        rows = a
+    }
+
+    private fun keepRows(m: Map<String, Seen>) = write(ROWS, JSONObject().apply { m.entries.toList().takeLast(200).forEach { (k, s) -> put(k, "${s.before}:${s.day}") } })
+
+    /** The rows by these names stood on the screen for a moment. */
+    @Synchronized fun rowsShown(names: List<String>) {
+        val m = readRows()
+        val today = today()
+        var new = false
+        for (n in names) {
+            val was = m[n]
+            if (n.isEmpty() || was?.day == today || (was?.before ?: 0) >= SAID) continue
+            m[n] = after(was, today)
+            new = true
+        }
+        if (new) keepRows(m)
+    }
+
+    /** Gone along, or something in it opened: a row one uses; nothing is asked of it for another three evenings. */
+    @Synchronized fun rowUsed(name: String) {
+        val m = readRows()
+        val was = m[name] ?: return
+        if (was.before == 0 || was.before >= SAID) return
+        m[name] = Seen(0, today())
+        keepRows(m)
+    }
+
+    /** Whether the row by this [name] has stood there three evenings with no one going along it, and has not been told of. */
+    @Synchronized fun rowAsks(name: String): Boolean = name.isNotEmpty() && readRows()[name].let { s -> (s?.before ?: 0) < SAID && (rowForTest || over(s, today())) }
+
+    @Synchronized fun rowTold(name: String) {
+        readRows()[name] = Seen(SAID, today())
+        keepRows(readRows())
+        Log.i("NeonYouTube", "mine: told that \"$name\" can be moved or left out")
     }
 
     /** [id] leads Home this evening. */

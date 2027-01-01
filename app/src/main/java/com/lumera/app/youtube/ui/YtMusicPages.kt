@@ -1086,7 +1086,7 @@ private fun TrackRow(
             }
             .clip(RoundedCornerShape(12.dp))
             .onFocusChanged { focused = it.isFocused }
-            .holdForMenu { YtCardMenu.ask(v) }
+            .holdForMenu(onPress = { if (v.playable) com.lumera.app.youtube.YtPlayback.warm(v) }) { YtCardMenu.ask(v) }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically

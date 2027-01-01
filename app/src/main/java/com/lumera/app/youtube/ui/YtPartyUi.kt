@@ -126,7 +126,7 @@ internal fun OsPartySheet(
             }
             // (left for the buttons, the rules fold; Back folds them first, the sheet the next time)
             LaunchedEffect(inRight) { if (!inRight && rules) { delay(300); if (!inRight) rules = false } }
-            BackHandler(enabled = os && rules && inRight && party?.people?.isNotEmpty() == true) { rules = false; goTo = rulesLine }
+            BackHandler(enabled = os && rules && inRight && party != null) { rules = false; goTo = rulesLine }
             // Neon Tokyo OS: the party just ended: its night kept as a playlist, or let go
             val ended = over
             if (os && party == null && ended != null) PartyOver(ended, onKeep = { onKeep(ended.songs) }, onClose = onClose)
@@ -193,16 +193,13 @@ internal fun OsPartySheet(
                     }
                 }
                 // Neon Tokyo OS: the party's people have this side to themselves, the rules one line at its foot
-                // that opens them (looks critic round 69: seven rules outweighed the guests). With nobody in yet
-                // the rules stand here, as there is nothing else to do
-                val nobody = party?.people.isNullOrEmpty()
-                val paged = os && !nobody && !rules
+                // that opens them (looks critic round 69: seven rules outweighed the guests). Before the first one
+                // is in too, their places waiting (whole-OS round 66: seven rules stood there and nobody)
+                val paged = os && !rules
                 Column(
                     if (!os) Modifier
                     else (if (paged) Modifier.fillMaxHeight() else Modifier).onFocusChanged {
                         inRight = it.hasFocus
-                        // (setting the rules as the first one comes in: they stay under the remote)
-                        if (nobody) rules = it.hasFocus
                     }
                 ) {
                     val p = party
@@ -245,7 +242,7 @@ internal fun OsPartySheet(
                             ) { YtParty.setHost(one.id, !one.host) }
                         }
                         if (people.isEmpty()) {
-                            Text(if (os) "Nobody has joined yet." else "Nobody has joined yet. Scan the code with a phone camera.", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(start = 16.dp, top = 6.dp))
+                            if (os) EmptyChairs() else Text("Nobody has joined yet. Scan the code with a phone camera.", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(start = 16.dp, top = 6.dp))
                         } else {
                             // (more guests than fit: the last row fades out under the sheet's edge, so the
                             // list reads as one to scroll, not as cut off; run 369's third guest stood
@@ -287,7 +284,7 @@ internal fun OsPartySheet(
                         Guests()
                         Spacer(Modifier.height(12.dp))
                         PickRow(
-                            PickItem(9, "Rules", listOfNotNull(
+                            PickItem(9, "Party rules", listOfNotNull(
                                 if (p?.turns != false) "Take turns" else "As they come",
                                 when { skip == YtParty.SkipRule.Anyone && p?.guestPause == true -> "Skip and pause"; skip == YtParty.SkipRule.Anyone -> "Skip"; p?.guestPause == true -> "Pause"; else -> null },
                                 when (YtParty.adding(p)) {
@@ -300,7 +297,7 @@ internal fun OsPartySheet(
                         // (one taken out: how they are kept out, where the remote stands)
                         if (takenOut != null) Text("$takenOut is out, with their songs. New code keeps them out if they try again.", style = Yt.body(13.sp, Yt.Muted), maxLines = 2, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
                     } else {
-                        val ruleH = if (!os) 44.dp else if (people.isEmpty()) 42.dp else 48.dp
+                        val ruleH = if (!os) 44.dp else 48.dp
                         Eyebrow(if (os && ways) "ADDING SONGS" else "PARTY RULES")
                         // (each way a line of its own, told before it is chosen: stepped through on one row, the
                         // last round was called while the host was still reading; party critic, 27 Dec)
@@ -405,7 +402,7 @@ internal fun OsPartySheet(
                                 modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = if (com.lumera.app.os.NeonOs.active) 16.dp else 14.dp)
                             )
                         }
-                        if (!os || people.isEmpty()) Guests()
+                        if (!os) Guests()
                     }
                 }
                 }
@@ -416,7 +413,7 @@ internal fun OsPartySheet(
                 // (Neon Tokyo OS: one height from the empty room to the full one: it grew as the first
                 // guest came in and moved everything on it; looks critic round 66)
                 val least = if (os) SHEET_ROOM.roundToPx().coerceAtMost(c.maxHeight) else 0
-                val right = parts[1].measure(androidx.compose.ui.unit.Constraints(minWidth = rightW, maxWidth = rightW, minHeight = least, maxHeight = if (os && !rules && party?.people?.isNotEmpty() == true) least else c.maxHeight))
+                val right = parts[1].measure(androidx.compose.ui.unit.Constraints(minWidth = rightW, maxWidth = rightW, minHeight = least, maxHeight = if (os && !rules) least else c.maxHeight))
                 val left = if (os) {
                     // as tall as the right side, or as its own words need where they need more
                     // (said in the log when it can't be asked, never a silent 0 that squeezes the buttons)
@@ -753,6 +750,22 @@ private fun PartyLately(info: YtParty.Info) {
                 style = Yt.body(14.sp, if (i == 0) Yt.Text else Yt.Muted, FontWeight.Medium),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (i == 0) 6.dp else 3.dp)
             )
+        }
+    }
+}
+
+/** Neon Tokyo OS: before anyone has come, the places they will have: four chairs in the room, the first of them pulled out. */
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.EmptyChairs() {
+    Column(Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        for (i in 0 until 4) Row(Modifier.graphicsLayer { alpha = 1f - 0.24f * i }, verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).border(1.5.dp, Color.White.copy(alpha = if (i == 0) 0.5f else 0.2f), CircleShape))
+            Spacer(Modifier.width(14.dp))
+            if (i == 0) Column {
+                Text("The first one in sits here", style = Yt.body(16.sp, Yt.Text, FontWeight.Medium), maxLines = 1)
+                Text("Their name, and the song they picked", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+            }
+            else Box(Modifier.width((150 - 22 * i).dp).height(9.dp).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.08f)))
         }
     }
 }

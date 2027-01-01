@@ -2,6 +2,8 @@ package com.lumera.app.youtube.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,11 +34,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -71,6 +77,8 @@ internal fun NameTyping(
     active: Boolean = true,
     note: String? = null,
     ideas: List<String> = emptyList(),
+    /** stands between the name and the keys, and takes the focus with Up from them (the colours of [YtTints]) */
+    over: (@Composable () -> Unit)? = null,
     onDone: (String?) -> Unit
 ) {
     var name by remember { mutableStateOf(was) }
@@ -126,6 +134,7 @@ internal fun NameTyping(
                 }) { byHand[0] = false; set(idea); caps = false; runCatching { doneChip.requestFocus() } }
             }
         }
+        over?.invoke()
         Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             (if (signs) SYMBOLS_OF_SIX else LETTERS_OF_SIX).chunked(6).forEachIndexed { r, row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -135,7 +144,7 @@ internal fun NameTyping(
                         KbKey(shown, keys[i], { last = i }, tall = KEY_TALL, edge = Modifier.focusProperties {
                             if (c == 0) left = FocusRequester.Cancel
                             if (c == row.lastIndex) right = FocusRequester.Cancel
-                            if (r == 0 && ideas.isEmpty()) up = FocusRequester.Cancel
+                            if (r == 0 && ideas.isEmpty() && over == null) up = FocusRequester.Cancel
                         }) { byHand[0] = false; put(shown) }
                     }
                 }
@@ -179,6 +188,45 @@ private fun NameBox(name: String, hint: String) {
             Text(name, style = Yt.body(17.sp, Yt.Text, FontWeight.Medium), maxLines = 1, softWrap = false, modifier = Modifier.weight(1f, fill = false).horizontalScroll(run, enabled = false))
             caret()
         }
+    }
+}
+
+/** What a colour of one's own can be besides the picture's own two: clear over the night, and none of them the focus's white. */
+private val TINTS = listOf(Color(0xFF58C7C0), Color(0xFFF2B056), Color(0xFFB48CF2))
+
+/**
+ * Neon Tokyo OS: the colours [card] can have here, one of them lit: its picture's own, three more, and
+ * YouTube's red again. OK on one is enough: it is in that colour behind the keys at once (critic round
+ * 77: he could move and name things, and make none of them look his).
+ */
+@Composable
+internal fun YtTints(card: com.lumera.app.youtube.YtVideo) {
+    val mine = com.lumera.app.youtube.YtMine
+    val id = remember(card) { mine.idOf(card) }
+    val news by mine.news.collectAsState()
+    val now = remember(id, news) { mine.tint(id)?.let { Color(it) } }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val its by androidx.compose.runtime.produceState<Color?>(null, card.thumb) {
+        value = runCatching { ambientOf(context, card.thumb) }.getOrNull()?.takeIf { it.alpha > 0f }?.let { c -> androidx.compose.ui.graphics.lerp(c, Color.White, 0.18f).copy(alpha = 1f) }
+    }
+    val all = listOf<Color?>(null) + listOfNotNull(its) + TINTS
+    Row(Modifier.padding(top = 12.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        all.forEachIndexed { i, c ->
+            var here by remember { mutableStateOf(false) }
+            val on = c == now
+            Box(
+                Modifier.size(28.dp)
+                    .focusProperties { up = FocusRequester.Cancel; if (i == 0) left = FocusRequester.Cancel; if (i == all.lastIndex) right = FocusRequester.Cancel }
+                    .onFocusChanged { here = it.isFocused }
+                    .drawBehind {
+                        if (here) drawCircle(Color.White, size.minDimension / 2f + 4.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx()))
+                        drawCircle(c ?: LitRed)
+                        if (on) drawCircle(Yt.Night, 4.dp.toPx())
+                    }
+                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClickLabel = if (c == null) "YouTube\u2019s red" else "Colour $i") { mine.setTint(id, c?.toArgb()) }
+            )
+        }
+        Text("Its colour here", style = Yt.body(13.sp, Yt.Muted), maxLines = 1, modifier = Modifier.padding(start = 4.dp))
     }
 }
 

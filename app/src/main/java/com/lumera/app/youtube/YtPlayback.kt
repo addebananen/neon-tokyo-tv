@@ -754,6 +754,7 @@ object YtPlayback {
         if (os && music) synchronized(radioHeard) { radioHeard.add((recordOf[video.id] ?: video).id) }
         // (a song started afresh starts its own radio)
         if (fresh) radioCarriedFor = null
+        if (os) { nearby = video.id to around; around = emptyList(); lookJob?.cancel(); nextWanted = null }
         if (os) player.repeatMode = if (repeatNow == YtRepeat.One || (shortsNow && !YtSettings.get(context).shortsFlow)) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         YtEngine.init(context)
         stopJob?.cancel()
@@ -860,6 +861,12 @@ object YtPlayback {
         fetchDislikes(video)
         if (!music) fetchWatchLater(video)
         if (os && !music && episodes.isEmpty() && !video.isLive && !video.isShorts) findEpisodes(video)
+        // (what comes next is looked for two and a half seconds in when its details are still not here: it
+        // began first once their asks had failed, close to a minute on a silent line; critic round 77)
+        if (os && !music && !shortsNow && !video.isLive && !video.isShorts && queue.isEmpty()) lookJob = scope.launch {
+            delay(2_500)
+            if (lookable(video)) look(video)
+        }
         // (Neon Tokyo OS: a song's radio asked for after 6 s even when its details never come, so the
         // music goes on past the queue when YouTube refuses them: the radio was asked only with the
         // details; function critic round 29)
@@ -2296,8 +2303,8 @@ object YtPlayback {
             if (warmed[next.id]?.let { System.currentTimeMillis() - it.at < 20 * 60_000L } == true) return
         } else {
             // (Neon Tokyo OS: Next in the middle of a video began from nothing: what comes next is asked
-            // for ten seconds in, once; critic round 73)
-            if (com.lumera.app.os.NeonOs.active && !com.lumera.app.os.NeonOs.lite && !s.songMode && nextWarmed != next.id && player.isPlaying && player.currentPosition > 10_000 && warmJob?.isActive != true) {
+            // for three seconds in, once; critics round 73 and 77)
+            if (com.lumera.app.os.NeonOs.active && !com.lumera.app.os.NeonOs.lite && !s.songMode && nextWarmed != next.id && player.isPlaying && player.currentPosition > 3_000 && warmJob?.isActive != true) {
                 // (done once they are here, not once they are asked for: a card rested on meanwhile ends that ask;
                 // twice at most for one YouTube doesn't give; critic round 74)
                 if (warmed.containsKey(next.id)) nextWarmed = next.id
@@ -3006,7 +3013,8 @@ object YtPlayback {
                 chatReplay = com.lumera.app.os.NeonOs.active && meta.isLiveChatReplay,
                 subscribed = if ("follow" in pressedMarks) s.subscribed else meta.isSubscribed || (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null && YtFollows.isFollowed(meta.channelId ?: s.channelId)),
                 chapters = meta.chapters.orEmpty().map { YtChapter(it.title.orEmpty(), it.startTimeMs) },
-                upNext = upNext
+                // (details that name nothing to come leave what stands in for it)
+                upNext = if (os && !s.songMode && s.queued == 0 && upNext.isEmpty()) s.upNext else upNext
             )
         }
         // (a long queue of one's own, an album, needs no radio yet: asked for once it runs short)
@@ -3670,7 +3678,13 @@ object YtPlayback {
         if (roundOver(s)) { if (!auto || continuing) exo?.pause(); YtParty.playedOut(); return }
         // Autoplay is about YouTube's own suggestions: a queue someone made always goes on
         if (auto && s.queued == 0 && !goesOn(context, s)) return
+        if (com.lumera.app.os.NeonOs.active && s.upNext.isEmpty() && !auto && !skipped && s.video != null && !s.songMode) {
+            if (takeGuess("Next pressed")) next(context) else nextOnceFound(context)
+            return
+        }
         val nextVideo = s.upNext.firstOrNull() ?: return
+        // (what stood after it goes on standing after the next: a second Next on its heels was a dead press)
+        if (com.lumera.app.os.NeonOs.active && !s.songMode) around = s.upNext.drop(maxOf(s.queued, 1))
         val by = s.addedBy
         val left = (s.queued - 1).coerceAtLeast(0)
         var queue = s.upNext.drop(1).take(left)
@@ -4110,26 +4124,16 @@ object YtPlayback {
             // (Neon Tokyo OS: what comes next looked for once the first ask after it failed, beside
             // the asks still to come, not only after all three: the deck's Up next and the early
             // countdown stood empty for half a minute; function critic round 41)
-            fun lookable(): Boolean {
-                val st = _state.value
-                return com.lumera.app.os.NeonOs.active && st.video?.id == video.id && !st.songMode && !video.isLive && !video.isShorts && st.queued == 0 && st.upNext.isEmpty()
-            }
-            var looked: Job? = null
             for ((i, wait) in longArrayOf(2_000, 6_000, 15_000).withIndex()) {
                 delay(wait)
                 if (_state.value.video?.id != video.id) return@launch
                 val meta = YtEngine.metadata(video)
                 if (meta == null) {
-                    if (i == 0 && looked == null && lookable()) looked = launch {
-                        Log.i("NeonYouTube", "up next: looked for while ${video.id} plays, its details not come")
-                        val asks = nextAsks(video)
-                        // (its asks let go when the look is cancelled too: function critic round 42)
-                        try { nextFallbacks(video, asks) } finally { asks.cancel() }
-                    }
+                    if (i == 0 && lookJob?.isActive != true && lookable(video)) lookJob = scope.launch { look(video) }
                     continue
                 }
                 if (_state.value.video?.id != video.id) return@launch
-                looked?.cancel()
+                lookJob?.cancel()
                 applyMetadata(meta)
                 Log.i("NeonYouTube", "details of ${video.id} came on a later ask (${_state.value.upNext.size} in Up next)")
                 return@launch
@@ -4140,14 +4144,75 @@ object YtPlayback {
             // uploads and YouTube's search, so the deck's Up next, the early countdown and the end
             // all have a video; it was looked for only at the end, behind "Finding what's next…" and
             // a second wait for the details; function critic round 40)
-            looked?.join()
-            if (lookable()) {
-                Log.i("NeonYouTube", "up next: looked for while ${video.id} plays, its details refused")
-                val asks = nextAsks(video)
-                nextFallbacks(video, asks)
-                asks.cancel()
-            }
+            lookJob?.join()
+            if (lookable(video)) look(video)
             liveDetailsAsks(video)
+        }
+    }
+
+    // ---- Neon Tokyo OS: the next video, whether YouTube says it or not (critic round 77) ----
+
+    /** The cards that stood beside the one picked, or came after the one left: set just before [play], taken there. */
+    @Volatile var around: List<YtVideo> = emptyList()
+    private var nearby: Pair<String, List<YtVideo>>? = null
+    /** What else this box has at hand: Home's own rows. */
+    @Volatile var atHand: (() -> List<YtVideo>)? = null
+    private var lookJob: Job? = null
+    /** The video Next was pressed on with nothing to go to yet. */
+    private var nextWanted: String? = null
+
+    private fun lookable(video: YtVideo): Boolean {
+        val st = _state.value
+        return com.lumera.app.os.NeonOs.active && st.video?.id == video.id && !st.songMode && !st.shorts && !video.isLive && !video.isShorts && st.queued == 0 && st.upNext.isEmpty()
+    }
+
+    /** What comes after [video] looked for in its channel's uploads and YouTube's search, and else among what is known here. */
+    private suspend fun look(video: YtVideo) {
+        Log.i("NeonYouTube", "up next: looked for while ${video.id} plays, its details not come")
+        val asks = nextAsks(video)
+        // (its asks let go when the look is cancelled too: function critic round 42)
+        try { nextFallbacks(video, asks) } finally { asks.cancel() }
+        if (lookable(video)) takeGuess("nothing was found")
+    }
+
+    /** The videos this box would go on with by itself: those beside the card picked, the channel's as last seen, Home's. */
+    private fun guesses(s: YtNowPlaying): List<YtVideo> {
+        val v = s.video ?: return emptyList()
+        val seen = (s.history.map { it.id } + v.id).toHashSet()
+        val nope = YtLocalLists.nope()
+        val near = nearby?.takeIf { it.first == v.id }?.second.orEmpty()
+        val channel = (s.channelId ?: v.channelId)?.let { YtPagesKept.channel(it)?.page as? YtPagesKept.Channel }?.let { c -> c.uploads?.items.orEmpty() + c.rows.flatMap { it.items } }.orEmpty()
+        return (near + channel + atHand?.let { runCatching { it() }.getOrNull() }.orEmpty()).asSequence()
+            .filter { it.playable && it.kind == YtVideo.Kind.Video && !it.isLive && !it.isUpcoming && !it.isShorts && it.id !in seen && it.watchedPercent < 90 && it.id !in nope && it.id !in HomeRows.dropped }
+            .filterNot { YtLocalLists.channelTurnedDown(it) || HomeRows.forSale(it) || LocalResume.seen(it.id) }
+            .distinctBy { it.id }.take(10).toList()
+    }
+
+    /** Those stand in Up next until YouTube's own list comes, which takes their place. */
+    private fun takeGuess(why: String): Boolean {
+        val s = _state.value
+        if (!com.lumera.app.os.NeonOs.active || s.video == null || s.songMode || s.shorts || s.upNext.isNotEmpty() || YtParty.info.value != null) return false
+        val g = guesses(s)
+        if (g.isEmpty()) return false
+        Log.i("NeonYouTube", "up next: ${g.size} known here stand in after ${s.video.id} ($why), ${g.first().id} first")
+        _state.update { if (it.video?.id == s.video.id && it.upNext.isEmpty()) it.copy(upNext = g) else it }
+        return true
+    }
+
+    /** Next with nothing known at all: said at once, looked for now, and gone to as soon as there is something. */
+    private fun nextOnceFound(context: Context) {
+        val v = _state.value.video ?: return
+        if (_state.value.songMode || _state.value.shorts || YtParty.info.value != null || nextWanted == v.id) return
+        nextWanted = v.id
+        say("Finding the next one\u2026")
+        lookJob?.cancel()
+        lookJob = scope.launch { look(v) }
+        val to = context.applicationContext
+        scope.launch {
+            val s = kotlinx.coroutines.withTimeoutOrNull(10_000) { _state.first { it.video?.id != v.id || it.upNext.isNotEmpty() } }
+            if (nextWanted != v.id || _state.value.video?.id != v.id) return@launch
+            nextWanted = null
+            if (s != null) nextOnScreen(to) else say("Nothing to play next right now")
         }
     }
 
@@ -4473,6 +4538,7 @@ object YtPlayback {
 
     fun nextOnScreen(context: Context) {
         turnDue?.let { turnDue = null; it.go() }
+        if (_state.value.upNext.isEmpty()) takeGuess("Next pressed")
         reel(1, _state.value.upNext.firstOrNull()) { next(context) }
     }
 
@@ -4587,6 +4653,7 @@ object YtPlayback {
         val plays = inMode(back)
         carryRadio(plays, radioRest)
         steppingBack = true
+        if (videoBack) around = listOfNotNull(s.video) + s.upNext.drop(s.queued)
         try { playInMode(context, back, queue) } finally { steppingBack = false }
         keepRadio(plays, radioRest)
         _state.update { it.copy(history = s.history.drop(1)) }
@@ -4840,7 +4907,12 @@ object YtPlayback {
             // (a video opened by its id alone has its channel only from the details: its uploads
             // asked then, as before the asks ran side by side; function critic round 38)
             // (the ask now waits for the details to name the channel itself: function critic round 39)
-            val uploads = runCatching { asks.uploads.await() }.getOrDefault(emptyList())
+            // (a second and a half on, the search that has answered is taken, not the feed's ten seconds waited out; critic round 77)
+            val uploads = if (!com.lumera.app.os.NeonOs.active || YtEngine.account.value != null) runCatching { asks.uploads.await() }.getOrDefault(emptyList()) else {
+                kotlinx.coroutines.withTimeoutOrNull(1_500) { asks.uploads.join() }
+                while (!asks.uploads.isCompleted && !(asks.search.isCompleted && runCatching { asks.search.await() }.getOrDefault(emptyList()).isNotEmpty())) delay(80)
+                if (asks.uploads.isCompleted) runCatching { asks.uploads.await() }.getOrDefault(emptyList()) else emptyList()
+            }
             // (seen to its end here, or mostly watched on YouTube, counts as seen too: function critic round 16)
             fun fresh(v: YtVideo) = v.playable && !v.isLive && !v.isShorts && v.id !in seen && !LocalResume.seen(v.id) && v.watchedPercent < 90 && !YtLocalLists.channelTurnedDown(v)
             val at = uploads.indexOfFirst { it.id == ended.id }

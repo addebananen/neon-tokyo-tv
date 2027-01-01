@@ -1646,7 +1646,7 @@ private fun TopHit(video: YtVideo, modifier: Modifier, onFocused: () -> Unit, on
             }
             .focusRequester(self)
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) { sink(self); onFocused() } }
-            .holdForMenu { YtCardMenu.ask(video) }
+            .holdForMenu(onPress = { if (video.playable) com.lumera.app.youtube.YtPlayback.warm(video) else com.lumera.app.youtube.YtPagesKept.warm(video) }) { YtCardMenu.ask(video) }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically

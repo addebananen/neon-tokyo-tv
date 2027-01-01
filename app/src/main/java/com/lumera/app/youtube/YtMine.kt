@@ -25,10 +25,13 @@ internal object YtMine {
     @Volatile private var hung: List<Hung>? = null
     private var covers: Map<String, String>? = null
     private var names: Map<String, String>? = null
+    @Volatile private var ownRow: List<YtVideo>? = null
+    @Volatile private var leads: List<YtVideo>? = null
+    private var tints: Map<String, Int>? = null
 
     fun init(context: Context) { if (app == null) app = context.applicationContext }
 
-    @Synchronized fun turned() { pages.clear(); atDoor = null; hung = null; covers = null; names = null; news.value++ }
+    @Synchronized fun turned() { pages.clear(); atDoor = null; hung = null; covers = null; names = null; ownRow = null; leads = null; tints = null; news.value++ }
 
     // ── The rows ──────────────────────────────────────────────────────────────────────
 
@@ -195,6 +198,65 @@ internal object YtMine {
         runCatching { prefs()?.edit()?.putString("names", JSONObject().apply { now.forEach { (k, v) -> put(k, v) } }.toString())?.apply() }
         news.value++
         Log.i("NeonYouTube", "mine: $id ${if (name.isNullOrBlank()) "goes by its own name again" else "has a name of one's own"}")
+    }
+
+    // ── A row of one's own ────────────────────────────────────────────────────────────
+
+    /** What it is called on Home. */
+    const val ROW = "Your row"
+    private const val ROW_MOST = 24
+
+    /** What was put in it, the newest first, each with how far it was seen here. */
+    fun row(): List<YtVideo> = kept().map { v ->
+        val at = if (v.playable) LocalResume.get(v.id) else null
+        if (at == null || v.durationMs <= 0) v else v.copy(watchedPercent = (at * 100 / v.durationMs).toInt().coerceIn(1, 99))
+    }
+
+    @Synchronized private fun kept(): List<YtVideo> = ownRow ?: read("row").also { if (app != null) ownRow = it }
+
+    /** A video, a show or a list of videos; a song and a record have the music tab. */
+    fun rowFits(v: YtVideo): Boolean = v.id.startsWith(YtShows.CARD) ||
+        (if (v.playable) v.kind == YtVideo.Kind.Video && v.id.length == 11 && !v.isShorts && !v.isUpcoming && !v.isLive else v.kind == YtVideo.Kind.Playlist && sleeve(v) == null && doorFits(v))
+
+    fun inRow(id: String): Boolean = kept().any { it.id == id }
+
+    @Synchronized fun toRow(v: YtVideo, on: Boolean) {
+        ownRow = ((if (on) listOf(v.copy(raw = null)) else emptyList()) + kept().filterNot { it.id == v.id }).take(ROW_MOST)
+        write("row", kept())
+        Log.i("NeonYouTube", "mine: ${v.id} ${if (on) "in" else "out of"} your row, ${kept().size} there")
+    }
+
+    // ── What leads Home ───────────────────────────────────────────────────────────────
+
+    /** The channel, show or list one let lead Home; null: Home chooses. */
+    @Synchronized fun leadsHome(): YtVideo? = (leads ?: read("leads").also { if (app != null) leads = it }).firstOrNull()
+
+    fun leadFits(v: YtVideo): Boolean = v.id.startsWith(YtShows.CARD) || (v.kind == YtVideo.Kind.Channel && (v.channelId ?: v.id).startsWith("UC")) || YtLocalLists.keyOfCard(v.id) != null
+
+    @Synchronized fun letLead(v: YtVideo?) {
+        leads = listOfNotNull(v?.copy(raw = null))
+        write("leads", leads.orEmpty())
+        Log.i("NeonYouTube", "mine: ${v?.id ?: "Home itself"} chooses what leads Home")
+    }
+
+    // ── A colour of one's own ─────────────────────────────────────────────────────────
+
+    /** The colour one gave a channel, a record or a list (ARGB); null: YouTube's own red. */
+    @Synchronized fun tint(id: String): Int? = (tints ?: runCatching {
+        val o = JSONObject(prefs()?.getString("tints", "{}") ?: "{}")
+        o.keys().asSequence().associateWith { o.optInt(it) }
+    }.getOrDefault(emptyMap()).also { if (app != null) tints = it })[id]
+
+    /** ... and what a card wears: its own, or for a video its channel's. */
+    fun tintOf(v: YtVideo): Int? = if (v.playable) v.channelId?.let { tint(it) } else tint(idOf(v))
+
+    @Synchronized fun setTint(id: String, argb: Int?) {
+        tint(id)
+        val now = tints.orEmpty().let { if (argb == null) it - id else it + (id to argb) }
+        tints = now
+        runCatching { prefs()?.edit()?.putString("tints", JSONObject().apply { now.forEach { (k, v) -> put(k, v) } }.toString())?.apply() }
+        news.value++
+        Log.i("NeonYouTube", "mine: $id ${if (argb == null) "in its own colour again" else "has a colour of one's own"}")
     }
 
     // ── Kept ──────────────────────────────────────────────────────────────────────────
