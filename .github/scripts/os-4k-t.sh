@@ -474,16 +474,16 @@ key DPAD_CENTER; sleep 4; shot guide-widgets-one
 key DPAD_RIGHT DPAD_CENTER DPAD_DOWN DPAD_CENTER; sleep 5; shot guide-widgets-three
 g0=$(t_count OsWelcome "in focus practice"); key DPAD_DOWN; sleep 3; shot guide-widgets-on; key DPAD_CENTER; t_focus practice "$g0"; sleep 2
 shot guide-practice
-# (each press for real where the emulator can make it: OK held, Down, Home twice; a held Home it can't)
+# (OK held and Down for real; the emulator's own Home key opens its own launcher, so Home's two come by hand)
 n0=$(t_count OsGuide "did HoldOk"); adb shell input keyevent --longpress DPAD_CENTER; t_wait OsGuide "did HoldOk" "$n0" 6 || fail "the guide never heard OK held"
-SHOT_NOW=1 shot guide-practice-held
+sleep 1; SHOT_NOW=1 shot guide-practice-held
 sleep 3; n0=$(t_count OsGuide "did Down"); key DPAD_DOWN; t_wait OsGuide "did Down" "$n0" 6 || fail "the guide never heard Down"
-SHOT_NOW=1 shot guide-practice-down
-sleep 3; n0=$(t_count OsGuide "did HomeTwice"); adb shell "input keyevent HOME; input keyevent HOME"
-t_wait OsGuide "did HomeTwice" "$n0" 6 || { echo "::warning::the guide never heard Home twice"; t_home --es guide HomeTwice; }
-SHOT_NOW=1 shot guide-practice-switcher
-sleep 3; n0=$(t_count OsGuide "did HoldHome"); t_home --es guide HoldHome; t_wait OsGuide "did HoldHome" "$n0" 6 || fail "the guide never took a held Home"
-SHOT_NOW=1 shot guide-practice-control
+sleep 1; SHOT_NOW=1 shot guide-practice-down
+sleep 3; n0=$(t_count OsGuide "did HomeTwice"); t_home --es guide HomeTwice
+t_wait OsGuide "did HomeTwice" "$n0" 10 || fail "the guide never heard Home twice"
+sleep 1; SHOT_NOW=1 shot guide-practice-switcher
+sleep 3; n0=$(t_count OsGuide "did HoldHome"); t_home --es guide HoldHome; t_wait OsGuide "did HoldHome" "$n0" 10 || fail "the guide never took a held Home"
+sleep 1; SHOT_NOW=1 shot guide-practice-control
 sleep 4; shot guide-practice-done
 g0=$(t_count OsWelcome "in focus ready"); key DPAD_CENTER; t_focus ready "$g0"; sleep 4
 shot guide-ready
@@ -498,11 +498,12 @@ shot guide-home
 # (a new profile thought better of: Back on its first page, and who was there before is back)
 g0=$(t_count OsWelcome "in focus person"); t_home --es guide new; t_focus person "$g0"; sleep 2
 n0=$(t_count OsWelcome "never mind"); key BACK; t_wait OsWelcome "never mind" "$n0" 15 || fail "Back didn't take the new profile away again"
-sleep 6; shot guide-never
-t_settings profiles; shot guide-settings-profiles; t_close
-t_settings general; shot guide-settings-more; t_close
+sleep 12; shot guide-never
+t_settings settings:profiles; shot guide-settings-profiles; t_close
+t_settings settings:general; t_to_row general:more; sleep 5; shot guide-settings-more; t_close
 # (and with Reduce motion on: nothing moves, each choice still told apart)
 t_home --es access still; sleep 2; t_welcome person:motion motion; sleep 4; shot guide-motion-still; t_home --es access off; sleep 2
+adb logcat -d -s OsWelcome:I OsGuide:I HomeVeil:I HomeVeil:W NeonHome:I NeonGlass:I PlaneSurface:I > "$OUT/guide.txt" 2>&1
 t_welcome 0 hello; sleep 4
 shot welcome-hello
 t_welcome 1 network; sleep 4

@@ -4514,7 +4514,11 @@ internal fun PaintingBackdrop(drawable: Int, alpha: () -> Float = { 1f }, /** In
     val context = LocalContext.current
     var image by remember(drawable) { mutableStateOf(PaintingCache.cached(drawable)) }
     LaunchedEffect(drawable) {
-        if (image == null) image = withContext(Dispatchers.Default) { PaintingCache.load(context, drawable) }
+        if (image == null) {
+            image = withContext(Dispatchers.Default) { PaintingCache.load(context, drawable) }
+            // (read while a sheet blurs Home: what it keeps is from before the picture was there)
+            if (HomeSheets.veiled) HomeSheets.touch()
+        }
     }
     val shown = image ?: return
     Image(

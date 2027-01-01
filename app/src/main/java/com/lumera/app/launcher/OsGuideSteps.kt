@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,6 +48,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
@@ -119,9 +121,9 @@ internal fun MotionStep(profiles: HomeProfiles, profile: HomeProfile, onNext: ()
             BasicText("How should Home move?", style = WelcomeTitle)
             Spacer(Modifier.height(8.dp))
             BasicText("The remote on the right is pressed again and again. Watch what each press does.", style = WelcomeWords, modifier = Modifier.widthIn(max = WelcomeWide))
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(16.dp))
             // What moves, each line lit as it happens on the TV
-            Column(Modifier.width(WelcomeWide), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.width(WelcomeWide), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 MoveLine(Glyph.Tiles, "The app you land on", shown.tile, moves = true) { MiniFocus.at(t.floatValue).since in 0.05f..0.75f }
                 MoveLine(Glyph.Picture, "The picture behind", shown.picture, moves = shown.lean != HomeMotion.Lean.Off) { MiniFocus.at(t.floatValue).since in 0.15f..0.95f }
                 MoveLine(Glyph.Star, "The app\u2019s own icon", shown.icon, moves = shown.icons != HomeMotion.Icons.Off) { MiniFocus.at(t.floatValue).since in 0.3f..1.35f }
@@ -163,7 +165,7 @@ private fun MoveLine(glyph: Glyph, name: String, what: String, moves: Boolean, o
     val lit = animateFloatAsState(if (now) 1f else 0f, tween(if (now) 90 else 420), label = "MoveLine")
     val shape = RoundedCornerShape(16.dp)
     Row(
-        Modifier.fillMaxWidth().height(50.dp).clip(shape).drawBehind { drawRect(lerp(Color(0x4D0E2A55), Color(0x8C2B6CB0), lit.value)) }.border(1.dp, Color.White.copy(alpha = 0.08f), shape).padding(horizontal = 14.dp),
+        Modifier.fillMaxWidth().height(44.dp).clip(shape).drawBehind { drawRect(lerp(Color(0x4D0E2A55), Color(0x8C2B6CB0), lit.value)) }.border(1.dp, Color.White.copy(alpha = 0.08f), shape).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         NeonGlyph(glyph, { Color.White.copy(alpha = 0.55f + 0.45f * lit.value) }, Modifier.size(20.dp), plain = true)
@@ -209,7 +211,7 @@ internal fun RestStep(profile: HomeProfile, onNext: () -> Unit) {
                                 if (key == NeonDreamStyle.ALBUM && !AlbumStore.any(context)) AlbumActivity.open(context, "photos", add = true)
                                 onNext()
                             }
-                        ) { RestPictureOf(key, profile) }
+                        ) { if (key == NeonDreamStyle.ALBUM) GuidePrints(profile, large = false) else RestPictureOf(key, profile) }
                     }
                 }
             }
@@ -226,7 +228,7 @@ internal fun RestStep(profile: HomeProfile, onNext: () -> Unit) {
                         alpha = k
                         val s = 1.02f + 0.008f * (t.floatValue % 9f)
                         scaleX = s; scaleY = s
-                    }) { RestPictureOf(shown, profile) }
+                    }) { if (shown == NeonDreamStyle.ALBUM) GuidePrints(profile, large = true) else RestPictureOf(shown, profile) }
                 }
                 GuideRemote({ if (stage == 2 || t.floatValue % 9f > 7.2f) RemoteKey.Ok else null }, { ((t.floatValue % 9f) - 7.4f).let { if (it in 0f..0.5f) 1f - it / 0.5f else 0f } }, RemoteAt)
             }
@@ -243,6 +245,40 @@ internal fun RestStep(profile: HomeProfile, onNext: () -> Unit) {
         }
     }
 }
+
+/** The album as it rests: one's own once there are any, and a few of the box's pictures as prints on a table until then. */
+@Composable
+private fun GuidePrints(profile: HomeProfile, large: Boolean) {
+    val context = LocalContext.current
+    val any = remember { AlbumStore.any(context) }
+    if (any) { if (large) com.lumera.app.album.AlbumDreamViews() else RestPictureOf(NeonDreamStyle.ALBUM, profile); return }
+    // (the box's own wallpapers, read small and off the main thread)
+    val pictures by androidx.compose.runtime.produceState(guidePrintsKept ?: List<androidx.compose.ui.graphics.ImageBitmap?>(GuidePrintPlaces.size) { null }) {
+        if (guidePrintsKept == null) guidePrintsKept = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            GuidePrintPlaces.map { p -> runCatching { android.graphics.BitmapFactory.decodeResource(context.resources, p.picture, android.graphics.BitmapFactory.Options().apply { inSampleSize = 6; inScaled = false }).asImageBitmap() }.getOrNull() }
+        }
+        guidePrintsKept?.let { value = it }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFF4A3426), Color(0xFF1C120D))))) {
+        val w = maxWidth
+        val h = maxHeight
+        GuidePrintPlaces.forEachIndexed { i, p ->
+            val wide = w * p.wide
+            Box(
+                Modifier.offset(x = w * p.x - wide / 2, y = h * p.y - wide * 0.36f).graphicsLayer { rotationZ = p.turn; shadowElevation = 6.dp.toPx() }
+                    .size(wide, wide * 0.72f).background(Color(0xFFF6F2EA)).padding(wide * 0.035f)
+            ) { pictures[i]?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) } ?: Box(Modifier.fillMaxSize().background(Color(0xFF2A4A5E))) }
+        }
+    }
+}
+
+@Volatile private var guidePrintsKept: List<androidx.compose.ui.graphics.ImageBitmap?>? = null
+
+private class GuidePrint(val picture: Int, val x: Float, val y: Float, val wide: Float, val turn: Float)
+private val GuidePrintPlaces = listOf(
+    GuidePrint(com.lumera.app.R.drawable.home_style_nature, 0.17f, 0.3f, 0.36f, -9f), GuidePrint(com.lumera.app.R.drawable.home_style_icelake, 0.84f, 0.26f, 0.36f, 7f), GuidePrint(com.lumera.app.R.drawable.home_style_dusk, 0.2f, 0.82f, 0.36f, 6f),
+    GuidePrint(com.lumera.app.R.drawable.home_style_aurora, 0.82f, 0.8f, 0.36f, -6f), GuidePrint(com.lumera.app.R.drawable.home_style_sakuratree, 0.5f, 0.52f, 0.42f, 2f)
+)
 
 // ---- widgets ----
 
@@ -381,12 +417,13 @@ internal fun PracticeStep(profile: HomeProfile, onNext: () -> Unit) {
         }
     }
     val hears by rememberUpdatedState(::hear)
-    LaunchedEffect(won, at) { if (won) { delay(1_900); next() } }
+    LaunchedEffect(won, at) { if (won) { delay(2_800); next() } }
     LaunchedEffect(done) { if (done) { delay(60); runCatching { onward.requestFocus() } } }
     // The remote's Home is heard here for as long as this is what one sees
     val lives = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lives) {
-        lives.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        // (STARTED: a press of Home pauses the home screen just as it is handed over)
+        lives.repeatOnLifecycle(Lifecycle.State.STARTED) {
             OsPractice.heard = { hears(it) }
             try { awaitCancellation() } finally { OsPractice.heard = null }
         }
@@ -405,7 +442,7 @@ internal fun PracticeStep(profile: HomeProfile, onNext: () -> Unit) {
         Column(
             Modifier.weight(1f).fillMaxHeight()
         ) {
-            BasicText(if (done) "That is all there is to it" else "Four buttons worth knowing", style = WelcomeTitle)
+            BasicText(if (done) "That is all there is to it" else "Four presses to know", style = WelcomeTitle)
             Spacer(Modifier.height(8.dp))
             BasicText(if (done) "The arrows, OK and Back do the rest." else "Try each one now on your own remote. It only happens on the TV here, so nothing can go wrong.", style = WelcomeWords, modifier = Modifier.widthIn(max = WelcomeWide))
             Spacer(Modifier.height(18.dp))
@@ -461,7 +498,7 @@ private fun PressLine(p: GuidePress, now: Boolean, made: Boolean, words: String?
             .border(androidx.compose.ui.unit.lerp(1.dp, 1.6.dp, lit), Color.White.copy(alpha = 0.08f + 0.6f * lit), shape).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(Modifier.width(112.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) { p.keys.forEach { GuideKey(it, lit) } }
+        Row(Modifier.width(132.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) { p.keys.forEach { GuideKey(it, lit) } }
         Column(Modifier.weight(1f)) {
             BasicText(p.title, style = guideWords(15f, 0.72f + 0.28f * lit), maxLines = 1)
             if (words != null && lit > 0.5f) {
