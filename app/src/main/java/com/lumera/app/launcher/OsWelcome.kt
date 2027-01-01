@@ -995,7 +995,7 @@ private fun ReadyStep(profile: HomeProfile, onDone: () -> Unit) {
             Spacer(Modifier.height(24.dp))
             Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
                 Tip(listOf("Home"), "twice", "Your open apps, side by side")
-                Tip(listOf("OK"), "held", "On an app: swap it, or hold on to move it")
+                Tip(listOf("Hold OK"), null, "On an app: swap it, or hold on to move it")
                 // (one press a line: round 36 still read "Y  Start" as a combination)
                 // (the controller's buttons and the game bar are the SK3's)
                 if (com.lumera.app.os.NeonOs.box) {

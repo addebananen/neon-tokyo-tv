@@ -101,6 +101,12 @@ object OsVersions {
 
     // ---- the list
 
+    /** How many there were to go back to when the page last looked (nothing is asked for it). */
+    fun seen(context: Context): Int = if (list.isNotEmpty()) list.size else runCatching {
+        val mine = codeNow(context)
+        Gson().fromJson(prefs(context).getString("list", null), Array<Version>::class.java).orEmpty().count { it.code != mine }
+    }.getOrDefault(0)
+
     /** Reads what the box keeps and what GitHub has; the page asks as it opens. */
     fun look(context: Context) {
         if (!NeonOs.box || looking) return

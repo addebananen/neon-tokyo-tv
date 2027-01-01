@@ -1117,6 +1117,9 @@ internal suspend fun playDayTurn(context: Context) {
     try {
         for (evening in listOf(false, true)) {
             val pick = looks.firstOrNull { it.key == if (evening) OsDayNight.night else OsDayNight.day } ?: continue
+            // (over a picture of one's own the evening comes in it first, its gold and then its night, and the
+            // glass and the icons turn with the last of it: they had turned over a beach at midday, critic t15)
+            if (HomeProfiles.get(context).active().background != null && pick.photo == null) PhotoEvening.play(evening)
             tryOn(pick)
             // (a picture of one's own stays behind both, as Day & night's own turns leave it: only the rest changes)
             val own = HomeProfiles.get(context).active().background != null && pick.photo == null
@@ -1130,7 +1133,7 @@ internal suspend fun playDayTurn(context: Context) {
             android.util.Log.i("OsDayNight", "shows the ${if (evening) "evening" else "day"} (${pick.key})")
             delay(if (evening) 6_500 else 4_200)
         }
-    } finally { clearTried() }
+    } finally { PhotoEvening.played(); clearTried() }
 }
 
 /** The light a look signs itself in: its photo's, its icons' where they are remixed, or its wallpaper's. */
@@ -1493,17 +1496,21 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                 large, animationSpec = if (com.lumera.app.ui.motion.KeyPace.held()) androidx.compose.animation.core.snap() else tween(if (com.lumera.app.os.OsAccess.still) 80 else 130), label = "PickerLarge",
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 206.dp).size(width = 278.dp, height = 156.4.dp)
             ) { pick ->
+                // (a photo of one's own stands behind, whole: the frame is there only while it has something
+                // else to show, and then leaves the people in it uncovered, critic t15)
+                var home by remember(pick) { mutableStateOf(pick?.photo != null) }
+                val framed by animateFloatAsState(if (home && pick?.photo != null) 0f else 1f, tween(420), label = "PickerFrame")
                 if (pick != null) Box(
                     Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            alpha = rise.value
+                            alpha = rise.value * framed
                             shadowElevation = 20.dp.toPx()
                             shape = RoundedCornerShape(16.dp)
                             clip = true
                         }
                         .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
-                ) { OnHomePicture(profile) { LargePicture(pick, inUse, profile) } }
+                ) { OnHomePicture(profile) { LargePicture(pick, inUse, profile, onHome = { home = it }) } }
             }
             Column(
                 Modifier
@@ -1746,7 +1753,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             onDeal = { keepWallpaper -> mix = dealAgain(mix, keepWallpaper); savedPick(mix, "")?.let { tryOn(it) }; android.util.Log.i("OsThemes", "dealt again ${mix.name}: ${mix.theme}") },
             onClose = { menuOf = null }
         ) else if (pick.key.startsWith(OsPhotoLooks.KEY)) PhotoLookMenu(
-            pick.name, OsPhotoLooks.list.firstOrNull { it.look.key == pick.key }?.day,
+            pick.name, OsPhotoLooks.list.firstOrNull { it.look.key == pick.key }?.day, OsPhotoLooks.list.firstOrNull { it.look.key == pick.key }?.light,
             onName = { menuOf = null; naming = pick },
             onBeside = { menuOf = null; beside = pick to LookLine() },
             onColours = {
@@ -1808,13 +1815,21 @@ private fun OwnLookMenu(name: String, onRename: () -> Unit, onBeside: () -> Unit
     }
 }
 
+/** The night a sheet over a photo of the light [light] is made of: that light's own, nearly gone. */
+private fun photoNight(light: String?): Color {
+    val navy = Color(0xFF0A1224)
+    if (light == null) return navy
+    val t = OsPhotoLooks.tubeOf(light)
+    return androidx.compose.ui.graphics.lerp(navy, Color(t.red * 0.13f, t.green * 0.13f, t.blue * 0.13f), 0.8f)
+}
+
 /** What can be done with a look made of a photo: another photo in its place, the rest chosen anew round this one, or a name to keep it by. */
 @Composable
-private fun PhotoLookMenu(name: String, day: String?, onName: () -> Unit, onBeside: () -> Unit, onColours: () -> Unit, onPhoto: (said: (Boolean) -> Unit) -> Unit, onClose: () -> Unit) {
+private fun PhotoLookMenu(name: String, day: String?, light: String?, onName: () -> Unit, onBeside: () -> Unit, onColours: () -> Unit, onPhoto: (said: (Boolean) -> Unit) -> Unit, onClose: () -> Unit) {
     // (a photo made ready takes a second or two: the button says so at the press)
     var busy by remember { mutableStateOf(false) }
     var none by remember { mutableStateOf(false) }
-    LookMenu(name, if (day != null) "Made of your photo from $day" else "Made of your photo", onClose) { look, first ->
+    LookMenu(name, if (day != null) "Made of your photo from $day" else "Made of your photo", onClose, night = photoNight(light)) { look, first ->
         PanelButton(if (none) "No more photos" else if (busy) "One moment\u2026" else "Another photo", look, sheet = true, modifier = first) {
             if (!busy) { busy = true; none = false; onPhoto { found -> busy = false; none = !found } }
         }
@@ -1839,7 +1854,7 @@ private fun MixMenu(name: String, wallpaper: String, onName: () -> Unit, onBesid
 
 /** A look's own menu, low over the picker, on a plate of night of its own: nothing of the picker reads through it. */
 @Composable
-private fun LookMenu(name: String, says: String, onClose: () -> Unit, buttons: @Composable androidx.compose.foundation.layout.RowScope.(HomeLook, Modifier) -> Unit) {
+private fun LookMenu(name: String, says: String, onClose: () -> Unit, /** The plate's own night: a look of a photo has its photo's. */ night: Color = Color(0xFF0A1224), buttons: @Composable androidx.compose.foundation.layout.RowScope.(HomeLook, Modifier) -> Unit) {
     val look = LocalHomeLook.current
     val first = remember { FocusRequester() }
     var landed by remember { mutableStateOf(false) }
@@ -1852,7 +1867,7 @@ private fun LookMenu(name: String, says: String, onClose: () -> Unit, buttons: @
         FocusOnceShown(first) { landed }
         Box(Modifier.fillMaxSize().padding(bottom = 66.dp), contentAlignment = Alignment.BottomCenter) {
             Column(
-                Modifier.panelIn().widthIn(min = 420.dp).shadow(26.dp, RoundedCornerShape(20.dp)).background(Color(0xF00A1224), RoundedCornerShape(20.dp))
+                Modifier.panelIn().widthIn(min = 420.dp).shadow(26.dp, RoundedCornerShape(20.dp)).background(night.copy(alpha = 0.94f), RoundedCornerShape(20.dp))
                     .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.3f), Color.White.copy(alpha = 0.1f))), RoundedCornerShape(20.dp))
                     .padding(horizontal = 26.dp, vertical = 20.dp)
             ) {
@@ -1889,7 +1904,7 @@ private enum class LookPart(val said: String) { Home("Home"), Quiet("Home gone q
  * films) and comes to rest on Home again.
  */
 @Composable
-private fun LargePicture(pick: ThemePick, inUse: OsTheme, profile: HomeProfile, wide: androidx.compose.ui.unit.Dp = 278.dp) {
+private fun LargePicture(pick: ThemePick, inUse: OsTheme, profile: HomeProfile, wide: androidx.compose.ui.unit.Dp = 278.dp, /** Hears whether it shows Home, as Home behind it does. */ onHome: (Boolean) -> Unit = {}) {
     when {
         pick.look && !pick.dayNight && pick.theme != null -> {
             var part by remember(pick) { mutableStateOf(LookPart.Home) }
@@ -1897,6 +1912,7 @@ private fun LargePicture(pick: ThemePick, inUse: OsTheme, profile: HomeProfile, 
                 if (com.lumera.app.os.OsAccess.still) return@LaunchedEffect
                 for (p in listOf(LookPart.Quiet, LookPart.YouTube, LookPart.Films, LookPart.Home)) { delay(if (part == LookPart.Home) 2600 else 2000); part = p }
             }
+            androidx.compose.runtime.SideEffect { onHome(part == LookPart.Home) }
             androidx.compose.animation.Crossfade(part, animationSpec = tween(420), label = "LookPart") { p ->
                 Box(Modifier.fillMaxSize()) {
                     Magnified(wide) {
@@ -1910,7 +1926,8 @@ private fun LargePicture(pick: ThemePick, inUse: OsTheme, profile: HomeProfile, 
                     if (p != LookPart.Home) BasicText(
                         p.said,
                         style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 10.5.sp, color = Color.White),
-                        modifier = Modifier.align(Alignment.TopEnd).padding(9.dp).background(Color(0xB3060C1C), RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 3.dp)
+                        // (the films' at the foot: their look's own ornament is in the top corner)
+                        modifier = Modifier.align(if (p == LookPart.Films) Alignment.BottomEnd else Alignment.TopEnd).padding(9.dp).background(Color(0xB3060C1C), RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 3.dp)
                     )
                 }
             }
@@ -2105,7 +2122,8 @@ internal fun PickPicture(tab: String, key: String, profile: HomeProfile) {
     } ?: return
     Magnified(300.dp) {
         OnHomePicture(profile) {
-            if (pick.glass != null) { WornPicture(inUse); LookHome(pick.glass, profile.icons, profile.tint) }
+            // (a whole look has a glass of its own too: it was drawn with the icons worn now, critic t15)
+            if (pick.glass != null && !pick.look) { WornPicture(inUse); LookHome(pick.glass, profile.icons, profile.tint) }
             else if (pick.icons != null && !pick.look) { WornPicture(inUse); LookHome(profile.glassLook, pick.icons, pick.tint ?: IconTint.Own) }
             else CardPicture(pick, inUse, 1f)
         }
@@ -2568,7 +2586,8 @@ private fun DayNightSample(playing: Boolean) {
             )
             // the sun's arc over the day, and the sun on it
             val r = w * 0.13f
-            val c = Offset(w * 0.4f, h * 0.36f)
+            // (clear of the girl's head, where the sun came down on it)
+            val c = Offset(w * 0.27f, h * 0.31f)
             drawArc(Color.White.copy(alpha = 0.45f), 180f, 180f, false, Offset(c.x - r, c.y - r), Size(2 * r, 2 * r), style = Stroke(1.2.dp.toPx()))
             drawLine(Color.White.copy(alpha = 0.35f), Offset(c.x - r - 6.dp.toPx(), c.y), Offset(c.x + r + 6.dp.toPx(), c.y), 1.dp.toPx())
             val a = Math.PI * (1.0 + k)

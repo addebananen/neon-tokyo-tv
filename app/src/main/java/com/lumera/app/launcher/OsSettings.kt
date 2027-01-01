@@ -826,14 +826,22 @@ private fun updatesSay(context: Context): String? {
         is com.lumera.app.data.update.UpdateState.UpdateAvailable -> "${s.info.versionName.substringAfterLast('-')} is out"
         is com.lumera.app.data.update.UpdateState.Downloading -> "Coming in"
         is com.lumera.app.data.update.UpdateState.ReadyToInstall -> "Ready"
-        com.lumera.app.data.update.UpdateState.UpToDate -> "Newest"
-        else -> null
+        com.lumera.app.data.update.UpdateState.UpToDate -> "Up to date"
+        com.lumera.app.data.update.UpdateState.Checking -> "Looking\u2026"
+        is com.lumera.app.data.update.UpdateState.Error -> "Couldn\u2019t look"
+        else -> "Not checked yet"
     }
+}
+
+/** When the box's settings last went to a phone: "28 Dec", or that they never have. */
+private fun lastBackup(context: Context): String {
+    val at = context.getSharedPreferences(BACKUP_PREFS, Context.MODE_PRIVATE).getLong("at", 0L)
+    return if (at == 0L) "Never" else java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date(at))
 }
 
 /** The way to the page for how much Home moves, the same row on each page that has it. */
 private fun motionRow(key: String, still: Boolean, open: () -> Unit) =
-    OsSetRow(key, OsSetPage.Motion.title, if (still) "Held still" else HomeMotion.pop.title, glyph = Glyph.Pulse, note = OsSetPage.Motion.blurb, act = open)
+    OsSetRow(key, OsSetPage.Motion.title, if (still) "Held still" else if (HomeMotion.asMade) "Standard" else "Your own", glyph = Glyph.Pulse, note = OsSetPage.Motion.blurb, act = open)
 
 /** The rows of a page ([page] null: the main list), each read as it is now. */
 @Composable
@@ -1422,7 +1430,7 @@ private fun rowsOf(
             fun says(note: String) = if (still) "Held still by Reduce motion. $note" else note
             listOf(
                 OsSetRow("motion:still", "Reduce motion", if (still) "On" else "Off", kind = RowKind.Toggle, on = still, glyph = Glyph.Motion,
-                    note = if (still) "Home holds still, whatever is chosen below. Off, it moves as chosen again" else "Everything below held still at once, and fades instead of zooms all through the OS") {
+                    note = if (still) "Home holds still, whatever is chosen below. Off, it moves as chosen again" else "Holds Home still, and fades instead of zooming everywhere") {
                     OsAccess.set(context, reduceMotion = !still)
                 },
                 OsSetRow("motion:lean", "Picture behind Home", now(HomeMotion.lean.title), glyph = Glyph.Layers,
@@ -1466,9 +1474,9 @@ private fun rowsOf(
         OsSetPage.Versions -> versionRows(context)
         OsSetPage.System -> listOfNotNull(
             OsSetRow("system:updates", "Updates", updatesSay(context), glyph = Glyph.Update, note = "New versions of Neon Tokyo, and what each brings") { panel("updates") },
-            if (com.lumera.app.os.NeonOs.box) OsSetRow("system:versions", "Earlier versions", com.lumera.app.os.OsVersions.list.size.takeIf { it > 0 }?.toString(), glyph = Glyph.Restart,
+            if (com.lumera.app.os.NeonOs.box) OsSetRow("system:versions", "Earlier versions", remember(com.lumera.app.os.OsVersions.list) { com.lumera.app.os.OsVersions.seen(context) }.let { if (it > 0) "$it to go back to" else "None yet" }, glyph = Glyph.Restart,
                 note = "Go back to the whole box as it was before an update. Your profiles and history come along") { open(OsSetPage.Versions) } else null,
-            OsSetRow("system:backup", "Back up & restore", null, glyph = Glyph.Archive, note = osTv("This box’s settings as one file on your phone, and back again")) { backup() },
+            OsSetRow("system:backup", "Back up & restore", lastBackup(context), glyph = Glyph.Archive, note = osTv("This box’s settings as one file on your phone, and back again")) { backup() },
             // (what the box is, after what one can do about it: critic t11 met three rows that do nothing first)
             OsSetRow("system:os", if (com.lumera.app.os.NeonOs.lite) "Neon Tokyo" else "Neon Tokyo OS", BuildConfig.VERSION_NAME, kind = RowKind.Info, glyph = Glyph.NeonTokyo, note = osTv("The version running on this box")),
             OsSetRow("system:model", "Model", "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}", kind = RowKind.Info, glyph = Glyph.Tv, note = "Android ${Build.VERSION.RELEASE}"),

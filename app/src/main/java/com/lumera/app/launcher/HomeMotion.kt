@@ -77,6 +77,9 @@ internal object HomeMotion {
     val popNow: Pop get() = if (com.lumera.app.os.OsAccess.still) Pop.Still else pop
     val iconsNow: Icons get() = if (com.lumera.app.os.OsAccess.still) Icons.Off else icons
 
+    /** Nothing of it chosen otherwise than the OS was made. */
+    val asMade: Boolean get() = lean == Lean.Subtle && pop == Pop.Bouncy && icons == Icons.Full && wakeIntro
+
     private var loaded = false
 
     fun load(context: Context) {

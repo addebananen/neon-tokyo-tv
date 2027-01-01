@@ -54,6 +54,9 @@ import androidx.compose.ui.window.DialogWindowProvider
 import com.lumera.app.os.OsAccess
 import com.lumera.app.os.OsBackupServer
 
+/** When the settings last went to a phone, for System's row. */
+internal const val BACKUP_PREFS = "neon_os_backup"
+
 /**
  * Neon Tokyo OS: Settings › System › Back up & restore. A QR code for the phone, whose page
  * downloads the box's settings as one file or sends one back ([OsBackupServer]); what the phone did
@@ -73,7 +76,10 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
         Log.i("OsBackup", "open")
         val info = manager.start(context.applicationContext) { e ->
             when (e) {
-                is OsBackupServer.Event.Saved -> said = "Backup sent to your phone"
+                is OsBackupServer.Event.Saved -> {
+                    said = "Backup sent to your phone"
+                    context.getSharedPreferences(BACKUP_PREFS, android.content.Context.MODE_PRIVATE).edit().putLong("at", System.currentTimeMillis()).apply()
+                }
                 is OsBackupServer.Event.Restored -> { said = "Restored ${e.count} settings. Starting again…"; restored = true }
             }
         }

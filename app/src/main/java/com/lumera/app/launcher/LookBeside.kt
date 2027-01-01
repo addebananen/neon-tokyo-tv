@@ -5,12 +5,15 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -94,6 +97,12 @@ internal class LookLine {
 }
 
 /**
+ * Home's own rows stand under the line too (the picker had them step away): a look is its glass and
+ * its icons as much as its wallpaper, and there was nothing of either to compare (critic t15).
+ */
+internal object BesideRows { var on by mutableStateOf(false) }
+
+/**
  * Neon Tokyo OS: a look beside the one worn (Hold OK on a card of the picker). Home as it is stays at the
  * left, Home in the new look comes in from the right behind a line of water, and Left and Right move
  * that line: the same clock, tile and card seen in the one and in the other. What is left of the line
@@ -114,10 +123,11 @@ internal fun BoxScope.LookBeside(
     val time = remember { mutableFloatStateOf(0f) }
     val stir = remember { mutableFloatStateOf(0f) }
     val calm = OsAccess.still
+    androidx.compose.runtime.DisposableEffect(Unit) { BesideRows.on = true; onDispose { BesideRows.on = false } }
     LaunchedEffect(Unit) {
         clear()
-        // (the picker is gone by then, and Home has its own look back)
-        delay(if (tried) 1_100 else 320)
+        // (the picker is gone by then, Home has its own look back and its rows are up)
+        delay(if (tried) 1_100 else 560)
         val service = NeonOverlayService.current
         still = if (service == null) null else withTimeoutOrNull(9_000L) {
             suspendCancellableCoroutine { c -> ScreenStill.take(service, wide = 1920) { if (c.isActive) c.resume(it) } }
@@ -203,12 +213,12 @@ internal fun BoxScope.LookBeside(
         Column(
             Modifier
                 .align(Alignment.TopStart)
-                .padding(top = GripY - 27.dp)
+                .padding(top = GripY - 34.dp)
                 .layout { measurable, limits ->
                     val p = measurable.measure(limits.copy(minWidth = 0, maxWidth = 250.dp.roundToPx()))
                     layout(0, 0) {
                         val x = at.value * limits.maxWidth
-                        p.place((if (left) x - 30.dp.toPx() - p.width else x + 30.dp.toPx()).toInt(), 0)
+                        p.place((if (left) x - 26.dp.toPx() - p.width else x + 26.dp.toPx()).toInt(), 0)
                     }
                 }
                 .graphicsLayer {
@@ -216,7 +226,11 @@ internal fun BoxScope.LookBeside(
                     // (gone before its side is too narrow for it, or the clock and the buttons would be under it)
                     val room = (if (left) at.value else 1f - at.value) * w
                     alpha = there.value * all.value * ((room - 190.dp.toPx()) / 60.dp.toPx()).coerceIn(0f, 1f)
-                },
+                }
+                // (on a plate of night glass: on the brightest water the key's words could not be read)
+                .background(Color(0x9E061022), RoundedCornerShape(15.dp))
+                .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(15.dp))
+                .padding(start = 14.dp, end = 14.dp, top = 7.dp, bottom = 9.dp),
             horizontalAlignment = if (left) Alignment.End else Alignment.Start,
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -231,7 +245,7 @@ internal fun BoxScope.LookBeside(
     Box(Modifier.fillMaxSize()) { sides(true, worn); sides(false, name) }
 }
 
-private val GripY = 176.dp
+private val GripY = 168.dp
 
 /** The line's handle: a drop of glass with its two ways on it. */
 private fun DrawScope.grip(at: Offset, light: Color, shown: Float) {

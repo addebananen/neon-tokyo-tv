@@ -60,11 +60,15 @@ import java.io.File
  */
 
 /** What the video chip shows: a film on a loop, or a still that plays once and stays. */
-internal data class PlaneMedia(val uri: Uri, val loop: Boolean, val tide: Boolean = false)
+internal data class PlaneMedia(val uri: Uri, val loop: Boolean, val tide: Boolean = false, /** A picture painted straight onto the glass ([NeonGlassRenderer.paint]), no film of it made first. */ val painted: String? = null)
 
 /** What the video chip shows for [style], or for a profile's own [picture]; null when it shows nothing. */
-internal fun planeMedia(context: Context, style: HomeStyle, picture: String?): PlaneMedia? = when {
+internal fun planeMedia(context: Context, style: HomeStyle, picture: String?, /** Home's real glass is under it: a picture goes on it as it is. */ glass: Boolean = false): PlaneMedia? = when {
     picture != null && isVideo(picture) -> PlaneMedia(Uri.fromFile(File(picture)), loop = true)
+    // (Neon Tokyo OS: pixel for pixel, with no film made of it that loses its fine grain, and on a
+    // box whose encoder can't make one too: there the photo was drawn over the glass, so nothing of
+    // it bent in the panes and no weather came on them, run 1102)
+    picture != null && glass && NeonOs.active -> PlaneMedia(Uri.fromFile(File(picture)), loop = false, painted = picture)
     picture != null -> PictureStill.of(picture)?.let { PlaneMedia(Uri.fromFile(it), loop = false) }
     // Deep Blue's own film follows the day and the year on the SK3 (DeepBlueTide relights it on
     // the GPU); on the TCL it plays as filmed, straight on the video chip
@@ -372,6 +376,47 @@ private fun PlaneFilm(plane: Plane, media: PlaneMedia?, view: PlaneView, poster:
             plane.shown = null
             return@LaunchedEffect
         }
+        if (media.painted != null) {
+            player.stop()
+            player.clearMediaItems()
+            if (!started || !view.live) {
+                plane.shown = null
+                return@LaunchedEffect
+            }
+            val renderer = view.renderer
+            // What is drawn for it has faded in over the old one by then
+            if (plane.shown != null && plane.shown != media.uri) delay(PLANE_SWITCH_MS)
+            val file = File(media.painted)
+            val key = "${media.painted}|${file.lastModified()}|${file.length()}"
+            // (the glass keeps its last picture while Home is away: nothing is read again on a return)
+            var painted = renderer != null && renderer.painting == key
+            if (!painted && renderer != null) {
+                val bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decodeSampled(file, PAINTED_SHORT)?.asAndroidBitmap() }
+                if (bitmap != null) {
+                    val across = if (view.width > 0 && view.height > 0) view.width.toFloat() / view.height else 16f / 9f
+                    for (i in 0 until 8) {
+                        painted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { renderer.paint(bitmap, across) }
+                        if (painted) break
+                        delay(200)
+                    }
+                    if (painted) {
+                        view.fit(across)
+                        renderer.painting = key
+                    }
+                    // (33 MB at 4K: what Home draws until the glass shows it is a smaller one of its own)
+                    bitmap.recycle()
+                }
+            }
+            if (painted) {
+                showOnceDrawn(media.uri, "the photo is on the glass") { view.live && renderer?.painting == key }
+            } else {
+                // No glass (yet), or its surface can't be drawn on: the photo is drawn, and tried again later
+                plane.shown = null
+                plane.failed = plane.failed + media.uri
+            }
+            return@LaunchedEffect
+        }
+        view.renderer?.painting = null
         if (media.uri in onGlass) {
             player.stop()
             player.clearMediaItems()
@@ -541,6 +586,9 @@ private object PlaneClaim {
 
 // Long enough for the Crossfade between two styles to finish
 private const val PLANE_SWITCH_MS = 700L
+
+// A photo painted on the glass is read whole, up to twice the panel's own height (power of two steps)
+private const val PAINTED_SHORT = 2_160
 
 // How long a film may take to put its first frame on the screen before it counts as stuck
 private const val PLANE_FIRST_FRAME_MS = 6_000L

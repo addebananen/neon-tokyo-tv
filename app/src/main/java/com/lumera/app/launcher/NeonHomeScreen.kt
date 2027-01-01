@@ -777,9 +777,11 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // Neon Tokyo OS: under the theme picker the rows step away, so the theme being tried shows
     // clean behind it; the clock and the top buttons stay (they show the glass being tried), and
     // so does the glass of those buttons alone
-    val sheetHush by animateFloatAsState(if (showThemes) 1f else 0f, tween(if (showThemes) 260 else 420, easing = FastOutSlowInEasing), label = "sheetHush")
-    LaunchedEffect(showThemes) {
-        com.lumera.app.launcher.glass.NeonGlass.keepAbove = if (showThemes) homeView.height * 0.22f else Float.NaN
+    // (but for two looks side by side: LookBeside.kt)
+    val rowsAway = showThemes && !BesideRows.on
+    val sheetHush by animateFloatAsState(if (rowsAway) 1f else 0f, tween(if (rowsAway) 260 else 420, easing = FastOutSlowInEasing), label = "sheetHush")
+    LaunchedEffect(rowsAway) {
+        com.lumera.app.launcher.glass.NeonGlass.keepAbove = if (rowsAway) homeView.height * 0.22f else Float.NaN
     }
     DisposableEffect(Unit) { onDispose { com.lumera.app.launcher.glass.NeonGlass.keepAbove = Float.NaN } }
     // The theme picker's pictures, read ahead a while after Home first shows
@@ -4257,9 +4259,11 @@ private fun HomeBackdrop(style: HomeStyle, picture: String?, wallpaper: NeonWall
     val context = LocalContext.current
     val plane = remember { Plane() }
     // A picture from a phone is made into a still for the video chip the first time it shows
-    LaunchedEffect(picture) { if (picture != null && !isVideo(picture)) PictureStill.make(context, picture) }
+    // (Neon Tokyo OS: on its glass the picture goes as it is)
+    val onGlass = remember { com.lumera.app.os.NeonOs.active && com.lumera.app.launcher.glass.NeonGlass.wanted(context) }
+    LaunchedEffect(picture) { if (picture != null && !isVideo(picture) && !onGlass) PictureStill.make(context, picture) }
     val made = PictureStill.made
-    val media = remember(style, picture, made) { planeMedia(context, style, picture) }
+    val media = remember(style, picture, made) { planeMedia(context, style, picture, onGlass) }
     // NeonGlass (Neon Tokyo OS only) leans and enlarges the film itself, on the graphics chip: its
     // surface must stay put under the panes, whose places it is given in screen pixels
     val glass = remember { com.lumera.app.launcher.glass.NeonGlass.wanted(context) }
@@ -4314,7 +4318,7 @@ private fun HomeBackdrop(style: HomeStyle, picture: String?, wallpaper: NeonWall
     ) {
         if (!glass) PlaneSurface(plane, media)
         Crossfade(targetState = picture to style, animationSpec = tween(650), label = "HomeBackdrop") { (shownPicture, shown) ->
-            val mine = remember(shown, shownPicture, made) { planeMedia(context, shown, shownPicture) }
+            val mine = remember(shown, shownPicture, made) { planeMedia(context, shown, shownPicture, onGlass) }
             StyleCover(plane, mine, shown, shownPicture, wallpaper)
         }
     }

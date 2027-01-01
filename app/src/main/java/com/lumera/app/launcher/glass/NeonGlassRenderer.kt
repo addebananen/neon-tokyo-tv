@@ -23,6 +23,9 @@ import java.util.concurrent.atomic.AtomicReference
 /** How often a frame that stays is drawn again in the hour's light (ms). */
 private const val STILL_REDRAW_MS = 100L
 
+/** How long a painted picture may take to reach the glass before it is painted again (ms). */
+private const val PAINT_WAIT_MS = 1_500
+
 /**
  * NeonGlass: the home screen's film and its glass drawn in one place, on the graphics chip.
  *
@@ -281,7 +284,7 @@ internal class NeonGlassRenderer private constructor() {
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         texture = SurfaceTexture(oesTex)
-        texture.setOnFrameAvailableListener({ newFrame = true; wake() }, handler)
+        texture.setOnFrameAvailableListener({ framesIn++; newFrame = true; wake() }, handler)
         input = Surface(texture)
 
         progOes = program(VS_FILM, FS_OES) ?: return false
@@ -297,20 +300,44 @@ internal class NeonGlassRenderer private constructor() {
         return true
     }
 
+    /** How many frames have reached the film's surface ([paint] waits for its own). */
+    @Volatile private var framesIn = 0
+
+    /** Which photo of one's own its surface holds ([HomePlane]); null as soon as a film has it. */
+    @Volatile var painting: String? = null
+
     /**
      * Puts [bitmap] on the film's own surface as its one frame, relit and under the panes as the
      * film would be: a film the box's decoder can't play shows its painting this way. False while
      * the player still holds the surface (or it can't be drawn on).
      */
-    fun paint(bitmap: android.graphics.Bitmap): Boolean = runCatching {
-        texture.setDefaultBufferSize(bitmap.width, bitmap.height)
-        val canvas = input.lockHardwareCanvas()
+    fun paint(bitmap: android.graphics.Bitmap, /** Cut to this shape round its middle, as Home draws it; 0 leaves it whole. */ across: Float = 0f): Boolean = runCatching {
+        var w = bitmap.width
+        var h = bitmap.height
+        if (across > 0f) { if (w > h * across) w = (h * across).toInt() else h = (w / across).toInt() }
+        val from = android.graphics.Rect((bitmap.width - w) / 2, (bitmap.height - h) / 2, (bitmap.width + w) / 2, (bitmap.height + h) / 2)
+        // (never more than the panel has)
+        val k = if (across > 0f) minOf(1f, 3840f / w) else 1f
+        val to = android.graphics.Rect(0, 0, (w * k).toInt(), (h * k).toInt())
+        texture.setDefaultBufferSize(to.width(), to.height())
+        // (a surface of its own on the same texture, let go of at once: painted through [input], the
+        // canvas would stay its producer and the next film could not have it)
+        val before = framesIn
+        val mine = Surface(texture)
         try {
-            canvas.drawBitmap(bitmap, null, android.graphics.Rect(0, 0, bitmap.width, bitmap.height), null)
+            val canvas = mine.lockHardwareCanvas()
+            try {
+                canvas.drawBitmap(bitmap, from, to, if (k < 1f) android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG) else null)
+            } finally {
+                mine.unlockCanvasAndPost(canvas)
+            }
         } finally {
-            input.unlockCanvasAndPost(canvas)
+            mine.release()
         }
-        true
+        // (a surface the player still holds takes the canvas and shows nothing, without a word)
+        var waited = 0
+        while (framesIn == before && waited < PAINT_WAIT_MS) { Thread.sleep(20); waited += 20 }
+        framesIn != before
     }.getOrElse {
         Log.w(TAG, "can't paint the film's surface yet: ${it.message}")
         false
@@ -1571,7 +1598,9 @@ vec3 evening(vec3 c) {
     c = mix(c, gold, uEve.x);
     l = dot(c, vec3(0.30, 0.59, 0.11));
     // (grass is greener than it is red: it only darkens, or a hillside goes to mud, round 67)
-    float warm = smoothstep(0.03, 0.22, c.r - c.b) * smoothstep(-0.06, 0.04, c.r - c.g);
+    // (a sun is nearly white: with the sky round it gone amber it was left a grey hole, critic t15)
+    float hot = smoothstep(0.80, 0.96, l);
+    float warm = smoothstep(0.03 - 0.03 * hot, 0.22 - 0.16 * hot, c.r - c.b) * smoothstep(-0.06, 0.04, c.r - c.g);
     float lit = smoothstep(0.30, 0.70, max(c.r, max(c.g, c.b)));
     vec3 tone = mix(mix(vec3(0.92, 1.0, 1.18), vec3(1.0), lit), mix(vec3(1.0, 0.97, 0.95), vec3(1.10, 0.90, 0.78), lit), warm);
     vec3 dark = mix(vec3(l), c, 0.94) * tone * (0.53 + 0.17 * smoothstep(0.80, 1.0, l));
@@ -2301,7 +2330,7 @@ vec3 weather(vec3 col, vec2 at, vec2 px, vec2 hp, float d) {
         // Wiped off the way the focus went: a line over the pane, the drops behind it gone
         float u = dot(at / hp, uWay);
         if (uWet.z > 0.0 && u < mix(-1.45, 1.45, uWet.z) + 0.1 * (noise(at / (14.0 * o)) - 0.5)) return col;
-        return drops(col, at, px, hp, 62.0 * o, uWet.y);
+        return drops(col, at, px, hp, 74.0 * o, uWet.y);
     }
     // Frost: ice in from the rim, furthest in at the corners, grown in feathers along their way in
     float e = -d / min(hp.x, hp.y);

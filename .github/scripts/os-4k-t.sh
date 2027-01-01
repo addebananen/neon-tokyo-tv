@@ -388,6 +388,8 @@ if t_photos; then
   t_wait OsThemes "chose photo:" "$n0" 30 || echo "::warning::the look made of a photo was never put on"
   t_wait LookSign "lit" "$n1" 30 || echo "::warning::a look put on never signed itself"
   sleep 13; SHOT_NOW=1 shot home-look-signs
+  # (on the real glass, or the panes over it are only painted and no weather comes on them)
+  [ "$(t_count PlaneSurface "the photo is on the glass")" != 0 ] || echo "::warning::the photo never went on the glass"
   adb shell settings put global animator_duration_scale 1
   sleep 20
   shot home-photo-look
