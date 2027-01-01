@@ -661,7 +661,7 @@ private fun detailOf(model: CcModel, item: CcItem): String? = when (item) {
         // (h11: "Notifications / 3 new notifications" said it twice)
         // (h12: the count is on the bell already: the line says the newest, its time at the far end)
         if (Os) n.title
-        else if (new > 0) "$new new \u00b7 " + n.title else n.title + " \u00b7 " + com.lumera.app.os.OsNotices.ago(n.at).let { if (it == "Just now") "now" else it }
+        else if (new > 0) "$new new \u00b7 " + n.title else n.title + " \u00b7 " + com.lumera.app.os.OsNotices.ago(n.at)
     } ?: "Nothing new"
     CcItem.Extra -> CcExtra.status
     else -> null
@@ -925,8 +925,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                 val quiet = small.copy(alpha = small.alpha * 0.85f)
                 BasicText(row.eyebrow.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false), style = TextStyle(fontFamily = Body, fontSize = 11.sp, color = quiet))
                 row.value?.let {
-                    // ("now", as the banner says it: h5 read "now" there and "Just now" here)
-                    BasicText(" \u00b7 " + (if (it == "Just now") "now" else it), maxLines = 1, style = TextStyle(fontFamily = Body, fontSize = 11.sp, color = quiet))
+                    BasicText(" \u00b7 " + it, maxLines = 1, style = TextStyle(fontFamily = Body, fontSize = 11.sp, color = quiet))
                 }
             }
             BasicText(if (appRow) row.title else osTv(row.title), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = 13.sp, color = ink, shadow = shade(lit)))

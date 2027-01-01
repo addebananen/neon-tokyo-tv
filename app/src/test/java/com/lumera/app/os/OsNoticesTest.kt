@@ -50,7 +50,7 @@ class OsNoticesTest {
 
     @Test
     fun `how long ago reads as a person would say it`() {
-        assertEquals("Just now", OsNotices.ago(now - 20_000L, now))
+        assertEquals("now", OsNotices.ago(now - 20_000L, now))
         assertEquals("4 min ago", OsNotices.ago(now - 4 * 60_000L, now))
         assertEquals("2 h ago", OsNotices.ago(now - 125 * 60_000L, now))
         assertEquals("Yesterday", OsNotices.ago(now - 30 * 3_600_000L, now))

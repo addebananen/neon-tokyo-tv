@@ -144,11 +144,11 @@ object OsNotices {
             .filter { now - it.at < WEEK_MS }
             .take(MAX)
 
-    /** "Just now", "4 min ago", "2 h ago", "Yesterday", "3 days ago". */
+    /** "now" (as the banner says it), "4 min ago", "2 h ago", "Yesterday", "3 days ago". */
     fun ago(at: Long, now: Long = System.currentTimeMillis()): String {
         val minutes = ((now - at).coerceAtLeast(0L) / 60_000L).toInt()
         return when {
-            minutes < 1 -> "Just now"
+            minutes < 1 -> "now"
             minutes < 60 -> "$minutes min ago"
             minutes < 24 * 60 -> "${minutes / 60} h ago"
             minutes < 48 * 60 -> "Yesterday"
