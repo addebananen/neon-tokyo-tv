@@ -37,7 +37,7 @@ jobs:
           $own = if ((Get-UICulture).TwoLetterISOLanguageName -eq 'sv') { 'Egna spel' } else { 'My games' }
           $d = "$env:LOCALAPPDATA\NeonTokyo\$own"; New-Item -ItemType Directory -Force $d | Out-Null
           Copy-Item "$env:WINDIR\System32\whoami.exe" "$d\Prov Spelet.exe"
-          Add-Type -AssemblyName System.Drawing; Get-ChildItem shots\*.bmp | ForEach-Object { $b = New-Object System.Drawing.Bitmap $_.FullName; $b.Save(($_.FullName -replace 'bmp$', 'png')); $b.Dispose(); Remove-Item $_ }
+          Add-Type -AssemblyName System.Drawing; Get-ChildItem shots\*.bmp | ForEach-Object { $b = New-Object System.Drawing.Bitmap $_.FullName; $b.Save(($_.FullName -replace 'bmp$', 'png'), [System.Drawing.Imaging.ImageFormat]::Png); $b.Dispose(); Remove-Item $_ }
           $tv = Start-Process .\target\debug\examples\tv.exe -ArgumentList '"own:Prov Spelet.exe"' -RedirectStandardOutput tv.txt -PassThru -WindowStyle Hidden
           Start-Sleep 1
           Start-Process .\target\release\neon-pc.exe

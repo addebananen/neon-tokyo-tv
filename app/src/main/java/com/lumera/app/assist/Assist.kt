@@ -332,7 +332,7 @@ internal object Assist : VoiceHears {
         Log.w(TAG, "voice: $why")
         if (face !is Face.Listening && face !is Face.Thinking) return
         show(when (why) {
-            VoiceTrouble.NotAllowed -> Reply(Glyph.Mic, if (sv) "Jag får inte använda mikrofonen" else "I may not use the microphone", if (sv) "Inställningar › Röst visar hur" else "Settings › Voice shows how")
+            VoiceTrouble.NotAllowed -> Reply(Glyph.Mic, if (sv) "Jag får inte använda mikrofonen" else "I may not use the microphone", if (sv) "Settings › Voice & calendar visar hur" else "Settings › Voice & calendar shows how")
             VoiceTrouble.NoMicrophone -> Reply(Glyph.Mic, if (sv) "Jag hittar ingen mikrofon" else "I can’t find a microphone", if (sv) "Fjärrens knapp, en headset eller en USB-mikrofon" else "The remote’s button, a headset or a USB microphone")
             VoiceTrouble.Engine -> Reply(Glyph.Mic, if (sv) "Jag kom av mig" else "I lost my words", if (sv) "Försök en gång till" else "Try once more")
         })

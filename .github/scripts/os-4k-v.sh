@@ -72,6 +72,7 @@ v_say assist:face off
 # ---- The widget's week, and the page in Settings ----
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel settings:Voice > /dev/null 2>&1
 sleep 9; v_shot rost-installningar
+v_say assist:face "pc 482913"; sleep 2; v_shot rost-din-dator-siffror; v_say assist:face "pc"; sleep 2; v_shot rost-din-dator; v_say assist:face off; sleep 1
 adb shell input keyevent DPAD_DOWN; sleep 1; adb shell input keyevent DPAD_CENTER; sleep 3; v_shot rost-valj-rost
 adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 3
 

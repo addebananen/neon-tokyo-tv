@@ -89,10 +89,11 @@ internal class BuddyTrip(val kind: TripKind, val buddy: Buddy, private val first
         val side = ease(((s - 0.24f) / 0.50f).coerceIn(0f, 1f)) * (h * 1.10f) - 4f
         val mid = max(side, (y + r * 0.35f) * smooth(0.08f, 0.16f, s) + if (s > 0.60f) h * 0.3f * smooth(0.60f, 0.74f, s) else 0f)
         val edge = Path().apply {
-            moveTo(0f, 0f); lineTo(0f, side)
+            // (it begins outside the screen: no line along the screen's own edges)
+            moveTo(-r, -r); lineTo(-r, side)
             val n = 48
             for (i in 0..n) { val u = w * i / n; val k = (u - x) / (w * (0.10f + 0.12f * down)); val bell = exp(-k * k * 0.55f); lineTo(u, side + (mid - side) * bell + sin(u / w * 18f + s * 16f) * r * 0.10f * (1f - smooth(0.6f, 0.78f, s)) * smooth(0.1f, 0.3f, s)) }
-            lineTo(w, 0f); close()
+            lineTo(w + r, side); lineTo(w + r, -r); close()
         }
         cloth(this, edge, fade, Offset(0f, -(1f - smooth(0f, 0.78f, s)) * h * 0.16f), Offset(x, y), r)
         buddy.draw(this, at, r, ceiling = if (s < 0.1f) 0f else null, fade = fade * (1f - smooth(kind.covers + 0.55f, kind.covers + 0.80f, s)))
@@ -110,10 +111,10 @@ internal class BuddyTrip(val kind: TripKind, val buddy: Buddy, private val first
         val lag = 0.17f * ease(((s - 0.30f) / 0.22f).coerceIn(0f, 1f)) - 0.015f * bump(0.46f, 0.62f, s) + 0.90f * ease(((s - 0.66f) / 0.50f).coerceIn(0f, 1f))
         val side = w * (1f - lag) + 4f; val mid = minOf(side, if (p < 0.01f) w + 4f else x + r * 0.3f - w * 0.16f * smooth(0.98f, 1.14f, s))
         val edge = Path().apply {
-            moveTo(w, 0f); lineTo(side, 0f)
+            moveTo(w + r, -r); lineTo(side, -r)
             val n = 40
             for (i in 0..n) { val v = h * i / n; val k = (v - y) / (h * 0.20f); val bell = exp(-k * k * 0.6f); lineTo(side + (mid - side) * bell + sin(v / h * 13f - s * 17f) * r * 0.10f * smooth(0.2f, 0.4f, s) * (1f - smooth(0.95f, 1.16f, s)), v) }
-            lineTo(w, h); close()
+            lineTo(side, h + r); lineTo(w + r, h + r); close()
         }
         if (s > 0.2f) cloth(this, edge, fade, Offset((1f - smooth(0.2f, 1.16f, s)) * w * 0.14f, 0f), at, r)
         buddy.draw(this, at, r, fade = fade * (1f - smooth(kind.covers + 0.55f, kind.covers + 0.80f, s)))

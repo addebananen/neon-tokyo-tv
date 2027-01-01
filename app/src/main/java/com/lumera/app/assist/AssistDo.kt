@@ -244,7 +244,7 @@ internal object AssistDo {
 
     private suspend fun computer(c: Context, on: Boolean, sv: Boolean): Reply {
         val all = PcLink.known
-        val pc = (if (on) all.firstOrNull { !PcLink.awake(it) } else all.firstOrNull { PcLink.awake(it) }) ?: return if (all.isEmpty()) Reply(Glyph.Pc, t(sv, "Ingen dator är kopplad", "No PC is linked"), t(sv, "Inställningar › Röst & kalender › Din dator", "Settings › Voice & calendar › Your PC"), act = Act.Lost)
+        val pc = (if (on) all.firstOrNull { !PcLink.awake(it) } else all.firstOrNull { PcLink.awake(it) }) ?: return if (all.isEmpty()) Reply(Glyph.Pc, t(sv, "Ingen dator är kopplad", "No PC is linked"), t(sv, "Settings › Voice & calendar › Your PC", "Settings › Voice & calendar › Your PC"), act = Act.Lost)
             else Reply(Glyph.Pc, if (on) t(sv, "Den är redan igång", "It is already on") else t(sv, "Den sover redan", "It is already asleep"))
         if (!on) return if (PcLink.sleep(pc)) Reply(Glyph.Moon, t(sv, "${pc.name} går och lägger sig", "${pc.name} goes to sleep"), act = Act.Night) else Reply(Glyph.Pc, t(sv, "${pc.name} svarade inte", "${pc.name} didn’t answer"), act = Act.Lost)
         if (pc.mac == null) return Reply(Glyph.Pc, t(sv, "Jag kan inte väcka ${pc.name} än", "I can’t wake ${pc.name} yet"), t(sv, "Starta den en gång, så lär jag mig", "Turn it on once and I’ll know how"), act = Act.Lost)
@@ -490,7 +490,7 @@ internal object AssistDo {
         return Reply(glyph(d.kind), "${d.low}° ${t(sv, "till", "to")} ${d.high}°", "${up(w)}  ·  ${sky(d.kind, sv)}", say = t(sv, "${up(w)} blir det ${sky(d.kind, true)} och upp till ${deg(d.high)} grader.", "${up(w)}: ${sky(d.kind, false)}, up to ${deg(d.high)} degrees."), aloud = true, act = act(d.kind))
     }
 
-    private fun none(c: Context, profile: String, sv: Boolean) = if (Calendars.links(c, profile).isNotEmpty()) null else Reply(Glyph.Calendar, t(sv, "Ingen kalender är kopplad", "No calendar is linked"), t(sv, "Inställningar › Röst & kalender", "Settings › Voice & calendar"))
+    private fun none(c: Context, profile: String, sv: Boolean) = if (Calendars.links(c, profile).isNotEmpty()) null else Reply(Glyph.Calendar, t(sv, "Ingen kalender är kopplad", "No calendar is linked"), t(sv, "Settings › Voice & calendar", "Settings › Voice & calendar"))
 
     private suspend fun agenda(c: Context, profile: String, day: LocalDate?, now: ZonedDateTime, sv: Boolean): Reply {
         if (Calendars.events.isEmpty()) withContext(Dispatchers.IO) { none(c, profile, sv) }?.let { return it }
