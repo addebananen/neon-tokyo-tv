@@ -1,5 +1,7 @@
 package com.lumera.app.launcher
 
+import android.app.Activity
+import android.content.ContextWrapper
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -40,6 +42,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -123,21 +126,23 @@ internal fun BoxScope.LookBeside(
     val time = remember { mutableFloatStateOf(0f) }
     val stir = remember { mutableFloatStateOf(0f) }
     val calm = OsAccess.still
+    val context = LocalContext.current
+    val activity = remember(context) { generateSequence(context) { (it as? ContextWrapper)?.baseContext }.firstNotNullOfOrNull { it as? Activity } }
     androidx.compose.runtime.DisposableEffect(Unit) { BesideRows.on = true; onDispose { BesideRows.on = false } }
     LaunchedEffect(Unit) {
         clear()
         // (the picker is gone by then, Home has its own look back and its rows are up)
         delay(if (tried) 1_100 else 560)
-        val service = NeonOverlayService.current
-        // (asked twice: the system refuses a still within a second of another, and a busy box may sit on the first)
-        for (i in 0..1) {
-            if (service == null || still != null) break
-            if (i > 0) delay(1_100)
-            still = withTimeoutOrNull(12_000L) {
-                suspendCancellableCoroutine { c -> ScreenStill.take(service, wide = 1920) { if (c.isActive) c.resume(it) } }
-            }
-            if (still == null) android.util.Log.w("OsThemes", "no still of Home to stand beside (${i + 1})")
+        // (Home reads its own window and wallpaper; the system's picture of the screen only if it can't:
+        // on a busy chip the system gave none at all, twice over, runs 1106 and 1110)
+        if (activity != null) still = withTimeoutOrNull(8_000L) {
+            suspendCancellableCoroutine { c -> ScreenStill.own(activity, wide = 1920) { if (c.isActive) c.resume(it) } }
         }
+        val service = NeonOverlayService.current
+        if (still == null && service != null) still = withTimeoutOrNull(12_000L) {
+            suspendCancellableCoroutine { c -> ScreenStill.take(service, wide = 1920) { if (c.isActive) c.resume(it) } }
+        }
+        if (still == null) android.util.Log.w("OsThemes", "no still of Home to stand beside")
         if (still == null) at.snapTo(0f) else { withFrameNanos { }; withFrameNanos { } }
         tryIt()
         // (Home changes under the still: nothing of its wallpaper being read is seen)

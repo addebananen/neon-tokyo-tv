@@ -1,7 +1,9 @@
 package com.lumera.app.overlay
 
 import android.accessibilityservice.AccessibilityService
+import android.app.Activity
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.ColorSpace
 import android.graphics.HardwareRenderer
 import android.graphics.Paint
@@ -15,6 +17,10 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Display
+import android.view.PixelCopy
+import android.view.SurfaceView
+import android.view.View
+import android.view.ViewGroup
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -48,6 +54,58 @@ internal object ScreenStill {
                 main.post { done(null) }
             }
         }
+    }
+
+    /**
+     * A still of our own window, film and glass included, without asking the system: the wallpaper's
+     * surface and what is drawn over it are read each for themselves and laid on each other. Sooner
+     * than [take], with no second's wait between two, and there without the service.
+     * [done] runs on the main thread with it, or with null.
+     */
+    fun own(activity: Activity, wide: Int = WIDTH, done: (ImageBitmap?) -> Unit) {
+        val window = activity.window
+        val root = window.decorView
+        if (root.width <= 0 || root.height <= 0) return done(null)
+        val w = wide.coerceAtMost(root.width)
+        val k = w / root.width.toFloat()
+        val h = (root.height * k).toInt().coerceAtLeast(1)
+        val film = surfaceIn(root)
+        val at = IntArray(2).also { film?.getLocationInWindow(it) }
+        fun refused(what: String, code: Int) { Log.i(TAG, "No still of our own: $what, code $code"); done(null) }
+        runCatching {
+            val over = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            PixelCopy.request(window, over, { r ->
+                if (r != PixelCopy.SUCCESS) return@request refused("the window", r)
+                if (film == null) return@request done(over.takeUnless { blank(it) }?.asImageBitmap())
+                runCatching {
+                    val under = Bitmap.createBitmap((film.width * k).toInt().coerceAtLeast(1), (film.height * k).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                    PixelCopy.request(film, under, { s ->
+                        if (s != PixelCopy.SUCCESS) return@request refused("the wallpaper", s)
+                        // (two screenfuls to lay on each other: not on the main thread)
+                        worker.execute {
+                            val whole = runCatching {
+                                Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+                                    val canvas = Canvas(it)
+                                    canvas.drawColor(android.graphics.Color.BLACK)
+                                    canvas.drawBitmap(under, at[0] * k, at[1] * k, null)
+                                    canvas.drawBitmap(over, 0f, 0f, null)
+                                }.takeUnless { blank(it) }?.asImageBitmap()
+                            }.getOrNull()
+                            under.recycle(); over.recycle()
+                            main.post { done(whole) }
+                        }
+                    }, main)
+                }.onFailure { refused(it.javaClass.simpleName, -1) }
+            }, main)
+        }.onFailure { refused(it.javaClass.simpleName, -1) }
+    }
+
+    /** The surface under the window that is on the screen (Home's wallpaper with its glass), if any. */
+    private fun surfaceIn(view: View): SurfaceView? {
+        if (view.visibility != View.VISIBLE) return null
+        if (view is SurfaceView) return view.takeIf { it.width > 0 && it.height > 0 && it.holder.surface?.isValid == true }
+        if (view is ViewGroup) for (i in 0 until view.childCount) surfaceIn(view.getChildAt(i))?.let { return it }
+        return null
     }
 
     @RequiresApi(30)
