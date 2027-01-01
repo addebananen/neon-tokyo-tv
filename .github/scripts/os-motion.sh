@@ -2001,12 +2001,12 @@ for i in $(seq 1 8); do
   sleep 6
   [ "$(adb logcat -d -s NeonHealth:* | grep -c "STALL")" = "$n" ] && [ "$i" -ge 4 ] && break
 done
-# (and as the film that came stands whole for the first time, its name lights, once)
-adb shell settings put global animator_duration_scale 4; sleep 0.5
-adb shell input keyevent DPAD_DOWN; sleep 2; slow_caps slow-here 5
-adb shell settings put global animator_duration_scale 0; sleep 2
-adb exec-out screencap -p > "$OUT/home-morning-stub-lifted.png"
 key DPAD_DOWN; sleep 2.5
+adb exec-out screencap -p > "$OUT/home-morning-stub-lifted.png"
+# (the next stands on the film that came: whole for the first time, its name lights, once)
+adb shell settings put global animator_duration_scale 5; sleep 0.5
+adb shell input keyevent DPAD_DOWN; sleep 0.6; slow_caps slow-here 7
+adb shell settings put global animator_duration_scale 0; sleep 3
 adb exec-out screencap -p > "$OUT/home-morning-stub-focus.png"
 # (beside it the match left midway, its stub face down: OK turns the result over. The film that came
 # stands first, so the ticket is the second and the match on the line under them)

@@ -39,7 +39,7 @@ class SearchViewModel @Inject constructor(
     private suspend fun calledTitles(word: String): List<MetaItem> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val ids = com.lumera.app.ui.watchlist.OsStamps.all(app, profiles.getLastActiveProfileId()).filterValues { it == word }.keys
         com.lumera.app.ui.watchlist.osWatchedLately(dao.getRecentHistory(4000).first(), max = 4000).filter { it.item.id in ids }
-            .also { all -> val now = System.currentTimeMillis(); OsCalled.days = all.associate { it.item.id to "Seen " + com.lumera.app.ui.watchlist.osWatchedWhen(it.at, now).let { w -> if (w.startsWith("Today") || w.startsWith("Yesterday") || w.startsWith("Earlier")) w.replaceFirstChar { c -> c.lowercaseChar() } else w } } }
+            .also { all -> val now = System.currentTimeMillis(); OsCalled.days = all.associate { it.item.id to OsCalled.seen(com.lumera.app.ui.watchlist.osWatchedWhen(it.at, now), it.at, now) } }
             .map { it.item }
             .also { android.util.Log.i("OsSearch", "called $word: ${it.size} titles") }
     }

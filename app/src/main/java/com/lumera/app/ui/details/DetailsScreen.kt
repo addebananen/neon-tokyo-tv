@@ -502,12 +502,17 @@ private fun DetailsScreenBody(
             ?: com.lumera.app.ui.components.DetailsHint.name("$type:$id")?.let { com.lumera.app.data.model.stremio.MetaItem(id = id, type = type, name = it) }
     }
     val heroPlayed = remember(type, id) { mutableStateOf(osCard?.description?.isNotBlank() == true) }
+    // (a card that knew only the name, as a film sent from a phone: the name stands from the first frame
+    // too, and is never taken away to come in again with the rest)
+    val namePlayed = remember(type, id) { mutableStateOf(heroPlayed.value || !osCard?.name.isNullOrBlank()) }
+    val nameStands = namePlayed.value && !heroPlayed.value
     var pageSaidUp by remember(type, id) { mutableStateOf(false) }
     LaunchedEffect(contentReady) {
         if (contentReady && !pageSaidUp) {
             pageSaidUp = true
             delay(1_000L)
             heroPlayed.value = true
+            namePlayed.value = true
             // (the 4K pass shoots a page opened from a phone once it stands drawn, not the way to it)
             if (com.lumera.app.os.NeonOs.active) android.util.Log.i("HandoffOpen", "page up: $id")
         }
@@ -799,7 +804,7 @@ private fun DetailsScreenBody(
                 val titleStyle = NeonType.headline(36.sp, glow = MaterialTheme.colorScheme.primary).themed()
 
                 // Neon Tokyo OS: the title catches a band of light once it has landed
-                Box(modifier = Modifier.osSignTitle().entranceStep(0, heroPlayed).shine(contentReady, delayMs = 650)) {
+                Box(modifier = Modifier.osSignTitle().entranceStep(0, namePlayed).shine(contentReady, delayMs = 650)) {
                 if (!currentMovie.logo.isNullOrEmpty()) {
                     TitleLogo(
                         url = currentMovie.logo.orEmpty(),
@@ -809,6 +814,7 @@ private fun DetailsScreenBody(
                             .heightIn(max = 90.dp),
                         // (OS: as large as Home showed it, by the same measure, critic film round 34)
                         fit = if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.components.OsHeroLogoFit else null,
+                        named = nameStands,
                         fallback = {
                             NeonText(
                                 text = currentMovie.name,
@@ -1018,15 +1024,9 @@ private fun DetailsScreenBody(
                             modifier = Modifier.padding(start = 2.dp)
                         )
                     }
-                    // (the word its ticket is stamped with, on the film's own page too: what was said of it
-                    // was only ever seen on the Watchlist, critic film round 70)
-                    if (com.lumera.app.os.NeonOs.box) {
-                        // (read off the main thread, whole-OS critic round 67's StrictMode)
-                        val said by androidx.compose.runtime.produceState<String?>(null, currentMovie.id) {
-                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.ui.watchlist.OsStamps.of(detailsContext.applicationContext, viewModel.osProfile, currentMovie.id) }
-                        }
-                        said?.let { com.lumera.app.ui.watchlist.OsStamp(it, lit = { 0f }, modifier = Modifier.padding(start = 10.dp)) }
-                    }
+                    // (the word its ticket is stamped with, on the page too, critic film round 70: a series'
+                    // here; a film's stands beside its buttons, where nothing of the picture is under it)
+                    if (com.lumera.app.os.NeonOs.active && type == "series") OsPageStamp(viewModel.osProfile, currentMovie.id, tall = false)
                 }
 
                 Spacer(modifier = Modifier.height(if (com.lumera.app.os.NeonOs.active) 16.dp else 24.dp))
@@ -3360,7 +3360,7 @@ private const val OS_HOLD_LOOK = "Hold to look again"
  * saw it with: the page is theirs, not the catalogue's (critic film rounds 71 and 72).
  */
 @Composable
-private fun OsPageStamp(profile: Int?, id: String) {
+private fun OsPageStamp(profile: Int?, id: String, /** Beside the buttons, as tall as they are; else within the line of facts. */ tall: Boolean = true) {
     val context = LocalContext.current
     val said by androidx.compose.runtime.produceState<Triple<String, String?, Int?>?>(null, profile, id) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -3369,7 +3369,7 @@ private fun OsPageStamp(profile: Int?, id: String) {
         }
     }
     val (word, with, seat) = said ?: return
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(40.dp).padding(start = 6.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = (if (tall) Modifier.height(40.dp) else Modifier).padding(start = 6.dp)) {
         com.lumera.app.ui.watchlist.OsStamp(word, lit = { 0f })
         if (with != null) {
             Spacer(Modifier.width(12.dp))
