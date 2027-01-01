@@ -3140,6 +3140,7 @@ private fun RoundButton(
     // Neon Tokyo OS: the buttons never move. The word shows under the button in focus instead of
     // opening the button wider, which pushed every button beside it along
     val under = com.lumera.app.os.NeonOs.active && !labelled
+    val sun = if (com.lumera.app.os.NeonOs.active && look.glassy) LocalPictureLight.current.buttons else 0f
     Box(modifier) {
     if (under) {
         BasicText(
@@ -3196,6 +3197,11 @@ private fun RoundButton(
                     else if (look.glassy) Modifier.glassPane(look.glassMode, shape, lit = { lit.value }, white = turnsWhite)
                     else Modifier.flairPane(look.pill, look.accent, look.accent2, shape, lit = { lit.value })
                 )
+                // Neon Tokyo OS: over a bright picture (a sun, snow) the pane alone left its white sign
+                // on light: night in the pane itself, as deep as the picture asks for, gone on the white plate
+                .then(if (sun <= 0.02f) Modifier else Modifier.drawBehind {
+                    drawRoundRect(Color(0xFF06101F).copy(alpha = 0.58f * sun * (1f - lit.value)), cornerRadius = CornerRadius(size.height / 2f))
+                })
                 .glassSheen(shape) { sheen.value }
                 .height(32.dp)
                 .defaultMinSize(minWidth = 32.dp)
