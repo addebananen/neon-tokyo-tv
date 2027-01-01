@@ -102,7 +102,7 @@ private fun smooth(x: Float) = x * x * (3f - 2f * x)
  * corners, and [tag] in the corner ([osd]: the letters' height as a share of the screen's).
  * Shared by the wake itself and its card in the theme picker.
  */
-internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: android.graphics.Paint?, osd: Float = 0.05f, second: String? = null) {
+internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: android.graphics.Paint?, osd: Float = 0.058f, second: String? = null) {
     val w = size.width
     val h = size.height
     val cx = w / 2f

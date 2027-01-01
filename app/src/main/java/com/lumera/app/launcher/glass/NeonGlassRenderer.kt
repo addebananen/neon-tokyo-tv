@@ -395,13 +395,24 @@ internal class NeonGlassRenderer private constructor() {
     @Volatile private var rippleX = 0f
     @Volatile private var rippleY = 0f
     @Volatile private var rippleAt = 0L
+    // The way the focus last went, and how much weather the pane it left had on it
+    @Volatile private var wayX = 1f
+    @Volatile private var wayY = 0f
+    @Volatile private var wetLeft = 0f
+    @Volatile private var leftX = -1f
+    @Volatile private var leftY = -1f
 
     /**
      * Deep Blue answers the focus: a ring spreads through the water from (x, y) px, where a tile
      * has just taken the focus, bending the film as it passes and catching the light on its crest.
      */
     fun ripple(x: Float, y: Float) {
-        rippleX = x; rippleY = y; rippleAt = SystemClock.elapsedRealtime()
+        val now = SystemClock.elapsedRealtime()
+        val dx = x - rippleX; val dy = y - rippleY
+        val far = kotlin.math.hypot(dx, dy)
+        // (what had come on the pane left behind goes off from where it had got to)
+        if (far > 1f) { wayX = dx / far; wayY = dy / far; leftX = rippleX; leftY = rippleY; wetLeft = if (rippleAt == 0L) 0f else GlassWeather.grown(now - rippleAt) }
+        rippleX = x; rippleY = y; rippleAt = now
         handler.post { dirty = true; wake() }
     }
 
@@ -566,6 +577,14 @@ internal class NeonGlassRenderer private constructor() {
             dirty = true
             activeAt = now
         }
+        // ...and so is the weather while it comes on the pane in focus (ten times a second is enough
+        // for drops that take seconds)
+        if (com.lumera.app.os.NeonOs.active && !softChip && GlassWeather.kind != 0 && hasFrame && rippleAt != 0L && now - rippleAt < GlassWeather.COMES_MS && now - drawnAt > 90L) {
+            dirty = true
+            activeAt = now
+        }
+        // (and once when all of it has come, for a still nothing else draws again)
+        if (com.lumera.app.os.NeonOs.active && GlassWeather.kind != 0 && hasFrame && rippleAt != 0L && now - rippleAt > GlassWeather.COMES_MS && drawnAt - rippleAt < GlassWeather.COMES_MS) dirty = true
         // ...and so is another city's light on its way over it (a city's widget pressed)
         if (com.lumera.app.os.NeonOs.active && !softChip && tideWanted && hasFrame && now - filmAt > 40L && DeepBlueTide.onItsWay()) {
             dirty = true
@@ -886,6 +905,10 @@ internal class NeonGlassRenderer private constructor() {
         val uInv = loc(progPane, "uInv")
         val uLocal = loc(progPane, "uLocal")
         val uFade = loc(progPane, "uFade")
+        val uWet = loc(progPane, "uWet")
+        val wetKind = if (com.lumera.app.os.NeonOs.active) GlassWeather.kind else 0
+        val wetNow = SystemClock.elapsedRealtime() - rippleAt
+        GLES20.glUniform2f(loc(progPane, "uWay"), wayX, wayY)
         // Neon Tokyo OS: glass that runs on past Home's margins (a row's next card, a theme card
         // scrolled past) melts into the screen's edge, as the card's own words do, never a crisp
         // rim cut by the frame (round 26); all that stands inside the margins is untouched
@@ -915,6 +938,12 @@ internal class NeonGlassRenderer private constructor() {
                     GLES20.glUniform4f(uRect, x, y, w, h)
                     GLES20.glUniform2f(uShape, p[i + 4], p[i + 5])
                     GLES20.glUniform1f(uLift, lift)
+                    // (the weather lies on liquid glass in focus alone: it comes while the focus
+                    // rests there, and the next press wipes it off the way it went)
+                    if (wetKind == 0 || lift < 0.02f || p[i + 5] > 0.5f) GLES20.glUniform4f(uWet, 0f, 0f, 0f, 0f)
+                    else if (rippleX in x..(x + w) && rippleY in y..(y + h)) GLES20.glUniform4f(uWet, wetKind.toFloat(), GlassWeather.grown(wetNow), if (lift < 0.5f) 1f - lift * 2f else 0f, 0f)
+                    else if (leftX in x..(x + w) && leftY in y..(y + h)) GLES20.glUniform4f(uWet, wetKind.toFloat(), wetLeft, (1f - lift).coerceIn(0.001f, 1f), 0f)
+                    else GLES20.glUniform4f(uWet, 0f, 0f, 0f, 0f)
                     // (a pane fading by itself, as its words do: a widget out of sight, a tile stepped back)
                     GLES20.glUniform1f(uFade, paneFade * p[i + 23])
                     // (a row's cards still to come melt with their words: round 40 saw a card's
@@ -1258,8 +1287,10 @@ internal class NeonGlassRenderer private constructor() {
             GLES20.glUniform4fv(loc(p, "uBurst[0]"), 3, burstU, 0)
             // Where the quiet clock's words stand (0..1 of the screen, from the top), and how much
             // they show: the look's motes are kept off them
-            val calm = NeonGlass.calm
-            val calmK = if (calm != null && outW > 0 && outH > 0) (runCatching { NeonGlass.calmBy?.invoke() }.getOrNull() ?: 0f) else 0f
+            // (and off Home's own clock, until Home has gone quiet)
+            val quietK = if (NeonGlass.calm != null) (runCatching { NeonGlass.calmBy?.invoke() }.getOrNull() ?: 0f) else 0f
+            val calm = if (quietK > 0f) NeonGlass.calm else NeonGlass.calmHome
+            val calmK = if (calm == null || outW <= 0 || outH <= 0) 0f else if (quietK > 0f) quietK else 1f
             GLES20.glUniform4f(
                 loc(p, "uCalm"),
                 if (calmK > 0f) calm!!.left / outW else 0f, if (calmK > 0f) calm!!.top / outH else 0f,
@@ -1517,7 +1548,9 @@ void main() {
         // The film: vUv runs 0..1 over the film's own rectangle (in full precision: mediump tells
         // some 1000 places apart across it, a film pixel in four at 4K; the speed critic, round 22)
         // A photo of one's own at the hour it is (uEve: a low sun's gold, the night). The gold warms
-        // what is lit and turns the shadows blue; the night lets it all down but the lights in it
+        // what is lit and turns the shadows blue; the night lets it all down, its cold in the shadows
+        // alone: what is lit keeps its own hue (over all of it, blue made a low sun lavender and its
+        // sky olive, round 66), and a warm light goes redder as it sinks, as a real one does
         private const val EVE = """
 uniform vec2 uEve;
 vec3 evening(vec3 c) {
@@ -1525,8 +1558,11 @@ vec3 evening(vec3 c) {
     float l = dot(c, vec3(0.30, 0.59, 0.11));
     vec3 gold = c * vec3(1.05, 0.92, 0.74) + (1.0 - l) * (1.0 - l) * vec3(0.012, 0.008, 0.045);
     c = mix(c, gold, uEve.x);
-    float lamp = smoothstep(0.72, 0.98, l);
-    vec3 dark = mix(vec3(l), c, 0.86) * mix(vec3(0.46, 0.54, 0.72), vec3(0.80, 0.74, 0.62), lamp);
+    l = dot(c, vec3(0.30, 0.59, 0.11));
+    float warm = smoothstep(0.03, 0.22, c.r - c.b);
+    float lit = smoothstep(0.30, 0.70, max(c.r, max(c.g, c.b)));
+    vec3 tone = mix(mix(vec3(0.86, 1.0, 1.34), vec3(1.0), lit), mix(vec3(1.0, 0.97, 0.95), vec3(1.10, 0.90, 0.78), lit), warm);
+    vec3 dark = mix(vec3(l), c, 0.94) * tone * (0.53 + 0.17 * smoothstep(0.80, 1.0, l));
     return clamp(mix(c, dark, uEve.y), 0.0, 1.0);
 }"""
 
@@ -2163,6 +2199,10 @@ float trail(float x) {
 // Screen pixel -> the pane's own pixel, and the pane's own size + its scale on the screen
 uniform mat3 uInv;
 uniform vec3 uLocal;
+// The weather outside on the pane in focus: 1 rain, 2 frost (0 none), how far it has come,
+// how far it is wiped off again, and the way the focus went ([GlassWeather])
+uniform vec4 uWet;
+uniform vec2 uWay;
 float box(vec2 p, vec2 hs, float r) {
     vec2 q = abs(p) - hs + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -2196,6 +2236,66 @@ vec3 light() {
     vec4 b = texture2D(uLight, vec2((uSlot * 2.0 + 1.5) / 64.0, 0.5));
     lightCol = b.rgb;
     return vec3(normalize(a.xy * 2.0 - 1.0 + 1e-5), a.z);
+}
+vec4 hash4(vec2 p) {
+    vec4 q = fract(vec4(p.xyx, p.y) * vec4(0.1031, 0.1030, 0.0973, 0.1099));
+    q += dot(q, q.wzxy + 33.33);
+    return fract((q.xxyz + q.yzzw) * q.zywx);
+}
+float noise(vec2 p) {
+    vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash4(i).x, hash4(i + vec2(1.0, 0.0)).x, f.x), mix(hash4(i + vec2(0.0, 1.0)).x, hash4(i + vec2(1.0, 1.0)).x, f.x), f.y);
+}
+vec3 drops(vec3 col, vec2 at, vec2 off, vec2 px, vec2 hp, float c, float few, float grown) {
+    vec2 id = floor(at / c);
+    vec4 h = hash4(id + few * 91.0);
+    if (h.w < few) return col;
+    float g = smoothstep(h.z, h.z + 0.22, grown * 1.22);
+    float rad = (0.14 + 0.16 * h.y * h.y) * g;
+    if (rad < 0.02) return col;
+    vec2 v = fract(at / c) - 0.5 - (h.xy - 0.5) * 0.3;
+    // (none cut by the rim: a drop there would have run into it)
+    vec2 mid = abs(at - v * c - off);
+    if (mid.x > hp.x - rad * c * 1.35 || mid.y > hp.y - rad * c * 1.35) return col;
+    // a drop hangs: its foot rounder than its head, no two quite alike
+    v.x *= 1.0 + 0.5 * clamp(-v.y / rad, -0.3, 1.0) * h.x;
+    v.y *= 0.86;
+    vec2 n = v / rad;
+    float l = length(n);
+    float aa = 1.6 / (rad * c);
+    float in1 = 1.0 - smoothstep(1.0 - aa, 1.0, l);
+    // what is behind stands upside down in it, brighter toward its foot
+    vec3 lens = sharp(px - n * c * 1.5) * (0.95 + 0.4 * n.y) + 0.05 + 0.16 * smoothstep(0.1, 1.0, n.y) * l;
+    lens *= 1.0 - 0.45 * smoothstep(0.62, 1.0, l) * (0.6 - 0.4 * n.y);
+    lens += 0.62 * (1.0 - smoothstep(0.08, 0.3, length(n - vec2(-0.36, -0.42))));
+    // and its shade falls on the glass under it
+    col *= 1.0 - 0.22 * g * (1.0 - smoothstep(0.7, 1.22, length(n - vec2(0.06, 0.2))));
+    return mix(col, lens, in1);
+}
+vec3 weather(vec3 col, vec2 at, vec2 px, vec2 hp, float d) {
+    float o = uOut.y / 1080.0;
+    if (uWet.x < 1.5) {
+        // Wiped off the way the focus went: a line over the pane, the drops behind it gone
+        float u = dot(at / hp, uWay);
+        if (uWet.z > 0.0 && u < mix(-1.45, 1.45, uWet.z) + 0.1 * (noise(at / (14.0 * o)) - 0.5)) return col;
+        col = drops(col, at + 700.0, vec2(700.0), px, hp, 15.0 * o, 0.76, uWet.y);
+        return drops(col, at + 900.0, vec2(900.0), px, hp, 33.0 * o, 0.55, uWet.y * uWet.y);
+    }
+    // Frost: ice in from the rim, furthest in at the corners, grown in feathers along their way in
+    float e = -d / min(hp.x, hp.y);
+    vec2 c = abs(at) / hp;
+    float corner = smoothstep(0.5, 1.0, c.x) * smoothstep(0.2, 1.0, c.y);
+    vec2 in1 = at - sign(at) * hp;
+    float a = atan(abs(in1.y), abs(in1.x) + 0.01);
+    float big = noise(at / (30.0 * o) + 40.0);
+    float mid = noise(at / (11.0 * o) + 80.0 + big * 2.0);
+    float feather = 1.0 - abs(2.0 * noise(vec2(a * 11.0 + big * 1.5, length(in1) / (70.0 * o))) - 1.0);
+    float vein = 1.0 - abs(2.0 * noise(at / (6.5 * o) + mid * 3.0) - 1.0);
+    float reach = uWet.y * (0.05 + 0.20 * big * mid + 1.05 * corner * (0.25 + 0.75 * feather * feather) * (0.5 + 0.5 * big));
+    float m = 1.0 - smoothstep(0.0, reach + 0.015, e);
+    float ice = m * (0.45 + 0.40 * vein * vein + 0.5 * corner * feather * feather * feather + 0.25 * m);
+    vec3 white = mix(soft(px), vec3(0.80, 0.91, 1.0), 0.86);
+    return mix(col, white, clamp(ice, 0.0, 1.0) * 0.92 * smoothstep(0.0, 0.25, uWet.y) * (1.0 - uWet.z));
 }
 void main() {
     vec2 px = vec2(gl_FragCoord.x, uOut.y - gl_FragCoord.y);
@@ -2290,6 +2390,7 @@ void main() {
         col += lightCol * (0.05 + 0.10 * bright) * glow;
         col += lightCol * (0.018 * bright * (0.5 + 0.5 * facing));
     }
+    if (uWet.x > 0.5) col = weather(col, p * s, px, hs * s, d);
     if (uEdge > 0.0) alpha *= smoothstep(uEdge * 0.2, uEdge, px.x) * (1.0 - smoothstep(uOut.x - uEdge, uOut.x - uEdge * 0.2, px.x));
     alpha *= trail(px.x);
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), alpha * uFade);

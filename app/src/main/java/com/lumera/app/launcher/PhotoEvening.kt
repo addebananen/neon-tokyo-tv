@@ -23,8 +23,8 @@ import kotlinx.coroutines.launch
  * Neon Tokyo OS: a photo of one's own behind Home has its evening, as Deep Blue has. As the sun goes
  * down where the box stands it warms, its shadows turning blue; after sunset it rests a little lower,
  * and late at night lower still, so a bright beach never lights up a dark room. The photo itself is
- * never touched: the light is laid on it as it is drawn. A switch in Settings › Look & feel keeps it
- * as it was taken.
+ * never touched: the light is laid on it as it is drawn. The film wallpapers rest with it too, a
+ * little less. A switch in Settings › Look & feel keeps them all as they were taken.
  */
 internal object PhotoEvening {
     private const val PREFS = "neon_os_photo_evening"
@@ -84,15 +84,18 @@ internal object PhotoEvening {
         return at(hour, rise, set)
     }
 
-    /** Keeps [light] with the hour while Home is in sight ([shown]: a photo of one's own is what it shows), and tells the glass. */
+    /** A wallpaper that is a film of its own light rests with the evening too, but keeps more of it: it was dark already. */
+    const val FILM = 0.62f
+
+    /** Keeps [light] with the hour while Home is in sight, and tells the glass. */
     @Composable
-    fun Follow(context: Context, shown: Boolean) {
+    fun Follow(context: Context, /** How much of the evening what Home shows takes: a photo all of it, a film [FILM], the sea none (it has its own). */ much: Float) {
         val life = LocalLifecycleOwner.current.lifecycle
-        LaunchedEffect(shown, on) {
+        LaunchedEffect(much, on) {
             load(context.applicationContext)
-            if (!shown) { NeonGlass.evening(0f, 0f); return@LaunchedEffect }
+            if (much <= 0f) { NeonGlass.evening(0f, 0f); return@LaunchedEffect }
             fun turn() {
-                val next = now()
+                val next = now().let { Light(it.gold * much, it.night * much) }
                 if (kotlin.math.abs(next.gold - light.gold) >= 0.004f || kotlin.math.abs(next.night - light.night) >= 0.004f || next.none != light.none) light = next
                 NeonGlass.evening(light.gold, light.night)
             }
@@ -109,14 +112,16 @@ internal object PhotoEvening {
         val l = light
         if (!com.lumera.app.os.NeonOs.box || !on || l.none) return null
         fun mix(a: Float, b: Float, k: Float) = a + (b - a) * k
-        val r = mix(1f, 1.05f, l.gold) * mix(1f, NIGHT_R, l.night)
-        val g = mix(1f, 0.92f, l.gold) * mix(1f, NIGHT_G, l.night)
-        val b = mix(1f, 0.74f, l.gold) * mix(1f, NIGHT_B, l.night)
+        val r = mix(1f, 1.05f, l.gold)
+        val g = mix(1f, 0.92f, l.gold)
+        val b = mix(1f, 0.74f, l.gold)
+        // (each row: how much of the picture's red, green and blue the night lets into it)
+        fun n(row: Int, of: Int) = mix(if (row == of) 1f else 0f, NIGHT[row * 3 + of], l.night)
         val up = l.gold * 255f
         return ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
-            r, 0f, 0f, 0f, 0.012f * up,
-            0f, g, 0f, 0f, 0.008f * up,
-            0f, 0f, b, 0f, 0.035f * up,
+            n(0, 0) * r, n(0, 1) * g, n(0, 2) * b, 0f, 0.012f * up,
+            n(1, 0) * r, n(1, 1) * g, n(1, 2) * b, 0f, 0.008f * up,
+            n(2, 0) * r, n(2, 1) * g, n(2, 2) * b, 0f, 0.035f * up,
             0f, 0f, 0f, 1f, 0f
         )))
     }
@@ -124,8 +129,12 @@ internal object PhotoEvening {
     /** A veil with about the night's own weight, for where the photo plays on a surface of its own (the screensaver). */
     fun veil(): Color = if (!on) Color.Transparent else Color(0xFF060D26).copy(alpha = 0.46f * light.night)
 
-    // How much of each colour the deepest night leaves (the glass's shader says the same)
-    const val NIGHT_R = 0.46f
-    const val NIGHT_G = 0.54f
-    const val NIGHT_B = 0.72f
+    // What the deepest night leaves of a photo. A yellow sky only dimmed goes olive and its sun
+    // lavender (run 1070): green leans on blue here, so what is lit yellow goes amber as it darkens,
+    // while white, blue and grass keep their hue
+    private val NIGHT = floatArrayOf(
+        0.57f, 0.00f, 0.00f,
+        0.02f, 0.38f, 0.11f,
+        0.02f, 0.03f, 0.40f
+    )
 }

@@ -192,7 +192,7 @@ internal fun TideWake(
             wordPaint.setShadowLayer(size.height * 0.017f, 0f, 0f, android.graphics.Color.argb((shown * 160).toInt(), 60, 200, 255))
             drawContext.canvas.nativeCanvas.drawPath(path, wordPaint)
             if (line != null) {
-                val under = words[1] ?: linePath(line, size.width / 2f, c.y + size.height * 0.172f, size.height * LINE_PX, faces.first).also { words[1] = it }
+                val under = words[1] ?: linePath(line, size.width / 2f, c.y + size.height * 0.188f, size.height * LINE_PX, faces.first).also { words[1] = it }
                 wordPaint.color = android.graphics.Color.argb((shown * 175).toInt(), 236, 248, 255)
                 wordPaint.setShadowLayer(size.height * 0.012f, 0f, 0f, android.graphics.Color.argb((shown * 90).toInt(), 60, 200, 255))
                 drawContext.canvas.nativeCanvas.drawPath(under, wordPaint)
@@ -203,9 +203,9 @@ internal fun TideWake(
 
 // The greeting and the line under it, as shares of the screen's height: still small and quiet,
 // but read from the sofa (round 29: at 1.9 % the greeting was about 11 px caps on a 720p frame)
-// (round 52: at 2.6 % the greeting's capitals stood about 12 px tall on a 720p frame)
-private const val GREETING_PX = 0.031f
-private const val LINE_PX = 0.024f
+// (round 52: at 2.6 % the greeting's capitals stood about 12 px tall on a 720p frame; round 66: at 3.1 % still very small)
+private const val GREETING_PX = 0.043f
+private const val LINE_PX = 0.03f
 
 private const val HOLD = 0.7f
 private const val END = 2.6f

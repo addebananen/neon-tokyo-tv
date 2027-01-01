@@ -188,9 +188,36 @@ internal object OsSetUndo {
     class Last(val row: String, val was: String, val now: String, val at: Long, val undone: Boolean = false, val undo: () -> Unit)
 
     var last by mutableStateOf<Last?>(null)
+        private set
+    private val before = ArrayDeque<Last>()
 
     /** The change still offered back, if it was made in the last ten minutes. */
     fun now(): Last? = last?.takeIf { System.currentTimeMillis() - it.at < 10 * 60_000L }
+
+    /** How many more can be put back after it: a round of changes is taken back one by one, the newest first. */
+    fun more(): Int = before.count { System.currentTimeMillis() - it.at < 10 * 60_000L }
+
+    /** A change just made ([MOST] are kept; the same row changed again goes back to where it was before the first). */
+    fun made(change: Last) {
+        val top = last?.takeIf { !it.undone }
+        if (top != null && top.row == change.row) {
+            last = if (top.was == change.now) null else Last(change.row, top.was, change.now, change.at, undo = top.undo)
+            if (last == null) next()
+            return
+        }
+        top?.let { before.addLast(it) }
+        while (before.size >= MOST) before.removeFirst()
+        last = change
+    }
+
+    fun undone() { last = last?.let { Last(it.row, it.was, it.now, it.at, undone = true, undo = {}) } }
+
+    /** The one before it takes its place. */
+    fun next() { last = before.removeLastOrNull() }
+
+    fun clear() { before.clear(); last = null }
+
+    const val MOST = 10
 }
 
 /**
@@ -212,6 +239,12 @@ private class WholeRows(private val gap: Float, private val pad: Float) : androi
             }
         }
     }
+}
+
+/** The row that opened a panel outside Settings, for when it comes back. */
+private object OsSetBack {
+    @Volatile var row: String? = null
+    fun take(): String? = row.also { row = null }
 }
 
 /** The main list's first row, and the list of what it found (Settings' value-list slot holds it). */
@@ -281,7 +314,8 @@ internal fun OsSettingsSheet(
     var choosing by remember { mutableStateOf<String?>(null) }
     var choosingTitle by remember { mutableStateOf("") }
     // Back on a list, the focus lands on the row just left (a page, a sub-page or a value list)
-    var cameFromRow by remember { mutableStateOf<String?>(null) }
+    // (and back from a panel a row opened, the picker or the evening shown on Home, on that row)
+    var cameFromRow by remember { mutableStateOf(OsSetBack.take()) }
     var focusedKey by remember { mutableStateOf<String?>(null) }
     // The page in view, as what each row shows on the left, and the row its focus goes to first:
     // the picture on the left is the row in focus among THESE, else that first row (round 33: a
@@ -494,7 +528,7 @@ internal fun OsSettingsSheet(
                         val rowsFor: @Composable (OsSetPage?) -> List<OsSetRow> = { pg -> rowsOf(
                             context, pg, tick, lookName, links, pads, profileList, activeProfile,
                             open = { cameFromRow = null; page = it },
-                            panel = { onPanel(it, pg) },
+                            panel = { OsSetBack.row = focusedKey; onPanel(it, pg) },
                             control = { cc ->
                                 if (!NeonOverlayService.openControlPage(cc)) {
                                     com.lumera.app.os.OsNote.say(context, "Turn on Neon Tokyo’s overlay to open the Control Center")
@@ -583,7 +617,7 @@ internal fun OsSettingsSheet(
                                         // (a value set outside the list, as the emulator's own screensaver time, by what the row said)
                                         val wasTitle = of.choices?.firstOrNull { it.key == was }?.title ?: of.value
                                         val back = of.choose
-                                        if (wasTitle != null) OsSetUndo.last = OsSetUndo.Last(of.title, wasTitle, c.title, System.currentTimeMillis()) { back(was) }
+                                        if (wasTitle != null) OsSetUndo.made(OsSetUndo.Last(of.title, wasTitle, c.title, System.currentTimeMillis()) { back(was) })
                                     }
                                     of?.choose?.invoke(c.key)
                                     tick++
@@ -810,8 +844,9 @@ private fun rowsOf(
     val undone = OsSetUndo.now()?.undone == true
     LaunchedEffect(undone) {
         if (!undone) return@LaunchedEffect
-        kotlinx.coroutines.delay(6_000)
-        if (OsSetUndo.now()?.undone == true) { OsSetUndo.last = null; changed() }
+        // (and the change before it is offered then, if there was one)
+        kotlinx.coroutines.delay(if (OsSetUndo.more() > 0) 2_500 else 6_000)
+        if (OsSetUndo.now()?.undone == true) { OsSetUndo.next(); changed() }
     }
     val still = OsAccess.reduceMotion
     val contrast = OsAccess.moreContrast
@@ -850,11 +885,11 @@ private fun rowsOf(
             // single curly ones, as Find and the picker's Back say them, round t6)
             if (u.undone) OsSetRow("undo", "\u2018${u.row}\u2019 is as it was", null, kind = RowKind.Info, glyph = Glyph.Check,
                 note = "Put back to \u2018${u.was}\u2019.") {}
-            else OsSetRow("undo", "Undo \u2018${u.row}\u2019", null, kind = RowKind.Act, glyph = Glyph.Undo,
-                note = "Set to \u2018${u.now}\u2019 ${if (System.currentTimeMillis() - u.at < 60_000L) "just now" else "a few minutes ago"}. OK puts back \u2018${u.was}\u2019.") {
+            else OsSetRow("undo", "Undo \u2018${u.row}\u2019", OsSetUndo.more().takeIf { it > 0 }?.let { "${it + 1} changes" }, kind = RowKind.Act, glyph = Glyph.Undo,
+                note = "Set to \u2018${u.now}\u2019 ${if (System.currentTimeMillis() - u.at < 60_000L) "just now" else "a few minutes ago"}. OK puts back \u2018${u.was}\u2019.${OsSetUndo.more().let { if (it == 0) "" else if (it == 1) " One more change can go back after it." else " $it more changes can go back after it." }}") {
                 android.util.Log.i("OsSettings", "undid ${u.row}")
                 u.undo()
-                OsSetUndo.last = OsSetUndo.Last(u.row, u.was, u.now, u.at, undone = true, undo = {})
+                OsSetUndo.undone()
                 changed()
                 // (undone, the row only tells: the focus goes on to the row under it, round t7 found
                 // it left on a row OK did nothing on)
@@ -1087,10 +1122,17 @@ private fun rowsOf(
                     note = OsSetPage.DayNight.blurb + (if (dayNight) OsDayNight.nextTurn()?.let { ". $it" } ?: "" else "")) { open(OsSetPage.DayNight) },
                 OsSetRow("look:wallpaper", "Wallpaper", worn("Wallpaper"), glyph = Glyph.Picture,
                     note = part("Deep Blue’s living sea in its lights of the day, the films, the paintings, the neon city")) { themes("Wallpaper") },
-                // (a photo of one's own on Home: it warms and darkens with the evening, or stays as it was taken)
-                if (com.lumera.app.os.NeonOs.box && pr?.background?.let { !isVideo(it) } == true) {
-                    OsSetRow("look:evening", "Evening on your photo", null, kind = RowKind.Toggle, on = PhotoEvening.on, glyph = Glyph.Sunset,
-                        note = "Your photo on Home warms as the sun sets and rests lower at night; off, it stays as it was taken") { PhotoEvening.set(context, !PhotoEvening.on); changed() }
+                // (a photo of one's own on Home, or a film with no hours of its own: it warms and darkens with the evening, or stays as it was taken)
+                if (com.lumera.app.os.NeonOs.box && pr != null && (pr.background?.let { !isVideo(it) } ?: (pr.style != HomeStyle.DeepBlue && pr.style.video != null))) {
+                    OsSetRow("look:evening", if (pr.background != null) "Evening on your photo" else "Evening on the wallpaper", null, kind = RowKind.Toggle, on = PhotoEvening.on, glyph = Glyph.Sunset,
+                        note = "${if (pr.background != null) "Your photo" else "The picture"} on Home warms as the sun sets and rests lower at night; off, it stays as it was taken") { PhotoEvening.set(context, !PhotoEvening.on); changed() }
+                } else null,
+                // (rain and frost on the tile in focus, by the weather where the box is)
+                if (com.lumera.app.os.NeonOs.box) {
+                    remember { com.lumera.app.launcher.glass.GlassWeather.load(context); 0 }
+                    val wet = com.lumera.app.launcher.glass.GlassWeather
+                    OsSetRow("look:weather", "Weather on the glass", null, kind = RowKind.Toggle, on = wet.on, glyph = Glyph.Rain,
+                        note = "When it rains outside, drops gather on the tile you rest on and the next press wipes them off; when it snows, frost grows in from its corners") { wet.set(context, !wet.on); changed() }
                 } else null,
                 OsSetRow("look:glass", "Glass", worn("Glass"), glyph = Glyph.Layers, note = part("What Home’s tiles and the menus are made of")) { themes("Glass") },
                 OsSetRow("look:icons", "Icons", worn("Icons"), glyph = Glyph.Grid, note = part("Every app’s own icon, remixed into one set of colours, or Neon Tokyo’s line signs")) { themes("Icons") },
@@ -1150,6 +1192,9 @@ private fun rowsOf(
                     note = "When After sunset's look comes on; it turns back to the day look as the sun rises",
                     choices = OsDayNight.turns.map { t -> if (t.key.startsWith("sunset")) SetChoice(t.key, t.title, listOfNotNull(OsDayNight.clockOf(t.key).takeIf { it.isNotEmpty() }?.let { "$it today" }, t.note?.replaceFirstChar { it.lowercase() }).joinToString(", ")) else t }, chosen = OsDayNight.turnAt,
                     choose = { OsDayNight.chooseTurn(context, it); changed() }) else null,
+                // (seen before the evening is there: Home goes from the one to the other, and Settings comes back)
+                if (dayNight && com.lumera.app.os.NeonOs.box) OsSetRow("look:see", "See the evening come", "10 seconds", kind = RowKind.Act, glyph = Glyph.Play,
+                    note = "Home by day, then in its evening look, for a few seconds. Any press brings you back here") { panel("turn") } else null,
                 // (for a late film or friends round: the day look stays this one evening, round t2's idea)
                 if (dayNight) run {
                     val kept = OsDayNight.keptDay()
@@ -1213,7 +1258,7 @@ private fun rowsOf(
             val shareName = com.lumera.app.os.share.ScreenShare.name(context)
             val ytCast = com.lumera.app.youtube.YtCast.isOn(context)
             listOf(
-                OsSetRow("phone:connect", "Connect a phone", if (remote) null else "Off", glyph = Glyph.Grid, note = osTv("One code: the phone becomes the remote and the keyboard, and keeps this box on its Home Screen")) { panel("phone") },
+                OsSetRow("phone:connect", "Connect a phone", if (remote) null else "Off", glyph = Glyph.Phone, note = osTv("One code: the phone becomes the remote and the keyboard, and keeps this box on its Home Screen")) { panel("phone") },
                 OsSetRow("phone:share", "Screen sharing", if (sharing) "On" else "Off", kind = RowKind.Toggle, on = sharing, glyph = Glyph.AirPlay,
                     note = osTv("Phones list this box as $shareName: an iPhone under Screen Mirroring and AirPlay, Android under Smart View")) {
                     com.lumera.app.os.share.ScreenShare.setOn(context, !sharing); changed()

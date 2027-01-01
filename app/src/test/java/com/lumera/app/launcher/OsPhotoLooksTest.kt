@@ -18,6 +18,8 @@ class OsPhotoLooksTest {
         assertEquals("green", OsPhotoLooks.light(flat(0xFF3F7A35, 0xFF5E9A48, 0xFF2A4A22)))
         assertEquals("violet", OsPhotoLooks.light(flat(0xFF5A35C0, 0xFF7A4AE0)))
         assertEquals("pink", OsPhotoLooks.light(flat(0xFFF2B6CB, 0xFFE89AB6)))
+        assertEquals("magenta", OsPhotoLooks.light(flat(0xFFE0209A, 0xFF8A1060, 0xFFD02040, 0xFF20102A)))
+        assertEquals("red", OsPhotoLooks.light(flat(0xFFD0202A, 0xFF8A1018, 0xFF2A1A1A)))
         assertEquals("ice", OsPhotoLooks.light(flat(0xFFE8EEF4, 0xFFD8E2EC, 0xFFF4F6F8)))
         assertEquals("silver", OsPhotoLooks.light(flat(0xFF3A3A3C, 0xFF6A6A6B, 0xFF202021)))
         // a grey street with an evening sun on a third of it
@@ -52,7 +54,7 @@ class OsPhotoLooksTest {
     }
 
     @Test fun `the look round a photo is whole, and the same each time it is read`() {
-        for (light in listOf("blue", "ice", "warm", "violet", "pink", "green", "silver")) for (n in 0..20) {
+        for (light in listOf("blue", "ice", "warm", "violet", "pink", "magenta", "red", "green", "silver")) for (n in 0..20) {
             val a = OsLookMix.round(light, "A", "/x.jpg", "id", true, Random(n))
             val b = OsLookMix.round(light, "A", "/x.jpg", "id", true, Random(n))
             assertEquals(a.tint, b.tint); assertEquals(a.wake, b.wake); assertEquals(a.film, b.film)

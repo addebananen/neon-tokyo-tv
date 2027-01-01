@@ -159,6 +159,7 @@ import com.lumera.app.domain.ContinueEntry
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
@@ -320,6 +321,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // Neon Tokyo OS: its own Settings, open at a page (null: the main list); a panel opened from
     // it brings Settings back at that page once it closes
     var showSettings by remember { mutableStateOf(false) }
+    // Neon Tokyo OS: Settings › Day & night › See the evening come, playing on Home itself
+    var showTurn by remember { mutableStateOf(false) }
+    LaunchedEffect(showTurn) { if (showTurn) try { playDayTurn(appContext) } finally { showTurn = false } }
     var settingsAt by remember { mutableStateOf<OsSetPage?>(null) }
     var settingsReturn by remember { mutableStateOf<OsSetPage?>(null) }
     var settingsReturning by remember { mutableStateOf(false) }
@@ -660,6 +664,19 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         // (nor under a sheet that came up by itself while Home was quiet: its large clock stood through the
         // welcome's buttons, run 1028)
         OsWelcome.step == null && !showSettings && HomeSheets.open == 0
+    // The weather outside, on the tile in focus (GlassWeather): read as Home comes up and now and then after
+    if (com.lumera.app.os.NeonOs.box) LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val glass = com.lumera.app.launcher.glass.GlassWeather
+            glass.look(appContext)
+            delay(8_000)
+            while (true) {
+                if (glass.on) runCatching { HomeWeather.forecast(appContext) }
+                glass.look(appContext)
+                delay(10 * 60_000L)
+            }
+        }
+    }
     val quietAllowed = com.lumera.app.os.NeonOs.active && (com.lumera.app.launcher.glass.NeonGlass.real || HomeAmbient.force) && bare
     // (its picture is kept with this version, for the list of earlier ones: only as it stands by itself)
     val pictured = bare && !HomeAmbient.on
@@ -872,9 +889,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val bluetoothPill = remember { FocusRequester() }
     val motionPill = remember { FocusRequester() }
     var reopen by remember { mutableStateOf<FocusRequester?>(null) }
-    LaunchedEffect(showProfiles, showInputs, showUpdates, showMotion, showBluetooth, showThemes, showSettings, showToday, showWatch, showPhone) {
+    LaunchedEffect(showProfiles, showInputs, showUpdates, showMotion, showBluetooth, showThemes, showSettings, showToday, showWatch, showPhone, showTurn) {
         // Neon Tokyo OS: a panel Settings opened has closed: back to Settings, at its page
-        if (settingsReturning && !showUpdates && !showMotion && !showBluetooth && !showThemes && !showToday && !showWatch && !showPhone) {
+        if (settingsReturning && !showUpdates && !showMotion && !showBluetooth && !showThemes && !showToday && !showWatch && !showPhone && !showTurn) {
             settingsReturning = false
             settingsAt = settingsReturn
             showSettings = true
@@ -1052,6 +1069,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 )
                 // The arrows the remote presses, for the tick as the focus moves, and a blip on OK
                 .onPreviewKeyEvent { event ->
+                    // (any press ends the evening shown from Settings, and is that press alone)
+                    if (showTurn) { if (event.type == KeyEventType.KeyDown) showTurn = false; return@onPreviewKeyEvent true }
                     if (event.type == KeyEventType.KeyDown) {
                         val code = event.nativeKeyEvent.keyCode
                         if (code in ArrowKeys) lastArrow[0] = SystemClock.uptimeMillis()
@@ -1827,6 +1846,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         "today" -> showToday = true
                         "watch" -> showWatch = true
                         "phone" -> showPhone = true
+                        "turn" -> showTurn = true
                         else -> settingsReturning = false
                     }
                 },
@@ -4130,7 +4150,12 @@ private fun HomeClock(resumes: () -> Int, light: () -> Float, ignite: () -> Floa
     val look = LocalHomeLook.current
     // Neon Tokyo OS: while the theme picker is up, a soft pool of night under the clock and date
     // (under the text, never over it), so a bright film being tried never swallows the date (round t6 305)
-    Column(Modifier.drawBehind {
+    // (Deep Blue's motes kept off its figures and date: one in the 1 read as a broken digit, critic t14)
+    DisposableEffect(Unit) { onDispose { com.lumera.app.launcher.glass.NeonGlass.calmHome = null } }
+    Column(Modifier.onGloballyPositioned { c ->
+        val b = c.boundsInWindow()
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.launcher.glass.NeonGlass.calmHome = android.graphics.RectF(b.left, b.top, b.right, b.bottom)
+    }.drawBehind {
         val p = pool()
         if (p > 0.01f) {
             val c = Offset(size.width * 0.42f, size.height * 0.56f)
@@ -4247,7 +4272,16 @@ private fun HomeBackdrop(style: HomeStyle, picture: String?, wallpaper: NeonWall
         if (still && media != null) photo[0] = media.uri
         // (nor on a game's own screen hung lit there: its room is dark already; games visual critic 16)
         val lit = still && remember(picture, CaptureUse.changed) { picture != null && CaptureUse.litOnHome(context, picture) }
-        PhotoEvening.Follow(context, shown = !lit && (plane.shown?.let { it == photo[0] } ?: still))
+        // (and the film wallpapers that have no hours of their own: Ice Lake lit a dark room at midnight as at noon)
+        val film = remember { arrayOfNulls<android.net.Uri>(1) }
+        val filmed = picture == null && style != HomeStyle.DeepBlue && style.video != null
+        if (filmed && media != null) film[0] = media.uri
+        PhotoEvening.Follow(context, much = if (lit) 0f else when (plane.shown) {
+            null -> if (still) 1f else if (filmed) PhotoEvening.FILM else 0f
+            photo[0] -> 1f
+            film[0] -> PhotoEvening.FILM
+            else -> 0f
+        })
     }
     val larger by animateFloatAsState(if (still) 1f else LEAN_SCALE, tween(650), label = "homeLean")
     fun leans(): Offset = if (larger <= 1f) Offset.Zero else lean() * ((larger - 1f) / (LEAN_SCALE - 1f))
@@ -4325,7 +4359,7 @@ internal fun StyleCover(plane: Plane, media: PlaneMedia?, style: HomeStyle, pict
             picture != null -> PictureBackdrop(picture, showCover, coverAlpha, drift = drawn)
             // A film carries its own motion, so the painting's little lights stay off
             style.video != null -> if (showCover && style.backdrop != null) {
-                PaintingBackdrop(style.backdrop, coverAlpha)
+                PaintingBackdrop(style.backdrop, coverAlpha, evening = media?.tide != true)
                 // Neon Tokyo OS: Deep Blue's painting in the hour's own light, as the film will be
                 if (media?.tide == true) TideStill(coverAlpha)
             }
@@ -4421,7 +4455,7 @@ internal fun trimDayStills() = TideStills.trim()
 
 /** A style's painting, decoded once off the main thread, at [alpha] as the video chip takes over. */
 @Composable
-internal fun PaintingBackdrop(drawable: Int, alpha: () -> Float = { 1f }) {
+internal fun PaintingBackdrop(drawable: Int, alpha: () -> Float = { 1f }, /** In the evening's light, as the film it stands in for is ([PhotoEvening]). */ evening: Boolean = false) {
     val context = LocalContext.current
     var image by remember(drawable) { mutableStateOf(PaintingCache.cached(drawable)) }
     LaunchedEffect(drawable) {
@@ -4432,6 +4466,7 @@ internal fun PaintingBackdrop(drawable: Int, alpha: () -> Float = { 1f }) {
         shown,
         contentDescription = null,
         contentScale = ContentScale.Crop,
+        colorFilter = if (evening) PhotoEvening.filter() else null,
         modifier = Modifier.fillMaxSize().graphicsLayer {
             this.alpha = alpha()
             compositingStrategy = CompositingStrategy.ModulateAlpha

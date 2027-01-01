@@ -377,7 +377,7 @@ if t_photos; then
   key DPAD_CENTER
   t_wait OsThemes "chose photo:" "$n0" 30 || echo "::warning::the look made of a photo was never put on"
   t_wait LookSign "lit" "$n1" 30 || echo "::warning::a look put on never signed itself"
-  sleep 9; SHOT_NOW=1 shot home-look-signs
+  sleep 13; SHOT_NOW=1 shot home-look-signs
   adb shell settings put global animator_duration_scale 1
   sleep 20
   shot home-photo-look
@@ -387,6 +387,9 @@ if t_photos; then
     shot "home-photo-at-${at%%@*}"
   done
   t_home --es tide "$TIDE_CLOCK"; sleep 2
+  t_home --es glassweather rain; key DPAD_RIGHT; sleep 26
+  shot home-photo-rain
+  t_home --es glassweather off; key DPAD_LEFT; sleep 3
   # The quiet Home over it, in the look's own clock
   n0=$(t_count HomeAmbient "quiet"); t_home --es ambient now
   t_wait HomeAmbient "quiet" "$n0" 30 || true
@@ -405,13 +408,36 @@ if t_photos; then
   t_ok_until "values look:night"
   sleep 6; for _ in 1 2 3 4; do key DPAD_UP; sleep 1; done
   sleep 5; shot settings-daynight-photos
+  # (the list, its page, Look & feel, the main list: all the way out, or the page asked for again never said it stood)
+  for _ in 1 2 3 4; do key BACK; sleep 2; done
+  # See the evening come: Home by day, then in its evening look, Settings back after it
+  t_settings settings:daynight
+  t_to_row look:see 8
+  n0=$(t_count OsDayNight "shows the day"); n1=$(t_count OsDayNight "shows the evening")
+  key DPAD_CENTER
+  t_wait OsDayNight "shows the day" "$n0" 20 || echo "::warning::the day's look was never shown"
+  t_wait OsDayNight "shows the evening" "$n1" 30 || echo "::warning::the evening's look was never shown"
+  sleep 3; SHOT_NOW=1 shot home-evening-comes
+  sleep 14; shot settings-evening-after
+  key BACK; sleep 2; key BACK; sleep 2
   t_home --es os_daynight off; sleep 2
+  # The welcome's look step, with a look of the person's own photo beside the three
+  t_welcome_photo() { t_home --es welcome 3; sleep 8; key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; sleep 9; shot welcome-look-photo; t_home --es welcome off; sleep 3; }
+  t_welcome_photo
   adb logcat -d -s OsPhotoLooks:I PhotoEvening:I PictureStill:I OsThemes:I > "$OUT/photo-looks.txt" 2>&1
 fi
 fi
 
 if piece t2; then
-[ "$PART" = t2 ] && step=345
+[ "$PART" = t2 ] && step=342
+# ---- The weather outside on the glass: drops on the tile in focus, and frost ----
+# (the tile's drops take 14 s to gather, the software renderer a while more to draw them)
+# (a press first the emulator surely draws: the first after the start was lost, run 1067)
+key DPAD_RIGHT; sleep 4; t_home --es glassweather rain; key DPAD_RIGHT; sleep 26
+shot home-rain
+t_home --es glassweather snow; key DPAD_RIGHT; sleep 26
+shot home-frost
+t_home --es glassweather off; key DPAD_LEFT DPAD_LEFT DPAD_LEFT; sleep 3
 # ---- The quiet Home and its clock faces ----
 t_home --es ambient now
 t_wait HomeAmbient "quiet" 0 20 || echo "::warning::Home never went quiet"
@@ -555,8 +581,8 @@ key DPAD_CENTER; sleep 1; key DPAD_DOWN DPAD_CENTER; sleep 3
 shot welcome-you-typed
 t_welcome 3 look; sleep 7
 shot welcome-look
-key DPAD_RIGHT; sleep 7
-shot welcome-look-still
+key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; sleep 7
+shot welcome-look-yours
 # (the cat of the room: its coat, its name)
 t_welcome cat cat; sleep 5
 shot welcome-cat

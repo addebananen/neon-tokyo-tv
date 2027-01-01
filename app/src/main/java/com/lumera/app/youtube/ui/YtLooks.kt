@@ -50,7 +50,7 @@ object YtLooks {
         listOf("Default", "Calm"),
         top = Color(0xFF0E1A2C), night = Color(0xFF07101D), deep = Color(0xFF040A14),
         panel = Color(0xFF0B1525), raised = Color(0xFF13203A),
-        muted = Color(0xFF9DA9BC), faint = Color(0xFF66718A),
+        muted = Color(0xFF9DA9BC), faint = Color(0xFF78839A),
         glow = Color(0xFFDCE8FF), glowCore = Color(0xFFF7FAFF), glowDeep = Color(0xFF7C9CD6)
     )
 
@@ -61,7 +61,7 @@ object YtLooks {
             listOf("As on YouTube"),
             top = Color(0xFF181818), night = Color(0xFF0F0F0F), deep = Color(0xFF0A0A0A),
             panel = Color(0xFF181818), raised = Color(0xFF242424),
-            muted = Color(0xFFAAAAAA), faint = Color(0xFF717171),
+            muted = Color(0xFFAAAAAA), faint = Color(0xFF838383),
             glow = Color(0xFFEDEDED), glowCore = Color(0xFFFFFFFF), glowDeep = Color(0xFF8A8A8A),
             // as YouTube's own TV app: a plain, thick white ring, no light round it
             rim = 3.5f, halo = 0f
@@ -71,7 +71,7 @@ object YtLooks {
             listOf("True black", "Dark room"),
             top = Color(0xFF050505), night = Color(0xFF000000), deep = Color(0xFF000000),
             panel = Color(0xFF0B0B0D), raised = Color(0xFF17181B),
-            muted = Color(0xFF9A9CA2), faint = Color(0xFF5E6066),
+            muted = Color(0xFF9A9CA2), faint = Color(0xFF7A7C82),
             glow = Color(0xFFE6F0FF), glowCore = Color(0xFFFFFFFF), glowDeep = Color(0xFF6F86AD),
             // a hairline and no light: the dark stays dark, and the cards out of focus go down into it
             rim = 1.5f, halo = 0f, rest = 0.55f
@@ -81,7 +81,7 @@ object YtLooks {
             listOf("Red neon", "Warm night"),
             top = Color(0xFF1E0A10), night = Color(0xFF12060A), deep = Color(0xFF0A0306),
             panel = Color(0xFF1A0A10), raised = Color(0xFF2A1018),
-            muted = Color(0xFFC2A2A8), faint = Color(0xFF7C5C62),
+            muted = Color(0xFFC2A2A8), faint = Color(0xFF98787E),
             glow = Color(0xFFFF4D63), glowCore = Color(0xFFFFEEF0), glowDeep = Color(0xFFE0102F),
             halo = 1.5f, scene = YtScene.Lanterns
         ),
@@ -90,7 +90,7 @@ object YtLooks {
             listOf("80s", "Pink neon"),
             top = Color(0xFF1A1036), night = Color(0xFF0D0820), deep = Color(0xFF08051A),
             panel = Color(0xFF160F33), raised = Color(0xFF221A48),
-            muted = Color(0xFFB4A8D4), faint = Color(0xFF6F6494),
+            muted = Color(0xFFB4A8D4), faint = Color(0xFF867BAA),
             glow = Color(0xFFFF8AD8), glowCore = Color(0xFFFFF0FB), glowDeep = Color(0xFFB04CFF),
             halo = 1.4f, scene = YtScene.Horizon
         ),
@@ -99,7 +99,7 @@ object YtLooks {
             listOf("Warm", "Gold"),
             top = Color(0xFF1C150F), night = Color(0xFF120D0A), deep = Color(0xFF0B0806),
             panel = Color(0xFF1C1511), raised = Color(0xFF2A201A),
-            muted = Color(0xFFC4B4A2), faint = Color(0xFF7D6E5E),
+            muted = Color(0xFFC4B4A2), faint = Color(0xFF8F8070),
             glow = Color(0xFFFFD9A0), glowCore = Color(0xFFFFF7EA), glowDeep = Color(0xFFC98A3C),
             halo = 1.8f, rest = 0.78f, scene = YtScene.Spotlight
         ),
@@ -108,7 +108,7 @@ object YtLooks {
             listOf("Follows the video", "Living"),
             top = Color(0xFF111318), night = Color(0xFF0A0B0F), deep = Color(0xFF060709),
             panel = Color(0xFF12141A), raised = Color(0xFF1D2028),
-            muted = Color(0xFFA4A8B2), faint = Color(0xFF686C76),
+            muted = Color(0xFFA4A8B2), faint = Color(0xFF7E828C),
             glow = Color(0xFFEEF2FF), glowCore = Color(0xFFFFFFFF), glowDeep = Color(0xFF8C95AD),
             ambient = true
         )

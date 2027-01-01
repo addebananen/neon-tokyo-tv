@@ -266,7 +266,8 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SheetHint("OK", when (step) { WelcomeStep.Look -> "Start with this look"; WelcomeStep.You -> "Type"; else -> "Choose" })
+                    SheetHint("OK", when (step) { WelcomeStep.Look -> if (WelcomeLookShown.key != null && WelcomeLookShown.theme == null) "Send a photo" else "Start with this look"; WelcomeStep.You -> "Type"; else -> "Choose" })
+                    if (step == WelcomeStep.You) SheetHint("Hold OK", "Capital")
                     if (at > 0) SheetHint("Back", "Previous step")
                 }
             }
@@ -340,8 +341,9 @@ private fun AtTheTv(k: Float, glow: Color, key: Any?, modifier: Modifier = Modif
 private fun WelcomeLookRoom(profile: HomeProfile, modifier: Modifier = Modifier) {
     val key = WelcomeLookShown.key
     val theme = WelcomeLookShown.theme
-    if (key == null || theme == null) return
-    AtTheTv(0.86f, rememberPictureGlow(theme.key), key, modifier) {
+    if (key == null) return
+    // (the card that asks for a photo has no look of its own yet: its prints stand on the TV, never an empty room)
+    AtTheTv(0.86f, rememberPictureGlow(theme?.key ?: "deepblue"), key, modifier) {
         Crossfade(key, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 120 else 260), label = "WelcomeLookTv") { LookOnTv(it, profile) }
     }
 }
@@ -677,14 +679,14 @@ private fun LookStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () ->
                 onTried = { theme, key -> WelcomeLookShown.theme = theme; WelcomeLookShown.key = key }
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(20.dp))
         BasicText(
             "Every part of a look, and many more, waits in Settings \u203a Look & feel.",
             style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Faint)
         )
         // (the looks a little higher, clear of the keys at the foot: round 31 found an empty band
         // under the words above them and the line here crowding the keys)
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(30.dp))
     }
 }
 
@@ -825,6 +827,7 @@ private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> 
             onKey = { name = typed(name, it, 20) },
             onSpace = { name = spaced(name, 20) },
             onDelete = { name = name.dropLast(1) },
+            capital = name.isEmpty() || name.last() == ' ' || name.last() == '-',
             // (Done hands over to Continue rather than finishing the step itself: round t3 found
             // two ways to finish it, Continue a long way from the keys)
             onDone = { runCatching { onward.requestFocus() }.onFailure { save() } },
