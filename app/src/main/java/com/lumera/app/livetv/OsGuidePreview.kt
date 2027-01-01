@@ -107,7 +107,7 @@ internal object LiveHandOver {
         val p = back?.takeIf { it.first == url }?.second ?: return null
         main.removeCallbacks(nobodyCame)
         back = null
-        if (p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_ENDED) { p.letGo(); return null }
+        if (p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_ENDED) { android.util.Log.i("NeonLive", "given back, but it no longer plays (${p.playbackState})"); p.letGo(); return null }
         android.util.Log.i("NeonLive", "preview: goes on in the guide's window")
         return p
     }
@@ -198,14 +198,17 @@ internal fun OsGuidePreview(
                 trackSelectionParameters = trackSelectionParameters.buildUpon().setMaxVideoSize(1280, 720).build()
             }
     }
-    DisposableEffect(player) {
+    // (the whole screen keeps the player it was given through every channel, so the very same one comes back:
+    // whose it is goes by the round, else this window put away the player it was just handed, run 1089)
+    val mine = remember(player, round) { booleanArrayOf(true) }
+    DisposableEffect(player, round) {
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 if (givenAway === player) return
                 shown = true
                 android.util.Log.i("NeonLive", "preview: playing ${player.currentMediaItem?.mediaId}")
                 val url = player.currentMediaItem?.localConfiguration?.uri?.toString()
-                if (com.lumera.app.os.NeonOs.box && url != null) LiveHandOver.offer(url, player) { givenAway = player }
+                if (com.lumera.app.os.NeonOs.box && url != null) LiveHandOver.offer(url, player) { givenAway = player; mine[0] = false }
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -220,11 +223,11 @@ internal fun OsGuidePreview(
         onDispose {
             player.removeListener(listener)
             LiveHandOver.withdraw(player)
-            if (givenAway !== player) player.letGo()
+            if (mine[0]) player.letGo()
         }
     }
     if (givenAway !== player) PlayerRests(player, live = true)
-    LaunchedEffect(channel?.id, active, inFront, player) {
+    LaunchedEffect(channel?.id, active, inFront, player, round) {
         if (cameBack[0] === player) {
             cameBack[0] = null
             if (active && inFront && channel?.url == player.currentMediaItem?.localConfiguration?.uri?.toString()) return@LaunchedEffect
@@ -250,7 +253,7 @@ internal fun OsGuidePreview(
         }
     }
     // the focus moved on (or the warm channel's sound was let go): silent from here on
-    LaunchedEffect(warm, player) {
+    LaunchedEffect(warm, player, round) {
         if (warm || givenAway === player) return@LaunchedEffect
         player.volume = 0f
         // (one that came back from the whole screen held the sound for itself there)
@@ -291,7 +294,7 @@ internal fun OsGuidePreview(
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - picture }
         )
         // a TextureView, so the window's rounded corners clip the picture
-        androidx.compose.runtime.key(player) { AndroidView(
+        androidx.compose.runtime.key(player, round) { AndroidView(
             factory = { ctx -> TextureView(ctx).also { player.setVideoTextureView(it) } },
             onRelease = { player.clearVideoTextureView(it) },
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = picture }

@@ -1796,7 +1796,7 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   hold_keys 23 1.4; sleep 2
   adb exec-out screencap -p > "$OUT/film-ticket-menu.png"
   focus_seek "Clear from" DPAD_DOWN 8 || echo "::warning::the ticket's menu has no Clear from Watched lately"
-  key DPAD_CENTER; sleep 1
+  key DPAD_CENTER
   adb exec-out screencap -p > "$OUT/film-watched-forgot.png"
   # ... and OK while its notice stands (6 s) puts it back: Undo (a bare cap, and the log; at once, it
   # had gone before the log was read, runs 1057 and 1060)
@@ -1930,8 +1930,8 @@ fi
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search dune > /dev/null 2>&1; sleep 6
 for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.4; done; sleep 5
 key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; key DPAD_UP; sleep 0.5
-called() { focus_seek "Beautiful" DPAD_RIGHT 3 || focus_seek "Beautiful" DPAD_LEFT 4; }
-if called || { key DPAD_UP; sleep 0.6; called; }; then
+focus_seek "Anime" DPAD_LEFT 5 && key DPAD_UP; sleep 0.6
+if focus_seek "Beautiful" DPAD_LEFT 3; then
   adb exec-out screencap -p > "$OUT/search-called.png"
   key DPAD_CENTER; sleep 4
   adb exec-out screencap -p > "$OUT/search-called-found.png"
