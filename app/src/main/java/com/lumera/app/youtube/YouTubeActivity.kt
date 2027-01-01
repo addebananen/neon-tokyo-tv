@@ -2377,6 +2377,7 @@ class YouTubeActivity : ComponentActivity() {
         // (what asked for YouTube has been told by now: a stopped screen hears of it before this)
         cameBehind = false
         resumed = true
+        com.lumera.app.overlay.OpeningHold.under(this)
         if (com.lumera.app.os.NeonOs.box) com.lumera.app.jam.JamSongHud.browsing = hudPages
     }
 

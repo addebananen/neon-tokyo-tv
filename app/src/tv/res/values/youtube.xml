@@ -2,4 +2,5 @@
 <resources>
     <!-- (Neon Tokyo OS has its own: src/os/res) -->
     <style name="Theme.NeonYouTube" parent="Theme.Lumera" />
+    <style name="Animation.NeonHold" parent="" />
 </resources>

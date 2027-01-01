@@ -132,6 +132,7 @@ internal fun AppSwitcher(
     val context = LocalContext.current
     val appContext = context.applicationContext
     val look = LocalHomeLook.current
+    val homeLife = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val done by rememberUpdatedState(onDone)
     val peekDone by rememberUpdatedState(onPeekDone)
@@ -323,14 +324,22 @@ internal fun AppSwitcher(
                 try {
                     // (Neon Tokyo OS: a classic game somebody else left behind is never gone on with as theirs:
                     // one's own place in it instead; function critic 18)
-                    val theirs = if (NeonOs.active) com.lumera.app.os.RetroLibrary.lastIn(context, app.packageName)?.takeIf { it.pkg == app.packageName && !com.lumera.app.os.RetroPeople.mine(context, it) } else null
+                    val theirs = if (NeonOs.active) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.os.RetroLibrary.lastIn(context, app.packageName) }?.takeIf { it.pkg == app.packageName && !com.lumera.app.os.RetroPeople.mine(context, it) } else null
                     if (theirs != null) com.lumera.app.os.RetroLibrary.play(context, theirs) else HomeApps.open(context, app.packageName)
                 } finally {
                     HomeApps.growFrom = null
                 }
             }
             // The app's window comes over the card; the switcher goes once it is hidden under it
-            delay(900)
+            // (Neon Tokyo OS: when that is, Home itself knows: it is stopped. A clock of 900 ms bared Home
+            // again under an app slower than that; speed critic, round 31. Nothing came: back at once)
+            if (NeonOs.box && preview == null) {
+                delay(900)
+                val life = homeLife.lifecycle
+                kotlinx.coroutines.withTimeoutOrNull(3_100L) {
+                    while (life.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) && !life.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) delay(50)
+                }
+            } else delay(900)
             done()
         }
     }

@@ -4,5 +4,12 @@
     <color name="nt_youtube_night">#FF07101D</color>
     <style name="Theme.NeonYouTube" parent="Theme.Lumera">
         <item name="android:windowBackground">@color/nt_youtube_night</item>
+        <!-- (no empty window first: what was on the screen stays until YouTube has drawn) -->
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+    <!-- Home's picture over what it opens (OpeningHold): in as the words melt off it, out as the app stands under it -->
+    <style name="Animation.NeonHold" parent="">
+        <item name="android:windowEnterAnimation">@anim/nt_hold_in</item>
+        <item name="android:windowExitAnimation">@anim/nt_hold_out</item>
     </style>
 </resources>

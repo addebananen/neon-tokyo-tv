@@ -15,7 +15,12 @@ internal object YtShortsSeen {
     @Volatile private var app: Context? = null
     private var ids: LinkedHashSet<String>? = null
 
-    fun init(context: Context) { if (app == null) app = context.applicationContext }
+    fun init(context: Context) {
+        if (app != null) return
+        app = context.applicationContext
+        // (read before the rail's Shorts asks for it, which read it on the main thread: StrictMode, 1 Jan)
+        if (com.lumera.app.os.NeonOs.active) kotlin.concurrent.thread(name = "yt-shorts-seen", isDaemon = true) { synchronized(this) { runCatching { all() } } }
+    }
 
     private fun all(): LinkedHashSet<String> = ids ?: LinkedHashSet<String>().also { s ->
         app?.let { ctx -> YtGuest.prefs(ctx, PREFS).getString(KEY, null)?.split(',')?.filter { it.isNotBlank() }?.let { s.addAll(it) } }

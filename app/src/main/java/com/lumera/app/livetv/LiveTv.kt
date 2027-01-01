@@ -211,16 +211,23 @@ object LiveTv {
     private fun letGoOfTheGuide() {
         if (!com.lumera.app.os.NeonOs.active || !tidying.compareAndSet(false, true)) return
         CoroutineScope(SupervisorJob() + Dispatchers.Default + com.lumera.app.os.OsHealth.guard("the guide's rest")).launch {
-            combine(_guide, showing) { guide, screens -> guide.isNotEmpty() && screens == 0 }
+            combine(_guide, showing, lowAt) { guide, screens, low -> (guide.isNotEmpty() && screens == 0) to low }
                 .distinctUntilChanged()
-                .collectLatest { idle ->
+                .collectLatest { (idle, low) ->
                     if (!idle) return@collectLatest
-                    delay(GUIDE_IDLE_MS)
+                    // (the box short of room a moment ago, with the guide still on its way off the
+                    // screen: asked once, it said no and stayed half an hour; speed critic, round 31)
+                    if (low == 0L || android.os.SystemClock.elapsedRealtime() - low > LOW_FOR_MS) delay(GUIDE_IDLE_MS)
+                    lowAt.value = 0L
                     dropGuide()
                 }
         }
-        com.lumera.app.os.OsMemory.onLow { if (_guide.value.isNotEmpty() && showing.value == 0) dropGuide() }
+        com.lumera.app.os.OsMemory.onLow { if (_guide.value.isNotEmpty()) lowAt.value = android.os.SystemClock.elapsedRealtime() }
     }
+
+    /** When the box last ran low on memory with the guide in hand; 0 once it has been let go of. */
+    private val lowAt = MutableStateFlow(0L)
+    private const val LOW_FOR_MS = 60_000L
 
     /** How many screens with something of the guide are on the TV now ([seenGuide]). */
     internal val showing = MutableStateFlow(0)

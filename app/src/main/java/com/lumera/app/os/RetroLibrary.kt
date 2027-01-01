@@ -1208,6 +1208,14 @@ object RetroLibrary {
 
     fun lastGame(context: Context): Game? = lastGame(context, whose(context))
 
+    /** Whether [path] is there, asked of the disk once in ten minutes: Home's card asks as it is drawn. */
+    private fun there(path: String): Boolean {
+        val t = android.os.SystemClock.elapsedRealtime()
+        seen?.let { if (it.first == path && t - it.third < 600_000L) return it.second }
+        return File(path).exists().also { seen = Triple(path, it, t) }
+    }
+    @Volatile private var seen: Triple<String, Boolean, Long>? = null
+
     private fun lastGame(context: Context, p: String): Game? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val path = prefs.getString("retro_last$p", null) ?: return null
@@ -1218,7 +1226,7 @@ object RetroLibrary {
                 val label = prefs.getString("retro_last_label$p", null) ?: return@run null
                 val db = prefs.getString("retro_last_db$p", null) ?: return@run null
                 val pkg = prefs.getString("retro_last_in$p", null) ?: return@run null
-                if (!path.startsWith("${GameDrop.ROOT_PATH}/") && !File(path).exists()) return@run null
+                if (!path.startsWith("${GameDrop.ROOT_PATH}/") && !there(path)) return@run null
                 Game(label, path, prefs.getString("retro_last_core$p", null), db, pkg)
             }
     }

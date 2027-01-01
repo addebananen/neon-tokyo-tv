@@ -1285,10 +1285,14 @@ internal fun shadeOf(c: Color): Color {
 /** The colours of [art] for a [frame] ([coloursOf]), made off the main thread, and once for each picture: null until then. */
 @Composable
 internal fun rememberColoursOf(art: ImageBitmap, frame: Float = CoverShape): ImageBitmap? {
-    val field by androidx.compose.runtime.produceState(ColoursKept.of(art, frame), art, frame) {
-        value = ColoursKept.of(art, frame) ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { coloursOf(art, frame) }.getOrNull() }?.also { ColoursKept.keep(art, frame, it) }
+    // (a state of its own for each picture: kept from the one before, a cover stood in another's colours
+    // for a frame or three; speed critic, round 31)
+    return androidx.compose.runtime.key(art, frame) {
+        val field by androidx.compose.runtime.produceState(ColoursKept.of(art, frame)) {
+            value = ColoursKept.of(art, frame) ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { coloursOf(art, frame) }.getOrNull() }?.also { ColoursKept.keep(art, frame, it) }
+        }
+        field
     }
-    return field
 }
 
 private object ColoursKept {

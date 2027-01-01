@@ -115,6 +115,8 @@ class CcModel {
     var offerHdmi by mutableStateOf(false)
     /** Neon Tokyo OS: the sound output just picked, shown as picked while the box moves the sound there. */
     var soundAsk by mutableStateOf<SoundAsk?>(null)
+    /** Neon Tokyo OS: the network just picked, ticked while the box joins it. */
+    var wifiAsk by mutableStateOf<String?>(null)
     /** Neon Tokyo OS: the hand works in the box's settings under the panel: the still stands over it. */
     var covering by mutableStateOf(false)
     var profiles by mutableStateOf<List<HomeProfile>>(emptyList())
@@ -443,7 +445,7 @@ class CcModel {
             NetInfo.Kind.Ethernet -> list += CcRow("eth", "Ethernet", listOfNotNull(if (n.internet) "Internet" else "No internet", n.ip).joinToString(" · "), CcRow.Kind.Settings, checked = true)
             NetInfo.Kind.Wifi -> list += CcRow(
                 "wifi:${here.orEmpty()}", here ?: "Wi-Fi", listOfNotNull(if (n.internet) "Connected" else "No internet", n.band, n.mbps?.let { "$it Mbit/s" }, n.ip).joinToString(" · "),
-                CcRow.Kind.Wifi, checked = true, bars = n.bars
+                CcRow.Kind.Wifi, checked = wifiAsk == null, bars = n.bars
             )
             NetInfo.Kind.Other -> list += CcRow("other", "Network", listOfNotNull(if (n.internet) "Internet" else "No internet", n.ip).joinToString(" · "), CcRow.Kind.Settings, checked = true)
             NetInfo.Kind.Offline -> list += CcRow("offline", "Not connected", "Pick a network below", CcRow.Kind.Note, header = true)
@@ -452,7 +454,7 @@ class CcModel {
         if (others.isNotEmpty()) {
             list += CcRow("h:near", "OTHER NETWORKS", header = true)
             others.take(12).forEach { s ->
-                list += CcRow("wifi:${s.ssid}", s.ssid, NetRules.band(s.frequency), CcRow.Kind.Wifi, bars = NetRules.bars(s.rssi), secure = s.secure)
+                list += CcRow("wifi:${s.ssid}", s.ssid, if (wifiAsk == s.ssid) "Connecting\u2026" else NetRules.band(s.frequency), CcRow.Kind.Wifi, checked = wifiAsk == s.ssid, bars = NetRules.bars(s.rssi), secure = s.secure)
             }
         } else if (!canName) {
             list += CcRow("allow-names", "Show network names", "Android asks once. Nothing is located", CcRow.Kind.Settings)
@@ -1098,17 +1100,18 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 closeNow()
                 sendSound(device, disconnect = device.connected)
             }
-            row.key == "bt-settings" -> { closeNow(); start(BluetoothHelper.settingsIntent(service)) }
+            row.key == "bt-settings" -> leaving { start(BluetoothHelper.settingsIntent(service)) }
             row.key.startsWith("wifi:") -> {
                 if (row.checked) return back()
-                closeNow()
                 val name = row.key.removePrefix("wifi:")
+                if (NeonOs.box && pickWifi(name)) return
+                closeNow()
                 val helped = BluetoothHelper.request(service, name, BluetoothHelper.Task.Wifi, back = true)
                 if (!start(Intent(Settings.ACTION_WIFI_SETTINGS))) BluetoothHelper.cancel()
                 else if (!helped) com.lumera.app.os.OsNote.say(service, "Pick $name in the list", long = true)
             }
-            row.key == "wifi-settings" || row.key == "eth" -> { closeNow(); start(Intent(Settings.ACTION_WIFI_SETTINGS)) }
-            row.key == "allow-names" -> { closeNow(); ControlSetupActivity.open(service, names = true) }
+            row.key == "wifi-settings" || row.key == "eth" -> leaving { start(Intent(Settings.ACTION_WIFI_SETTINGS)) }
+            row.key == "allow-names" -> leaving { ControlSetupActivity.open(service, names = true) }
             row.key == "themes" -> leaveTo("themes")
             row.key.startsWith("profile:") -> {
                 HomeProfiles.get(service).select(row.key.removePrefix("profile:"))
@@ -1123,7 +1126,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 model.rowPressed = row.key to SystemClock.uptimeMillis()
                 readEq()
             }
-            row.key == "eq-tv" -> { closeNow(); start(Intent(Settings.ACTION_SOUND_SETTINGS)) }
+            row.key == "eq-tv" -> leaving { start(Intent(Settings.ACTION_SOUND_SETTINGS)) }
             row.key == "pic-format" -> show(CcPage.Modes)
             row.key == "notices-clear" -> {
                 val gone = com.lumera.app.os.OsNotices.list
@@ -1176,32 +1179,33 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 // It may ask for root (Magisk asks Adrian once) and reads the system: off the main thread
                 Thread {
                     com.lumera.app.os.BestPicture.apply(service)
-                    handler.post { readDisplay() }
-                    handler.postDelayed({ readDisplay() }, 1200)
+                    handler.post { readDisplaySoon() }
+                    handler.postDelayed({ readDisplaySoon() }, 1200)
                 }.apply { isDaemon = true }.start()
             }
             row.key == "pic-match" -> {
                 if (model.ugoosAfr) return
                 DisplayPrefs.setMatchRate(service, !model.matchRate)
+                // (turned at the press; what the system says is read behind it: speed critic, round 31)
+                model.matchRate = !model.matchRate
                 model.rowPressed = row.key to SystemClock.uptimeMillis()
-                readDisplay()
+                readDisplaySoon()
             }
             row.key == "pic-upscale" -> {
-                DisplayPrefs.setUpscale(service, DisplayPrefs.nextUpscale(model.upscale))
+                DisplayPrefs.nextUpscale(model.upscale).let { DisplayPrefs.setUpscale(service, it); model.upscale = it }
                 model.rowPressed = row.key to SystemClock.uptimeMillis()
-                readDisplay()
+                readDisplaySoon()
             }
             row.key == "pic-diag" -> { closeNow(); actions.diagnostics() }
             row.key == "pic-box" -> {
-                closeNow()
-                if (!start(Intent("android.settings.DISPLAY_SETTINGS"))) start(Intent(Settings.ACTION_SETTINGS))
+                leaving { if (!start(Intent("android.settings.DISPLAY_SETTINGS"))) start(Intent(Settings.ACTION_SETTINGS)) }
             }
             row.key.startsWith("mode:") -> {
                 // The picture changes behind the panel at once and the list stays, to see the next
-                DisplayPrefs.setUiPick(service, row.key.removePrefix("mode:").let { if (it == "auto") "" else it })
+                row.key.removePrefix("mode:").let { if (it == "auto") "" else it }.let { DisplayPrefs.setUiPick(service, it); model.uiPick = it }
                 model.rowPressed = row.key to SystemClock.uptimeMillis()
-                readDisplay()
-                handler.postDelayed({ readDisplay() }, 1200)
+                readDisplaySoon()
+                handler.postDelayed({ readDisplaySoon() }, 1200)
             }
             row.key.startsWith("sleep:") -> {
                 setSleep(row.key.removePrefix("sleep:").toIntOrNull() ?: 0, quiet = false)
@@ -1603,6 +1607,9 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         handler.postDelayed({ if (isOpen && soundSent == to) moveSound(to) }, 48L)
     }
 
+    /** How long a network has to answer before its row says it did not. */
+    private val WIFI_TOLD_MS = 15_000L
+
     private var soundSent: String? = null
 
     private fun moveSound(to: String) {
@@ -1672,6 +1679,53 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         }
     }
 
+    /**
+     * Neon Tokyo OS: OK on another network: its row is ticked and says so, and the panel stays while
+     * the box joins it (the settings hand works under the panel's own still, as for the sound). It
+     * was gone at the press and Android's page stood bare over what was there (speed critic, round
+     * 31). False when no hand can press it: then the page is the remote's.
+     */
+    private fun pickWifi(name: String): Boolean {
+        if (model.wifiAsk != null) return true
+        if (!BluetoothHelper.available(service)) return false
+        if (soundSent != null) dropSound()
+        SettingsHand.ended = { done -> wifiOver(name, done) }
+        if (!BluetoothHelper.request(service, name, BluetoothHelper.Task.Wifi, back = true)) { SettingsHand.ended = null; return false }
+        Log.i(TAG, "wifi: joining")
+        model.wifiAsk = name
+        model.covering = true
+        // (the tick's own frame first: opening a page of the box's takes a while)
+        handler.postDelayed({
+            if (model.wifiAsk == name && !start(Intent(Settings.ACTION_WIFI_SETTINGS))) { BluetoothHelper.cancel(); wifiOver(name, done = false) }
+        }, 48L)
+        return true
+    }
+
+    /** The hand pressed it and is out of the way, or left the page to the remote (a password, a name it never found). */
+    private fun wifiOver(name: String, done: Boolean) {
+        if (model.wifiAsk != name) return
+        Log.i(TAG, "wifi: ${if (done) "pressed" else "left to the remote"}")
+        if (!done) {
+            model.wifiAsk = null
+            BluetoothHelper.cancel()
+            closeNow()
+            com.lumera.app.os.OsNote.say(service, "Join $name here with the remote", long = true)
+            return
+        }
+        model.covering = false
+        scope.launch {
+            val end = SystemClock.uptimeMillis() + WIFI_TOLD_MS
+            while (isOpen && model.wifiAsk == name && model.net.ssid != name && SystemClock.uptimeMillis() < end) {
+                delay(500)
+                handler.removeCallbacks(netRefresh)
+                handler.post(netRefresh)
+            }
+            if (model.wifiAsk != name) return@launch
+            model.wifiAsk = null
+            if (isOpen && model.net.ssid != name && model.canName) com.lumera.app.os.OsNote.say(service, "$name didn\u2019t answer", long = true)
+        }
+    }
+
     private fun dropSound() {
         handler.removeCallbacks(soundLate)
         handler.removeCallbacks(soundSaid)
@@ -1680,6 +1734,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         SettingsHand.ended = null
         model.soundAsk = null
         model.covering = false
+        model.wifiAsk = null
         model.ride = -1
     }
 
@@ -1836,10 +1891,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         } else model.lookName = null
         model.quiet = Quiet.on(service)
         readEq()
-        if (NeonOs.box) scope.launch {
-            val read = withContext(Dispatchers.Default) { HdmiModeOwner.read(service) to !HdmiModeOwner.neonSwitches(service) }
-            readDisplay(read.first, read.second)
-        }
+        if (NeonOs.box) readDisplaySoon()
         previewDevices?.let { list ->
             model.devices = list
             model.btReady = true
@@ -1851,6 +1903,14 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     private fun clockNow(): String =
         if (NeonOs.active) com.lumera.app.os.osClock(service)
         else DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
+
+    /** What the picture's page says, asked of the system off the main thread. */
+    private fun readDisplaySoon() {
+        scope.launch {
+            val read = withContext(Dispatchers.Default) { HdmiModeOwner.read(service) to !HdmiModeOwner.neonSwitches(service) }
+            readDisplay(read.first, read.second)
+        }
+    }
 
     private fun readDisplay(read: Pair<List<HdmiModeOwner.Mode>, HdmiModeOwner.Mode?> = HdmiModeOwner.read(service), ugoos: Boolean = !HdmiModeOwner.neonSwitches(service)) {
         val (modes, now) = read

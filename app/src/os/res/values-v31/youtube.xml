@@ -2,6 +2,8 @@
 <resources>
     <style name="Theme.NeonYouTube" parent="Theme.Lumera">
         <item name="android:windowBackground">@color/nt_youtube_night</item>
+        <!-- (no empty window first: what was on the screen stays until YouTube has drawn) -->
+        <item name="android:windowDisablePreview">true</item>
         <item name="android:windowSplashScreenBackground">@color/nt_youtube_night</item>
     </style>
 </resources>

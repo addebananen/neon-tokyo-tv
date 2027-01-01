@@ -727,7 +727,10 @@ class NeonOverlayService : AccessibilityService() {
         if (pkg == packageName && (diagnostics != null || hud != null || className?.contains("Toast") == true)) return
         foreground = pkg
         foregroundClass = className
-        if (pkg != packageName || className?.endsWith("Activity") == true) homeVeil.lift()
+        // (only Home standing there is Home: a dialog or an app's own window on the way let the veil go
+        // over the game, and its own longest wait ends it if Home never comes; speed critic, round 31)
+        if (pkg == packageName && className?.endsWith("HomeActivity") == true) homeVeil.lift()
+        OpeningHold.front(pkg, className, packageName)
         inFront = pkg
         if (pkg != packageName) screenInFront = null
         else if (className?.endsWith("Activity") == true) screenInFront = className
@@ -885,6 +888,7 @@ class NeonOverlayService : AccessibilityService() {
         gameMode?.release()
         gameMode = null
         homeVeil.gone()
+        OpeningHold.lift("the service went")
         gameBar?.close()
         gameBar = null
         padListener?.let { l -> runCatching { getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(l) } }
@@ -966,7 +970,7 @@ class NeonOverlayService : AccessibilityService() {
     @Volatile private var passBackUntil = 0L
     private val guideHeld = Runnable {
         guideFired = true
-        if ((com.lumera.app.os.OsGames.inFront ?: foreground)?.let { com.lumera.app.os.OsGames.serviceOf(it)?.name } == "RetroArch") homeVeil.down()
+        if ((com.lumera.app.os.OsGames.inFront ?: foreground)?.let { com.lumera.app.os.OsGames.serviceOf(it)?.name } == "RetroArch") onMain { homeVeil.down() }
         // (a classic game kept where it is first, its own save written: function critic 9)
         GameBar.keepThen(com.lumera.app.os.OsGames.inFront ?: foreground) { goHomeFromPad(SystemClock.uptimeMillis()) }
     }

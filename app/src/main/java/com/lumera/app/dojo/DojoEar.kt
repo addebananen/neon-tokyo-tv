@@ -29,6 +29,8 @@ internal class DojoEar(private val slides: Boolean = true) {
         const val EVERY_MS = 8L
         /** Plucks waiting for their note at most (a burst of them: the oldest let go). */
         const val MAX_WAITING = 32
+        /** Nobody has asked what was heard for this long: the page is out of sight (Home, the box asleep). */
+        const val UNASKED_NS = 15_000_000_000L
     }
 
     private val starts = java.util.concurrent.ConcurrentLinkedQueue<Onset>()
@@ -41,7 +43,8 @@ internal class DojoEar(private val slides: Boolean = true) {
     private var lastMidi = -1
     private var lastVersion = -1L
     private var readings = 0
-    private var started = false
+    @Volatile private var started = false
+    @Volatile private var askedAt = 0L
 
     /** Every pluck so far has its note (or never will). */
     val settled: Boolean get() = waiting == 0 && starts.isEmpty() && heard.isEmpty()
@@ -59,6 +62,7 @@ internal class DojoEar(private val slides: Boolean = true) {
         candidate = -1
         lastMidi = -1
         readings = 0
+        askedAt = System.nanoTime()
         started = true
         val low = if (Neck.low < 0) LOW_FIVE else LOW_FOUR
         Thread({ listen(my, cursor, low) }, "NeonDojoEar").apply { isDaemon = true; start() }
@@ -74,6 +78,12 @@ internal class DojoEar(private val slides: Boolean = true) {
         /** Plucks whose note isn't known yet, oldest first. */
         val plucks = ArrayDeque<Onset>()
         while (run.get() == my) {
+            // (left standing behind Home or a sleeping box it listened a hundred times a second for ever,
+            // and kept every note: it stops, and the next question starts it anew; speed critic, round 31)
+            if (System.nanoTime() - askedAt > UNASKED_NS) {
+                if (run.compareAndSet(my, my + 1)) { waiting = 0; starts.clear(); heard.clear(); started = false }
+                return
+            }
             if (Jam.live) {
                 val n = Jam.onsets(cursor, frames, dbs)
                 for (i in 0 until n) plucks.addLast(Onset(frames[i], dbs[i]))
@@ -99,6 +109,7 @@ internal class DojoEar(private val slides: Boolean = true) {
 
     /** What was heard since the last call: note starts (for timing) and notes (for pitch). */
     fun poll(onsets: MutableList<Onset>, notes: MutableList<Heard>) {
+        askedAt = System.nanoTime()
         if (!Jam.live) return
         if (!started) reset()
         while (true) {

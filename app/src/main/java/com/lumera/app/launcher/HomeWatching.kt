@@ -85,12 +85,13 @@ internal object HomeWatchingSource {
      * comes up under the player, as a hand-off from the phone opens it.
      */
     fun play(context: Context, profileId: Int, entry: ContinueEntry) {
-        HomeApps.start(
-            context,
-            openIntent(context, profileId, entry)
-                .putExtra(MainActivity.EXTRA_OPEN_VIDEO, videoOf(entry))
-                .putExtra(MainActivity.EXTRA_OPEN_AUTOPLAY, true)
-        )
+        val intent = openIntent(context, profileId, entry)
+            .putExtra(MainActivity.EXTRA_OPEN_VIDEO, videoOf(entry))
+            .putExtra(MainActivity.EXTRA_OPEN_AUTOPLAY, true)
+        // (the film's picture stays on the glass until its page stands under it)
+        if (com.lumera.app.overlay.OpeningHold.over(context, entry.background, MainActivity::class.java)) {
+            com.lumera.app.overlay.OpeningHold.then { if (!HomeApps.start(context, intent)) com.lumera.app.overlay.OpeningHold.lift("could not open") }
+        } else HomeApps.start(context, intent)
     }
 
     /** The video to play for [entry]: a series' episode as Stremio names it ("tt…:2:5"), else the title. */

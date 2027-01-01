@@ -78,7 +78,11 @@ internal object AlbumStore {
                 Thread.sleep(4_000)
                 // (the one on Home stands again where nobody in it is hidden, unless it was put there by hand)
                 val home = AlbumWallpaper.standing(context)
+                val sound = context.getSystemService(android.media.AudioManager::class.java)
                 old.forEachIndexed { i, p ->
+                    // (five hundred pictures through a face finder is minutes of work: never beside a game or a
+                    // film, which need the box's cores for themselves; speed critic, round 31)
+                    while (com.lumera.app.os.NeonOs.box && (com.lumera.app.os.OsGames.inFront != null || sound?.isMusicActive == true)) Thread.sleep(5_000)
                     AlbumRead.look(p.id, p.file, p.added)?.let { p.seen(it) } ?: run { p.finder = AlbumFaces.FINDER }
                     if (i % 20 == 19) write(context)
                     Thread.sleep(60)

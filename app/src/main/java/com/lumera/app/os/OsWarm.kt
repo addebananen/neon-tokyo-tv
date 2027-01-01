@@ -30,6 +30,25 @@ internal object OsWarm {
         "neon_dream", "neon_os_notices", "settings", "neon_os_picture", "neon_home_bluetooth",
         // (the app switcher's list, read as the film app leaves the front: StrictMode, round 12)
         "app_switcher",
+        // (who plays what, for the Continue card: StrictMode, 1 Jan)
+        "neon_retro_people",
+        // (when the box took its update, said first in Settings)
+        "neon_os_versions",
+    )
+
+    /** Every font of the app, Home's own first (the store holds sixteen). */
+    private val LETTERS = listOf(
+        com.lumera.app.R.font.outfit_medium,
+        com.lumera.app.R.font.outfit_semibold,
+        com.lumera.app.R.font.outfit_bold,
+        com.lumera.app.R.font.outfit_regular,
+        com.lumera.app.R.font.neon_jp,
+        com.lumera.app.R.font.nunito_bold,
+        com.lumera.app.R.font.nunito_bold_italic,
+        com.lumera.app.R.font.kanit_medium,
+        com.lumera.app.R.font.kanit_semibold_italic,
+        com.lumera.app.R.font.kanit_medium_italic,
+        com.lumera.app.R.font.oswald_medium,
     )
 
     fun start(app: Context) {
@@ -40,6 +59,11 @@ internal object OsWarm {
                 // thread of its own as it is first named: a handful here), then waited for...
                 val first = HOME_FIRST.mapNotNull { n -> runCatching { app.getSharedPreferences(n, Context.MODE_PRIVATE) }.getOrNull() }
                 first.forEach { p -> runCatching { p.all } }
+                // (and the letters: each font's file was read on the main thread by the first words set in
+                // it, Compose asking the same store these go into; the bass thread found it in StrictMode)
+                if (NeonOs.box) LETTERS.forEach { f -> runCatching { androidx.core.content.res.ResourcesCompat.getFont(app, f) } }
+                // (the name in neon tubes on Who's watching? and the first setup; Android keeps it as it does the others)
+                if (NeonOs.box) runCatching { android.graphics.Typeface.createFromAsset(app.assets, "fonts/tiltneon.ttf") }
                 // ...then the rest, one after another on this thread (round 7's every file at
                 // once started up to 80 threads beside Home's first frame, the speed critic, round 8)
                 File(app.dataDir, "shared_prefs").listFiles().orEmpty()
@@ -53,6 +77,14 @@ internal object OsWarm {
             // forecast and a season of games were parsed in Home's first frame (speed critic, round 28)
             runCatching { com.lumera.app.launcher.HomeWeather.keptForecast(app) }
             runCatching { com.lumera.app.launcher.HomeHockey.kept(app) }
+            // (the game gone on with: whether its file is still there is asked of the disk)
+            if (NeonOs.box) runCatching { RetroLibrary.lastGame(app) }
+            // (and what the one at the TV wears, a dozen readings of it: Settings says its name as it opens)
+            if (NeonOs.box) runCatching {
+                val who = com.lumera.app.launcher.HomeProfiles.get(app).active()
+                com.lumera.app.launcher.wornLookName(app, who)
+                com.lumera.app.launcher.wornOn(app, who, "Wallpaper")
+            }
             // (and the album's list: a film's page, Look & feel and the album itself ask for it as they open)
             if (NeonOs.box) runCatching { com.lumera.app.album.AlbumStore.load(app) }
             // Then the OS's interface sounds (some twenty asset files opened), which Home otherwise
