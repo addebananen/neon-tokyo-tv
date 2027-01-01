@@ -262,9 +262,13 @@ sleep 8
 for _ in 1 2 3 4 5 6 7; do adb shell input keyevent 22; sleep 2; done
 sleep 9
 j_shot dojo-home-tile
-# (OK: it grows out of its tile, in its own night from the first frame)
+# (OK: it grows out of its tile, in its own night from the first frame. The bass was left on a D
+# yesterday: the day's first sight of it gives the note back)
+jam --es left 38:1; sleep 1
 adb shell input keyevent 23; sleep 0.4
 j_now dojo-opening
+for _ in $(seq 1 90); do adb logcat -d -s BassDojo:I | grep -q "left on" && break; sleep 0.5; done
+if adb logcat -d -s BassDojo:I | grep -q "left on"; then sleep 0.6; j_now dojo-left-on; else echo "::warning::Bass Dojo: the note from the day before never rang"; fi
 sleep 6
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 4
 dojo() { adb shell am start -n "$PKG/com.lumera.app.dojo.DojoActivity" "$@" > /dev/null 2>&1; }
@@ -277,6 +281,9 @@ jam --es dojocard on
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 8
 j_shot dojo-today
+# (the last note played dies away on the card and on the Dojo's tile once the Dojo is left)
+jam --es echo 38; sleep 0.5
+j_now dojo-today-echo
 jam --es dojocard off
 # (it opens on Continue: the next lesson, one press away)
 dojo --es open home --ei focus -1
@@ -434,6 +441,24 @@ sleep 5
 j_shot dojo-other-kept
 adb logcat -d -s BassDojo:I | grep "duet" | tail -4 >> "$j_log"
 jam --es dojo other:-1
+# Let it ring: with a bass in, an open string chooses. Held on its way for the pictures, then for
+# real: the low E plucked on the Dojo's home, and Continue's lesson has to start by itself
+jam --es ring 0:0.6
+dojo --es open home --ei focus -1
+sleep 8
+j_shot dojo-ring-home
+jam --es ring on; sleep 3
+u1=$(d_count "let ring"); up=$(d_count "play ")
+for _ in 1 2 3 4; do
+  jam --es ring note:28
+  d_wait "let ring" 9 "$u1" && break
+done
+if d_wait "play " 6 "$up"; then
+  echo "let it ring: the low E played Continue" >> "$j_log"
+  sleep 4
+  j_shot dojo-ring-lesson
+else fail "Bass Dojo: the low E rang and chose nothing"; fi
+jam --es ring off
 adb logcat -d -s BassDojo:* | tail -n 30 >> "$j_log"
 adb logcat -d -s BassDojo:I | grep -q "play notes 3" || fail "Bass Dojo: the note lesson never started"
 adb logcat -d -s BassDojo:I | grep -q "result" || fail "Bass Dojo: no lesson reached its result"
@@ -483,6 +508,12 @@ p_open() { adb logcat -d -s JamPanel:I | grep -c ": open"; }
 j_focus() { adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r'; }
 o0=$(p_open)
 jam --es jam start
+# (the OS says first, in its own look, what Android is about to ask: OK goes on to the question.
+# This waited for Android's own page behind it, which never came by itself: run 1056)
+for _ in $(seq 1 20); do j_focus | grep -q "JamAllowActivity" && break; sleep 1; done
+sleep 3
+j_shot jam-permission-first
+adb shell input keyevent KEYCODE_DPAD_CENTER
 for _ in $(seq 1 20); do j_focus | grep -qi "permission" && break; sleep 1; done
 sleep 4
 j_shot jam-permission

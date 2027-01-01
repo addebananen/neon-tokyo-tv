@@ -12,92 +12,106 @@ internal data class Onset(val frame: Long, val db: Float)
 
 /**
  * Bass Dojo's ear on the cable: the engine's note starts (each one a pluck, to the millisecond)
- * joined with the tuner's pitch read a moment later, when the string has settled. A note changed
- * without a new pluck (a hammer-on, a slide) is heard from the pitch alone. No microphone: what
- * the sound card's input carries, after nothing but the engine's own clean-up.
+ * joined with the pitch read from what rang after it. A note changed without a new pluck (a
+ * hammer-on, a slide) is heard from the pitch alone. No microphone: what the sound card's input
+ * carries, after nothing but the engine's own clean-up.
+ *
+ * It listens on a thread of its own, a hundred times a second, and keeps what it heard until the
+ * page asks: a picture that stands still for seconds (a slow frame, a box busy with something else)
+ * loses no note, and an answer never waits for a frame to be asked for.
  */
-internal class DojoEar {
+internal class DojoEar(private val slides: Boolean = true) {
     private companion object {
-        /** A five-string's low B is 31 Hz, the low E 41 Hz, the G string's 12th fret 196 Hz. */
-        const val LOW_HZ = 28f
+        /** A five-string's low B is 31 Hz, a four-string's low E 41 Hz (37 tuned down to D), the G string's 12th fret 196 Hz. */
+        const val LOW_FIVE = 28f
+        const val LOW_FOUR = 35f
         const val HIGH_HZ = 450f
+        const val EVERY_MS = 8L
         /** Plucks waiting for their note at most (a burst of them: the oldest let go). */
-        const val MAX_WAITING = 16
+        const val MAX_WAITING = 32
     }
 
-    private val cursor = LongArray(1)
-    private val frames = LongArray(64)
-    private val dbs = FloatArray(64)
-    /** Plucks whose note isn't known yet, oldest first. */
-    private val plucks = ArrayDeque<Onset>()
-    private val askFrames = LongArray(MAX_WAITING)
+    private val starts = java.util.concurrent.ConcurrentLinkedQueue<Onset>()
+    private val heard = java.util.concurrent.ConcurrentLinkedQueue<Heard>()
+    @Volatile private var waiting = 0
+    /** Which listening is the one that counts: a reset or a close ends the one before it. */
+    private val run = java.util.concurrent.atomic.AtomicInteger(0)
     private var candidate = -1
     private var candidateSince = 0L
     private var lastMidi = -1
-    private var lastFrame = 0L
     private var lastVersion = -1L
     private var readings = 0
     private var started = false
-    private var lastAsk = 0L
+
+    /** Every pluck so far has its note (or never will). */
+    val settled: Boolean get() = waiting == 0 && starts.isEmpty() && heard.isEmpty()
 
     /** Starts listening from now (what came before is not this question's). */
     fun reset() {
+        val my = run.incrementAndGet()
         // (past every start kept: from the first of them, only 64 were taken here, and the rest
         // came as the lesson's own first notes, long before any beat: the speed critic, round 24)
-        cursor[0] = Long.MAX_VALUE
-        if (Jam.live) Jam.onsets(cursor, frames, dbs)
-        plucks.clear()
-        while (Jam.pluckTake() != null) { /* an earlier ear's answers */ }
+        val cursor = longArrayOf(Long.MAX_VALUE)
+        if (Jam.live) Jam.onsets(cursor, LongArray(64), FloatArray(64))
+        starts.clear()
+        heard.clear()
+        waiting = 0
         candidate = -1
         lastMidi = -1
         readings = 0
         started = true
+        val low = if (Neck.low < 0) LOW_FIVE else LOW_FOUR
+        Thread({ listen(my, cursor, low) }, "NeonDojoEar").apply { isDaemon = true; start() }
     }
 
-    /**
-     * What was heard since the last call: note starts (for timing) and notes (for pitch). Called
-     * every frame while a lesson listens; a slow frame only makes a note come a moment later,
-     * never lost (each pluck's note is read from the engine's kept history).
-     */
+    /** The page is left: nothing listens any more. */
+    fun close() { run.incrementAndGet(); started = false }
+
+    private fun listen(my: Int, cursor: LongArray, low: Float) {
+        val frames = LongArray(64)
+        val dbs = FloatArray(64)
+        val out = FloatArray(4)
+        /** Plucks whose note isn't known yet, oldest first. */
+        val plucks = ArrayDeque<Onset>()
+        while (run.get() == my) {
+            if (Jam.live) {
+                val n = Jam.onsets(cursor, frames, dbs)
+                for (i in 0 until n) plucks.addLast(Onset(frames[i], dbs[i]))
+                while (plucks.size > MAX_WAITING) plucks.removeFirst()
+                waiting = plucks.size
+                if (run.get() != my) return
+                for (i in 0 until n) starts.add(Onset(frames[i], dbs[i]))
+                while (plucks.isNotEmpty()) {
+                    val p = plucks.first()
+                    val status = Jam.pluckNote(p.frame, low, HIGH_HZ, out)
+                    if (status == 0) break // (not played long enough yet: asked again in a moment)
+                    plucks.removeFirst()
+                    // (-1: a muted or ghost note, no clear pitch: it still counted for timing)
+                    if (status != 1 || run.get() != my) continue
+                    val m = out[2].roundToInt()
+                    heard.add(Heard(m, (out[2] - m) * 100f, p.frame, p.db))
+                }
+                waiting = plucks.size
+            }
+            try { Thread.sleep(EVERY_MS) } catch (_: InterruptedException) { return }
+        }
+    }
+
+    /** What was heard since the last call: note starts (for timing) and notes (for pitch). */
     fun poll(onsets: MutableList<Onset>, notes: MutableList<Heard>) {
         if (!Jam.live) return
         if (!started) reset()
-        val n = Jam.onsets(cursor, frames, dbs)
-        for (i in 0 until n) {
-            val o = Onset(frames[i], dbs[i])
-            onsets += o
-            plucks.addLast(o)
+        while (true) {
+            onsets += starts.poll() ?: break
             candidate = -1
             readings = 0
         }
-        while (plucks.size > MAX_WAITING) plucks.removeFirst()
-        // the notes of the plucks answered since, in order
         while (true) {
-            val a = Jam.pluckTake() ?: break
-            val i = plucks.indexOfFirst { it.frame == a.onset }
-            if (i < 0) continue // (a pluck no longer waiting: an earlier ask's answer)
-            repeat(i) { plucks.removeFirst() }
-            val p = plucks.removeFirst()
-            val nt = a.note
-            if (a.status == 1 && nt != null) {
-                val m = nt.midi.roundToInt()
-                notes += Heard(m, nt.cents, p.frame, p.db)
-                lastMidi = m
-                lastFrame = p.frame
-            }
-            // (-1: a muted or ghost note, no clear pitch: it still counted for timing)
+            val h = heard.poll() ?: break
+            notes += h
+            lastMidi = h.midi
         }
-        val now = Jam.frame()
-        if (plucks.isNotEmpty()) {
-            // asked again every 20 ms of the engine's clock until each one is known
-            if (now - lastAsk >= (0.02f * Jam.sampleRate()).toLong()) {
-                lastAsk = now
-                var k = 0
-                for (p in plucks) { if (k >= askFrames.size) break; askFrames[k++] = p.frame }
-                Jam.pluckAsk(askFrames, k, LOW_HZ, HIGH_HZ)
-            }
-            return
-        }
+        if (waiting > 0 || !slides) return
         // (one reading per tuner update, the poll's own pace)
         val version = Jam.reads
         if (version == lastVersion) return
@@ -107,11 +121,10 @@ internal class DojoEar {
         // no pluck: a new pitch held for three readings is a hammer-on or a slide
         // (the same note an octave off is the tuner's flip on a fading string, not a new note)
         if (midi < 0 || (lastMidi >= 0 && Math.floorMod(midi - lastMidi, 12) == 0)) { candidate = -1; readings = 0; return }
-        if (midi == candidate) readings++ else { candidate = midi; readings = 1; candidateSince = now }
+        if (midi == candidate) readings++ else { candidate = midi; readings = 1; candidateSince = Jam.frame() }
         if (readings >= 3) {
             notes += Heard(midi, note!!.cents, candidateSince, -30f)
             lastMidi = midi
-            lastFrame = candidateSince
             candidate = -1
             readings = 0
         }

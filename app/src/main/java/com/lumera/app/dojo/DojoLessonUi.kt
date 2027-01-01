@@ -115,7 +115,9 @@ internal fun LessonScreen(lesson: Lesson) {
             },
             bars = groove != null, heat = { heat.value }
         )
-        Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 30.dp)) {
+        // (gone behind the result: its bright words were read through the veil, round 66)
+        val away = animateFloatAsState(if (lesson.result != null) 0f else 1f, tween(240), label = "DojoAway")
+        Column(Modifier.fillMaxSize().graphicsLayer { alpha = away.value }.padding(horizontal = 48.dp, vertical = 30.dp)) {
             LessonHeader(lesson)
             Spacer(Modifier.height(10.dp))
             Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -368,7 +370,7 @@ private fun NoteLessonUi(l: NoteLesson) {
         }
         Spacer(Modifier.weight(1f))
         // (a row of notes above it: the neck a little lower, so the line under it stays whole)
-        if (q != null) Fretboard(l, q, accent, now, Modifier.fillMaxWidth().height(if (q.targets.size > 1) 164.dp else 172.dp))
+        if (q != null) Fretboard(l, q, accent, now, Modifier.fillMaxWidth().height(if (q.targets.size > 1) 176.dp else 182.dp))
         Spacer(Modifier.height(8.dp))
         val deaf = !l.demo && (!com.lumera.app.jam.Jam.live || com.lumera.app.jam.Jam.problem != null)
         Say(
@@ -486,7 +488,7 @@ private fun NoteRow(l: NoteLesson, q: Theory.Question, accent: Color) {
                     Modifier.size(52.dp).graphicsLayer { val s = 1f + 0.12f * lit * (1f - lit) * 4f; scaleX = s; scaleY = s }.drawBehind {
                         val r = size.minDimension / 2f
                         // (the same signs as the neck under it, round 10: the last played full, the
-                        // older ones dim, the next a white disc, the rest an outline)
+                        // older ones dim, the next in a broken ring, the rest an outline)
                         if (done) {
                             drawCircle(accent.copy(alpha = if (lastDone) 0.9f else 0.4f), r)
                             drawCircle(accent.copy(alpha = if (lastDone) 1f else 0.5f), r, style = Stroke(2.5f * density))
@@ -494,8 +496,12 @@ private fun NoteRow(l: NoteLesson, q: Theory.Question, accent: Color) {
                             drawCircle(accent.copy(alpha = 0.32f), r)
                             drawCircle(accent, r, style = Stroke(3f * density))
                         } else if (next) {
-                            drawCircle(Color.White.copy(alpha = 0.3f), r + 5f * density, style = Stroke(2.5f * density))
-                            drawCircle(Color.White.copy(alpha = 0.92f), r)
+                            // (white is the remote's place: the note asked is its skill's colour, a broken
+                            // ring round a dark one, round 22)
+                            drawCircle(lerp(accent, Color.White, 0.35f), r + 3.8f * density, style = Stroke(2.6f * density, pathEffect = dashes(r + 3.8f * density)))
+                            drawCircle(Ink, r)
+                            drawCircle(accent.copy(alpha = 0.3f), r)
+                            drawCircle(lerp(accent, Color.White, 0.35f), r, style = Stroke(2.5f * density))
                         } else {
                             // (to come: the neck's own ring in the skill's colour)
                             drawCircle(accent.copy(alpha = 0.16f), r)
@@ -508,7 +514,7 @@ private fun NoteRow(l: NoteLesson, q: Theory.Question, accent: Color) {
                         done || !hideNames -> tg.name
                         else -> "?"
                     }
-                    Say(text, 20.sp, font = Heavy, color = if (lastDone || (next && !done)) Ink else if (done) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.85f))
+                    Say(text, 20.sp, font = Heavy, color = if (lastDone) Ink else if (next) Color.White else if (done) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.85f))
                 }
                 Spacer(Modifier.height(4.dp))
                 // (an ear drill's degrees would give the answer away: said once the note is played)
@@ -537,6 +543,11 @@ private fun viewOf(l: NoteLesson, q: Theory.Question): IntRange {
  * inlays, where the notes are while learning, the next one asked ringed, what was played lit,
  * and a wrong note shown where it was.
  */
+private val NUMBERS = 20.dp
+
+/** The broken ring round what is asked for: ten pieces round a ring of radius [r]. */
+private fun dashes(r: Float): androidx.compose.ui.graphics.PathEffect { val p = (2 * PI * r / 10).toFloat(); return androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(p * 0.62f, p * 0.38f)) }
+
 @Composable
 private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () -> Long, modifier: Modifier) {
     val frets = viewOf(l, q)
@@ -553,8 +564,8 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
     NeckWood(frets, Neck.all.toList(), 12.dp, Modifier.matchParentSize()) { s ->
         // (the same measures as the notes' below)
         val top = 22.dp.toPx()
-        val foot = s.height - 30.dp.toPx()
-        WoodPlace(Rect(42.dp.toPx(), 0f, s.width - 8.dp.toPx(), foot + 22.dp.toPx()), (foot - top) / (Neck.count - 1f)) { foot - (it - Neck.low) * (foot - top) / (Neck.count - 1f) }
+        val foot = s.height - NUMBERS.toPx() - 20.dp.toPx()
+        WoodPlace(Rect(42.dp.toPx(), 0f, s.width - 8.dp.toPx(), foot + 20.dp.toPx()), (foot - top) / (Neck.count - 1f)) { foot - (it - Neck.low) * (foot - top) / (Neck.count - 1f) }
     }
     Canvas(Modifier.matchParentSize()) {
         val n = frets.last - frets.first + 1
@@ -563,7 +574,7 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
         // (equal margins above the G string and under the E string: the E sat on the wood's edge
         // and its markers hung over it, round 12)
         val top = 22.dp.toPx()
-        val bottom = size.height - 30.dp.toPx()
+        val bottom = size.height - NUMBERS.toPx() - 20.dp.toPx()
         val fw = (right - left) / n
         // (fewer frets drawn: larger notes on them)
         val nr = (if (Neck.low < 0) 13.dp else if (n <= 7) 16.dp else 14.dp).toPx()
@@ -659,13 +670,16 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
         if (l.showMap && sp != null && sp.f in frets && l.phase == NoteLesson.Phase.Play) {
             val c = Offset(x(sp.f), y(sp.s))
             val root = map != null && q.targets.size > 1 && tg.pc == rootPc
-            place(root, Color.White.copy(alpha = 0.25f + 0.35f * breathe), nr + (3f + 3f * breathe).dp.toPx(), c, Stroke(2.5.dp.toPx()))
-            // (the note asked now the brightest thing on the neck: white, its name in ink, as the row
-            // above marks it; a played note is the instrument's colour, the earlier ones dim)
+            val out = nr + (4f + 2.5f * breathe).dp.toPx()
+            place(root, lerp(accent, Color.White, 0.35f).copy(alpha = 0.6f + 0.4f * breathe), out, c, Stroke(3.dp.toPx(), pathEffect = dashes(out)))
+            // (the note asked now in a broken ring that breathes, as the row above marks it; a played
+            // note is filled with the colour, the earlier ones dim; white is the remote's, round 22)
             if (map != null && q.targets.size > 1) {
-                place(root, Color.White.copy(alpha = 0.92f), nr, c)
+                place(root, Ink, nr, c)
+                place(root, accent.copy(alpha = 0.3f), nr, c)
+                place(root, lerp(accent, Color.White, 0.35f), nr, c, Stroke(2.5.dp.toPx()))
                 val nm = tg?.name.orEmpty()
-                val tl = laid.getOrPut("t$nm") { words.measure(nm, TextStyle(color = Ink, fontSize = 13.sp, fontFamily = Heavy)) }
+                val tl = laid.getOrPut("t$nm") { words.measure(nm, TextStyle(color = Color.White, fontSize = 13.sp, fontFamily = Heavy)) }
                 drawText(tl, topLeft = Offset(c.x - tl.size.width / 2f, c.y - tl.size.height / 2f))
             }
         }
@@ -792,7 +806,8 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
             }
         }
     }
-    Row(Modifier.fillMaxWidth().padding(start = 42.dp, end = 8.dp)) {
+    // (on a strip of their own under the wood: at its top edge the notes lay over them, round 66)
+    Row(Modifier.align(Alignment.BottomStart).height(NUMBERS).fillMaxWidth().padding(start = 42.dp, end = 8.dp), verticalAlignment = Alignment.Bottom) {
         for (f in frets) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             Say("$f", 12.sp, color = if (f in setOf(3, 5, 7, 9, 12)) Soft else Faint, font = Heavy)
         }
@@ -1153,6 +1168,8 @@ private fun RootNeck(l: GrooveLesson, accent: Color, now: () -> Long, modifier: 
 
 @Composable
 private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
+    val choices = DojoNav.resultChoices(lesson, r)
+    LetRingLoop(r, choices.size, { DojoNav.resultFocus = it }) { i -> choices.getOrNull(i)?.second?.invoke() }
     val accent = lesson.skill.color
     val enter = remember { Animatable(0f) }
     LaunchedEffect(r) {
@@ -1359,6 +1376,8 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
             }
             Spacer(Modifier.height(18.dp))
             ResultButtons(lesson, r)
+            // (said in the card, under what it is about; a new belt needs the room itself)
+            if (LetRing.on && !r.beltUp) { Spacer(Modifier.height(10.dp)); Say("Let a string ring, or press OK", 12.sp, color = Soft) }
         }
     }
 }
@@ -1460,15 +1479,18 @@ private fun RunStrip(marks: List<Lesson.Mark>, perBar: Int, r: DojoProgress.Resu
 
 /** The result's three choices, the one in focus on a white plate. */
 @Composable
-private fun ResultButtons(lesson: Lesson, r: DojoProgress.Result) = DojoButtons(DojoNav.resultChoices(lesson, r).map { it.first }, DojoNav.resultFocus)
+private fun ResultButtons(lesson: Lesson, r: DojoProgress.Result) = DojoButtons(DojoNav.resultChoices(lesson, r).map { it.first }, DojoNav.resultFocus, strings = 3)
 
 /** A row of what OK can do, the one in focus white. */
 @Composable
-internal fun DojoButtons(labels: List<String>, focus: Int) {
+internal fun DojoButtons(labels: List<String>, focus: Int, strings: Int = 0) {
+    val own = com.lumera.app.jam.accentOf(false)
     // (the gaps wide enough that the one in focus, a touch larger, leaves the same air as the rest)
     Row(horizontalArrangement = Arrangement.spacedBy(if (labels.size > 3) 11.dp else 18.dp)) {
         labels.forEachIndexed { i, label ->
             val focused = focus == i
+            val tag = if (i < strings) LetRing.string(i) else null
+            val side = if (labels.size > 3) (if (strings > 0 && LetRing.on) 13.dp else 17.dp) else 22.dp
             val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 1f, stiffness = 700f), label = "DojoBtn")
             Box(
                 Modifier
@@ -1476,10 +1498,16 @@ internal fun DojoButtons(labels: List<String>, focus: Int) {
                     .graphicsLayer { val s = 1f + 0.04f * lit; scaleX = s; scaleY = s }
                     .drawBehind {
                         drawRoundRect(lerp(Color.White.copy(alpha = 0.1f), Color.White, lit), cornerRadius = CornerRadius(size.height / 2))
+                        if (i < strings) ringFill(LetRing.fillOf(i), own, size.height / 2)
                     }
-                    .padding(horizontal = if (labels.size > 3) 17.dp else 22.dp, vertical = 10.dp)
+                    .padding(start = if (tag != null) 11.dp else side, end = side, top = 10.dp, bottom = 10.dp),
+                contentAlignment = Alignment.CenterStart
             ) {
-                Say(label, 15.sp, color = lerp(Color.White, Ink, lit), font = Heavy)
+                // (its open string, with a bass in: let it ring and it is chosen)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (tag != null) { Spacer(Modifier.width(2.dp)); StringTag(tag, 0f, lerp(Color.White, Ink, lit), 19); Spacer(Modifier.width(9.dp)) }
+                    Say(label, 15.sp, color = lerp(Color.White, Ink, lit), font = Heavy)
+                }
             }
         }
     }
@@ -1520,6 +1548,7 @@ internal fun BeltKnot(color: Color, modifier: Modifier) {
 internal fun TunerScreen(t: Tuner) {
     val accent = DojoData.TUNE.color
     val now = clockMs()
+    LetRingLoop(t.allAt > 0L, if (t.allAt > 0L) 1 else 0, {}) { DojoProgress.continueAt()?.let { DojoActivity.current?.play(it.first, it.second) } }
     Box(Modifier.fillMaxSize()) {
         // (the wave rises under the string plucked, where its circle stands)
         DojoBackdrop(accent, place = { (t.string.coerceIn(0, t.strings.lastIndex) - t.strings.lastIndex / 2f) * 104f / 480f })
@@ -1548,7 +1577,9 @@ internal fun TunerScreen(t: Tuner) {
             // (the bead, its colour and the words all say this one figure: the bead stood in the green
             // while the words still said 22 cents sharp, critic round 62)
             val shown = if (s >= 0) needle * 50f else 0f
-            val inTune = s >= 0 && t.inTune && abs(shown) <= 6.5f
+            // (within four cents it is in tune from the first reading: "+1 cents, loosen it" stood over a
+            // needle in the green, round 22)
+            val inTune = s >= 0 && (t.inTune && abs(shown) <= 6.5f || abs(shown) <= 4f)
             val first = t.tuned.indexOfFirst { !it }
             val all = t.allAt > 0 && s < 0
             // one instrument: the note, and under it its string, flat at the one end and sharp at the
@@ -1574,6 +1605,7 @@ internal fun TunerScreen(t: Tuner) {
                     // what OK does once they are all in tune: the lesson Continue would play
                     val go = if (t.allAt > 0) remember { DojoProgress.continueAt() } else null
                     if (all && go != null) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.graphicsLayer { alpha = ((now() - t.allAt) / 900f).coerceIn(0f, 1f) }) {
+                        if (LetRing.on) { StringTag("E", LetRing.fillOf(0)); Spacer(Modifier.width(16.dp)) }
                         DojoKeys("OK" to "")
                         // (the skill named with it: "Play All four strings" right after tuning them asked for a strum, round 18)
                         Say("Continue · ${go.first.name}, level ${go.second + 1}", 16.sp, font = Heavy)

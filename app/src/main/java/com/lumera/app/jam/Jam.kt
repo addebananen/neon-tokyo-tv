@@ -30,12 +30,6 @@ internal data class JamMeters(
 )
 
 /** The tuner's note: its name, octave and how far off (cents); null when no clear note. */
-/**
- * [Jam.pluckAsk]'s answer for the pluck at engine frame [onset]: [status] 1 its note was heard
- * ([note]), -1 no clear note before the next pluck or 450 ms (a muted or ghost note).
- */
-internal class PluckNote(val onset: Long, val status: Int, val note: JamNote?)
-
 internal data class JamNote(val name: String, val octave: Int, val cents: Float, val midi: Float, val hz: Float)
 
 /** What the panel says needs doing (a one-line note under the header), or null. */
@@ -684,39 +678,17 @@ internal object Jam {
         }
     }
 
-    private val pluckBusy = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val pluckDone = java.util.concurrent.ConcurrentLinkedQueue<PluckNote>()
-
     /**
-     * Asks the notes of the plucks that started at engine frames [onsets] (the first [n], oldest
-     * first), on the engine's thread (the pitch search is too heavy for the main thread): each
-     * one read from what rang after it only, out of the engine's kept history, so an ask that
-     * comes late (a slow frame) loses nothing. The answers come out of [pluckTake] a moment
-     * later, in order, up to the first pluck not played long enough yet. An ask while one runs
-     * is dropped (the next one asks again).
+     * The note of the pluck that started at engine frame [onset], into [out] (its second the pitch in
+     * Hz, its third the same as a MIDI note): 1 it was heard, 0 not played long enough yet, -1 no
+     * clear note before the next pluck or 450 ms (a muted or ghost note). Read from what rang after
+     * it only, out of the engine's kept history. Not on the main thread: the search takes its time.
      */
-    fun pluckAsk(onsets: LongArray, n: Int, lo: Float, hi: Float) {
-        if (handle == 0L || !live || n <= 0) return
-        if (!pluckBusy.compareAndSet(false, true)) return
-        val h = handle
-        val ask = onsets.copyOf(n)
-        work.execute {
-            try {
-                val out = FloatArray(4)
-                for (o in ask) {
-                    JamNative.nativePluckPitch(h, o, lo, hi, out)
-                    val status = out[0].toInt()
-                    if (status == 0) break
-                    pluckDone.add(PluckNote(o, status, if (status == 1) noteOf(out[2], out[1]) else null))
-                }
-            } finally {
-                pluckBusy.set(false)
-            }
-        }
+    fun pluckNote(onset: Long, lo: Float, hi: Float, out: FloatArray): Int {
+        if (handle == 0L) return 0
+        JamNative.nativePluckPitch(handle, onset, lo, hi, out)
+        return out[0].toInt()
     }
-
-    /** The next answer of [pluckAsk], or null. */
-    fun pluckTake(): PluckNote? = pluckDone.poll()
 
     /** The tuner now (also fills [note]); between the instrument's lowest and highest. */
     fun tune(): JamNote? {

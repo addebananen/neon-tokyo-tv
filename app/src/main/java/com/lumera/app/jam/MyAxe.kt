@@ -76,6 +76,9 @@ internal object MyAxe {
             wear[i].fill(0)
             sp.getString(k, null)?.split(',')?.forEachIndexed { at, v -> if (at < wear[i].size) wear[i][at] = v.toIntOrNull() ?: 0 }
         }
+        for ((i, k) in listOf("axe_last_b", "axe_last_g").withIndex()) sp.getString(k, null)?.split(',')?.let { v ->
+            last[i] = v.getOrNull(0)?.toIntOrNull() ?: -1; lastDay[i] = v.getOrNull(1)?.toLongOrNull() ?: 0L
+        }
         worn++
     }
 
@@ -118,7 +121,8 @@ internal object MyAxe {
         if (unsaved <= 0L) return
         unsaved = 0L
         kept?.edit()?.putLong("axe_ms_b", ms[0])?.putLong("axe_ms_g", ms[1])?.putLong("axe_since_b", since[0])?.putLong("axe_since_g", since[1])
-            ?.putString("axe_wear_b", wear[0].joinToString(","))?.putString("axe_wear_g", wear[1].joinToString(","))?.apply()
+            ?.putString("axe_wear_b", wear[0].joinToString(","))?.putString("axe_wear_g", wear[1].joinToString(","))
+            ?.putString("axe_last_b", "${last[0]},${lastDay[0]}")?.putString("axe_last_g", "${last[1]},${lastDay[1]}")?.apply()
         worn++
     }
 
@@ -144,6 +148,43 @@ internal object MyAxe {
         val f = midi - open[s]
         if (f > 0) hand[i] = h + (f - h) * 0.4f
         wear[i][rowOf(guitar, s) * WEAR_FRETS + f]++
+        if (last[i] < 0 || lastDay[i] != today()) woken[i] = today()
+        last[i] = midi
+        lastDay[i] = today()
+        lastAt = android.os.SystemClock.uptimeMillis()
+    }
+
+    // ---------------------------------------------------------------- the last note played on it
+
+    private val last = intArrayOf(-1, -1)
+    private val lastDay = longArrayOf(0L, 0L)
+    /** The day the note from the day before was given back (once a day). */
+    private val woken = longArrayOf(0L, 0L)
+    private var lastAt = -1L
+
+    private fun today() = java.time.LocalDate.now().toEpochDay()
+
+    /** The note it was left on, played within the last [ms]; -1 for none. */
+    fun lastWithin(guitar: Boolean, ms: Long): Int = if (lastAt > 0L && android.os.SystemClock.uptimeMillis() - lastAt < ms) last[if (guitar) 1 else 0] else -1
+
+    /** The note it was left on another day, and how many days ago: given once, the first time it is seen today. */
+    fun leftOn(guitar: Boolean): Pair<Int, Int>? {
+        val i = if (guitar) 1 else 0
+        val ago = (today() - lastDay[i]).toInt()
+        if (last[i] < 0 || lastDay[i] == 0L || ago < 1 || woken[i] == today()) return null
+        woken[i] = today()
+        return last[i] to ago
+    }
+
+    /** For the CI's pictures alone: it was left on [midi], [days] days ago. */
+    fun debugLeft(guitar: Boolean, midi: Int, days: Int) { val i = if (guitar) 1 else 0; last[i] = midi; lastDay[i] = today() - days; woken[i] = 0L; lastAt = android.os.SystemClock.uptimeMillis() }
+
+    /** Where [midi] lies for the hand on the neck now: its string and fret, as [touched] has it. */
+    fun placeOf(guitar: Boolean, midi: Int): Pair<Int, Int>? {
+        val h = hand[if (guitar) 1 else 0]
+        val open = open(guitar)
+        val s = open.indices.filter { midi - open[it] in 0 until WEAR_FRETS }.minByOrNull { val f = midi - open[it]; if (f == 0) (h - 4f).coerceAtLeast(0f) else kotlin.math.abs(f - h) } ?: return null
+        return s to midi - open[s]
     }
 
     /**

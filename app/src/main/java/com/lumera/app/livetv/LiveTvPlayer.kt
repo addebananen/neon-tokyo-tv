@@ -161,7 +161,21 @@ fun LiveTvPlayer(
     val triedHls = remember { booleanArrayOf(false) }
     val refusedOnce = remember { booleanArrayOf(false) }
 
+    // Neon Tokyo OS: the channel already playing in the guide's window goes on here as it is
+    val handed = remember { booleanArrayOf(false) }
     val player = remember {
+        if (com.lumera.app.os.NeonOs.box && !startOver && replayFrom == 0L) channels.getOrNull(startIndex)?.let { LiveHandOver.take(it.url) }?.let { p ->
+            com.lumera.app.youtube.YtPlayback.pauseForOther()
+            p.setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            p.setHandleAudioBecomingNoisy(true)
+            p.setWakeMode(C.WAKE_MODE_NETWORK)
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearVideoSizeConstraints().build()
+            p.volume = 1f
+            com.lumera.app.os.ModeSwitchSound.playOn(p)
+            handed[0] = true
+            buffering = false
+            return@remember p
+        }
         val renderers = DefaultRenderersFactory(context)
             // Broadcast audio (MP2, AC-3) plays through FFmpeg where the TV has no decoder for it
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
@@ -457,6 +471,8 @@ fun LiveTvPlayer(
             }
         }
         player.addListener(listener)
+        // (one taken over from the guide's window whose stream ran out in the frames between)
+        if (com.lumera.app.os.NeonOs.box && player.playbackState == Player.STATE_ENDED) ended++
         onDispose {
             player.removeListener(listener)
             player.letGo()
@@ -529,7 +545,7 @@ fun LiveTvPlayer(
         attempt[0] = 0
         refusedOnce[0] = false
         triedHls[0] = false
-        tune(channel)
+        if (handed[0]) handed[0] = false else tune(channel)
         onChannel(channel)
         // The name only, never the stream address: the smoke test reads this to see a zap land
         Log.i("LiveTvPlayer", "tuned to ${channel.name}")
@@ -574,7 +590,12 @@ fun LiveTvPlayer(
     }
     // (it waits for a next digit only where a longer number could still match: "4_" waited a
     // second and a half in a line-up of ten with no 40 to 49, critic film round 31)
-    val typedWait = if (typed.isEmpty() || channels.any { c -> c.number.toString().let { it.length > typed.length && it.startsWith(typed) } }) 1_500 else 800
+    // (by the numbers themselves, once for each digit: a word was made of every channel's at every redraw)
+    val typedWait = remember(typed, channels) {
+        val n = typed.toIntOrNull()
+        fun longer(c: Int): Boolean { var x = c / 10; while (x >= (n ?: 0).coerceAtLeast(1)) { if (x == n) return true; x /= 10 }; return false }
+        if (n == null || typed.startsWith("0") || channels.any { longer(it.number) }) 1_500 else 800
+    }
     LaunchedEffect(typed) {
         if (typed.isEmpty()) return@LaunchedEffect
         delay(typedWait.toLong())
@@ -869,8 +890,7 @@ fun LiveTvPlayer(
                 }
             }
             if (os && typed.isNotEmpty()) {
-                val n = typed.toIntOrNull()
-                val dialled = channels.firstOrNull { it.number == n }
+                val dialled = remember(typed, channels) { typed.toIntOrNull()?.let { n -> channels.firstOrNull { it.number == n } } }
                 val onAt = dialled?.let { c -> guide[c.epgId]?.firstOrNull { it.isOn(System.currentTimeMillis()) } }
                 // (the channel already on: the banner under it says the rest, so the box only
                 // says it is the one playing, critic film round 38: the two said the same twice)

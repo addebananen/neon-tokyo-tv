@@ -38,6 +38,11 @@ internal class Take(val day: LocalDate, val bpm: Float, val notes: List<TakeNote
         if (OtherPlayer.BEATS - free >= 0.7f) out += free..OtherPlayer.BEATS.toFloat()
         out
     }
+
+    /** What fits in gap [g]: up to three of the notes played just before it, low to high, by name. */
+    fun fits(g: ClosedFloatingPointRange<Float>): List<String> =
+        // (before the first note of all, what the last bar ends on)
+        notes.filter { it.beat < g.start }.ifEmpty { notes }.asReversed().distinctBy { Theory.pc(it.midi) }.take(3).sortedBy { it.midi }.map { Theory.pcName(it.midi) }
 }
 
 /**
@@ -49,6 +54,9 @@ internal object OtherPlayer {
     const val BARS = 8
     const val BEATS = BARS * 4
     private const val TAG = "BassDojo"
+
+    /** Named as the box starts, so [take] is made on the main thread (see OsStates). */
+    val ready = true
 
     /** Whoever waits to be answered, or null before the first eight bars. */
     var take by mutableStateOf<Take?>(null)
@@ -253,8 +261,8 @@ internal class Duet(val demo: Boolean) {
     private var ready = false
     private var said = -9
 
-    /** Every frame while it plays: what the ear heard. */
-    fun tick(onsets: List<Onset>, notes: List<Heard>) {
+    /** Every frame while it plays: what the ear heard, and whether it has named every pluck so far. */
+    fun tick(onsets: List<Onset>, notes: List<Heard>, settled: Boolean = true) {
         if (phase != Phase.Play || !ready) return
         val now = android.os.SystemClock.uptimeMillis()
         val b = DojoClick.beatNow()
@@ -290,7 +298,8 @@ internal class Duet(val demo: Boolean) {
                 mine += TakeNote(at.coerceAtLeast(0f), n.midi)
             }
         }
-        if (beat > OtherPlayer.BEATS + 0.6f) end()
+        // (the last notes named first: the picture had stood still over the end, and four were lost)
+        if (beat > OtherPlayer.BEATS + 0.6f && (settled || beat > OtherPlayer.BEATS + 3f)) end()
     }
 
     private fun end() {

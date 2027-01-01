@@ -57,6 +57,12 @@ internal object DojoNav {
     /** OK held down on what has the focus. */
     val give = com.lumera.app.jam.JamPress()
 
+    /** The remote's last press (uptime). */
+    var keyAt = 0L
+    /** The other player's place among what the strings choose on the Dojo's home. */
+    val OTHER_STRING: Int get() = if (DojoProgress.continueAt() != null) 1 else 0
+    /** The note the bass was left on another day, and how many days ago, while it is given back. */
+    var left by mutableStateOf<Pair<Int, Int>?>(null)
     /** The bass sound just picked with a number key, and when: said briefly at the bottom. */
     var tone by mutableStateOf<Pair<String, Long>?>(null)
 
@@ -73,9 +79,10 @@ internal object DojoNav {
         }
         val practise = lesson.nextDrill?.let { d -> d.name to { DojoActivity.current?.practise(lesson, d); Unit } }
         val nextOpen = lesson.index + 1 < lesson.skill.levels.size && DojoProgress.levelOpen(lesson.skill, lesson.index + 1)
-        if (r.stars > 0 && nextOpen) out += "Next: ${lesson.skill.levels[lesson.index + 1].name}" to { DojoActivity.current?.play(lesson.skill, lesson.index + 1) }
+        if (r.stars > 0 && nextOpen) out += (if (practise != null) "Next level" else "Next: ${lesson.skill.levels[lesson.index + 1].name}") to { DojoActivity.current?.play(lesson.skill, lesson.index + 1) }
         // (what went wrong, a press away: a line of words said it, and left the player to it)
         if (practise != null) out += practise
+        // (four of them, each with its string: short, or the last was cut off, round 22)
         out += (if (out.size == 2) "Again" else "Play again") to again
         out += levels
         return out
@@ -110,6 +117,7 @@ class DojoActivity : ComponentActivity() {
             DojoNav.homeFocus = DojoNav.CONTINUE
         }
         Thread({ OtherPlayer.load(applicationContext) }, "NeonOther").start()
+        if (savedInstanceState == null) DojoNav.left = com.lumera.app.jam.MyAxe.leftOn(false)?.also { main.postDelayed(givesBack, 900L) }
         handle(intent)
         setContent { DojoRoot() }
     }
@@ -152,6 +160,22 @@ class DojoActivity : ComponentActivity() {
         Jam.pickInstrument(false)
     }
 
+    /** The day's first sight of the bass: the note it was left on rings once more, softly (once its sounds are decoded). */
+    private val givesBack: Runnable = object : Runnable {
+        private var tries = 0
+        override fun run() {
+            val l = DojoNav.left ?: return
+            if (DojoNav.screen !is DojoNav.Screen.Home || current !== this@DojoActivity) { DojoNav.left = null; return }
+            if (!DojoSound.loaded && tries++ < 25) { main.postDelayed(this, 200L); return }
+            com.lumera.app.jam.JamEcho.ring(false, l.first)
+            // (not into music that plays, nor over the bass itself)
+            val music = (getSystemService(AUDIO_SERVICE) as? android.media.AudioManager)?.isMusicActive == true
+            if (!music && com.lumera.app.jam.MyAxe.lastWithin(false, 2_000L) < 0) DojoSound.note("bass", l.first, 0.45f)
+            Log.i(TAG, "left on ${l.first} ${l.second} days ago")
+            main.postDelayed({ DojoNav.left = null }, 6_500L)
+        }
+    }
+
     /**
      * Out of sight (Home, another app): the mixer and the demo bass stop (the Control Center
      * would otherwise say "Live · demo" over Home); a tuner or a sync test left goes back home.
@@ -159,6 +183,10 @@ class DojoActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (current !== this) return
+        main.removeCallbacks(givesBack)
+        DojoNav.left = null
+        // (the last note played goes on dying away on the Dojo's tile)
+        com.lumera.app.jam.JamEcho.ring(false, com.lumera.app.jam.MyAxe.lastWithin(false, 60_000L))
         com.lumera.app.jam.JamWidgets.ownFlash = false
         DojoSound.release()
         if (wasGuitar) { Jam.pickInstrument(true); wasGuitar = false }
@@ -263,6 +291,7 @@ class DojoActivity : ComponentActivity() {
         if (ok && event.action == KeyEvent.ACTION_UP) DojoNav.give.release()
         if (event.action == KeyEvent.ACTION_DOWN) {
             val from = DojoNav.screen
+            DojoNav.keyAt = android.os.SystemClock.uptimeMillis()
             if (ok && event.repeatCount == 0) DojoNav.give.press()
             val used = onKey(event.keyCode, event.repeatCount)
             // (another page is the press's answer: nothing on it was pressed)
@@ -501,6 +530,7 @@ private fun LessonLoop(lesson: Lesson) {
         val notes = ArrayList<Heard>()
         lesson.start()
         ear.reset()
+        try {
         while (!lesson.done && !lesson.stopped) {
             withFrameMillis { }
             // (left while this waited for the frame)
@@ -516,6 +546,7 @@ private fun LessonLoop(lesson: Lesson) {
             ear.poll(onsets, notes)
             lesson.tick(onsets, notes)
         }
+        } finally { ear.close() }
     }
 }
 
@@ -527,6 +558,7 @@ private fun SyncLoop(t: DojoSync) {
         val notes = ArrayList<Heard>()
         t.start()
         ear.reset()
+        try {
         while (t.doneAt == 0L && !t.stopped) {
             withFrameMillis { }
             if (t.stopped) break
@@ -535,6 +567,7 @@ private fun SyncLoop(t: DojoSync) {
             ear.poll(onsets, notes)
             t.tick(onsets)
         }
+        } finally { ear.close() }
     }
 }
 
@@ -546,13 +579,16 @@ private fun DuetLoop(d: Duet) {
         val onsets = ArrayList<Onset>()
         val notes = ArrayList<Heard>()
         ear.reset()
+        try {
         while (d.phase == Duet.Phase.Play && !d.stopped) {
             withFrameMillis { }
             if (d.stopped) break
             onsets.clear(); notes.clear()
             ear.poll(onsets, notes)
-            d.tick(onsets, notes)
+            // (asked before what it heard is taken: a pluck still to be named keeps it open)
+            d.tick(onsets, notes, ear.settled)
         }
+        } finally { ear.close() }
     }
 }
 

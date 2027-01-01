@@ -193,7 +193,8 @@ private class PlayerState {
         title: String,
         show: String?,
         poster: String?,
-        tracks: PlaybackTrackSelectionStore.Selection?
+        tracks: PlaybackTrackSelectionStore.Selection?,
+        history: AddonDao
     ) {
         // (named before it begins, as its screen names it)
         if (com.lumera.app.os.NeonOs.box) com.lumera.app.ui.player.os.FilmSession.describe(id, type, title, show, poster, currentEpisodeList)
@@ -206,7 +207,8 @@ private class PlayerState {
                 subtitles = playerSubtitlesOf(selectedPlayerSubtitles),
                 preferredAudioTrackId = tracks?.audioTrackId,
                 preferredSubtitleTrackId = tracks?.subtitleTrackId
-            )
+            ),
+            startAt = { com.lumera.app.ui.player.os.OsFilmPrints.asked(id) ?: com.lumera.app.ui.player.resumePointOf(history.getHistoryItem(id)).first }
         )
     }
 }
@@ -2273,7 +2275,7 @@ class MainActivity : ComponentActivity() {
                                             "ask" -> playerState.showPlayerChoiceDialog = true
                                             else -> {
                                                 // (Neon Tokyo OS: the film begins here, under the signs going out)
-                                                playerState.beginAhead(this@MainActivity, playbackId, playbackType, playbackSettingsOf(currentProfile), url, resolvedPlaybackTitle.ifBlank { selectedMovieTitle }, selectedMovieTitle.takeIf { playbackType.equals("series", true) }, selectedMoviePoster, playbackTrackSelectionStore.getSelection(playbackId))
+                                                playerState.beginAhead(this@MainActivity, playbackId, playbackType, playbackSettingsOf(currentProfile), url, resolvedPlaybackTitle.ifBlank { selectedMovieTitle }, selectedMovieTitle.takeIf { playbackType.equals("series", true) }, selectedMoviePoster, playbackTrackSelectionStore.getSelection(playbackId), addonDao)
                                                 com.lumera.app.ui.player.os.NeonStartAhead.light(this@MainActivity, uiScope, playbackId, selectedMovieTitle.takeIf { playbackType.equals("series", true) }, resolvedPlaybackTitle.ifBlank { selectedMovieTitle })
                                                 com.lumera.app.ui.motion.NeonMotion.lightsOut { activeView = "player" }
                                             }
@@ -3039,7 +3041,7 @@ class MainActivity : ComponentActivity() {
                             onInternal = {
                                 playerState.showPlayerChoiceDialog = false
                                 com.lumera.app.ui.player.os.NeonStartAhead.light(this@MainActivity, updateScope, selectedPlaybackId, selectedMovieTitle.takeIf { selectedPlaybackType.equals("series", true) }, selectedPlaybackTitle.ifBlank { selectedMovieTitle })
-                                playerState.beginAhead(this@MainActivity, selectedPlaybackId, selectedPlaybackType, playbackSettingsOf(currentProfile), selectedVideoUrl, selectedPlaybackTitle.ifBlank { selectedMovieTitle }, selectedMovieTitle.takeIf { selectedPlaybackType.equals("series", true) }, selectedPlaybackPoster, playbackTrackSelectionStore.getSelection(selectedPlaybackId))
+                                playerState.beginAhead(this@MainActivity, selectedPlaybackId, selectedPlaybackType, playbackSettingsOf(currentProfile), selectedVideoUrl, selectedPlaybackTitle.ifBlank { selectedMovieTitle }, selectedMovieTitle.takeIf { selectedPlaybackType.equals("series", true) }, selectedPlaybackPoster, playbackTrackSelectionStore.getSelection(selectedPlaybackId), addonDao)
                                 com.lumera.app.ui.motion.NeonMotion.lightsOut { activeView = "player" }
                             },
                             onExternal = {

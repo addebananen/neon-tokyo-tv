@@ -220,7 +220,7 @@ private class Print(val key: String, val shape: Float, val fx: Float, val fy: Fl
  * comes back as Home does, draws what is known at once and never a dark pane while a file is read.
  */
 private object PrintsKept {
-    private val kept = object : android.util.LruCache<String, Bitmap>(28 * 1024) { override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024 + 1 }
+    private val kept = com.lumera.app.os.OsMemory.keep(object : android.util.LruCache<String, Bitmap>(28 * 1024) { override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024 + 1 })
     // (the largest there is of each, whatever it was read for)
     private val any = java.util.concurrent.ConcurrentHashMap<String, String>()
 

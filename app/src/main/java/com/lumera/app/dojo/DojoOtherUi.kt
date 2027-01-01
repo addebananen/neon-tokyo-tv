@@ -89,6 +89,8 @@ internal fun DuetScreen(d: Duet) {
     val mineThen = theirLight(own)
     // (whose turn it is, asked where it is drawn: nothing here is composed again for a beat)
     fun turn(): Float? = if (d.phase == Duet.Phase.Play && d.kind == Duet.Kind.Answer && !d.beat.isNaN()) d.turn(d.beat) else null
+    // (an open string chooses too; "Start over" and "Once more", which let the eight bars go, are the remote's alone)
+    LetRingLoop(d.phase to d.kind, if (d.phase == Duet.Phase.Play || kept) 0 else if (d.phase == Duet.Phase.Ready) d.choices().size.coerceAtMost(2) else if (d.mine.isEmpty()) 1 else 2, { d.focus = it }) { i -> d.choices().getOrNull(i)?.second?.invoke() }
     Box(Modifier.fillMaxSize()) {
         DojoBackdrop(own)
         Column(Modifier.fillMaxSize().padding(start = 48.dp, end = 48.dp, top = 26.dp, bottom = 30.dp)) {
@@ -129,12 +131,13 @@ internal fun DuetScreen(d: Duet) {
             }
             Spacer(Modifier.height(16.dp))
             val bars = Modifier.fillMaxWidth().height(150.dp)
-            if (kept) EightBars(d, mine, emptyList(), own, mineThen, bars, remember { Take(java.time.LocalDate.now(), d.bpm, mine, 1).gaps })
+            if (kept) remember { Take(java.time.LocalDate.now(), d.bpm, mine.sortedBy { it.beat }, 1) }.let { EightBars(d, mine, emptyList(), own, mineThen, bars, it, it.gaps) }
             else EightBars(d, theirs, mine, own, light, bars)
             Spacer(Modifier.weight(1f))
             Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                DojoButtons(d.choices().map { it.first }, d.focus)
+                DojoButtons(d.choices().map { it.first }, d.focus, strings = 2)
                 Spacer(Modifier.weight(1f))
+                if (d.phase == Duet.Phase.Ready || d.phase == Duet.Phase.Done) RingHint(of = if (d.focus > 1) -1 else d.focus, or = false)
                 when {
                     kept -> DojoKeys("OK" to "Skills")
                     d.phase == Duet.Phase.Play -> DojoKeys("Back" to "Stop")
@@ -179,7 +182,7 @@ private fun DuetHead(d: Duet) {
                         d.demo && !DojoProgress.demoSaves -> "${d.said()} · a demo, so it is not kept"
                         else -> "${d.said()} · keep it and tomorrow you play with this"
                     }
-                    Duet.Phase.Play -> if (d.kind == Duet.Kind.Answer) "The lit places in your line are the gaps they left you" else if (d.kind == Duet.Kind.First) "Leave gaps: tomorrow you fill them" else "As it was played, nothing changed"
+                    Duet.Phase.Play -> if (d.kind == Duet.Kind.Answer) "The gaps are yours · the letters in them fit" else if (d.kind == Duet.Kind.First) "Leave gaps: tomorrow you fill them" else "As it was played, nothing changed"
                     Duet.Phase.Ready -> if (other == null) "Eight bars of yours now. Tomorrow they play them back, and you answer."
                         else "Eight bars from you, kept as you played them. Your answer is what waits next time."
                 }, 14.sp, color = if (why != null) Amber else Soft
@@ -268,7 +271,7 @@ private fun DuetBass(
  * where the click is now. Where the other left room, the player's own line is lit.
  */
 @Composable
-private fun EightBars(d: Duet, theirs: List<TakeNote>, mine: List<TakeNote>, own: Color, pale: Color, modifier: Modifier, room: List<ClosedFloatingPointRange<Float>>? = null) {
+private fun EightBars(d: Duet, theirs: List<TakeNote>, mine: List<TakeNote>, own: Color, pale: Color, modifier: Modifier, who: Take? = d.other, room: List<ClosedFloatingPointRange<Float>>? = null) {
     val all = theirs + mine
     val low = minOf(28, all.minOfOrNull { it.midi } ?: 28)
     val high = maxOf(48, all.maxOfOrNull { it.midi } ?: 48)
@@ -281,6 +284,7 @@ private fun EightBars(d: Duet, theirs: List<TakeNote>, mine: List<TakeNote>, own
         drawRoundRect(Color.White.copy(alpha = 0.05f), cornerRadius = r)
         val left = 18.dp.toPx()
         val beatW = (size.width - 2 * left) / OtherPlayer.BEATS
+        val played = d.phase != Duet.Phase.Play && mine.isNotEmpty()
         fun x(b: Float) = left + b * beatW
         val two = theirs.isNotEmpty()
         val head = 22.dp.toPx()
@@ -301,6 +305,18 @@ private fun EightBars(d: Duet, theirs: List<TakeNote>, mine: List<TakeNote>, own
             val s = Size((g.endInclusive - g.start) * beatW - 4.dp.toPx(), lane - 4.dp.toPx())
             drawRoundRect(own.copy(alpha = if (gone) 0.12f else 0.34f + 0.24f * near), o, s, CornerRadius(8.dp.toPx()))
             drawRoundRect(lerp(own, Color.White, 0.5f * near).copy(alpha = if (gone) 0.25f else 0.8f), o, s, CornerRadius(8.dp.toPx()), style = Stroke((1f + near).dp.toPx()))
+            // (what fits there: the notes they have just played, by name, as high as they lie, until the
+            // player's own first note there: gone as the gap opened, they went when they were needed)
+            val first = mine.firstOrNull { it.beat > g.start - 0.2f && it.beat < g.endInclusive }
+            val fits = if (first == null) 1f else if (b == null) 0f else (1f - (b - first.beat) / 0.3f).coerceIn(0f, 1f)
+            if (fits > 0f && (b != null || !played || room != null)) {
+                val names = who?.fits(g).orEmpty().asReversed()
+                val pitch = minOf(16.dp.toPx(), s.height / names.size.coerceAtLeast(1))
+                for ((i, n) in names.withIndex()) {
+                    val t = laid.getOrPut("f$n") { words.measure(n, TextStyle(color = Color.White, fontSize = 13.sp, fontFamily = Heavy)) }
+                    drawText(t, topLeft = Offset(o.x + (s.width - t.size.width) / 2f, o.y + s.height / 2f + (i - (names.size - 1) / 2f) * pitch - t.size.height / 2f), alpha = fits * if (gone) 0.35f else 0.9f)
+                }
+            }
         }
         fun line(notes: List<TakeNote>, y0: Float, color: Color, known: Boolean) {
             val h = 7.dp.toPx()
@@ -350,6 +366,7 @@ internal fun OtherCard(focused: Boolean, modifier: Modifier = Modifier) {
             .drawBehind {
                 val r = CornerRadius(20.dp.toPx())
                 drawRoundRect(Brush.horizontalGradient(listOf(lerp(Color(0xFF16223D), own, 0.08f + 0.34f * lit), Color(0xFF0A1226))), cornerRadius = r)
+                ringFill(LetRing.fillOf(DojoNav.OTHER_STRING), own.copy(alpha = 0.55f), r.x)
                 drawRoundRect(Color.White.copy(alpha = 0.16f * (1f - lit)), cornerRadius = r, style = Stroke(1.dp.toPx()))
                 focusRim(lit, r.x)
             }
@@ -358,10 +375,11 @@ internal fun OtherCard(focused: Boolean, modifier: Modifier = Modifier) {
     ) {
         DuetMark(Modifier.size(width = 38.dp, height = 44.dp))
         Spacer(Modifier.width(10.dp))
-        Column {
+        Column(Modifier.weight(1f)) {
             Say(if (t == null) "The other player" else OtherPlayer.who(t), 16.sp, font = Heavy)
             Say(if (t == null) "Record eight bars" else if (waits) "is waiting for an answer" else "waits until tomorrow", 12.sp, color = if (waits) Pale else Soft)
         }
+        LetRing.string(DojoNav.OTHER_STRING)?.let { StringTag(it, LetRing.fillOf(DojoNav.OTHER_STRING)); Spacer(Modifier.width(4.dp)) }
     }
 }
 
@@ -380,6 +398,7 @@ internal fun OtherLine() {
                 13.sp, color = Soft
             )
         }
+        RingHint(of = DojoNav.OTHER_STRING)
         DojoKeys("OK" to if (t == null) "Record" else "Play", soundKeys())
     }
 }

@@ -230,7 +230,8 @@ internal fun ChordTones(chord: SongChord, accent: Color, ink: Color, modifier: M
                     // (a touch smaller: the row's top edge had no air over them, round 16)
                     Modifier.size(24.dp).graphicsLayer { val z = 1f + 0.12f * lit; scaleX = z; scaleY = z }.drawBehind {
                         val r = size.minDimension / 2f
-                        if (i == 0) drawCircle(accent, r)
+                        // (the root by its heavy ring; filled is what sounds, round 22)
+                        if (i == 0) drawCircle(accent, r - 2.dp.toPx(), style = Stroke(4.dp.toPx()))
                         // (the third in the instrument's colour, as the corner card rings it)
                         else if (i == 1) {
                             drawCircle(accent.copy(alpha = 0.3f), r - 1.25.dp.toPx())
@@ -239,14 +240,13 @@ internal fun ChordTones(chord: SongChord, accent: Color, ink: Color, modifier: M
                         else drawCircle(ink.copy(alpha = 0.7f), r - 0.8.dp.toPx(), style = Stroke(1.6.dp.toPx()))
                         // (played: filled with the instrument's own colour and a touch larger; a white
                         // ring is the remote's focus everywhere else, round 21)
-                        if (lit > 0f && i != 0) drawCircle(accent.copy(alpha = lit), r)
-                        if (lit > 0f && i == 0) drawCircle(Color.White.copy(alpha = 0.45f * lit), r)
+                        if (lit > 0f) drawCircle(accent.copy(alpha = lit), r)
                     },
                     contentAlignment = Alignment.Center
                 ) {
                     BasicText(
                         JamSong.noteName(pc, key), maxLines = 1,
-                        style = TextStyle(color = if (i == 0 || lit > 0.5f) Ink0 else ink, fontSize = 12.sp, fontFamily = Body)
+                        style = TextStyle(color = if (lit > 0.5f) Ink0 else ink, fontSize = 12.sp, fontFamily = Body)
                     )
                 }
                 Spacer(Modifier.height(1.dp))
