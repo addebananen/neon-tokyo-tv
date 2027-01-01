@@ -365,7 +365,7 @@ internal fun SongsCard(focused: Boolean, modifier: Modifier = Modifier) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Say("Your songs", 16.sp, font = Heavy)
-            Say(if (all.isEmpty()) "Play along to start" else all.size.let { if (it == 1) "1 song" else "$it songs" }, 12.sp, color = Soft)
+            Say(if (all.isEmpty()) "None yet" else all.size.let { if (it == 1) "1 song" else "$it songs" }, 12.sp, color = Soft)
         }
         LetRing.string(s)?.let { StringTag(it, LetRing.fillOf(s)); Spacer(Modifier.width(4.dp)) }
     }
