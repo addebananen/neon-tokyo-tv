@@ -131,7 +131,8 @@ internal object RetroBags {
                 val plan = RetroBag.plan(bag.box, box, first, bag.first ?: first, { g -> players.firstNotNullOfOrNull { RetroPeople.noted(context, it, g) } }) { n -> RetroPeople.nameOf(context, RetroSaveFiles.by(n)) }
                 plan to put(context, dir, plan.puts, null)
             }
-            val (plan, said) = done
+            val (made, said) = done
+            val plan = named(made)
             if (RetroBag.putOf(said) == null) return Back(null, "The box couldn\u2019t put them all back. Nothing here was written over")
             for ((game, who) in plan.took) players.forEach { RetroPeople.leftBy(context, it, game, who) }
             others = plan.left.filter { it.puts.isNotEmpty() }
@@ -145,6 +146,14 @@ internal object RetroBags {
             // (kept while there is something in it to change for, until the next one or the app's end)
             if (others.isEmpty()) dir.deleteRecursively()
         }
+    }
+
+    /** A Wii game said by its own name, where it is among the games here: its folder has only its disc's letters. */
+    private fun named(p: RetroBag.Plan): RetroBag.Plan {
+        if ((p.rows.map { it.console } + p.left.map { it.console }).none { it == "Wii" }) return p
+        val names = runCatching { RetroLibrary.now.games.filter { it.console.short == "Wii" }.mapNotNull { g -> DolphinLook.idOf(File(g.path))?.take(4)?.let { it to g.name } }.toMap() }.getOrDefault(emptyMap())
+        fun of(name: String, console: String) = if (console == "Wii") names[name] ?: name else name
+        return p.copy(rows = p.rows.map { it.copy(name = of(it.name, it.console)) }, left = p.left.map { it.copy(name = of(it.name, it.console)) })
     }
 
     private fun put(context: Context, from: File, puts: List<RetroBag.Put>, keep: Long?): String? {

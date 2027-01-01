@@ -86,10 +86,10 @@ main { display: flex; flex-direction: column; }
 .saves .btn { text-decoration: none; }
 .saves .btn.busy { opacity: 0.6; pointer-events: none; }
 .saves .came { margin-top: 18px; display: flex; flex-direction: column; gap: 10px; }
-.saves .came div { display: flex; justify-content: space-between; gap: 14px; font-size: 15px; }
-.saves .came span { color: var(--faint); font-size: 13px; text-align: right; }
+.saves .came b { display: block; font-weight: 500; font-size: 15px; }
+.saves .came span { display: block; margin-top: 2px; color: var(--soft); font-size: 13px; }
 .saves .others { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--rim); }
-.saves .others p { margin-top: 0; }
+.saves .others p { margin-top: 0; min-height: 2.9em; }
 body.savesfirst .saves { order: -1; margin-top: 0; }
 body.savesfirst .saves h2 { font-size: 30px; letter-spacing: -0.3px; margin-top: 8px; }
 body.savesfirst .saves::before { content: "NEON TOKYO"; font-size: 12px; letter-spacing: 3px; color: var(--cyan); }
@@ -400,10 +400,10 @@ function came(rows, others) {
   const list = document.getElementById("savesCame");
   list.textContent = "";
   for (const r of rows.concat(others)) {
-    const row = document.createElement("div"), what = document.createElement("span");
-    row.append(r.name + " \u00b7 " + r.console);
-    what.textContent = r.what;
-    row.appendChild(what);
+    const row = document.createElement("div"), name = document.createElement("b"), what = document.createElement("span");
+    name.textContent = r.name;
+    what.textContent = r.console + " \u00b7 " + r.what;
+    row.append(name, what);
     list.appendChild(row);
   }
   list.hidden = !list.children.length;
