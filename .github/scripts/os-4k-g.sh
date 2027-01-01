@@ -258,6 +258,59 @@ key BACK; sleep 4
 g_open "Super Mario World" channel-own-picture; key BACK; sleep 3
 # A game with an evening of captures: its last three on the wall
 g_open "Nova the Squirrel" channel-last-evening; key BACK; sleep 3
+# (a PC game's start once its art stands alone: its name stays, and where it starts)
+s0=$(g_said "showing ")
+adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Hades II'" --ef channellift 0.8 > /dev/null 2>&1
+g_wait "showing " "$s0" 80; sleep 4
+s0=$(g_said "lifted"); key DPAD_CENTER; g_wait "lifted" "$s0" 30; sleep 5
+SHOT_NOW=1 shot channel-start-pc-said
+sleep 16
+# The game's own picture held over its player's black start, until the player draws
+s0=$(g_said "showing "); h0=$(said GameHold "held"); l0=$(said GameHold "lifted after")
+adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Super Mario World'" --ef holdfor 14 > /dev/null 2>&1
+g_wait "showing " "$s0" 80; sleep 4; key DPAD_CENTER
+said_after GameHold "held" "$h0" 60 || fail "a game's picture never stood over its start"
+sleep 4; SHOT_NOW=1 shot game-held
+said_after GameHold "lifted after" "$l0" 60 || fail "a game's picture never left its game"
+sleep 4; key BACK; sleep 3
+# Left alone, the room plays itself: last evening's pictures on the large screen; a press brings it back
+s0=$(g_said "showing "); r0=$(g_said "plays itself")
+adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Nova the Squirrel'" --ef reelafter 5 > /dev/null 2>&1
+g_wait "showing " "$s0" 80
+g_wait "plays itself" "$r0" 80 || fail "the room never played itself"
+g_wait "reel stands" 0 40; sleep 7; SHOT_NOW=1 shot channel-reel
+r0=$(g_said "the room again"); key DPAD_RIGHT; g_wait "the room again" "$r0" 30 || fail "a press never brought the room back"
+sleep 5; shot channel-reel-back
+key BACK; sleep 3
+# Every save on a phone: the sheet, a copy taken as a phone's browser would, and one put back with a
+# game the box lacks and an older save of one it has (the box's own toybox runs the real scripts)
+s0=$(g_said "showing "); h0=$(said RetroBags "here:")
+adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Super Mario World'" --es savesaway 1 > /dev/null 2>&1
+said_after RetroBags "here:" "$h0" 80 || fail "the saves were never counted"
+sleep 12; shot saves-away
+away_url=$(adb logcat -d -s RetroBags:I | grep -o "open http://[^ ]*" | tail -n 1 | sed 's/^open //; s/#.*//')
+if [ -n "$away_url" ]; then
+  away_port=$(echo "$away_url" | sed -E 's#http://[^:]+:([0-9]+)/.*#\1#'); away_at="http://127.0.0.1:$away_port/$(echo "$away_url" | sed -E 's#http://[^/]+/##')"
+  adb forward "tcp:$away_port" "tcp:$away_port" > /dev/null
+  { curl -s "$away_at/saves"; echo; curl -s -D - -o /tmp/saves.zip "$away_at/saves.zip"; python3 -m zipfile -l /tmp/saves.zip; } > "$OUT/saves-away.txt" 2>&1
+  python3 - <<'PY' >> "$OUT/saves-away.txt" 2>&1 || true
+import zipfile
+a = zipfile.ZipFile('/tmp/saves.zip'); b = zipfile.ZipFile('/tmp/back.zip', 'w', zipfile.ZIP_DEFLATED)
+for i in a.infolist():
+    b.writestr(i, b'an older one' if i.filename in ('SNES/Super Mario World.srm', 'PSP/PPSSPP/PSP/SAVEDATA/DEMO1/DATA.BIN') else a.read(i))
+b.writestr('GBA/Pocket Demo.srm', b'x' * 900); b.close()
+PY
+  said_after RetroBags "sheet: A copy is on" 0 30 || fail "a copy taken was never said"
+  sleep 3; curl -s -X POST --data-binary @/tmp/back.zip "$away_at/putback" >> "$OUT/saves-away.txt"
+  grep -q "1 game put back" "$OUT/saves-away.txt" && grep -q "1 older save set" "$OUT/saves-away.txt" && grep -q "1 differs" "$OUT/saves-away.txt" || fail "saves put back from a file were not what they should be"
+  sleep 6; shot saves-away-back
+  curl -s -X POST -d '' "$away_at/change" >> "$OUT/saves-away.txt"; curl -s -X POST -d '' "$away_at/change?undo=1" >> "$OUT/saves-away.txt"
+  grep -q "own are kept" "$OUT/saves-away.txt" && grep -q "own are back" "$OUT/saves-away.txt" || fail "a save changed for the file's was not, or not back again"
+  adb forward --remove "tcp:$away_port" > /dev/null 2>&1
+  cat "$OUT/saves-away.txt"
+fi
+adb logcat -d -s RetroBags:V GameHold:V >> "$OUT/saves-away.txt" 2>&1
+key BACK; sleep 2; key BACK; sleep 3
 adb logcat -d -s HomeCaptures:I CaptureUse:V GamePictures:V GameFaces:V HomeGames:I > "$OUT/game-captures.txt" 2>&1
 tail -n 60 "$OUT/game-captures.txt"
 adb logcat -d -s GameChannel:V GameThemes:V AllGames:I RetroLibrary:I HomeVeil:I > "$OUT/game-channel.txt" 2>&1

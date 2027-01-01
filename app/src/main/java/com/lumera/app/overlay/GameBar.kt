@@ -1547,22 +1547,23 @@ private fun Hints(m: MenuState) {
     val ps = m.shown.playstation
     Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
         val n = m.shown.nintendo
-        Hint(if (ps) FaceMark.Cross else if (n) FaceMark.B else FaceMark.A, "Select", ::textOf)
         Hint(if (ps) FaceMark.Circle else if (n) FaceMark.A else FaceMark.B, if (m.slotsFor != null) "Back" else "Back to the game", ::textOf)
         // (a Nintendo-style 8BitDo, Pro 2 or SN30, is printed L1/R1 and L2/R2 as a DualSense is,
         // not LB/RB and LT/RT; function critic 10)
         val numbered = ps || n
-        // (each trigger its own hint: "L2 R2 Load (twice) and save" left which did which; games
-        // visual critic 9)
-        if (m.retro != null) {
-            PillHint(if (numbered) "L2" else "LT", "Quick load (twice)", ::textOf)
-            PillHint(if (numbered) "R2" else "RT", "Quick save", ::textOf)
-        }
-        PillHint(if (ps) "Create" else "Select", if (GameClips.recording) "Screenshot · hold for a clip" else "Screenshot", ::textOf)
-        // (last in the row, so its level grows into free room as it turns and nothing moves)
         val shoulders = if (numbered) "L1  R1" else "LB  RB"
         val volume = m.volume
-        if (volume != null) VolumeLevel(shoulders, volume, ::textOf) else PillHint(shoulders, "Volume", ::textOf)
+        if (volume != null) VolumeLevel(shoulders, volume, ::textOf) else {
+            PillHint(shoulders, "Volume", ::textOf)
+            // (a card's own button without the menu, learnt where it stands: all of them at once were six
+            // lines to read under nine cards; whole-OS round 67. Last, so nothing moves as it changes)
+            when (if (m.focus.slots) null else m.acts.getOrNull(m.focus.index)) {
+                GameBar.Act.Save -> if (m.retro != null) PillHint(if (numbered) "R2" else "RT", "Quick save, at once", ::textOf)
+                GameBar.Act.Load -> if (m.retro != null) PillHint(if (numbered) "L2" else "LT", "Twice: quick load", ::textOf)
+                GameBar.Act.Screenshot, GameBar.Act.Clip -> PillHint(if (ps) "Create" else "Select", if (GameClips.recording) "Screenshot · hold for a clip" else "Screenshot", ::textOf)
+                else -> Unit
+            }
+        }
     }
 }
 

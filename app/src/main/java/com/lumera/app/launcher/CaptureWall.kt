@@ -230,7 +230,7 @@ internal fun WallCard(captures: List<GameCapture.Capture>, /** As wide as what i
         onFocusRect = { onSpot(Spot(it, brand)) },
         onGlass = { focused ->
             // (not the newest, which hang beside it in the row: the ones after them)
-            Mosaic(remember(captures) { captures.filter { !it.clip }.let { l -> (l.drop(CapturesInRow) + l.take(CapturesInRow)).take(6) } }, captures.size, shape)
+            Mosaic(remember(captures) { captures.filter { !it.clip }.let { l -> (l.drop(CapturesInRow) + l.take(CapturesInRow)).take(8) } }, captures.size, shape)
             PictureRim(focused, shape)
         }
     ) {}
@@ -244,9 +244,11 @@ private fun Mosaic(some: List<GameCapture.Capture>, count: Int, shape: RoundedCo
     BoxWithConstraints(Modifier.fillMaxSize().clip(shape)) {
         val w = maxWidth
         val aspects = some.map { CaptureShapes.of(it).aspect }
-        val rows = remember(aspects, w, maxHeight) { smallRows(aspects, w.value, maxHeight.value, gap.value) }
-        // (what is over the card's height goes under its words, never off the pictures' tops)
-        Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true), verticalArrangement = Arrangement.spacedBy(gap)) {
+        // (over the band its words have to themselves: laid on the pictures, both were hard to read; visual critic 17)
+        val high = maxHeight - MosaicWords
+        val rows = remember(aspects, w, high) { smallRows(aspects, w.value, high.value, gap.value) }
+        // (what is over that is off the last ones' feet, never off the first ones' tops)
+        Column(Modifier.fillMaxWidth().height(high).clip(androidx.compose.ui.graphics.RectangleShape).wrapContentHeight(Alignment.Top, unbounded = true), verticalArrangement = Arrangement.spacedBy(gap)) {
             for (r in rows) Row(Modifier.fillMaxWidth().height(r.high.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 for (i in r.from until r.from + r.count) Box(Modifier.weight(aspects[i]).fillMaxHeight().background(Color.White.copy(alpha = 0.05f))) {
                     rememberHung(some[i], 480)?.let { HungPicture(it, CaptureShapes.of(some[i]), Modifier.fillMaxSize()) }
@@ -254,7 +256,7 @@ private fun Mosaic(some: List<GameCapture.Capture>, count: Int, shape: RoundedCo
             }
         }
     }
-    Box(Modifier.fillMaxSize().clip(shape).background(Brush.verticalGradient(0f to WallNight.copy(alpha = 0.06f), 0.46f to WallNight.copy(alpha = 0.12f), 0.76f to WallNight.copy(alpha = 0.72f), 1f to WallNight.copy(alpha = 0.92f)))) {
+    Box(Modifier.fillMaxSize()) {
         Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 9.dp)) {
             BasicText("Capture wall", style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White), maxLines = 1)
             BasicText("$count captures", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, color = Color.White.copy(alpha = 0.72f)), maxLines = 1)
@@ -284,7 +286,7 @@ internal fun WallCover(captures: List<GameCapture.Capture>, spans: Int, gap: Dp,
                 pressedContainerColor = Color(0xFF0B1228), pressedContentColor = Color.White
             )
         ) {
-            Mosaic(remember(captures) { captures.filter { !it.clip }.take(6) }, captures.size, shape)
+            Mosaic(remember(captures) { captures.filter { !it.clip }.take(8) }, captures.size, shape)
             Box(Modifier.fillMaxSize().drawBehind { drawRect(WallNight.copy(alpha = 0.1f * (1f - k))) })
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = k }.border(3.dp, Color.White, shape))
         }
@@ -295,6 +297,9 @@ private val WallNight = Color(0xFF040914)
 
 // ---------------------------------------------------------------------------------------------
 // The wall
+
+/** What its words have at a card's foot. */
+private val MosaicWords = 44.dp
 
 /** Where the wall's own column ends, and the room between two frames. */
 private val WordsWide = 188.dp
@@ -385,7 +390,12 @@ internal fun CaptureWall(all: List<GameCapture.Capture>, onDeleted: (GameCapture
                             val h = bands[i].first.high.dp
                             // (the list's own room over it and the band's count as part of the way down)
                             val over = 10.dp + (if (i == 0) 0.dp else if (bands[i].second) GameGap else FrameGap)
-                            val lead = with(d) { ((tall - 48.dp - h) / 2 - over).coerceAtLeast(0.dp).roundToPx() }
+                            val lead = with(d) { 
+                                val middle = ((tall - 48.dp - h) / 2 - over).coerceAtLeast(0.dp)
+                                // (the row above half there at least, where there is room: a strip of its feet was a row cut off; visual critic 17)
+                                val half = if (i == 0) 0.dp else (bands[i - 1].first.high.dp / 2 - 10.dp)
+                                (if (middle < half && half + over + h <= tall - 48.dp) half else middle).roundToPx()
+                            }
                             scope.launch { if (OsAccess.still) list.scrollToItem(i, -lead) else list.animateScrollToItem(i, -lead) }
                         }
                         val still = remember { object : BringIntoViewSpec { override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = 0f } }
@@ -592,8 +602,9 @@ internal object CaptureDemo {
             // (an old game's screen whole, as it is kept: cut into, its score line went; whole-OS round 64)
             val zoom = if (old) 1f else 1f + 0.22f * (n % 4)
             val shape = if (old) 4f / 3f else 16f / 9f
-            val ch = (minOf(h.toFloat(), w / shape) / zoom)
-            val cw = ch * shape
+            // (and drawn out to its TV's shape, not cut to it: the NES's squarer screen lost its first and last lines)
+            val ch = if (old) h.toFloat() else minOf(h.toFloat(), w / shape) / zoom
+            val cw = if (old) w.toFloat() else ch * shape
             val x = (w - cw) * ((n * 37 % 100) / 100f)
             val y = (h - ch) * ((n * 61 % 100) / 100f)
             val to = if (old) android.graphics.Rect(240, 0, 1680, 1080) else android.graphics.Rect(0, 0, 1920, 1080)

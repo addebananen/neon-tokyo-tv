@@ -97,8 +97,9 @@ internal fun ClassicOptions(game: com.lumera.app.os.RetroLibrary.Game, onPlay: (
     }
     var pictures by remember { mutableStateOf(false) }
     if (pictures) GamePictures(anyGameOf(game)) { pictures = false }
+    if (HomeGamesHook.savesAway) SavesSheet { HomeGamesHook.savesAway = false }
     val line = "${game.console.name}  \u00B7  ${com.lumera.app.os.RetroLibrary.engineName(game)}"
-    OptionsSheet(game.name, Glyph.Gamepad, "open classic ${game.name}", onDone, cover, face, restLine = line) { _, changed ->
+    OptionsSheet(game.name, Glyph.Gamepad, "open classic ${game.name}", onDone, cover, face, restLine = line, covered = pictures || HomeGamesHook.savesAway) { _, changed ->
         classicRows(context, game, onPlay, changed, onDone, onFresh) { pictures = true }
     }
 }
@@ -254,6 +255,9 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
                 android.os.Handler(android.os.Looper.getMainLooper()).post { changed() }
             }.start()
         },
+        // (all the games' at once: a box that breaks or starts over loses none)
+        if (dolphin) null else OsSetRow("classic:away", "Keep your saves on a phone", null, kind = RowKind.Act, glyph = Glyph.Phone,
+            note = "Every classic game\u2019s saves as one file, and back from it. Nothing on the box is written over") { HomeGamesHook.savesAway = true },
         OsSetRow("classic:cover", "Find its cover again", coverSaid?.takeIf { it.first == game.path }?.second, kind = RowKind.Act, glyph = Glyph.Picture,
             note = "Looks it up again in libretro's lists, by its name and its own bytes") {
             val app = context.applicationContext
@@ -346,6 +350,8 @@ private fun OptionsSheet(
      * name in the heading, on the drawn cover and under it). It stays as rows take the focus.
      */
     restLine: String? = null,
+    /** Another sheet stands over it: only its night is left, or the two are read through one another. */
+    covered: Boolean = false,
     rowsOf: (tick: Int, changed: () -> Unit) -> List<OsSetRow>
 ) {
     var tick by remember { mutableIntStateOf(0) }
@@ -378,6 +384,7 @@ private fun OptionsSheet(
         // (said once its rows are first drawn in full, for the CI to wait on: run 50422304731's
         // shot had the sheet in focus but not yet drawn over Home)
         val told = remember { booleanArrayOf(false) }
+        val clear by androidx.compose.animation.core.animateFloatAsState(if (covered) 0f else 1f, tween(if (covered) 120 else 220), label = "optionsCovered")
         Box(Modifier.fillMaxSize().drawBehind {
             sheetNight(rise.value)
             if (!told[0] && rise.value >= 1f) { told[0] = true; Log.i("GameOptions", "drawn") }
@@ -386,7 +393,7 @@ private fun OptionsSheet(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        alpha = rise.value
+                        alpha = rise.value * clear
                         if (!OsAccess.still) translationY = (1f - rise.value) * 18.dp.toPx()
                     }
                     .padding(start = Side, end = Side, top = 44.dp, bottom = 24.dp)

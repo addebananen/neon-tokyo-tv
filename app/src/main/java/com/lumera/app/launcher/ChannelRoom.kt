@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,10 +37,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -113,7 +117,7 @@ private val SeatSize = androidx.compose.ui.unit.DpSize(68.dp, 51.dp)
 
 /** One's own small screen before the others': where one is in the game, or dark where there is no place yet. It only shows; Start is its button. */
 @Composable
-internal fun MyScreen(picture: ImageBitmap?, color: Color, lit: Boolean, modifier: Modifier) {
+internal fun MyScreen(picture: ImageBitmap?, /** What it opens with, for one who hasn't started it. */ opening: ImageBitmap?, color: Color, lit: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     val me = remember { HomeProfiles.get(context).active() }
     val p by animateFloatAsState(if (lit) 1f else 0f, tween(if (lit) 120 else 180), label = "MineLit")
@@ -123,7 +127,14 @@ internal fun MyScreen(picture: ImageBitmap?, color: Color, lit: Boolean, modifie
             if (picture != null) Image(
                 picture, null, contentScale = if (picture.width / picture.height.toFloat() in 1.05f..1.45f) ContentScale.FillBounds else ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.6f + 0.36f * p }
-            ) else Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(listOf(color.copy(alpha = 0.16f + 0.3f * p), Color.Transparent), radius = size.width * 0.7f)) })
+            ) else {
+                // (not begun: its title screen in the dark, and the word for it, the large screen has it lit. An empty one read as a picture that failed; whole-OS round 67)
+                if (opening != null) Image(
+                    opening, null, contentScale = if (opening.width / opening.height.toFloat() in 1.05f..1.45f) ContentScale.FillBounds else ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.2f }
+                ) else Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(listOf(color.copy(alpha = 0.16f + 0.3f * p), Color.Transparent), radius = size.width * 0.7f)) })
+                BasicText("New", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Color.White, shadow = Shadow(Color(0xE0000000), blurRadius = 10f)), maxLines = 1, modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 6.dp))
+            }
         }
         Box(Modifier.fillMaxSize().drawBehind { drawRoundRect(lerp(Color.White.copy(alpha = 0.2f), lerp(color, Color.White, 0.5f), p), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()), cornerRadius = CornerRadius(10.dp.toPx())) })
         SeatFace(Seat(0, me.name, 0L, me), Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp))
@@ -140,7 +151,7 @@ internal fun TurnFace(seat: Seat, start: () -> Float) {
         if (OsAccess.still) return@graphicsLayer
         val s = 0.26f + 0.74f * go
         scaleX = s; scaleY = s
-        translationX = 150.dp.toPx() * (1f - go); translationY = 176.dp.toPx() * (1f - go)
+        translationX = 150.dp.toPx() * (1f - go); translationY = 176.dp.toPx() * (1f - go) + 23.dp.toPx() * go
     }, contentAlignment = Alignment.Center) {
         // (in a pool of night: the name was lost over a bright picture)
         Column(Modifier.drawBehind {
@@ -183,7 +194,8 @@ internal fun rememberKept(title: String, again: Int = 0): List<GameCapture.Captu
         value = withContext(Dispatchers.IO) {
             runCatching {
                 val of = GameCapture.key(title)
-                GameCapture.list(context, 200).filter { GameCapture.key(it.game) == of }.sortedByDescending { it.at }.also { CaptureShapes.learn(context, it.take(6)) }
+                // (its clips among them: the viewer plays them, and the room as it plays itself)
+                (GameCapture.list(context, 200) + com.lumera.app.overlay.GameClips.list(context, 60)).filter { GameCapture.key(it.game) == of }.sortedByDescending { it.at }.also { CaptureShapes.learn(context, it.filterNot { c -> c.clip }.take(6)) }
             }.getOrDefault(emptyList())
         }
     } }.value
@@ -242,6 +254,85 @@ private fun tall(n: Int) = when (n) { 1 -> 108f; 2 -> 94f; else -> 78f }
 /** The gap between them and how wide a wall they have (dp). */
 private const val GAP = 10f
 private const val WALL = 344f
+
+// ---------------------------------------------------------------------------------------------
+// The room plays itself
+
+/** One of the last evening's pictures on the large screen: [picture], or [c] as a clip that plays. */
+internal class ReelShot(val c: GameCapture.Capture, val picture: ImageBitmap?)
+
+/**
+ * What the room shows once nobody has touched anything for a while: the last evening's own pictures and clips
+ * of the game in the order they were kept, the newest clip first. None where all there is hangs there already.
+ */
+internal fun reelOf(context: android.content.Context, kept: List<GameCapture.Capture>): List<GameCapture.Capture> {
+    val some = kept.filterNot { !it.clip && CaptureUse.isFace(context, it) }
+    val evening = GameEvenings.last(some.map { it.at }, most = 12).map { some[it] }
+    val clip = kept.firstOrNull { it.clip }
+    return listOfNotNull(clip) + evening.filter { it.uri != clip?.uri }
+}
+
+/** [c] as the game's own screen is drawn: whole, without the black beside it, no larger than it stands there. Not for the main thread. */
+internal fun reelPicture(context: android.content.Context, c: GameCapture.Capture, tall: Int): ImageBitmap? = runCatching {
+    val whole = CaptureUse.picture(context, c) ?: return null
+    val k = minOf(1f, tall / whole.height.toFloat())
+    (if (k >= 1f) whole else android.graphics.Bitmap.createScaledBitmap(whole, (whole.width * k).toInt(), tall, true)).asImageBitmap()
+}.getOrNull()
+
+/** A clip in the game's own screen, the black beside an old console's picture left outside it. */
+@Composable
+internal fun ReelClip(c: GameCapture.Capture, modifier: Modifier) {
+    val s = remember(c.uri) { CaptureShapes.ofClip(c) }
+    Box(modifier.clip(androidx.compose.ui.graphics.RectangleShape)) {
+        ClipPlayer(c.uri, playing = true, silent = true, modifier = Modifier.layout { m, k ->
+            val w = (k.maxWidth / s.w).toInt()
+            val h = (k.maxHeight / s.h).toInt()
+            val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+            layout(k.maxWidth, k.maxHeight) { p.place(-(s.x * w).toInt(), -(s.y * h).toInt()) }
+        })
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The start
+
+/**
+ * What is said over a game's own picture while it opens: [name] as its channel has it, [said] under it and the
+ * light of the button gone on as a thin line, in a pool of night where the words stand.
+ */
+@Composable
+internal fun StartsThere(said: String, color: Color, clock: () -> Float, /** How far it has come. */ shown: () -> Float = { 1f }, name: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().drawBehind {
+        val a = shown()
+        if (a <= 0f) return@drawBehind
+        val night = Color(0xFF050A1A)
+        // (out of the picture's own corner, flat as a floor's shadow is. The colours there go first: laid straight
+        // over a yellow the night was an olive stain; visual critic 17)
+        val at = Offset(0f, size.height)
+        val across = size.width * 0.66f
+        withTransform({ scale(1f, size.height * 0.66f / across, at) }) {
+            val blue = Color(0xFF0B1A3A)
+            drawCircle(Brush.radialGradient(0f to blue.copy(alpha = a), 0.72f to blue.copy(alpha = a), 1f to blue.copy(alpha = 0f), center = at, radius = across), across, at, blendMode = androidx.compose.ui.graphics.BlendMode.Color)
+            drawCircle(Brush.radialGradient(0f to night.copy(alpha = 0.9f * a), 0.5f to night.copy(alpha = 0.82f * a), 0.74f to night.copy(alpha = 0.42f * a), 0.9f to night.copy(alpha = 0.1f * a), 1f to night.copy(alpha = 0f), center = at, radius = across), across, at)
+        }
+    }.graphicsLayer { alpha = shown() }) {
+        Box(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = NameFoot)) { name() }
+        Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = NameFoot - 58.dp)) {
+            BasicText(said, style = TextStyle(fontFamily = OutfitFamily, fontSize = 16.sp, color = Color.White.copy(alpha = 0.92f), shadow = Shadow(Color(0xB0000000), blurRadius = 12f)), maxLines = 1)
+            Spacer(Modifier.height(13.dp))
+            androidx.compose.foundation.Canvas(Modifier.size(width = 220.dp, height = 3.dp)) {
+                val c = CornerRadius(size.height / 2f)
+                drawRoundRect(Color.White.copy(alpha = 0.2f), cornerRadius = c)
+                val w = size.width * 0.34f
+                val x = (size.width - w) * (0.5f - 0.5f * kotlin.math.cos(clock() * 2.6f))
+                drawRoundRect(lerp(color, Color.White, 0.55f), topLeft = Offset(x, 0f), size = Size(w, size.height), cornerRadius = c)
+            }
+        }
+    }
+}
+
+/** From the screen's foot to that of the game's name in its channel. */
+internal val NameFoot = 160.dp
 
 /** What a pad's upper button is called on it. */
 internal fun upperButton(pads: List<OsGames.Pad>): String = when { pads.any { it.kind == OsGames.PadKind.PlayStation } -> "\u25B3"; pads.any { it.kind == OsGames.PadKind.Switch } -> "X"; else -> "Y" }

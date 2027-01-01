@@ -444,6 +444,7 @@ class NeonOverlayService : AccessibilityService() {
             com.lumera.app.os.NeonOs.active
         ) {
             switcherShots.leaving()
+            if (GameHold.up) onMain { GameHold.lift("Home pressed") }
             // One press or two, counted as the remote's own presses go down: a remote of its own, or
             // the TV's remote over HDMI-CEC; not the Home presses this service makes for the TV,
             // which come back through here as a keyboard of no device
@@ -737,6 +738,7 @@ class NeonOverlayService : AccessibilityService() {
         }
         if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         pkg ?: return
+        GameHold.front(pkg, className, packageName)
         // The TV's volume bar and other system panels sit over the app, which stays in front
         if (pkg == "com.android.systemui" || pkg == "android") return
         // The overlays' own windows and toasts don't change what is in front

@@ -94,12 +94,18 @@ internal object HomeGamesHook {
     var classic by mutableStateOf(false)
     /** The CI opens "Add games" over the tab (`--es gamedrop 1`). */
     var gameDrop by mutableStateOf(false)
+    /** "Your saves, on your phone too" is up, over a game's channel. */
+    var savesAway by mutableStateOf(false)
     /** The CI opens a game's channel over the tab, by its name (`--es channel "Super Mario World"`). */
     var channel by mutableStateOf<String?>(null)
     /** and holds its way in at this part of it, 0..1 (`--ef channelat 0.4`). */
     var channelAt by mutableStateOf<Float?>(null)
     /** and holds its start there the same way, once OK is pressed (`--ef channellift 0.4`). */
     var channelLift by mutableStateOf<Float?>(null)
+    /** and how long its picture is held over what opens (`--ef holdfor 12`). */
+    @Volatile var holdFor = 0f
+    /** The seconds of rest after which a channel plays itself (`--ef reelafter 4`). */
+    @Volatile var reelAfter: Float? = null
     /** The game asked for never comes: what the channel does then. */
     @Volatile var channelFails = false
     /** The PC sleeps, and takes this many seconds to wake (`--ef pcsleeps 20`). */

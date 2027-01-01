@@ -543,10 +543,13 @@ class NeonHomeActivity : ComponentActivity() {
             HomeGamesHook.classic = intent.hasExtra("classic")
             HomeGamesHook.allGames = intent.getStringExtra("allgames")
             HomeGamesHook.gameDrop = intent.hasExtra("gamedrop")
+            HomeGamesHook.savesAway = intent.hasExtra("savesaway")
             HomeGamesHook.channelAt = intent.getFloatExtra("channelat", -1f).takeIf { it > 0f }
             HomeGamesHook.channelFails = intent.getBooleanExtra("channelfails", false)
             HomeGamesHook.channelLift = intent.getFloatExtra("channellift", -1f).takeIf { it > 0f }
             HomeGamesHook.leftBy = intent.getStringExtra("leftby")
+            HomeGamesHook.holdFor = intent.getFloatExtra("holdfor", 0f)
+            HomeGamesHook.reelAfter = intent.getFloatExtra("reelafter", -1f).takeIf { it > 0f }
             HomeGamesHook.pcSleeps = intent.getFloatExtra("pcsleeps", 0f)
             HomeGamesHook.channel = intent.getStringExtra("channel")
             // (which theme is found for each of these games, said in the log)

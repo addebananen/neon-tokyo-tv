@@ -1035,6 +1035,9 @@ object RetroLibrary {
         }
     }
 
+    /** Whether the box keeps RetroArch [pkg]'s saves in its own data. */
+    fun savesAreIn(context: Context, pkg: String): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("saves_in_$pkg", null) != null
+
     /** The folder [game]'s saves and save states are in: RetroArch's own data where the box put games there, else beside the games. */
     fun savesFolder(context: Context, game: Game): String =
         (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("saves_in_${game.pkg}", null) ?: SAVES_COPY) +

@@ -916,6 +916,7 @@ private fun HeroPicture(g: AnyGame) {
     val cover = rememberCover(g)
     // A classic game's own moment (a frame of play, else its title screen), wide over the right
     val scene = g.classic?.let { rememberGameScene(it) }
+    Box(Modifier.fillMaxSize()) {
     Box(
         Modifier
             .fillMaxSize()
@@ -936,42 +937,15 @@ private fun HeroPicture(g: AnyGame) {
                     .drawWithContent { drawContent(); intoNight(1f, 0.24f, 0.6f, lean = 0.16f) }
             )
         } else if (scene != null) {
-            // Over the right two thirds, its pixels drawn up sharp as the console drew them, its
-            // left edge melting into the night behind the words (round 43: the top stood empty,
-            // the box repeated there as a hard rectangle)
-            Box(
-                Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(0.66f)
-                    .align(Alignment.TopEnd)
-                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(
-                            Brush.horizontalGradient(0f to Color.Transparent, 0.34f to Color.Black),
-                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
-                        )
-                    }
-            ) {
-                Image(
-                    scene, null,
-                    contentScale = ContentScale.Crop,
-                    // (from its very top: who plays stands high, and the score line over them is whole;
-                    // any lower cut into one or the other; visual critics 12 and 14)
-                    alignment = Alignment.TopCenter,
-                    filterQuality = pixelsOf(scene),
-                    modifier = Modifier.fillMaxSize()
-                )
-                // (a faint line every other row of pixels, as the screens these games were made for had)
-                Box(Modifier.fillMaxSize().drawBehind {
-                    val step = 3.dp.toPx()
-                    var y = 0f
-                    while (y < size.height) {
-                        drawRect(Color.Black.copy(alpha = 0.12f), topLeft = Offset(0f, y), size = androidx.compose.ui.geometry.Size(size.width, step / 3f))
-                        y += step
-                    }
-                })
-            }
+            // The light of its own screen, which stands whole over it (below): drawn up over the whole top its
+            // few hundred lines were blocks as large as the words (visual critic 17)
+            val light = remember(scene, g.color) { lightIn(scene)?.let { com.lumera.app.os.glowOf(it, it) } ?: com.lumera.app.os.glowOf(g.color, g.color) }
+            Box(Modifier.fillMaxSize().drawBehind {
+                drawRect(Brush.radialGradient(
+                    0f to light.copy(alpha = 0.46f), 0.4f to light.copy(alpha = 0.2f), 0.74f to light.copy(alpha = 0.05f), 1f to light.copy(alpha = 0f),
+                    center = Offset(size.width - Side.toPx() - 100.dp.toPx(), 104.dp.toPx()), radius = size.width * 0.52f
+                ))
+            })
         } else {
             // The game's own light: its colour (or its cover's) glowing from the right
             Box(
@@ -1048,6 +1022,11 @@ private fun HeroPicture(g: AnyGame) {
                 drawRect(Brush.verticalGradient(0.5f to Color.Transparent, 0.9f to Night.copy(alpha = 0.8f), startY = 0f, endY = size.height))
             }
         )
+    }
+    if (wide == null && scene != null) {
+        val light = remember(scene, g.color) { lightIn(scene)?.let { com.lumera.app.os.glowOf(it, it) } ?: g.color }
+        GameScreen(scene, light, beat = { 0f }, lit = { 0.7f }, aspect = shapeOf(scene, g), modifier = Modifier.align(Alignment.TopEnd).padding(end = Side, top = 28.dp).height(150.dp))
+    }
     }
 }
 

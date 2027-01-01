@@ -62,7 +62,7 @@ object RetroSaveFiles {
     /** The slot's name as the menu says it. */
     fun slotName(slot: Int): String = when (slot) {
         AUTO -> "Where you left it"
-        WAS -> "Where it was before"
+        WAS -> "Where you were before"
         in PLACES -> "Further back"
         in BY - 99 until BY -> "Someone else\u2019s place"
         0 -> "Quick save"
