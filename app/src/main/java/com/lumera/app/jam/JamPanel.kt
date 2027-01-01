@@ -579,8 +579,12 @@ internal fun JamPanelUi(shown: Boolean) {
                 drawRect(
                     Brush.horizontalGradient(
                         0f to Color.Transparent,
-                        0.45f to Color.Transparent,
-                        0.7f to Color.Black.copy(alpha = 0.38f),
+                        // (deepest where the panel's edge comes down: it cut a word of Home's widget
+                        // in two, and "Wint" stood there as if it belonged to the panel, round 68)
+                        0.34f to Color.Transparent,
+                        0.5f to Color.Black.copy(alpha = 0.44f),
+                        0.58f to Color.Black.copy(alpha = 0.56f),
+                        0.75f to Color.Black.copy(alpha = 0.54f),
                         1f to Color.Black.copy(alpha = 0.62f)
                     )
                 )
@@ -714,7 +718,8 @@ private fun Header(accent: Color) {
                 Box(Modifier.size(7.dp).drawBehind { drawCircle(dot) })
                 Spacer(Modifier.width(6.dp))
                 val status = when {
-                    own -> MyAxe.of(Jam.guitar).let { a -> "${a.finish.label} · ${if (MyAxe.own(Jam.guitar)) "OK changes it" else "OK makes it yours"}" }
+                    // (its colour is in the disc beside it; with the name too the words were cut, round 68)
+                    own -> if (MyAxe.own(Jam.guitar)) "OK changes it" else "OK makes it yours"
                     p != null && !live -> p.title
                     // (the guard at work said here too: a plain "Live" stood over the warning, round 16)
                     live && p == JamProblem.Feedback -> listOfNotNull("Turned down", Jam.current?.name).joinToString(" · ")

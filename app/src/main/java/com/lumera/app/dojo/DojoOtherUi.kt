@@ -376,7 +376,7 @@ internal fun OtherCard(focused: Boolean, modifier: Modifier = Modifier) {
         DuetMark(Modifier.size(width = 38.dp, height = 44.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Say(if (t == null) "The other player" else OtherPlayer.who(t), 16.sp, font = Heavy)
+            Say(if (t == null) "Other player" else OtherPlayer.who(t), 16.sp, font = Heavy)
             Say(if (t == null) "Record eight bars" else if (waits) "is waiting for an answer" else "waits until tomorrow", 12.sp, color = if (waits) Pale else Soft)
         }
         LetRing.string(DojoNav.OTHER_STRING)?.let { StringTag(it, LetRing.fillOf(DojoNav.OTHER_STRING)); Spacer(Modifier.width(4.dp)) }

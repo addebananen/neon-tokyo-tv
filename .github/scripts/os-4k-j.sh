@@ -326,6 +326,40 @@ sleep 8
 j_shot dojo-bass
 jam --es axe "'bass:sunburst,0,rosewood,5'"; sleep 8
 j_shot dojo-bass-five
+# (its knock: asked for, then known. Then for real: played on the demo bass from Home, and Bass Dojo
+# has to open by itself)
+jam --es knock learn
+for _ in 1 2 3 4 5 6; do adb shell input keyevent 20; sleep 0.7; done
+sleep 7
+j_shot dojo-knock-teach
+jam --es knock "'dojo:28:0,31:300,33:620'"; sleep 6
+j_shot dojo-knock-known
+adb shell input keyevent 4; sleep 2
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 10
+# (the demo bass has to sound for it, as a bass left plugged in does)
+jam --es jam notes; sleep 8
+for _ in 1 2 3 4; do
+  jam --es knock play
+  for _ in $(seq 1 12); do adb logcat -d -s JamKnock:I | grep -q "known: dojo" && break 2; sleep 0.5; done
+done
+if adb logcat -d -s JamKnock:I | grep -q "known: dojo"; then
+  for _ in $(seq 1 40); do adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | grep -q DojoActivity && break; sleep 1; done
+  adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | grep -q DojoActivity || fail "Bass Dojo: the knock was known and the Dojo never opened"
+else fail "Bass Dojo: the knock played on the demo bass was never known"; fi
+adb logcat -d -s JamKnock:I | tail -n 8 >> "$j_log"
+jam --es knock off; jam --es jam stop
+# The songs played along to: the door on the Dojo's home, and the page behind it
+jam --es songs "'dQw4w9WgXcQ~Never Gonna Give You Up~Rick Astley~42~8~10:1,3:0,8:0,5:1~10,3,8|fJ9rUzIMcZQ~Bohemian Rhapsody~Queen~96~13~10:0,7:1,0:1,5:0~10,7,0,5|9bZkp7q19f0~Gangnam Style~PSY~11~1~11:1~|kJQP7kiw5Fk~Despacito~Luis Fonsi~7~4~11:1,7:0,2:0,9:0~11'"
+sleep 2
+dojo --es open home --ei focus -4
+sleep 8
+j_shot dojo-home-songs
+dojo --es open songs
+sleep 14
+j_shot dojo-songs
+adb shell input keyevent 22; sleep 7
+j_shot dojo-songs-heart
+jam --es songs none
 dojo --es open levels --es skill notes --ei level 2
 sleep 6
 j_shot dojo-levels-five
@@ -542,7 +576,9 @@ j_shot jam-permission
 if j_focus | grep -qi "permission"; then
   # Back is no for now: the question goes, the panel is there again
   adb shell input keyevent KEYCODE_BACK
-  for _ in $(seq 1 20); do [ "$(p_open)" -gt "$o0" ] && break; sleep 1; done
+  # (a slow machine: an "isn't responding" dialog had the focus as the question went, and the panel
+  # waited behind it, run 1125. The watcher presses Wait on it; the panel has its time after that)
+  for _ in $(seq 1 90); do [ "$(p_open)" -gt "$o0" ] && break; sleep 1; done
   echo "permission asked, then $(j_focus)" >> "$j_log"
   [ "$(p_open)" -gt "$o0" ] || fail "bass mode: the panel never came back after the question about the cable input"
 else

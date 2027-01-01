@@ -61,14 +61,13 @@ internal fun AxeScreen() {
             }
             Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.Bottom) {
-                Box(Modifier.weight(1f)) {
-                    AxeRows(DojoNav.axe, false, big = true)
-                    val seen by animateFloatAsState(if (DojoNav.axe.row == com.lumera.app.jam.AxeRow.Knock) 1f else 0f, androidx.compose.animation.core.tween(180), label = "DojoKnock")
-                    if (seen > 0f) KnockCard(Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = seen; translationY = (1f - seen) * 10.dp.toPx() })
-                }
+                AxeRows(DojoNav.axe, false, big = true, modifier = Modifier.weight(1f))
                 DojoKeys("Hold OK" to if (MyAxe.changedSet) "Old strings" else "New strings", "OK" to "Done")
             }
         }
+        // (its knock, over the keys: the one place beside the rows that nothing stands in)
+        val seen by animateFloatAsState(if (DojoNav.axe.row == com.lumera.app.jam.AxeRow.Knock) 1f else 0f, androidx.compose.animation.core.tween(180), label = "DojoKnock")
+        if (seen > 0f) KnockCard(Modifier.align(Alignment.BottomEnd).padding(end = SIDE, bottom = 62.dp).graphicsLayer { alpha = seen; translationY = (1f - seen) * 10.dp.toPx() })
     }
 }
 
@@ -86,11 +85,11 @@ private fun KnockCard(modifier: Modifier) {
     androidx.compose.runtime.LaunchedEffect(k.knownAt) { if (k.knownAt > 0L && android.os.SystemClock.uptimeMillis() - k.knownAt < 1_500L) { lit.snapTo(1f); lit.animateTo(0f, androidx.compose.animation.core.tween(1_100)) } }
     val words = androidx.compose.ui.text.rememberTextMeasurer()
     Column(
-        modifier.width(296.dp).drawBehind {
+        modifier.width(262.dp).drawBehind {
             val r = CornerRadius(20.dp.toPx())
             drawRoundRect(Color(0xFF0A1226).copy(alpha = 0.86f), cornerRadius = r)
             drawRoundRect(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.14f), own, lit.value), cornerRadius = r, style = Stroke((1f + 1.5f * lit.value).dp.toPx()))
-        }.padding(horizontal = 18.dp, vertical = 14.dp)
+        }.padding(horizontal = 16.dp, vertical = 13.dp)
     ) {
         val live = com.lumera.app.jam.Jam.live
         Say(
@@ -107,7 +106,7 @@ private fun KnockCard(modifier: Modifier) {
             when {
                 learning != null -> "In a rhythm of your own, then wait"
                 notes != null -> "From anywhere, it ${k.does.does}"
-                else -> "A few notes on the bass, from any screen, do this for you"
+                else -> "A few notes, from any screen, and the TV does this"
             }, 12.sp, color = Soft, lines = 2
         )
         Spacer(Modifier.height(12.dp))
@@ -130,11 +129,12 @@ private fun KnockCard(modifier: Modifier) {
                 val c = androidx.compose.ui.geometry.Offset(x, y)
                 drawCircle(own.copy(alpha = 0.25f + 0.3f * lit.value), r * (1.3f + 0.4f * lit.value), c)
                 drawCircle(own, r, c)
-                val l = words.measure(Theory.pcName(n.midi), androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 14.sp, fontFamily = Heavy))
+                val letter = Theory.pcName(n.midi)
+                val l = words.measure(letter, androidx.compose.ui.text.TextStyle(color = Ink, fontSize = if (letter.length > 1) 12.sp else 14.sp, fontFamily = Heavy))
                 drawText(l, topLeft = androidx.compose.ui.geometry.Offset(x - l.size.width / 2f, y - l.size.height / 2f))
             }
         })
-        if (notes != null && learning == null) Say("Off forgets it, and on again teaches a new one", 11.sp, color = Faint)
+        if (notes != null && learning == null) Say("Off forgets it, then you can teach another", 11.sp, color = Faint)
     }
 }
 
