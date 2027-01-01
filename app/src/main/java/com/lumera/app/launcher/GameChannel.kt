@@ -633,7 +633,10 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     }
 
     if (pictures) GamePictures(game) { pictures = false }
-    if (HomeGamesHook.savesAway) SavesSheet { HomeGamesHook.savesAway = false }
+    // (only once the channel is up: asked for with it, its window came under the channel's)
+    val up by remember { androidx.compose.runtime.derivedStateOf { open.value >= 1f } }
+    val savesUp = HomeGamesHook.savesAway && up
+    if (savesUp) SavesSheet { HomeGamesHook.savesAway = false }
     // (a clip has a sound of its own, and nothing of the room is seen under it)
     LaunchedEffect(viewing) { if (viewing) player.pause() }
     if (viewing) CaptureViewer(hung, 0, onDeleted = { deleted++ }) { viewing = false; player.goOn() }
@@ -776,7 +779,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         // (the pictures it can wear stand on the night alone, in the game's light: nothing of what the
         // channel was opened over is read through them; whole-OS round 65)
         // (nor under the sheet of its saves: the two were read through one another; visual critic 17)
-        val covered = pictures || HomeGamesHook.savesAway
+        val covered = pictures || savesUp
         val away by animateFloatAsState(if (covered) 0f else 1f, tween(if (covered) 120 else 260), label = "ChannelAway")
         if (away < 1f) Box(Modifier.fillMaxSize().drawBehind {
             drawRect(Night.copy(alpha = open.value))
