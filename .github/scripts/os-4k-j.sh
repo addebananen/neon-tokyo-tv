@@ -542,7 +542,9 @@ j_shot jam-permission
 if j_focus | grep -qi "permission"; then
   # Back is no for now: the question goes, the panel is there again
   adb shell input keyevent KEYCODE_BACK
-  for _ in $(seq 1 20); do [ "$(p_open)" -gt "$o0" ] && break; sleep 1; done
+  # (up to a minute: run 1125's machine needed 30 s a shot by now)
+  for _ in $(seq 1 60); do [ "$(p_open)" -gt "$o0" ] && break; sleep 1; done
+  adb logcat -d -s JamPanel:I JamAllow:I | tail -n 6 >> "$j_log"
   echo "permission asked, then $(j_focus)" >> "$j_log"
   [ "$(p_open)" -gt "$o0" ] || fail "bass mode: the panel never came back after the question about the cable input"
 else

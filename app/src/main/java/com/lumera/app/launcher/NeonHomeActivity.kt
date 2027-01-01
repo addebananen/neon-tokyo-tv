@@ -419,8 +419,9 @@ class NeonHomeActivity : ComponentActivity() {
         // The CI's stand-in app inside Neon Tokyo (the bass thread's Dojo registers the real one)
         if (preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("extra") == "demo") HomeExtraApps.demo()
         // The CI's Games tab (Neon Tokyo OS): opened on it, with two made-up controllers (the emulator has none)
-        com.lumera.app.os.OsGames.demo = preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("games") == "demo"
-        if (preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("tab") == "games") HomeGamesHook.open = true
+        // (also without the preview, as onNewIntent takes it: a Home made anew for that intent read no games at all)
+        com.lumera.app.os.OsGames.demo = com.lumera.app.os.NeonOs.active && intent.getStringExtra("games") == "demo"
+        if (com.lumera.app.os.NeonOs.active && intent.getStringExtra("tab") == "games" && !intent.hasCategory(Intent.CATEGORY_HOME)) HomeGamesHook.open = true
         if (preview) previewBluetooth = intent.getStringExtra(EXTRA_BLUETOOTH)
         if (preview) previewBluetoothList = intent.getStringExtra(EXTRA_BLUETOOTH_LIST)
         setContent { com.lumera.app.ui.motion.GlideScroll {
