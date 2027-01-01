@@ -100,6 +100,13 @@ object OsCiHooks {
             Log.i(TAG, "board $it: ${board.get(context, id).items.joinToString { i -> "${i.id} ${i.size}" }}")
             took = true
         }
+        // `os_sleep 42`: the sleep timer, as the Control Center sets it (0: off), `42/90` as it stands
+        // when it was 90 minutes long from the start
+        intent.getStringExtra("os_sleep")?.split('/')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.isNotEmpty() }?.let { (it + 0).let { m -> m[0] to m[1] } }?.let { (left, whole) ->
+            Log.i(TAG, "sleep in $left: ${com.lumera.app.overlay.NeonOverlayService.sleepIn(left)}")
+            if (left > 0 && whole > left) com.lumera.app.launcher.SleepTide.began(whole)
+            took = true
+        }
         intent.getStringExtra("os_find")?.takeIf { it.isNotBlank() }?.let {
             com.lumera.app.launcher.OsSetFind.ask = it
             took = true

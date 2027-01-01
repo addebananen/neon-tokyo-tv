@@ -305,7 +305,12 @@ class NeonHomeActivity : ComponentActivity() {
     }
 
     // A held arrow moves at a steady pace instead of 20 cards a second (see KeyPace)
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (com.lumera.app.os.NeonOs.active) HomeSheets.key(event)
+        return keyed(event)
+    }
+
+    private fun keyed(event: android.view.KeyEvent): Boolean =
         // The first key while the TV's intro plays ends it, and goes no further; the ones after it
         // are Home's, which stands ready under it (the sign played its tear out for a second and
         // every press meanwhile was lost; the speed critic, round 27)
@@ -592,6 +597,7 @@ class NeonHomeActivity : ComponentActivity() {
             // (and the system's own animation left out, which played over the zoom: the second of
             // two presses, run 50456553880, began a second transition that showed a black screen)
             if (com.lumera.app.os.NeonOs.active && ((!twice && AppLeave.arrive()) || twice)) AppLeave.stillWindow(this)
+            HomeBackTo.pressed()
             homePresses.intValue++
             previewSwitcher = null
             if (twice) switcherOpens.intValue++

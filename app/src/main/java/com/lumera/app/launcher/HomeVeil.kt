@@ -72,6 +72,24 @@ internal object HomeSheets {
     var veiled by mutableStateOf(false)
         internal set
 
+    /** How many frames Home has drawn on its way out of a sheet's light: a sheet waits for the first (written as it draws, read by [Leaving]). */
+    @Volatile
+    var drawn = 0
+        internal set
+
+    /**
+     * An arrow came to Home since a sheet was told to leave ([Leaving]): the focus is where that took it, and
+     * is not put back on what opened the sheet (Back and Left at once: the panel, gone a moment later, took the
+     * focus back to its own card, and OK opened the same one again; run 1131).
+     */
+    var walked = false
+        internal set
+
+    /** A key on its way to Home. */
+    fun key(event: android.view.KeyEvent) {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_RIGHT) walked = true
+    }
+
     /** Home's own words have stepped half back or more: a sheet's can come without the two being read at once. */
     var hushed by mutableStateOf(false)
         internal set
@@ -79,6 +97,9 @@ internal object HomeSheets {
 
 /** How far Home's own tiles and words step back under a full sheet (what is left is blurred into light). */
 internal const val UiUnderSheet = 0.86f
+
+/** How far the light still covers Home in the very frame a sheet has gone from. */
+internal const val HomeThere = 0.66f
 
 /** Keeps Home blurred live under the sheet for as long as this is composed. */
 @Composable
@@ -98,6 +119,51 @@ internal fun VeilsHome() {
         android.util.Log.i("HomeVeil", "sheets open: ${HomeSheets.open}")
         onDispose { HomeSheets.open -= 1 }
     }
+}
+
+/**
+ * A sheet of Home's own on its way out. It is seen off over a Home that is there: the light is told
+ * to go at once and the keys are Home's again, but the sheet's window stays, fading, until Home has
+ * drawn itself (taken away first, the frame between held nothing but the blur, round 68 and h18).
+ */
+@androidx.compose.runtime.Stable
+internal class Leaving {
+    var on by mutableStateOf(false)
+        private set
+    internal val fade = androidx.compose.animation.core.Animatable(1f)
+    /** How much of the sheet is still there. Read it where it is drawn. */
+    val left: Float get() = fade.value
+    internal var window: android.view.Window? = null
+
+    fun go() {
+        if (on) return
+        on = true
+        HomeSheets.walked = false
+        runCatching { window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) }
+    }
+}
+
+/** The way out of the panel one stands in, for its own buttons. */
+internal val LocalLeave = androidx.compose.runtime.staticCompositionLocalOf<Leaving?> { null }
+
+/** What "Done" does: the same way out as Back, where the panel has one. */
+@Composable
+internal fun leaveOr(close: () -> Unit): () -> Unit = LocalLeave.current?.let { l -> { l.go() } } ?: close
+
+/** Veils Home while it is composed, and calls [gone] once a [Leaving] sheet has been seen off. */
+@Composable
+internal fun rememberLeaving(gone: () -> Unit): Leaving {
+    val l = remember { Leaving() }
+    val done by androidx.compose.runtime.rememberUpdatedState(gone)
+    if (!l.on) VeilsHome()
+    LaunchedEffect(l.on) {
+        if (!l.on) return@LaunchedEffect
+        val from = HomeSheets.drawn
+        withTimeoutOrNull(700L) { while (HomeSheets.drawn == from) androidx.compose.runtime.withFrameNanos { } }
+        l.fade.animateTo(0f, androidx.compose.animation.core.tween(130))
+        done()
+    }
+    return l
 }
 
 /** Stills said in the log so far (the first few only). */
@@ -262,6 +328,9 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
         LaunchedEffect(quarter) {
             snapshotFlow { now() >= 1f }.distinctUntilChanged().collectLatest { settled ->
                 if (!settled) {
+                    // (the still is the light all the way out: blurring Home anew for each frame of
+                    // its way back is what made the sheet's blur stand there alone, round 68)
+                    snapshotFlow { now() <= 0f }.first { it }
                     still.value = null
                     if (taker[0] != null) {
                         delay(LetGoMs)
@@ -360,27 +429,26 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
             scale(sw / w, sh / h, pivot = Offset.Zero) { drawLayer(sharp) }
         }
         // (live, never a still, while a sheet asks for it: the welcome's looks)
-        val img = if (v >= 1f && HomeSheets.live == 0) still.value else null
+        val img = if (HomeSheets.live == 0) still.value else null
         if (img != null && img.width == sw && img.height == sh) {
             if (held[0] !== img) {
                 held[0] = img
                 light.record(IntSize(sw, sh)) { drawImage(img) }
             }
-            keep.record(IntSize(sw, sh)) { drawLayer(quarter) }
-            keep.alpha = 0f
-            drawLayer(keep)
+            if (v >= 1f) {
+                keep.record(IntSize(sw, sh)) { drawLayer(quarter) }
+                keep.alpha = 0f
+                drawLayer(keep)
+            }
         } else {
             held[0] = null
             light.record(IntSize(sw, sh)) { drawLayer(quarter) }
         }
-        // The light comes in first, so the cross never shows the film through a thinned Home
-        light.alpha = (v * 1.7f).coerceAtMost(1f)
+        // Home whole, and its light over it: the cross never shows the film through a thinned Home,
+        // and no layer as large as the screen has to be faded
+        if (v < 1f) { HomeSheets.drawn += 1; drawLayer(sharp) }
+        light.alpha = v
         scale(w / sw, h / sh, pivot = Offset.Zero) { drawLayer(light) }
-        if (v < 1f) {
-            fade.record { drawLayer(sharp) }
-            fade.alpha = 1f - v
-            drawLayer(fade)
-        }
     }
 }
 
