@@ -57,6 +57,30 @@ import kotlinx.coroutines.delay
 private const val PREVIEW_AFTER_MS = 1_200L
 
 /** The guide's live window: 16:9 beside the hero, as tall as it. */
+/**
+ * Neon Tokyo OS: the channel already playing in the guide's window, for the whole screen to take as
+ * it is. OK on it threw the picture away and tuned in the same channel from nothing, a second or two
+ * of night (speed critic, round 30).
+ */
+internal object LiveHandOver {
+    private var url: String? = null
+    private var player: ExoPlayer? = null
+    private var given: (() -> Unit)? = null
+
+    fun offer(url: String, player: ExoPlayer, given: () -> Unit) { this.url = url; this.player = player; this.given = given }
+
+    fun withdraw(player: ExoPlayer) { if (this.player === player) { url = null; this.player = null; given = null } }
+
+    /** The player of [url], live and with its picture up, now the caller's own; or null. */
+    fun take(url: String): ExoPlayer? {
+        val p = player?.takeIf { this.url == url && it.playbackState == Player.STATE_READY && it.playWhenReady } ?: return null
+        given?.invoke()
+        withdraw(p)
+        android.util.Log.i("NeonLive", "preview: goes on over the whole screen")
+        return p
+    }
+}
+
 // (100 dp, as tall as the hero beside it: at 128 the guide's head took 44 % of the screen and
 // left four rows, critic film round 17)
 internal val GUIDE_PREVIEW_HEIGHT: Dp = 100.dp
@@ -106,14 +130,20 @@ internal fun OsGuidePreview(
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    val player = remember {
+    // (the player given to the whole screen is not this window's any more: a new one once it plays here again)
+    var round by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var givenAway by remember { mutableStateOf<ExoPlayer?>(null) }
+    LaunchedEffect(active, inFront) { if (active && inFront && givenAway != null) round++ }
+    val player = remember(round) {
+        givenAway = null
         val renderers = DefaultRenderersFactory(context)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
         // A preview only needs a moment in hand: it starts on half a second and keeps little
+        // (on the box as much as the whole screen keeps, which may take it over as it plays)
         val load = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(2_000, 6_000, 500, 1_000)
-            .setTargetBufferBytes(8 * 1024 * 1024)
+            .apply { if (com.lumera.app.os.NeonOs.box) setBufferDurationsMs(15_000, 30_000, 500, 2_500) else setBufferDurationsMs(2_000, 6_000, 500, 1_000) }
+            .setTargetBufferBytes((if (com.lumera.app.os.NeonOs.box) 32 else 8) * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
         ExoPlayer.Builder(context, renderers)
@@ -132,11 +162,16 @@ internal fun OsGuidePreview(
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
+                if (givenAway === player) return
                 shown = true
                 android.util.Log.i("NeonLive", "preview: playing ${player.currentMediaItem?.mediaId}")
+                val url = player.currentMediaItem?.localConfiguration?.uri?.toString()
+                if (com.lumera.app.os.NeonOs.box && url != null) LiveHandOver.offer(url, player) { givenAway = player }
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                if (givenAway === player) return
+                LiveHandOver.withdraw(player)
                 failed = true
                 shown = false
                 android.util.Log.i("NeonLive", "preview: no picture (${error.errorCodeName})")
@@ -145,13 +180,16 @@ internal fun OsGuidePreview(
         player.addListener(listener)
         onDispose {
             player.removeListener(listener)
-            player.letGo()
+            LiveHandOver.withdraw(player)
+            if (givenAway !== player) player.letGo()
         }
     }
-    PlayerRests(player, live = true)
-    LaunchedEffect(channel?.id, active, inFront) {
+    if (givenAway !== player) PlayerRests(player, live = true)
+    LaunchedEffect(channel?.id, active, inFront, player) {
         shown = false
         failed = false
+        LiveHandOver.withdraw(player)
+        if (givenAway === player) return@LaunchedEffect
         player.stop()
         player.clearMediaItems()
         val target = channel ?: return@LaunchedEffect
@@ -167,7 +205,7 @@ internal fun OsGuidePreview(
         }
     }
     // the focus moved on (or the warm channel's sound was let go): silent from here on
-    LaunchedEffect(warm) { if (!warm) player.volume = 0f }
+    LaunchedEffect(warm) { if (!warm && givenAway !== player) player.volume = 0f }
     val picture by animateFloatAsState(if (shown && active) 1f else 0f, tween(if (shown) 420 else 160), label = "guidePreview")
     val shape = if (bleed) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(12.dp)
     Box(
@@ -203,11 +241,11 @@ internal fun OsGuidePreview(
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - picture }
         )
         // a TextureView, so the window's rounded corners clip the picture
-        AndroidView(
+        androidx.compose.runtime.key(player) { AndroidView(
             factory = { ctx -> TextureView(ctx).also { player.setVideoTextureView(it) } },
             onRelease = { player.clearVideoTextureView(it) },
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = picture }
-        )
+        ) }
         // LIVE, once the picture is in (a channel that doesn't play says so in its card)
         if (picture > 0.01f && !failed && !bleed) Row(
             Modifier

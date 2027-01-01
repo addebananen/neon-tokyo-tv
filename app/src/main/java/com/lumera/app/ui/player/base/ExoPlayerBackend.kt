@@ -322,6 +322,7 @@ class ExoPlayerBackend(
 
         override fun onRenderedFirstFrame() {
             _uiState.update { it.copy(hasRenderedFirstFrame = true) }
+            if (com.lumera.app.os.NeonOs.box) playerView?.setKeepContentOnPlayerReset(false)
             if (pressedAt > 0L) {
                 android.util.Log.i("NeonMotion", "film: its first picture ${SystemClock.elapsedRealtime() - pressedAt} ms after Play")
                 pressedAt = 0L
@@ -640,9 +641,19 @@ class ExoPlayerBackend(
     fun begin(request: PlayerLoadRequest, at: Long) {
         pressedAt = at
         held = true
-        load(request.copy(autoPlay = false, startPositionMs = 0L))
+        // (a torrent as ever: from its front, and where it was left once its screen has come)
+        val here = Uri.parse(request.mediaUrl).host.let { it == "127.0.0.1" || it == "localhost" } && request.mediaUrl != com.lumera.app.os.OsPlayerPreview.testFile
+        load(request.copy(autoPlay = false, startPositionMs = if (here) 0L else request.startPositionMs))
         begun = request
     }
+
+    /**
+     * Neon Tokyo OS: a film picked up again is opened at its minute. It was read from its start, and
+     * from the minute only once that was in: two waits for one film (speed critic, round 30). A
+     * torrent's pieces come in from the front, so that one still starts there.
+     */
+    private fun startsInPlace(url: String?): Boolean = com.lumera.app.os.NeonOs.box &&
+        (!isTorrentStream || url == com.lumera.app.os.OsPlayerPreview.testFile)
 
     /** The screen of a film that was begun: only where it starts, and its sound and picture, are left to say. */
     private fun join(request: PlayerLoadRequest): Boolean {
@@ -663,7 +674,13 @@ class ExoPlayerBackend(
             joined = request
             return true
         }
-        if (request.startPositionMs > 0L) {
+        if (startsInPlace(first.mediaUrl)) {
+            // (read from there already, unless its screen knows better: a print's minute, a share watched)
+            if (request.startPositionMs != first.startPositionMs) {
+                player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+                player.seekTo(request.startPositionMs)
+            }
+        } else if (request.startPositionMs > 0L) {
             if (player.playbackState == Player.STATE_READY) {
                 player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
                 player.seekTo(request.startPositionMs)
@@ -878,8 +895,11 @@ class ExoPlayerBackend(
         externalSubtitleSources = externalSubtitleSources + (trackId to subtitle)
         externalSubtitleLabelKeys = externalSubtitleLabelKeys + (trackId to normalizedSubtitleLabelKey(subtitle.label))
         val audio = _uiState.value.selectedAudioTrackId
-        // the same source again, from where it is, now with the file beside it
-        switchToSource(id, source)
+        // the same source again, from where it is, now with the file beside it (Neon Tokyo OS: the
+        // picture it stopped on stays until the next one, not black and a film's first wait)
+        val stays = com.lumera.app.os.NeonOs.box && _uiState.value.hasRenderedFirstFrame
+        if (stays) playerView?.setKeepContentOnPlayerReset(true)
+        switchToSource(id, source, pictureStays = stays)
         pendingAudioTrackId = audio
         pendingSubtitleTrackId = trackId
         forcedSubtitleTrackId = trackId
@@ -978,7 +998,7 @@ class ExoPlayerBackend(
         switchToSource(sourceId, source)
     }
 
-    private fun switchToSource(sourceId: String, source: PlayerSourceOption) {
+    private fun switchToSource(sourceId: String, source: PlayerSourceOption, pictureStays: Boolean = false) {
         val player = exoPlayer
         val lastPosition = player?.let { placeIn(it) } ?: _uiState.value.positionMs
         val wasPlaying = player?.playWhenReady ?: _uiState.value.playWhenReady
@@ -1000,7 +1020,8 @@ class ExoPlayerBackend(
         prepareSource(
             source = source,
             startPositionMs = lastPosition,
-            autoPlay = wasPlaying
+            autoPlay = wasPlaying,
+            pictureStays = pictureStays
         )
         setPlaybackSpeed(currentSpeed)
     }
@@ -1292,7 +1313,8 @@ class ExoPlayerBackend(
         source: PlayerSourceOption,
         startPositionMs: Long,
         autoPlay: Boolean,
-        resetSourceRetryBudget: Boolean = true
+        resetSourceRetryBudget: Boolean = true,
+        pictureStays: Boolean = false
     ) {
         val request = loadRequest ?: return
 
@@ -1312,7 +1334,7 @@ class ExoPlayerBackend(
             it.copy(
                 currentSourceId = source.id,
                 isBuffering = true,
-                hasRenderedFirstFrame = false,
+                hasRenderedFirstFrame = pictureStays,
                 errorMessage = null
             )
         }
@@ -1390,15 +1412,20 @@ class ExoPlayerBackend(
                 mediaSource
             }
 
-            player.setMediaSource(finalMediaSource)
+            val screen = joined
+            joined = null
+            val startAt = (screen?.startPositionMs ?: startPositionMs).coerceAtLeast(0L)
+            val inPlace = startAt > 0L && startsInPlace(source.url)
+            if (inPlace) {
+                player.setMediaSource(finalMediaSource, startAt)
+                android.util.Log.i("NeonMotion", "film: opened at ${startAt / 1000} s")
+            } else player.setMediaSource(finalMediaSource)
 
             // Defer the seek to STATE_READY instead of seeking before prepare().
             // Seeking before prepare() on large MKV forces Cues parsing before any
             // data can flow. Preparing from position 0 is fast; the seek on READY
             // is near-instant because metadata is already parsed.
-            val screen = joined
-            joined = null
-            pendingStartPositionMs = (screen?.startPositionMs ?: startPositionMs).coerceAtLeast(0L)
+            pendingStartPositionMs = if (inPlace) 0L else startAt
             givenToken = token
 
             player.playWhenReady = autoPlay || screen?.autoPlay == true
