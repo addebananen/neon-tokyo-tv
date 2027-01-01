@@ -1,0 +1,156 @@
+# (a|b|) one of them; @word: a group from the lines that begin with @; {film} {game} {app} {music} {n} {min} {clock} {day} {room} {who} {thing} {event} {name}: the box's own names, put in as it starts
+@please (kan du|kan vi|skulle du kunna|snälla|kan ni|jag vill att du|du|hej|okej|||||||)
+@want (jag vill|vi vill|jag skulle vilja|jag är sugen på att|vi är sugna på att|jag har lust att|kan vi|ska vi|kan jag|får jag|låt oss|jag tänkte|kan du|)
+@iwant (i want to|i wanna|we want to|can we|can i|could we|let's|i'd like to|i would like to|can you|please|)
+@seen (ikväll|nu|idag|tillsammans|tonight|now|tack|åt mig|åt oss|igen|är du snäll|please|||||||)
+@pc (på datorn|på pc:n|på pcn|på min dator|på steam|on the pc|on the computer|||||)
+(jag vill|vi vill|jag skulle vilja|kan vi|ska vi|kan jag|kan du|får jag|låt oss|) (se|titta på|kolla på|kolla|sätta på) {film}
+(spela|spela upp|starta|visa|öppna|sätt på|sätt igång|kör|dra igång|ta fram|hitta|sök efter|leta upp) (filmen |serien |) {film}
+(spela|visa|ta) nästa avsnitt (av|i|på) {film}
+(nästa|förra) avsnitt (av|i) {film}
+(fortsätt|fortsätt titta|fortsätt kolla) på {film}
+(i want to|can we|let's|i'd like to|could we|) (watch|see|put on|play) {film}
+(play|watch|open|show me|put on|find|search for|start|continue) (the movie |the show |) {film}
+(play|watch) the next episode of {film}
+jag vill (watcha|se) {film} (ikväll|nu|tonight|)
+(jag vill|vi vill|ska vi|kan vi|jag skulle vilja|kan du|) (spela|köra|starta|lira) {game} (på datorn|på pc:n|)
+(spela|starta|kör|öppna|dra igång|sätt igång) (spelet |) {game} (på datorn|på pc:n|på steam|)
+(i want to|let's|can we|) (play|start|launch|open|run) {game} (on the computer|on the pc|on steam|)
+(öppna|starta|gå till|kör|visa|sätt på|byt till) (appen |) {app}
+(open|launch|go to|start|show|switch to) {app}
+(spela|sätt på|lyssna på|jag vill höra|jag vill lyssna på|kör) (lite |) {music} (på spotify|på youtube|på youtube music|)
+(play|put on|listen to|i want to hear) (some |) {music} (on spotify|on youtube|on youtube music|)
+(sök efter|sök på|hitta|leta efter) {music} på (youtube|spotify)
+(sätt|ställ|starta|stoppa|lägg|kör|gör|dra igång) (på |in |) (en|ett|) (timer|alarm|larm|äggklocka|nedräkning) på {min} (för {thing}|till {thing}|)
+(sätt|ställ|starta|stoppa på|lägg) (en|ett|) (timer|alarm) {min} (för {thing}|)
+(timer|alarm) (på |) {min}
+{min} (timer|för {thing}|till {thing})
+(säg till|ring|påminn mig|väck mig|larma) om {min}
+set a timer (on|på) {min}
+(set a|start a|put on a) timer for {min} (for the {thing}|)
+(set a|start a) {min} timer
+(lägg till|lägg på|ge mig|add) {min} (till|extra|more|)
+hur (lång tid|länge|mycket) (är det |) kvar (på timern|på äggen|på alarmet|)
+how (long|much time) is left (on the timer|)
+(stäng av|stoppa|avbryt|ta bort|tysta) (timern|alarmet|larmet|alla timers|alla alarm|{thing})
+(stop|cancel|turn off) the (timer|alarm)
+(nej|nä) (avbryt|stoppa|stäng av|glöm det) (timern|)
+(väck mig|ställ ett alarm|sätt ett alarm|ring|ställ väckarklockan|set an alarm) (klockan|på) {clock} ({day}|)
+(wake me up|set an alarm) (at|for) {clock} ({day}|)
+(påminn mig|påminn oss|kom ihåg|lägg in|skriv upp) (om|att|om att) {event} ({day}|om {min}|klockan {clock}|{day} klockan {clock})
+(påminn mig) {day} (klockan {clock} |) (om|att|om att) {event}
+remind me (to|about) {event} ({day}|in {min}|at {clock}|{day} at {clock})
+vad (har jag|har vi|händer|gör jag) (på schemat|i kalendern|för planer|inbokat|på gång|) ({day}|)
+(visa|läs upp|öppna) (min |) (kalender|kalendern|schemat|dagens schema)
+(när är|när börjar|när har jag|hur länge är det till|hur långt är det kvar till) (mitt |min |) (nästa |) ({event}|möte|meeting)
+när är mitt nästa (möte|meeting)
+what's on my (calendar|schedule) ({day}|)
+(what do i have|do i have anything) (planned|) {day}
+when is my (next |) (meeting|appointment|{event})
+(släck|tänd|stäng av|slå på|sätt på|slå av|dimma) (lampan|lamporna|ljuset|belysningen|alla lampor|taklampan|golvlampan) (i {room}|här inne|i rummet|)
+(släck|tänd) (i {room}|överallt|allt|här inne)
+(turn off|turn on|dim|kill) (the |) (light|lights|lamp) (in the {room}|)
+(turn off|turn on|switch off) (lampan|lamporna|ljuset) (i {room}|)
+(gör|fixa|sätt på|ordna) (lite |) (mysig|nice|skön|fin|soft|cozy|varm|lugn) (belysning|stämning) (i {room}|här inne|)
+gör det (lite |) (mysigt|cozy|mörkare|ljusare|skönt|nice|mysigare) (här inne|i {room}|)
+(make it|make the room) (cozy|darker|brighter|warmer|nice) (in here|)
+(sätt|ställ|dimma) (lamporna|ljuset|lampan) (på|till) {n} procent
+set the lights to {n} percent
+(filmläge|filmkväll|filmdags|nu är det film|dags för film|movie night|biostämning|bioljus|neonljus|gör ljuset (lila|rosa|blått|orange))
+{film} (var|är) (helt |riktigt |väldigt |jätte|lite |så |inte |för |) (fantastisk|bra|dålig|seg|tråkig|rolig|sjukt bra|grym|spännande|lång|konstig|läskig|trist|värdelös|awesome|amazing|boring|nice)
+(jag tyckte|jag tycker) (att |) ({film}|den|filmen) var (riktigt |väldigt |jätte|lite |så |inte |) (bra|fantastisk|seg|dålig|tråkig|rolig|spännande|lång)
+jag (älskade|gillade|hatade|gillade inte|tyckte om|tyckte inte om) ({film}|den|filmen)
+(den|filmen|det) var (helt |riktigt |väldigt |inte |lite |så |) (bra|fantastisk|dålig|seg|tråkig|rolig|amazing)
+{film} was (really |so |not |a bit |) (good|great|amazing|boring|bad|slow|awesome)
+i (loved|liked|hated|didn't like|really liked) ({film}|it)
+jag ger ({film}|den) (en |) (etta|tvåa|trea|fyra|femma|fyra av fem|sju av tio)
+(pausa|paus|pause|play|spela|fortsätt|stopp|stop|stanna) (filmen|musiken|the movie|)
+(spola|hoppa) (tillbaka|fram|framåt) ({min}|lite|)
+(rewind|go back|skip|fast forward) ({min}|)
+(nästa|förra|next|hoppa över) (låt|låten|avsnitt|song|episode|)
+(vad sa han|vad sa hon|vad sa de|what did he say|what did she say|what was that)
+(när är filmen slut|när slutar den|hur mycket är det kvar av filmen|when does it end|how long is left of the movie)
+(börja om från början|från början|start over)
+(höj|sänk|skruva upp|skruva ner) (volymen|ljudet|) (lite|mycket|ordentligt|)
+(sätt volymen på|volym|volume|set the volume to) {n}
+(högre|lägre|tyst|mute|louder|stäng av ljudet|sätt på ljudet)
+(stäng av|slå av|släck|turn off) (tv:n|tvn|the tv|allt|) (om {min}|in {min}|efter {min}|)
+(insomningstimer|sleep timer) (på |) {min}
+(god natt|godnatt|good night|god morgon|godmorgon|good morning)
+(vad ska vi se|vad ska jag titta på|vad kan vi kolla på) (ikväll|)
+(föreslå|hitta|visa|jag vill se|rekommendera|tipsa om) (något|någon|en|) (roligt|läskigt|romantiskt|spännande|kort|rolig film|läskig film|actionfilm|bra film|komedi|mysigt) (under två timmar|under {min}|från nittiotalet|ikväll|)
+(something|show me something|find something) (funny|scary|romantic|short|exciting) (under two hours|tonight|)
+what should (we|i) watch (tonight|)
+(hur blir vädret|vad blir det för väder|blir det regn|regnar det|snöar det|är det kallt ute|behöver jag paraply|how's the weather|will it rain) ({day}|)
+(vad är klockan|hur mycket är klockan|what time is it|vilken dag är det|vilken vecka är det)
+(vem väljer film|vem får välja|who picks the movie|vem bestämmer) (ikväll|tonight|)
+(singla slant|kasta en tärning|krona eller klave|flip a coin)
+(byt till|switch to) {who}
+(ångra|ångra det|glöm det|avbryt|hjälp|vad kan du göra|what can you do|undo|never mind|cancel)
+(koka|kokar|jag kokar) (löskokta|hårdkokta|krämiga) ägg
+(jag ska ha en powernap|powernap|vila) (på |i |) {min}
+(det är|nu är det) för (mörkt|ljust|högt|tyst) (här inne|)
+@want (se|titta på|kolla på|kolla|sätta på|starta|se på|se om|fortsätta se|köra) {film} @seen
+@please (kör igång|sätt igång|starta upp|dra igång|ta fram|plocka fram|leta fram|öppna|starta|visa mig|visa|hitta|spela upp|sätt på|slå på|kör|ta|välj|byt till) (filmen |serien |) {film} @seen
+(finns|har vi|har du|har jag|vad är) {film} (här|att se|)
+(hur är|är) {film} (bra|värd att se)
+(nästa|första|sista|senaste) (avsnittet|avsnitt) av {film} @seen
+@iwant (watch|see|put on|start|continue) (the movie |the show |) {film} @seen
+@please (sätta på|starta|visa|öppna|ta fram|spela|dra igång) {film} @seen
+@want (spela|lira|köra|starta|gejma|testa|fortsätta på|dra igång) (lite |) {game} @pc @seen
+@please (starta upp|kör igång|sätt igång|dra igång|starta|öppna|spela|kör|ladda|koppla upp) (spelet |) {game} @pc
+@iwant (play|launch|start|run|boot up|fire up) (some |) {game} @pc
+jag vill (in på|till|ha upp|öppna|komma in på) {app}
+@please (gå in på|gå till|ta mig till|öppna|hoppa till|starta|visa) {app}
+@please (sätt på|spela|kör|dra igång|sätta på|put on|play) (lite |något med |någonting med |låten |skivan |musik av |artisten |) {music} (på spotify|på youtube|i spotify|on spotify|on youtube|)
+@please (sök efter|sök på|sök upp|leta efter|leta upp|hitta|search for|look up) {music} (på youtube|på spotify|i spotify|on youtube|)
+(spela|sätt på|kör) (lite |någon |) (musik|lugn musik|glad musik|bakgrundsmusik|min musik|radio|en spellista|mina favoriter)
+@want (höra|lyssna på|höra på) (lite |) {music} (på spotify|på youtube|)
+timer på {min} (för {thing}|till {thing}|)
+@please (ställa|ställ|sätta|sätt|starta|stoppa på|dra igång|fixa|ha|göra) (en|ett) (timer|äggklocka|klocka|alarm|nedräkning|larm) på {min} (för {thing}|till {thing}|)
+påminn mig om {min} (om {thing}|att {event}|)
+@please (säga till|säg till|larma|ring|pling|pinga mig) (när det gått |om ) {min}
+(start|set|make) (a|another) timer for {min} (for the {thing}|)
+(jag behöver|jag vill ha|ge mig) en timer på {min}
+(ge mig|lägg på|plussa på|lägg till|ta) {min} (till|extra|mer) (på timern|på alarmet|)
+när är {thing} (klara|färdiga|klar|färdig)
+@please (öppna|starta|gå till) {app} (är du snäll|tack|nu|please)
+@please (släcka|släck) ner (tv:n|teven|allt|boxen) om {min}
+hur mycket tid (är det |har jag |) kvar (på timern|)
+hur (lång tid|länge|mycket) (är det|har jag) kvar (på {thing}|på timern|)
+(när|hur länge tills|hur långt kvar tills) (är {thing} (klara|färdiga|klar)|ringer timern|är timern klar|ringer det)
+(stoppa|stäng av|avbryt|ta bort|sluta|tysta|cancel|stop) (timern|äggklockan|larmet|alarmet|klockan|den)
+@please (släcka|tända|släck|tänd|dimma|dimra) (allt|allting|i {room}|lampan i {room}|lamporna i {room}|ljuset i {room}|lamporna|ljuset|här|överallt)
+@please (stänga av|stäng av|slå på|sätt på|tända|släcka|turn off|turn on) (lampan|lamporna|ljuset|alla lampor|all belysning|the lights) (i {room}|)
+turn (off|on) the (light|lights) (i {room}|in the {room}|)
+@want ha (lite |) (mysigt|mysig|skönt|lugnt|varmt|svagt|starkt|lila|rosa|blått|rött|neon) ljus (i {room}|här inne|)
+(dimma|dimra|sänk|höj|sätt) (lamporna|ljuset|belysningen|lampan) (till|på) {n} (procent|)
+(lite |) (ljusare|mörkare) (här inne|i {room}|)
+jag (älskade|älskar|gillade|gillar|hatade) (verkligen |) {film} (väldigt mycket|jättemycket|verkligen|mycket|)
+{film} (var|är) (ganska|inte alls|inte så|rätt|väldigt|riktigt|otroligt|helt|alldeles för|lite för|sådär|verkligen|så jäkla) (bra|tråkig|seg|rolig|dålig|fantastisk|lång|läskig|spännande|sorglig|konstig|underbar)
+{film} (var|är) (bra|tråkig|seg|rolig|dålig|fantastisk|sådär|okej|toppen|mästerlig|jättebra|skitbra|jättedålig|jätterolig|bäst) (men lite lång|men lite seg|)
+vad (tyckte|tycker) (jag|du|vi) om {film}
+@please (pausa|pausa filmen|ta en paus|stoppa|vänta lite|fortsätt|spela vidare|kör vidare)
+@please (backa|spola tillbaka|spola bakåt|hoppa bakåt|spola fram|hoppa fram|spola framåt|hoppa över) {min}
+@please (skruva upp|skruva ner|höja|sänka|höj|sänk|dra upp|dra ner) (volymen|ljudet) (lite|lite till|rejält|mycket|en aning|)
+det (är|låter) för (högt|lågt|tyst|mörkt|ljust)
+vad (händer|gör vi|ska vi göra|är planen|har vi för oss|ska jag göra) {day}
+(har jag|har vi) (något|nåt|några möten|någonting) (inbokat |planerat |på schemat |) {day}
+(när är|när börjar|när har jag) (mitt|nästa) (nästa |) (möte|{event})
+@please (påminna|påminn) mig (om|att|om att|på) {event} (klockan {clock}|{day} klockan {clock}|{day}|om {min}|ikväll|)
+kom ihåg att (påminna mig (om |att )|) {event} {day} klockan {clock}
+(påminn mig|remind me) (om|to|att) {event} klockan {clock} {day}
+(påminn mig|säg till) när (filmen är slut|matchen börjar|det är dags att gå)
+@please (stäng av|stänga av|slå av|släck ner) (tv:n|teven|allt|tvn|boxen|skärmen) (om {min}|)
+(ge mig|har du|kan du ge mig|jag behöver|vi vill ha) (ett |några |) (tips|förslag|filmtips) (på (en|något) (bra|rolig|läskig|romantisk|spännande|mysig|kort|ny|gammal) (film|serie|komedi|thriller)|)
+(vad|vilken film) (ska vi|ska jag|kan vi|borde vi|kan man) (se|kolla på|titta på) (ikväll|nu|idag|i helgen|)
+@please (sätt på|visa|hitta|välj|ta fram|put on|play|find|show me) (något|nåt|någonting|en|something|anything) (roligt|kul|mysigt|läskigt|spännande|lugnt|kort|bra|nytt|funny|scary|good|chill|new|romantic|exciting) (ikväll|tonight|)
+@want se (något|nåt|någonting|en) (roligt|kul|mysigt|läskigt|spännande|bra film|rolig film|med {music}|som liknar {film}|i stil med {film})
+(något|nåt|en film|something|anything|a movie) (som|som liknar|i stil med|like|similar to) {film}
+(hur är|hur blir|vad är det för|vad blir det för) (vädret|väder|det ute) {day}
+(väck mig|väck oss) (klockan |) {clock} ({day}|)
+(väck mig|ring) (halv|kvart över|kvart i|tio över|tio i) (sex|sju|åtta|nio|tio) ({day}|)
+@please (välj|välja|bestäm|slumpa) (vem som (får |) (bestämma|bestämmer|väljer|välja) (film|filmen|)|en film åt oss|vem som väljer)
+(vilka|vad) är (med i|skådespelarna i) {film}
+(tack|tack så mycket|tackar|bra|perfekt|okej|ja|nej|ja tack|nej tack|nej det var fel|thanks|yes|no)
+(byt|ändra) (till |) (profil|min profil|{who})
