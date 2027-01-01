@@ -19,7 +19,7 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
     private data class Piece(val pic: Pic, val r: RectF)
     private inner class Page(val pieces: List<Piece>, val kind: Kind, val from: Float, val to: Float, val zoomFrom: Float, val zoomTo: Float) {
         /** What fills the screen round one that can't: the colours along its own edges, carried on. */
-        val light = if (kind == Kind.Hung || kind == Kind.Tall) pieces[0].let { (pic, r) -> stage.loader.later { AlbumWall(pic.photo, stage.w, stage.h) { p, w, h -> stage.loader.now(p, w, h) }.light(r, LIGHT) } } else null
+        val light = if (kind == Kind.Hung || kind == Kind.Tall) pieces[0].let { (pic, r) -> stage.loader.later { AlbumWall(pic.photo, stage.w, stage.h) { p, w, h -> stage.loader.now(p, w, h) }.let { if (kind == Kind.Tall) it.carried(r, 0.62f) else it.light(r, LIGHT) } } } else null
         var since = -1.0
         val lead get() = pieces.first().pic.photo
         val settled get() = pieces.all { it.pic.settled } && light?.done != false
@@ -30,6 +30,8 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
         /** 0..1 as it comes in over the one before. */
         var k = 0f
         val life = stage.hold(HOLD) + 2 * FADE
+        /** What is round it, laid in over its two sides; made once. */
+        var seams: List<Pair<RectF, android.graphics.Shader>>? = null
     }
 
     private enum class Kind { Fill, Row, Tall, Hung }
@@ -151,8 +153,8 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
                 Piece(want(q, max(r.width(), r.height() * q.aspect), max(r.height(), r.width() / q.aspect)), r)
             }, Kind.Row, 0f, 0f, 1f, 1f)
         }
-        // Some with too few pixels for the screen hang together on one line, each at its real size: one alone left three
-        // quarters of it to its light (critic 6)
+        // Some with too few pixels for the screen hang together on one line, none larger than it is: one alone left three
+        // quarters of it to its light (critic 6, 7)
         if (held == null) group(p, near)?.let { return it }
         take(p)
         // One with the lines for it stands as high as the screen, whole; one without hangs at its real size
@@ -165,24 +167,31 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
         return Page(listOf(Piece(want(p, pw, ph), AlbumStage.rect(floatArrayOf(left, (h - ph) / 2, left + pw, (h + ph) / 2)))), if (tall) Kind.Tall else Kind.Hung, 0f, 0f, 1f, 1f)
     }
 
-    /** Whether [p] hangs at its real size with room beside it for another. */
-    private fun small(p: Photo) = p.w <= w * 0.62f && p.h <= h * 0.72f
+    /** Whether [p] leaves much of the screen empty by itself. */
+    private fun small(p: Photo) = p.w <= w * 0.62f && p.h < h
+    /** As large as it hangs among others: its own size, or as high as the wall has room for. */
+    private fun high(p: Photo) = min(1f, h * 0.68f / p.h)
 
     private fun group(p: Photo, near: List<Photo>): Page? {
         if (!small(p)) return null
         val between = 190f * s
         val most = w - 2 * 170f * s
         val all = arrayListOf(p)
-        for (q in near) if (q != p && all.size < 3 && small(q) && all.sumOf { it.w } + q.w + between * all.size <= most) all.add(q)
+        // (they make room for each other, a fifth at the most)
+        fun room(l: List<Photo>) = (most - between * (l.size - 1)) / l.sumOf { (it.w * high(it)).toDouble() }.toFloat()
+        for (q in near) if (q != p && all.size < 3 && small(q) && room(all + q) >= 0.8f) all.add(q)
         if (all.size < 2) return null
+        val k = min(1f, room(all))
         // (the one it is of in the middle of three)
         if (all.size == 3) { all.add(1, all.removeAt(0)) }
-        var x = (w - all.sumOf { it.w } - between * (all.size - 1)) / 2
+        var x = (w - all.sumOf { (it.w * high(it) * k).toDouble() }.toFloat() - between * (all.size - 1)) / 2
         return Page(all.map { q ->
             take(q)
             // (a little over the middle, where pictures hang, and clear of the clock under them)
-            val top = h * 0.46f - q.h / 2f
-            Piece(want(q, q.w.toFloat(), q.h.toFloat()), AlbumStage.rect(floatArrayOf(x, top, x + q.w, top + q.h))).also { x += q.w + between }
+            val qw = q.w * high(q) * k
+            val qh = q.h * high(q) * k
+            val top = h * 0.445f - qh / 2
+            Piece(want(q, qw, qh), AlbumStage.rect(floatArrayOf(x, top, x + qw, top + qh))).also { x += qw + between }
         }, Kind.Hung, 0f, 0f, 1f, 1f)
     }
 
@@ -253,8 +262,9 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
                 val piece = p.pieces[0]
                 ground(c, p, alpha)
                 r.set(piece.r)
-                stage.shadow(c, r, 190f * s, 0f, 0f, 0.42f * there)
                 if (there > 0f) stage.picture(c, piece.pic, r, there)
+                // (and it goes on into what is round it with no edge to be seen)
+                p.light?.value?.let { seam(c, p, it, r, there) }
             }
             Kind.Hung -> {
                 ground(c, p, alpha)
@@ -288,6 +298,23 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
         soft.alpha = (alpha * 255).toInt().coerceIn(0, 255)
         c.drawBitmap(light, null, all, soft)
         stage.grain(c, all, alpha = alpha)
+    }
+
+    private val over = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+
+    /** What is round the picture at [r], laid a little way in over its two sides, less and less. */
+    private fun seam(c: Canvas, p: Page, light: android.graphics.Bitmap, r: RectF, alpha: Float) {
+        val made = p.seams ?: run {
+            val by = min(190f * s, r.width() * 0.14f)
+            val m = android.graphics.Matrix().apply { setScale(w / light.width, h / light.height) }
+            listOf(r.left to r.left + by, r.right to r.right - by).map { (edge, into) ->
+                val round = android.graphics.BitmapShader(light, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP).apply { setLocalMatrix(m) }
+                val less = android.graphics.LinearGradient(edge, 0f, into, 0f, IntArray(9) { val u = 1f - it / 8f; Color.argb((255 * u * u * (3 - 2 * u)).toInt(), 0, 0, 0) }, null, android.graphics.Shader.TileMode.CLAMP)
+                RectF(min(edge, into), r.top, max(edge, into), r.bottom) to (android.graphics.ComposeShader(round, less, android.graphics.PorterDuff.Mode.DST_IN) as android.graphics.Shader)
+            }.also { p.seams = it }
+        }
+        over.alpha = (alpha * 255).toInt().coerceIn(0, 255)
+        made.forEach { (strip, shader) -> over.shader = shader; c.drawRect(strip, over) }
     }
 
     override fun stands(p: Photo, now: Double, out: AlbumStage.Stand): Boolean {

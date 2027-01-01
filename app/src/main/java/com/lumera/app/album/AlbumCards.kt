@@ -25,7 +25,8 @@ internal object AlbumCards {
     private val cache = object : LruCache<String, Bitmap>(24 * 1024) { override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024 }
 
     /** What of the album a card shows: with another picture in it, it is another card. */
-    private fun key(view: AlbumView, photos: List<Photo>) = "${view.key}-${photos.size}-${Integer.toHexString(shown(view, photos).fold(7) { a, p -> a * 31 + p.id.hashCode() })}" + AlbumStore.setup.value.let { s -> (if (view in COLLAGES) "-${s.many.key}" else "") + (if (view == AlbumView.Gallery) "-${s.frames.key}" else "") }
+    // (what On This Day says of them is true today alone)
+    private fun key(view: AlbumView, photos: List<Photo>) = "${view.key}-${if (view == AlbumView.Day) "${java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR)}-" else ""}${photos.size}-${Integer.toHexString(shown(view, photos).fold(7) { a, p -> a * 31 + p.id.hashCode() })}" + AlbumStore.setup.value.let { s -> (if (view in COLLAGES) "-${s.many.key}" else "") + (if (view == AlbumView.Gallery) "-${s.frames.key}" else "") }
 
     /** What "How many at once" is seen in. */
     val COLLAGES = setOf(AlbumView.Mosaic, AlbumView.Gallery, AlbumView.Prints, AlbumView.Rivers, AlbumView.Lanterns)
@@ -50,7 +51,7 @@ internal object AlbumCards {
         val k = key(view, photos)
         if (!large) cache.get(k)?.let { return it }
         val folder = File(context.cacheDir, "album_cards").apply { mkdirs() }
-        val file = File(folder, if (large) "large-$k-9.jpg" else "$k-9.jpg")
+        val file = File(folder, if (large) "large-$k-10.jpg" else "$k-10.jpg")
         val kept = android.graphics.BitmapFactory.decodeFile(file.path)
         if (kept != null) { if (!large) cache.put(k, kept); return kept }
         val medium = runCatching { ResourcesCompat.getFont(context, R.font.outfit_medium) }.getOrNull() ?: Typeface.DEFAULT
@@ -71,34 +72,35 @@ internal object AlbumCards {
         val h = (w * 9f / 16f + 0.5f).toInt()
         val s = w / 656f
         if (view == AlbumView.Mix) {
-            // Three of them, a view each: over the whole screen, framed on the wall, a print on the table
-            val all = small.filter { it.aspect in 1.25f..1.9f }.ifEmpty { small }
-            var p = all.first()
+            // Four of them side by side, each as it really is with this album, cut aslant
+            val four = listOf(AlbumView.Full, AlbumView.Mosaic, AlbumView.Gallery, AlbumView.Lanterns).filter { small.size >= it.least }
+            val wide = small.firstOrNull { it.w >= w * 0.99f && it.h >= h * 0.99f && !it.upright }
             val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val c = Canvas(b)
-            val stage = AlbumStage(w, h, AlbumDeck(small, AlbumOrder.Moments, 0L), AlbumLoader({ it.run() }) { _, _, _ -> null }, AlbumLook(clock = false, dates = false), medium, regular, java.util.Random(1), { clock }, month)
-            fun read(wide: Float) = AlbumRead.picture(p, wide.toInt().coerceAtLeast(1), (wide / p.aspect).toInt().coerceAtLeast(1), shown = false)
-            val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG)
-            c.drawColor(AlbumStage.shade(p.tone, 0.3f))
-            read(maxOf(w.toFloat(), h * p.aspect))?.let { c.drawBitmap(it, (w - it.width) / 2f, (h - it.height) * 0.4f, paint); it.recycle() }
-            // (the wall and the table come up out of its right half)
-            paint.shader = android.graphics.LinearGradient(w * 0.30f, 0f, w * 0.52f, 0f, 0x0014161D, 0xFF14161D.toInt(), android.graphics.Shader.TileMode.CLAMP)
-            c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-            paint.shader = null
-            fun stands(cx: Float, cy: Float, wide: Float, lean: Float, frame: Float, mat: Float) {
-                val tall = wide / p.aspect
-                val r = android.graphics.RectF(-wide / 2 - frame - mat, -tall / 2 - frame - mat, wide / 2 + frame + mat, tall / 2 + frame + mat)
-                c.save(); c.translate(w * cx, h * cy); c.rotate(lean)
-                stage.shadow(c, r, 34f * s, 0f, 9f * s, 0.7f)
-                if (frame > 0f) { paint.color = 0xFF14151A.toInt(); c.drawRect(r, paint); r.inset(frame, frame) }
-                paint.color = 0xFFF4F1EA.toInt(); c.drawRect(r, paint)
-                read(wide)?.let { c.drawBitmap(it, null, android.graphics.RectF(-wide / 2, -tall / 2, wide / 2, tall / 2), paint); it.recycle() }
+            c.drawColor(0xFF05070C.toInt())
+            val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+            val one = w / four.size.toFloat()
+            val slant = if (four.size > 1) h * 0.10f else 0f
+            val cut = android.graphics.Path()
+            four.forEachIndexed { i, v ->
+                // (each begins at another picture, and the part shown is the middle of it, or what its first picture is of)
+                val from = i * small.size / four.size
+                val of = small.drop(from) + small.take(from)
+                val whole = draw(v, if (v == AlbumView.Full) listOf(wide ?: of.first()) else of, medium, regular, clock, w, look, month)
+                val x0 = one * i
+                val x1 = one * (i + 1)
+                val g = 2f * s
+                cut.rewind()
+                cut.moveTo(if (i == 0) 0f else x0 + slant + g, 0f); cut.lineTo(if (i == four.size - 1) w.toFloat() else x1 + slant - g, 0f)
+                cut.lineTo(if (i == four.size - 1) w.toFloat() else x1 - slant - g, h.toFloat()); cut.lineTo(if (i == 0) 0f else x0 - slant + g, h.toFloat()); cut.close()
+                val middle = if (v == AlbumView.Full) (wide?.fx ?: 0.5f) else if (v == AlbumView.Lanterns) 0.3f else 0.5f
+                val reach = one / 2 + slant
+                c.save()
+                c.clipPath(cut)
+                c.drawBitmap(whole, (x0 + x1) / 2 - (middle * w).coerceIn(reach, w - reach), 0f, paint)
                 c.restore()
+                whole.recycle()
             }
-            p = all.getOrElse(1) { p }
-            stands(0.63f, 0.34f, w * 0.26f, 0f, 4f * s, 13f * s)
-            p = all.getOrElse(2) { p }
-            stands(0.80f, 0.68f, w * 0.25f, 7f, 0f, 7f * s)
             return b
         }
         val rnd = java.util.Random(small.size * 31L + view.ordinal)

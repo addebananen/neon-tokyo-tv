@@ -206,9 +206,28 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     /** Holding OK does something of its own here. */
     private fun holds() = if (placing != null) true else !away && row == Row.Cards && (tab == Tab.View || (tab == Tab.Photos && photo != null))
 
-    private fun held() {
+    /** OK goes down while the show has the screen: let go of, the page comes back; held, it comes back at the picture in front. */
+    fun press() { pressed = true; main.removeCallbacks(hold); main.postDelayed(hold, HOLD_MS) }
+
+    /** The picture in front, and what can be done with it. */
+    private fun thisOne() {
+        settle()
+        val at = shelf.placeOf(surface.leading?.id)
+        if (at < 1) { OsSounds.play(OsSounds.Kind.Edge, claim = true); return }
+        unwatch()
+        tab = Tab.Photos
+        removed = null
+        stand(at)
+        actAt = 0
+        row = Row.Actions
+        OsSounds.play(OsSounds.Kind.Open, claim = true)
+        Log.i(TAG, "this one")
+    }
+
+    fun held() {
         if (!pressed) return
         letGo()
+        if (watching) { thisOne(); return }
         val p = placing
         if (p != null && mates.isEmpty() && AlbumWallpaper.sizes(p).size < 2) { OsSounds.play(OsSounds.Kind.Edge, claim = true); return }
         when {
@@ -424,6 +443,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     fun inUse(v: AlbumView) = saver && AlbumStore.setup.value.view == v
 
     private fun ok() {
+        if (watching) { unwatch(); return }
         placing?.let { wear(it, place); return }
         when (row) {
             Row.Tabs -> row = Row.Cards
@@ -628,15 +648,22 @@ class AlbumActivity : ComponentActivity() {
         OsAnswer.key(event)
         if (event.action == KeyEvent.ACTION_UP) {
             if (!mine.remove(event.keyCode)) return super.dispatchKeyEvent(event)
+            val watched = ui.watching
             if (event.keyCode in ENDS) ui.released()
+            if (watched && !ui.watching) OsSounds.play(OsSounds.Kind.Back, claim = true)
             return true
         }
         if (ui.watching) {
             val used = surface.key(event)
             if (!used) {
                 // (volume, the number keys and the like stay the box's own)
-                if (event.keyCode !in ENDS) return super.dispatchKeyEvent(event)
-                if (event.repeatCount == 0) { ui.unwatch(); OsSounds.play(OsSounds.Kind.Back, claim = true) }
+                val play = event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY || event.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE
+                if (!play && event.keyCode !in ENDS) return super.dispatchKeyEvent(event)
+                if (event.repeatCount == 0) {
+                    if (play) { surface.halt(); OsSounds.play(OsSounds.Kind.Select, claim = true) }
+                    else if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_ESCAPE) { ui.unwatch(); OsSounds.play(OsSounds.Kind.Back, claim = true) }
+                    else ui.press()
+                } else if (event.isLongPress) ui.held()
             }
             mine += event.keyCode
             return true

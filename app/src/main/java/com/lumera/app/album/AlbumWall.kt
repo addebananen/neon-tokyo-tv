@@ -85,8 +85,10 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         val t = (r.top / near).coerceIn(0f, 1f) * open
         val e = ((w - r.right) / near).coerceIn(0f, 1f) * open
         val f = ((h - r.bottom) / near).coerceIn(0f, 1f) * open
-        val wide = r.width() * (if (l > 0f && e > 0f) 0.30f else 0.5f)
-        val high = r.height() * (if (t > 0f && f > 0f) 0.28f else 0.4f)
+        // (what is round it is the picture itself going on out of focus: it goes over in a hand's breadth, and the rest
+        // of it is seen; half of it used to melt away into brown, whole-OS critic, round 69)
+        val wide = min(r.width() * 0.34f, w * 0.17f)
+        val high = min(r.height() * 0.3f, w * 0.12f)
         if (l > 0f) edge(c, r.left, 0f, r.left + wide * l, 0f, r.left, r.top, r.left + wide * l, r.bottom)
         if (e > 0f) edge(c, r.right, 0f, r.right - wide * e, 0f, r.right - wide * e, r.top, r.right, r.bottom)
         if (t > 0f) edge(c, 0f, r.top, 0f, r.top + high * t, r.left, r.top, r.right, r.top + high * t)
@@ -160,6 +162,89 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         return Bitmap.createScaledBitmap(Bitmap.createBitmap(px, sw, sh, Bitmap.Config.ARGB_8888), w / 8, h / 8, true)
     }
 
+    /**
+     * What the picture standing at [r] goes on as where it doesn't reach: itself, mirrored at its edges and out of
+     * focus, a little at the edge and wholly a hand's breadth from it. At the edge it has the picture's very colours
+     * and light, so there is no line where the one ends and the other begins; farther out it is dimmer, by [dim] at
+     * the most. Null where it covers the screen. Not for the drawing's own thread.
+     */
+    fun carried(r: RectF, dim: Float = 0.5f): Bitmap? {
+        if (covers(r)) return null
+        val sw = GRID
+        val sh = (GRID * h.toFloat() / w).roundToInt()
+        val tw = (r.width() * sw / w).roundToInt().coerceAtLeast(2)
+        val th = (r.height() * sh / h).roundToInt().coerceAtLeast(2)
+        val own = small?.takeIf { it.first == tw * 1000 + th }?.second ?: points(tw, th)?.also { small = tw * 1000 + th to it } ?: return null
+        val ox = (r.left * sw / w).roundToInt()
+        val oy = (r.top * sh / h).roundToInt()
+        // (there and back over the strip nearest the edge: whoever stands farther in was a dark shape out there)
+        fun to(d: Int, n: Int): Int { val m = Math.floorMod(d, 2 * n); return if (m < n) m else 2 * n - 1 - m }
+        fun back(v: Int, n: Int): Int = (n / 5).coerceAtLeast(2).let { strip -> if (v < 0) to(-1 - v, strip) else if (v >= n) n - 1 - to(v - n, strip) else v }
+        val px = IntArray(sw * sh) { own[back(it / sw - oy, th) * tw + back(it % sw - ox, tw)] }
+        // (wider across than up and down: the sky goes on as sky, the sea as sea)
+        val near = soft(px, sw, sh, 2, 2)
+        val off = soft(near, sw, sh, 7, 4)
+        val far = soft(off, sw, sh, 18, 7)
+        for (i in px.indices) {
+            val x = i % sw
+            val y = i / sw
+            // (how far from the picture, less than nothing inside it)
+            val dx = max(ox - x, x - (ox + tw - 1))
+            val dy = max(oy - y, y - (oy + th - 1))
+            // (an edge that is the screen's own has nothing outside it)
+            val d = if (dx > 0 && dy > 0) kotlin.math.hypot(dx.toFloat(), dy.toFloat()) else max(dx, dy).toFloat()
+            val a = AlbumStage.ease((d + 8f) / 14f)
+            val b = AlbumStage.ease(d / 34f)
+            val c = AlbumStage.mix(AlbumStage.mix(near[i], off[i], a), far[i], b)
+            // (so much mixed goes grey: it gets back the colour it had, and keeps it as it grows dimmer)
+            val cr = c shr 16 and 255; val cg = c shr 8 and 255; val cb = c and 255
+            val l = cr * 0.3f + cg * 0.59f + cb * 0.11f
+            val k = 1f - dim * AlbumStage.ease(d / (sw * 0.36f))
+            val more = 1f + 0.3f * b
+            fun one(v: Int) = ((l + (v - l) * more) * k).roundToInt().coerceIn(0, 255)
+            val lit = Color.rgb(one(cr), one(cg), one(cb))
+            // (a white sky went on as smoke: what has no colour of its own takes the night's as it goes, critic 7)
+            val top = max(cr, max(cg, cb))
+            val has = (top - min(cr, min(cg, cb))) / top.coerceAtLeast(1).toFloat()
+            px[i] = AlbumStage.mix(lit, NIGHT, 0.62f * b * (1f - has / 0.28f).coerceIn(0f, 1f))
+        }
+        return Bitmap.createScaledBitmap(Bitmap.createBitmap(px, sw, sh, Bitmap.Config.ARGB_8888), w / 6, h / 6, true)
+    }
+
+    private var small: Pair<Int, IntArray>? = null
+
+    /** The picture read to so few points; null when it can't be. */
+    private fun points(tw: Int, th: Int): IntArray? {
+        val b = read(photo, tw, th) ?: return null
+        // (kept in the graphics memory it can't be looked into; and a reader may give a point more or less than asked)
+        val plain = if (android.os.Build.VERSION.SDK_INT >= 26 && b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b
+        val fit = if (plain.width == tw && plain.height == th) plain else Bitmap.createScaledBitmap(plain, tw, th, true)
+        return IntArray(tw * th).also { fit.getPixels(it, 0, tw, 0, 0, tw, th); setOf(b, plain, fit).forEach { m -> m.recycle() } }
+    }
+
+    /** [px] out of focus by about [across] and [down] points: three running means, each as quick however wide it is. */
+    private fun soft(px: IntArray, w: Int, h: Int, across: Int, down: Int): IntArray {
+        var a = px
+        fun run(from: IntArray, n: Int, lines: Int, step: Int, line: Int, by: Int): IntArray {
+            val out = IntArray(from.size)
+            for (l in 0 until lines) {
+                val o = l * line
+                fun at(k: Int) = from[o + k.coerceIn(0, n - 1) * step]
+                var r = 0; var g = 0; var b = 0
+                for (k in -by..by) { val c = at(k); r += c shr 16 and 255; g += c shr 8 and 255; b += c and 255 }
+                val of = by * 2 + 1
+                for (k in 0 until n) {
+                    out[o + k * step] = (255 shl 24) or ((r + by) / of shl 16) or ((g + by) / of shl 8) or ((b + by) / of)
+                    val c = at(k + by + 1); val p = at(k - by)
+                    r += (c shr 16 and 255) - (p shr 16 and 255); g += (c shr 8 and 255) - (p shr 8 and 255); b += (c and 255) - (p and 255)
+                }
+            }
+            return out
+        }
+        repeat(3) { a = run(run(a, w, h, 1, w, across), h, w, w, 1, down) }
+        return a
+    }
+
     private fun spread(px: IntArray, w: Int, h: Int, by: Int): IntArray {
         fun pass(from: IntArray, dx: Int, dy: Int) = IntArray(from.size) { i ->
             var r = 0; var g = 0; var b = 0
@@ -175,5 +260,5 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         return pass(pass(px, 1, 0), 0, 1)
     }
 
-    private companion object { const val CALM = 0.40f; const val NIGHT = 0xFF16264E.toInt() }
+    private companion object { /** How many points across what goes on round a picture is worked out in. */ const val GRID = 192; const val CALM = 0.40f; const val NIGHT = 0xFF16264E.toInt() }
 }

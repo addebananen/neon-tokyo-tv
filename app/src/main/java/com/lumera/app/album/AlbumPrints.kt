@@ -119,6 +119,8 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
                     if (kotlin.math.abs(fx - x) < wide / 2 + room * 1.3f && fy - y < tall / 2 + room * 2.4f && y - fy < tall / 2 + room * 1.8f) sum += 1f
                 }
             }
+            // (and the day in its corner whole or not at all)
+            if (l.stamp != null && covers(l, x, y, wide, tall)) sum += 0.4f
             val busy = l.photo.busy ?: continue
             for (i in busy.indices) {
                 val bx = l.cx + ((i % n + 0.5f) / n - 0.5f) * l.wide
@@ -127,6 +129,20 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
             }
         }
         return sum
+    }
+
+    /** Whether one laid at [x], [y] lies on the date burnt into [l]'s lower right corner. */
+    private fun covers(l: Lie, x: Float, y: Float, wide: Float, tall: Float): Boolean {
+        for (k in 0..2) { val (sx, sy) = corner(l.cx, l.cy, l.wide, l.tall, l.lean, k / 2f); if (kotlin.math.abs(sx - x) < wide / 2 + 50f * s && kotlin.math.abs(sy - y) < tall / 2 + 50f * s) return true }
+        return false
+    }
+
+    /** A point of the date on a print that lies so, from its first figure (0) to its last (1). */
+    private fun corner(cx: Float, cy: Float, wide: Float, tall: Float, lean: Float, u: Float): Pair<Float, Float> {
+        val a = lean * PI.toFloat() / 180f
+        val x = wide / 2 - (316f - 270f * u) * s
+        val y = tall / 2 - 61f * s
+        return cx + x * kotlin.math.cos(a) - y * sin(a) to cy + x * sin(a) + y * kotlin.math.cos(a)
     }
 
     /** Where head [i] of [f] is on the table, in one that lies there so large and leaning so. */
@@ -141,6 +157,7 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
     private fun lost(p: Photo, x: Float, y: Float, wide: Float, tall: Float, lean: Float): Float {
         // (and nothing is laid over the clock in its corner)
         var n = if (stage.look.clock && x - wide / 2 < w * 0.205f && y + tall / 2 > h * 0.80f) 1f else 0f
+        if (stage.look.dates && p.taken > 0) for (k in 0..1) { val (sx, sy) = corner(x, y, wide, tall, lean, k.toFloat()); if (sx < 40f * s || sx > w - 40f * s || sy < 40f * s || sy > h - 40f * s) { n += 0.4f; break } }
         val f = p.heads ?: return n
         for (i in 0 until f.size / 3) {
             val d = f[i * 3 + 2] * wide
