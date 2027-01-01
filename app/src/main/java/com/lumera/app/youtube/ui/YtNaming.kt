@@ -209,24 +209,28 @@ internal fun YtTints(card: com.lumera.app.youtube.YtVideo) {
     val its by androidx.compose.runtime.produceState<Color?>(null, card.thumb) {
         value = runCatching { ambientOf(context, card.thumb) }.getOrNull()?.takeIf { it.alpha > 0f }?.let { c -> androidx.compose.ui.graphics.lerp(c, Color.White, 0.18f).copy(alpha = 1f) }
     }
-    val all = listOf<Color?>(null) + listOfNotNull(its) + TINTS
+    // (its place kept from the start: found a moment later, it pushed another colour in under the focus; critic round 78)
+    val all = listOf<Color?>(null, its) + TINTS
+    val called = listOf("YouTube\u2019s red", "From its picture", "Sea", "Amber", "Violet")
+    var held by remember { mutableIntStateOf(-1) }
     Row(Modifier.padding(top = 12.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         all.forEachIndexed { i, c ->
             var here by remember { mutableStateOf(false) }
-            val on = c == now
+            val on = c == now && (i == 0 || c != null)
             Box(
                 Modifier.size(28.dp)
                     .focusProperties { up = FocusRequester.Cancel; if (i == 0) left = FocusRequester.Cancel; if (i == all.lastIndex) right = FocusRequester.Cancel }
-                    .onFocusChanged { here = it.isFocused }
+                    .onFocusChanged { here = it.isFocused; if (it.isFocused) held = i else if (held == i) held = -1 }
                     .drawBehind {
                         if (here) drawCircle(Color.White, size.minDimension / 2f + 4.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx()))
-                        drawCircle(c ?: LitRed)
+                        if (i > 0 && c == null) drawCircle(Color.White, size.minDimension / 2f - 1.dp.toPx(), alpha = 0.28f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())) else drawCircle(c ?: LitRed)
                         if (on) drawCircle(Yt.Night, 4.dp.toPx())
                     }
-                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClickLabel = if (c == null) "YouTube\u2019s red" else "Colour $i") { mine.setTint(id, c?.toArgb()) }
+                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClickLabel = called[i]) { if (i == 0 || c != null) mine.setTint(id, c?.toArgb()) }
             )
         }
-        Text("Its colour here", style = Yt.body(13.sp, Yt.Muted), maxLines = 1, modifier = Modifier.padding(start = 4.dp))
+        // (each says its name; what is chosen shows on its cards and by its name everywhere)
+        Text(if (held >= 0) called[held] else "Its colour here", style = Yt.body(13.sp, if (held >= 0) Yt.Text else Yt.Muted), maxLines = 1, modifier = Modifier.padding(start = 4.dp))
     }
 }
 
@@ -243,4 +247,5 @@ internal fun nameIdeas(video: com.lumera.app.youtube.YtVideo?, music: Boolean, n
 }
 
 /** Low enough that the name, two ready ones, six rows of keys and the two buttons stand whole in the card menu's panel. */
-private val KEY_TALL = 29.dp
+/** (as tall as the OS's other naming boxes' and the search's: these were a third smaller; whole-OS critic round 68) */
+private val KEY_TALL = 36.dp

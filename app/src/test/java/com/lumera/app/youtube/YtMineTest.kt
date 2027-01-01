@@ -36,6 +36,14 @@ class YtMineTest {
         assertTrue(titles(YtMine.arranged(page + row("Because you watched Paper Lanterns"), p)).none { it.startsWith("Because") })
     }
 
+    @Test fun `a card carried along one's own row stops at its ends`() {
+        val row = listOf("a", "b", "c")
+        assertEquals(listOf("b", "a", "c"), YtMine.stepped(row, "a", 1))
+        assertEquals(listOf("a", "c", "b"), YtMine.stepped(row, "c", -1))
+        assertEquals(null, YtMine.stepped(row, "c", 1))
+        assertEquals(null, YtMine.stepped(row, "x", 1))
+    }
+
     @Test fun `what is hung by hand stays put and nothing else takes its place`() {
         val stays = listOf(4, 9)
         val h = wallHung(20, 30, stays)

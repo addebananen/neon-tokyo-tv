@@ -180,7 +180,8 @@ internal fun YtShowScreen(
                     TextChip("${if (on == null) "Play again from" else if (v.watchedPercent >= 1 && !com.lumera.app.youtube.YtLists.over(v.watchedPercent, v.durationMs)) "Continue" else "Play"} ${said(v.title)}", lit = true, icon = Icons.Rounded.PlayArrow) { play(v, whole, false) }
                 }
                 if (on != null && first != null && first.id != on.id) TextChip("Start from ${said(first.title)}") { play(first, whole, false) }
-                if (!looking && !YtShows.complete(show)) TextChip("Try again") { looking = true; again++ }
+                // (it stays while it looks: it went from under the thumb, and the focus with it; critic round 78)
+                if (!YtShows.complete(show) && (!looking || again > 0)) TextChip(if (looking) "Looking\u2026" else "Try again") { if (!looking) { looking = true; again++ } }
             }
             if (season != null) {
                 val spots = remember(seasons) { seasons.associateWith { FocusRequester() } }

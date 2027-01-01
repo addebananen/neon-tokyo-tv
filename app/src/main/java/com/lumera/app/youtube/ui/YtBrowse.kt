@@ -673,6 +673,19 @@ private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, a
     // focus resting there: a link opening another tab (the Home's music shortcut, the CI's account
     // tab) was put back to the tab the rail's focus rested on 220 ms later; run 665)
     val selectedNow by androidx.compose.runtime.rememberUpdatedState(selected)
+    // (Neon Tokyo OS: the Short that OK opens, its still and its first seconds asked for while one rests on the
+    // button: it opened on an empty column; critics round 77 and 78)
+    if (com.lumera.app.os.NeonOs.active && item.tab == YtTab.Shorts) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        LaunchedEffect(focused) {
+            if (!focused) return@LaunchedEffect
+            delay(YT_REST)
+            val v = YtModel.shortAhead() ?: return@LaunchedEffect
+            coil.Coil.imageLoader(context).enqueue(underStill(context, v.id))
+            restThenWarm(v, rest = 0L)
+            android.util.Log.i("NeonYouTube", "shorts tab: ${v.id} read ahead")
+        }
+    }
     LaunchedEffect(focused, if (com.lumera.app.os.NeonOs.active) Unit else selected) {
         // (Shorts opens a player, not a page: only OK opens it; run 369's walk opened it by passing by)
         if (focused && !selectedNow && item.tab != YtTab.Account && item.tab != YtTab.Shorts) {
@@ -741,6 +754,8 @@ fun FeedScreen(
     val mineKey = if (!com.lumera.app.os.NeonOs.active || timed || onDisk != null) null else if (isHome) "home" else if (music) "music" else if (feed === model.library) "library" else null
     val mineNews = if (mineKey == null) 0 else com.lumera.app.youtube.YtMine.news.collectAsState().value
     var carried by remember { mutableStateOf<RowCarry?>(null) }
+    // (a card of one's own row on its way along it: which, and the order it stood in; critic round 78)
+    var cardCarried by remember { mutableStateOf<CardCarry?>(null) }
     var leftOut by remember { mutableStateOf<RowLeft?>(null) }
     val asMine = remember(mineKey, mineNews) { if (mineKey == null) com.lumera.app.youtube.YtMine.Page() else com.lumera.app.youtube.YtMine.page(mineKey) }
     val keyed0 = remember(arranged, lead) {
@@ -878,6 +893,8 @@ fun FeedScreen(
     /** The list itself: it hands the focus to a card in sight. */
     val whole = remember { FocusRequester() }
     val moodsFirst = remember { FocusRequester() }
+    /** Each row's own way in, for the focus to be given back to the one nearest where it was lost. */
+    val rowSpots = remember { HashMap<String, FocusRequester>() }
     val scope = rememberCoroutineScope()
     // Neon Tokyo OS test hook: the focus on the mood chips (the CI's walk to a mood)
     if (music && com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) {
@@ -906,6 +923,7 @@ fun FeedScreen(
         }
     }
     // (after the page's own Back, so it has the key first)
+    androidx.activity.compose.BackHandler(enabled = cardCarried != null && uncovered) { cardCarried?.let { com.lumera.app.youtube.YtMine.rowOrder(it.was, down = false) }; cardCarried = null; android.util.Log.i("NeonYouTube", "mine: the card back where it was") }
     androidx.activity.compose.BackHandler(enabled = carrying && uncovered) { carried = null; android.util.Log.i("NeonYouTube", "mine: the row back where it was") }
     // The pictures of the first cards of each row are fetched as soon as the rows arrive, so
     // stepping down shows each row whole instead of its pictures popping in one by one
@@ -961,6 +979,24 @@ fun FeedScreen(
             rowWas[0] = offlineRow
             delay(160)
             if (!feedFocused && !model.railOpen && model.stack.value.isEmpty() && tabsShown) runCatching { first.requestFocus() }
+        }
+    }
+    // (the card in focus went, and its whole row with it, as rows came in under a held arrow: nothing was lit
+    // for over a second. Whatever took it, the row nearest to where it stood has the focus at once; critic round 78)
+    if (com.lumera.app.os.NeonOs.active) {
+        val hadIt = remember { booleanArrayOf(false) }
+        LaunchedEffect(feedFocused, uncovered) {
+            if (feedFocused) { hadIt[0] = true; return@LaunchedEffect }
+            if (!uncovered || !hadIt[0]) return@LaunchedEffect
+            hadIt[0] = false
+            // (one taken out from its menu has an heir of its own, first)
+            delay(if (android.os.SystemClock.uptimeMillis() - YtCardMenu.closedAt < 600L) 320 else 140)
+            if (model.held || model.stack.value.isNotEmpty() || model.feedOf(model.tab.value) !== feed) return@LaunchedEffect
+            val rest = carryTop
+            val near = list.layoutInfo.visibleItemsInfo.filter { rowSpots.containsKey(it.key) }.sortedBy { kotlin.math.abs(it.offset - rest) + if (it.key == focusedKey) -10_000 else 0 }
+            val to = near.firstOrNull { rowSpots[it.key]?.let { s -> runCatching { s.requestFocus() }.isSuccess } == true }
+            if (to == null) model.focusLost.tryEmit(Unit)
+            else android.util.Log.i("NeonYouTube", "focus: lost as the rows changed, given to the row nearest it")
         }
     }
     // (the card to go back to went while a screen was over the page: the first one instead)
@@ -1108,7 +1144,7 @@ fun FeedScreen(
                 // (in from the menu for the first time: the page's first card, not the one nearest the
                 // menu's own row; run 751's Right from Library landed on its second row, m-133)
                 modifier = Modifier.focusRequester(whole).onFocusChanged { feedFocused = it.hasFocus }.focusRestorer { if (com.lumera.app.os.NeonOs.active && list.firstVisibleItemIndex == 0 && !(doors && doorsAt.firstVisibleItemIndex > 0)) first else FocusRequester.Default }.osTopFade(88.dp, clear = 0.94f) { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }.then(if (com.lumera.app.os.NeonOs.active && ghosted[0]) Modifier.osArrive() else Modifier)
-                    .then(if (!com.lumera.app.os.NeonOs.active) Modifier else Modifier.onPreviewKeyEvent { e -> rowCarryKeys(e, carried, { carried = it }) { c ->
+                    .then(if (!com.lumera.app.os.NeonOs.active) Modifier else Modifier.onPreviewKeyEvent { e -> cardCarryKeys(e, cardCarried, { cardCarried = it }) || rowCarryKeys(e, carried, { carried = it }) { c ->
                         val names = c.order.mapNotNull { k -> keyed.firstOrNull { it.first == k }?.second }.map(com.lumera.app.youtube.YtMine::name)
                         if (mineKey != null) com.lumera.app.youtube.YtMine.putDown(mineKey, c.name, names)
                         carried = null
@@ -1206,7 +1242,7 @@ fun FeedScreen(
                         }
                         return@itemsIndexed
                     }
-                    Box((if (stoodBack) Modifier.graphicsLayer { alpha = standsBack.value } else Modifier).then(if (!com.lumera.app.os.NeonOs.active) Modifier else Modifier.then(if (carrying && !com.lumera.app.os.OsAccess.still) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = tween(180)) else Modifier).graphicsLayer {
+                    Box((if (com.lumera.app.os.NeonOs.active) Modifier.focusRequester(rowSpots.getOrPut(rowKeys[i]) { FocusRequester() }) else Modifier).then(if (stoodBack) Modifier.graphicsLayer { alpha = standsBack.value } else Modifier).then(if (!com.lumera.app.os.NeonOs.active) Modifier else Modifier.then(if (carrying && !com.lumera.app.os.OsAccess.still) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = tween(180)) else Modifier).graphicsLayer {
                         val back = if (isCarried) 0f else aside.value
                         alpha = 1f - 0.66f * back
                         scaleX = 1f - 0.03f * back; scaleY = scaleX
@@ -1232,7 +1268,9 @@ fun FeedScreen(
                         RowSpot(if (name.isEmpty()) "" else if (title0.startsWith(com.lumera.app.youtube.YtBecause.WORDS)) com.lumera.app.youtube.YtBecause.WORDS else title0, keyed.size > 2, asMine.out.size,
                             carry = { carried = RowCarry(key, name, keysNow.value); android.util.Log.i("NeonYouTube", "mine: \"$name\" taken up, row ${keysNow.value.indexOf(key) + 1} of ${keysNow.value.size}") },
                             leave = { leftOut = RowLeft(key, name, title0, list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.size ?: 0); com.lumera.app.youtube.YtMine.leaveOut(mineKey, row) },
-                            back = { com.lumera.app.youtube.YtMine.bringBack(mineKey) })
+                            back = { com.lumera.app.youtube.YtMine.bringBack(mineKey) },
+                            card = if (title0 != com.lumera.app.youtube.YtMine.ROW) null else ({ v -> cardCarried = CardCarry(v.id, com.lumera.app.youtube.YtMine.rowIds()); android.util.Log.i("NeonYouTube", "mine: ${v.id} taken up in your row") }),
+                            call = if (title0 != com.lumera.app.youtube.YtMine.ROW) null else ({ model.renamingMine = true; model.renaming.value = com.lumera.app.youtube.YtVideo.bare(com.lumera.app.youtube.YtMine.ROW_ID, com.lumera.app.youtube.YtMine.ROW) }))
                     }
                     androidx.compose.runtime.CompositionLocalProvider(LocalYtRowSpot provides spot, LocalYtKeepsAge provides paper, LocalYtCalm provides (com.lumera.app.os.NeonOs.active && (isHome || feed === model.subscriptions || feed === model.explore)), LocalYtDisc provides if (paper && i == 0) SMALL_DISC else null) {
                     YtRowView(
@@ -1252,7 +1290,7 @@ fun FeedScreen(
                         square = squareRow,
                         vertical = shortsRow,
                         firstRequester = if (broughtBack == rowKeys[i]) undone else if (i == 0 && lead == null && !doors) first else null,
-                        heading = if (isCarried) ({ CarriedName(row.title) }) else if (mineKey != null && isHome && spot?.goes == true) ({ RowName(row.title, com.lumera.app.youtube.YtMine.name(row), at = { focusedKey == rowKeys[i] && feedFocused && !onTile }) }) else null,
+                        heading = if (isCarried) ({ CarriedName(if (row.title == com.lumera.app.youtube.YtMine.ROW && isHome) com.lumera.app.youtube.YtMine.rowName() else row.title) }) else if (isHome && row.raw == null && row.title == com.lumera.app.youtube.YtMine.ROW && com.lumera.app.os.NeonOs.active) ({ OwnRowName(row.items.size, cardCarried != null) }) else if (mineKey != null && isHome && spot?.goes == true) ({ RowName(row.title, com.lumera.app.youtube.YtMine.name(row), at = { focusedKey == rowKeys[i] && feedFocused && !onTile }) }) else null,
                         // (Neon Tokyo OS: each library row ends in its own page, with Play all:
                         // function critic round 22; a TV playlist's page is the live one)
                         onSeeAll = if (com.lumera.app.os.NeonOs.active && feed === model.library && !shortsRow) ({
@@ -1282,7 +1320,7 @@ fun FeedScreen(
                 }
                 // (Neon Tokyo OS: what one has left out of the page, at its end, each one press from being back)
                 val away = asMine.out.filterKeys { it != leftOut?.name }
-                if (away.isNotEmpty() && !carrying && !(state.loading && state.rows.isNotEmpty())) item(key = "left-out") {
+                if (away.isNotEmpty() && !carrying && (!(state.loading && state.rows.isNotEmpty()) || focusedKey == "left-out")) item(key = "left-out") {
                     LeftOutRows(away, onFocused = { model.focused.value = null; focusedKey = "left-out"; model.focusedRow = "left-out"; rowZero[0] = false; onTile = true }) { name, title ->
                         // (on from it first: the chip goes, and the focus with it, critic round 76)
                         if (away.size == 1) focusHere.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)
@@ -1599,6 +1637,42 @@ private fun rowCarryKeys(e: androidx.compose.ui.input.key.KeyEvent, now: RowCarr
 }
 private var okSwallowed = false
 
+/** A card of one's own row being carried along it, with the order it was taken up from. */
+internal class CardCarry(val id: String, val was: List<String>, val at: Long = 0L)
+
+/** The keys while a card of one's own row is carried: Left and Right move it, OK puts it down. */
+private fun cardCarryKeys(e: androidx.compose.ui.input.key.KeyEvent, now: CardCarry?, set: (CardCarry?) -> Unit): Boolean {
+    if (now == null) return false
+    val mine = com.lumera.app.youtube.YtMine
+    val down = e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown
+    val first = down && e.nativeKeyEvent.repeatCount == 0
+    val by = when (e.key) { androidx.compose.ui.input.key.Key.DirectionLeft -> -1; androidx.compose.ui.input.key.Key.DirectionRight -> 1; else -> 0 }
+    return when {
+        by != 0 -> {
+            val t = android.os.SystemClock.uptimeMillis()
+            if (down && (first || t - now.at > 190L)) mine.stepped(mine.rowIds(), now.id, by)?.let { mine.rowOrder(it, down = false); set(CardCarry(now.id, now.was, t)) }
+            true
+        }
+        e.key == androidx.compose.ui.input.key.Key.DirectionCenter || e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter -> {
+            if (first) { okSwallowed = true; mine.rowOrder(mine.rowIds(), down = true); set(null) }
+            true
+        }
+        e.key == androidx.compose.ui.input.key.Key.DirectionUp || e.key == androidx.compose.ui.input.key.Key.DirectionDown -> true
+        else -> false
+    }
+}
+
+/** The name of the row of one's own, as one calls it, with what fills it while it is short and what the keys do while a card is carried. */
+@Composable
+private fun OwnRowName(cards: Int, carrying: Boolean) {
+    val name = com.lumera.app.youtube.YtMine.news.collectAsState().value.let { n -> remember(n) { com.lumera.app.youtube.YtMine.rowName() } }
+    Row(Modifier.padding(start = LocalYtGutter.current, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, style = YtType.rowTitle(16.sp).copy(color = Yt.Text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        val says = if (carrying) "Left and Right move it. OK puts it here, Back undoes" else if (cards < 3) "Hold OK on anything to put it here" else null
+        if (says != null) Text(says, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, modifier = Modifier.padding(start = 16.dp, end = 55.dp))
+    }
+}
+
 /** The name of the row that is carried, and what the keys do with it. */
 @Composable
 private fun CarriedName(title: String) {
@@ -1681,6 +1755,12 @@ private fun DoorDisc(v: YtVideo, last: Boolean = false, onClick: () -> Unit) {
             .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = v.title, onClick = onClick)
             .drawBehind {
                 val r = androidx.compose.ui.geometry.CornerRadius(if (round) size.height / 2f else 10.dp.toPx())
+                // (a plate of its own under it, as the head's other buttons have: bare over Home's picture it
+                // looked like a stray thumbnail; whole-OS critic round 68)
+                if (lit < 0.99f) {
+                    drawRoundRect(Color(0xFF0B1322), cornerRadius = r, alpha = 0.72f * (1f - lit))
+                    if (tint == null) drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(0.5.dp.toPx(), 0.5.dp.toPx()), androidx.compose.ui.geometry.Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), r, androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()), alpha = 0.3f * (1f - lit))
+                }
                 // (the colour one gave it, round its picture; critic round 77)
                 if (tint != null && lit < 0.99f) drawRoundRect(
                     tint, androidx.compose.ui.geometry.Offset(1.25.dp.toPx(), 1.25.dp.toPx()), androidx.compose.ui.geometry.Size(37.5.dp.toPx(), 37.5.dp.toPx()),
@@ -1694,8 +1774,8 @@ private fun DoorDisc(v: YtVideo, last: Boolean = false, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         val called = com.lumera.app.youtube.YtLists.nameOf(v)
-        Box(Modifier.size(width = if (last && !focused) 38.dp else 40.dp, height = 40.dp), contentAlignment = if (last && !focused) Alignment.CenterEnd else Alignment.Center) {
-            Box(Modifier.size(36.dp).clip(if (round) CircleShape else RoundedCornerShape(8.dp)).background(remember(v.id) { androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(v.channel.ifBlank { v.title }.ifBlank { "?" }), Yt.Night, 0.35f) }), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(32.dp).clip(if (round) CircleShape else RoundedCornerShape(7.dp)).background(remember(v.id) { androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(v.channel.ifBlank { v.title }.ifBlank { "?" }), Yt.Night, 0.35f) }), contentAlignment = Alignment.Center) {
                 // (its first letter until the picture is there, or for good where there is none)
                 Text(called.trim().take(1).uppercase(), style = Yt.body(15.sp, Color.White.copy(alpha = 0.9f), FontWeight.SemiBold))
                 AsyncImage(v.thumb, called, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { val z = barsZoom(v.thumb); scaleX = z; scaleY = z })
@@ -2403,6 +2483,15 @@ internal fun RenameOver(model: YtModel, onDone: () -> Unit) {
         // (one's own word for a channel, a record or a list, on this TV: at once wherever it stands)
         val id = remember(card) { com.lumera.app.youtube.YtMine.idOf(card) }
         val named = remember(card) { com.lumera.app.youtube.YtMine.calls(id) }
+        if (id == com.lumera.app.youtube.YtMine.ROW_ID) {
+            // (the row of one's own has a name alone)
+            RenameSheet(named ?: card.title, "YOUR NAME FOR THE ROW", "Its name", ideas = if (named != null) listOf(card.title) else listOf("Friday night", "For dinner", "The kids are asleep")) { name ->
+                model.renaming.value = null
+                if (name != null && name != (named ?: card.title)) com.lumera.app.youtube.YtMine.call(id, name.takeIf { it != card.title })
+                onDone()
+            }
+            return
+        }
         // (its own name one press away once it has another, and its colour over the keys; critic round 77)
         RenameSheet(com.lumera.app.youtube.YtLists.nameOf(card), "YOUR NAME AND COLOUR", "Your name for it", ideas = if (named != null) listOf(card.title.take(34)) else emptyList(), over = { YtTints(card) }) { name ->
             model.renaming.value = null
@@ -2605,8 +2694,9 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
             // as a row of plain plates; whole-OS round 66, m-17)
             if (com.lumera.app.os.NeonOs.active && row != null) {
                 val w = with(sortDensity) { Yt.CardWidth.roundToPx() }
-                kotlinx.coroutines.withTimeoutOrNull(500) {
-                    row.items.take(5).mapNotNull { it.thumb?.takeIf { t -> t.isNotBlank() } }.map { u -> coil.Coil.imageLoader(sortContext).enqueue(coil.request.ImageRequest.Builder(sortContext).data(u).size(w, w * 9 / 16).build()).job }.forEach { it.join() }
+                // (a second and a half at most: half of one was too short on a slow line, and coloured plates stood there; looks critic round 78)
+                kotlinx.coroutines.withTimeoutOrNull(1_500) {
+                    row.items.take(3).mapNotNull { it.thumb?.takeIf { t -> t.isNotBlank() } }.map { u -> coil.Coil.imageLoader(sortContext).enqueue(coil.request.ImageRequest.Builder(sortContext).data(u).size(w, w * 9 / 16).build()).job }.forEach { it.join() }
                 }
                 if (!isActive || sortPick != i) return@launch
             }
@@ -2773,9 +2863,11 @@ private fun BoxScope.ChannelLine(model: YtModel, screen: YtScreen.Channel, away:
 /** Rows glide up so the focused row (its title included) sits at one calm place near the top. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun YtRowsPivot(at: androidx.compose.ui.unit.Dp = 48.dp, skip: (() -> Boolean)? = null, content: @Composable () -> Unit) {
+internal fun YtRowsPivot(at: androidx.compose.ui.unit.Dp = 48.dp, skip: (() -> Boolean)? = null, named: (() -> Boolean)? = null, content: @Composable () -> Unit) {
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val pivot = remember(density, at) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { at.toPx() }, skipScrollProvider = skip) }
+    val pivot = remember(density, at) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { at.toPx() }, skipScrollProvider = skip,
+        // (a row with its name over it rests lower, the name whole: it was cut in half under the chips; critic round 78)
+        offsetProvider = named?.let { n -> { with(density) { (if (n()) 52.dp else at).toPx() } } }) }
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, content = content)
 }
 

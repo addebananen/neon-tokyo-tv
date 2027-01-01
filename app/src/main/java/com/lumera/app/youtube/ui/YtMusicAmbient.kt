@@ -402,6 +402,18 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                         Spacer(Modifier.height(20.dp))
                         SleeveBack(back, told, Modifier.weight(1f))
                     } else if (tall && !sing) {
+                        // (what this TV has lived through with the song, one line once its name has stood a while: never
+                        // with a party in the room, nor beside why it came; critic round 78)
+                        val lived by androidx.compose.runtime.produceState<String?>(null, video?.id, settled) {
+                            value = null
+                            if (settled && video != null && why == null && timed == null && !choosing && com.lumera.app.youtube.YtParty.info.value == null && !com.lumera.app.youtube.YtGuest.has())
+                                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lumera.app.youtube.MusicDiary.story(com.lumera.app.youtube.YtPlayback.songId() ?: video.id, System.currentTimeMillis()) }?.first
+                                    ?.also { android.util.Log.i("NeonYouTube", "rest: $it") }
+                        }
+                        androidx.compose.animation.AnimatedVisibility(lived != null, enter = fadeIn(tween(600)), exit = fadeOut(tween(200))) {
+                            val line = remember { arrayOfNulls<String>(1) }.also { if (lived != null) it[0] = lived }[0].orEmpty()
+                            CutText(line, style = Yt.body(15.sp, Color.White.copy(alpha = 0.6f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp))
+                        }
                         Spacer(Modifier.weight(1f))
                         // (a song with no words to sing: what comes after it stands over its line)
                         var quiet by remember(video?.id) { androidx.compose.runtime.mutableStateOf(false) }

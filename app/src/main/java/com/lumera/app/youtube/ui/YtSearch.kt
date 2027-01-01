@@ -1390,6 +1390,7 @@ private fun SearchResults(
             else if (results.error != null && onRetry != null) TextChip("Try again", lit = false, modifier = Modifier.padding(top = 14.dp)) { onRetry() }
         }
     }
+    val inOwn = remember { booleanArrayOf(false) }
     // (the last filter's cards, until this one's come)
     val standsBack = animateFloatAsState(if (results.old) 0.42f else 1f, tween(if (results.old) 120 else 200), label = "old")
     AnimatedContent(state, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) }, label = "results") { s ->
@@ -1427,7 +1428,7 @@ private fun SearchResults(
                 }
             }
             // (nothing typed yet: the latest watched and heard here, to find again without a word)
-            else YtRowsPivot(at = 24.dp) {
+            else YtRowsPivot(at = if (com.lumera.app.os.NeonOs.active) 52.dp else 24.dp) {
                 androidx.compose.foundation.lazy.LazyColumn(
                     Modifier.fillMaxSize().ytFootFade { true },
                     contentPadding = PaddingValues(top = 12.dp, bottom = 150.dp), verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -1457,7 +1458,7 @@ private fun SearchResults(
                 else if (results.error != null && onRetry != null) TextChip("Try again", lit = true, modifier = Modifier.padding(top = 16.dp)) { onRetry() }
                 else Text(osEn("Prova andra ord, eller kolla stavningen", "Try other words, or check the spelling"), style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
             }
-            else -> if (inShelves) YtRowsPivot(at = 24.dp) {
+            else -> if (inShelves) YtRowsPivot(at = if (com.lumera.app.os.NeonOs.active) 52.dp else 24.dp) {
                 val mine = if (query.isBlank()) emptyList() else own
                 androidx.compose.foundation.lazy.LazyColumn(
                     Modifier.fillMaxSize().onFocusChanged { amongShelves = it.hasFocus }.graphicsLayer { alpha = standsBack.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.ytFootFade { true }, state = shelves,
@@ -1487,7 +1488,7 @@ private fun SearchResults(
                         shelf(r, r.items.count { it.kind == YtVideo.Kind.Channel || it.thumb?.contains("googleusercontent.com") == true } * 2 >= r.items.size, if (i == 0 && best == null && mine.isEmpty()) firstRequester else null)
                     }
                 }
-            } else YtRowsPivot(at = 24.dp) {
+            } else YtRowsPivot(at = 24.dp, named = if (com.lumera.app.os.NeonOs.active) ({ inOwn[0] }) else null) {
                 // (Neon Tokyo OS: an answer of albums, playlists or songs alone, each with its square
                 // sleeve, stands as square sleeves four to a line, as YouTube Music lays them: looks
                 // critic round 11 found sleeves in wide cards on a wash)
@@ -1512,7 +1513,7 @@ private fun SearchResults(
                         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
                             val cell = (maxWidth - 32.dp) / 3
                             androidx.compose.runtime.CompositionLocalProvider(LocalYtCardWidth provides cell.takeIf { com.lumera.app.os.NeonOs.active }) {
-                                Box(Modifier.outOfGrid(inset)) { shelf(r, allSongs(r), if (n == 0) firstRequester else null) }
+                                Box(Modifier.outOfGrid(inset).onFocusChanged { inOwn[0] = it.hasFocus }) { shelf(r, allSongs(r), if (n == 0) firstRequester else null) }
                             }
                         }
                     } }
@@ -1641,9 +1642,10 @@ private fun TopHit(video: YtVideo, modifier: Modifier, onFocused: () -> Unit, on
             .graphicsLayer { val s = 1f + 0.02f * f; scaleX = s; scaleY = s }
             .drawBehind {
                 val r = CornerRadius(18.dp.toPx())
-                drawRoundRect(Color.White, cornerRadius = r, alpha = 0.05f + 0.06f * f)
-                if (f > 0.01f) drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.7f * f, style = Stroke(2.dp.toPx()))
+                drawRoundRect(Color.White, cornerRadius = r, alpha = 0.05f)
             }
+            // (the ring every card has: a grey fill and a thin line were its own; looks critic round 78)
+            .ytFocusRing(Color.White, 18.dp) { if (focused) 1f else 0f }
             .focusRequester(self)
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) { sink(self); onFocused() } }
             .holdForMenu(onPress = { if (video.playable) com.lumera.app.youtube.YtPlayback.warm(video) else com.lumera.app.youtube.YtPagesKept.warm(video) }) { YtCardMenu.ask(video) }
@@ -1693,9 +1695,10 @@ private fun SeriesHit(video: YtVideo, show: com.lumera.app.youtube.YtShows.Show,
             .drawBehind {
                 // (on a plate as the top result has: its words stood loose among the cards; looks critic round 75)
                 val r = CornerRadius(18.dp.toPx())
-                drawRoundRect(Color.White, cornerRadius = r, alpha = 0.05f + 0.06f * f)
-                if (f > 0.01f) drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.7f * f, style = Stroke(2.dp.toPx()))
+                drawRoundRect(Color.White, cornerRadius = r, alpha = 0.05f)
             }
+            // (the ring every card has: a grey fill and a thin line were its own; looks critic round 78)
+            .ytFocusRing(Color.White, 18.dp) { if (focused) 1f else 0f }
             .focusRequester(self)
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) { sink(self); onFocused() } }
             .holdForMenu { YtCardMenu.ask(video) }

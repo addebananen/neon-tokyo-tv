@@ -113,7 +113,6 @@ internal fun YtMusicLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay:
     val songsOf by androidx.compose.runtime.produceState<List<com.lumera.app.youtube.YtVideo>>(emptyList(), lead.video.id, shelf) {
         value = emptyList()
         if (!shelf) return@produceState
-        kotlinx.coroutines.delay(500)
         value = (com.lumera.app.youtube.YtPagesKept.musicPage(lead.video.id)?.page as? com.lumera.app.youtube.YtMusicApi.MusicPage ?: runCatching { com.lumera.app.youtube.YtPagesKept.read(lead.video.id) }.getOrNull())?.songs.orEmpty()
     }
     androidx.compose.runtime.LaunchedEffect(songsOf) { songsOf.firstOrNull { it.playable }?.let { kotlinx.coroutines.delay(500); com.lumera.app.youtube.YtPlayback.warm(it) } }
@@ -130,7 +129,8 @@ internal fun YtMusicLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay:
         covers.withIndex().reversed().forEach { (i, url) ->
             val side = 172.dp - 14.dp * i
             // (a sleeve is there once its picture is: plates of flat colour stood in the fan; looks critic round 76)
-            var there by remember(url) { mutableStateOf(false) }
+            // (but the one in front stands from the first moment, as a sleeve still dark: half the card was bare; looks critic round 78)
+            var there by remember(url) { mutableStateOf(i == 0) }
             val shown = animateFloatAsState(if (there) 1f else 0f, androidx.compose.animation.core.tween(140), label = "sleeve")
             Box(
                 Modifier
@@ -140,7 +140,8 @@ internal fun YtMusicLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay:
                     .size(side)
                     .background(androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(url), Yt.Raised, 0.72f))
             ) {
-                AsyncImage(url, null, contentScale = ContentScale.Crop, onSuccess = { there = true }, modifier = Modifier.fillMaxSize().graphicsLayer { val z = barsZoom(url); scaleX = z; scaleY = z })
+                val fanContext = androidx.compose.ui.platform.LocalContext.current
+                AsyncImage(remember(url) { coil.request.ImageRequest.Builder(fanContext).data(url).crossfade(if (i == 0) 140 else 0).build() }, null, contentScale = ContentScale.Crop, onSuccess = { there = true }, modifier = Modifier.fillMaxSize().graphicsLayer { val z = barsZoom(url); scaleX = z; scaleY = z })
                 if (i > 0) Box(Modifier.fillMaxSize().background(Yt.Night.copy(alpha = 0.12f * i)))
                 else if (busy) Box(Modifier.fillMaxSize().background(Yt.Night.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) { NeonSpinner(size = 34.dp) }
             }
@@ -263,7 +264,12 @@ private fun LeadFrame(lead: HomeLead.Lead, title: String, play: FocusRequester, 
             val back = Modifier.graphicsLayer { alpha = dim; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
             Row(back, verticalAlignment = Alignment.CenterVertically) {
                 if (lead.kind == HomeLead.Kind.Live) Box(Modifier.padding(end = 8.dp).width(8.dp).height(8.dp).drawBehind { drawCircle(Yt.Red) })
-                Text(lead.why.uppercase(), style = YtType.eyebrow(11.sp), maxLines = 1)
+                // (what one let lead says whose choice it is, in the colour one gave it; critic round 78)
+                val own = if (lead.hand) com.lumera.app.youtube.YtMine.tintOf(lead.video) else null
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (own != null) { Box(Modifier.size(14.dp, 3.dp).background(Color(own), RoundedCornerShape(2.dp))); Spacer(Modifier.width(8.dp)) }
+                    Text((if (lead.hand) "You chose  \u00B7  ${lead.why}" else lead.why).uppercase(), style = YtType.eyebrow(11.sp), maxLines = 1)
+                }
             }
             CutText(title, style = YtType.headline(24.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = back.padding(top = 8.dp))
             // (what holding OK does, in its place the first visits, as on a card in a row)

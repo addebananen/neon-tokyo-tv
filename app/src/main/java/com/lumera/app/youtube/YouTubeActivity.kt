@@ -761,11 +761,13 @@ class YouTubeActivity : ComponentActivity() {
         when (action) {
             com.lumera.app.youtube.ui.CardAction.CarryRow -> menu.row?.carry?.invoke()
             com.lumera.app.youtube.ui.CardAction.LeaveRowOut -> menu.row?.leave?.invoke()
+            com.lumera.app.youtube.ui.CardAction.CarryCard -> menu.row?.card?.invoke(video)
+            com.lumera.app.youtube.ui.CardAction.NameRow -> menu.row?.call?.invoke()
             com.lumera.app.youtube.ui.CardAction.BringRows -> { menu.row?.back?.invoke(); model.toast("Every row is back") }
             com.lumera.app.youtube.ui.CardAction.Door -> {
                 val there = YtMine.byDoor(video.id)
                 if (there) YtMine.fromDoor(video.id) else YtMine.toDoor(video)
-                model.toast(if (there) "$name is away from the door" else "$name is by the door, at the top right")
+                model.toast(if (there) "$name is no longer at the top right" else "$name is at the top right, on every tab")
             }
             com.lumera.app.youtube.ui.CardAction.Hang -> {
                 val there = YtMine.hangs(video.id)
@@ -1198,6 +1200,7 @@ class YouTubeActivity : ComponentActivity() {
             } }
             com.lumera.app.youtube.ui.CardAction.ClearAccount -> com.lumera.app.youtube.ui.YtCardMenu.account?.let { clearWatched(it) }
             // (done already, in [ownMove])
+            com.lumera.app.youtube.ui.CardAction.CarryCard, com.lumera.app.youtube.ui.CardAction.NameRow,
             com.lumera.app.youtube.ui.CardAction.CarryRow, com.lumera.app.youtube.ui.CardAction.LeaveRowOut, com.lumera.app.youtube.ui.CardAction.BringRows,
             com.lumera.app.youtube.ui.CardAction.Door, com.lumera.app.youtube.ui.CardAction.Hang, com.lumera.app.youtube.ui.CardAction.ListCover, com.lumera.app.youtube.ui.CardAction.OwnName,
             com.lumera.app.youtube.ui.CardAction.OwnRow, com.lumera.app.youtube.ui.CardAction.LeadHome -> Unit
@@ -1522,7 +1525,14 @@ class YouTubeActivity : ComponentActivity() {
      */
     private fun focusBack() {
         lifecycleScope.launch {
-            delay(60)
+            // (as soon as what closed lets it: nothing was lit for a sixth of a second after every menu; critic round 78)
+            if (NeonOs.active) {
+                delay(16)
+                val now = if (model.stack.value.isEmpty()) model.tabFocus ?: model.lastFocus else model.lastFocus
+                val took = now != null && runCatching { now.requestFocus() }.isSuccess
+                delay(60)
+                if (took && (model.held || model.stack.value.isNotEmpty())) return@launch
+            } else delay(60)
             val to = if (NeonOs.active && model.stack.value.isEmpty()) model.tabFocus ?: model.lastFocus else model.lastFocus
             if (runCatching { to?.requestFocus() }.isSuccess && (to != null || !NeonOs.active)) return@launch
             // (gone with its row or its page: the card that came into its place takes it by itself, and only
@@ -2797,6 +2807,7 @@ class YouTubeActivity : ComponentActivity() {
         netWatch = null
         // (a screen opened since has put its own there; what Home last had stays for a song that plays on)
         if (com.lumera.app.youtube.ui.YtCardMenu.ledBy === ledBy) com.lumera.app.youtube.ui.YtCardMenu.ledBy = { false }
+        com.lumera.app.youtube.ui.YtCardMenu.letGo()
         if (YtPlayback.atHand === atHand) {
             val last = model.home.value.rows
             YtPlayback.atHand = { last.filterNot { HomeRows.isShorts(it) }.take(6).flatMap { it.items } }

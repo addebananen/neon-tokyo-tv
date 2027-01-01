@@ -220,6 +220,27 @@ internal object YtMine {
 
     fun inRow(id: String): Boolean = kept().any { it.id == id }
 
+    /** What its own name is kept under ([call]). */
+    const val ROW_ID = "own-row"
+    fun rowName(): String = calls(ROW_ID) ?: ROW
+
+    /** [ids] with [id] carried [by] places along; null: it stands at the end already, or isn't there. */
+    fun stepped(ids: List<String>, id: String, by: Int): List<String>? {
+        val at = ids.indexOf(id)
+        val to = at + by
+        if (at < 0 || to !in ids.indices) return null
+        return ids.toMutableList().apply { add(to, removeAt(at)) }
+    }
+
+    fun rowIds(): List<String> = kept().map { it.id }
+
+    /** The row in the order [ids]: written only when [down], as the card is put down. */
+    @Synchronized fun rowOrder(ids: List<String>, down: Boolean) {
+        val at = ids.withIndex().associate { (i, id) -> id to i }
+        ownRow = kept().sortedBy { at[it.id] ?: ids.size }
+        if (down) { write("row", kept()); Log.i("NeonYouTube", "mine: your row in its own order, ${ids.size} there") } else news.value++
+    }
+
     @Synchronized fun toRow(v: YtVideo, on: Boolean) {
         ownRow = ((if (on) listOf(v.copy(raw = null)) else emptyList()) + kept().filterNot { it.id == v.id }).take(ROW_MOST)
         write("row", kept())

@@ -45,6 +45,29 @@ internal object KeptPages {
 
     private fun file(tab: String): File? = app?.let { File(File(it.filesDir, DIR).apply { mkdirs() }, "$tab.json") }
 
+    /** Home as it was kept, read while the box came up ([ahead]); good for the first opening alone. */
+    private class Ahead(val page: Page, val written: Long)
+    @Volatile private var first: Ahead? = null
+
+    /** From the worker that warms the box as it starts: YouTube's first frame has its rows, not the one after the disk answered (critic round 78). */
+    fun ahead(context: Context) {
+        init(context)
+        // (a guest's box, or one where nobody has been: nothing to have ready)
+        if (context.getSharedPreferences("yt_guest", Context.MODE_PRIVATE).getBoolean("on", false)) return
+        val f = file("home")?.takeIf { it.isFile } ?: return
+        val at = f.lastModified()
+        first = read("home")?.let { Ahead(it, at) }
+        if (first != null) Log.i("NeonYouTube", "home ready from disk as the box came up")
+    }
+
+    /** [ahead]'s page, once: null when it was written anew since, or a guest has the TV. */
+    fun takeAhead(tab: String): Page? {
+        val a = first ?: return null
+        if (tab != "home") return null
+        first = null
+        return a.page.takeIf { !YtGuest.has() && file(tab)?.lastModified() == a.written }
+    }
+
     @Synchronized fun read(tab: String): Page? {
         // (a guest is never shown the owner's: [YtGuest])
         if (YtGuest.has()) return null

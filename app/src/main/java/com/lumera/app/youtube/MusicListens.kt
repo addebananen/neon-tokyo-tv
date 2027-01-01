@@ -1274,6 +1274,10 @@ internal object MusicListens {
         }
         val mixed = (pages.map { it.card to it.at } + songs.filter { !fromPage(it.id) }.mapIndexed { i, v -> v to (heardAt[v.id] ?: (-i).toLong()) })
             .sortedByDescending { it.second }.map { it.first }
-        return mixed.takeIf { it.size >= ROW_AT }?.let { YtRow(osEn("Lyssna igen", "Listen again"), it.take(max), null, 0) }
+        // (one of each sleeve, the newest: three songs of one record stood as the same white square three times in
+        // five; looks critic round 78)
+        val covers = HashSet<String>()
+        val shown = if (!com.lumera.app.os.NeonOs.active) mixed else mixed.filter { v -> ((if (v.playable) CoverArt.known(v) else null) ?: v.thumb).let { u -> u.isNullOrBlank() || covers.add(u.substringBefore("=w").substringBefore("=s")) } }
+        return shown.takeIf { it.size >= ROW_AT }?.let { YtRow(osEn("Lyssna igen", "Listen again"), it.take(max), null, 0) }
     }
 }

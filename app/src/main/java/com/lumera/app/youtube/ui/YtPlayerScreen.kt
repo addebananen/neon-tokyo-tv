@@ -823,7 +823,7 @@ fun YtPlayerScreen(
                 if (now.video == null || now.music || now.shorts || now.upNext.isEmpty()) return@LaunchedEffect
                 while (true) {
                     val dur = player.duration
-                    if (dur > 0 && dur - player.currentPosition in 0..40_000L) { warmEndPage(warmCtx, now.countdown?.next, now.upNext); break }
+                    if (dur > 0 && dur - player.currentPosition in 0..40_000L) { warmEndPage(warmCtx, now.countdown?.next, now.upNext); (now.countdown?.next ?: now.upNext.firstOrNull())?.let { frameOf(warmCtx.applicationContext, it.id, large = true) }; break }
                     com.lumera.app.youtube.delayInFront(5_000)
                 }
             }
@@ -851,6 +851,12 @@ fun YtPlayerScreen(
             onDispose { if (YtPlayback.reelTurn === turn) YtPlayback.reelTurn = null }
         }
         // (the next one's still in memory once the controls are up)
+        // (and a frame out of it, for it to come in with: [OpeningStill])
+        if (os && !now.shorts && !now.music) {
+            val frameCtx = LocalContext.current.applicationContext
+            val soon = now.upNext.firstOrNull()?.id
+            LaunchedEffect(soon, now.loading) { if (soon != null && !now.loading) { delay(2_500); frameOf(frameCtx, soon) } }
+        }
         if (os && !now.shorts && controls) {
             val nextCtx = LocalContext.current
             val soon = now.upNext.firstOrNull()?.id
@@ -865,6 +871,7 @@ fun YtPlayerScreen(
                 delay(300)
                 for (s in near) {
                     val of = s.thumb?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/${s.id}/hqdefault.jpg"
+                    coil.Coil.imageLoader(stillCtx).enqueue(underStill(stillCtx, s.id))
                     coil.Coil.imageLoader(stillCtx).enqueue(coil.request.ImageRequest.Builder(stillCtx).data(of).build())
                 }
             }
@@ -1000,6 +1007,9 @@ fun YtPlayerScreen(
                     // but stay clear of the chip at both sides, wrapping sooner: lifted over the row
                     // they stood on the picture's middle; looks critic round 23, m-87)
                     val momentChip = os && controls && !browseShown && (now.asking != null || now.skippedFrom >= 0 || now.resumedFrom > 0 || now.countdown?.early == true)
+                    // (the same room from the chip's first moment to its last, whether the deck is up or not: the words
+                    // went out and came back broken anew each time the deck rose; looks critic round 78)
+                    val momentRoom = os && !browseShown && menu == null && !short && (now.asking != null || now.skippedFrom >= 0 || now.resumedFrom > 0 || now.countdown?.early == true)
                     // (and with the deck away, the "Skip intro" pill at the foot: the words stay on
                     // their own line, kept clear of the pill at both sides, not lifted over it;
                     // looks critic round 24, m-86)
@@ -1007,7 +1017,7 @@ fun YtPlayerScreen(
                     val pillAtFoot = os && now.asking != null && !controls && menu == null && !browseShown
                     // (214 dp beside a chip of the moment, the chip's 190 and 24 of air: Large words
                     // ended 10 px from "Play next now"; looks critic round 39, m-97/m-88)
-                    val chipSide = if (panelW != 0f) 0 else if (momentChip) (214f * dp).toInt() else if (pillAtFoot) (205f * dp).toInt() else 0
+                    val chipSide = if (panelW != 0f) 0 else if (momentRoom) (214f * dp).toInt() else if (pillAtFoot) (205f * dp).toInt() else 0
                     val left = side + maxOf(keyline, chipSide)
                     // (beside a panel, the gap to it is the panel's own margin and a little: the
                     // whole keyline there too made a narrow column, large words on three lines;
@@ -1102,7 +1112,7 @@ fun YtPlayerScreen(
                     if (v != null) Box(
                         (if (now.shorts) Modifier.fillMaxHeight().aspectRatio(9f / 16f) else Modifier.fillMaxSize())
                             .graphicsLayer { alpha = if (YtFlight.flight != null) 0f else 1f }
-                    ) { OpeningStill(v.id, upright = now.shorts, thumb = v.thumb, who = v.channel) }
+                    ) { OpeningStill(v.id, upright = now.shorts, thumb = v.thumb) }
                     else if (now.shorts) ShortComing(null)
                     // (a light along the place of the seek line once the wait is one; with the deck up
                     // the ring goes round Play)
@@ -1272,7 +1282,7 @@ fun YtPlayerScreen(
         if (os) AnimatedVisibility(
             // (and not over the still a video waits behind, whose own lettering it ran into: with the first
             // frame; whole-OS critic round 65, 4k-137)
-            (controls || opening && !chatAside && !browseShown && YtFlight.flight == null && (there || OpeningBare.value)) && now.problem == null,
+            (controls || opening && !chatAside && !browseShown && YtFlight.flight == null && (there || OpeningBare.value || (!now.shorts && YtFlight.last?.id != now.video?.id))) && now.problem == null,
             // (out of the way before a picture with its own lettering lands under it; looks critic round 77)
             enter = fadeIn(tween(200, if (there) 80 else 0)), exit = fadeOut(tween(if (there || controls) 320 else 80))
             // (and never across two films: the one coming in brings its name once it is most of the way in; critic round 76)
@@ -3403,9 +3413,11 @@ private fun ProblemPanel(
             // to watch instead, on the player's own left line)
             val rowIn by animateFloatAsState(if (instead.isEmpty()) 0f else 1f, tween(420), label = "instead")
             Column(Modifier.align(Alignment.TopStart).height(296.dp).padding(start = 56.dp).width(640.dp), verticalArrangement = Arrangement.Bottom) {
-                Text("CAN\u2019T PLAY", style = YtType.eyebrow(12.sp), maxLines = 1)
+                // (with no name to put under it the two stood as one broken sentence; whole-OS critic round 68)
+                val named = !com.lumera.app.os.NeonOs.active || title.isNotBlank() || !video?.title.isNullOrBlank()
+                if (named) Text("CAN\u2019T PLAY", style = YtType.eyebrow(12.sp), maxLines = 1)
                 CutText(
-                    playerTitle(title.ifBlank { video?.title.orEmpty() }).ifBlank { "This video" }, style = YtType.headline(30.sp).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
+                    playerTitle(title.ifBlank { video?.title.orEmpty() }).ifBlank { if (named) "This video" else "This video can\u2019t play" }, style = YtType.headline(30.sp).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp)
                 )
                 // (one apostrophe on the page, the curly one, as the heading has it)

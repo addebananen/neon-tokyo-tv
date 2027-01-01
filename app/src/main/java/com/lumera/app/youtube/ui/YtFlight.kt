@@ -191,13 +191,22 @@ internal fun YtFlightLayer() {
  */
 /** The waiting video has no picture yet: its words stand on plain night and need no shade of their own. */
 internal val OpeningBare = mutableStateOf(false)
+private val OPENING_NIGHT = Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xFF0E1118), androidx.compose.ui.graphics.Color(0xFF07090E)))
+/** The still every video has, without its bars, as a Short wears it until its own is there. */
+internal fun underStill(context: android.content.Context, id: String): ImageRequest = ImageRequest.Builder(context).data("https://i.ytimg.com/vi/$id/hqdefault.jpg").size(480, 360).noBars().build()
 
 @Composable
-internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null, /** whose it is: the night it waits in is faintly theirs */ who: String? = null) {
+internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null) {
     val context = LocalContext.current
     val card = YtFlight.last?.takeIf { it.id == id }
     // (a Short that came with no picture: the upright middle of the still every video has)
-    val small = card?.url ?: thumb?.takeIf { it.isNotBlank() } ?: if (upright) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else null
+    // (nor does a wide one sent from a phone by its id alone: an empty page with a red line; whole-OS critic round 68)
+    val small = card?.url ?: thumb?.takeIf { it.isNotBlank() } ?: if (upright) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else if (id.length == 11) "https://i.ytimg.com/vi/$id/mqdefault.jpg" else null
+    // (one that no card grew into, the next one or one from a phone: a frame out of the film itself, which
+    // its name can stand over at once. Its card's picture shouted across the whole screen, a hand-high
+    // lettering of its own with nothing beside it; until the frame is found it stands far back; critic round 78)
+    val quiet = !upright && card == null
+    val frame = if (quiet) frameFor(id) else null
     val pictured = remember(id) { mutableStateOf(false) }
     // (only once the wait for a picture is a wait: its words came up on the night and then lay across the
     // picture's own lettering as that landed; looks critic round 77)
@@ -211,11 +220,11 @@ internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null, /
     Box(Modifier.fillMaxSize()) {
         // (under everything a night lit faintly in the channel's own colour: a picture known but not here
         // yet stood black, two seconds on a slow line; looks critic round 73)
-        val night = remember(who) {
-            val c = who?.trim()?.takeIf { it.isNotEmpty() }?.let { androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(it), Yt.Night, 0.76f) } ?: Yt.Raised
-            Brush.verticalGradient(listOf(c, Yt.Night))
-        }
-        Box(Modifier.fillMaxSize().background(night))
+        // (the night alone: the channel's colour made it a brown wall with one red line; looks critic round 78)
+        Box(Modifier.fillMaxSize().background(OPENING_NIGHT))
+        // (a Short's upright still takes its time, or was never made: under it the one every video has, which
+        // lies in memory from before Down was pressed; the band drew up an empty slab; looks critic round 78)
+        if (upright && small?.contains("/hqdefault") != true) AsyncImage(remember(id) { underStill(context, id) }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onSuccess = { pictured.value = true })
         if (small != null) {
             // (a Short's own upright still isn't there for every one: then the one every video has,
             // where the band turned through black; run 766's m-115)
@@ -229,12 +238,15 @@ internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null, /
                     }.build()
             }
             AsyncImage(
-                request, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                request, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().then(if (quiet) Modifier.graphicsLayer { alpha = 0.3f } else Modifier),
                 onError = { if (upright) none = true },
                 onSuccess = { s -> if (upright && s.result.drawable.intrinsicWidth == 120) none = true else pictured.value = true }
             )
         }
-        if (!upright) {
+        if (quiet) {
+            if (!frame.isNullOrEmpty()) AsyncImage(remember(frame) { ImageRequest.Builder(context).data(frame).noBars().crossfade(220).build() }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onSuccess = { pictured.value = true })
+        }
+        else if (!upright) {
             // (its large still, then the smaller one every video has; YouTube's grey "no picture" is 120 x 90)
             val stills = remember(id) { listOf("https://i.ytimg.com/vi/$id/hq720.jpg", "https://i.ytimg.com/vi/$id/hqdefault.jpg") }
             var tried by remember(id) { mutableIntStateOf(0) }
