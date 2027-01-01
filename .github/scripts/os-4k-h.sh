@@ -256,6 +256,21 @@ h_switcher "$sw0"
 shot switcher-extra
 key BACK; sleep 3
 
+# The round buttons are one's own: OK held picks one up, Up and Down turn it, Left and Right move it
+h_open control:main "" motion
+sleep 3; h_shot cc-round-tip
+hkey HOLD; sleep 2
+h_shot cc-round-held
+hkey DPAD_DOWN; sleep 2
+h_shot cc-round-turned
+hkey DPAD_LEFT DPAD_LEFT; sleep 1
+h_shot cc-round-moved
+hkey DPAD_CENTER; sleep 2
+h_shot cc-round-done
+adb logcat -d -s ControlCenter:I | grep "round button" | tail -n 4 >> "$h_log"
+grep -q "round buttons .*Themes,AirPlay\|round buttons .*Themes,Inputs" "$h_log" || fail "Control Center: a round button could not be changed and moved"
+hoff
+
 fi
 
 if piece h2; then
@@ -360,11 +375,14 @@ h_shot evening-earlier
 key BACK; sleep 3
 # A note written to whoever is on Home waits there, first in line, until it is read
 b_home mail; sleep 14
-h_shot board-mail
+h_shot board-mail-tile
 # (read and answered on its own page; "On my way" goes back to whoever wrote it)
 b_up; n=$(b_said "mail from"); key DPAD_CENTER; b_until "mail from" "$n"; sleep 14
 h_shot mail-page
-key DPAD_RIGHT; sleep 3; n=$(b_said "answered"); key DPAD_CENTER; b_until "answered" "$n"; sleep 14
+key DPAD_RIGHT; sleep 3; n=$(b_said "answered"); key DPAD_CENTER; b_until "answered" "$n"; sleep 1
+# (what was sent stands where the note was for a moment)
+h_shot mail-sent
+sleep 12
 h_shot mail-answered
 b_home morning; b_up; sleep 8
 h_shot board-morning
@@ -414,6 +432,33 @@ key DPAD_RIGHT; sleep 2; n=$(b_said "added countdown"); key DPAD_CENTER; b_until
 h_shot board-new-with-countdown
 adb logcat -d -s HomeBoard:I | tail -n 12 >> "$h_log"
 grep -q "added countdown" "$h_log" || fail "widgets: a countdown could not be added from the gallery"
+# The week as houses at night, its page, and a Home made from it; then a box lived with for a week
+b_home week; sleep 12
+h_shot week-rest
+b_up; sleep 10
+h_shot week-large
+n=$(b_said "week,"); key DPAD_CENTER; b_until "week," "$n"; sleep 14
+h_shot week-page
+key DPAD_LEFT; sleep 4; key DPAD_DOWN; sleep 5
+h_shot week-page-make
+n=$(b_said "started anew"); key DPAD_CENTER; b_until "started anew" "$n"; sleep 16
+h_shot week-made
+b_home lived; sleep 12
+h_shot week-lived
+adb logcat -d -s HomeBoard:I | tail -n 12 >> "$h_log"
+grep -q "lived in" "$h_log" || fail "widgets: a week of use made no board of its own"
+# The remote's volume on Home: the water rises behind the tiles
+vol() { adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show "volume:$1" > /dev/null 2>&1; }
+adb shell cmd media_session volume --stream 3 --set 5 > /dev/null 2>&1
+vol up; sleep 1; vol up; sleep 0.7
+h_shot home-volume
+sleep 4; for _ in 1 2 3 4 5 6 7 8 9; do vol up; done; sleep 0.8
+h_shot home-volume-high
+sleep 4; vol mute; sleep 0.8
+h_shot home-volume-muted
+vol mute; sleep 4
+adb logcat -d -s WaterLine:I NeonOverlay:I | grep -i "volume" | tail -n 16 >> "$h_log"
+grep -q "WaterLine.*volume [1-9]" "$h_log" || fail "Home: the volume did not raise the water"
 # (OK held on an app's tile: another app in its place; Home is blurred light behind it, no word of it to read)
 b_home default
 adb shell input keyevent --longpress DPAD_CENTER; sleep 14

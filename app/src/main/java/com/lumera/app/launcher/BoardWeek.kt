@@ -107,7 +107,7 @@ internal fun DrawScope.houses(days: List<WeekDay>, area: Rect, lit: Float, at: F
 }
 
 /** "M", "T", "W" ... for [day]. */
-private fun letter(day: Long): String = SimpleDateFormat("EEEEE", Locale.ENGLISH).apply { timeZone = Countdown.UTC }.format(day * 86_400_000L)
+private fun letter(day: Long): String = SimpleDateFormat("EEE", Locale.ENGLISH).apply { timeZone = Countdown.UTC }.format(day * 86_400_000L).take(1)
 
 /** What the week comes to in a few words: "mostly films", or that it has just begun. */
 internal fun weekWords(days: List<WeekDay>): String {
@@ -128,7 +128,7 @@ internal fun BoxScope.WeekView(days: List<WeekDay>, size: BoardSize) {
         val side = 14.dp.toPx()
         val foot = this.size.height
         val area = when (size) {
-            BoardSize.Small -> Rect(this.size.width * 0.44f, 12.dp.toPx(), this.size.width - side, foot)
+            BoardSize.Small -> Rect(side, 30.dp.toPx(), this.size.width - side, foot)
             BoardSize.Wide -> Rect(this.size.width * 0.38f, 10.dp.toPx(), this.size.width - side, foot - 19.dp.toPx())
             BoardSize.Large -> Rect(side * 1.3f, 64.dp.toPx(), this.size.width - side * 1.3f, foot - 28.dp.toPx())
         }
@@ -148,9 +148,9 @@ internal fun BoxScope.WeekFace(days: List<WeekDay>, size: BoardSize) {
     // (a box that has just moved in: dark houses, and what they wait for)
     val words = if (all < 1800) "Lights up as you use it" else weekWords(days)
     when (size) {
-        BoardSize.Small -> Column(Modifier.padding(start = 14.dp, top = 11.dp).width(76.dp)) {
-            BoardWords("This week", 12.5f, alpha = 0.8f)
-            BoardWords(total, 29f, bold = true)
+        BoardSize.Small -> Row(Modifier.padding(start = 14.dp, top = 5.dp), verticalAlignment = Alignment.Bottom) {
+            BoardWords(total, 21f, bold = true)
+            BoardWords("this week", 12.5f, Modifier.padding(start = 6.dp, bottom = 3.dp), alpha = 0.82f)
         }
         BoardSize.Wide -> {
             Column(Modifier.padding(start = 16.dp, top = 9.dp).width(138.dp)) {

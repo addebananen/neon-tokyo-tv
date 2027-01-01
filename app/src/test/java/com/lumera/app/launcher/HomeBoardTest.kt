@@ -367,4 +367,72 @@ class HomeBoardTest {
         val now = 1_800_000_000_000L
         assertTrue(BoardNote("On my way", sara, now, sara, re = "Dinner at six").under(now, mine = true).startsWith("Sara, to \u201CDinner at six\u201D"))
     }
+
+    @Test
+    fun `an evening past midnight is still that evening, hour by hour`() = inSweden {
+        val zone = TimeZone.getTimeZone("Europe/Stockholm")
+        // (Thursday 31 December 2026, 22:40 to 01:10)
+        val from = java.util.GregorianCalendar(zone).apply { clear(); set(2026, 11, 31, 22, 40) }.timeInMillis
+        val bits = WeekRules.add(emptyList(), from, from + 150 * 60_000L, WeekKind.Films, zone)
+        assertEquals(listOf(22 to 1200, 23 to 3600, 0 to 3600, 1 to 600), bits.map { it.hour to it.seconds })
+        assertEquals(1, bits.map { it.day }.distinct().size)
+        // the same again in the same hours is added up, never over the hour
+        val twice = WeekRules.add(bits, from, from + 20 * 60_000L, WeekKind.Films, zone)
+        assertEquals(4, twice.size)
+        assertEquals(2400, twice.first().seconds)
+        assertEquals(bits, WeekRules.read(WeekRules.write(bits)))
+        assertEquals(emptyList<WeekBit>(), WeekRules.read("1,2;x,1,Films,3;4,55,Music,10"))
+        // what is older than two weeks goes
+        assertEquals(1, WeekRules.add(bits, from + 20 * 86_400_000L, from + 20 * 86_400_000L + 600_000L, WeekKind.Music, zone).size)
+    }
+
+    @Test
+    fun `a window is lit for every half hour, in the order it went`() {
+        fun day(vararg b: Triple<Int, WeekKind, Int>) = WeekRules.week(b.map { (h, k, min) -> WeekBit(100, h, k, min * 60) }, 100).last()
+        assertEquals(0, day(Triple(20, WeekKind.Films, 10)).windows.size)
+        assertEquals(1, day(Triple(20, WeekKind.Films, 16)).windows.size)
+        val evening = day(Triple(0, WeekKind.Films, 30), Triple(18, WeekKind.Music, 60), Triple(21, WeekKind.Films, 60))
+        assertEquals(listOf(WeekKind.Music, WeekKind.Music, WeekKind.Films, WeekKind.Films, WeekKind.Films), evening.windows)
+        assertEquals(WeekDay.MOST, day(*Array(20) { Triple((it + 5) % 24, WeekKind.Games, 60) }).windows.size)
+        assertEquals("1 h 30 min", WeekRules.long(5400))
+        assertEquals("45 min", WeekRules.long(2700))
+        assertEquals("2 h", WeekRules.long(7190))
+    }
+
+    @Test
+    fun `a board is made from a week only when it says something, and it always fits`() {
+        val week = BoardSamples.week(200)
+        assertTrue(WeekRules.known(week))
+        assertFalse(WeekRules.known(week.filter { it.day >= 199 }))
+        for (people in 1..3) for (photos in listOf(true, false)) for (lights in listOf(true, false)) for (city in listOf(null, BoardCity.Sydney)) {
+            val made = WeekRules.board(week, photos, people, lights, city = city)
+            assertTrue(BoardRules.fits(made))
+            assertEquals(BoardKind.Tonight, made.first().kind)
+            assertTrue(made.any { it.kind == BoardKind.Week })
+            assertEquals(made.size, made.map { it.id }.distinct().size)
+            assertEquals(photos, made.any { it.kind == BoardKind.Photo })
+        }
+        // somebody who mostly listens has the music first
+        val music = (0L..5L).map { WeekBit(200 - it, 18, WeekKind.Music, 3600) }
+        assertEquals(BoardKind.Music, WeekRules.board(music, photos = false, people = 1, lights = false).first().kind)
+    }
+
+    @Test
+    fun `a widget waits while another is over its place`() {
+        assertTrue(BoardSpots.apart(0f, 100f, 50f, 100f) < 0f)
+        assertTrue(BoardSpots.apart(0f, 100f, 112f, 100f) > 0f)
+        // (by a hair is beside, not over)
+        assertTrue(BoardSpots.apart(0f, 100f, 97f, 100f) > 0f)
+    }
+
+    @Test
+    fun `the water stands where the sound is, and nowhere when the sound is the TV's`() {
+        assertTrue(WaterRules.height(1f) > 0.2f)
+        assertTrue(WaterRules.height(0f) < 0.96f)
+        assertTrue(WaterRules.height(0.7f) < WaterRules.height(0.3f))
+        assertEquals(0.4f, WaterRules.after(5, 6, 15, up = true, muted = false, press = 1)!!.level, 0.001f)
+        assertNull(WaterRules.after(6, 6, 15, up = true, muted = false, press = 2))
+        assertNotNull(WaterRules.after(15, 15, 15, up = true, muted = false, press = 3))
+        assertTrue(WaterRules.after(1, 0, 15, up = false, muted = false, press = 4)!!.muted)
+    }
 }

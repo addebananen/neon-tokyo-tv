@@ -1153,6 +1153,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             val rowsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.45f else 0.485f)
             // With Watch & listen down at the foot, the tabs and the rows of Home sit low under the
             // picture, and rise to their usual place for the other tabs, which need the room
+            val water = rememberWater()
             val density = LocalDensity.current
             // (Deep Blue: a little higher, so the light of the tile in focus has water to lie on; and
             // with Today under it, or rows of one's own, it stands where it always stood)
@@ -1239,6 +1240,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             nightLeft(0.66f * litSide, 0.6f, ownNight ?: NightFrame.Night)
                         }
                     })
+                    // The remote's volume as the water's own level, behind all that stands on Home
+                    if (com.lumera.app.os.NeonOs.box) WaterUnder(water, { shown() })
                     TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() }, now = filmNow)
                     MusicShelf(musicShelf, tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
                     val ytEntries by YtShelf.entries.collectAsState()
@@ -1592,6 +1595,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     BoardPageGoes(board)
                     BoardTools(board, Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp))
                 }
+
+                if (com.lumera.app.os.NeonOs.box) WaterSays(water, { shown() })
 
                 AnimatedVisibility(
                     visible = lifted != null,

@@ -258,24 +258,28 @@ private fun MainPage(model: CcModel) {
         // (as tall as the lowest button's foot)
         val tall = CcLayout.CELLS.filter { it.y >= 0f }.maxOf { it.y * (UNIT_H + GAP) + it.h * UNIT_H + (it.h - 1f) * GAP } + if (under) room else 0f
         Box(Modifier.fillMaxWidth().height(tall.dp)) {
-            CcLayout.CELLS.filter { it.y >= 0f }.forEach { cell ->
+            CcLayout.CELLS.filter { it.y >= 0f }.forEach { cell -> androidx.compose.runtime.key(cell.item) {
                 // Neon Tokyo OS: a row of round buttons spans the panel, the first and last flush with
                 // the tiles' edges above them (critic round 17: they sat inset from the tiles)
                 val flush = Os && round(cell.item) && cell.w == 1f
                 // (the cell keeps its width, centred on the button, so the name under it has its room)
                 val x = if (flush) cell.x * (PANEL_W - UNIT_H) / 3f + (UNIT_H - UNIT_W) / 2f else cell.x * (UNIT_W + GAP)
                 val stepped = roundRow != null && cell.y > roundRow
+                // (a round button being moved: it and the one it changes places with go there, the rest stand)
+                val goes = if (Os && round(cell.item) && model.edit != null && !com.lumera.app.os.OsAccess.still) spring<Float>(dampingRatio = 0.82f, stiffness = 480f) else androidx.compose.animation.core.snap()
+                val atX by animateFloatAsState(x, goes, label = "CcX")
+                val atY by animateFloatAsState(cell.y * (UNIT_H + GAP), goes, label = "CcY")
                 val w = cell.w * UNIT_W + (cell.w - 1f) * GAP
                 val h = cell.h * UNIT_H + (cell.h - 1f) * GAP
                 Box(
                     Modifier
-                        .offset { androidx.compose.ui.unit.IntOffset(x.dp.roundToPx(), (cell.y * (UNIT_H + GAP) + if (stepped) room else 0f).dp.roundToPx()) }
+                        .offset { androidx.compose.ui.unit.IntOffset(atX.dp.roundToPx(), (atY + if (stepped) room else 0f).dp.roundToPx()) }
                         .size(w.dp, h.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Button(model, cell.item)
                 }
-            }
+            } }
         }
         // Room for the name under a round button in focus at the panel's foot (Neon Tokyo OS: only
         // while one has it, so the panel ends close under the buttons at rest)
@@ -355,6 +359,11 @@ private fun Button(model: CcModel, item: CcItem) {
         dip.snapTo(0.95f)
         dip.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium))
     }
+    // Neon Tokyo OS: OK down on a round button presses it in at once; what it does comes as OK is let
+    // go, since OK held picks it up instead. While one is in the hand the others step back
+    val inHand = Os && model.edit == item
+    val held by animateFloatAsState(if (Os && model.held == item) 0.9f else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium), label = "CcHeld")
+    val back by animateFloatAsState(if (Os && model.edit != null && !inHand && item != CcItem.Notices) (if (round(item)) 0.62f else 0.34f) else 1f, tween(200), label = "CcBack")
     val shape: Shape = when {
         item == (if (Os) CcItem.Audio else CcItem.Power) -> RoundedCornerShape(24.dp)
         round(item) -> CircleShape
@@ -362,11 +371,13 @@ private fun Button(model: CcModel, item: CcItem) {
     }
     val mod = Modifier
         .graphicsLayer {
-            val s = scale * dip.value
+            val s = scale * dip.value * held
             scaleX = s
             scaleY = s
+            alpha = back
         }
     when {
+        Os && item == CcItem.Notices && (model.edit != null || model.tip) -> RoundHints(model, mod.fillMaxSize().ccPane(shape) { 0f })
         item == CcItem.NowPlaying -> NowTile(model, focused) { l -> ccPane(RoundedCornerShape(22.dp), l) }
         // Neon Tokyo OS: the large tile is where the sound comes out, changed every evening (round 61:
         // Power off stood four times as large as anything used daily)
@@ -383,8 +394,11 @@ private fun Button(model: CcModel, item: CcItem) {
         }
         round(item) -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Box(mod.size(UNIT_H.dp).ccPane(shape) { lit }, contentAlignment = Alignment.Center) {
-                NeonGlyph(glyphOf(item), { lerp(Color.White, Ink, lit) }, Modifier.size(19.dp), plain = true)
+                // (the lamps' own button is warm while any of them is lit)
+                val warm = Os && item == CcItem.Lamps && CcRounds.lampsOn == true
+                NeonGlyph(glyphOf(item), { lerp(if (warm) Color(0xFFFFC66E) else Color.White, if (warm) Color(0xFFB36A00) else Ink, lit) }, Modifier.size(19.dp), plain = true)
             }
+            if (inHand) InHand(CcRoundRules.stays(item))
             // The name of a round button shows under it while it has the focus
             BasicText(
                 labelOf(item),
@@ -464,6 +478,54 @@ private fun Button(model: CcModel, item: CcItem) {
     }
 }
 
+/** A round button in the hand: a white line round it, and the four ways it can go. */
+@Composable
+private fun InHand(stays: Boolean) {
+    val come = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { come.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow)) }
+    Box(Modifier.size(UNIT_H.dp).drawBehind {
+        val k = come.value
+        val r = size.minDimension / 2f * 1.13f
+        drawCircle(Color.White, r + 3.5.dp.toPx() * k, style = Stroke(1.6.dp.toPx()), alpha = k.coerceIn(0f, 1f))
+        fun way(dx: Float, dy: Float) {
+            val at = Offset(center.x + dx * (r + 9.dp.toPx() * k), center.y + dy * (r + 9.dp.toPx() * k))
+            val a = 2.6.dp.toPx()
+            val p = androidx.compose.ui.graphics.Path().apply {
+                moveTo(at.x + dx * a, at.y + dy * a)
+                lineTo(at.x - dx * a * 0.5f + dy * a * 1.2f, at.y - dy * a * 0.5f + dx * a * 1.2f)
+                lineTo(at.x - dx * a * 0.5f - dy * a * 1.2f, at.y - dy * a * 0.5f - dx * a * 1.2f)
+                close()
+            }
+            drawPath(p, Color.White, alpha = k.coerceIn(0f, 1f))
+        }
+        way(-1f, 0f); way(1f, 0f)
+        // (the settings can only move)
+        if (!stays) way(0f, -1f)
+    })
+}
+
+/** At the foot of the panel, in the notices' place: what the keys do with a round button in the hand, or that it can be held. */
+@Composable
+private fun RoundHints(model: CcModel, modifier: Modifier) {
+    val edit = model.edit
+    val says = when {
+        edit == null -> listOf("Hold OK" to "to move or change it")
+        CcRoundRules.stays(edit) -> listOf("\u25C2\u25B8" to "Move", "OK" to "Done")
+        else -> listOf("\u25C2\u25B8" to "Move", "\u25B4\u25BE" to "Change", "OK" to "Done")
+    }
+    Row(modifier, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(11.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        says.forEach { (key, what) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.height(16.dp).drawBehind { drawRoundRect(Color.White.copy(alpha = 0.2f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx())) }.padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
+                    BasicText(key, maxLines = 1, style = TextStyle(fontFamily = Body, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White))
+                }
+                Spacer(Modifier.width(5.dp))
+                BasicText(what, maxLines = 1, style = TextStyle(fontFamily = Body, fontSize = 11.sp, color = Color.White.copy(alpha = 0.9f), shadow = shade(0f)))
+            }
+        }
+    }
+}
+
 /** Neon Tokyo OS: the front page's large tile: what the sound comes out of, its name and its battery. */
 @Composable
 private fun SoundTile(model: CcModel, lit: Float, modifier: Modifier) {
@@ -498,8 +560,8 @@ private fun SoundTile(model: CcModel, lit: Float, modifier: Modifier) {
     }
 }
 
-private fun round(item: CcItem) = item == CcItem.Screensaver || item == CcItem.Diagnostics || item == CcItem.Gaming || item == CcItem.Settings ||
-    item == CcItem.AirPlay || item == CcItem.Inputs || item == CcItem.Bluetooth || item == CcItem.Motion
+internal fun round(item: CcItem) = item == CcItem.Screensaver || item == CcItem.Diagnostics || item == CcItem.Gaming || item == CcItem.Settings ||
+    item in CcRoundRules.ALL
 
 private fun glyphOf(item: CcItem): Glyph = when (item) {
     CcItem.Profile -> Glyph.Star
@@ -520,6 +582,10 @@ private fun glyphOf(item: CcItem): Glyph = when (item) {
     CcItem.Notices -> Glyph.Bell
     CcItem.NowPlaying -> Glyph.Play
     CcItem.Extra -> Glyph.Note
+    CcItem.Themes -> Glyph.Palette
+    CcItem.Photos -> Glyph.Layers
+    CcItem.Equalizer -> Glyph.Equaliser
+    CcItem.Lamps -> Glyph.Bulb
 }
 
 /** The Sound button's mark: what plays the sound now (the device, the soundbar or the TV). */
@@ -550,6 +616,10 @@ private fun labelOf(item: CcItem): String = when (item) {
     CcItem.Notices -> "Notifications"
     CcItem.NowPlaying -> "Now playing"
     CcItem.Extra -> CcExtra.title
+    CcItem.Themes -> "Themes"
+    CcItem.Photos -> "Photos"
+    CcItem.Equalizer -> "Equalizer"
+    CcItem.Lamps -> when (CcRounds.lampsOn) { true -> "Lights on"; false -> "Lights off"; null -> "Lights" }
 }
 
 private fun accentOf(item: CcItem): Color = when (item) {

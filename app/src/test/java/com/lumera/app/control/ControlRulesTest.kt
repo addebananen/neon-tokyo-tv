@@ -92,6 +92,44 @@ class ControlRulesTest {
     }
 
     @Test
+    fun `a round button moves one place, turns into one that is not there, and the settings stay`() {
+        val first = CcRoundRules.FIRST
+        assertEquals(8, first.size)
+        val moved = CcRoundRules.move(first, CcItem.AirPlay, -1)!!
+        assertEquals(CcItem.AirPlay, moved[3])
+        assertEquals(CcItem.Settings, moved[4])
+        assertNull(CcRoundRules.move(first, first.first(), -1))
+        assertNull(CcRoundRules.move(first, first.last(), 1))
+        // (round and round, never one that stands on the panel already, back to itself at last)
+        var items = first
+        var at = CcItem.Motion
+        val seen = mutableListOf(at)
+        repeat(4) {
+            val to = CcRoundRules.turn(items, at, 1) { it != CcItem.Lamps }!!
+            items = items.map { if (it == at) to else it }
+            at = to
+            seen += to
+            assertEquals(8, items.distinct().size)
+        }
+        assertEquals(listOf(CcItem.Motion, CcItem.Themes, CcItem.Photos, CcItem.Equalizer, CcItem.Motion), seen)
+        assertNull(CcRoundRules.turn(first, CcItem.Settings, 1))
+    }
+
+    @Test
+    fun `round buttons are kept, and whatever was kept makes a whole panel`() {
+        val own = CcRoundRules.FIRST.map { if (it == CcItem.Motion) CcItem.Lamps else it }.reversed()
+        assertEquals(own, CcRoundRules.read(CcRoundRules.write(own)))
+        assertEquals(CcRoundRules.FIRST, CcRoundRules.read(null))
+        for (bad in listOf("Gaming,Gaming,Nothing", "Power,Wifi", "Themes,Photos,Equalizer,Lamps,Motion,Gaming,Inputs,Bluetooth")) {
+            val got = CcRoundRules.read(bad)
+            assertEquals(8, got.distinct().size)
+            assertEquals(true, CcItem.Settings in got && got.all { it in CcRoundRules.ALL })
+        }
+        val cells = CcRoundRules.cells(CcRoundRules.FIRST)
+        assertEquals(8, cells.map { it.x to it.y }.distinct().size)
+    }
+
+    @Test
     fun `list focus skips the headings`() {
         val rows = listOf(true, false, true, true, false, true)
         assertEquals(2, nextRow(rows, 0, 1))
