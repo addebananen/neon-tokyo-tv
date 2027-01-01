@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import androidx.compose.animation.core.Animatable
@@ -15,7 +16,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -28,6 +28,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,9 +45,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
 import com.lumera.app.os.NeonOs
 import com.lumera.app.os.OsAccess
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.exp
@@ -55,7 +57,11 @@ import kotlin.math.sin
 /*
  * The volume on Home: not the system's bar over the picture but the water itself. The remote's
  * volume raises and lowers a lit waterline behind the tiles, which swings in after every press and
- * is gone again a moment after the last one. Only the number rides in front, at the line's own end.
+ * is gone again a moment after the last one. Only the line travels: the number stands among Home's top
+ * buttons, clear of everything (it rode at the line's end and lay over the tiles there, round 68).
+ *
+ * With the sleep timer set the tide goes out: a still, pale sea with the moon on it that sinks a little every minute and
+ * lies on the floor as the box turns off, with the time left beside the top buttons.
  */
 
 /** A press of the volume as Home shows it: the level from 0 to 1, whether it is muted, and which press it was. */
@@ -124,6 +130,32 @@ internal object WaterLine {
     fun stage(level: Float) { presses += 1; now = WaterLevel(level, level == 0f, presses) }
 }
 
+/** The sleep timer as Home shows it. Set by the Control Center, whoever asked it (main thread). */
+internal object SleepTide {
+    /** When the box turns off (elapsedRealtime), 0 while no timer is set, and how long that was from the start. */
+    var ends by mutableLongStateOf(0L)
+        private set
+    private var whole = 1L
+    /** Where it stands as the timer is set. */
+    const val HIGH = 0.78f
+
+    fun set(minutes: Int) {
+        whole = minutes.coerceAtLeast(1) * 60_000L
+        ends = if (minutes <= 0) 0L else SystemClock.elapsedRealtime() + whole
+    }
+
+    /** The box's own walk: the timer now set was [minutes] long when it began, so the tide has sunk already. */
+    fun began(minutes: Int) { whole = minutes.coerceAtLeast(1) * 60_000L }
+
+    /** What is left at [now], in minutes as they are said: the last one is a minute until it is over. */
+    fun minutes(ends: Long, now: Long): Int = ((ends - now + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+
+    /** Where the tide stands with [left] of [whole] to go: above the tiles at first, on the floor at the end. */
+    fun level(left: Long, whole: Long): Float = HIGH * (left.toFloat() / whole.coerceAtLeast(1L)).coerceIn(0f, 1f)
+
+    fun level(now: Long): Float = level(ends - now, whole)
+}
+
 /** The water as it stands this moment, moved by [WaterMoves] and drawn in two places: under the tiles and over them. */
 @Stable
 internal class WaterState {
@@ -132,6 +164,10 @@ internal class WaterState {
     var swing by mutableFloatStateOf(0f)
     var at by mutableFloatStateOf(0f)
     var shown by mutableStateOf<WaterLevel?>(null)
+    /** The sleep timer's tide: where it stands, how much of it shows, and the minutes left (0: no timer). */
+    val tide = Animatable(SleepTide.HIGH)
+    val tideSeen = Animatable(0f)
+    var minutes by mutableIntStateOf(0)
 }
 
 /** Follows [WaterLine] for as long as Home stands: up at once, a second and a half still, and away. */
@@ -170,6 +206,22 @@ internal fun rememberWater(): WaterState {
         w.seen.animateTo(0f, tween(420, easing = FastOutSlowInEasing))
         w.swing = 0f
     }
+    // the tide goes out: a step every half minute, too small to see it move
+    val ends = SleepTide.ends
+    LaunchedEffect(ends) {
+        if (ends == 0L) { w.tideSeen.animateTo(0f, tween(500)); w.minutes = 0; return@LaunchedEffect }
+        w.minutes = SleepTide.minutes(ends, SystemClock.elapsedRealtime())
+        if (w.tideSeen.value < 0.05f) w.tide.snapTo(SleepTide.level(SystemClock.elapsedRealtime()))
+        launch { w.tideSeen.animateTo(1f, tween(900)) }
+        while (true) {
+            val now = SystemClock.elapsedRealtime()
+            w.minutes = SleepTide.minutes(ends, now)
+            val to = SleepTide.level(now)
+            if (OsAccess.still) w.tide.snapTo(to) else w.tide.animateTo(to, tween(1200, easing = FastOutSlowInEasing))
+            // (the words change on the minute itself)
+            delay(minOf(30_000L, (ends - SystemClock.elapsedRealtime()).let { if (it <= 0) 30_000L else (it - 1) % 60_000L + 1 }).coerceAtLeast(1_000L))
+        }
+    }
     return w
 }
 
@@ -179,6 +231,30 @@ internal fun WaterUnder(w: WaterState, lit: () -> Float) {
     val accent = LocalHomeLook.current.accent
     val path = remember { Path() }
     Canvas(Modifier.fillMaxSize()) {
+        // (the tide steps aside while the volume's own line is there)
+        val out = w.tideSeen.value * lit() * (1f - w.seen.value)
+        if (out > 0.004f) {
+            // (nothing like the volume's line: a soft edge and no line at all, the moon on it far to the
+            // right, clear of every word at the left, and a wet mark where it stood when it began: h18)
+            val y = size.height * WaterRules.height(w.tide.value)
+            val moon = Color(0xFFDCE6FF)
+            val edge = 16.dp.toPx()
+            drawRect(Brush.verticalGradient(0f to Color.Transparent, edge / (edge + 200.dp.toPx()) to moon.copy(alpha = 0.2f), 0.5f to moon.copy(alpha = 0.1f), 1f to moon.copy(alpha = 0.06f), startY = y - edge, endY = y + 200.dp.toPx()), Offset(0f, y - edge), androidx.compose.ui.geometry.Size(size.width, size.height - y + edge), alpha = out)
+            val from = size.width * 0.62f
+            val wide = size.width * 0.3f
+            for (k in 0..3) {
+                // (the moon's path: four short strokes, each lower and narrower than the last)
+                val s = wide * (1f - 0.24f * k)
+                val x = from + (wide - s) / 2
+                val at = y + k * 5.dp.toPx()
+                drawLine(Brush.horizontalGradient(0f to Color.Transparent, 0.5f to moon.copy(alpha = 0.5f - 0.11f * k), 1f to Color.Transparent, startX = x, endX = x + s), Offset(x, at), Offset(x + s, at), 1.3.dp.toPx(), StrokeCap.Round, alpha = out)
+            }
+            val mark = size.height * WaterRules.height(SleepTide.HIGH)
+            if (y - mark > 8.dp.toPx()) {
+                val x = size.width - 20.dp.toPx()
+                drawLine(moon, Offset(x - 12.dp.toPx(), mark), Offset(x, mark), 1.6.dp.toPx(), StrokeCap.Round, alpha = 0.6f * out)
+            }
+        }
         val a = w.seen.value * lit()
         if (a <= 0.004f) return@Canvas
         val y = size.height * WaterRules.height(w.level.value)
@@ -206,19 +282,13 @@ internal fun WaterUnder(w: WaterState, lit: () -> Float) {
     }
 }
 
-/** The number, riding at the line's right end in front of the tiles. */
+/** The number, at the left end of Home's top buttons. */
 @Composable
-internal fun BoxScope.WaterSays(w: WaterState, lit: () -> Float) {
+internal fun WaterSays(w: WaterState, lit: () -> Float) {
     val said = w.shown ?: return
-    val high = 30.dp
     Box(
-        Modifier.align(Alignment.TopEnd).padding(end = 56.dp)
-            .graphicsLayer {
-                alpha = w.seen.value * lit()
-                // (over the line, its foot clear of it; on the floor it lies on the line itself, under the widgets)
-                translationY = SCREEN.dp.toPx() * WaterRules.height(w.level.value) - lerp(17f, 37f, (w.level.value / 0.1f).coerceIn(0f, 1f)).dp.toPx()
-            }
-            .height(high)
+        Modifier.graphicsLayer { alpha = w.seen.value * lit() }
+            .height(32.dp)
             .background(Color(0xFF0B1738).copy(alpha = if (OsAccess.contrast) 1f else 0.9f), CircleShape)
             .border(0.8.dp, Color.White.copy(alpha = 0.3f), CircleShape)
             .padding(horizontal = 12.dp),
@@ -244,6 +314,3 @@ internal fun BoxScope.WaterSays(w: WaterState, lit: () -> Float) {
         }
     }
 }
-
-/** Home is laid out 960 by 540 on every screen. */
-private const val SCREEN = 540f

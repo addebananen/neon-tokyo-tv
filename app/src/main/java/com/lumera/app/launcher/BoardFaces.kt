@@ -231,12 +231,12 @@ internal fun BoxScope.TonightFace(e: Evening, size: BoardSize, focused: Boolean)
     val any = pick != null && pick.entry == null && pick.title in Evening.ANY
     val title = if (any) "Time for ${pick!!.title.replaceFirstChar { it.lowercase() }}" else pick?.title ?: match!!.second
     val at = pick?.let { e.end(it) } ?: match!!.first
-    val said = if (any) "until" else if (pick != null) "ends" else "starts"
+    val said = if (pick != null) "ends" else "starts"
     val time = pick?.let { e.endWords(it) } ?: boardClock(match!!.first)
     when (size) {
         BoardSize.Small -> Column(Modifier.fillMaxSize().padding(start = Pad, end = Pad, top = 11.dp, bottom = 9.dp)) {
             BoardWords(title, 16f, bold = true)
-            BoardWords(if (any) "until $time" else if (pick != null) "Start now, $said $time" else "$said $time", 13.5f, Modifier.padding(top = 1.dp), alpha = 0.8f)
+            BoardWords(if (pick != null) "Start now, $said $time" else "$said $time", 13.5f, Modifier.padding(top = 1.dp), alpha = 0.8f)
             Spacer(Modifier.weight(1f))
             EveningLine(e, e.share(at), Modifier.fillMaxWidth().height(12.dp), 4f, glint)
         }
@@ -348,8 +348,10 @@ internal fun BoxScope.CountdownFace(c: Countdown, from: Long, turn: Int, size: B
                     Spacer(Modifier.width(10.dp))
                 }
                 Column(Modifier.weight(1f)) {
+                    // (the day itself is the name, large, and no longer how far away it is)
+                    if (today) BoardWords(c.name, if (c.name.length > 11) 17f else 22f, bold = true)
                     BoardWords(if (today) "Today" else unit, 13f, alpha = 0.76f)
-                    BoardWords(c.name, 15.5f, bold = true)
+                    if (!today) BoardWords(c.name, 15.5f, bold = true)
                 }
             }
             Canvas(Modifier.fillMaxWidth().height(12.dp)) { wayTo(c.share, if (stops.size > 7) emptyList() else stops.map { it.second }, this.size.height / 2, glint()) }
@@ -370,8 +372,9 @@ internal fun BoxScope.CountdownFace(c: Countdown, from: Long, turn: Int, size: B
                     Spacer(Modifier.width(12.dp))
                 }
                 Column(Modifier.weight(1f)) {
+                    if (today) BoardWords(c.name, 25f, bold = true)
                     BoardWords(if (today) "Today" else unit, 13f, alpha = 0.76f)
-                    BoardWords(c.name, 18f, bold = true)
+                    if (!today) BoardWords(c.name, 18f, bold = true)
                 }
                 BoardWords(c.date, 13.5f, Modifier.padding(start = 10.dp), alpha = 0.76f)
             }
@@ -513,16 +516,14 @@ internal fun BoxScope.CityFace(c: CityNow, size: BoardSize, who: String? = null,
         text, transitionSpec = { fadeIn(tween(160, delayMillis = 40)) togetherWith fadeOut(tween(90)) using null }, label = "CitySaid"
     ) { BoardWords(it, size, alpha = alpha, bold = bold, shade = true) }
     when (size) {
-        BoardSize.Small -> Column(Modifier.align(Alignment.TopStart).padding(start = Pad, top = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                said(if (who == null) c.city.title else if (call != null) who else "$who \u00B7 ${c.city.title}", 14.5f, 0.95f, bold = true)
-                // (when the box will say that it is time to call: beside the name, clear of the tower, h16)
-                if (call != null) {
-                    NeonGlyph(Glyph.Bell, BoardWarm, Modifier.padding(start = 9.dp).size(13.dp), plain = true)
-                    BoardWords(call, 14.5f, Modifier.padding(start = 4.dp), bold = true, color = BoardWarm, shade = true)
-                }
+        BoardSize.Small -> Column(Modifier.align(Alignment.TopStart).padding(start = Pad, top = if (call != null) 4.dp else 8.dp)) {
+            said(if (who == null) c.city.title else "$who \u00B7 ${c.city.title}", if (call != null) 13.5f else 14.5f, 0.95f, bold = true)
+            BoardWords(c.clock, if (call != null) 26f else 30f, bold = true, shade = true)
+            // (when the box will say that it is time to call: a line of its own, clear of the tower, h18)
+            if (call != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                NeonGlyph(Glyph.Bell, BoardWarm, Modifier.size(12.dp), plain = true)
+                BoardWords(call, 13f, Modifier.padding(start = 5.dp), bold = true, color = BoardWarm, shade = true)
             }
-            BoardWords(c.clock, 30f, bold = true, shade = true)
         }
         BoardSize.Wide -> Column(Modifier.align(Alignment.CenterStart).padding(start = 16.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {

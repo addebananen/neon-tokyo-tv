@@ -84,10 +84,14 @@ internal fun OsNameSheet(
     words: Boolean = false,
     /** Nothing at all is an answer too: Done with every letter gone gives an empty one. */
     blank: Boolean = false,
+    /** Names that are asked for most: they lie on the line while nothing is written, and one press is the answer. */
+    likely: List<String> = emptyList(),
     onDone: (String) -> Unit,
     onClose: () -> Unit
 ) {
     var name by remember { mutableStateOf(initial) }
+    // (one of the names that lie ready, while it has the focus: what stands on the TV says it already)
+    var near by remember { mutableStateOf<String?>(null) }
     fun type(c: Char) { name = if (words) written(name, c, maxLength) else typed(name, c, maxLength) }
     fun space() { name = spaced(name, maxLength) }
     fun delete() { if (name.isNotEmpty()) name = name.dropLast(1) }
@@ -116,6 +120,7 @@ internal fun OsNameSheet(
         val rise = remember { Animatable(0f) }
         LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 220 else 420, easing = FastOutSlowInEasing)) }
         val first = remember { FocusRequester() }
+        val keysFirst = remember { FocusRequester() }
         var landed by remember { mutableStateOf(false) }
         FocusOnceShown(first) { landed }
         Row(
@@ -137,14 +142,14 @@ internal fun OsNameSheet(
                 // Round 62: the room gave way to a flat disc here)
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     RoomFront(if (face != null) faceLight(face) else tvLight, if (OsAccess.still) 0 else name.length / 3) {
-                        if (onTv != null) onTv(name) else if (face != null) PersonOnTv(face.copy(name = name)) else WordsOnTv(mark, name)
+                        if (onTv != null) onTv(name.ifEmpty { near.orEmpty() }) else if (face != null) PersonOnTv(face.copy(name = name)) else WordsOnTv(mark, name)
                     }
                     Spacer(Modifier.height(78.dp))
                 }
                 Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                     SheetHint("OK", "Type")
                     SheetHint("Hold OK", "Capital")
-                    SheetHint("Back", if (initial.isBlank() && !words && mark != Glyph.Search) "No name" else "Cancel")
+                    SheetHint("Back", if (initial.isBlank()) (if (words || mark == Glyph.Search) "Cancel" else if (blank) "Skip" else "No name") else if (words) "Keep it" else "Keep \u2018$initial\u2019")
                 }
             }
             Spacer(Modifier.width(40.dp))
@@ -152,12 +157,22 @@ internal fun OsNameSheet(
                 OsSheetTitle(title, Modifier.padding(start = 18.dp))
                 Spacer(Modifier.height(18.dp))
                 // (as wide as the keys under it, round t2: the line ran on past the grid)
-                NameLine(if (words && name.length > 26) "\u2026" + name.takeLast(25) else name, Modifier.padding(start = 18.dp).width(KeysWide))
+                Box(Modifier.padding(start = 18.dp).width(KeysWide)) {
+                    NameLine(if (words && name.length > 26) "\u2026" + name.takeLast(25) else name, Modifier, caret = near == null)
+                    if (name.isEmpty() && initial.isEmpty() && likely.isNotEmpty()) Row(Modifier.padding(start = 14.dp, top = 5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        likely.forEachIndexed { i, n ->
+                            Key(n, Modifier.height(34.dp).then(if (i == 0) Modifier.focusRequester(first) else Modifier), onFocus = { landed = true; near = n }, side = 11.dp) {
+                                Log.i("OsName", "done $n")
+                                onDone(n)
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(22.dp))
                 Keys(
                     keys = Letters + extra.toList(),
-                    first = first,
-                    onLanded = { landed = true },
+                    first = if (likely.isEmpty() || initial.isNotEmpty()) first else keysFirst,
+                    onLanded = { landed = true; near = null },
                     onKey = { type(it) },
                     onSpace = { space() },
                     onDelete = { delete() },
@@ -205,7 +220,7 @@ internal fun Modifier.typesNames(extra: String, onKey: (Char) -> Unit, onSpace: 
 
 /** The name as it stands, large on one line over a fine rule, the caret blinking after it. */
 @Composable
-internal fun NameLine(name: String, modifier: Modifier, centred: Boolean = false) {
+internal fun NameLine(name: String, modifier: Modifier, centred: Boolean = false, /** Nothing is being written: no caret. */ caret: Boolean = true) {
     val blink = rememberInfiniteTransition(label = "caret")
     // (never quite gone between blinks: round t2's still caught it off and read no caret)
     val on by blink.animateFloat(1f, 0.3f, infiniteRepeatable(tween(560), RepeatMode.Reverse), label = "caretOn")
@@ -224,7 +239,7 @@ internal fun NameLine(name: String, modifier: Modifier, centred: Boolean = false
                 Modifier
                     .padding(start = 3.dp)
                     .size(2.dp, 30.dp)
-                    .graphicsLayer { alpha = if (OsAccess.still) 1f else on }
+                    .graphicsLayer { alpha = if (!caret) 0f else if (OsAccess.still) 1f else on }
                     .background(Color.White)
             )
         }
@@ -288,8 +303,9 @@ internal val KeysWide = KeyW * 6 + 6.dp * 5
 
 /** A key: a breath of glass at rest, the OS's white plate with dark writing in focus. */
 @Composable
-private fun Key(label: String, modifier: Modifier, onFocus: () -> Unit, strong: Boolean = false, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
-    val held = remember { booleanArrayOf(false) }
+private fun Key(label: String, modifier: Modifier, onFocus: () -> Unit, strong: Boolean = false, onHold: (() -> Unit)? = null, /** The air beside its word, for a key as wide as what it says. */ side: androidx.compose.ui.unit.Dp = 0.dp, onClick: () -> Unit) {
+    // (held to its end; and pressed here at all: a press that began on the page before is not an answer on this one)
+    val held = remember { booleanArrayOf(false, false) }
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 120 else 200), label = "key")
     Box(
@@ -306,11 +322,12 @@ private fun Key(label: String, modifier: Modifier, onFocus: () -> Unit, strong: 
             .onPreviewKeyEvent { e ->
                 val k = e.nativeKeyEvent
                 val ok = k.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || (k.keyCode == KeyEvent.KEYCODE_ENTER && !k.isFromKeyboard())
+                if (ok && k.action == KeyEvent.ACTION_DOWN && k.repeatCount == 0) held[1] = true
                 if (ok && onHold != null && k.action == KeyEvent.ACTION_DOWN) {
                     if (k.repeatCount == 0) held[0] = false
                     else if (!held[0] && k.eventTime - k.downTime >= android.view.ViewConfiguration.getLongPressTimeout()) { held[0] = true; onHold() }
                 }
-                if (ok && k.action == KeyEvent.ACTION_UP) { if (held[0]) held[0] = false else onClick(); true } else ok
+                if (ok && k.action == KeyEvent.ACTION_UP) { if (held[0]) held[0] = false else if (held[1]) onClick(); held[1] = false; true } else ok
             }
             .focusable()
             .clip(RoundedCornerShape(10.dp))
@@ -325,6 +342,7 @@ private fun Key(label: String, modifier: Modifier, onFocus: () -> Unit, strong: 
     ) {
         BasicText(
             label,
+            modifier = Modifier.padding(horizontal = side),
             style = TextStyle(
                 fontFamily = OutfitFamily, fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Medium, fontSize = if (label.length > 1) 14.sp else 17.sp,
                 color = lerp(Color.White, Color(0xFF0A1222), lit)

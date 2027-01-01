@@ -746,7 +746,7 @@ private fun toolWords(tool: BoardTool, item: BoardItem?, inSight: Boolean, lamps
     BoardTool.Remove -> "Remove" to null
     BoardTool.Add -> "Add a widget" to null
     BoardTool.Anew -> "Start over" to null
-    BoardTool.Sight -> "" to if (inSight) "Always shown" else "Shown after Down"
+    BoardTool.Sight -> "Widgets" to if (inSight) "Always shown" else "Shown after Down"
 }
 
 /**
