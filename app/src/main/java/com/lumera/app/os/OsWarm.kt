@@ -62,6 +62,8 @@ internal object OsWarm {
                 // (and the letters: each font's file was read on the main thread by the first words set in
                 // it, Compose asking the same store these go into; the bass thread found it in StrictMode)
                 if (NeonOs.box) LETTERS.forEach { f -> runCatching { androidx.core.content.res.ResourcesCompat.getFont(app, f) } }
+                // (the name in neon tubes on Who's watching? and the first setup; Android keeps it as it does the others)
+                if (NeonOs.box) runCatching { android.graphics.Typeface.createFromAsset(app.assets, "fonts/tiltneon.ttf") }
                 // ...then the rest, one after another on this thread (round 7's every file at
                 // once started up to 80 threads beside Home's first frame, the speed critic, round 8)
                 File(app.dataDir, "shared_prefs").listFiles().orEmpty()
