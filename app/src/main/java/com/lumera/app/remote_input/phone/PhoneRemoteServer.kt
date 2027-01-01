@@ -400,7 +400,7 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
             // (with no phone here a moment ago nobody listened to the players: they are asked first,
             // or the phone would hear "nothing plays" and put its card away)
             toldCard = null
-            PhoneRemote.worker.postDelayed({ stream.send("card", PhoneRemote.card().toString()) }, if (PhoneRemote.nowPlaying != null) 0L else 600L)
+            PhoneRemote.worker.postDelayed({ stream.begun = true; stream.send("card", PhoneRemote.card().toString()) }, if (PhoneRemote.nowPlaying != null) 0L else 600L)
         }
         if (!card && guest == null && com.lumera.app.os.NeonOs.active) stream.send("door", PhoneGuests.told(context).toString())
         return newChunkedResponse(Response.Status.OK, "text/event-stream", stream).apply {
@@ -428,7 +428,8 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
         if (PhoneCard.same(toldCard?.second, data, now - (toldCard?.first ?: now))) return
         toldCard = now to data
         val text = data.toString()
-        streams.forEach { if (it.card) it.send("card", text) }
+        // (one that has not had its first line yet waits for that one: this may be from before the players were asked)
+        streams.forEach { if (it.card && it.begun) it.send("card", text) }
     }
 
     /** Who rings and who is in, to the house's own phones. */
@@ -457,6 +458,8 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
      */
     private inner class EventStream(/** The guest's key it was opened with, null for a phone of the house. */ val guest: String?, /** A lock screen's thin line ([PhoneCard]), not a remote that is open. */ val card: Boolean = false) : InputStream() {
         private val queue = LinkedBlockingQueue<ByteArray>()
+        /** A lock screen's line has had its first card. */
+        @Volatile var begun = false
         private var current: ByteArray = "retry: 1500\n\n".toByteArray()
         private var at = 0
         @Volatile

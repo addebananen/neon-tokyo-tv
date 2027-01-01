@@ -1931,6 +1931,8 @@ b=io.BytesIO();i.crop((x,0,x+n,n)).resize((192,192)).save(b,'JPEG',quality=55);p
   if [ -s "$sp/kitchen.mp4" ]; then
     (cd "$sp" && exec python3 -m http.server 8094 --bind 127.0.0.1) > /dev/null 2>&1 & ksrv=$!
     adb reverse tcp:8094 tcp:8094 > /dev/null
+    # (what plays is told only to an app allowed to hear it: the box's setup gives it that, this emulator had not)
+    adb shell cmd notification allow_listener "$PKG/com.lumera.app.launcher.NowPlayingListener" >> "$pc" 2>&1
     n0=$(adb logcat -d -s NeonStart:I | grep -c "done")
     adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "http://localhost:8094/kitchen.mp4" > /dev/null 2>&1
     for _ in $(seq 1 90); do [ "$(adb logcat -d -s NeonStart:I | grep -c "done")" -gt "$n0" ] && break; sleep 1; done
