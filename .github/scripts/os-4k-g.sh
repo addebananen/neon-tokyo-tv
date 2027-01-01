@@ -302,7 +302,7 @@ b.writestr('GBA/Pocket Demo.srm', b'x' * 900); b.close()
 PY
   said_after RetroBags "sheet: A copy is on" 0 30 || fail "a copy taken was never said"
   sleep 3; curl -s -X POST --data-binary @/tmp/back.zip "$away_at/putback" >> "$OUT/saves-away.txt"
-  grep -q "1 game put back" "$OUT/saves-away.txt" && grep -q "1 older save set" "$OUT/saves-away.txt" && grep -q "1 differs" "$OUT/saves-away.txt" || fail "saves put back from a file were not what they should be"
+  grep -q "1 game put back" "$OUT/saves-away.txt" && grep -q "1 older save set" "$OUT/saves-away.txt" && grep -q "1.*differs from the box" "$OUT/saves-away.txt" || fail "saves put back from a file were not what they should be"
   sleep 6; shot saves-away-back
   curl -s -X POST -d '' "$away_at/change" >> "$OUT/saves-away.txt"; curl -s -X POST -d '' "$away_at/change?undo=1" >> "$OUT/saves-away.txt"
   grep -q "own are kept" "$OUT/saves-away.txt" && grep -q "own are back" "$OUT/saves-away.txt" || fail "a save changed for the file's was not, or not back again"

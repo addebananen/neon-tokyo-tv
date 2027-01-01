@@ -39,7 +39,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
@@ -306,15 +305,14 @@ internal fun StartsThere(said: String, color: Color, clock: () -> Float, /** How
         val a = shown()
         if (a <= 0f) return@drawBehind
         val night = Color(0xFF050A1A)
-        // (out of the picture's own corner, flat as a floor's shadow is. The colours there go first: laid straight
-        // over a yellow the night was an olive stain; visual critic 17)
-        val at = Offset(0f, size.height)
-        val across = size.width * 0.66f
-        withTransform({ scale(1f, size.height * 0.66f / across, at) }) {
-            val blue = Color(0xFF0B1A3A)
-            drawCircle(Brush.radialGradient(0f to blue.copy(alpha = a), 0.72f to blue.copy(alpha = a), 1f to blue.copy(alpha = 0f), center = at, radius = across), across, at, blendMode = androidx.compose.ui.graphics.BlendMode.Color)
-            drawCircle(Brush.radialGradient(0f to night.copy(alpha = 0.9f * a), 0.5f to night.copy(alpha = 0.82f * a), 0.74f to night.copy(alpha = 0.42f * a), 0.9f to night.copy(alpha = 0.1f * a), 1f to night.copy(alpha = 0f), center = at, radius = across), across, at)
-        }
+        // (a slope of night out of the corner the words stand in. Its colours go first, close to where it is all but
+        // dark: laid straight over a yellow the night was an olive stain, and a yellow without its colour a pale
+        // blue one; visual critic 17)
+        val start = Offset(0f, size.height)
+        val end = Offset(size.width * 0.3f, size.height * 0.28f)
+        val blue = Color(0xFF0B1A3A)
+        drawRect(Brush.linearGradient(0f to blue.copy(alpha = a), 0.3f to blue.copy(alpha = a), 0.8f to blue.copy(alpha = 0f), start = start, end = end), blendMode = androidx.compose.ui.graphics.BlendMode.Color)
+        drawRect(Brush.linearGradient(0f to night.copy(alpha = 0.96f * a), 0.36f to night.copy(alpha = 0.94f * a), 0.6f to night.copy(alpha = 0.74f * a), 0.8f to night.copy(alpha = 0.28f * a), 0.93f to night.copy(alpha = 0.05f * a), 1f to night.copy(alpha = 0f), start = start, end = end))
     }.graphicsLayer { alpha = shown() }) {
         Box(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = NameFoot)) { name() }
         Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = NameFoot - 58.dp)) {
