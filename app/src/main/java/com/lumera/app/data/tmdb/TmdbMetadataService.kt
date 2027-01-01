@@ -990,6 +990,7 @@ class TmdbMetadataService @Inject constructor(
                     releaseInfo = year,
                     rating = credit.voteAverage,
                     votes = credit.voteCount ?: 0,
+                    billing = credit.order,
                     role = roleOf(credit.character)
                 )
             }

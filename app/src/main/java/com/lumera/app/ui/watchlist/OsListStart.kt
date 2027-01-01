@@ -163,7 +163,7 @@ internal fun OsListStart(
                     Spacer(Modifier.width(22.dp))
                     com.lumera.app.os.OsKeyHint("OK", if (saved) "Take it off" else "Save", small = true)
                     Spacer(Modifier.width(16.dp))
-                    com.lumera.app.os.OsKeyHint("Hold OK", if (m.type == "series") "About the series" else "About the film", small = true)
+                    com.lumera.app.os.OsHoldHint(if (m.type == "series") "Hold for the series" else "Hold for the film")
                 }
             }
         }

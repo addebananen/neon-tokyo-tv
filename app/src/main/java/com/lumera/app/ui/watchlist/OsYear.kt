@@ -546,7 +546,7 @@ internal fun OsYearPage(
                 Column(
                     Modifier.width(250.dp).padding(top = 20.dp).offset {
                         val shown = here.titles.size.coerceAtMost(POSTERS)
-                        if (pick < 0 || shown == 0) androidx.compose.ui.unit.IntOffset.Zero
+                        if (shown == 0) androidx.compose.ui.unit.IntOffset.Zero
                         else {
                             val wide = shown * POSTER_W.toPx() + (shown - 1) * POSTER_GAP.toPx()
                             // (never into the year's own words)

@@ -224,7 +224,7 @@ internal fun OsMultiview(
                     return@onPreviewKeyEvent true
                 }
                 // (the second of three in the grid has the fourth place under it: not the last row)
-                val lastRow = if (featured) framed == n - 1 else framed + columns >= n && !(addInGrid && framed == 1)
+                val lastRow = if (featured) framed == n - 1 || channels.getOrNull(framed)?.id in dead else framed + columns >= n && !(addInGrid && framed == 1)
                 if (e.key == Key.DirectionDown && lastRow && choices.isNotEmpty()) {
                     picking = true
                     pick = 0
@@ -303,8 +303,14 @@ internal fun OsMultiview(
         val lift by androidx.compose.animation.core.animateDpAsState(if (picking) (-30).dp else 0.dp, androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 380f), label = "mvLift")
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { translationY = lift.toPx() }) {
             val addInGrid = !featured && channels.size == 3 && onAdd != null && choices.isNotEmpty()
-            val spots = remember(channels.size, featured, framed, maxWidth, maxHeight, addInGrid) {
-                multiviewSpots(channels.size, featured, framed, maxWidth.value, maxHeight.value, addSlot = addInGrid)
+            // (the big place for one that plays: framed on a channel with no picture the live match stood
+            // small beside a large empty card, critic film round 71; the frame goes there all the same)
+            var large by remember { mutableIntStateOf(framed) }
+            val lively = channels.getOrNull(framed)?.let { it.id !in dead } == true || channels.none { it.id !in dead }
+            val main = if (lively) framed else large.takeIf { i -> channels.getOrNull(i)?.let { it.id !in dead } == true } ?: channels.indexOfFirst { it.id !in dead }.coerceAtLeast(0)
+            androidx.compose.runtime.SideEffect { large = main }
+            val spots = remember(channels.size, featured, main, maxWidth, maxHeight, addInGrid) {
+                multiviewSpots(channels.size, featured, main, maxWidth.value, maxHeight.value, addSlot = addInGrid)
             }
             channels.forEachIndexed { i, channel ->
                 // (a picture swapped for another channel starts afresh: its own player, the old
@@ -373,9 +379,9 @@ internal fun OsMultiview(
                 }
             }
             // ("Add a channel" in the room over a lone small picture)
-            if (featured && channels.size == 2 && onAdd != null && choices.isNotEmpty() && framed in 0..1) {
-                val big = spots.getOrNull(framed)
-                val small = spots.getOrNull(1 - framed)
+            if (featured && channels.size == 2 && onAdd != null && choices.isNotEmpty() && main in 0..1) {
+                val big = spots.getOrNull(main)
+                val small = spots.getOrNull(1 - main)
                 if (big != null && small != null) {
                     val top = big.y.coerceAtMost(small.y)
                     val room = small.y - top - MV_GAP
@@ -424,7 +430,7 @@ internal fun OsMultiview(
             PlayPauseHint(if (featured) "Grid" else "Big picture")
             if (featured && channels.size == 3 && framed == 0 && onAdd != null && choices.isNotEmpty()) com.lumera.app.os.OsKeyHint("\u25B2", "Add a fourth")
             if (onAddTile) Unit
-            else if (choices.isNotEmpty() && (if (featured) framed == channels.size - 1 else framed + columns >= channels.size && !(framed == 1 && channels.size == 3 && onAdd != null))) com.lumera.app.os.OsKeyHint("\u25BC", "Change this channel")
+            else if (choices.isNotEmpty() && (if (featured) framed == channels.size - 1 || channels.getOrNull(framed)?.id in dead else framed + columns >= channels.size && !(framed == 1 && channels.size == 3 && onAdd != null))) com.lumera.app.os.OsKeyHint("\u25BC", "Change this channel")
             // (the words Back has everywhere else, critic film round 26: "Leave" only here)
             com.lumera.app.os.OsKeyHint("Back", "Close")
         }

@@ -665,7 +665,8 @@ class HomeViewModel @Inject constructor(
                     logo = enrichment.logo,
                     description = enrichment.description,
                     releaseInfo = enrichment.releaseInfo,
-                    imdbRating = enrichment.rating?.let { String.format(java.util.Locale.US, "%.1f", it) },
+                    // (TMDB's score is not IMDb's: in the OS it never wears that badge)
+                    imdbRating = if (com.lumera.app.os.NeonOs.active) null else enrichment.rating?.let { String.format(java.util.Locale.US, "%.1f", it) },
                     runtime = enrichment.runtimeMinutes?.let { "${it}m" },
                     genres = enrichment.genres.ifEmpty { null }
                 )

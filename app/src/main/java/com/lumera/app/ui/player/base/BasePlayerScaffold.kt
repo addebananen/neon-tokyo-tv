@@ -1366,10 +1366,10 @@ fun BasePlayerScaffold(
                     positionMs = liveUiState.value.positionMs,
                     durationMs = uiState.durationMs,
                     accent = accent,
-                    print = if (!com.lumera.app.os.NeonOs.box || !com.lumera.app.os.NeonOs.osPlayer || isTrailer) null else ({
+                    print = if (!com.lumera.app.os.NeonOs.box || !com.lumera.app.os.NeonOs.osPlayer || isTrailer) null else ({ onWay ->
                         androidx.compose.runtime.DisposableEffect(Unit) { onDispose { pausePrint.letGo() } }
                         com.lumera.app.ui.player.os.OsPausePrintLayer(
-                            pausePrint, title = pauseInfo.title, at = remember { formatTime(liveUiState.value.positionMs) },
+                            pausePrint, onWay = onWay, title = pauseInfo.title, at = remember { formatTime(liveUiState.value.positionMs) },
                             shrunk = 1f - OS_RECEDE, edge = PlayerEdge, tint = { filmSample?.color }
                         )
                     })

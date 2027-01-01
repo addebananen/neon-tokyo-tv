@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -26,8 +27,21 @@ class SearchViewModel @Inject constructor(
     private val tmdbMetadata: com.lumera.app.data.tmdb.TmdbMetadataService,
     private val tmdbIds: com.lumera.app.data.tmdb.TmdbService,
     private val smart: com.lumera.app.data.smart.SmartHomeRepository,
-    private val profiles: com.lumera.app.data.profile.ProfileConfigurationManager
+    private val profiles: com.lumera.app.data.profile.ProfileConfigurationManager,
+    private val dao: com.lumera.app.data.local.AddonDao,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val app: android.content.Context
 ) : ViewModel() {
+
+    /** Neon Tokyo OS: the word most often stamped on this profile's tickets, once it is on three. */
+    fun calledMost(): String? = OsCalled.offered(com.lumera.app.ui.watchlist.OsStamps.all(app, profiles.getLastActiveProfileId()).filterKeys { !it.startsWith("match|") }.values)
+
+    /** The titles this profile stamped with [word], the last seen first. */
+    private suspend fun calledTitles(word: String): List<MetaItem> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val ids = com.lumera.app.ui.watchlist.OsStamps.all(app, profiles.getLastActiveProfileId()).filterValues { it == word }.keys
+        com.lumera.app.ui.watchlist.osWatchedLately(dao.getRecentHistory(4000).first(), max = 4000).map { it.item }.filter { it.id in ids }
+            .also { android.util.Log.i("OsSearch", "called $word: ${it.size} titles") }
+    }
+
 
     /**
      * Neon Tokyo OS: the top result's age rating, kept where Home keeps them, so its facts carry
@@ -272,6 +286,18 @@ class SearchViewModel @Inject constructor(
     private suspend fun performSearch(query: String) {
         _state.value = _state.value.copy(isLoading = true)
         try {
+            // (one's own word for them: what the tickets say, nothing to ask anyone for)
+            if (com.lumera.app.os.NeonOs.box) OsCalled.of(query)?.let { word ->
+                val own = calledTitles(word)
+                if (own.isNotEmpty()) {
+                    currentCoroutineContext().ensureActive()
+                    _state.value = _state.value.copy(
+                        results = own, movies = own.filter { it.type == "movie" }, series = own.filter { it.type != "movie" },
+                        isLoading = false, answered = query, wish = listOf("Stamped $word"), wishLeftOut = emptyList()
+                    )
+                    return
+                }
+            }
             // (Neon Tokyo OS: said or typed as a wish, "funny 90s films under two hours", the
             // titles that fit it, best known first; a title of that very name still comes first)
             val wish = if (com.lumera.app.os.NeonOs.active) osMoodOf(query)?.without(wishDropped) else null
@@ -402,7 +428,8 @@ class SearchViewModel @Inject constructor(
         resetDiscoverBuffer()
         _state.value = _state.value.copy(
             selectedType = type,
-            availableTypes = allCatalogs.map { it.type }.distinct().sorted(),
+            // (the OS: films, series, then the rest, as every other page has them, critic film round 71)
+            availableTypes = allCatalogs.map { it.type }.distinct().sorted().let { all -> if (com.lumera.app.os.NeonOs.active) all.sortedBy { when (it) { "movie" -> 0; "series" -> 1; else -> 2 } } else all },
             availableCatalogs = filtered,
             selectedCatalog = defaultCatalog,
             availableGenres = buildGenreList(defaultCatalog),

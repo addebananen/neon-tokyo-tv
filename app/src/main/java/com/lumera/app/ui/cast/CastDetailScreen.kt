@@ -254,7 +254,7 @@ private fun CastDetailContent(
                 // opened on unreleased titles and concert films)
                 val year = java.time.LocalDate.now().year
                 fun out(m: com.lumera.app.data.tmdb.TmdbMetaPreview) = m.releaseInfo?.take(4)?.toIntOrNull()?.let { it <= year } ?: false
-                val known = all.filter { out(it) && it.votes > 0 }.sortedByDescending { it.votes }.take(8)
+                val known = all.filter { out(it) && it.votes > 0 }.sortedByDescending { osKnownFor(it.votes, it.billing) }.take(8)
                 val knownIds = known.mapTo(HashSet()) { it.tmdbId }
                 val rest = all.filter { it.tmdbId !in knownIds }
                 known + rest.filter { out(it) }.sortedByDescending { it.releaseInfo } + rest.filter { !out(it) }.sortedBy { it.releaseInfo ?: "9999" }
@@ -609,3 +609,10 @@ internal fun osBioWithoutBirth(bio: String): String {
     val m = Regex("""\s*\([^()]*\bborn\b[^()]*\)""", RegexOption.IGNORE_CASE).find(head) ?: return bio
     return bio.removeRange(m.range).replace(Regex(" {2,}"), " ")
 }
+
+/**
+ * How much a title is what someone is known for: how many rated it, weighed by their place in its
+ * cast. By the ratings alone Timothée Chalamet's page opened on Interstellar, where he has a small
+ * part (critic film round 71). A place not given (a series, most often) counts as a good one.
+ */
+internal fun osKnownFor(votes: Int, billing: Int?): Double = votes / (1.0 + 0.35 * (billing ?: 2).coerceAtLeast(0))

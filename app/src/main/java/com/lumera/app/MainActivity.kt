@@ -1059,6 +1059,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         com.lumera.app.os.OsSounds.init(this)
+        // (the tickets' words and company, read before the page that shows them asks on the main thread)
+        if (com.lumera.app.os.NeonOs.box) lifecycleScope.launch(Dispatchers.IO) {
+            listOf("os_tickets_word", "os_tickets_with", "os_year_seen").forEach { applicationContext.getSharedPreferences(it, MODE_PRIVATE).all }
+        }
         com.lumera.app.os.OsAppLooks.load(this)
         // Sanitize saved state: R8 can obfuscate Parcelable class names, causing
         // BadParcelableException on process-death restore. Clear the bundle if corrupt.
@@ -1115,6 +1119,9 @@ class MainActivity : ComponentActivity() {
                 onDispose { this@MainActivity.lifecycle.removeObserver(resumeObserver) }
             }
             var sessionProfileId by rememberSaveable { mutableStateOf<Int?>(null) }
+            // (Neon Tokyo OS: another profile was asked for by hand, so who is watching is asked; else the
+            // one whose Home it is watches, OsHousehold)
+            var askWho by rememberSaveable { mutableStateOf(!com.lumera.app.os.NeonOs.box) }
             var sessionRestoreAttemptedProfileId by rememberSaveable { mutableStateOf<Int?>(null) }
             var activeView by rememberSaveable { mutableStateOf("menu") }
             var selectedMovieId by rememberSaveable { mutableStateOf("") }
@@ -1206,6 +1213,27 @@ class MainActivity : ComponentActivity() {
                 if (profileId != null) {
                     sessionProfileId = profileId
                     sessionRestoreAttemptedProfileId = null
+                }
+            }
+
+            // Neon Tokyo OS: Home changed hands while the film app stood behind it: the one whose Home it
+            // is now watches. A film under way is not taken from anyone
+            if (com.lumera.app.os.NeonOs.box) {
+                val householdModel = hiltViewModel<ProfileViewModel>()
+                val homeIsOf by com.lumera.app.launcher.HomeProfiles.get(this@MainActivity).activeId.collectAsState()
+                var homeWasOf by remember { mutableStateOf(homeIsOf) }
+                LaunchedEffect(homeIsOf, activeView == "player") {
+                    if (homeIsOf == homeWasOf || activeView == "player") return@LaunchedEffect
+                    homeWasOf = homeIsOf
+                    val from = currentProfile?.id ?: return@LaunchedEffect
+                    val who = householdModel.ofTheHousehold() ?: return@LaunchedEffect
+                    if (who == from) return@LaunchedEffect
+                    android.util.Log.i("NeonProfiles", "Home changed hands: profile $who watches")
+                    osMini.close("another profile")
+                    activeView = "menu"
+                    sessionProfileId = who
+                    sessionRestoreAttemptedProfileId = who
+                    mainViewModel.login(who)
                 }
             }
 
@@ -1405,11 +1433,32 @@ class MainActivity : ComponentActivity() {
                                 val profiles by profileViewModel.profiles.collectAsState()
                                 // The intro fades into the profiles, so it waits for them to be there
                                 val profilesLoading by profileViewModel.isLoading.collectAsState()
-                                LaunchedEffect(profilesLoading) { if (!profilesLoading) onSplashAppReady() }
+                                LaunchedEffect(profilesLoading, askWho) {
+                                    if (profilesLoading) return@LaunchedEffect
+                                    if (!askWho) {
+                                        val who = profileViewModel.ofTheHousehold()
+                                        if (who != null) {
+                                            if (sessionProfileId == null) {
+                                                sessionProfileId = who
+                                                sessionRestoreAttemptedProfileId = who
+                                                mainViewModel.login(who)
+                                            }
+                                            return@LaunchedEffect
+                                        }
+                                        askWho = true
+                                    }
+                                    onSplashAppReady()
+                                }
 
-                                ProfileScreen(
+                                // (the first time, the rows' catalogs are fetched: a second or two of the deep
+                                // blue the rows open on, and words only if it takes longer)
+                                if (!askWho) {
+                                    com.lumera.app.ui.components.DeepBlueBackdrop()
+                                    com.lumera.app.ui.profiles.OsHouseholdWait()
+                                } else ProfileScreen(
                                     profiles = profiles,
                                     onProfileSelected = {
+                                        askWho = !com.lumera.app.os.NeonOs.box
                                         sessionProfileId = it.id
                                         sessionRestoreAttemptedProfileId = null
                                         mainViewModel.login(it.id)
@@ -1678,6 +1727,7 @@ class MainActivity : ComponentActivity() {
                                             osMini.close("another profile")
                                             activeView = "menu"
                                             themeManager.resetTheme()
+                                            askWho = true
                                             mainViewModel.logout()
                                         },
                                         onExit = { powerOff() },
@@ -1803,6 +1853,7 @@ class MainActivity : ComponentActivity() {
                                                     osMini.close("another profile")
                                                     activeView = "menu"
                                                     themeManager.resetTheme()
+                                                    askWho = true
                                                     mainViewModel.logout()
                                                 }
                                                 NavDestination.LiveTv -> {
@@ -2009,6 +2060,7 @@ class MainActivity : ComponentActivity() {
                                                     osMini.close("another profile")
                                                     activeView = "menu"
                                                     themeManager.resetTheme()
+                                                    askWho = true
                                                     mainViewModel.logout()
                                                 }
                                                 NavDestination.LiveTv -> {

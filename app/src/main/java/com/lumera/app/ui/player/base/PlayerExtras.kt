@@ -86,6 +86,7 @@ import coil.compose.AsyncImage
 import com.lumera.app.data.model.stremio.MetaItem
 import com.lumera.app.overlay.PlaybackSignal
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Date
 import kotlin.math.roundToInt
@@ -276,8 +277,8 @@ internal fun CinematicPauseOverlay(
     positionMs: Long,
     durationMs: Long,
     accent: Color,
-    /** OS: the film's frame as a print, over the veil and under the words ([com.lumera.app.ui.player.os.OsPausePrintLayer]). */
-    print: (@Composable () -> Unit)? = null
+    /** OS: the film's frame as a print, over the veil and under the words ([com.lumera.app.ui.player.os.OsPausePrintLayer]), which tells how far it has come. */
+    print: (@Composable ((Float) -> Unit) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val remaining = (durationMs - positionMs).coerceAtLeast(0L)
@@ -291,12 +292,19 @@ internal fun CinematicPauseOverlay(
     val endsAt = remember(remaining / 60_000L, nowClock) { clockIn(context, remaining) }
     // The veil and each line arrive on their own beat
     val steps = remember { List(6) { Animatable(0f) } }
+    // (how far the print has come: the words follow it, not a clock of their own, and come once it all
+    // but lies in its place: they showed through it on a slow picture, critic film round 71)
+    val way = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         steps.forEachIndexed { i, a ->
             launch {
                 // (with a print leaving the picture the words wait till it has cleared their places: its
                 // white edge went through the cast's names, critic film round 70)
-                delay(if (print == null || i == 0) 70L * i else 400L + 45L * i)
+                if (print == null || i == 0) delay(70L * i) else {
+                    // (no picture to print: the words come all the same)
+                    kotlinx.coroutines.withTimeoutOrNull(1_200L) { androidx.compose.runtime.snapshotFlow { way.floatValue >= 0.97f }.first { it } }
+                    delay(45L * (i - 1))
+                }
                 a.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 210f))
             }
         }
@@ -326,7 +334,7 @@ internal fun CinematicPauseOverlay(
                 )
             )
     ) {
-        print?.invoke()
+        print?.invoke { way.floatValue = it }
         Text(
             text = nowClock,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -520,23 +528,17 @@ internal fun CinematicPauseOverlay(
                     Text(formatTime(positionMs), style = timeStyle, color = Color.White.copy(alpha = 0.86f))
                     Spacer(Modifier.weight(1f))
                 }
-                Text(
-                    // (OS: the controls' own words, "Ends at 02:06  −5:36": the pause screen said
-                    // "4 min left · Ends at 02:06" in the same place, critic film round 16)
-                    // (and in their two tones and gap, the end time quieter than the time left: all
-                    // white with one space it read as another style, critic film round 17)
-                    text = if (com.lumera.app.os.NeonOs.osPlayer) androidx.compose.ui.text.buildAnnotatedString {
-                        pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = 0.72f)))
-                        append("Ends at $endsAt")
-                        pop()
-                        append("\u2003\u2002")
-                        append("\u2212${formatTime(remaining)}")
-                    } else androidx.compose.ui.text.AnnotatedString("${durationWords(remaining)} left  ·  Ends at $endsAt"),
+                // (OS: the controls' own words, tones and gap, "Ends at 02:06  −5:36": as one line of
+                // text with spaces between, the end time stood 6 px further left here and jumped as
+                // the controls came up, critic film rounds 16, 17 and 70)
+                if (com.lumera.app.os.NeonOs.osPlayer) {
+                    Text("Ends at $endsAt", style = timeStyle, color = Color.White.copy(alpha = 0.72f))
+                    Spacer(Modifier.width(16.dp))
+                    Text("\u2212" + formatTime(remaining), style = timeStyle, color = Color.White.copy(alpha = 0.86f))
+                } else Text(
+                    text = "${durationWords(remaining)} left  \u00B7  Ends at $endsAt",
                     style = timeStyle,
-                    color = Color.White.copy(alpha = if (com.lumera.app.os.NeonOs.osPlayer) 0.86f else 0.85f),
-                    // (OS: at the line's right end, where the controls say how long is left,
-                    // critic film round 14: the two screens put the time on opposite sides)
-                    textAlign = if (com.lumera.app.os.NeonOs.osPlayer) androidx.compose.ui.text.style.TextAlign.End else null
+                    color = Color.White.copy(alpha = 0.85f)
                 )
                 }
             }

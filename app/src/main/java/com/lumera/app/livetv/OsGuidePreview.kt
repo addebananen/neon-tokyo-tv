@@ -79,6 +79,38 @@ internal object LiveHandOver {
         android.util.Log.i("NeonLive", "preview: goes on over the whole screen")
         return p
     }
+
+    // And the other way: the channel one was watching, on its way back down into the window
+    private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    private var back: Pair<String, ExoPlayer>? = null
+    private val nobodyCame = Runnable { back?.second?.letGo(); back = null }
+
+    /** The whole screen is left with [player] live on [url]: the guide's window goes on with it (let go of if nobody asks). */
+    fun giveBack(url: String, player: ExoPlayer) {
+        main.removeCallbacks(nobodyCame)
+        nobodyCame.run()
+        back = url to player
+        android.util.Log.i("NeonLive", "handed back to the guide")
+        // (the focus finds its way to the channel's row first: on a slow start that took over a second)
+        main.postDelayed(nobodyCame, 4_000)
+    }
+
+    /** The guide shows another channel, or is left: what was given back is let go of. */
+    fun drop() {
+        main.removeCallbacks(nobodyCame)
+        nobodyCame.run()
+    }
+
+    fun waits(url: String?): Boolean = url != null && back?.first == url
+
+    fun takeBack(url: String): ExoPlayer? {
+        val p = back?.takeIf { it.first == url }?.second ?: return null
+        main.removeCallbacks(nobodyCame)
+        back = null
+        if (p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_ENDED) { android.util.Log.i("NeonLive", "given back, but it no longer plays (${p.playbackState})"); p.letGo(); return null }
+        android.util.Log.i("NeonLive", "preview: goes on in the guide's window")
+        return p
+    }
 }
 
 // (100 dp, as tall as the hero beside it: at 128 the guide's head took 44 % of the screen and
@@ -133,9 +165,16 @@ internal fun OsGuidePreview(
     // (the player given to the whole screen is not this window's any more: a new one once it plays here again)
     var round by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var givenAway by remember { mutableStateOf<ExoPlayer?>(null) }
-    LaunchedEffect(active, inFront) { if (active && inFront && givenAway != null) round++ }
+    // (and the channel just left comes back into it as it plays: it was tuned in again from nothing, a
+    // second or two of its logo while its sound was gone too; the speed critic's list, film round 71)
+    val cameBack = remember { arrayOfNulls<ExoPlayer>(1) }
+    LaunchedEffect(active, inFront, warm) { if (active && inFront && (givenAway != null || (warm && LiveHandOver.waits(channel?.url)))) round++ }
     val player = remember(round) {
         givenAway = null
+        if (warm && com.lumera.app.os.NeonOs.box) channel?.let { LiveHandOver.takeBack(it.url) }?.let { p ->
+            cameBack[0] = p
+            return@remember p
+        }
         val renderers = DefaultRenderersFactory(context)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
@@ -159,14 +198,17 @@ internal fun OsGuidePreview(
                 trackSelectionParameters = trackSelectionParameters.buildUpon().setMaxVideoSize(1280, 720).build()
             }
     }
-    DisposableEffect(player) {
+    // (the whole screen keeps the player it was given through every channel, so the very same one comes back:
+    // whose it is goes by the round, else this window put away the player it was just handed, run 1089)
+    val mine = remember(player, round) { booleanArrayOf(true) }
+    DisposableEffect(player, round) {
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 if (givenAway === player) return
                 shown = true
                 android.util.Log.i("NeonLive", "preview: playing ${player.currentMediaItem?.mediaId}")
                 val url = player.currentMediaItem?.localConfiguration?.uri?.toString()
-                if (com.lumera.app.os.NeonOs.box && url != null) LiveHandOver.offer(url, player) { givenAway = player }
+                if (com.lumera.app.os.NeonOs.box && url != null) LiveHandOver.offer(url, player) { givenAway = player; mine[0] = false }
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -181,11 +223,16 @@ internal fun OsGuidePreview(
         onDispose {
             player.removeListener(listener)
             LiveHandOver.withdraw(player)
-            if (givenAway !== player) player.letGo()
+            if (mine[0]) player.letGo()
         }
     }
     if (givenAway !== player) PlayerRests(player, live = true)
-    LaunchedEffect(channel?.id, active, inFront, player) {
+    LaunchedEffect(channel?.id, active, inFront, player, round) {
+        if (cameBack[0] === player) {
+            cameBack[0] = null
+            if (active && inFront && channel?.url == player.currentMediaItem?.localConfiguration?.uri?.toString()) return@LaunchedEffect
+        }
+        if (active && inFront && warm && LiveHandOver.waits(channel?.url)) return@LaunchedEffect
         shown = false
         failed = false
         LiveHandOver.withdraw(player)
@@ -198,6 +245,7 @@ internal fun OsGuidePreview(
         if (!warm) delay(PREVIEW_AFTER_MS)
         // (Home pressed within that moment: it starts once the guide is back on the screen)
         lifecycle.withStarted {
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setMaxVideoSize(1280, 720).build()
             player.volume = if (warm) 1f else 0f
             player.setMediaItem(MediaItem.Builder().setUri(target.url).setMediaId(if (warm) "${target.name} with sound" else target.name).build())
             player.prepare()
@@ -205,7 +253,12 @@ internal fun OsGuidePreview(
         }
     }
     // the focus moved on (or the warm channel's sound was let go): silent from here on
-    LaunchedEffect(warm) { if (!warm && givenAway !== player) player.volume = 0f }
+    LaunchedEffect(warm, player, round) {
+        if (warm || givenAway === player) return@LaunchedEffect
+        player.volume = 0f
+        // (one that came back from the whole screen held the sound for itself there)
+        if (com.lumera.app.os.NeonOs.box) player.setAudioAttributes(player.audioAttributes, false)
+    }
     val picture by animateFloatAsState(if (shown && active) 1f else 0f, tween(if (shown) 420 else 160), label = "guidePreview")
     val shape = if (bleed) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(12.dp)
     Box(
@@ -241,7 +294,7 @@ internal fun OsGuidePreview(
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - picture }
         )
         // a TextureView, so the window's rounded corners clip the picture
-        androidx.compose.runtime.key(player) { AndroidView(
+        androidx.compose.runtime.key(player, round) { AndroidView(
             factory = { ctx -> TextureView(ctx).also { player.setVideoTextureView(it) } },
             onRelease = { player.clearVideoTextureView(it) },
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = picture }

@@ -120,6 +120,9 @@ class WatchlistViewModel @Inject constructor(
                 position = (min * 60_000L * share).toLong(), duration = min * 60_000L, lastWatched = now - hoursAgo * 3_600_000L,
                 type = type, watched = share > 0.9f
             )
+            // (and a match left midway, its score as it stood)
+            com.lumera.app.livetv.OsMatchTickets.made(context, profile ?: 0, now)
+            listOf("tt0816692", "tt0245429", "tt1375666").forEach { OsStamps.set(context, profile, it, "Beautiful") }
             runCatching {
                 dao.upsertHistoryItems(listOf(
                     row("tt15239678", "Dune: Part Two", "tt15239678", "movie", 27, 0.98f, 166),
@@ -150,6 +153,7 @@ class WatchlistViewModel @Inject constructor(
         val f = forgotten.value ?: return
         forgotten.value = null
         restored.value = f.id
+        f.match?.let { it(); return }
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { dao.insertHistoryRows(f.rows) }
             android.util.Log.i("NeonWatched", "undo: ${f.name} back (${f.rows.size})")
@@ -158,6 +162,9 @@ class WatchlistViewModel @Inject constructor(
 
     /** The title Undo just put back, for the focus to go to it; null once it has. */
     val restored = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    /** The ticket whose title's page is open: Back lands on it again. */
+    var ticketLeft: String? = null
 
     /** The notice went: the title stays cleared. */
     fun keepForgotten() { forgotten.value = null }
@@ -194,7 +201,7 @@ private fun WatchlistEntity.toMetaItem(released: String? = null) = MetaItem(
 )
 
 /** A title just cleared from Watched lately: its name, and its history rows as they were. */
-data class OsForgotten(val id: String, val name: String, val rows: List<com.lumera.app.data.model.WatchHistoryEntity>)
+data class OsForgotten(val id: String, val name: String, val rows: List<com.lumera.app.data.model.WatchHistoryEntity>, internal val match: (() -> Unit)? = null)
 
 /** A title in the history: [item] as the rows show it, when it was last watched, and its rows' ids. */
 data class OsWatched(

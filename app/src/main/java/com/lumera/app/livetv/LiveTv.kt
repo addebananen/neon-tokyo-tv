@@ -84,8 +84,20 @@ object LiveTv {
     val wanted: StateFlow<String?> = _wanted.asStateFlow()
 
     fun want(channelId: String?) {
+        from = 0L
         _wanted.value = channelId
     }
+
+    @Volatile private var from = 0L
+
+    /** Neon Tokyo OS: [channelId] asked for from [start] on, off its archive (a match's ticket: "Watch it again"). */
+    fun wantAgain(channelId: String, start: Long) {
+        _wanted.value = null
+        from = start
+        _wanted.value = channelId
+    }
+
+    fun wantedFrom(): Long = from
 
     private val gson = Gson()
     private val loadLock = Mutex()

@@ -194,13 +194,13 @@ private val PAPER_INK = Color(0xFF1B2333)
  * the upper right, 600 ms, and the word under it.
  */
 @Composable
-internal fun OsPausePrintLayer(print: OsPausePrint, title: String, at: String, shrunk: Float, edge: Dp, tint: () -> Color?) {
+internal fun OsPausePrintLayer(print: OsPausePrint, onWay: (Float) -> Unit = {}, title: String, at: String, shrunk: Float, edge: Dp, tint: () -> Color?) {
     val root = LocalView.current
     LaunchedEffect(Unit) { print.take(root) }
     val picture = print.picture ?: return
     val still = !com.lumera.app.ui.motion.NeonMotion.enabled
     val fly = remember(picture) { Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(picture) { fly.animateTo(1f, tween(600, easing = CubicBezierEasing(0.3f, 0f, 0.12f, 1f))) }
+    LaunchedEffect(picture) { fly.animateTo(1f, tween(600, easing = CubicBezierEasing(0.3f, 0f, 0.12f, 1f))) { onWay(value) }; onWay(1f) }
     // (kept: the print is pressed flat, its corner gets the OS's mark)
     val press = remember(picture) { Animatable(0f) }
     val held = print.kept == OsPausePrint.Kept.YES || print.kept == OsPausePrint.Kept.ALREADY
@@ -285,7 +285,7 @@ internal fun OsPausePrintLayer(print: OsPausePrint, title: String, at: String, s
         androidx.compose.foundation.layout.Row(
             Modifier
                 .align(androidx.compose.ui.Alignment.TopEnd)
-                .padding(top = PRINT_TOP + highOf(picture.width.toFloat() / picture.height) + 40.dp + 7.dp, end = edge + 6.dp)
+                .padding(top = PRINT_TOP + highOf(picture.width.toFloat() / picture.height) + 40.dp + 14.dp, end = edge + 6.dp)
                 .graphicsLayer { alpha = ((fly.value - 0.8f) / 0.2f).coerceIn(0f, 1f) },
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {

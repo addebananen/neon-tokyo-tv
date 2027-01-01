@@ -350,6 +350,9 @@ if want b; then
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
 sleep 10
 shot film-start
+# (the box's own household is taken: nobody is asked who they are again)
+adb logcat -d -s NeonProfiles:I | grep "takes a Home" | tail -n 2 > "$OUT/household.txt"
+screen_has "Create First Profile\\|Create profile" && echo "::warning::the film app welcomed the household a second time"
 if screen_has "Create First Profile\\|Create profile"; then
   key DPAD_CENTER
   wait_for "call you" 15
@@ -366,7 +369,7 @@ if screen_has "Create First Profile\\|Create profile"; then
   key DPAD_CENTER; sleep 2   # avatar
   key DPAD_CENTER; sleep 4   # theme
 fi
-key DPAD_CENTER
+screen_has "watching?" && key DPAD_CENTER
 wait_for "Continue\\|Popular\\|Trending\\|Top" 60 || fail "the film app never showed catalog rows"
 sleep 8
 shot film-home
@@ -1158,7 +1161,7 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb shell input keyevent KEYCODE_4
   lshot live-channel-digits
   sleep 3
-  key KEYCODE_0; sleep 2
+  key KEYCODE_0; sleep 4
   adb logcat -d -s NeonLive:* | tail -n 10 > "$OUT/live-list-log.txt"
   grep -q "digits: 4 -> " "$OUT/live-list-log.txt" || echo "::warning::Live TV never tuned a typed channel number"
   grep -q "list: tune" "$OUT/live-list-log.txt" || echo "::warning::The Live TV channel list never tuned a channel"
@@ -1166,9 +1169,10 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   # Back in the guide, the channel watched last plays on in the guide's window at once, with its
   # sound (a speaker beside LIVE), the focus on its row
   adb exec-out screencap -p > "$OUT/live-guide-playing-on.png"
-  adb logcat -d -s NeonLive:* | grep "preview: \|back in the guide" | tail -n 4 > "$OUT/live-playing-on-log.txt"
+  adb logcat -d -s NeonLive:* | grep "preview: \|back in the guide\|handed back" | tail -n 6 > "$OUT/live-playing-on-log.txt"
   adb logcat -d -s NeonLive:* | grep -c "goes on over the whole screen" | sed "s/^/handed over: /" >> "$OUT/live-playing-on-log.txt"
-  grep -q "preview: playing .* with sound" "$OUT/live-playing-on-log.txt" || echo "::warning::Back in the guide, the channel watched never played on in its window"
+  grep -qE "preview: playing .* with sound|preview: goes on" "$OUT/live-playing-on-log.txt" || echo "::warning::Back in the guide, the channel watched never played on in its window"
+  grep -q "preview: goes on" "$OUT/live-playing-on-log.txt" || echo "::warning::Back in the guide, its window tuned in again rather than take the player back"
   # Back in the guide: the top row, the hockey channel (your team leads); OK held opens its menu, where
   # "Earlier on Hockey Live" (under "Watch from the start") lists what it showed before off its
   # archive; OK plays the latest of them from its start (logged, no shot), Back leaves it
@@ -1472,6 +1476,17 @@ sleep 1.5
 adb exec-out screencap -p > "$OUT/page-offline.png"
 adb shell svc wifi enable; adb shell svc data enable
 sleep 8; key BACK; sleep 1
+# The match of your team watched above has its ticket in Watched lately (a bare cap)
+if [ -z "$LITE" ]; then
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab watchlist > /dev/null 2>&1
+  sleep 7
+  key DPAD_RIGHT; sleep 1
+  key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
+  focus_seek "Lule" DPAD_RIGHT 4 || focus_seek "Lule" DPAD_LEFT 4 || echo "::warning::the match watched on Live TV got no ticket"
+  sleep 1; adb exec-out screencap -p > "$OUT/live-match-ticket.png"
+  adb logcat -d -s NeonLive:I | grep "match ticket" | tail -n 3 > "$OUT/match-ticket.txt"
+  key BACK; sleep 1
+fi
 
 fi
 
@@ -1783,7 +1798,7 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   hold_keys 23 1.4; sleep 2
   adb exec-out screencap -p > "$OUT/film-ticket-menu.png"
   focus_seek "Clear from" DPAD_DOWN 8 || echo "::warning::the ticket's menu has no Clear from Watched lately"
-  key DPAD_CENTER; sleep 1
+  key DPAD_CENTER
   adb exec-out screencap -p > "$OUT/film-watched-forgot.png"
   # ... and OK while its notice stands (6 s) puts it back: Undo (a bare cap, and the log; at once, it
   # had gone before the log was read, runs 1057 and 1060)
@@ -1902,7 +1917,34 @@ shot watchlist-ticket-stub
 # (its page: Resume says where it was left, in the colours of what was seen; a bare cap)
 key DPAD_CENTER; sleep 9
 adb exec-out screencap -p > "$OUT/page-resume-colours.png"
-key BACK; sleep 2
+key BACK; sleep 3
+focus_seek "Tokyo Nights" DPAD_RIGHT 0 || echo "::warning::Back from a ticket's page did not land on the ticket"
+# (the match left midway: its two teams' colours, the score as it stood, and what OK asks)
+if focus_seek "Lule" DPAD_RIGHT 5 || focus_seek "Lule" DPAD_LEFT 5; then
+  sleep 1; adb exec-out screencap -p > "$OUT/ticket-match.png"
+  key DPAD_CENTER; sleep 2
+  adb exec-out screencap -p > "$OUT/ticket-match-ask.png"
+  key BACK; sleep 1.5
+else
+  echo "::warning::the match left midway had no ticket"
+fi
+# (three titles called Beautiful: the search offers them, in one's own word)
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search dune > /dev/null 2>&1; sleep 6
+for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.4; done; sleep 5
+key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; key DPAD_UP; sleep 0.5
+if focus_seek "Beautiful" DPAD_UP 3 || focus_seek "Beautiful" DPAD_LEFT 3; then
+  adb exec-out screencap -p > "$OUT/search-called.png"
+  key DPAD_CENTER; sleep 4
+  adb exec-out screencap -p > "$OUT/search-called-found.png"
+else
+  echo "::warning::the search never offered the ones called Beautiful"
+  adb exec-out screencap -p > "$OUT/search-called.png"
+fi
+adb logcat -d -s OsSearch:I | grep -E "tonight|called" | tail -n 4 > "$OUT/search-called.txt"
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab watchlist > /dev/null 2>&1; sleep 6
+key DPAD_RIGHT; sleep 1
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
+focus_seek "Tokyo Nights" DPAD_RIGHT 4 || focus_seek "Tokyo Nights" DPAD_LEFT 4
 # (a film seen once, its page never open here, with no network: on what the box keeps of it)
 adb shell svc wifi disable; adb shell svc data disable; sleep 4
 open_title movie tt0099785 "Home Alone"
@@ -1927,9 +1969,24 @@ for i in $(seq 1 30); do adb logcat -d -s NeonFilm:* | grep -q "morning stub: " 
 sleep 6
 adb exec-out screencap -p > "$OUT/home-morning-stub.png"
 # (the first Down lifts Home so the widgets stand whole, the next goes to them)
+# (Home's first paint holds the emulator's software GL for 15 s: a key pressed into it stood unanswered
+# for so long that the system put the app away, and Google's launcher took the pictures, runs 1063-1097)
+for i in $(seq 1 8); do
+  n=$(adb logcat -d -s NeonHealth:* | grep -c "STALL")
+  sleep 6
+  [ "$(adb logcat -d -s NeonHealth:* | grep -c "STALL")" = "$n" ] && [ "$i" -ge 4 ] && break
+done
 key DPAD_DOWN; sleep 2.5
+adb exec-out screencap -p > "$OUT/home-morning-stub-lifted.png"
 key DPAD_DOWN; sleep 2.5
 adb exec-out screencap -p > "$OUT/home-morning-stub-focus.png"
+# (beside it the match left midway, its stub face down: OK turns the result over)
+key DPAD_RIGHT; sleep 2
+adb exec-out screencap -p > "$OUT/home-covered-match.png"
+key DPAD_CENTER; sleep 1.5
+adb exec-out screencap -p > "$OUT/home-covered-turned.png"
+adb logcat -d -s NeonFilm:* | grep "covered match" | tail -n 4 > "$OUT/covered-match-log.txt"
+grep -q "covered match: " "$OUT/covered-match-log.txt" || echo "::warning::the match left midway never came to Home"
 adb logcat -d -s NeonFilm:* | grep "morning stub" | tail -n 3 > "$OUT/morning-stub-log.txt"
 # (what fell, if anything did: the crash log whole, the app's own and the system's)
 adb logcat -d -b crash 2>/dev/null | tail -n 160 > "$OUT/crash-log.txt"
@@ -4230,7 +4287,7 @@ if screen_has "Create First Profile\\|Create profile"; then
   key ENTER; sleep 2; screen_has "Enter Name" && { key ENTER; sleep 2; }
   key DPAD_CENTER; sleep 2; key DPAD_CENTER; sleep 4
 fi
-key DPAD_CENTER
+screen_has "watching?" && key DPAD_CENTER
 wait_for "Continue\\|Popular\\|Trending\\|Top" 60 || fail "the film app never showed catalog rows"
 sleep 8
 asked from || true
