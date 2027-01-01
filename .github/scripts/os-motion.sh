@@ -3090,10 +3090,11 @@ yt_log | grep -q "rest: the back of the sleeve, song [1-9]" || echo "::warning::
 # (the bass in, its roots lie along the foot of the resting screen: the demo bass plays each root of a
 # demo song, C Am F G, as it comes; the line knows the round after two times through)
 J="adb shell am broadcast -a com.neontokyo.os.JAM"
-$J --es jam notes > /dev/null 2>&1; sleep 2; $J --es song demo --es roots play > /dev/null 2>&1; sleep 30
+$J --es jam notes > /dev/null 2>&1; sleep 2; $J --es song demo --es roots play > /dev/null 2>&1
+for _ in $(seq 1 30); do adb logcat -d -s JamRoots:I | grep -q "4 in a row" && break; sleep 1.5; done
 shot ytm-rest-roots; ycrash ytm-rest-roots
 sleep 2.7; shot ytm-rest-roots2; sleep 1.3; shot ytm-rest-roots3
-adb logcat -d -s JamRoots:I | tail -n 40 > "$OUT/ytm-rest-roots.txt" 2>&1 || true
+adb logcat -d -s JamRoots:I JamSong:I NeonJam:* JamDebug:I | tail -n 60 > "$OUT/ytm-rest-roots.txt" 2>&1 || true
 grep -q "4 in a row" "$OUT/ytm-rest-roots.txt" || echo "::warning::The roots under the resting record were not played four in a row by the demo bass"
 $J --es song off --es roots off --es jam stop > /dev/null 2>&1; sleep 2
 # (and in a song's last fifteen seconds the next one is foretold)

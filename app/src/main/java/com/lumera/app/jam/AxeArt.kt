@@ -454,17 +454,23 @@ private fun NewStrings(editor: AxeEditor, p: AxePlan, guitar: Boolean) {
     var wind by remember { mutableFloatStateOf(0f) }
     var stays by remember { mutableFloatStateOf(0f) }
     val held = editor.heldAt
+    suspend fun fades() {
+        if (stays <= 0f) return
+        var last = withFrameNanos { it }
+        while (stays > 0f) withFrameNanos { stays = (stays - (it - last) / 1.1e9f).coerceAtLeast(0f); last = it }
+    }
     LaunchedEffect(held) {
         if (held == 0L) {
             // (let go too soon: they run back)
             while (wind > 0f) { withFrameNanos { }; wind = (wind - 0.09f).coerceAtLeast(0f) }
+            // (let go while their light still stood: it goes as it would have)
+            fades()
             return@LaunchedEffect
         }
         while (true) { withFrameNanos { }; val w = editor.winding(guitar); wind = w; if (w >= 1f) break }
         // (on: their light stays a moment, then they lie there as new ones do)
         stays = 1f; wind = 0f
-        var last = withFrameNanos { it }
-        while (stays > 0f) withFrameNanos { stays = (stays - (it - last) / 1.1e9f).coerceAtLeast(0f); last = it }
+        fades()
     }
     if (wind <= 0f && stays <= 0f) return
     val lit = if (wind > 0f) 1f else stays

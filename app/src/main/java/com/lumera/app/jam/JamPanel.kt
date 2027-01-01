@@ -282,7 +282,7 @@ internal object JamPanel {
                 com.lumera.app.os.OsAnswer.key(e, window?.root, "Bass")
                 if (code in okKeys) board.up()
                 // (a press is done with the instrument; held, a new set of strings goes on it)
-                if (code in okKeys && page == JamPage.Axe && axe.okUp()) back()
+                if (code in okKeys && page == JamPage.Axe && axe.okUp(Jam.guitar)) back()
                 if (code in okKeys || digitOf(code) >= 0) give.release()
             }
             return if (held.remove(code)) true else null

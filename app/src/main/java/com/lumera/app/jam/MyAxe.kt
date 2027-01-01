@@ -376,8 +376,11 @@ internal class AxeEditor(private val strung: () -> Unit = {}, private val snd: (
         return w
     }
 
-    /** OK is let go: true when it was only pressed (the page is done with). */
-    fun okUp(): Boolean { val short = heldAt > 0L && android.os.SystemClock.uptimeMillis() - heldAt < HOLD_FROM + 120L && !wound; heldAt = 0L; return short }
+    /**
+     * OK is let go: true when it was only pressed (the page is done with). Held to the end they are on,
+     * also where no frame was drawn in time to see it (run 1096).
+     */
+    fun okUp(guitar: Boolean): Boolean { winding(guitar); val short = heldAt > 0L && android.os.SystemClock.uptimeMillis() - heldAt < HOLD_FROM + 120L && !wound; heldAt = 0L; return short }
 
     /** OK is held: they are being wound on (the page's line says so). */
     val windsOn: Boolean get() = heldAt > 0L && !wound

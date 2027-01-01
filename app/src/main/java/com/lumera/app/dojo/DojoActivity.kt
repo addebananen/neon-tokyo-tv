@@ -293,7 +293,7 @@ class DojoActivity : ComponentActivity() {
         if (ok && event.action == KeyEvent.ACTION_UP) {
             DojoNav.give.release()
             // (a press of OK is done with the bass; held, a new set of strings goes on it)
-            if (DojoNav.screen is DojoNav.Screen.Bass && DojoNav.axe.okUp()) { bassDone(); snd(OsSounds.Kind.Select) }
+            if (DojoNav.screen is DojoNav.Screen.Bass && DojoNav.axe.okUp(false)) { bassDone(); snd(OsSounds.Kind.Select) }
         }
         if (event.action == KeyEvent.ACTION_DOWN) {
             val from = DojoNav.screen
