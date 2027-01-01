@@ -245,6 +245,8 @@ class CardService : Service() {
         }.onFailure { Log.w(TAG, "no alarm: ${it.message}") }
     }
 
+    private val settle = Runnable { if (sessionUp) show() }
+
     private fun show() {
         val p = playing?.takeIf { putAway != word(it) }
         if (p == null) {
@@ -270,6 +272,9 @@ class CardService : Service() {
             sessionUp = true
             volume?.let(session::setPlaybackToRemote)
             session.isActive = true
+            // (started again right after it was let go of, Android may still hold the old card's session for this
+            // app's and lay the new one aside; it looks again only when the card is posted again)
+            main.removeCallbacks(settle); main.postDelayed(settle, 2_500); main.postDelayed(settle, 9_000)
         }
         TvRoutes.join(this, box.name, loudest, level) { loud(); if (sessionUp) { volume?.let(session::setPlaybackToRemote); show() } }
         startForeground(Notes.ID, Notes.card(this, session, p, box.name, picture))

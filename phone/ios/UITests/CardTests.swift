@@ -19,9 +19,11 @@ final class CardTests: XCTestCase {
     }
 
     /// The Mac in the cloud takes seconds over what a phone does at once: waited for, and the time told.
-    private func until(_ what: String, _ seconds: Double = 60, _ yes: () -> Bool) {
+    private func until(_ what: String, _ seconds: Double = 60, seen: Bool = false, _ yes: () -> Bool) {
         let t = Date()
-        while !yes() { if -t.timeIntervalSinceNow > seconds { XCTFail("\(what): not in \(Int(seconds)) s"); return }; usleep(400_000) }
+        // (each look at the lock screen stops iOS's own hand that draws it: seldom, and not at first)
+        if seen { sleep(5) }
+        while !yes() { if -t.timeIntervalSinceNow > seconds { XCTFail("\(what): not in \(Int(seconds)) s"); return }; if seen { sleep(7) } else { usleep(400_000) } }
         print("TIMED \(what): \(String(format: "%.1f", -t.timeIntervalSinceNow)) s")
     }
 
@@ -47,17 +49,17 @@ final class CardTests: XCTestCase {
         XCTAssertTrue(pause.waitForExistence(timeout: 10), "no card with a Pause button on the lock screen")
         pause.tap()
         until("Pause reached the box") { get("/mock/pressed").contains("\"pause\"") }
-        until("the card shows it is paused") { spring.buttons["Play"].firstMatch.exists }
+        until("the card shows it is paused", seen: true) { spring.buttons["Play"].firstMatch.exists }
         shot("3-lock-paused")
         spring.buttons["On 10 seconds"].firstMatch.tap(); spring.buttons["Louder"].firstMatch.tap()
         until("10 seconds on and louder reached the box") { let p = get("/mock/pressed"); return p.contains("fwd10") && p.contains("volup") }
         // a video comes on while the phone is locked: the card follows by itself
         tell(#"{"playing":{"title":"Midnight Pretenders","artist":"Tomoko Aran","kind":"youtube","art":"a2","on":true,"duration":265000,"position":83000,"speed":1,"seek":true,"next":true}}"#)
-        until("the card followed to the video behind the lock") { spring.staticTexts["Midnight Pretenders"].firstMatch.exists }
+        until("the card followed to the video behind the lock", seen: true) { spring.staticTexts["Midnight Pretenders"].firstMatch.exists }
         sleep(4); shot("4-lock-video")
         // nothing plays
-        tell(#"{"playing":null}"#); until("the card rests") { spring.staticTexts["Nothing playing"].firstMatch.exists }; sleep(1); shot("5-lock-rest")
-        tell(#"{"playing":{"title":"Night Train to Hakodate","artist":"Neon Tokyo","kind":"film","art":"a1","on":true,"duration":6540000,"position":1523000,"speed":1,"seek":true}}"#); until("the film is back") { spring.staticTexts["Night Train to Hakodate"].firstMatch.exists }
+        tell(#"{"playing":null}"#); until("the card rests", seen: true) { spring.staticTexts["Nothing playing"].firstMatch.exists }; sleep(1); shot("5-lock-rest")
+        tell(#"{"playing":{"title":"Night Train to Hakodate","artist":"Neon Tokyo","kind":"film","art":"a1","on":true,"duration":6540000,"position":1523000,"speed":1,"seek":true}}"#); until("the film is back", seen: true) { spring.staticTexts["Night Train to Hakodate"].firstMatch.exists }
         // the remote, from the lock screen
         spring.descendants(matching: .any)["Remote"].firstMatch.tap(); sleep(3); shot("6-remote-from-card"); sleep(8); shot("6b-remote-from-card"); XCTAssertTrue(app.webViews.firstMatch.staticTexts["Living room"].exists || app.webViews.firstMatch.buttons.count > 3, "the remote is empty when opened from the card")
         XCUIDevice.shared.press(.home); sleep(2); shot("7-island")

@@ -112,6 +112,9 @@ said '{"playing":{"title":"After The Rain","artist":"Neon Tokyo","kind":"film","
 PID=$(adb shell pidof $P); adb shell run-as $P true 2>/dev/null; adb root >/dev/null 2>&1; sleep 4; adb shell kill -9 $PID; 
 for n in $(seq 1 20); do sleep 2; adb shell dumpsys media_session | grep -q "After The Rain" && { echo "back $((n * 2)) s after the phone let it go"; break; }; done
 adb shell dumpsys media_session | grep -q "After The Rain" || fail "the card did not come back after the app was let go" back
+# (and it is to be seen there, not only known to Android)
+seen=; for n in $(seq 1 8); do [ -n "$(spot "After The Rain")" ] && { seen=1; echo "seen on the lock screen again, look $n"; break; }; sleep 2; done; shot 6b-back
+[ -n "$seen" ] || { fail "the card came back to Android but not to the lock screen" back-unseen; adb shell dumpsys notification --noredact | grep -A25 "NotificationRecord.*$P" | cut -c1-200 | head -50; }
 # unlocked, in the shade
 said '{"playing":{"title":"Night Train to Hakodate","artist":"Neon Tokyo","kind":"film","art":"a1","on":true,"duration":6540000,"position":1523000,"speed":1,"seek":true}}'
 adb shell wm dismiss-keyguard; sleep 3; adb shell input text 1234; adb shell input keyevent KEYCODE_ENTER; sleep 3; adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell cmd statusbar expand-notifications; sleep 4; shot 7-shade
