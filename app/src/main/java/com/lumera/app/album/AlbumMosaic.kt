@@ -322,20 +322,22 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
         ink.textSize = min(min(fit * 0.86f, r.height() * 0.42f), 164f * s)
         small.textSize = 100f
         small.textSize = min(100f * (r.width() - 2 * pad) / small.measureText(date), min(ink.textSize * 0.27f, 52f * s))
-        // (what they have in common stands at the plate's head)
+        // (what they have in common stands under the date, as in every other view; the clock makes room as that comes and goes)
+        var foot = r.bottom - pad
         stage.told?.takeIf { stage.look.dates }?.let { t ->
-            val size = min(small.textSize * 1.1f, small.textSize * (r.width() - 2 * pad) / small.measureText(t.title))
+            val size = min(small.textSize * 1.13f, small.textSize * (r.width() - 2 * pad) / small.measureText(t.title))
             if (r.height() - 2 * pad - ink.textSize * 0.8f - small.textSize * 1.6f > size * 1.3f) {
                 val time = ink.textSize
                 ink.textSize = size
                 ink.alpha = (245 * stage.toldBy * stage.fine * stage.clockBy * stage.saidBy).toInt()
-                c.drawText(t.title, r.left + pad, r.top + pad + size * 0.8f, ink)
+                c.drawText(t.title, r.left + pad, foot, ink)
                 ink.textSize = time
+                foot -= size * 1.35f * stage.toldBy
             }
         }
         ink.alpha = (255 * stage.clockBy).toInt()
-        c.drawText(date, r.left + pad, r.bottom - pad, small.apply { alpha = (205 * stage.fine * stage.clockBy).toInt() })
-        c.drawText(time, r.left + pad - ink.textSize * 0.05f, r.bottom - pad - small.textSize * 1.55f, ink)
+        c.drawText(date, r.left + pad, foot, small.apply { alpha = (205 * stage.fine * stage.clockBy).toInt() })
+        c.drawText(time, r.left + pad - ink.textSize * 0.05f, foot - small.textSize * 1.55f, ink)
     }
 
     /** The next collage, or the one before. Asked for while the pictures are moving it comes as soon as they stand, and they hurry. */

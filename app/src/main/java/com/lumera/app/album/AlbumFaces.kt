@@ -15,8 +15,10 @@ import kotlin.math.sqrt
  * picture, as it arrives.
  */
 internal object AlbumFaces {
-    /** Raised when the finder gets better: the album's pictures are then gone through again. */
-    const val FINDER = 3
+    /** What [find] is now: raised when it gets better, and the album's pictures are then gone through again. */
+    const val FACES = 3
+    /** And with [AlbumFolk] asked too, which takes its time: done behind everything else once the picture is in. */
+    const val FINDER = 4
     private const val SURE = 0.6f
     private const val MOST = 12
 

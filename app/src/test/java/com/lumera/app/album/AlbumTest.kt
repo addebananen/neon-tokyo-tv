@@ -364,4 +364,31 @@ class AlbumTest {
         val cat = people(8, 3024, 3024, 0.54f, 0.68f, 0.036f)
         assertTrue(AlbumWallpaper.clear(cat, AlbumWallpaper.placed(cat)))
     }
+
+    @Test
+    fun `a cat and somebody with their back turned have heads too`() {
+        val cat = AlbumFolk.Body(AlbumFolk.CAT, 0.7f, 0.3f, 0.2f, 0.5f, 0.9f)
+        val back = AlbumFolk.Body(0, 0.8f, 0.6f, 0.2f, 0.75f, 0.9f)
+        val seen = AlbumFolk.Body(0, 0.8f, 0.05f, 0.2f, 0.2f, 0.9f)
+        // (a face in the third of them: that one is known already)
+        val heads = AlbumFolk.heads(listOf(cat, back, seen), floatArrayOf(0.12f, 0.28f, 0.03f), 1.5f)!!
+        assertEquals(8, heads.size)
+        assertEquals(AlbumFolk.CAT, heads[3].toInt())
+        assertEquals(0.4f, heads[0], 0.01f)
+        assertTrue(heads[1] > 0.2f && heads[1] < 0.5f)
+        assertEquals(0, heads[7].toInt())
+        assertNull(AlbumFolk.heads(listOf(seen), floatArrayOf(0.12f, 0.28f, 0.03f), 1.5f))
+    }
+
+    @Test
+    fun `the net is whole, and finds nobody in a grey picture`() {
+        assertEquals(0, AlbumFolk().find(IntArray(96 * 64) { 0xFF808080.toInt() }, 96, 64).size)
+    }
+
+    @Test
+    fun `what is in the mix is what was chosen`() {
+        assertEquals(7, AlbumView.round.count { it in AlbumMix.All })
+        assertTrue(AlbumView.Mosaic in AlbumMix.Collages && AlbumView.Full !in AlbumMix.Collages)
+        assertTrue(AlbumView.Lanterns in AlbumMix.Quiet && AlbumView.Rivers !in AlbumMix.Quiet)
+    }
 }

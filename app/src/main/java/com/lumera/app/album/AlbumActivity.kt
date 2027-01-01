@@ -102,6 +102,8 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
             twoAsked = p to all
             finder.execute {
                 if (twoAsked?.first !== p) return@execute
+                // (and who is in it, before one is asked where to put it)
+                AlbumStore.know(p)
                 val can = runCatching { AlbumWallpaper.mates(p, all).isNotEmpty() }.getOrDefault(false)
                 main.post {
                     if (twoAsked?.first !== p) return@post
@@ -432,7 +434,8 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
                 Tab.Details -> {
                     Detail.entries[detailAt].next(context)
                     surface.look(AlbumStore.setup.value)
-                    if (Detail.entries[detailAt] !in listOf(Detail.Pace, Detail.Daily, Detail.Frames)) surface.again()
+                    if (Detail.entries[detailAt] == Detail.Mix) surface.mixed()
+                    else if (Detail.entries[detailAt] !in listOf(Detail.Pace, Detail.Daily, Detail.Frames)) surface.again()
                     // (asked for with nothing of the album on Home yet: the first one now, not tomorrow)
                     if (Detail.entries[detailAt] == Detail.Daily && AlbumStore.setup.value.daily && worn == null) AlbumWallpaper.making {
                         val done = AlbumWallpaper.another(context)
@@ -486,6 +489,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         Clock("Clock", "The time and the date, in the quietest corner of the picture."),
         Dates("When it was taken", "When a picture was taken, under the clock or on its frame, or how many years ago when it was these very days."),
         Order("Order", "By moment keeps pictures taken together side by side. By date goes from the oldest to the newest."),
+        Mix("In the mix", "Which views A Little of Each goes through."),
         Many("How many at once", "How many pictures stand together in Mosaic, Prints, Rivers and the others."),
         Frames("Frames", "What the pictures on the Gallery Wall are framed in."),
         Daily("New on Home each day", "Another picture from the album behind Home every morning, these very days in earlier years first.");
@@ -494,6 +498,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         fun seenIn(view: AlbumView, count: Int): AlbumView = when (this) {
             Many -> if (view in listOf(AlbumView.Mosaic, AlbumView.Prints, AlbumView.Rivers, AlbumView.Gallery, AlbumView.Lanterns)) view else AlbumView.Mosaic
             Frames -> AlbumView.Gallery
+            Mix -> AlbumView.Mix
             else -> view
         }.of(count)
 
@@ -502,6 +507,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
             Pace -> AlbumPace.entries.map { it.title } to s.pace.ordinal
             Order -> listOf("By moment", "By date") to (if (s.order == AlbumOrder.Moments) 0 else 1)
             Many -> AlbumMany.entries.map { it.title } to s.many.ordinal
+            Mix -> AlbumMix.entries.map { it.title } to s.mix.ordinal
             Frames -> AlbumFrames.entries.map { it.title } to s.frames.ordinal
             else -> listOf("On", "Off") to (if (value(s) == "On") 0 else 1)
         }
@@ -512,6 +518,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
             Dates -> if (s.dates) "On" else "Off"
             Order -> if (s.order == AlbumOrder.Moments) "By moment" else "By date"
             Many -> s.many.title
+            Mix -> s.mix.title
             Frames -> s.frames.title
             Daily -> if (s.daily) "On" else "Off"
         }
@@ -523,6 +530,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
                     Clock -> it.copy(clock = !it.clock)
                     Dates -> it.copy(dates = !it.dates)
                     Order -> it.copy(order = if (it.order == AlbumOrder.Moments) AlbumOrder.Time else AlbumOrder.Moments)
+                    Mix -> it.copy(mix = AlbumMix.entries[(it.mix.ordinal + 1) % AlbumMix.entries.size])
                     Many -> it.copy(many = AlbumMany.entries[(it.many.ordinal + 1) % AlbumMany.entries.size])
                     Frames -> it.copy(frames = AlbumFrames.entries[(it.frames.ordinal + 1) % AlbumFrames.entries.size])
                     Daily -> it.copy(daily = !it.daily)

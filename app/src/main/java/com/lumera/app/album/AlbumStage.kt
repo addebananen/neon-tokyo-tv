@@ -88,7 +88,9 @@ internal data class AlbumLook(
     /** How many pictures stand together: -1 a few large, 0 as made, 1 many small. */
     val many: Int = 0,
     /** What the gallery's frames are of. */
-    val frames: AlbumFrames = AlbumFrames.Mixed
+    val frames: AlbumFrames = AlbumFrames.Mixed,
+    /** The views A Little of Each goes through. */
+    val mix: AlbumMix = AlbumMix.All
 )
 
 internal class AlbumStage(
@@ -449,7 +451,7 @@ internal class AlbumStage(
         fun of(i: Int) = if (i % 2 == 0) p else last
         val order = intArrayOf(2, 0, 1, 3)
         // (never over anybody's face)
-        fun over(i: Int) = of(i).faces?.let { f -> (0 until f.size / 3).any { k -> val x = f[k * 3]; val y = f[k * 3 + 1]; val d = f[k * 3 + 2]; (if (i % 2 == 0) x - d < 0.26f else x + d > 0.74f) && (if (i < 2) y - d < 0.24f else y + d > 0.72f) } } == true
+        fun over(i: Int) = of(i).heads?.let { f -> (0 until f.size / 3).any { k -> val x = f[k * 3]; val y = f[k * 3 + 1]; val d = f[k * 3 + 2]; (if (i % 2 == 0) x - d < 0.26f else x + d > 0.74f) && (if (i < 2) y - d < 0.24f else y + d > 0.72f) } } == true
         val best = order.minByOrNull { i -> of(i).corners[i] + 0.12f * order.indexOf(i) * 0.5f + (if (over(i)) 2f else 0f) } ?: 2
         val corner = Corner.entries[best]
         return corner to (of(best).corners[best + 4] > 0.74f && of(best).corners[best] < 0.2f)

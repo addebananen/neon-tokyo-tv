@@ -103,7 +103,7 @@ internal object AlbumWallpaper {
 
     /** Whether everybody in [p] is seen with it in the left half; kept, an album has hundreds to ask of. */
     private val lefts = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
-    private fun leftOf(p: Photo, w: Int, h: Int) = p.faces == null || lefts.getOrPut("${p.id}|${p.finder}|$w|$homeTabs") { clear(p, beside(p, w, h), w, h, side(false)) }
+    private fun leftOf(p: Photo, w: Int, h: Int) = p.heads == null || lefts.getOrPut("${p.id}|${p.finder}|$w|$homeTabs") { clear(p, beside(p, w, h), w, h, side(false)) }
 
     /** What two that stand side by side have in common, in words. */
     fun together(a: Photo, b: Photo): String {
@@ -142,7 +142,7 @@ internal object AlbumWallpaper {
             // Somebody is hidden wherever it stands: a little smaller, let go at the left and the foot as one that
             // hasn't the pixels is (a boy's mouth was behind a tile, and a guest's whole face under the clock, critic 5)
             // (for somebody the picture is of: not for a poster over a street)
-            if ((photo.faces?.let { f -> (0 until f.size / 3).maxOf { f[it * 3 + 2] } } ?: 0f) >= 0.03f && !clear(photo, best, w, h)) for (i in 1..5) {
+            if ((photo.heads?.let { f -> (0 until f.size / 3).maxOf { f[it * 3 + 2] } } ?: 0f) >= 0.03f && !clear(photo, best, w, h)) for (i in 1..5) {
                 val k = cover * (1f - 0.05f * i)
                 val at = best(photo, k, w, h)
                 val free = clear(photo, at, w, h)
@@ -165,7 +165,7 @@ internal object AlbumWallpaper {
             if (v > top + 0.02f) { top = v; best = at }
         }
         // Nobody in it is seen even so: smaller still, up over the tiles (a cat's face sat behind a widget)
-        if (photo.faces != null && !anybody(photo, best, w, h)) for (i in 1..4) {
+        if (photo.heads != null && !anybody(photo, best, w, h)) for (i in 1..4) {
             val at = best(photo, min(most, h.toFloat() / photo.h) * (1f - 0.07f * i), w, h)
             if (anybody(photo, at, w, h)) return at
         }
@@ -214,7 +214,7 @@ internal object AlbumWallpaper {
         }
         var worth = if (all > 0f) sum / all else 0f
         // A head off the screen, or behind something of Home's, is worse than any amount of nothing
-        photo.faces?.let { f ->
+        photo.heads?.let { f ->
             val each = max(3f / f.size, 0.34f)
             for (i in 0 until f.size / 3) {
                 val d = f[i * 3 + 2] * photo.w
@@ -245,7 +245,7 @@ internal object AlbumWallpaper {
 
     /** For each face in [photo] whether it is seen there. */
     private fun seen(photo: Photo, at: Place, w: Int, h: Int, part: ClosedFloatingPointRange<Float>): List<Boolean> {
-        val f = photo.faces ?: return emptyList()
+        val f = photo.heads ?: return emptyList()
         val left = (w - photo.w * at.k) * at.x / w
         val top = (h - photo.h * at.k) * at.y / h
         val pw = photo.w * at.k / w
@@ -347,6 +347,7 @@ internal object AlbumWallpaper {
     fun wear(context: Context, photo: Photo, place: Place? = null, /** Where it was put is remembered as its own place. */ keep: Boolean = true): Boolean {
         val app = context.applicationContext
         val at = android.os.SystemClock.uptimeMillis()
+        if (place == null) AlbumStore.know(photo)
         val stood = place ?: placeOf(app, photo)
         val whole = runCatching { compose(photo, place = stood) { p, w, h -> AlbumRead.picture(p, w, h, shown = false) } }.getOrNull() ?: return false
         val profiles = HomeProfiles.get(app)

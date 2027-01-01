@@ -166,7 +166,11 @@ sleep 10
 key DPAD_CENTER
 sleep 4
 shot album-details
+# (what A Little of Each goes through, then how many at once)
 key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER
+sleep 5
+shot album-details-mix
+key DPAD_CENTER DPAD_CENTER DPAD_RIGHT DPAD_CENTER
 sleep 14
 shot album-details-many
 key DPAD_RIGHT DPAD_CENTER DPAD_CENTER
@@ -239,6 +243,9 @@ sleep 3
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel themes:screensaver > /dev/null 2>&1
 sleep 14
 shot themes-your-album
+# (the large picture beside the card goes through the views)
+sleep 4
+shot themes-your-album-next
 key BACK
 sleep 3
 

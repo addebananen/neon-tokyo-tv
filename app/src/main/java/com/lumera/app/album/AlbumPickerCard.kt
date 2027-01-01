@@ -3,6 +3,8 @@ package com.lumera.app.album
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -10,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -26,8 +30,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.lumera.app.launcher.HomeProfiles
+import com.lumera.app.launcher.OutfitFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -38,6 +46,49 @@ internal fun AlbumDreamCard() {
     val photos by AlbumStore.photos.collectAsState()
     val view = AlbumStore.setup.collectAsState().value.view
     FromFile(photos to view, AlbumCards.ready(view, photos)) { withContext(Dispatchers.Default) { AlbumCards.card(app, AlbumStore.setup.value.view, AlbumStore.load(app)) } }
+}
+
+/**
+ * The large picture beside the album's card: the view worn first, then every other one there is, each of the
+ * album's own pictures and by its name, for as long as one looks at it. It was the card once more, larger and soft.
+ */
+@Composable
+internal fun AlbumDreamViews() {
+    val app = LocalContext.current.applicationContext
+    val photos by AlbumStore.photos.collectAsState()
+    val worn = AlbumStore.setup.collectAsState().value.view
+    // (the card itself until the first is drawn: nothing is ever blank)
+    var now by remember { mutableStateOf(AlbumCards.ready(worn, photos)?.let { worn to it.asImageBitmap() }) }
+    LaunchedEffect(photos, worn) {
+        withContext(Dispatchers.IO) { AlbumStore.load(app) }
+        val all = AlbumStore.photos.value
+        val round = (listOf(worn) + AlbumView.entries.filter { it != worn && it != AlbumView.Mix }).filter { it.of(all.size) == it }
+        if (all.isEmpty()) return@LaunchedEffect
+        var i = 0
+        while (true) {
+            val v = round[i++ % round.size]
+            val since = android.os.SystemClock.uptimeMillis()
+            val b = withContext(Dispatchers.Default) { runCatching { AlbumCards.card(app, v, all, large = true) }.getOrNull() }
+            if (b != null) {
+                b.prepareToDraw()
+                // (the one before has had its time, however quickly this was read)
+                if (i > 1) kotlinx.coroutines.delay((3200L - (android.os.SystemClock.uptimeMillis() - since)).coerceAtLeast(0L))
+                now = v to b.asImageBitmap()
+            } else kotlinx.coroutines.delay(3200L)
+            if (round.size == 1 || (com.lumera.app.os.OsAccess.still && i > 0)) return@LaunchedEffect
+        }
+    }
+    val n = now
+    if (n == null) { AlbumDreamCard(); return }
+    Crossfade(n, animationSpec = tween(520), label = "albumViews") { (v, picture) ->
+        Box(Modifier.fillMaxSize()) {
+            Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            BasicText(
+                v.title, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 10.5.sp, color = Color.White),
+                modifier = Modifier.align(Alignment.TopEnd).padding(9.dp).background(Color(0xB3060C1C), RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 3.dp)
+            )
+        }
+    }
 }
 
 /** One's own picture on the theme picker's wallpaper card: the one on Home, or the newest there is. */

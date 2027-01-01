@@ -104,7 +104,7 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
             val l = p.lie
             if (l.place == place || p.lifting >= 0 || p.leaving >= 0) continue
             if (kotlin.math.abs(l.cx - x) > (l.wide + wide) / 2 || kotlin.math.abs(l.cy - y) > (l.tall + tall) / 2) continue
-            l.photo.faces?.let { f ->
+            l.photo.heads?.let { f ->
                 for (i in 0 until f.size / 3) {
                     val fx = l.cx + (f[i * 3] - 0.5f) * l.wide
                     val fy = l.cy + (f[i * 3 + 1] - 0.5f) * l.tall
@@ -127,7 +127,7 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
     private fun lost(p: Photo, x: Float, y: Float, wide: Float, tall: Float): Float {
         // (and nothing is laid over the clock in its corner)
         var n = if (stage.look.clock && x - wide / 2 < w * 0.205f && y + tall / 2 > h * 0.80f) 1f else 0f
-        val f = p.faces ?: return n
+        val f = p.heads ?: return n
         for (i in 0 until f.size / 3) {
             val room = f[i * 3 + 2] * wide * 1.6f
             val fx = x + (f[i * 3] - 0.5f) * wide
@@ -253,14 +253,29 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         val a = AlbumStage.ease(u * 3.2f) * out
         r.set(-p.lie.wide / 2 - edge, -p.lie.tall / 2 - edge, p.lie.wide / 2 + edge, p.lie.tall / 2 + edge)
         stage.shadow(c, r, (56f + 230f * up) * s, (10f + 90f * up) * s, (20f + 190f * up) * s, (0.62f - 0.3f * up) * a)
+        // (as thick as photographic paper is: its edge in shadow at the right and the foot)
+        paper.color = Color.argb((a * 255).roundToInt(), 176, 171, 160)
+        c.drawRect(r.left + 2f * s, r.top + 2f * s, r.right + 3f * s, r.bottom + 3.4f * s, paper)
         paper.color = Color.argb((a * 255).roundToInt(), 246, 244, 238)
         c.drawRect(r, paper)
         r.inset(edge, edge)
         if (stage.flying == p.lie.photo) { paper.color = 0xFF1A1C22.toInt(); c.drawRect(r, paper) }
         stage.picture(c, p.pic, r, a, askew = true)
         p.lie.stamp?.let { stamp(c, it, r, a) }
+        // The lamp goes over its gloss as it turns on its way down, and is gone as it lies
+        if (up > 0.01f && a > 0f && !stage.look.still) {
+            sheenAt.setScale(r.width() * 0.8f, r.width() * 0.8f)
+            sheenAt.postRotate(18f)
+            sheenAt.postTranslate(r.left + r.width() * (1.15f - 1.9f * up), r.top)
+            sheen.shader.setLocalMatrix(sheenAt)
+            sheen.alpha = (255 * a * sin(PI.toFloat() * min(1f, up * 1.15f)).coerceAtLeast(0f)).roundToInt().coerceIn(0, 255)
+            c.drawRect(r, sheen)
+        }
         c.restore()
     }
+
+    private val sheenAt = android.graphics.Matrix()
+    private val sheen = Paint().apply { shader = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(0x00FFF4E0, 0x1AFFF4E0, 0x66FFF8EC, 0x1AFFF4E0, 0x00FFF4E0), floatArrayOf(0f, 0.3f, 0.5f, 0.7f, 1f), Shader.TileMode.CLAMP) }
 
     // ---- The date stamp, seven strokes to a figure ----
     private val led = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; style = Paint.Style.STROKE }

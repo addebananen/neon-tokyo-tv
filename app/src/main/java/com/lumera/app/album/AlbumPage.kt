@@ -57,14 +57,19 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
@@ -513,7 +518,7 @@ private fun BoxScope.HomeOver(ui: AlbumUi) {
 private fun sizeOf(p: Photo, k: Float, sizes: List<Float>): String = when {
     k > 0.995f -> "Every pixel its own"
     k <= sizes.first() * 1.01f -> "The whole picture"
-    k == AlbumWallpaper.placed(p).k -> if (AlbumWallpaper.fills(p) && p.w * k >= AlbumWallpaper.W * 0.99f && p.h * k >= AlbumWallpaper.H * 0.99f) "Fills the screen" else "Everyone in sight".takeIf { p.faces != null && AlbumWallpaper.clear(p, AlbumWallpaper.placed(p)) } ?: "Shows the most of it"
+    k == AlbumWallpaper.placed(p).k -> if (AlbumWallpaper.fills(p) && p.w * k >= AlbumWallpaper.W * 0.99f && p.h * k >= AlbumWallpaper.H * 0.99f) "Fills the screen" else "Everyone in sight".takeIf { p.heads != null && AlbumWallpaper.clear(p, AlbumWallpaper.placed(p)) } ?: "Shows the most of it"
     else -> "Nearer"
 }
 
@@ -523,17 +528,72 @@ private fun Details(ui: AlbumUi, setup: AlbumSetup) {
         val d = AlbumUi.Detail.entries[i]
         Card(d.title, ui.row == AlbumUi.Row.Cards && ui.detailAt == i) {
             Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF14233F), Color(0xFF0C162A)))))
-            val glyph = when (d) {
+            // (what these two are is a thing to look at, not a sign for it)
+            if (d == AlbumUi.Detail.Many || d == AlbumUi.Detail.Frames || d == AlbumUi.Detail.Mix) Box(Modifier.fillMaxSize().drawBehind { detail(d, setup) })
+            else NeonGlyph(when (d) {
                 AlbumUi.Detail.Pace -> Glyph.Pulse
                 AlbumUi.Detail.Clock -> Glyph.Clock
                 AlbumUi.Detail.Dates -> Glyph.Calendar
                 AlbumUi.Detail.Order -> Glyph.Layers
-                AlbumUi.Detail.Many -> Glyph.Grid
-                AlbumUi.Detail.Frames -> Glyph.Picture
-                AlbumUi.Detail.Daily -> Glyph.Sunrise
-            }
-            NeonGlyph(glyph, Color.White.copy(alpha = 0.75f), Modifier.align(Alignment.TopStart).padding(12.dp).size(22.dp), plain = true, lines = true)
+                else -> Glyph.Sunrise
+            }, Color.White.copy(alpha = 0.75f), Modifier.align(Alignment.TopStart).padding(12.dp).size(22.dp), plain = true, lines = true)
             BasicText(d.value(setup), style = words(19f), modifier = Modifier.align(Alignment.BottomStart).padding(start = 13.dp, bottom = 10.dp))
+        }
+    }
+}
+
+/** On the cards of what is set: so many on the screen, a corner of the frame itself, a little of each there is in the mix. */
+private fun DrawScope.detail(d: AlbumUi.Detail, setup: AlbumSetup) {
+    val u = 1.dp.toPx()
+    val ink = Color.White
+    when (d) {
+        AlbumUi.Detail.Many -> {
+            // (a screen with that many in it, as the mosaic would cut it)
+            val cut = when (setup.many) {
+                AlbumMany.Few -> listOf(Rect(0f, 0f, 0.58f, 1f), Rect(0.58f, 0f, 1f, 0.5f), Rect(0.58f, 0.5f, 1f, 1f))
+                AlbumMany.Some -> listOf(Rect(0f, 0f, 0.38f, 0.46f), Rect(0f, 0.46f, 0.38f, 1f), Rect(0.38f, 0f, 0.74f, 0.62f), Rect(0.38f, 0.62f, 0.74f, 1f), Rect(0.74f, 0f, 1f, 0.5f), Rect(0.74f, 0.5f, 1f, 1f))
+                else -> listOf(0f to 0.3f, 0.3f to 0.52f, 0.52f to 0.8f, 0.8f to 1f).flatMapIndexed { i, (a, b) -> val m = 0.28f + 0.12f * (i % 2); listOf(Rect(a, 0f, b, m), Rect(a, m, b, m + 0.34f), Rect(a, m + 0.34f, b, 1f)) }
+            }
+            val w = 62 * u
+            val h = w * 9 / 16
+            val g = 1.1f * u
+            cut.forEachIndexed { i, r -> drawRoundRect(ink.copy(alpha = 0.34f + 0.13f * (i * 5 % 4)), Offset(13 * u + r.left * w + g / 2, 13 * u + r.top * h + g / 2), Size(r.width * w - g, r.height * h - g), CornerRadius(1.4f * u)) }
+        }
+        AlbumUi.Detail.Frames -> {
+            // (the lower left corner of one, hung in the card's upper right)
+            val woods = setup.frames.woods.distinct()
+            val x = size.width * 0.5f
+            val foot = size.height * 0.63f
+            clipRect(x - 14 * u, 0f, size.width, foot + 16 * u) {
+                for (i in 0..5) drawRect(Color.Black.copy(alpha = 0.07f), Offset(x - 8 * u + i * u, -10f), Size(size.width, foot + (11 - i * 1.4f) * u))
+                // (mixed: the first wood along the side, the other along the foot)
+                drawRect(Color(woods[0]), Offset(x, 0f), Size(size.width - x, foot))
+                if (woods.size > 1) drawPath(Path().apply { moveTo(x, foot); lineTo(x + 7 * u, foot - 7 * u); lineTo(size.width, foot - 7 * u); lineTo(size.width, foot); close() }, Color(woods[2 % woods.size]))
+                drawRect(Color.White.copy(alpha = 0.22f), Offset(x, 0f), Size(0.7f * u, foot))
+                drawRect(Color.Black.copy(alpha = 0.3f), Offset(x + 6.3f * u, 0f), Size(0.7f * u, foot - 6.3f * u))
+                drawRect(Color(setup.frames.card), Offset(x + 7 * u, 0f), Size(size.width, foot - 7 * u))
+                drawRect(Brush.linearGradient(listOf(Color(0xFF6D3B7D), Color(0xFFFF8A6B)), Offset(x + 21 * u, 0f), Offset(size.width, foot - 21 * u)), Offset(x + 21 * u, 0f), Size(size.width, foot - 21 * u))
+                drawRect(Color.Black.copy(alpha = 0.25f), Offset(x + 21 * u, 0f), Size(0.6f * u, foot - 21 * u))
+            }
+        }
+        else -> AlbumView.round.forEachIndexed { i, v ->
+            // (each a small screen of its own shape of things: those in the mix lit)
+            val on = v in setup.mix
+            val w = 30 * u
+            val h = 17 * u
+            val o = Offset(13 * u + (i % 4) * (w + 4 * u), 12 * u + (i / 4) * (h + 4 * u))
+            val a = if (on) 0.8f else 0.16f
+            drawRoundRect(ink.copy(alpha = if (on) 0.12f else 0.05f), o, Size(w, h), CornerRadius(2.5f * u))
+            fun part(x: Float, y: Float, x1: Float, y1: Float, k: Float = 1f) = drawRoundRect(ink.copy(alpha = a * k), Offset(o.x + x * w, o.y + y * h), Size((x1 - x) * w, (y1 - y) * h), CornerRadius(0.9f * u))
+            when (v) {
+                AlbumView.Full -> part(0.08f, 0.12f, 0.92f, 0.88f)
+                AlbumView.Day -> { part(0.1f, 0.42f, 0.34f, 0.56f); part(0.44f, 0.16f, 0.92f, 0.7f, 0.8f); part(0.1f, 0.84f, 0.92f, 0.88f, 0.6f) }
+                AlbumView.Lanterns -> { part(0.14f, 0.2f, 0.44f, 0.66f); part(0.62f, 0.34f, 0.8f, 0.64f, 0.7f); part(0.14f, 0.74f, 0.44f, 0.86f, 0.35f) }
+                AlbumView.Mosaic -> { part(0.06f, 0.1f, 0.5f, 0.56f); part(0.06f, 0.62f, 0.5f, 0.9f, 0.7f); part(0.54f, 0.1f, 0.94f, 0.4f, 0.7f); part(0.54f, 0.46f, 0.94f, 0.9f) }
+                AlbumView.Gallery -> { part(0f, 0.28f, 0.14f, 0.72f, 0.7f); part(0.24f, 0.2f, 0.72f, 0.78f); part(0.82f, 0.3f, 1f, 0.7f, 0.7f) }
+                AlbumView.Prints -> listOf(Triple(0.3f, 0.36f, -9f), Triple(0.7f, 0.42f, 7f), Triple(0.48f, 0.64f, -3f)).forEachIndexed { n, (x, y, turn) -> rotate(turn, Offset(o.x + x * w, o.y + y * h)) { part(x - 0.2f, y - 0.24f, x + 0.2f, y + 0.24f, 0.6f + 0.2f * n) } }
+                else -> { part(0.04f, 0f, 0.2f, 0.4f, 0.5f); part(0.04f, 0.46f, 0.2f, 1f, 0.5f); part(0.26f, 0.2f, 0.74f, 0.8f); part(0.8f, 0f, 0.96f, 0.6f, 0.5f); part(0.8f, 0.66f, 0.96f, 1f, 0.5f) }
+            }
         }
     }
 }

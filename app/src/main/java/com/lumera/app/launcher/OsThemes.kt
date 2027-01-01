@@ -1894,6 +1894,7 @@ private fun LargePicture(pick: ThemePick, inUse: OsTheme, profile: HomeProfile, 
         pick.dayNight -> Magnified(wide) { DayNightSample(playing = !com.lumera.app.os.OsAccess.still) }
         pick.glass != null -> Magnified(wide) { WornPicture(inUse); LookHome(pick.glass, profile.icons, profile.tint) }
         pick.icons != null -> Magnified(wide) { WornPicture(inUse); LookHome(profile.glassLook, pick.icons, pick.tint ?: IconTint.Own) }
+        pick.dream == com.lumera.app.dream.NeonDreamStyle.ALBUM -> com.lumera.app.album.AlbumDreamViews()
         else -> Magnified(wide) { CardPicture(pick, inUse, 1f) }
     }
 }
