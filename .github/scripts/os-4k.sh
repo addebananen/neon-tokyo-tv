@@ -1655,7 +1655,7 @@ key BACK; sleep 1
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
 # (waits for the app's first screen, not a fixed 10 s: run 51020487908's intro outlasted them, the
 # profile steps were skipped, and the search and the room's Watch it met the welcome instead)
-wait_for "Create First Profile\\|Create profile\\|watching\\|Continue\\|Popular\\|Trending\\|Top" 40 || echo "::warning::the film app showed neither its welcome nor its rows in 40 s"
+wait_for "Create First Profile\\|Create profile\\|watching\\|Continue\\|Popular\\|Trending\\|Top\\|Type on your phone" 40 || echo "::warning::the film app showed neither its welcome nor its rows in 40 s"
 # (the first profile through the app's welcome, as a function: the welcome can come up only
 # after the first screen matched; run 51443430508's search and the room's Watch it met "What
 # should we call you?" with no profile made)
@@ -1679,7 +1679,8 @@ first_profile() {
 if screen_has "Create First Profile\\|Create profile\\|call you"; then first_profile; fi
 wait_for "Create First Profile\\|Create profile\\|call you\\|Continue\\|Popular\\|Trending" 15 || true
 if screen_has "Create First Profile\\|Create profile\\|call you"; then first_profile; fi
-screen_has "Continue\\|Popular\\|Trending\\|Top" || { key DPAD_CENTER; sleep 4; }
+# (its search, left open by the link it couldn't open, is the app up too: OK there typed an "a")
+screen_has "Continue\\|Popular\\|Trending\\|Top\\|Type on your phone" || { key DPAD_CENTER; sleep 4; }
 wait_for "Continue\\|Popular\\|Trending\\|Top\\|Search" 40 || echo "::warning::the film app showed no rows before the search"
 n0=$(adb logcat -d -s OsSearch:I | grep -c "youtube:")
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search mario > /dev/null 2>&1

@@ -99,6 +99,7 @@ import com.lumera.app.ui.motion.neonFocus
 import com.lumera.app.ui.motion.osTrailingFade
 import com.lumera.app.ui.motion.osBottomFade
 import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.lifecycle.repeatOnLifecycle
 
 // The letters as the name step has them (å, ä and ö too: round 22 found them missing here), and
 // behind the &123 key the digits and the marks titles use
@@ -189,15 +190,20 @@ internal fun OsSearch(
     // One search for everything: the games too (the PC's and the classic ones; the box's own are
     // apps, on the line above), each played straight from here...
     var games by remember { mutableStateOf(emptyList<com.lumera.app.launcher.AnyGame>()) }
+    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(Unit) {
         // (the SK3 box's games alone: the TCL edition has no Games)
         if (!com.lumera.app.os.NeonOs.box) return@LaunchedEffect
-        games = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                val pc = com.lumera.app.os.PcLibrary.load(context, freshMs = 30 * 60_000L)
-                val classic = com.lumera.app.os.RetroLibrary.load(context, freshMs = 30 * 60_000L)
-                com.lumera.app.launcher.allGames(pc, classic, emptyList()).filter { !(it.pc?.isFrontEnd ?: false) }
-            }.getOrDefault(emptyList())
+        // (each time the app is in front again: a search left open didn't know the games put in since, run 1105)
+        life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            val now = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val pc = com.lumera.app.os.PcLibrary.load(context, freshMs = 30 * 60_000L)
+                    val classic = com.lumera.app.os.RetroLibrary.load(context, freshMs = 30 * 60_000L)
+                    com.lumera.app.launcher.allGames(pc, classic, emptyList()).filter { !(it.pc?.isFrontEnd ?: false) }
+                }.getOrNull()
+            }
+            if (now != null) games = now
         }
     }
     // (matched off the main thread: every game's name is folded and weighed at each letter, tens
