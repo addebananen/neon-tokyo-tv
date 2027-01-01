@@ -163,6 +163,9 @@ class WatchlistViewModel @Inject constructor(
     /** The title Undo just put back, for the focus to go to it; null once it has. */
     val restored = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
+    /** The ticket whose title's page is open: Back lands on it again. */
+    var ticketLeft: String? = null
+
     /** The notice went: the title stays cleared. */
     fun keepForgotten() { forgotten.value = null }
 

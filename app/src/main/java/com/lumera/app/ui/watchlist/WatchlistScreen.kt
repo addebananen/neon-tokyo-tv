@@ -552,6 +552,11 @@ fun WatchlistScreen(
                     // (the year put away: the focus on its card, also when a title's page was open in between,
                     // which made this page anew with the focus at its top)
                     var yearShut by remember { mutableStateOf(0) }
+                    // (and back from a ticket's own page the ticket: the focus went to the page's first poster)
+                    LaunchedEffect(Unit) {
+                        viewModel.ticketLeft?.let { viewModel.restored.value = it }
+                        viewModel.ticketLeft = null
+                    }
                     year?.takeIf { viewModel.yearOpen }?.let { y ->
                         OsYearPage(
                             y, currentProfile?.name.orEmpty(), currentProfile?.id,
@@ -578,7 +583,7 @@ fun WatchlistScreen(
                         // (the last one forgotten: the focus up to the row above, Coming up or the
                         // first, and the rail stays shut, critic film round 37)
                         upRequester = if (upcoming.isNotEmpty()) comingUpFirst else if (movies.isNotEmpty() || series.isNotEmpty() || starting) entryRequester else null,
-                        onOpen = onMovieClick,
+                        onOpen = { viewModel.ticketLeft = it.id; onMovieClick(it) },
                         onForget = { w ->
                             val m = matches.firstOrNull { it.id == w.item.id }
                             if (m == null) viewModel.forget(w) else {
@@ -729,11 +734,17 @@ private fun OsWatchedRow(
     // (after a title is forgotten the focus goes to the one that takes its place)
     var refocus by remember { mutableStateOf<Int?>(null) }
     val requesters = remember(list.size) { List(list.size) { FocusRequester() } }
+    val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(list, focusId) {
         val i = focusId?.let { id -> list.indexOfFirst { it.item.id == id } } ?: -1
         if (i >= 0 && i < requesters.size) {
             kotlinx.coroutines.delay(80)
-            runCatching { requesters[i].requestFocus() }
+            // (one far along the row isn't laid out yet; and the page coming back asks for its own first
+            // card about now: asked once more if that took it)
+            runCatching { rowState.scrollToItem(i + (if (yearFirst) 1 else 0)) }
+            com.lumera.app.os.OsFocus.whenThere(requesters[i], most = 12)
+            kotlinx.coroutines.delay(120)
+            if (focusedAt != i) com.lumera.app.os.OsFocus.whenThere(requesters[i], most = 4)
             onFocusedId()
         }
     }
@@ -842,6 +853,7 @@ private fun OsWatchedRow(
         val pivot = remember(keylinePx) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = keylinePx, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }) }
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot) {
         androidx.compose.foundation.lazy.LazyRow(
+            state = rowState,
             modifier = Modifier.osLeadingFade(clearUntil = startPadding - 22.dp, opaqueAt = startPadding - 6.dp, tail = 40.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = startPadding, end = 160.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp)
