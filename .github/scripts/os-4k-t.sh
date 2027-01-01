@@ -115,7 +115,7 @@ t_open_tab() {
   done
   sleep 6
 }
-# (in four pieces: t1 the picker's tabs, t4 its Films and Looks, t2 the quiet clock, the wakes, the welcome and accessibility, t3 looks of photos)
+# (in five pieces: t5 the guided start and the welcome, t1 the picker's tabs, t4 its Films and Looks, t2 the quiet clock, the wakes and accessibility, t3 looks of photos)
 if piece t1; then
 # ---- The theme picker: every tab, the card in focus tried on Home behind it ----
 n0=$(t_count OsThemes "shown")
@@ -440,6 +440,101 @@ if t_photos; then
 fi
 fi
 
+# ---- The guided start: a new profile made as Settings makes one, gone through as its person does,
+# press by press, then the box's own first start and the page of all it can do ----
+# (on an emulator of its own: nobody has to wait for it, and it makes a profile)
+if piece t5; then
+[ "$PART" = t5 ] && step=800
+t_welcome() {
+  local n0; n0=$(t_count OsWelcome "in focus $2")
+  t_home --es welcome "$1"
+  t_wait OsWelcome "in focus $2" "$n0" 20 || echo "::warning::the welcome's $2 step never had the focus"
+}
+# t_focus NAME BEFORE: the step NAME has the focus (again)
+t_focus() { t_wait OsWelcome "in focus $1" "$2" 30 || echo "::warning::the guide's $1 step never had the focus"; }
+g0=$(t_count OsWelcome "in focus person"); t_home --es guide new; t_focus person "$g0"; sleep 7
+shot guide-hello
+sleep 7; shot guide-hello-widgets
+g0=$(t_count OsWelcome "in focus you"); key DPAD_CENTER; t_focus you "$g0"; sleep 3
+t_home --es os_profile_name Sara; sleep 3
+shot guide-you
+g0=$(t_count OsWelcome "in focus look"); t_home --es welcome person:look; t_focus look "$g0"; sleep 7
+shot guide-look
+g0=$(t_count OsWelcome "in focus motion"); key DPAD_RIGHT; sleep 5; key DPAD_CENTER; t_focus motion "$g0"; sleep 4
+shot guide-motion
+key DPAD_RIGHT; sleep 4; shot guide-motion-playful
+key DPAD_LEFT DPAD_LEFT; sleep 4; shot guide-motion-calm
+g0=$(t_count OsWelcome "in focus rest"); key DPAD_RIGHT; sleep 2; key DPAD_CENTER; t_focus rest "$g0"; sleep 2
+shot guide-rest
+key DPAD_RIGHT; sleep 5; shot guide-rest-skyline
+key DPAD_DOWN; sleep 5; shot guide-rest-album
+g0=$(t_count OsWelcome "in focus widgets"); key DPAD_LEFT; sleep 4; shot guide-rest-drive; key DPAD_CENTER; t_focus widgets "$g0"; sleep 4
+shot guide-widgets
+key DPAD_CENTER; sleep 4; shot guide-widgets-one
+key DPAD_RIGHT DPAD_CENTER DPAD_DOWN DPAD_CENTER; sleep 5; shot guide-widgets-three
+g0=$(t_count OsWelcome "in focus practice"); key DPAD_DOWN; sleep 3; shot guide-widgets-on; key DPAD_CENTER; t_focus practice "$g0"; sleep 2
+shot guide-practice
+# (each press for real where the emulator can make it: OK held, Down, Home twice; a held Home it can't)
+n0=$(t_count OsGuide "did HoldOk"); adb shell input keyevent --longpress DPAD_CENTER; t_wait OsGuide "did HoldOk" "$n0" 6 || fail "the guide never heard OK held"
+SHOT_NOW=1 shot guide-practice-held
+sleep 3; n0=$(t_count OsGuide "did Down"); key DPAD_DOWN; t_wait OsGuide "did Down" "$n0" 6 || fail "the guide never heard Down"
+SHOT_NOW=1 shot guide-practice-down
+sleep 3; n0=$(t_count OsGuide "did HomeTwice"); adb shell "input keyevent HOME; input keyevent HOME"
+t_wait OsGuide "did HomeTwice" "$n0" 6 || { echo "::warning::the guide never heard Home twice"; t_home --es guide HomeTwice; }
+SHOT_NOW=1 shot guide-practice-switcher
+sleep 3; n0=$(t_count OsGuide "did HoldHome"); t_home --es guide HoldHome; t_wait OsGuide "did HoldHome" "$n0" 6 || fail "the guide never took a held Home"
+SHOT_NOW=1 shot guide-practice-control
+sleep 4; shot guide-practice-done
+g0=$(t_count OsWelcome "in focus ready"); key DPAD_CENTER; t_focus ready "$g0"; sleep 4
+shot guide-ready
+key DPAD_RIGHT; sleep 1; g0=$(t_count OsWelcome "in focus more"); key DPAD_CENTER; t_focus more "$g0"; sleep 5
+shot guide-more
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 5; shot guide-more-phone
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 5; shot guide-more-games
+g0=$(t_count OsWelcome "in focus ready"); key BACK; t_focus ready "$g0"; sleep 2
+u0=$(t_count NeonHome "unveiled"); d0=$(t_count OsWelcome "done"); key DPAD_CENTER; t_wait OsWelcome "done" "$d0" 20 || fail "the guide never let go of Home"
+t_wait NeonHome "unveiled" "$u0" 20; sleep 8
+shot guide-home
+# (a new profile thought better of: Back on its first page, and who was there before is back)
+g0=$(t_count OsWelcome "in focus person"); t_home --es guide new; t_focus person "$g0"; sleep 2
+n0=$(t_count OsWelcome "never mind"); key BACK; t_wait OsWelcome "never mind" "$n0" 15 || fail "Back didn't take the new profile away again"
+sleep 6; shot guide-never
+t_settings profiles; shot guide-settings-profiles; t_close
+t_settings general; shot guide-settings-more; t_close
+# (and with Reduce motion on: nothing moves, each choice still told apart)
+t_home --es access still; sleep 2; t_welcome person:motion motion; sleep 4; shot guide-motion-still; t_home --es access off; sleep 2
+t_welcome 0 hello; sleep 4
+shot welcome-hello
+t_welcome 1 network; sleep 4
+shot welcome-network
+t_welcome 2 controllers; sleep 4
+shot welcome-controllers
+# (the phone as the remote: its code to scan, as the connect sheet's)
+p0=$(t_count OsWelcome "phone code drawn")
+t_welcome phone phone
+t_wait OsWelcome "phone code drawn" "$p0" 15 || echo "::warning::the welcome's phone step drew no code"
+sleep 3
+shot welcome-phone
+# (the name the first profile goes by, typed on the keys at the right; asked for by name: the
+# numbers stay the steps they were before it came)
+t_welcome you you; sleep 4
+shot welcome-you
+# (two letters more, each a new piece of the tube)
+key DPAD_CENTER; sleep 1; key DPAD_DOWN DPAD_CENTER; sleep 3
+shot welcome-you-typed
+t_welcome 3 look; sleep 7
+shot welcome-look
+key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; sleep 7
+shot welcome-look-yours
+# (the cat of the room: its coat, its name)
+t_welcome cat cat; sleep 5
+shot welcome-cat
+key DPAD_RIGHT DPAD_RIGHT; sleep 5
+shot welcome-cat-ginger
+t_home --es welcome off; sleep 3
+
+fi
+
 if piece t2; then
 [ "$PART" = t2 ] && step=342
 # ---- The weather outside on the glass: drops on the tile in focus, and frost ----
@@ -565,44 +660,6 @@ key BACK
 sleep 3
 t_home --es os_ask_wake off
 sleep 2
-
-# ---- The welcome ----
-t_welcome() {
-  local n0; n0=$(t_count OsWelcome "in focus $2")
-  t_home --es welcome "$1"
-  t_wait OsWelcome "in focus $2" "$n0" 20 || echo "::warning::the welcome's $2 step never had the focus"
-}
-t_welcome 0 hello; sleep 4
-shot welcome-hello
-t_welcome 1 network; sleep 4
-shot welcome-network
-t_welcome 2 controllers; sleep 4
-shot welcome-controllers
-# (the phone as the remote: its code to scan, as the connect sheet's)
-p0=$(t_count OsWelcome "phone code drawn")
-t_welcome phone phone
-t_wait OsWelcome "phone code drawn" "$p0" 15 || echo "::warning::the welcome's phone step drew no code"
-sleep 3
-shot welcome-phone
-# (the name the first profile goes by, typed on the keys at the right; asked for by name: the
-# numbers stay the steps they were before it came)
-t_welcome you you; sleep 4
-shot welcome-you
-# (two letters more, each a new piece of the tube)
-key DPAD_CENTER; sleep 1; key DPAD_DOWN DPAD_CENTER; sleep 3
-shot welcome-you-typed
-t_welcome 3 look; sleep 7
-shot welcome-look
-key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; sleep 7
-shot welcome-look-yours
-# (the cat of the room: its coat, its name)
-t_welcome cat cat; sleep 5
-shot welcome-cat
-key DPAD_RIGHT DPAD_RIGHT; sleep 5
-shot welcome-cat-ginger
-t_welcome 4 ready; sleep 4
-shot welcome-ready
-t_home --es welcome off; sleep 3
 
 # ---- Accessibility: how Home moves (a page of Settings), Reduce motion + Increase contrast, Bold text ----
 t_access() { t_home --es access "$1"; sleep 2; }

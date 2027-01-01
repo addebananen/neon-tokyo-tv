@@ -172,7 +172,7 @@ fun HomeProfilesDialog(
                         },
                         // Neon Tokyo OS: a profile is changed on its own page in Settings (round t1)
                         onEdit = { if (OsPicker) { onDismiss(); openProfileSettings(it.id) } else editing = it.id },
-                        onAdd = { if (OsPicker) { onDismiss(); openProfileSettings(null) } else editing = profiles.add("Profile ${list.size + 1}", HomeStyle.BASE).id }
+                        onAdd = { if (OsPicker) { onDismiss(); OsWelcome.someoneNew(context) } else editing = profiles.add("Profile ${list.size + 1}", HomeStyle.BASE).id }
                     )
                 } else {
                     ProfileEditor(

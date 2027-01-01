@@ -419,10 +419,9 @@ internal fun OsSettingsSheet(
         LaunchedEffect(Unit) {
             if (!ProfileOpen.adding) return@LaunchedEffect
             ProfileOpen.adding = false
-            val made = profiles.add("Profile ${profiles.profiles.value.size + 1}", profiles.styleForNew())
-            profileId = made.id
-            profileSheet = "name"
-            page = OsSetPage.Profile
+            // (the guided start makes it theirs: name, look, motion, rest and widgets)
+            onWelcome()
+            OsWelcome.someoneNew(context)
         }
         // (its profile removed: back to Profiles)
         LaunchedEffect(page, profileShown == null) {
@@ -546,15 +545,16 @@ internal fun OsSettingsSheet(
                             backup = { backingUp = true },
                             welcome = onWelcome,
                             editProfile = { id ->
-                                // A profile's own page; one added is made at once, its name asked first
+                                // A profile's own page; one added goes through the guided start that makes it theirs
                                 if (id == NEW_PROFILE) {
-                                    val made = profiles.add("Profile ${profileList.size + 1}", profiles.styleForNew())
-                                    profileId = made.id
-                                    profileSheet = "name"
-                                } else profileId = id
-                                cameFromRow = null
-                                choosing = null
-                                page = OsSetPage.Profile
+                                    onWelcome()
+                                    OsWelcome.someoneNew(context)
+                                } else {
+                                    profileId = id
+                                    cameFromRow = null
+                                    choosing = null
+                                    page = OsSetPage.Profile
+                                }
                             },
                             profileId = profileId,
                             profileSheet = { profileSheet = it },
@@ -963,6 +963,8 @@ private fun rowsOf(
             OsSetRow("page:${p.name}", p.title, value, glyph = p.glyph, note = p.blurb, act = { open(p) })
         }
         OsSetPage.General -> listOf(
+            OsSetRow("general:more", osTv("What the box can do"), active?.let { OsGuide.fresh(context, it.id).size }?.takeIf { it > 0 }?.let { "$it new" }, glyph = Glyph.Sparkle,
+                note = "Each thing it can do, shown in a small picture, and which button or page opens it") { welcome(); OsWelcome.begin(OsWelcome.Run.More) },
             // (typed here with the remote, round t1; Android's About page where the box may not write it)
             OsSetRow("general:name", "Name", deviceName(context), glyph = Glyph.Tag, note = osTv("What phones, speakers and AirPlay call this box")) {
                 if (canNameBox(context)) nameBox() else openAndroid(Settings.ACTION_DEVICE_INFO_SETTINGS)
@@ -1033,7 +1035,9 @@ private fun rowsOf(
         } + listOfNotNull(
             // (six at most, as "Who's watching?" has room for)
             if (profileList.size >= MaxProfiles) null else OsSetRow("profiles:add", "Add a profile", null, glyph = Glyph.PersonAdd,
-                note = "Someone else’s own Home: their name, photo, wallpaper and looks, their own Continue watching") { editProfile(NEW_PROFILE) },
+                note = "Someone else’s own Home. A guided start helps them make it theirs, and shows how it all works") { editProfile(NEW_PROFILE) },
+            OsSetRow("profiles:guide", "Set up your Home again", null, kind = RowKind.Act, glyph = Glyph.Welcome,
+                note = "The guided start once more, for ${active?.name ?: "you"}: each choice shown on the TV as you make it. Nothing changes until you choose") { welcome(); OsWelcome.begin(OsWelcome.Run.Person) },
             OsSetRow("profiles:wake", osTv("Who the box wakes to"), if (com.lumera.app.os.OsProfilesWake.ask(context)) "Ask who’s watching" else "Last one watching",
                 glyph = Glyph.People,
                 note = osTv("Whose Home the box wakes on"),
@@ -1481,7 +1485,7 @@ private fun rowsOf(
             OsSetRow("system:os", if (com.lumera.app.os.NeonOs.lite) "Neon Tokyo" else "Neon Tokyo OS", BuildConfig.VERSION_NAME, kind = RowKind.Info, glyph = Glyph.NeonTokyo, note = osTv("The version running on this box")),
             OsSetRow("system:model", "Model", "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}", kind = RowKind.Info, glyph = Glyph.Tv, note = "Android ${Build.VERSION.RELEASE}"),
             OsSetRow("system:storage", "Storage", storageOf(), kind = RowKind.Info, glyph = Glyph.Folder, note = "Room left for apps, saved films and captures"),
-            OsSetRow("system:welcome", "Show the welcome again", null, kind = RowKind.Act, glyph = Glyph.Welcome, note = "The first-start steps: network, controllers, a look") { welcome() },
+            OsSetRow("system:welcome", "Show the welcome again", null, kind = RowKind.Act, glyph = Glyph.Welcome, note = "The first-start steps: network, controllers, phone, and your own Home after them") { welcome(); OsWelcome.begin(OsWelcome.Run.Box) },
             // The TCL edition: the way back to the classic Neon Tokyo (and on again from its Settings)
             if (com.lumera.app.os.NeonOs.lite) OsSetRow("system:oslook", "New look", "On", kind = RowKind.Toggle, on = true, glyph = Glyph.NeonTokyo,
                 note = "The Neon Tokyo OS look. Off goes back to the classic Neon Tokyo on this TV; the app starts again") {

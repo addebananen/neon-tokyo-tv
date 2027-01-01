@@ -568,7 +568,8 @@ internal fun osThemeName(style: HomeStyle): String = OsThemes.firstOrNull {
 }?.name ?: style.title
 
 /** The kinds of theme the picker offers, one tab each. */
-private enum class ThemeTab(val title: String, val use: String) {
+internal enum class ThemeTab(val title: String, val use: String) {
+    // (a new tab gets its line in OsGuide.themes: what the guided start says of it)
     // (each by the name Settings' rows give it too, round t1)
     Looks("Look", "Use this look"),
     Wallpaper("Wallpaper", "Use this wallpaper"),
@@ -1894,6 +1895,22 @@ private fun Magnified(width: androidx.compose.ui.unit.Dp, picture: @Composable (
             .graphicsLayer { scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) }
     ) { picture() }
 }
+
+/** The picture behind [profile]'s Home, or the wallpaper [look]'s by its key: for the guide's small Home. */
+@Composable
+internal fun HomePictureOf(profile: HomeProfile, look: String? = null) {
+    val theme = remember(look) { look?.let { k -> OsThemes.firstOrNull { it.key == k } } }
+    if (theme != null) ThemePicture(theme, home = true) else OnHomePicture(profile) { WornPicture(remember(profile) { inUseOf(profile) }) }
+}
+
+/** What plays as the box rests, [dream] by its key, over [profile]'s own picture: for the guide. */
+@Composable
+internal fun RestPictureOf(dream: String, profile: HomeProfile) = OnHomePicture(profile) { DreamPicture(dream, remember(profile) { inUseOf(profile) }) }
+
+/** The picker's card, for the guide's choices. */
+@Composable
+internal fun GuideCard(label: String, inUse: Boolean, modifier: Modifier, waiting: Boolean, onFocus: () -> Unit, onPick: () -> Unit, picture: @Composable () -> Unit) =
+    ThemeCard(label, inUse, modifier, waiting = waiting, onFocus = onFocus, onPick = onPick) { picture() }
 
 /** What a whole look dresses, one after the other in the large picture while its card has the focus. */
 private enum class LookPart(val said: String) { Home("Home"), Quiet("Home gone quiet"), YouTube("YouTube"), Films("Films") }

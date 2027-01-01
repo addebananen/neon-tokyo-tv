@@ -1861,7 +1861,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         else -> settingsReturning = false
                     }
                 },
-                onWelcome = { showSettings = false; OsWelcome.step = 0 },
+                onWelcome = { showSettings = false },
                 onDone = { showSettings = false }
             )
         }

@@ -135,9 +135,9 @@ internal fun roomOf(key: String, on: Boolean, value: String? = null): RoomScene 
         })
         "find", "found", "none" -> s(RoomAct.Find)
         "undo", "wayback" -> s(RoomAct.Undo)
-        "general" -> s(when (at) { "language" -> RoomAct.Words; "time" -> RoomAct.Turn; "weather" -> RoomAct.Weather; else -> RoomAct.Box })
+        "general" -> s(when (at) { "language" -> RoomAct.Words; "more" -> RoomAct.Find; "time" -> RoomAct.Turn; "weather" -> RoomAct.Weather; else -> RoomAct.Box })
         "rest" -> s(when (at) { "quiet" -> RoomAct.Quiet; "sleep" -> RoomAct.Sleep; "hour" -> RoomAct.Clocks; else -> RoomAct.Saver })
-        "profiles" -> s(when (at) { "greet" -> RoomAct.Greet; "wake" -> if (value == "last") RoomAct.Wakes else RoomAct.People; else -> RoomAct.People })
+        "profiles" -> s(when (at) { "greet" -> RoomAct.Greet; "guide" -> RoomAct.Looks; "wake" -> if (value == "last") RoomAct.Wakes else RoomAct.People; else -> RoomAct.People })
         "profile" -> s(when (at) {
             "look", "wallpaper", "background", "video", "nobackground" -> RoomAct.Looks
             "rows" -> RoomAct.Rows; "consoles" -> RoomAct.Consoles; "names" -> RoomAct.Names; "tiles" -> RoomAct.Square
