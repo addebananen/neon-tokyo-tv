@@ -946,11 +946,11 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                 }
                 // No picture of the app yet: its own art, blown up and melted, lights the whole card
                 // in the app's colours, with the art itself sharp in the middle on a soft shadow
-                1 -> wide?.let { StandIn(it, icon, Modifier.fillMaxWidth(0.5f), 14.dp) }
+                1 -> wide?.let { StandIn(it, icon, Modifier.fillMaxWidth(0.5f), 14.dp); StandInSays(app.packageName, side) }
                 // No banner either: the app's own icon, large, on a night lit in the icon's colour
                 // (its name is over the card already, so it isn't written in it a second time)
-                2 -> icon?.let { IconStandIn(it, null, app.label, shrink = { SwitcherRules.stripShrink(side()) }) }
-                else -> IconStandIn(null, app.label.takeIf { osIcon.second }, app.label, ownYouTube = app.packageName == RecentApps.NEON_YOUTUBE, extra = HomeExtraApps.of(app.packageName), shrink = { SwitcherRules.stripShrink(side()) })
+                2 -> icon?.let { IconStandIn(it, null, app.label, shrink = { SwitcherRules.stripShrink(side()) }); StandInSays(app.packageName, side) }
+                else -> IconStandIn(null, app.label.takeIf { osIcon.second }, app.label, ownYouTube = app.packageName == RecentApps.NEON_YOUTUBE, extra = HomeExtraApps.of(app.packageName), shrink = { SwitcherRules.stripShrink(side()) }).also { StandInSays(app.packageName, side) }
             }
         } else when {
             picture != null -> Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -1069,55 +1069,82 @@ private fun IconStandIn(icon: ImageBitmap?, mark: String?, name: String, ownYouT
     val tone by androidx.compose.animation.animateColorAsState(
         remember(icon) { icon?.let { iconTone(it) } } ?: extra?.color ?: if (ownYouTube) YOUTUBE_RED else NightSign.of(name), tween(220), label = "cardTone"
     )
-    Box(
-        Modifier
-            .fillMaxSize()
-            // (one light in the app's colour behind its sign, and night: the street of lit windows that
-            // stood here made every app nearly the same picture, a game's more than a TV's, h15)
-            .toneNight(tone),
-        contentAlignment = Alignment.Center
-    ) {
-        if (icon != null) {
-            Image(
-                icon, contentDescription = null, contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .size(ICON_FACE)
-                    // (beside the card in front, a little smaller, so it sits whole in the strip seen)
-                    .graphicsLayer { val k = 1f - shrink(); scaleX = k; scaleY = k }
-                    // A soft shadow pooled under the icon, whatever shape its mask cuts it to
-                    .drawBehind {
-                        val c = Offset(size.width / 2, size.height * 0.6f)
-                        drawCircle(
-                            Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent), center = c, radius = size.width * 0.75f),
-                            radius = size.width * 0.75f,
-                            center = c
-                        )
-                    }
-                    .clip(RoundedCornerShape(ICON_FACE * 0.22f))
+    // (it stands on its floor at any size: beside the card in front a little smaller, so it sits whole in the strip seen)
+    val stands = Modifier.graphicsLayer { val k = 1f - shrink(); scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
+    val round = RoundedCornerShape(ICON_FACE * 0.22f)
+    @Composable
+    fun Sign() {
+        if (icon != null) Image(
+            icon, contentDescription = null, contentScale = ContentScale.Fit,
+            modifier = Modifier.size(ICON_FACE).then(stands)
+                // A soft shadow pooled under the icon, whatever shape its mask cuts it to
+                .drawBehind {
+                    val c = Offset(size.width / 2, size.height * 0.6f)
+                    drawCircle(
+                        Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent), center = c, radius = size.width * 0.75f),
+                        radius = size.width * 0.75f,
+                        center = c
+                    )
+                }
+                .clip(round)
+        )
+        // The OS's own YouTube with Google's app not on the box: YouTube's sign, as on its Home tile
+        else if (ownYouTube) YouTubePlate(ICON_FACE, stands)
+        // An app inside Neon Tokyo: its own icon, as on its Home tile
+        else if (extra != null) ExtraIcon(extra, ICON_FACE, stands)
+        else if (mark != null) Box(
+            Modifier
+                .size(ICON_FACE).then(stands)
+                .clip(round)
+                .background(Color(0xFF040914).copy(alpha = 0.5f))
+                // (a sign's tube round it, in the app's colour, and its light)
+                .border(2.dp, lerp(tone, Color.White, 0.45f), round),
+            contentAlignment = Alignment.Center
+        ) {
+            BasicText(
+                mark.take(1).uppercase(),
+                style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 56.sp, color = Color.White, shadow = androidx.compose.ui.graphics.Shadow(tone, blurRadius = 34f))
             )
-        } else if (ownYouTube) {
-            // The OS's own YouTube with Google's app not on the box: YouTube's sign, as on its Home tile
-            YouTubePlate(ICON_FACE, Modifier.graphicsLayer { val k = 1f - shrink(); scaleX = k; scaleY = k })
-        } else if (extra != null) {
-            // An app inside Neon Tokyo: its own icon, as on its Home tile
-            ExtraIcon(extra, ICON_FACE, Modifier.graphicsLayer { val k = 1f - shrink(); scaleX = k; scaleY = k })
-        } else if (mark != null) {
-            Box(
-                Modifier
-                    .size(ICON_FACE)
-                    .graphicsLayer { val k = 1f - shrink(); scaleX = k; scaleY = k }
-                    .clip(RoundedCornerShape(ICON_FACE * 0.22f))
-                    .background(Color(0xFF040914).copy(alpha = 0.5f))
-                    // (a sign's tube round it, in the app's colour, and its light)
-                    .border(2.dp, lerp(tone, Color.White, 0.45f), RoundedCornerShape(ICON_FACE * 0.22f)),
-                contentAlignment = Alignment.Center
-            ) {
-                BasicText(
-                    mark.take(1).uppercase(),
-                    style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 56.sp, color = Color.White, shadow = androidx.compose.ui.graphics.Shadow(tone, blurRadius = 34f))
-                )
-            }
         }
+    }
+    // One light in the app's colour behind its sign, and night (the street of lit windows that stood
+    // here made every app nearly the same picture, a game's more than a TV's, h15). The sign stands on
+    // a dark floor that gives it back: alone in the middle of so much night the card was empty, round 68
+    Box(
+        Modifier.fillMaxSize().toneNight(tone).drawBehind {
+            val y = size.height * STAND_AT
+            drawRect(Brush.verticalGradient(0f to lerp(tone, Color(0xFF040914), 0.62f), 1f to Color(0xFF040914), startY = y, endY = size.height), Offset(0f, y), Size(size.width, size.height - y))
+            drawRect(Brush.radialGradient(listOf(tone.copy(alpha = 0.42f), Color.Transparent), Offset(size.width / 2, y), size.width * 0.36f), Offset(0f, y), Size(size.width, size.height - y))
+            drawRect(Brush.horizontalGradient(0.1f to Color.Transparent, 0.5f to lerp(tone, Color.White, 0.5f).copy(alpha = 0.55f), 0.9f to Color.Transparent), Offset(0f, y), Size(size.width, 1.dp.toPx()))
+        }
+    ) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            val floor = maxHeight * STAND_AT
+            Box(Modifier.align(Alignment.TopCenter).offset(y = floor - ICON_FACE)) { Sign() }
+            Box(
+                Modifier.align(Alignment.TopCenter).offset(y = floor + 1.dp)
+                    .graphicsLayer { scaleY = -1f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(Brush.verticalGradient(0.38f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.34f)), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                    }
+            ) { Sign() }
+        }
+    }
+}
+
+/** Where a stand-in's sign stands on its floor, in shares of the card's height. */
+private const val STAND_AT = 0.66f
+
+/** At the foot of a card with no picture: when the app was last open, on the card in front alone. */
+@Composable
+private fun StandInSays(pkg: String, side: () -> Float) {
+    val context = LocalContext.current
+    val look = LocalHomeLook.current
+    val at = remember(pkg) { RecentApps.list(context).value?.firstOrNull { it.packageName == pkg }?.at } ?: return
+    val ago = remember(at) { boardAgo(at, System.currentTimeMillis()) }
+    Box(Modifier.fillMaxSize().padding(bottom = 30.dp).graphicsLayer { alpha = (1f - abs(side()) * 2.4f).coerceIn(0f, 1f) }, contentAlignment = Alignment.BottomCenter) {
+        BasicText(if (ago == "just now") "Open a moment ago" else "Last open $ago", style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Color.White.copy(alpha = 0.86f), shadow = androidx.compose.ui.graphics.Shadow(Color(0xB3000000), Offset(0f, 1f), blurRadius = 8f)))
     }
 }
 

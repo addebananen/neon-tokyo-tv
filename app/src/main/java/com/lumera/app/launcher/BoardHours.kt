@@ -184,6 +184,17 @@ internal object HomeCalls {
         return c.copy(at = to, words = if (c.city.isEmpty()) c.words else there(city, to))
     }
 
+    /** A weekly one [step] days on or back, at the same hour: the next such day there is. */
+    internal fun day(c: Call, step: Int, now: Long, zone: TimeZone = TimeZone.getDefault()): Call {
+        val to = Calendar.getInstance(zone).apply {
+            timeInMillis = c.at
+            add(Calendar.DAY_OF_YEAR, step)
+            while (timeInMillis <= now) add(Calendar.DAY_OF_YEAR, 7)
+            while (timeInMillis > now + 7 * DAY) add(Calendar.DAY_OF_YEAR, -7)
+        }.timeInMillis
+        return c.copy(at = to, words = if (c.city.isEmpty()) c.words else there(BoardCity.of(c.city), to))
+    }
+
     private fun there(city: BoardCity, at: Long) = "${boardClock(at, city.timeZone)} in ${city.title}"
 
     private val _version = MutableStateFlow(0)
@@ -255,6 +266,18 @@ internal fun HoursPage(item: BoardItem, room: BoardRoom, onClose: () -> Unit) {
                 }
                 true
             }
+            // (every week: which day)
+            code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (down) {
+                    if (set && call?.every == true) {
+                        val next = HomeCalls.day(call, if (code == KeyEvent.KEYCODE_DPAD_UP) 1 else -1, System.currentTimeMillis())
+                        HomeCalls.set(context, next)
+                        Log.i(TAG, "call ${city.title} every ${weekday(next.at)} ${boardClock(next.at)}")
+                        OsSounds.play(OsSounds.Kind.Move)
+                    } else if (e.repeatCount == 0) OsSounds.play(OsSounds.Kind.Edge)
+                }
+                true
+            }
             code in GalleryOk -> {
                 if (down && e.repeatCount == 0) armed[0] = true
                 else if (!down && armed[0]) {
@@ -280,6 +303,8 @@ private val SkyTall = 88.dp
 private val SkyAlone = 168.dp
 private val SkyOne = 112.dp
 private val SkyTwo = 250.dp
+/** A stretch of good hours this wide has room for its words. */
+private const val GoodWide = 0.15f
 
 private fun weekday(at: Long): String = SimpleDateFormat("EEEE", Locale.ENGLISH).format(at)
 
@@ -305,32 +330,48 @@ internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Home
     Canvas(Modifier.fillMaxSize().graphicsLayer { }) {
         mine.draw(this, HoursSide.toPx(), highest.toPx(), HoursWide.toPx(), tallest.toPx(), drawn.value)
         if (!one) theirs.draw(this, HoursSide.toPx(), SkyTwo.toPx(), HoursWide.toPx(), SkyTall.toPx(), drawn.value)
-        // Where both are up: light from the one day to the other, soft at its ends, and on the two edges it leaves
+        // Where both are up: one clean bracket in the gap, reaching for both skies (it was light between
+        // them, and read as smears along their edges, round 68)
         val left = HoursSide.toPx()
+        val wide = HoursWide.toPx()
         val under = (highest + tallest).toPx()
-        val two = if (one) under + 12.dp.toPx() else SkyTwo.toPx()
-        val soft = 22.dp.toPx()
-        val lip = 16.dp.toPx()
+        val mid = if (one) under + 15.dp.toPx() else (under + SkyTwo.toPx()) / 2
+        val reach = 7.dp.toPx()
+        val bend = 7.dp.toPx()
         plan.stretches.forEach { s ->
-            val a = left + HoursWide.toPx() * s.start
-            val b = left + HoursWide.toPx() * minOf(s.endInclusive, drawn.value)
-            if (b <= a) return@forEach
-            val all = Rect((a - soft / 2).coerceAtLeast(left), under - lip, (b + soft / 2).coerceAtMost(left + HoursWide.toPx()), two + lip)
-            drawContext.canvas.saveLayer(all.inflate(2f), Paint())
-            val h = all.height
-            drawRect(
-                if (one) Brush.verticalGradient(0f to Color.Transparent, lip / h to BoardWarm.copy(alpha = 0.66f), 1f to Color.Transparent, startY = all.top, endY = all.bottom)
-                else Brush.verticalGradient(
-                    0f to Color.Transparent, lip / h to BoardWarm.copy(alpha = 0.62f), 0.5f to BoardWarm.copy(alpha = 0.3f), 1f - lip / h to BoardWarm.copy(alpha = 0.62f), 1f to Color.Transparent,
-                    startY = all.top, endY = all.bottom
-                ), all.topLeft, all.size
-            )
-            val k = (soft / all.width).coerceAtMost(0.5f)
-            // (one that goes on past the line's own end is cut there, not let out)
-            val first = if (s.start <= 0.001f) Color.Black else Color.Transparent
-            val last = if (s.endInclusive >= 0.999f) Color.Black else Color.Transparent
-            drawRect(Brush.horizontalGradient(0f to first, k to Color.Black, 1f - k to Color.Black, 1f to last, startX = all.left, endX = all.right), all.topLeft - Offset(2f, 2f), Size(all.width + 4f, all.height + 4f), blendMode = BlendMode.DstIn)
-            drawContext.canvas.restore()
+            val a = left + wide * s.start
+            val b = left + wide * minOf(s.endInclusive, drawn.value)
+            if (b - a < bend * 2) return@forEach
+            // (one that goes on past the line's own end has no foot there)
+            val feet = listOf(a to (s.start > 0.001f), b to (s.endInclusive < 0.999f && drawn.value >= s.endInclusive))
+            val line = Path()
+            fun arm(x: Float, out: Float, to: Float) {
+                line.moveTo(x, to)
+                line.lineTo(x, mid + if (to < mid) -bend else bend)
+                line.quadraticTo(x, mid, x + out * bend, mid)
+            }
+            feet.forEachIndexed { n, (x, foot) ->
+                val out = if (n == 0) 1f else -1f
+                if (foot) { arm(x, out, under + reach); if (!one) arm(x, out, SkyTwo.toPx() - reach) }
+            }
+            val from = a + if (feet[0].second) bend else 0f
+            val to = b - if (feet[1].second) bend else 0f
+            val words = (a + left + wide * s.endInclusive) / 2
+            val half = 50.dp.toPx()
+            if (s.endInclusive - s.start >= GoodWide) {
+                line.moveTo(from, mid); line.lineTo(minOf(words - half, to), mid)
+                if (to > words + half) { line.moveTo(words + half, mid); line.lineTo(to, mid) }
+            } else { line.moveTo(from, mid); line.lineTo(to, mid) }
+            drawPath(line, BoardWarm, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+        }
+    }
+    // (said once on each that has the room, and out of the hand's way)
+    val wideOnes = remember(plan) { plan.stretches.filter { it.endInclusive - it.start >= GoodWide }.map { (it.start + it.endInclusive) / 2 } }
+    wideOnes.forEach { c ->
+        val off = kotlin.math.abs(plan.share(moment) - c) > 0.062f && call?.at?.let { it > plan.now && it <= plan.now + TwoDays.SPAN && kotlin.math.abs(plan.share(it) - c) < 0.062f } != true
+        val there by animateFloatAsState(if (off) 1f else 0f, tween(140), label = "GoodWords")
+        Box(Modifier.padding(start = HoursSide, top = if (one) highest + tallest + 5.dp else highest + tallest + 15.dp).width(HoursWide).graphicsLayer { alpha = there * drawn.value }) {
+            Along({ c }, Modifier.fillMaxWidth()) { BoardWords("Good to call", 13.5f, color = BoardWarm, bold = true) }
         }
     }
     Canvas(Modifier.fillMaxSize()) {
@@ -388,6 +429,7 @@ internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Home
     }
     Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
         SheetHint("\u25C0 \u25B6", "Turn the hour")
+        if (set && call?.every == true) SheetHint("\u25B2 \u25BC", "Day")
         if (at > 0) SheetHint("OK", if (!set) "Remind me" else if (call?.every == true) "Don\u2019t remind me" else "Every ${weekday(call!!.at)}")
         SheetHint("Back", "Close")
     }

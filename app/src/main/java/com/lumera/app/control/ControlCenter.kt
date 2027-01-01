@@ -647,6 +647,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         model.held = null
         if (!isOpen || model.page != CcPage.Main || model.focus != item) return@Runnable
         model.edit = item
+        before = CcRounds.items to item
         model.tip = false
         CcRounds.told(service, known = true)
         sounds?.select()
@@ -664,6 +665,18 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         model.edit = null
         sounds?.back()
         Log.i(TAG, "round buttons ${CcRoundRules.write(CcRounds.items)}")
+    }
+
+    /** The round buttons as they stood when one was picked up, and which one it was. */
+    private var before: Pair<List<CcItem>, CcItem>? = null
+
+    /** Back with a button in the hand: it was never moved or turned. */
+    private fun putBack() {
+        before?.let { (items, item) ->
+            if (items != CcRounds.items) CcRounds.keep(service, items)
+            model.focus = item
+        }
+        putDown()
     }
 
     /** With a button in the hand: Left and Right move it, Up and Down turn it into another. */
@@ -1072,7 +1085,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     private fun back() {
         if (model.ride >= 0) return
-        if (model.edit != null) return putDown()
+        if (model.edit != null) return putBack()
         if (model.page == CcPage.Main) return close()
         if (model.page == CcPage.Eq && eqFromAudio) {
             eqFromAudio = false
@@ -1922,6 +1935,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     fun setSleep(minutes: Int, quiet: Boolean) {
         handler.removeCallbacks(sleepTick)
         model.sleepMinutes = minutes.coerceAtLeast(0)
+        com.lumera.app.launcher.SleepTide.set(minutes)
         if (minutes <= 0) {
             sleepEndsAt[0] = 0L
             model.sleepLeft = -1L

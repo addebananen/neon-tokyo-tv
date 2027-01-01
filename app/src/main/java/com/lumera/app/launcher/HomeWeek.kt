@@ -36,6 +36,9 @@ internal enum class WeekKind(val title: String, val light: Color) {
 /** [seconds] of [kind] in the hour [hour] of the evening's day [day] (a day goes on until five in the morning). */
 internal data class WeekBit(val day: Long, val hour: Int, val kind: WeekKind, val seconds: Int)
 
+/** [name] had [seconds] of the evening's day [day]: a show, an artist, a channel, a game. */
+internal data class WeekName(val day: Long, val kind: WeekKind, val name: String, val seconds: Int)
+
 /** One day of it: how long each thing took, and its windows in the order they were lit. */
 internal data class WeekDay(val day: Long, val bits: List<WeekBit>) {
     val seconds: Int get() = bits.sumOf { it.seconds }
@@ -85,6 +88,29 @@ internal object WeekRules {
     /** The seven days that end with [today], each with what it held, the evening's hours after the day's. */
     fun week(bits: List<WeekBit>, today: Long): List<WeekDay> = (today - 6..today).map { d ->
         WeekDay(d, bits.filter { it.day == d }.sortedBy { (it.hour + 19) % 24 })
+    }
+
+    /** [names] with [name] on for [seconds] more: the longest of each kind and day are kept. */
+    fun addName(names: List<WeekName>, day: Long, kind: WeekKind, name: String, seconds: Int): List<WeekName> {
+        val said = name.replace(Regex("[\\s|]+"), " ").trim().take(48)
+        if (said.isEmpty() || seconds <= 0) return names
+        val out = names.filter { it.day in day - KEPT..day }.toMutableList()
+        val i = out.indexOfFirst { it.day == day && it.kind == kind && it.name.equals(said, ignoreCase = true) }
+        if (i >= 0) out[i] = out[i].copy(seconds = out[i].seconds + seconds) else out.add(WeekName(day, kind, said, seconds))
+        return out.groupBy { it.day to it.kind }.values.flatMap { of -> if (of.size <= NAMES) of else of.sortedByDescending { if (it.name == said) Int.MAX_VALUE else it.seconds }.take(NAMES) }
+    }
+    private const val NAMES = 12
+
+    /** What a day's page says of [kind]: those with five minutes or more, the longest first, [most] of them. */
+    fun named(names: List<WeekName>, day: Long, kind: WeekKind, most: Int): List<WeekName> =
+        names.filter { it.day == day && it.kind == kind && it.seconds >= 300 }.sortedByDescending { it.seconds }.take(most)
+
+    fun writeNames(names: List<WeekName>): String = names.joinToString("\n") { "${it.day}|${it.kind.name}|${it.seconds}|${it.name}" }
+
+    fun readNames(text: String?): List<WeekName> = text.orEmpty().split('\n').mapNotNull { line ->
+        val f = line.split('|', limit = 4)
+        val kind = WeekKind.entries.firstOrNull { it.name == f.getOrNull(1) } ?: return@mapNotNull null
+        WeekName(f[0].toLongOrNull() ?: return@mapNotNull null, kind, f.getOrNull(3)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null, f[2].toIntOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null)
     }
 
     fun write(bits: List<WeekBit>): String = bits.joinToString(";") { "${it.day},${it.hour},${it.kind.name},${it.seconds}" }
@@ -154,6 +180,7 @@ internal object WeekRules {
 internal object HomeWeek {
     private const val PREFS = "neon_home_week"
     private const val TAG = "HomeWeek"
+    private const val NAMES = "names:"
     /** What is on is written down this often, so a box whose plug is pulled loses no more. */
     private const val EVERY = 5 * 60_000L
     private val _version = MutableStateFlow(0)
@@ -173,8 +200,10 @@ internal object HomeWeek {
         _version.value += 1
     }
 
+    fun names(context: Context, profileId: String): List<WeekName> = WeekRules.readNames(context.prefsOf(PREFS).getString(NAMES + profileId, null))
+
     fun forget(context: Context, profileId: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(profileId).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(profileId).remove(NAMES + profileId).apply()
         _version.value += 1
     }
 
@@ -210,9 +239,26 @@ internal object HomeWeek {
         val kind = kindOf(c, pkg, name) ?: return
         val who = HomeProfiles.get(c).active().id
         val next = WeekRules.add(get(c, who), since, now, kind)
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(who, WeekRules.write(next)).apply()
+        val called = nameOf(c, pkg, kind)
+        val named = if (called == null) null else WeekRules.addName(names(c, who), WeekRules.day(now), kind, called, ((now - since) / 1000).toInt())
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(who, WeekRules.write(next)).apply { if (named != null) putString(NAMES + who, WeekRules.writeNames(named)) }.apply()
         _version.value += 1
         Log.i(TAG, "${kind.name}: ${(now - since) / 1000} s")
+    }
+
+    private val sessions by lazy { app?.getSystemService(android.media.session.MediaSessionManager::class.java) }
+
+    /** What it was, as one would say it: the show, the artist, the channel, the game; null where nobody tells. */
+    private fun nameOf(c: Context, pkg: String, kind: WeekKind): String? {
+        if (kind == WeekKind.Bass) return null
+        fun label() = if (pkg == c.packageName) null else runCatching { c.packageManager.run { getApplicationLabel(getApplicationInfo(pkg, 0)).toString() } }.getOrNull()
+        if (kind == WeekKind.Games) return if (pkg.startsWith("com.retroarch")) com.lumera.app.os.RetroLibrary.lastGame(c)?.name ?: label() else label()
+        val playing = runCatching { sessions?.getActiveSessions(android.content.ComponentName(c, NowPlayingListener::class.java)) }.getOrNull().orEmpty()
+            .filter { kind == WeekKind.Music || it.packageName == pkg }
+            .firstOrNull { it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING } ?: return label()
+        val said = playing.metadata ?: return label()
+        // (a series by its name and not the episode's, a song by who sings it, a video by its channel)
+        return said.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() } ?: said.getString(android.media.MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() } ?: label()
     }
 
     private fun kindOf(c: Context, pkg: String, name: String?): WeekKind? = when {

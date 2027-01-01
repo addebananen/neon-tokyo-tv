@@ -106,6 +106,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -740,10 +741,16 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         // (the Control Center too: Home stood near black with sharp words under it, and as light
         // under Settings, round 61)
         com.lumera.app.control.CcShown.on)
-    val fullHush by animateFloatAsState(
-        if (fullSheet) 1f else 0f,
-        tween(if (fullSheet) 280 else 420, easing = FastOutSlowInEasing), label = "fullHush"
-    )
+    // (a sheet that goes leaves Home there: its rows are on their way in the very frame the sheet
+    // is gone from, and land softly. From nothing, slow off the mark, the frame between held only
+    // blur, round 68)
+    val sheetAbove by rememberUpdatedState(fullSheet)
+    val veilRuns = remember { Animatable(if (fullSheet) 1f else 0f) }
+    LaunchedEffect(fullSheet) {
+        if (!fullSheet && veilRuns.value > HomeThere) veilRuns.snapTo(HomeThere)
+        veilRuns.animateTo(if (fullSheet) 1f else 0f, if (fullSheet) tween(280, easing = FastOutSlowInEasing) else tween(300, easing = PageEase))
+    }
+    val fullHush by remember { derivedStateOf { if (sheetAbove) veilRuns.value else veilRuns.value.coerceAtMost(HomeThere) } }
     LaunchedEffect(Unit) { snapshotFlow { fullHush > 0.5f }.collect { HomeSheets.hushed = it } }
     LaunchedEffect(fullSheet) {
         HomeSheets.veiled = fullSheet
@@ -798,16 +805,18 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             }
         }
     }
+    // (Home's own words lead the light as they come back: two things crossing in step are both half there)
+    fun steppedBack(): Float = if (sheetAbove) fullHush else fullHush * fullHush
     // How much of Home shows: its entrance, less the quiet (and the rows, less the picker), and
     // none of it while the rising tide wake's ring is still on its way past
-    fun topShown(): Float = ignite.value * (1f - maxOf(hush, UiUnderSheet * fullHush)) * (1f - TideVeil.amount.floatValue)
+    fun topShown(): Float = ignite.value * (1f - maxOf(hush, UiUnderSheet * steppedBack())) * (1f - TideVeil.amount.floatValue)
     // Neon Tokyo OS: under the Control Center the rows step back too, so no bright icon glows
     // through its glass (round 17: the Tokyo tile's pink showed through and under the panel)
     val ccHush by animateFloatAsState(
         if (com.lumera.app.os.NeonOs.active && com.lumera.app.control.CcShown.on) 1f else 0f,
         tween(220, easing = FastOutSlowInEasing), label = "ccHush"
     )
-    fun shown(): Float = ignite.value * (1f - maxOf(hush, sheetHush, UiUnderSheet * fullHush)) * (1f - TideVeil.amount.floatValue)
+    fun shown(): Float = ignite.value * (1f - maxOf(hush, sheetHush, UiUnderSheet * steppedBack())) * (1f - TideVeil.amount.floatValue)
 
     // Puts the app with [key] on the Home tile at [index]; one already on Home trades places
     fun placeOnHome(key: String, index: Int) {
@@ -1312,6 +1321,11 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             wallpaper = paper
                             spotOn = false
                         }
+                        // (the volume's number, and what is left of the sleep timer: first in the row, so no button moves for them)
+                        if (com.lumera.app.os.NeonOs.box) {
+                            WaterSays(water, { 1f })
+                            SleepsIn(water, next = profilePill) { up(NeonWallpaper.TOKYO) }
+                        }
                         RoundButton(profile.name, namesAlways, Modifier.focusRequester(profilePill), onClick = {
                             reopen = profilePill
                             showProfiles = true
@@ -1614,8 +1628,6 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     BoardPageGoes(board)
                     BoardTools(board, Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp))
                 }
-
-                if (com.lumera.app.os.NeonOs.box) WaterSays(water, { shown() })
 
                 AnimatedVisibility(
                     visible = lifted != null,
@@ -3125,6 +3137,17 @@ private fun BoxScope.TubeCore(shape: RoundedCornerShape, color: Color, lit: () -
                 }
             }
     )
+}
+
+/** What is left of the sleep timer, on a button that opens it. As the timer goes the focus is on [next]. */
+@Composable
+private fun SleepsIn(w: WaterState, next: FocusRequester, onFocus: () -> Unit) {
+    val gone = SleepTide.ends == 0L
+    var on by remember { mutableStateOf(false) }
+    LaunchedEffect(gone) { if (gone && on) runCatching { next.requestFocus() } }
+    if (w.minutes > 0) RoundButton(com.lumera.app.control.SleepRules.label(w.minutes), true, Modifier.onFocusChanged { on = it.hasFocus }.graphicsLayer { alpha = w.tideSeen.value }, onClick = {
+        com.lumera.app.overlay.NeonOverlayService.openControlPage(com.lumera.app.control.CcPage.Sleep)
+    }, onFocus = onFocus) { ink -> ButtonGlyph(Glyph.Moon, ink) }
 }
 
 /**

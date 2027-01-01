@@ -479,6 +479,52 @@ class HomeBoardTest {
     }
 
     @Test
+    fun `a weekly call is turned to another day at the same hour`() = inSweden {
+        val now = at("2027-03-20 12:00")
+        val sunday = HomeCalls.made("3", "city1", BoardCity.Tokyo, "Mum", at("2027-03-21 18:30")).copy(every = true)
+        assertEquals(at("2027-03-22 18:30"), HomeCalls.day(sunday, 1, now).at)
+        // a day back is today's while that hour is still to come, and next week's once it has been
+        assertEquals(at("2027-03-20 18:30"), HomeCalls.day(sunday, -1, now).at)
+        assertEquals(at("2027-03-27 18:30"), HomeCalls.day(sunday, -1, at("2027-03-20 19:00")).at)
+        // all the way round is the day it was, never more than a week off
+        var c = sunday
+        repeat(7) { c = HomeCalls.day(c, 1, now); assertTrue(c.at > now && c.at <= now + 7 * 86_400_000L) }
+        assertEquals(sunday.at, c.at)
+    }
+
+    @Test
+    fun `a day knows its hours by name`() {
+        var names = WeekRules.addName(emptyList(), 10, WeekKind.Films, "Slow Horses", 300)
+        names = WeekRules.addName(names, 10, WeekKind.Films, "slow  horses", 600)
+        names = WeekRules.addName(names, 10, WeekKind.Films, "Dune | Part\nTwo", 400)
+        names = WeekRules.addName(names, 10, WeekKind.Music, "Anri", 100)
+        assertEquals(names, WeekRules.readNames(WeekRules.writeNames(names)))
+        assertEquals(listOf("Slow Horses" to 900, "Dune Part Two" to 400), WeekRules.named(names, 10, WeekKind.Films, 4).map { it.name to it.seconds })
+        // a song half heard is not what the day went to
+        assertTrue(WeekRules.named(names, 10, WeekKind.Music, 4).isEmpty())
+        assertTrue(WeekRules.addName(names, 10, WeekKind.Films, "  ", 300) == names)
+        // kept for two weeks, and a dozen of a kind each day with the one on now always among them
+        assertEquals(1, WeekRules.addName(names, 40, WeekKind.Films, "Frieren", 300).size)
+        var many = emptyList<WeekName>()
+        for (i in 1..20) many = WeekRules.addName(many, 10, WeekKind.Clips, "channel $i", if (i < 20) 900 else 60)
+        assertEquals(12, many.size)
+        assertTrue(many.any { it.name == "channel 20" })
+        assertTrue(WeekRules.readNames("nonsense\n3|Films|x|y\n|||").isEmpty())
+    }
+
+    @Test
+    fun `the tide is high with all the time left and on the floor at the end`() {
+        val m = 60_000L
+        assertTrue(SleepTide.level(45 * m, 45 * m) > SleepTide.level(20 * m, 45 * m))
+        assertEquals(0f, SleepTide.level(0, 45 * m), 0.001f)
+        assertEquals(0f, SleepTide.level(-5, 45 * m), 0.001f)
+        assertEquals(45, SleepTide.minutes(45 * m, 0))
+        assertEquals(45, SleepTide.minutes(45 * m, 1))
+        assertEquals(44, SleepTide.minutes(45 * m, m))
+        assertEquals(1, SleepTide.minutes(45 * m, 45 * m))
+    }
+
+    @Test
     fun `a widget waits while another is over its place`() {
         assertTrue(BoardSpots.apart(0f, 100f, 50f, 100f) < 0f)
         assertTrue(BoardSpots.apart(0f, 100f, 112f, 100f) > 0f)

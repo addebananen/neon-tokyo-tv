@@ -512,8 +512,8 @@ private fun RoundHints(model: CcModel, modifier: Modifier) {
     val edit = model.edit
     val says = when {
         edit == null -> listOf("Hold OK" to "to move or change it")
-        CcRoundRules.stays(edit) -> listOf("\u25C0 \u25B6" to "Move", "OK" to "Done")
-        else -> listOf("\u25C0 \u25B6" to "Move", "\u25B2 \u25BC" to "Change", "OK" to "Done")
+        CcRoundRules.stays(edit) -> listOf("\u25C0 \u25B6" to "Move", "OK" to "Done", "Back" to "Undo")
+        else -> listOf("\u25C0 \u25B6" to "Move", "\u25B2 \u25BC" to "Change", "OK" to "Done", "Back" to "Undo")
     }
     Row(modifier, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(11.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
         says.forEach { (key, what) ->

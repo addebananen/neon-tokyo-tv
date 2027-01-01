@@ -150,7 +150,7 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
             val days = rememberWeek(room)
             val bits = days.flatMap { it.bits }
             WeekPage(
-                days, own = remember { !HomeBoard.untouched(context, room.profile.id) }, onMake = if (!WeekRules.known(bits)) null else ({
+                days, names = rememberWeekNames(room), own = remember { !HomeBoard.untouched(context, room.profile.id) }, onMake = if (!WeekRules.known(bits)) null else ({
                     // (the day waited for and the city of somebody stay as they were told)
                     val day = items.firstOrNull { it.kind == BoardKind.Countdown }?.opts.orEmpty()
                     val home = items.firstOrNull { it.kind == BoardKind.City && it.opts["who"] != null }
@@ -211,6 +211,7 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
                 LaunchedEffect(Unit) { if (!hushed) { withTimeoutOrNull(400L) { snapshotFlow { HomeSheets.hushed }.first { it } }; hushed = true } }
                 if (hushed) OsNameSheet(
                     title = "Who lives in ${BoardCity.of(item.opts["city"]).title}?", initial = item.opts["who"].orEmpty(), face = null, maxLength = 12, mark = Glyph.Person, night = true, blank = true,
+                    likely = listOf("Mum", "Dad", "Sister", "Brother", "Friend"),
                     onDone = { name -> keep(items.map { if (it.id == p.id) it.with("who", name.ifBlank { null }) else it }); ui.panel = null },
                     onClose = { ui.panel = null }
                 )

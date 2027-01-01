@@ -368,6 +368,15 @@ internal fun rememberWeek(room: BoardRoom): List<WeekDay> {
     return remember(real, today, room.sample) { WeekRules.week(if (HomeBoard.demo || (room.sample && real.sumOf { it.seconds } < 3600)) BoardSamples.week(today) else real, today) }
 }
 
+/** What those days went to by name, as far as it was told. */
+@Composable
+internal fun rememberWeekNames(room: BoardRoom): List<WeekName> {
+    val context = LocalContext.current
+    val version by HomeWeek.version.collectAsState()
+    val today = WeekRules.day(rememberMinute())
+    return remember(version, today, room.profile.id) { if (HomeBoard.demo) BoardSamples.names(today) else HomeWeek.names(context, room.profile.id) }
+}
+
 @Composable
 private fun weekFact(room: BoardRoom): BoardFact {
     val days = rememberWeek(room)
@@ -672,6 +681,19 @@ internal object BoardSamples {
             b(2, 17, WeekKind.Music, 60), b(2, 18, WeekKind.Music, 35), b(2, 19, WeekKind.Clips, 30), b(2, 20, WeekKind.Films, 60), b(2, 21, WeekKind.Films, 60), b(2, 22, WeekKind.Films, 60), b(2, 23, WeekKind.Films, 40),
             b(1, 11, WeekKind.Music, 55), b(1, 14, WeekKind.Games, 60), b(1, 15, WeekKind.Games, 60), b(1, 16, WeekKind.Games, 30), b(1, 20, WeekKind.Films, 60), b(1, 21, WeekKind.Films, 60),
             b(0, 17, WeekKind.Music, 40), b(0, 19, WeekKind.Clips, 30)
+        )
+    }
+
+    /** What [week] went to. */
+    fun names(today: Long): List<WeekName> {
+        fun n(ago: Int, kind: WeekKind, name: String, min: Int) = WeekName(today - ago, kind, name, min * 60)
+        return listOf(
+            n(6, WeekKind.Music, "Hiroshi Sato", 50), n(6, WeekKind.Films, "Slow Horses", 105),
+            n(5, WeekKind.Clips, "Abroad in Japan", 40), n(5, WeekKind.Films, "Slow Horses", 80),
+            n(4, WeekKind.Films, "Frieren", 58),
+            n(2, WeekKind.Music, "Mariya Takeuchi", 55), n(2, WeekKind.Music, "Tatsuro Yamashita", 40), n(2, WeekKind.Clips, "Abroad in Japan", 20), n(2, WeekKind.Clips, "Davie504", 10), n(2, WeekKind.Films, "Spirited Away", 125), n(2, WeekKind.Films, "Slow Horses", 95),
+            n(1, WeekKind.Music, "Anri", 55), n(1, WeekKind.Games, "Mario Kart 8", 150), n(1, WeekKind.Films, "Dune", 120),
+            n(0, WeekKind.Music, "Anri", 40), n(0, WeekKind.Clips, "Abroad in Japan", 30)
         )
     }
 

@@ -80,6 +80,9 @@ internal object HomeSheets {
 /** How far Home's own tiles and words step back under a full sheet (what is left is blurred into light). */
 internal const val UiUnderSheet = 0.86f
 
+/** How far the light still covers Home in the very frame a sheet has gone from. */
+internal const val HomeThere = 0.66f
+
 /** Keeps Home blurred live under the sheet for as long as this is composed. */
 @Composable
 internal fun KeepsHomeLive() {
@@ -262,6 +265,9 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
         LaunchedEffect(quarter) {
             snapshotFlow { now() >= 1f }.distinctUntilChanged().collectLatest { settled ->
                 if (!settled) {
+                    // (the still is the light all the way out: blurring Home anew for each frame of
+                    // its way back is what made the sheet's blur stand there alone, round 68)
+                    snapshotFlow { now() <= 0f }.first { it }
                     still.value = null
                     if (taker[0] != null) {
                         delay(LetGoMs)
@@ -360,27 +366,26 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
             scale(sw / w, sh / h, pivot = Offset.Zero) { drawLayer(sharp) }
         }
         // (live, never a still, while a sheet asks for it: the welcome's looks)
-        val img = if (v >= 1f && HomeSheets.live == 0) still.value else null
+        val img = if (HomeSheets.live == 0) still.value else null
         if (img != null && img.width == sw && img.height == sh) {
             if (held[0] !== img) {
                 held[0] = img
                 light.record(IntSize(sw, sh)) { drawImage(img) }
             }
-            keep.record(IntSize(sw, sh)) { drawLayer(quarter) }
-            keep.alpha = 0f
-            drawLayer(keep)
+            if (v >= 1f) {
+                keep.record(IntSize(sw, sh)) { drawLayer(quarter) }
+                keep.alpha = 0f
+                drawLayer(keep)
+            }
         } else {
             held[0] = null
             light.record(IntSize(sw, sh)) { drawLayer(quarter) }
         }
-        // The light comes in first, so the cross never shows the film through a thinned Home
-        light.alpha = (v * 1.7f).coerceAtMost(1f)
+        // Home whole, and its light over it: the cross never shows the film through a thinned Home,
+        // and no layer as large as the screen has to be faded
+        if (v < 1f) drawLayer(sharp)
+        light.alpha = v
         scale(w / sw, h / sh, pivot = Offset.Zero) { drawLayer(light) }
-        if (v < 1f) {
-            fade.record { drawLayer(sharp) }
-            fade.alpha = 1f - v
-            drawLayer(fade)
-        }
     }
 }
 

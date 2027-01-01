@@ -588,6 +588,7 @@ class NeonHomeActivity : ComponentActivity() {
             // (and the system's own animation left out, which played over the zoom: the second of
             // two presses, run 50456553880, began a second transition that showed a black screen)
             if (com.lumera.app.os.NeonOs.active && ((!twice && AppLeave.arrive()) || twice)) AppLeave.stillWindow(this)
+            HomeBackTo.pressed()
             homePresses.intValue++
             previewSwitcher = null
             if (twice) switcherOpens.intValue++

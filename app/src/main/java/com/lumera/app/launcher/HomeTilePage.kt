@@ -68,7 +68,7 @@ internal fun HomeTilePage(slots: List<HomeSlot>, index: Int, apps: List<Installe
     var sure by remember { mutableStateOf(false) }
     // (the box's own page for the app on the tile: its storage, taking it off)
     val page = remember(slot) { runCatching { context.packageManager.getApplicationInfo(slot.key, 0) }.isSuccess }
-    val buttons = remember(page, sure) { listOfNotNull("Move it", if (page) "App info" else null, if (sure) "Put them back?" else "The first apps again") }
+    val buttons = remember(page, sure) { listOfNotNull("Move it", if (page) "App info" else null, if (sure) "Put them back?" else "Reset the row") }
     val armed = remember { booleanArrayOf(false) }
     LaunchedEffect(Unit) { Log.i("HomeBoard", "tile page, ${slot.name}, ${choices.size} to choose from") }
     BoardPage("Another app here", onClose, onKey = { e, down ->

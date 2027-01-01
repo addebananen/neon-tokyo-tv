@@ -229,6 +229,12 @@ hkey DPAD_CENTER; sleep 2
 h_shot cc-round-done
 adb logcat -d -s ControlCenter:I | grep "round button" | tail -n 4 >> "$h_log"
 grep -q "round buttons .*Themes,AirPlay\|round buttons .*Themes,Inputs" "$h_log" || fail "Control Center: a round button could not be changed and moved"
+# (Back with one in the hand: it was never moved)
+r0=$(adb logcat -d -s ControlCenter:I | grep "round buttons" | tail -n 1 | sed 's/.*round buttons //')
+hkey HOLD; sleep 2; hkey DPAD_RIGHT; sleep 1; hkey BACK; sleep 2
+r1=$(adb logcat -d -s ControlCenter:I | grep "round buttons" | tail -n 1 | sed 's/.*round buttons //')
+echo "round buttons before $r0, after Back $r1" >> "$h_log"
+[ "$r0" = "$r1" ] || fail "Control Center: Back did not put a round button back"
 hoff
 adb logcat -d -s ControlCenter:I | grep "sound: " | tail -n 2 >> "$h_log"
 grep -q "sound: bt:.* done" "$h_log" || fail "Sound output: OK on a pair of headphones did not move the sound there"
@@ -422,6 +428,9 @@ n=$(b_said "hours,"); key DPAD_RIGHT; sleep 4; key DPAD_CENTER; b_until "hours,"
 h_shot city-hours
 key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 2; key DPAD_CENTER; sleep 7
 h_shot city-hours-set
+# (once more: every week, and Up turns the day)
+key DPAD_CENTER; sleep 3; key DPAD_UP; sleep 7
+h_shot city-hours-weekly
 key BACK; sleep 3
 h_shot board-city-look
 sleep 10
@@ -433,6 +442,10 @@ key DPAD_UP; sleep 2; key DPAD_CENTER; sleep 2; key DPAD_UP; sleep 2; key DPAD_C
 h_shot start-answered
 n=$(b_said "started anew"); key DPAD_CENTER; sleep 2; key DPAD_CENTER; b_until "started anew" "$n"; sleep 26
 h_shot board-made
+# (who it is that lives there: one press on a name that lies ready)
+n=$(adb logcat -d -s OsName:I | grep -c "done "); key DPAD_CENTER
+for _ in $(seq 1 30); do [ "$(adb logcat -d -s OsName:I | grep -c "done ")" -gt "$n" ] && break; sleep 0.5; done; sleep 14
+h_shot board-made-named
 adb logcat -d -s HomeBoard:I | tail -n 20 >> "$h_log"
 grep -q "call Tokyo" "$h_log" || fail "widgets: no reminder could be set on a city"
 grep -q "started anew" "$h_log" || fail "widgets: the three questions made no board"
@@ -463,6 +476,12 @@ b_up; sleep 10
 h_shot week-large
 n=$(b_said "week,"); key DPAD_CENTER; b_until "week," "$n"; sleep 20
 h_shot week-page
+# (up to one day's own house: what it went to, name by name)
+n=$(b_said "week, day"); key DPAD_LEFT; sleep 3; key DPAD_CENTER; b_until "week, day" "$n"; sleep 14
+h_shot week-day
+key DPAD_LEFT; sleep 12
+h_shot week-day-before
+key BACK; sleep 8
 key DPAD_LEFT; sleep 4; key DPAD_DOWN; sleep 5
 h_shot week-page-make
 n=$(b_said "started anew"); key DPAD_CENTER; b_until "started anew" "$n"; sleep 26
@@ -487,6 +506,13 @@ h_shot home-volume-high
 sleep 4; vol mute; sleep 7
 h_shot home-volume-muted
 vol mute; sleep 4
+# (the sleep timer as the tide on Home: high with all of it left, low near its end)
+tide() { adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es os_sleep "$1" > /dev/null 2>&1; }
+tide 45; sleep 14
+h_shot home-sleep-tide
+adb logcat -d -s OsCiHooks:I | grep "sleep in" | tail -n 2 >> "$h_log"
+grep -q "sleep in 45: true" "$h_log" || fail "Home: the sleep timer could not be set"
+tide 0; sleep 6
 adb logcat -d -s WaterLine:I NeonOverlay:I | grep -i "volume" | tail -n 16 >> "$h_log"
 grep -q "WaterLine.*volume [1-9]" "$h_log" || fail "Home: the volume did not raise the water"
 # (OK held on an app's tile: another app in its place; Home is blurred light behind it, no word of it to read)
