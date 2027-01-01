@@ -253,15 +253,16 @@ class AlbumTest {
             val there = AlbumWallpaper.beside(m)
             assertTrue(at.k <= 1f && there.k <= 1f && at.beside == m)
             val (x, y) = AlbumWallpaper.corner(a, at)
-            assertTrue(x in 1919f..1921f && y <= 0f && y + a.h * at.k >= 2159f)
+            assertTrue(x <= 1921f && x + a.w * at.k >= 3839f && y <= 0f && y + a.h * at.k >= 2159f)
             val (u, v) = AlbumWallpaper.corner(m, there)
-            assertTrue(abs(u) <= 1f && u + m.w * there.k >= 1919f && v <= 0f && v + m.h * there.k >= 2159f)
+            assertTrue(u <= 1f && u + m.w * there.k >= 1919f && v <= 0f && v + m.h * there.k >= 2159f)
         }
         // Round all the sizes and back to where it began
         var at = AlbumWallpaper.placed(a)
         val seen = ArrayList<AlbumWallpaper.Place>()
-        repeat(AlbumWallpaper.sizes(a).size + 1) { at = AlbumWallpaper.sized(a, at, mates = mates); seen.add(at) }
-        assertEquals(1, seen.count { it.beside != null })
+        repeat(AlbumWallpaper.sizes(a).size) { at = AlbumWallpaper.sized(a, at); seen.add(at) }
+        assertTrue("a size is no second picture", seen.none { it.beside != null })
+        assertNull(AlbumWallpaper.sized(a, AlbumWallpaper.paired(a, same)).beside)
     }
 
     @Test
@@ -284,5 +285,83 @@ class AlbumTest {
         assertEquals(0, Photo.lightOf(0xFFD02020.toInt()))
         assertEquals(-1, Photo.lightOf(0xFF808488.toInt()))
         assertEquals(-1, Photo.lightOf(0xFF050A14.toInt()))
+    }
+
+    private fun people(id: Int, w: Int, h: Int, vararg faces: Float) = Photo("p$id", File("p$id.jpg"), w, h, 1_000_000_000L * id, 0L, faces = faces, finder = AlbumFaces.FINDER)
+
+    @Test
+    fun `nobody's head is cut where two stand side by side, or lies behind Home's tiles`() {
+        val high = people(1, 2688, 4032, 0.42f, 0.28f, 0.055f, 0.68f, 0.21f, 0.04f)
+        // (somebody at the very foot can't be both on the screen and above the tiles)
+        val low = people(2, 2688, 4032, 0.5f, 0.97f, 0.05f)
+        val wide = people(3, 3000, 3600, 0.12f, 0.3f, 0.04f, 0.5f, 0.25f, 0.04f)
+        val all = listOf(high, low, wide)
+        assertEquals(listOf("p3"), AlbumWallpaper.mates(high, all).map { it.id })
+        assertTrue(AlbumWallpaper.mates(low, all).isEmpty())
+        for ((right, left) in listOf(high to wide, wide to high)) {
+            val at = AlbumWallpaper.paired(right, left)
+            for ((p, place, sideways) in listOf(Triple(right, at, 0.5f..1f), Triple(left, AlbumWallpaper.beside(left), 0f..0.5f))) {
+                val (left, top) = AlbumWallpaper.corner(p, place)
+                val wide = p.w * place.k
+                for (i in 0 until p.faces!!.size / 3) {
+                    val x = (left + p.faces!![i * 3] * wide) / AlbumWallpaper.W
+                    val y = (top + p.faces!![i * 3 + 1] * p.h * place.k) / AlbumWallpaper.H
+                    assertTrue("${p.id} at $x", x in sideways)
+                    assertTrue("${p.id} at $y down", y > 0f && y < AlbumWallpaper.homeTabs + AlbumWallpaper.TILES)
+                }
+                assertTrue("no hole beside it", if (sideways.start > 0f) left < AlbumWallpaper.W * 0.5f && left + wide > AlbumWallpaper.W - 1f else left + wide > AlbumWallpaper.W * 0.5f && left < 1f)
+            }
+        }
+        // (up and down keeps it in its half)
+        val at = AlbumWallpaper.paired(wide, high)
+        assertEquals(at.x, AlbumWallpaper.moved(wide, at, 0f, 40f).x, 0f)
+    }
+
+    @Test
+    fun `years are counted one way, and over the turn of the year by the calendar`() {
+        fun day(y: Int, m: Int, d: Int) = Calendar.getInstance().apply { clear(); set(y, m, d, 12, 0) }.timeInMillis
+        assertEquals("Two years ago this week", AlbumDeck.memory(day(2024, Calendar.JUNE, 4), day(2026, Calendar.JUNE, 5)))
+        assertEquals("The last days of 2024", AlbumDeck.memory(day(2024, Calendar.DECEMBER, 31), day(2027, Calendar.JANUARY, 1)))
+        assertEquals("The first days of 2024", AlbumDeck.memory(day(2024, Calendar.JANUARY, 2), day(2026, Calendar.DECEMBER, 31)))
+        assertNull(AlbumDeck.memory(day(2024, Calendar.MARCH, 2), day(2026, Calendar.JUNE, 5)))
+        assertTrue(AlbumDeck.isMemory("The last days of 2024"))
+    }
+
+    @Test
+    fun `the face finder's file holds what the net asks for, and sees no one in an empty picture`() {
+        assertNull(AlbumFaces.find(IntArray(160 * 96) { 0xFF335577.toInt() }, 160, 96))
+    }
+
+    @Test
+    fun `somebody always hidden in a picture of the whole screen gets it a little smaller`() {
+        val low = people(7, 4032, 2688, 0.55f, 0.5f, 0.05f, 0.4f, 0.18f, 0.05f)
+        val at = AlbumWallpaper.placed(low)
+        assertTrue("${at.k}", AlbumWallpaper.clear(low, at) && at.k <= 1f)
+        assertTrue("no size is lost", AlbumWallpaper.sizes(low).any { low.w * it >= AlbumWallpaper.W - 1f && low.h * it >= AlbumWallpaper.H - 1f })
+    }
+
+    @Test
+    fun `this week is the same week after a leap year, on Home and in the album`() {
+        fun day(y: Int, m: Int, d: Int) = Calendar.getInstance().apply { clear(); set(y, m, d, 12, 0) }.timeInMillis
+        val now = day(2026, Calendar.DECEMBER, 30)
+        for (d in 24..31) {
+            val p = photo(d, 4032, 3024, day(2024, Calendar.DECEMBER, d))
+            assertEquals("$d", AlbumDeck.memory(p.taken, now) != null, AlbumDeck.thisDay(listOf(p), now).any { it.week })
+        }
+    }
+
+    @Test
+    fun `what stands on the screen is not dealt again by a new pack`() {
+        val photos = List(12) { photo(it, 4032, 3024) }
+        val old = AlbumDeck(photos, AlbumOrder.Time, 0L)
+        val on = List(4) { old.take() }
+        val next = AlbumDeck(photos, AlbumOrder.Time, 0L).standing(old)
+        assertTrue(next.ahead(8).none { it in on })
+    }
+
+    @Test
+    fun `a face low in a square picture comes up over the tiles`() {
+        val cat = people(8, 3024, 3024, 0.54f, 0.68f, 0.036f)
+        assertTrue(AlbumWallpaper.clear(cat, AlbumWallpaper.placed(cat)))
     }
 }

@@ -27,7 +27,8 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
         val told = when {
             then.ago == 0 -> "This year"
             !week && !month -> AlbumStage.spelt(then.ago) + " ago"
-            week && then.year + then.ago != last -> "New Year, " + AlbumStage.spelt(then.ago).replaceFirstChar { it.lowercase() } + " ago"
+            // (the year stands over it: "three years ago" beside 2024 in December of 2026 was a riddle)
+            week && then.year + then.ago != last -> if (then.year + then.ago > last) "Its first days" else "Its last days"
             else -> AlbumStage.spelt(then.ago) + if (week) " ago this week" else " ago this month"
         }
         val day = days(photos)
@@ -79,7 +80,8 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
 
     override fun step(now: Double, dt: Float) {
         if (stops.isEmpty()) return
-        // (it opens on the year of the picture that is handed to it)
+        // (it goes on from where it was last time; or it opens on the year of the picture that is handed to it)
+        if (looked == 0) { to = stage.dayAt % stops.size; from = to }
         lead?.let { l -> stops.indexOfFirst { l in it.photos }.takeIf { it >= 0 }?.let { to = it; from = it }; lead = null }
         if (++looked % 600 == 0 && dayOf(stage.today()) != today) stale = true
         val here = stop(to)
@@ -93,6 +95,7 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
         next.open()
         if (next.settled) before.open()
         stops.forEach { if (it !== here && it !== next && it !== before) it.close() }
+        stage.dayAt = Math.floorMod(to + 1, stops.size)
         val by = if (owed != 0) Integer.signum(owed) else if (goes && now - since > stage.hold(HOLD)) 1 else 0
         if (by == 0 || !stop(to + by).settled) return
         wayFor = if (owed != 0) QUICK else SLOW
@@ -224,7 +227,7 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
                 val off = under + n - at
                 val alpha = (1f - abs(off) * 1.45f).coerceIn(0f, 1f)
                 if (alpha <= 0f) continue
-                ink.alpha = (alpha * 245).roundToInt()
+                ink.alpha = (alpha * 245 * stage.saidBy).roundToInt()
                 c.drawText(DIGITS[(under.toInt() + n) % 10], pen + cell / 2, base + off * 400f * s, ink)
             }
             pen += cell
@@ -234,11 +237,11 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
         fun told(x: Stop, alpha: Float) {
             if (alpha <= 0f) return
             ink.textSize = 72f * s
-            ink.alpha = (alpha * 255).roundToInt()
+            ink.alpha = (alpha * 255 * stage.saidBy).roundToInt()
             c.drawText(x.told, LEFT * s, base + 128f * s, ink)
             small.textSize = 50f * s
             small.color = Color.WHITE
-            small.alpha = (alpha * 200 * stage.fine).roundToInt()
+            small.alpha = (alpha * 200 * stage.fine * stage.saidBy).roundToInt()
             c.drawText(x.day, LEFT * s, base + 208f * s, small)
         }
         if (a.told == b.told && a.day == b.day) told(b, 1f) else { told(a, if (k < 1f) (1f - k * 2.4f).coerceIn(0f, 1f) else 0f); told(b, (k * 7f - 6f).coerceIn(0f, 1f)) }
@@ -287,7 +290,7 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
         if (stops.isEmpty() || way < 1f) return false
         val x = stop(to)
         val i = x.photos.indexOf(p)
-        return i >= 0 && x.pics?.getOrNull(i)?.let { out.set(it, x.rects[i]) } == true
+        return i >= 0 && x.pics?.getOrNull(i)?.let { r.set(x.rects[i]); r.offset(stage.nudgeX, stage.nudgeY); out.set(it, r) } == true
     }
 
     override fun leave() = stops.forEach { it.close() }

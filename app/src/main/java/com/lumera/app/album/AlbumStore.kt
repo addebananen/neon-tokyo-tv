@@ -63,7 +63,30 @@ internal object AlbumStore {
             // (what was taken out last time is gone for good now, and half of a picture never finished)
             runCatching { gone(context).listFiles()?.forEach { it.delete() } }
             runCatching { folder.listFiles { f -> f.name.endsWith(".part") && System.currentTimeMillis() - f.lastModified() > 3_600_000L }?.forEach { it.delete() } }
+            lookAgain(context.applicationContext)
             return list
+        }
+    }
+
+    /** Pictures that came before the box could find faces as well as it can now are gone through once more, behind everything else. */
+    private fun lookAgain(context: Context) {
+        val old = _photos.value.filter { it.finder < AlbumFaces.FINDER }
+        if (old.isEmpty()) return
+        kotlin.concurrent.thread(name = "album-again", isDaemon = true, priority = Thread.MIN_PRIORITY) {
+            runCatching {
+                // (what opened the album goes first)
+                Thread.sleep(4_000)
+                // (the one on Home stands again where nobody in it is hidden, unless it was put there by hand)
+                val home = AlbumWallpaper.standing(context)
+                old.forEachIndexed { i, p ->
+                    AlbumRead.look(p.id, p.file, p.added)?.let { p.seen(it) } ?: run { p.finder = AlbumFaces.FINDER }
+                    if (i % 20 == 19) write(context)
+                    Thread.sleep(60)
+                }
+                write(context)
+                home?.invoke()
+                android.util.Log.i(TAG, "looked through ${old.size} again, ${old.count { it.faces != null }} with faces")
+            }.onFailure { android.util.Log.w(TAG, "looking again stopped: ${it.message}") }
         }
     }
 
@@ -190,19 +213,36 @@ internal data class AlbumSetup(
     val dates: Boolean = true,
     val order: AlbumOrder = AlbumOrder.Moments,
     /** Home takes another picture of the album each day. */
-    val daily: Boolean = false
+    val daily: Boolean = false,
+    /** How many pictures stand together in a collage. */
+    val many: AlbumMany = AlbumMany.Some,
+    val frames: AlbumFrames = AlbumFrames.Mixed
 ) {
-    fun look(still: Boolean) = AlbumLook(clock, dates, pace.k, still)
+    fun look(still: Boolean) = AlbumLook(clock, dates, pace.k, still, many.k, frames)
 
     fun write(p: android.content.SharedPreferences) = p.edit().putString("view", view.key).putString("pace", pace.key).putBoolean("clock", clock)
-        .putBoolean("dates", dates).putString("order", order.key).putBoolean("daily", daily).apply()
+        .putBoolean("dates", dates).putString("order", order.key).putBoolean("daily", daily).putString("many", many.key).putString("frames", frames.key).apply()
 
     companion object {
         fun read(p: android.content.SharedPreferences) = AlbumSetup(
             AlbumView.of(p.getString("view", null)), AlbumPace.of(p.getString("pace", null)), p.getBoolean("clock", true),
-            p.getBoolean("dates", true), AlbumOrder.of(p.getString("order", null)), p.getBoolean("daily", false)
+            p.getBoolean("dates", true), AlbumOrder.of(p.getString("order", null)), p.getBoolean("daily", false),
+            AlbumMany.entries.firstOrNull { it.key == p.getString("many", null) } ?: AlbumMany.Some,
+            AlbumFrames.entries.firstOrNull { it.key == p.getString("frames", null) } ?: AlbumFrames.Mixed
         )
     }
+}
+
+internal enum class AlbumMany(val key: String, val title: String, val k: Int) { Few("few", "A few, large", -1), Some("some", "Some", 0), Many("many", "Many, small", 1) }
+
+/** What the frames on the gallery's wall are of: the wood, and the card round the picture. */
+internal enum class AlbumFrames(val key: String, val title: String, val woods: IntArray, val card: Int) {
+    Mixed("mixed", "Mixed", intArrayOf(0xFFB99B74.toInt(), 0xFF14151A.toInt(), 0xFF6B4A36.toInt(), 0xFF14151A.toInt()), 0xFFF1EEE6.toInt()),
+    Black("black", "Black", intArrayOf(0xFF14151A.toInt()), 0xFFF1EEE6.toInt()),
+    Oak("oak", "Oak", intArrayOf(0xFFB99B74.toInt()), 0xFFF3EFE5.toInt()),
+    White("white", "White", intArrayOf(0xFFE9E7E1.toInt()), 0xFFF6F4EE.toInt()),
+    /** Narrow brass round black card: small pictures glow in it. */
+    Brass("brass", "Brass", intArrayOf(0xFFB08D4C.toInt()), 0xFF17181D.toInt())
 }
 
 internal enum class AlbumPace(val key: String, val title: String, val k: Float) {

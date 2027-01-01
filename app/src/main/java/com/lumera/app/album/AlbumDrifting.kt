@@ -30,13 +30,16 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
 
     private val gap = 18f * s
     private val rivers: List<River> = run {
-        val wides = floatArrayOf(500f, 644f, 1480f, 644f, 500f)
-        val speeds = floatArrayOf(34f, -25f, 0f, -28f, 38f)
-        val darks = floatArrayOf(0.30f, 0.14f, 0f, 0.14f, 0.30f)
+        // (one and its neighbours, or a whole street of them)
+        // (a whole street needs an album of some size: with few the same one stood twice beside itself)
+        val many = if (stage.look.many > 0 && stage.deck.size < 48) 0 else stage.look.many
+        val wides = if (many < 0) floatArrayOf(716f, 2372f, 716f) else if (many > 0) floatArrayOf(470f, 440f, 480f, 952f, 480f, 440f, 470f) else floatArrayOf(500f, 644f, 1480f, 644f, 500f)
+        val speeds = if (many < 0) floatArrayOf(-25f, 0f, -28f) else if (many > 0) floatArrayOf(40f, -32f, 25f, 0f, 28f, -34f, 38f) else floatArrayOf(34f, -25f, 0f, -28f, 38f)
+        val darks = if (many < 0) floatArrayOf(0.16f, 0f, 0.16f) else if (many > 0) floatArrayOf(0.32f, 0.22f, 0.12f, 0f, 0.12f, 0.22f, 0.32f) else floatArrayOf(0.26f, 0.12f, 0f, 0.12f, 0.26f)
         var x = 0f
         wides.indices.map { i -> River(x, wides[i] * s, speeds[i] * s, darks[i]).also { x += wides[i] * s + gap } }
     }
-    private val centre = rivers[2]
+    private val centre = rivers[rivers.size / 2]
 
     private fun sign(r: River): Sign? {
         // (the one handed over from the view before stands in the middle of the wide one)
@@ -116,7 +119,7 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
             val y = v.strand.at(t)
             if (y > h * 0.8f || y + t.tall < h * 0.2f) continue
             lay(v, t, y)
-            return out.set(t.pic, r, dim = if (v === centre) 0f else v.dark + 0.20f * (1f - AlbumStage.ease(rush)))
+            return out.set(t.pic, r, dim = if (v === centre) 0f else v.dark + HUSH * (1f - AlbumStage.ease(rush)))
         }
         return false
     }
@@ -149,15 +152,18 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
                 }
             }
             if (v.dark > 0f) {
-                veil.color = Color.argb(((v.dark + 0.20f * calm) * 255).roundToInt(), 3, 5, 10)
+                veil.color = Color.argb(((v.dark + HUSH * calm) * 255).roundToInt(), 3, 5, 10)
                 c.drawRect(v.left, 0f, v.left + v.wide, h, veil)
             }
         }
         c.drawRect(0f, 0f, w, h, ends)
         // (within the first column: its words crossed over to the next, critic round 64)
         c.save()
-        c.scale(0.74f, 0.74f, 0f, h)
-        stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0.72f, margin = 112f * s)
+        // (close to the side, where the column is narrow, but as far up from the foot as in any other view)
+        c.translate(0f, (if (rivers.size == 3) -22f else -96f) * s)
+        if (rivers.size == 3) stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0.72f, margin = 150f * s)
+        else if (rivers.size == 5) stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0.72f, margin = 76f * s, narrow = true)
+        else { c.save(); c.scale(0.92f, 0.92f, 0f, h); stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0.72f, margin = 72f * s, narrow = true); c.restore() }
         c.restore()
     }
 
@@ -172,6 +178,8 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
         /** Seconds one rests in the middle, and how long it takes to the next. */
         const val REST = 6.5f
         const val FLOW = 4.2f
+        /** How much the streets beside it dim while there is something to look at. */
+        const val HUSH = 0.17f
         const val QUICK = 0.8f
     }
 }
@@ -202,10 +210,11 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
     }
 
     // (their feet further down the nearer they are)
+    private val sparse = if (stage.look.many < 0) 1.2f else if (stage.look.many > 0) 0.62f else 1f
     private val waters = listOf(
         Water(h * 0.605f, 460f * s, 8f * s, 800f..1500f, 0.2f),
-        Water(h * 0.69f, 720f * s, 17f * s, 1500f..2400f, 0.07f),
-        Water(h * 0.815f, 1060f * s, 30f * s, 2000f..2900f, 0f)
+        Water(h * 0.69f, (if (stage.look.many < 0) 800f else 720f) * s, 17f * s, 1500f..2400f, 0.07f),
+        if (stage.look.many < 0) Water(h * 0.865f, 1360f * s, 30f * s, 1700f..2400f, 0f) else Water(h * 0.815f, 1060f * s, 30f * s, 2000f..2900f, 0f)
     )
 
     private fun lantern(v: Water): Lantern? {
@@ -218,7 +227,7 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
         take(p)
         val tall = min(v.tall * (0.9f + 0.1f * stage.rnd.nextFloat()), p.h.toFloat()).let { min(it, v.tall * 1.42f / p.aspect) }
         val wide = tall * p.aspect
-        val space = AlbumStage.lerp(v.apart.start, v.apart.endInclusive, stage.rnd.nextFloat()) * s
+        val space = AlbumStage.lerp(v.apart.start, v.apart.endInclusive, stage.rnd.nextFloat()) * s * sparse
         return Lantern(want(p, wide, tall), wide, tall, wide + space, space * 0.5f, stage.rnd.nextFloat() * 6f)
     }
 
@@ -528,7 +537,7 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
         val ph = p.h * fit
         val mat = (0.085f * min(pw, ph)).coerceIn(44f * s, 120f * s)
         val caption = stage.wordsFor(p)
-        val wood = WOODS[hung++ % WOODS.size]
+        val wood = hung++
         return Framed(want(p, pw, ph), x, y(ph + 2 * (mat + bar)), pw, ph, wood, mat, caption)
     }
 
@@ -541,7 +550,7 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
         val p = near.firstOrNull() ?: return null
         val space = 250f * s
         val second = near.drop(1).firstOrNull { it.aspect > 1.15f }
-        if (hung % 5 in 2..3 && p.aspect > 1.15f && second != null) {
+        if ((if (stage.look.many < 0) false else if (stage.look.many > 0) hung % 7 != 0 else hung % 5 in 2..3) && p.aspect > 1.15f && second != null) {
             val between = 150f * s
             val a = framed(p, 900f, 520f, 0f) { t -> middle - t - between / 2 }
             val b = framed(second, 900f, 520f, 0f) { between / 2 + middle }
@@ -551,7 +560,8 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
             val fb = Framed(b.pic, (wide - b.outer()) / 2, b.y, b.wide, b.tall, a.wood, b.mat, b.caption)
             return Hanging(listOf(fa, fb), wide + space)
         }
-        val f = if (p.aspect >= 1f) framed(p, 1720f, 1160f, 0f) { t -> middle - t / 2 } else framed(p, 1080f, 1230f, 0f) { t -> middle - t / 2 }
+        val few = stage.look.many < 0
+        val f = if (p.aspect >= 1f) framed(p, if (few) 2060f else 1720f, if (few) 1300f else 1160f, 0f) { t -> middle - t / 2 } else framed(p, if (few) 1180f else 1080f, if (few) 1320f else 1230f, 0f) { t -> middle - t / 2 }
         return Hanging(listOf(f), f.outer() + space)
     }
 
@@ -601,7 +611,9 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
         // the lamp is above: the shadow falls below, a close dark one and a wide soft one
         stage.shadow(c, r, 190f * s, 0f, 78f * s, 0.55f)
         stage.shadow(c, r, 44f * s, 0f, 14f * s, 0.6f)
-        fill.color = f.wood
+        // (asked for anew each time: another kind is there as it is chosen)
+        val kind = stage.look.frames
+        fill.color = kind.woods[f.wood % kind.woods.size]
         c.drawRect(r, fill)
         // the wood's edges, lit from above
         line.strokeWidth = 3f * s
@@ -609,8 +621,9 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
         c.drawLine(r.left, r.top + 1.5f * s, r.right, r.top + 1.5f * s, line)
         line.color = Color.argb(90, 0, 0, 0)
         c.drawLine(r.left, r.bottom - 1.5f * s, r.right, r.bottom - 1.5f * s, line)
+        wood(c, fill.color)
         q.set(r); q.inset(bar, bar)
-        fill.color = 0xFFF1EEE6.toInt()
+        fill.color = kind.card
         c.drawRect(q, fill)
         // the frame's shadow on the mat, then the cut in the card round the picture
         fill.color = Color.argb(46, 20, 18, 14)
@@ -618,7 +631,7 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
         fill.color = Color.argb(22, 20, 18, 14)
         c.drawRect(q.left, q.top + 12f * s, q.right, q.top + 24f * s, fill)
         q.inset(f.mat, f.mat)
-        fill.color = 0xFFCFCBC0.toInt()
+        fill.color = AlbumStage.shade(kind.card, if (kind == AlbumFrames.Brass) 2.2f else 0.86f)
         c.drawRect(q.left - 7f * s, q.top - 7f * s, q.right + 7f * s, q.bottom + 7f * s, fill)
         fill.color = 0xFF1A1C22.toInt()
         c.drawRect(q, fill)
@@ -650,6 +663,31 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
         }
     }
 
+    /** The frame round [r] is four pieces of wood: a faint grain along each, their joints at the corners, and a lip of light towards the picture. */
+    private fun wood(c: Canvas, colour: Int) {
+        val pale = Color.red(colour) + Color.green(colour) + Color.blue(colour) > 180
+        line.strokeWidth = 1.6f * s
+        line.color = if (pale) Color.argb(34, 40, 22, 8) else Color.argb(20, 255, 255, 255)
+        for (i in 1..3) {
+            val u = bar * (0.14f + 0.23f * i)
+            c.drawLine(r.left + u, r.top + u, r.right - u, r.top + u, line)
+            c.drawLine(r.left + u, r.bottom - u, r.right - u, r.bottom - u, line)
+            c.drawLine(r.left + u, r.top + u, r.left + u, r.bottom - u, line)
+            c.drawLine(r.right - u, r.top + u, r.right - u, r.bottom - u, line)
+        }
+        line.strokeWidth = 2f * s
+        line.color = Color.argb(if (pale) 74 else 120, 0, 0, 0)
+        c.drawLine(r.left, r.top, r.left + bar, r.top + bar, line)
+        c.drawLine(r.right, r.top, r.right - bar, r.top + bar, line)
+        c.drawLine(r.left, r.bottom, r.left + bar, r.bottom - bar, line)
+        c.drawLine(r.right, r.bottom, r.right - bar, r.bottom - bar, line)
+        line.strokeWidth = 3f * s
+        line.color = Color.argb(if (pale) 96 else 46, 255, 255, 255)
+        c.drawLine(r.left + bar, r.bottom - bar + 1.5f * s, r.right - bar, r.bottom - bar + 1.5f * s, line)
+        line.color = Color.argb(60, 0, 0, 0)
+        c.drawLine(r.left + bar, r.top + bar - 1.5f * s, r.right - bar, r.top + bar - 1.5f * s, line)
+    }
+
     override fun stands(p: Photo, now: Double, out: AlbumStage.Stand): Boolean {
         for (t in wall.things) for (f in t.frames) if (f.pic.photo == p) {
             val x = wall.at(t) + f.x
@@ -668,7 +706,5 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
 
     private companion object {
         const val BRASS = 0xFFB49A66.toInt()
-        /** Black, black, pale oak, black, walnut. */
-        val WOODS = intArrayOf(0xFF14151A.toInt(), 0xFF14151A.toInt(), 0xFFB99B74.toInt(), 0xFF14151A.toInt(), 0xFF5B4030.toInt())
     }
 }

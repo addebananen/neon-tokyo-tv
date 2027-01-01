@@ -253,13 +253,13 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     }
 
     /** More pictures have come: they are dealt from now on, and what is on the screen stays. */
-    fun more() { handler?.post { stage?.let { st -> if (st.deck.size == 0 || AlbumStore.photos.value.isEmpty()) again() else st.deck = AlbumDeck(AlbumStore.photos.value, AlbumStore.setup.value.order, System.currentTimeMillis()) } } }
+    fun more() { handler?.post { stage?.let { st -> if (st.deck.size == 0 || AlbumStore.photos.value.isEmpty()) again() else st.deck = AlbumDeck(AlbumStore.photos.value, AlbumStore.setup.value.order, System.currentTimeMillis()).standing(st.deck) } } }
 
     /** The album or its order changed: what is shown is dealt again. */
     fun again() {
         handler?.post {
             val st = stage ?: return@post
-            st.deck = AlbumDeck(AlbumStore.photos.value, AlbumStore.setup.value.order, System.currentTimeMillis())
+            st.deck = AlbumDeck(AlbumStore.photos.value, AlbumStore.setup.value.order, System.currentTimeMillis()).standing(st.deck)
             hurry()
             show?.again()
             wake()

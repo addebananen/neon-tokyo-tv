@@ -15,7 +15,7 @@ internal enum class AlbumView(val key: String, val title: String, val blurb: Str
     Mosaic("mosaic", "Mosaic", "The screen filled edge to edge, every picture whole. One changes at a time, and the others make room.", listOf("Collage", "Clock in the picture"), 5),
     Gallery("gallery", "Gallery Wall", "Framed, with a mat and a lamp of their own, on a wall you walk slowly along.", listOf("Frames", "Drifts"), 3),
     Prints("prints", "Prints", "Laid out on a dark table one after another, the date stamped in orange as in the eighties.", listOf("White edges", "Date stamp"), 8),
-    Rivers("rivers", "Rivers", "One at a time comes to rest before you, and four columns stream past it, like looking up a street of signs.", listOf("Collage", "Comes to rest"), 24),
+    Rivers("rivers", "Rivers", "One at a time comes to rest before you, and the others stream past it, like looking up a street of signs.", listOf("Collage", "Comes to rest"), 24),
     Lanterns("lanterns", "Lanterns", "Each picture a paper lantern set on a dark river at night, lit from within and mirrored in the water.", listOf("Night", "Reflections"), 6);
 
     /** What an album of [count] is shown in when this is asked for. */
@@ -75,6 +75,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
     /** Opened by hand: it comes up at the pace of a page, not of a screensaver. */
     var quick = false
     private val bag = ArrayDeque<AlbumView>()
+    private var rounds = 0
     private val black = Paint()
 
     val leading: Photo? get() = (if (melt >= 0f) next else scene)?.leading
@@ -82,6 +83,8 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
     val showing: AlbumView get() = if (melt >= 0f) nextView else sceneView
     /** What the view on the screen is of, for the log. */
     val of: String? get() = (if (melt >= 0f) next else scene)?.thread?.title
+    /** Nothing on the screen is half way to anywhere. */
+    val calm: Boolean get() = melt < 0f && scene?.calm != false
     val lit: Boolean get() = curtain < 0.02f
     /** A view asked for by hand is still on its way. */
     /** The view on its way in if there is one, or the one on the screen. */
@@ -94,7 +97,9 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         bag.removeAll { it !in round }
         if (bag.isEmpty()) {
             // (an evening opens on what it was these very days, if there is anything of them)
-            bag.addAll(round.shuffled(stage.rnd).let { l -> if (scene == null && AlbumView.Day in l) listOf(AlbumView.Day) + (l - AlbumView.Day) else l })
+            // (and only every other time round: the same few years twice in an evening were a loop)
+            rounds++
+            bag.addAll(round.filter { it != AlbumView.Day || rounds % 2 == 1 || round.size < 4 }.shuffled(stage.rnd).let { l -> if (scene == null && AlbumView.Day in l) listOf(AlbumView.Day) + (l - AlbumView.Day) else l })
             if (bag.size > 1 && bag.first() == sceneView && scene != null) bag.addLast(bag.removeFirst())
         }
         return bag.removeFirstOrNull() ?: AlbumView.Full
@@ -277,7 +282,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
                 if (melt >= 1f) { land(); return true }
             }
         }
-        return s.moving || told || words || melt >= 0f || curtain != before || curtain > 0f
+        return s.moving || told || words || pace < 1f || melt >= 0f || curtain != before || curtain > 0f
     }
 
     fun draw(c: Canvas) = stage.inRoom(c) { play(it) }
@@ -288,14 +293,18 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         val n = next
         val p = hero.takeIf { flies && n != null && melt > 0f }
         stage.flying = p
-        if (n == null || melt <= 0f) s.show(c, sceneTime)
+        // (what it says goes first, as it comes to rest)
+        if (n == null || melt <= 0f) { stage.saidBy = if (inTurn && !quick && n != null) AlbumStage.ease(pace) else 1f; s.show(c, sceneTime); stage.saidBy = 1f }
         else {
             // (the next beneath, whole; what goes fades from over it)
+            val turn = inTurn && !quick
             val left = 1f - AlbumStage.ease(if (flies) melt * 1.25f else melt)
             // (two clocks half seen in two places are none: the new one comes once the old is all but gone)
             stage.clockBy = if (n.clockAt == null || n.clockAt == s.clockAt) 1f else AlbumStage.ease((melt - 0.62f) / 0.38f)
+            stage.saidBy = if (turn) AlbumStage.ease((melt - 0.55f) / 0.45f) else 1f
             n.show(c, nextTime)
             stage.clockBy = 1f
+            stage.saidBy = if (turn) 0f else 1f
             if (left > 0.003f) {
                 if (still != null && c.isHardwareAccelerated) still.over(c, stage.w, stage.h, left) { s.show(it, sceneTime) }
                 else {
@@ -305,6 +314,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
                 }
             }
         }
+        stage.saidBy = 1f
         stage.flying = null
         // (the next goes on moving meanwhile: it lands where it is there)
         if (p != null && n != null) { s.stands(p, sceneTime, here); n.stands(p, nextTime, there); stage.fly(c, here, there, AlbumStage.ease(melt)) }
