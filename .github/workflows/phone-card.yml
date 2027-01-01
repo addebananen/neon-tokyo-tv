@@ -129,7 +129,9 @@ jobs:
   # Both files to download: a pre-release, never the repository's "latest" (that one is the TVs')
   publish:
     needs: [android, iphone]
-    if: contains(github.event.head_commit.message, '[phone-release]')
+    # (with only the Android app tried, the iPhone's file is the last one that was tried and found well)
+    if: always() && contains(github.event.head_commit.message, '[phone-release]') && needs.android.result == 'success' && (needs.iphone.result == 'success' || needs.iphone.result == 'skipped')
+    permissions: { contents: write, actions: read }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -146,7 +148,18 @@ jobs:
           SIGNING_KEYSTORE_PATH="$RUNNER_TEMP/release.jks" VERSION_NAME="0.2.0-$GITHUB_RUN_NUMBER" ./gradlew -p phone/android assembleRelease
           cp phone/android/build/outputs/apk/release/*.apk NeonRemote.apk
       - uses: actions/download-artifact@v4
+        if: needs.iphone.result == 'success'
         with: { name: neon-remote-iphone }
+      - if: needs.iphone.result == 'skipped'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/phone-card.yml/runs?branch=$GITHUB_REF_NAME&per_page=20" -q '.workflow_runs[].id'); do
+            [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" -q '[.jobs[]|select(.name=="iphone")][0].conclusion')" = success ] || continue
+            head=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" -q .head_sha)
+            git fetch -q --depth 1 origin "$head" && git diff --quiet "$head" HEAD -- phone/ios || { echo "phone/ios has changed since it was tried: try it first"; exit 1; }
+            gh run download "$run" -n neon-remote-iphone -R "$GITHUB_REPOSITORY" && echo "the iPhone's file is from $run" && break
+          done
+          ls -l NeonRemote.ipa
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: phone-v0.2.0-${{ github.run_number }}

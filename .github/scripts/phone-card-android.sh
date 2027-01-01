@@ -53,6 +53,9 @@ sleep 20; shot 1-remote
 # (Android's own question, asked once: may it run in the background; answered as people at home would)
 A=$(spot "Allow"); [ -n "$A" ] && { shot 1b-battery; adb shell input tap $A; sleep 2; }
 adb shell dumpsys notification --noredact | grep -q "pkg=$P" || fail "no card after pairing" card
+# (from the home screen: this phone has no graphics chip, and with the remote's page in front its lock
+# took 5 s and more of the app's main thread, and Android shut the app down for it)
+adb shell input keyevent KEYCODE_HOME; sleep 8
 lock
 shot 2-lock-film
 # the phone's own volume key is the TV's while something plays there
@@ -105,6 +108,7 @@ opened=; [ -n "$REMOTE" ] && for n in 1 2 3 4; do
   echo "tap $n on Remote was not counted"
 done
 [ -n "$opened" ] || fail "the Remote button did not open the remote" remote
+adb shell input keyevent KEYCODE_HOME; sleep 8
 # nothing plays: the card goes
 said '{"playing":null}'; lock; shot 6-lock-rest
 # the phone runs out of memory and lets the app go: the card comes back by itself
@@ -123,6 +127,15 @@ adb shell cmd statusbar collapse; sleep 1
 adb shell am force-stop $P; sleep 2
 adb shell am start -W -n $P/.RemoteActivity >/dev/null; sleep 15; shot 8-again
 adb logcat -d > /tmp/all.log
+# where the app's main thread stood, had Android called it unresponsive
+if grep -q "ANR in $P" /tmp/all.log; then
+  echo "::warning::API $API: Android called the app unresponsive $(grep -c "ANR in $P" /tmp/all.log) time(s)"
+  adb root > /dev/null 2>&1; sleep 3
+  for f in $(adb shell ls -t /data/anr/ | tr -d '\r' | grep anr_ | head -4); do
+    adb shell cat /data/anr/$f > /tmp/anr.txt; grep -q "Cmd line: $P" /tmp/anr.txt || continue
+    echo "== $f"; grep -A32 -E '^"(main|RenderThread)"' /tmp/anr.txt | cut -c1-170 | head -75
+  done
+fi
 grep -E "NeonRemote|AndroidRuntime|$P" /tmp/all.log | tail -900 > "shots/android$API-log.txt"
 grep -A12 "FATAL EXCEPTION" /tmp/all.log | head -40 | grep . && fail "the app crashed" crash
 grep -E "NeonRemote" /tmp/all.log | grep -v MediaSessionStack | tail -15 | cut -c1-200
