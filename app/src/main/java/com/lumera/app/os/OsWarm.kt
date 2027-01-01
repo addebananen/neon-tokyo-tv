@@ -32,6 +32,8 @@ internal object OsWarm {
         "app_switcher",
         // (who plays what, for the Continue card: StrictMode, 1 Jan)
         "neon_retro_people",
+        // (when the box took its update, said first in Settings)
+        "neon_os_versions",
     )
 
     /** Every font of the app, Home's own first (the store holds sixteen). */

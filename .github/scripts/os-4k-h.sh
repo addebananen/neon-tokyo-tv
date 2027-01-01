@@ -285,6 +285,11 @@ adb logcat -d -s TopShelf:I | grep "showing" | tail -n 4 >> "$h_log"
 [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ] || echo "::warning::the YouTube tile's Top Shelf never showed a video"
 # Back onto the YouTube tile, and the remote's play key: the video its shelf shows plays in the
 # OS's own YouTube (OK on the tile still opens the app)
+# (with the overlay service on, as on the box: it holds the picture over the opening; run 1090 had it off)
+con0=$(adb logcat -d -s NeonOverlay:I | grep -c Connected)
+adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
+adb shell settings put secure accessibility_enabled 1
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonOverlay:I | grep -c Connected)" -gt "$con0" ] && break; sleep 0.5; done
 yt2=$(adb logcat -d -s TopShelf:I | grep -c "showing")
 key DPAD_LEFT
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt2" ] && break; sleep 0.5; done
@@ -315,6 +320,7 @@ if [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ]; then
   adb logcat -d -s TopShelf:I | grep -q "TopShelf: play " || fail "the YouTube shelf: the play key did not play the video it showed"
 fi
 key BACK; sleep 3
+adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
 
 # YouTube Music's Top Shelf: the tile in focus (a song's cover and light, stand-ins here)
 adb shell am force-stop "$PKG"
