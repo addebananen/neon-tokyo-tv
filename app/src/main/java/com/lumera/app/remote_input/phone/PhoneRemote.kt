@@ -469,7 +469,8 @@ object PhoneRemote {
         // (the word for its picture: /api/art?id= has it)
         PhoneCard.artId(t)?.let { addProperty("art", it) }
         if (t.upNext != null || t.queue.isNotEmpty()) addProperty("next", true)
-        addProperty("on", t.playing)
+        // (one that only waits for its picture is not paused: the phone's button stays Pause)
+        addProperty("on", t.playing || t.loading)
         if (t.packageName == app.packageName && com.lumera.app.os.NeonOs.box && PhoneSound.can) addProperty("here", true)
         addProperty("duration", t.duration)
         addProperty("position", t.positionNow())

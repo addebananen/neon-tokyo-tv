@@ -1950,7 +1950,8 @@ b=io.BytesIO();i.crop((x,0,x+n,n)).resize((192,192)).save(b,'JPEG',quality=55);p
     # what the phone's lock screen is told of it: the film, where it is, and its picture; a pause from there
     # is heard, and nobody without a key is told (phone/, PhoneCard)
     card_() { curl -s -N -m 4 -H "X-Neon-Key: $1" "http://127.0.0.1:18765/api/card" | grep -m1 '^data: '; }
-    cd_=$(card_ "$rkey"); echo "the phone's card: $cd_" >> "$pc"
+    for _ in $(seq 1 10); do cd_=$(card_ "$rkey"); echo "$cd_" | grep -q '"on":true' && break; sleep 2; done; echo "the phone's card: $cd_" >> "$pc"
+    echo "$cd_" | grep -q '"on":true' || echo "::warning::the film on the phone's card never ran"
     echo "$cd_" | grep -q '"kind":"film"' || fail "the phone's lock screen card says nothing of the film: $cd_"
     aid=$(echo "$cd_" | sed -n 's/.*"art":"\([0-9a-f]*\)".*/\1/p')
     if [ -n "$aid" ]; then

@@ -41,7 +41,9 @@ data class Track(
     /** Neon Tokyo OS: the app's own buttons (like, shuffle, repeat), its session's custom actions, two at most. */
     val extras: List<TrackExtra> = emptyList(),
     /** Neon Tokyo OS: what comes after it in the app's queue, in order (twelve at most), to pick one from. */
-    val queue: List<QueueEntry> = emptyList()
+    val queue: List<QueueEntry> = emptyList(),
+    /** It was asked to play and waits for its picture: not [playing] yet, and not paused either. */
+    val loading: Boolean = false
 ) {
     /** Where it is now, worked out from the last position the app gave. */
     fun positionNow(uptime: Long = android.os.SystemClock.elapsedRealtime()): Long {
@@ -339,6 +341,7 @@ internal class NowPlayingHub private constructor(private val context: Context) {
             speed = state?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
             actions = state?.actions ?: 0L,
             tag = runCatching { w.controller.tag }.getOrNull(),
+            loading = com.lumera.app.os.NeonOs.active && state?.state == PlaybackState.STATE_BUFFERING,
             upNext = w.queue?.let { q ->
                 val at = q.indexOfFirst { it.queueId == state?.activeQueueItemId }
                 if (at >= 0) q.getOrNull(at + 1)?.description?.title?.toString()?.trim()?.takeIf { it.isNotEmpty() } else null

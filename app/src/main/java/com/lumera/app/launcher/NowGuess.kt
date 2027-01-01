@@ -46,7 +46,7 @@ internal class NowGuess private constructor(
         /** Plays, or stands still where it is. */
         fun play(from: Track, playing: Boolean, now: Long): NowGuess {
             val at = from.positionNow(now)
-            return NowGuess(from, { it.copy(playing = playing, position = at, positionAt = now) }, { it.playing == playing })
+            return NowGuess(from, { it.copy(playing = playing, loading = false, position = at, positionAt = now) }, { it.playing == playing && (playing || !it.loading) })
         }
 
         /** The time line at [to]. */
