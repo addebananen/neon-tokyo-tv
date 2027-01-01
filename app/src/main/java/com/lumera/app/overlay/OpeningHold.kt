@@ -26,7 +26,7 @@ import com.lumera.app.os.NeonOs
 internal object OpeningHold {
     private const val TAG = "OpeningHold"
     /** However long the app takes: then whatever is under it is seen. */
-    private const val LONGEST_MS = 15_000L
+    private const val LONGEST_MS = 20_000L
     /** The picture fades in over this long ([R.style.Animation_NeonHold]): what opens may take its place after it. */
     private const val IN_MS = 200L
 
@@ -44,7 +44,8 @@ internal object OpeningHold {
         if (view != null) lift("another opens")
         val still = pictureOf(context, url) ?: return false
         val wm = service.getSystemService(WindowManager::class.java) ?: return false
-        val v = ImageView(service).apply { scaleType = ImageView.ScaleType.FIT_XY; setImageBitmap(still) }
+        // (cropped, as Home shows it: a wide film's picture with its bars cut off stood stretched, run 1095)
+        val v = ImageView(service).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(still) }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
