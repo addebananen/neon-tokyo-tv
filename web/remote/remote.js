@@ -803,6 +803,28 @@
           : along.quiet ? 'The TV is quiet until you are back. Lock the phone, it goes on.'
           : 'Lock the phone, it goes on. It is a moment behind the TV.';
         alongCard();
+        if (!b.hidden && !along.on) alongTip();
+      }
+      // What the headphones are for, said the first three times they stand there, and never once they were used
+      function alongTip() {
+        const n = Number(store.get('nt.alongTip', 0)) || 0, b = $('#np-along');
+        if (along.tipped || n > 2 || document.querySelector('.tab.on')?.dataset.page !== 'remote') return;
+        along.tipped = true;
+        setTimeout(() => alongTipUp(b, n), 900);
+      }
+      function alongTipUp(b, n) {
+        // (measured once the card stands: as the page came up the headphones had no place yet)
+        if (along.on || !b.offsetWidth || document.querySelector('.tab.on')?.dataset.page !== 'remote') { along.tipped = false; return; }
+        store.set('nt.alongTip', n + 1);
+        const tip = document.createElement('button');
+        tip.className = 'np-tip'; tip.textContent = 'Take the sound with you';
+        b.parentElement.append(tip);
+        const at = b.getBoundingClientRect(), np = b.parentElement.getBoundingClientRect();
+        tip.style.setProperty('--at', `${Math.round(np.right - at.left - at.width / 2)}px`);
+        tip.style.top = `${Math.round(at.bottom - np.top + 8)}px`;
+        tip.addEventListener('click', () => b.click());
+        const off = () => { tip.classList.add('off'); setTimeout(() => tip.remove(), 400); };
+        setTimeout(off, 6000); b.addEventListener('click', () => { store.set('nt.alongTip', 9); off(); }, { once: true });
       }
       function hearAlong() {
         const a = along.audio || (along.audio = new Audio());
@@ -854,9 +876,14 @@
         const [title, sub] = SHARE_SAYS[sh.state] || SHARE_SAYS.ready;
         const box = $('#share-now');
         box.dataset.state = sh.state;
+        // (nobody shares: the card is Share my screen itself, where it stood empty over that row; critic round 68)
+        const busy = ['mirroring', 'music', 'video', 'connecting'].includes(sh.state), open = $('#share');
+        box.classList.toggle('idle', !busy && !!open);
+        if (open && !open.dataset.said) open.querySelector('.sub').textContent = sh.state === 'off' ? 'Off on the TV' : `Phones nearby see it as ${state.name || 'the TV'}`;
+        if (open && busy) delete open.dataset.said;
         $('#sn-title').textContent = title;
         $('#sn-sub').textContent = sh.what || sub || `Phones nearby list it as ${state.name || 'the TV'}`;
-        $('#sn-stop').hidden = !['mirroring', 'music', 'video', 'connecting'].includes(sh.state);
+        $('#sn-stop').hidden = !busy;
       }
 
       // What the page shows of the TV: its name, what is on, the volume, the song, the sharing
@@ -1459,11 +1486,12 @@
         const share = document.createElement('button');
         share.className = 'row';
         share.id = 'share';
-        share.innerHTML = `${svg('cast')}<span>Share my screen</span>${svg('send')}`;
-        if (shareTab) $('#share-rows').prepend(share); else $('#recent-h').before(share);
+        share.innerHTML = shareTab ? `${svg('cast')}<span class="two">Share my screen<em class="sub"></em></span>${svg('send')}` : `${svg('cast')}<span>Share my screen</span>${svg('send')}`;
+        if (shareTab) { $('#share-now').append(share); shareNow(state.share || { state: 'ready' }); } else $('#recent-h').before(share);
         // Off on the TV: the row says so, and the next tap turns it on (turnOn)
         let turnOn = false;
         const shareSays = (sub) => {
+          share.dataset.said = '1';
           share.innerHTML = `${svg('cast')}<span class="two">Share my screen<em class="sub">${esc(sub)}</em></span>${svg('send')}`;
           share.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         };

@@ -463,6 +463,12 @@ html.os .app-tile .art .letter, html.os .heard { font-family: 'Outfit', system-u
 }
 .share-now[data-state="off"] .sn-glow { opacity: 0; }
 .share-now .sn-words { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.share-now #share { display: none; }
+.share-now.idle { padding: 0; }
+.share-now.idle .sn-words { display: none; }
+.share-now.idle #share { position: relative; display: flex; flex: 1; border: 0; padding: 18px 16px; }
+.share-now.idle #share .two { font-size: 19px; font-weight: 600; color: var(--text); }
+.share-now.idle #share .sub { font-weight: 400; }
 .share-now b { font-size: 19px; font-weight: 600; }
 .share-now span { font-size: 14px; color: var(--muted); line-height: 1.35; }
 .share-now .pill { position: relative; padding: 9px 18px; border-radius: 999px; background: var(--text); color: #0b0820; font-weight: 600; font-size: 15px; }
@@ -491,8 +497,13 @@ html.os .app-tile .art .letter, html.os .heard { font-family: 'Outfit', system-u
 .print.leaving { cursor: default; transition: transform .5s cubic-bezier(.45, 0, .7, .5); }
 @keyframes laid { from { opacity: 0; transform: translateY(40px) rotate(5deg) scale(1.06); } }
 .pic-box[data-step="hangs"] .pic-table, .pic-box[data-step="laid"] .pic-table, .pic-box[data-step="kept"] .pic-table { height: 0; transition: height .4s .3s cubic-bezier(.3, 0, .2, 1); }
+/* (in the album: they go in there, where they lay on over the words and Done) */
+.pic-box[data-step="kept"] .print { pointer-events: none; opacity: 0; scale: .82; transition: opacity .26s, scale .3s; }
+.pic-box[data-step="kept"] .pic-table, .pic-box[data-step="laid"] .pic-table, .pic-box[data-step="hangs"] .pic-table { margin-bottom: 0 !important; }
 /* (several lie askew under one another, and the words stand clear of the lowest: critic 67) */
 .pic-table:has(.print + .print) { margin-bottom: 30px; }
+/* (the one on its way has gone up: the next lies lower, and the words must clear it) */
+.pic-box[data-step="going"] .pic-table:has(.print + .print) { margin-bottom: 62px; }
 .pic-box .say { margin: 0; text-align: center; min-height: 20px; }
 .pic-name { width: min(250px, 66vw); height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--glass-hi); color: var(--text); font: inherit; font-size: 16px; text-align: center; outline: none; }
 .pic-name:focus { border-color: var(--me, var(--text)); }
@@ -689,6 +700,12 @@ label.porthole { display: block; margin-bottom: 26px; }
 .np.has-along .np-words { padding-right: 52px; }
 .np-along { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; background: transparent; border-color: transparent; color: var(--text); }
 .np-along[hidden] { display: none; }
+.np:has(.np-tip) { z-index: 5; }
+.np-tip { position: absolute; z-index: 6; right: calc(var(--at, 40px) - 34px); padding: 10px 14px; border: 0; border-radius: 14px; background: #f4f6fb; color: #0b0820; font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); animation: np-tip .42s var(--pop) both; transition: opacity .3s, transform .3s; transform-origin: calc(100% - 34px) 0; }
+.np-tip::before { content: ""; position: absolute; top: -5px; right: 28px; width: 12px; height: 12px; border-radius: 3px; background: inherit; transform: rotate(45deg); }
+.np-tip.off { opacity: 0; transform: translateY(-4px); pointer-events: none; }
+@keyframes np-tip { from { opacity: 0; transform: translateY(-6px) scale(.92); } }
+@media (prefers-reduced-motion: reduce) { .np-tip { animation: none; } }
 .np-along.on { color: #06101f; background: color-mix(in srgb, var(--me, #39c4ff) 78%, #fff); box-shadow: 0 0 20px color-mix(in srgb, var(--me, #39c4ff) 55%, transparent); }
 html.os .page.with-room.with-np .np-along { position: static; order: 2; }
 html.os .page.with-room.with-np .np.has-along .np-words { padding-right: 0; }

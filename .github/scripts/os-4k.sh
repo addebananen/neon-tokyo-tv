@@ -1892,7 +1892,10 @@ b=io.BytesIO();i.crop((x,0,x+n,n)).resize((192,192)).save(b,'JPEG',quality=55);p
   # quiet (a stream without an end, AAC), the TV says whose it is, and volume up brings it back
   sp=/tmp/soundfilm; mkdir -p "$sp"
   command -v ffmpeg > /dev/null || timeout 200 sudo apt-get install -y -qq ffmpeg > /dev/null 2>&1 || { timeout 100 sudo apt-get update -qq > /dev/null 2>&1; timeout 200 sudo apt-get install -y -qq ffmpeg > /dev/null 2>&1; }
-  ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=s=960x540:r=24:d=240" -f lavfi -i "sine=f=660:r=44100:d=240" -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -ac 2 -movflags +faststart "$sp/kitchen.mp4" 2>> "$pc"
+  # (a picture drifting by, where the test card hid what the TV says over it: critic round 68)
+  still=$(ls "$pd"/*.jpg 2> /dev/null | head -n 1); look=(-f lavfi -i "testsrc2=s=960x540:r=24:d=240")
+  [ -n "$still" ] && look=(-loop 1 -framerate 12 -i "$still")
+  ffmpeg -hide_banner -loglevel error -y "${look[@]}" -f lavfi -i "sine=f=660:r=44100:d=240" -t 240 -vf "scale=1380:776:force_original_aspect_ratio=increase,crop=1280:720:x='(iw-1280)*min(t/240,1)'" -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -ac 2 -movflags +faststart "$sp/kitchen.mp4" 2>> "$pc"
   if [ -s "$sp/kitchen.mp4" ]; then
     (cd "$sp" && exec python3 -m http.server 8094 --bind 127.0.0.1) > /dev/null 2>&1 & ksrv=$!
     adb reverse tcp:8094 tcp:8094 > /dev/null
