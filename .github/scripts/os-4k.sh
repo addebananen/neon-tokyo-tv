@@ -1481,6 +1481,15 @@ else
   adb logcat -d -s OsBanner:I | tail -n 2 >> "$ps"
   sleep 10
   shot phone-sent-player
+  # what a phone's lock screen shows of the video: its name and its thumbnail, large (phone/, PhoneCard)
+  adb shell cmd notification allow_listener "$PKG/com.lumera.app.launcher.NowPlayingListener" >> "$ps" 2>&1; sleep 2
+  cy=$(curl -s -N -m 6 -H "X-Neon-Key: $k" "$R/api/card" | grep -m1 '^data: '); echo "the phone's card of the video: $cy" >> "$ps"
+  if echo "$cy" | grep -q '"kind":"youtube"'; then
+    ay=$(echo "$cy" | sed -n 's/.*"art":"\([0-9a-f]*\)".*/\1/p')
+    curl -s -m 20 -H "X-Neon-Key: $k" "$R/api/art?id=$ay" > /tmp/card-yt.jpg
+    echo "its thumbnail: $(file -b /tmp/card-yt.jpg | cut -c1-160), $(stat -c %s /tmp/card-yt.jpg) bytes" | tee -a "$ps"
+    file -b /tmp/card-yt.jpg | grep -q JPEG || fail "the phone's card has no thumbnail of the YouTube video"
+  else echo "::warning::the phone's card said nothing of the YouTube video (did it play here?): $cy"; fi
   # A channel's link by its id opens the channel's page in the OS's YouTube (no lookup needed)
   r=$(curl -s -m 15 "$R/api/send?k=$k&url=https://www.youtube.com/channel/UCBR8-60-B28hp2BmDPdntcQ")
   echo "send a channel: $r" >> "$ps"

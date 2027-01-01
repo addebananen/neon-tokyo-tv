@@ -80,11 +80,20 @@ adb shell dumpsys media_session | grep -q "Midnight Pretenders" || fail "the car
 # the remote, over the lock screen
 # (Android 11 shows three buttons on the lock screen; there the card itself opens the remote)
 [ -z "$REMOTE" ] && [ "$API" -lt 33 ] && REMOTE=$(spot "Midnight Pretenders")
-[ -n "$REMOTE" ] && adb shell input tap $REMOTE || fail "no Remote button on the card" remote-button
-sleep 9; shot 5-remote-from-card
-adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "$P" || fail "the Remote button did not open the remote" remote
-# (Android 13 and later ask for the phone's code first)
-if [ "$API" -ge 33 ]; then adb shell input text 1234; adb shell input keyevent KEYCODE_ENTER; sleep 6; shot 5b-remote-after-code; fi
+[ -n "$REMOTE" ] || fail "no Remote button on the card" remote-button
+# (Android's guard against a pocket's touches may not count the first tap on the lock screen; newer ones ask for the phone's code first)
+inside() { adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "$P"; }
+opened=; for n in 1 2 3; do
+  adb shell input tap $REMOTE; sleep 7; shot 5-remote-from-card
+  inside && { opened=1; echo "the remote opened over the lock, tap $n"; break; }
+  if [ -n "$(spot "Enter your PIN")" ]; then
+    adb shell input text 1234; adb shell input keyevent KEYCODE_ENTER
+    for _ in 1 2 3 4 5 6 7 8; do sleep 2; inside && { opened=1; break; }; done
+    sleep 5; shot 5b-remote-after-code; echo "the phone's code first, tap $n"; break
+  fi
+  echo "tap $n on Remote was not counted"
+done
+[ -n "$opened" ] || fail "the Remote button did not open the remote" remote
 # nothing plays: the card goes
 said '{"playing":null}'; lock; shot 6-lock-rest
 # the phone runs out of memory and lets the app go: the card comes back by itself

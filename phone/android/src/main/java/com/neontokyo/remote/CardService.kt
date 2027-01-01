@@ -183,7 +183,7 @@ class CardService : Service() {
             if (max != loudest) { loudest = max; level = now; loud(); if (sessionUp) volume?.let(session::setPlaybackToRemote) } else if (now != level) { level = now; volume?.currentVolume = now }
         }
         val next = Playing.of(card)
-        main.removeCallbacks(regret)
+        told++; main.removeCallbacks(regret); regretTo = null
         if (next == null || putAway != word(next)) putAway = null
         // (paused for an hour: nobody is watching any more)
         main.removeCallbacks(stale)
@@ -281,16 +281,28 @@ class CardService : Service() {
         if (what !in KEYS) return
         // (seen on the card at once; what the TV says next is the truth, and if it says nothing it is as it was)
         val before = playing
-        before?.after(what)?.takeIf { it != before }?.let { playing = it; show(); regretTo = before; main.removeCallbacks(regret); main.postDelayed(regret, 6_000) }
-        presses.execute { if (!box.press(what)) main.post { main.removeCallbacks(regret); regret.run(); poke() } }
+        before?.after(what)?.takeIf { it != before }?.let { playing = it; show(); regretTo = before; main.removeCallbacks(regret) }
+        sent { box.press(what) }
     }
 
     private fun seek(to: Long) {
         val before = playing ?: return
         playing = before.copy(position = to, at = SystemClock.elapsedRealtime()); show()
-        regretTo = before; main.removeCallbacks(regret); main.postDelayed(regret, 6_000)
-        presses.execute { box.seek(to) }
+        regretTo = before; main.removeCallbacks(regret)
+        sent { box.seek(to) }
     }
+
+    /** The wait for the TV's word begins once the press is with it: on a slow line the card went back and then there again. */
+    private fun sent(ask: () -> Boolean) {
+        val was = told
+        presses.execute {
+            val ok = ask()
+            main.post { if (told == was) { main.removeCallbacks(regret); if (ok) main.postDelayed(regret, 6_000) else regret.run() }; if (!ok) poke() }
+        }
+    }
+
+    /** How many times the TV has said what it plays. */
+    private var told = 0
 
     private var regretTo: Playing? = null
     private val regret = Runnable { regretTo?.let { playing = it; show() }; regretTo = null }
