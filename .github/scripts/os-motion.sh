@@ -3996,7 +3996,7 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   yta --es tab subscriptions; sleep 5
   for i in $(seq 1 15); do quick DPAD_LEFT; done; sleep 1; key DPAD_RIGHT; sleep 1.5
   yshot yt-mine-lead-from
-  if card_menu "Let it lead Home" 3 DPAD_RIGHT && menu_pick "Let it lead Home"; then
+  if card_menu "Let it lead Home" 3 DPAD_RIGHT && mark_pick "Let it lead Home"; then
     yshot yt-mine-lead-menu
     key DPAD_CENTER; sleep 1.5
     yta --es tab home; sleep 8; for i in $(seq 1 12); do quick DPAD_UP; done; sleep 1.5
@@ -4005,7 +4005,7 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
     yt_log | grep "home leads with" | tail -n 1 | grep "leads with New" | grep -qv "from your channels" || echo "::warning::A channel could not be let lead Home ($(yt_log | grep -E "home leads with|chooses what leads" | tail -n 2 | tr '\n' ' ' | cut -c1-240))"
     yta --es tab subscriptions; sleep 5
     for i in $(seq 1 15); do quick DPAD_LEFT; done; sleep 1; key DPAD_RIGHT; sleep 1
-    if card_menu "Let Home choose" 3 DPAD_RIGHT && menu_pick "Let Home choose"; then key DPAD_CENTER; sleep 1; else
+    if card_menu "Let Home choose" 3 DPAD_RIGHT && mark_pick "Let Home choose"; then key DPAD_CENTER; sleep 1; else
       echo "::warning::Home could not be given back what leads it"; fi
   else
     echo "::warning::No channel in the subscriptions could be let lead Home ($(menu_rows | cut -c1-240))"
@@ -4199,6 +4199,31 @@ if card_menu "Put in your row" 4 && mark_pick "Put in your row"; then
   yt_log | grep -q "mine: .* in your row" || echo "::warning::Nothing was put in a row of one's own"
   for i in 1 2 3 4 5 6; do quick DPAD_UP; done; key DPAD_DOWN; sleep 1.5
   yshot yt-mine-row
+  # (a second one beside it, the first then carried past it, and the row called something of one's own; critic round 78)
+  for d in 1 2 3; do
+    key DPAD_DOWN; sleep 1
+    card_menu "Put in your row" 1 DPAD_RIGHT && mark_pick "Put in your row" && { key DPAD_CENTER; sleep 1.2; break; }
+  done
+  for i in 1 2 3 4 5 6; do quick DPAD_UP; done; key DPAD_DOWN; sleep 1.5
+  if card_menu "Move it along" 1 DPAD_LEFT && menu_pick "Move it along"; then
+    key DPAD_CENTER; sleep 1.2; key DPAD_RIGHT; sleep 0.6
+    yshot yt-mine-card-carried
+    key DPAD_CENTER; sleep 1
+    yshot yt-mine-card-down
+    yt_log | grep -q "mine: your row in its own order" || echo "::warning::A card could not be carried along a row of one's own"
+  else
+    echo "::warning::No card in a row of one's own could be taken up ($(menu_rows | cut -c1-240))"
+  fi
+  if card_menu "Name this row" 1 DPAD_LEFT && menu_pick "Name this row"; then
+    key DPAD_CENTER; sleep 1.5
+    yshot yt-mine-row-naming
+    for i in $(seq 1 30); do echo DEL; done | xargs adb shell input keyevent
+    adb shell input text "Rainy%sevenings"; sleep 0.6; adb shell input keyevent ENTER; sleep 1.5
+    yshot yt-mine-row-named
+    yt_log | grep -q "mine: own-row has a name of one's own" || echo "::warning::A row of one's own could not be named"
+  else
+    echo "::warning::A row of one's own did not offer a name ($(menu_rows | cut -c1-240))"
+  fi
 else
   echo "::warning::No card on Home could be put in a row of one's own ($(menu_marks | cut -c1-240))"
 fi
@@ -4211,7 +4236,7 @@ if card_menu "Hang on your wall" 6 && mark_pick "Hang on your wall"; then
 else
   echo "::warning::No record on the music tab could be hung on the wall ($(menu_rows | cut -c1-240))"
 fi
-if card_menu "Keep by the door" 6 && mark_pick "Keep by the door"; then
+if card_menu "Shortcut at the top right" 6 && mark_pick "Shortcut at the top right"; then
   key DPAD_CENTER; sleep 1.5
   yta --es tab home; sleep 6; key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.5
   yshot yt-mine-door

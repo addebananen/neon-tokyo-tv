@@ -140,4 +140,13 @@ class YtShowsTest {
         assertNull(YtShows.among(hits.take(3), "harbour days", { 0L }) { false })
         assertNull(YtShows.among(hits, "episode 6", { 0L }) { false })
     }
+
+    @Test fun `a row of what goes with a video keeps the card in focus as the page fills in`() {
+        fun v(id: String) = YtVideo.bare(id, "Harbour Days $id")
+        val x = HomeExtras(because = listOf(YtRow("Because you watched X", listOf(v("a"), v("b"), v("c"), v("d")), null, 0)))
+        val feed = listOf(YtRow("A", listOf(v("a"), v("b"), v("e")), null, 0))
+        assertEquals(listOf("A"), HomeRows.arrange(feed, x).map { it.title })
+        val held = HomeRows.arrange(feed, x, "b").first { it.title.startsWith("Because") }
+        assertEquals(true, held.items.any { it.id == "b" })
+    }
 }

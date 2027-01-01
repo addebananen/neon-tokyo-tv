@@ -294,6 +294,7 @@ object YtPlayback {
         val id = _state.value.video?.id ?: return
         if (_firstFrame.value == id) return
         _firstFrame.value = id
+        if (softFor != null) { softFor = null; glide(1f, 1_500) }
         if (askedAt > 0L) Log.i("NeonYouTube", "opening: first frame of $id after ${android.os.SystemClock.uptimeMillis() - askedAt} ms, ${if (askedWarm) "warm" else "cold"}${if (told) "" else " (never told)"}")
         askedAt = 0L
     }
@@ -914,7 +915,7 @@ object YtPlayback {
             }
             // (Neon Tokyo OS: a video's details are laid out as they come: the channel's face, Up next, the
             // chat and the comments waited for the streams, which are often the slower; critic round 73)
-            val early = if (os && !music) async { meta.await()?.also { if (_state.value.video?.id == video.id) applyMetadata(it) } } else null
+            val early = if (os && !music) async { meta.await()?.also { if (_state.value.video?.id == video.id) { lookJob?.cancel(); applyMetadata(it) } } } else null
             val laidOut: suspend () -> MediaItemMetadata? = { if (early != null) early.await() else meta.await().also { applyMetadata(it) } }
             if (!continued) prefetchLands(video.id)
             val formats = continuedFormats
@@ -1557,6 +1558,28 @@ object YtPlayback {
         loudnessVolume = if (even) YtAv.volumeOf(level) else 1f
         applyVolume()
         lift(if (even) YtAv.raiseDbOf(level) else 0f)
+        comesSoftly(level, even)
+    }
+
+    /** What the last one was heard at (dB), as the next begins by itself; null: someone asked for it. */
+    private var wentOnFrom: Float? = null
+    private var wentOnAt = 0L
+    private var softFor: String? = null
+
+    /** Neon Tokyo OS: a video that comes on by itself, much louder than the last or late at night, comes up from a low sound over a second and a half (critic round 78: nobody asked for it, and it shouted). */
+    private fun comesSoftly(level: Float, even: Boolean) {
+        val from = wentOnFrom ?: return
+        wentOnFrom = null
+        if (android.os.SystemClock.uptimeMillis() - wentOnAt > 20_000L) return
+        val louder = (if (even) 0f else YtAv.loudnessDbOf(level)) - from
+        if (louder < 6f && !YtNight.bedtime()) return
+        softFor = _state.value.video?.id ?: return
+        pressJob?.cancel()
+        pressFade = 0.25f
+        applyVolume()
+        Log.i("NeonYouTube", "up next: $softFor comes up softly (${"%+.1f".format(java.util.Locale.US, louder)} dB)")
+        // (never left low, whatever becomes of its picture)
+        scope.launch { val id = softFor; delay(6_000); if (softFor == id && pressFade == 0.25f) { softFor = null; glide(1f, 1_500) } }
     }
 
     /** The album whose songs share the level set now (null: each on its own). */
@@ -1663,6 +1686,7 @@ object YtPlayback {
     private fun pressOver() {
         pressJob?.cancel()
         falling = false
+        softFor = null
         if (pressFade != 1f) { pressFade = 1f; applyVolume() }
     }
 
@@ -4199,11 +4223,12 @@ object YtPlayback {
     /** Next with nothing known at all: said at once, looked for now, and gone to as soon as there is something. */
     private fun nextOnceFound(context: Context) {
         val v = _state.value.video ?: return
-        if (_state.value.songMode || _state.value.shorts || YtParty.info.value != null || nextWanted == v.id) return
+        if (_state.value.songMode || _state.value.shorts || nextWanted == v.id) return
+        if (YtParty.info.value != null) { say("Nothing to play next right now"); return }
         nextWanted = v.id
         say("Finding the next one\u2026")
-        lookJob?.cancel()
-        lookJob = scope.launch { look(v) }
+        // (one under way is waited for, not begun again: critic round 78)
+        if (lookJob?.isActive != true) lookJob = scope.launch { look(v) }
         val to = context.applicationContext
         scope.launch {
             val s = kotlinx.coroutines.withTimeoutOrNull(10_000) { _state.first { it.video?.id != v.id || it.upNext.isNotEmpty() } }
@@ -4858,9 +4883,12 @@ object YtPlayback {
         // (but at once when no channel can be known, its details refused: no uploads would come to
         // wait for; function critic round 42)
         val noUploads = channel == null && detailsFailed.value == ended.id
-        val search = scope.async(start = if (YtEngine.account.value != null && !noUploads) kotlinx.coroutines.CoroutineStart.LAZY else kotlinx.coroutines.CoroutineStart.DEFAULT) {
+        // (Neon Tokyo OS: asked as nobody, which leaves nothing in the account's history, so beside the
+        // uploads signed in too; critic round 78: signed in on a silent line Next gave up)
+        val quiet = com.lumera.app.os.NeonOs.active && YtEngine.account.value != null
+        val search = scope.async(start = if (YtEngine.account.value != null && !noUploads && !quiet) kotlinx.coroutines.CoroutineStart.LAZY else kotlinx.coroutines.CoroutineStart.DEFAULT) {
             if (words.isBlank()) emptyList() else kotlinx.coroutines.withTimeoutOrNull(10_000) {
-                runCatching { YtEngine.search(words).first() }.getOrNull()
+                runCatching { if (quiet) YtEngine.searchQuietly(words) else YtEngine.search(words).first() }.getOrNull()
             }.orEmpty().flatMap { it.items }
         }
         return NextAsks(uploads, search, words, channel)
@@ -4905,7 +4933,7 @@ object YtPlayback {
             // asked then, as before the asks ran side by side; function critic round 38)
             // (the ask now waits for the details to name the channel itself: function critic round 39)
             // (a second and a half on, the search that has answered is taken, not the feed's ten seconds waited out; critic round 77)
-            val uploads = if (!com.lumera.app.os.NeonOs.active || YtEngine.account.value != null) runCatching { asks.uploads.await() }.getOrDefault(emptyList()) else {
+            val uploads = if (!com.lumera.app.os.NeonOs.active) runCatching { asks.uploads.await() }.getOrDefault(emptyList()) else {
                 kotlinx.coroutines.withTimeoutOrNull(1_500) { asks.uploads.join() }
                 while (!asks.uploads.isCompleted && !(asks.search.isCompleted && runCatching { asks.search.await() }.getOrDefault(emptyList()).isNotEmpty())) delay(80)
                 if (asks.uploads.isCompleted) runCatching { asks.uploads.await() }.getOrDefault(emptyList()) else emptyList()
@@ -4996,7 +5024,7 @@ object YtPlayback {
         if (com.lumera.app.os.NeonOs.active && !s.songMode && s.queued == 0) {
             // the next video counted down over this one's end: it plays now
             // (only while Autoplay is still on: turned off since, the end card instead; run 732)
-            if (s.countdown?.early == true && YtSettings.get(ctx).autoplay) { playCountdown(); return }
+            if (s.countdown?.early == true && YtSettings.get(ctx).autoplay) { goesOnByItself(); return }
             if (s.countdown?.early == true) { countdownJob?.cancel(); _state.update { it.copy(countdown = null) } }
             // its next one was turned down: the ended video stays, to play again or leave
             // (with the end card, never the last frame alone: function critic round 29)
@@ -5088,7 +5116,7 @@ object YtPlayback {
             countdownJob?.cancel()
             countdownJob = scope.launch {
                 delay(length)
-                if (_state.value.countdown == countdown) playCountdown()
+                if (_state.value.countdown == countdown) goesOnByItself()
             }
             return
         }
@@ -5142,6 +5170,13 @@ object YtPlayback {
 
     /** Neon Tokyo OS: when the playing video's stream was set to begin past its start (0 from the start): one ending right after never really played. */
     @Volatile private var openedAt = 0L
+
+    /** The countdown ran out with nobody pressing anything: see [comesSoftly]. */
+    private fun goesOnByItself() {
+        wentOnAt = android.os.SystemClock.uptimeMillis()
+        wentOnFrom = if (app?.let { YtSettings.get(it).evenLoudness } == true) 0f else YtAv.loudnessDbOf(loudnessLevel)
+        playCountdown()
+    }
 
     /** Neon Tokyo OS: the counted-down video, now. */
     fun playCountdown() {

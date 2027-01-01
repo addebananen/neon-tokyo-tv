@@ -231,9 +231,12 @@ internal object HomeLead {
      * page fills in and freshens round it, so Play never comes to mean another video under the thumb;
      * until it has been watched ([seenAt]), is gone from [rows], or has led a good while.
      */
-    fun keep(old: Lead?, since: Long, fresh: Lead?, rows: List<YtRow>, touched: Boolean, now: Long, seenAt: (String) -> Long): Lead? {
+    fun keep(old: Lead?, since: Long, fresh: Lead?, rows: List<YtRow>, touched: Boolean, now: Long, onIt: Boolean = false, seenAt: (String) -> Long): Lead? {
         // (let lead, or let go again, by hand: that is what one came back to Home to see; it waited twenty minutes)
-        if (old == null || fresh == null || !touched || fresh.video.id == old.video.id || fresh.hand || old.hand) return fresh
+        if (old == null || fresh == null || !touched || fresh.video.id == old.video.id) return fresh
+        // (but the newest of what was let lead never takes the place of the one read under the thumb; critic round 78)
+        if (fresh.hand && old.hand && onIt && seenAt(old.video.id) <= since && fresh.why == old.why) return old
+        if (fresh.hand || old.hand) return fresh
         return if (now - since < HOLD_MS && seenAt(old.video.id) <= since && rows.any { r -> r.items.any { it.id == old.video.id } }) old else fresh
     }
 

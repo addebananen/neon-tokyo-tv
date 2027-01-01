@@ -115,6 +115,17 @@ class HomeLeadTest {
     }
 
     @Test
+    fun whatWasLetLeadStaysWhileItIsReadThoughANewerOneComes() {
+        val rows = listOf(row("Recommended", v("a"), v("b")))
+        val a = lead(rows)!!.copy(hand = true, why = "New from Mira Vale")
+        val b = a.copy(video = v("b"))
+        val now = 100L * 60_000
+        assertEquals(a, HomeLead.keep(a, now, b, rows, touched = true, now = now + 5_000, onIt = true) { 0L })
+        assertEquals(b, HomeLead.keep(a, now, b, rows, touched = true, now = now + 5_000) { 0L })
+        assertEquals(b.copy(why = "Other"), HomeLead.keep(a, now, b.copy(why = "Other"), rows, touched = true, now = now + 5_000, onIt = true) { 0L })
+    }
+
+    @Test
     fun whatLeadsStaysUnderTheThumb() {
         val rows = listOf(row("Recommended", v("a"), v("b")))
         val a = lead(rows)!!

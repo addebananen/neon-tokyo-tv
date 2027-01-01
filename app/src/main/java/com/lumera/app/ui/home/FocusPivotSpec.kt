@@ -45,7 +45,9 @@ class FocusPivotSpec(
     private val pivotFraction: Float = 0.1f,
     private val customOffset: Float? = null,
     private val skipScrollProvider: (() -> Boolean)? = null,
-    private val stiffnessProvider: (() -> Float)? = null
+    private val stiffnessProvider: (() -> Float)? = null,
+    /** Where it rests just now, for a page whose first rows have a name over them and the rest none. */
+    private val offsetProvider: (() -> Float)? = null
 ) : BringIntoViewSpec {
 
 
@@ -73,7 +75,7 @@ class FocusPivotSpec(
         if (skipScrollProvider?.invoke() == true) return 0f
         
         // Calculate the target pivot position (where item's left edge should land)
-        val targetOffset = customOffset ?: (containerSize * pivotFraction)
+        val targetOffset = offsetProvider?.invoke() ?: customOffset ?: (containerSize * pivotFraction)
 
         // Calculate scroll delta: how far the item is from the pivot
         // (a Neon Tokyo OS poster asks for its own place, not its lifted layer's: osRestHeightInView)

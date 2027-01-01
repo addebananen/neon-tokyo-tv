@@ -284,8 +284,13 @@ internal fun warmEndPage(context: android.content.Context, next: YtVideo?, upNex
 /** The hero's large picture in the page's top right corner, melting away to the left and below. */
 @Composable
 private fun BoxScope.Hero(v: YtVideo, dim: Boolean, shown: () -> Float, words: (density: Float) -> Float) {
-    val stills = remember(v.id) { listOf("https://i.ytimg.com/vi/${v.id}/maxresdefault.jpg", "https://i.ytimg.com/vi/${v.id}/hq720.jpg", "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg") }
-    var tried by remember(v.id) { mutableIntStateOf(0) }
+    // (a frame out of the film first, whose middle has no lettering for the page's own to lie over; where there
+    // is none the card's picture begins clear of the words; looks critic round 78)
+    val frame = frameFor(v.id, large = true)
+    if (frame == null) return
+    val lettered = frame.isEmpty()
+    val stills = remember(v.id, frame) { listOfNotNull(frame.takeIf { it.isNotEmpty() }) + listOf("https://i.ytimg.com/vi/${v.id}/maxresdefault.jpg", "https://i.ytimg.com/vi/${v.id}/hq720.jpg", "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg") }
+    var tried by remember(v.id, frame) { mutableIntStateOf(0) }
     val context = androidx.compose.ui.platform.LocalContext.current
     Box(
         Modifier
@@ -297,15 +302,18 @@ private fun BoxScope.Hero(v: YtVideo, dim: Boolean, shown: () -> Float, words: (
                 drawContent()
                 // (the page is 960 dp wide and this stands at its right: the words' end in its own width)
                 val from = ((words(density) - 300f * density) / size.width).coerceIn(0.1f, 0.42f)
-                drawRect(Brush.horizontalGradient(0f to Color.Transparent, from to Color.Black.copy(alpha = 0.08f), from + 0.26f to Color.Black.copy(alpha = 0.86f), from + 0.4f to Color.Black), blendMode = BlendMode.DstIn)
+                if (lettered) {
+                    val clear = ((words(density) - 252f * density) / size.width).coerceIn(0.1f, 0.6f)
+                    drawRect(Brush.horizontalGradient(0f to Color.Transparent, clear to Color.Transparent, clear + 0.22f to Color.Black.copy(alpha = 0.9f), clear + 0.34f to Color.Black), blendMode = BlendMode.DstIn)
+                } else drawRect(Brush.horizontalGradient(0f to Color.Transparent, from to Color.Black.copy(alpha = 0.08f), from + 0.26f to Color.Black.copy(alpha = 0.86f), from + 0.4f to Color.Black), blendMode = BlendMode.DstIn)
                 drawRect(Brush.verticalGradient(0.62f to Color.Black, 0.86f to Color.Black.copy(alpha = 0.34f), 1f to Color.Transparent), blendMode = BlendMode.DstIn)
             }
     ) {
         AsyncImage(
             // (its card's small still at once where it is in memory, the large one over it)
-            remember(v.id, tried) {
+            remember(v.id, tried, frame) {
                 coil.request.ImageRequest.Builder(context).data(stills[tried]).noBars()
-                    .apply { v.thumb?.takeIf { it.isNotBlank() }?.let { placeholderMemoryCacheKey(it) } }.crossfade(260).build()
+                    .apply { v.thumb?.takeIf { it.isNotBlank() && lettered }?.let { placeholderMemoryCacheKey(it) } }.crossfade(260).build()
             },
             null, contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().graphicsLayer { val s = 1.05f - 0.05f * shown(); scaleX = s; scaleY = s },

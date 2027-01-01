@@ -164,8 +164,9 @@ object HomeRows {
             // (never what another row on the page shows already: the same cartoon stood in two; looks critic round 46)
             val shown = if (extras.because.isEmpty()) emptySet() else (rest + listOfNotNull(extras.resume, extras.subs)).flatMap { r -> r.items.map { it.id } }.toHashSet()
             val because = extras.because.filter { it.items.isNotEmpty() }.mapNotNull { r ->
-                val left = r.items.filter { it.id !in shown }
-                if (left.size == r.items.size) r else r.copy(items = left).takeIf { left.size >= 4 }
+                // (nor does it lose the one in focus, or the row with it: a held Down had nothing under it; critic round 78)
+                val left = r.items.filter { it.id !in shown || (focused != null && it.id == focused) }
+                if (left.size == r.items.size) r else r.copy(items = left).takeIf { left.size >= 4 || (focused != null && left.any { it.id == focused }) }
             }
             if (extras.becauseFirst) addAll(because)
             addAll(rest.take(SHORTS_AT))
@@ -639,7 +640,7 @@ class YtModel(private val scope: CoroutineScope) {
         val fresh = (if (time == YtWhen.Time.Live) HomeLead.onAir(rows) else null) ?: HomeLead.pick(feed, extras, now, { LocalResume.whenSeen(it) }, { LocalResume.seen(it) }, { YtSeries.waits(it.id, HomeLead.LATELY_MS) }, { YtPassed.led(it) }, usual = if (time == YtWhen.Time.Any) usual() else null)
             // (the row it came from stands right under it by the same name)
             ?.let { l -> if (!l.why.equals(rows.firstOrNull()?.title?.trim(), ignoreCase = true)) l else if (l.kind == HomeLead.Kind.Pick) l.copy(why = "Picked for you") else if (l.kind == HomeLead.Kind.Resume) l.copy(why = "Where you left off") else l }
-        val next = HomeLead.keep(lead, leadSince, fresh, rows, touched, now) { LocalResume.whenSeen(it) }
+        val next = HomeLead.keep(lead, leadSince, fresh, rows, touched, now, onIt = focusedRow == "lead") { LocalResume.whenSeen(it) }
         if (next?.video?.id != lead?.video?.id) {
             leadSince = now
             Log.i("NeonYouTube", "home leads with ${next?.let { "${it.kind} ${it.video.id}, ${it.why}" } ?: "nothing"}")
@@ -861,6 +862,11 @@ class YtModel(private val scope: CoroutineScope) {
         Log.i("NeonYouTube", "feed: no fresh answer, ${f.value.rows.size} rows stay (${f.value.note})")
     }
 
+    internal companion object {
+        /** Neon Tokyo OS: the Short the rail's button would open now, of those known; null: none is. */
+        fun shortAhead(): YtVideo? = YtShortsSeen.fresh(Kept.homeExtras.value.shorts?.items.orEmpty().filter { it.playable }.map { if (it.isShorts) it else it.copy(isShorts = true) }).firstOrNull()
+    }
+
     /**
      * Neon Tokyo OS: the tabs as they last looked, read from the disk after a restart, so YouTube
      * opens on its rows instead of on empty cards ([KeptPages]); the fresh answers take their places
@@ -872,13 +878,13 @@ class YtModel(private val scope: CoroutineScope) {
         val started = android.os.SystemClock.uptimeMillis()
         fun take(tab: String, f: MutableStateFlow<Feed>, also: suspend (KeptPages.Page) -> Unit = {}) = launch {
             if (f.value.rows.isNotEmpty() || f.value.loadedAt != 0L) return@launch
-            val page = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            fun dressed(p: KeptPages.Page): KeptPages.Page {
                 // (what was turned down since stays out of what is recommended; one's own lists keep it)
-                KeptPages.read(tab)?.let { p ->
-                    val rows = if (f === Kept.library || f === Kept.subscriptions) p.rows else HomeRows.withoutDropped(YtLocalLists.without(p.rows) { r -> f === Kept.music && ownMusic(r) }).let { l -> if (f === Kept.home) YtPassed.last(l) else l }
-                    KeptPages.Page(p.at, rows.map { ownNow(it) }, p.extras, p.moods)
-                }
-            } ?: return@launch
+                val rows = if (f === Kept.library || f === Kept.subscriptions) p.rows else HomeRows.withoutDropped(YtLocalLists.without(p.rows) { r -> f === Kept.music && ownMusic(r) }).let { l -> if (f === Kept.home) YtPassed.last(l) else l }
+                return KeptPages.Page(p.at, rows.map { ownNow(it) }, p.extras, p.moods)
+            }
+            val page = KeptPages.takeAhead(tab)?.let(::dressed)
+                ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { KeptPages.read(tab)?.let(::dressed) } ?: return@launch
             Kept.diskWho = KeptPages.lastWho()
             also(page)
             f.update { if (it.rows.isEmpty()) it.copy(rows = page.rows, from = page.at) else it }
@@ -887,7 +893,7 @@ class YtModel(private val scope: CoroutineScope) {
         take("home", Kept.home) { p ->
             val x = p.extras
             val going = (if (Kept.diskWho == KeptPages.who(null)) localResume() else x["resume"])?.items.orEmpty()
-            val series = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { YtShows.row(going) }.getOrNull() }
+            val series = runCatching { YtShows.row(going) }.getOrNull()
             if (Kept.homeExtras.value.ready) return@take
             Kept.homeExtras.value = HomeExtras(resume = if (Kept.diskWho == KeptPages.who(null)) localResume() else x["resume"], shorts = x["shorts"], ready = true, subs = x["subs"], live = x["live"], subsAt = p.at,
                 series = series, because = listOfNotNull(x["because1"], x["because2"]), becauseFirst = Kept.diskWho == KeptPages.who(null))

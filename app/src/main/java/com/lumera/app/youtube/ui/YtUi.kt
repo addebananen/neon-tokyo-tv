@@ -550,7 +550,7 @@ fun YtCard(
                     val s = 1f + 0.06f * lift
                     scaleX = s; scaleY = s
                 }
-                .ytFocusRing(Color.White, if (channel) width / 2 else Yt.CardCorner) { ringed }
+                .ytFocusRing(Color.White, if (channel) width / 2 else Yt.CardCorner) { if (com.lumera.app.os.NeonOs.active) (if (focused) 1f else 0f) else ringed }
                 .then(if (tint != null || (!(com.lumera.app.os.NeonOs.active && !YtLooks.current.thread) && !square && !vertical && !channel && video.kind == YtVideo.Kind.Video)) Modifier.ytThread(tint ?: LitRed) { lift } else Modifier)
                 // (Play from its menu: the record's songs are on their way, and its card says so; critic round 74)
                 .then(if (asksNow) Modifier.ytThread { 1f } else Modifier)
@@ -753,7 +753,7 @@ fun YtCard(
                 style = Yt.body(13.sp, Yt.Text, FontWeight.Medium).copy(lineHeight = 17.sp, lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None)),
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 onTextLayout = { r -> if (cut == null && r.lineCount > 0 && r.isLineEllipsized(0)) cutAtWord(line, r.getLineStart(0), r.getLineEnd(0, visibleEnd = true))?.let { cut = it } },
-                modifier = Modifier.graphicsLayer { alpha = (0.78f + 0.22f * lift) * (voice?.value ?: 1f); translationY = under.toPx() * lift }
+                modifier = (if (tint != null) Modifier.ownColour(tint) else Modifier).graphicsLayer { alpha = (0.78f + 0.22f * lift) * (voice?.value ?: 1f); translationY = under.toPx() * lift }
             )
         } else Text(
             // (and " - " keeps to the words after it, as in the player: looks critic round 12 found
@@ -811,7 +811,7 @@ fun YtCard(
                     if (r.isLineEllipsized(last)) cutAtWord(titleText, r.getLineStart(last), r.getLineEnd(last, visibleEnd = true))?.let { cutTitle = it }
                 }
             },
-            modifier = Modifier.graphicsLayer { alpha = (0.78f + 0.22f * lift) * (voice?.value ?: 1f); translationY = under.toPx() * lift }
+            modifier = (if (tint != null && !focused && !channel && osTitle) Modifier.ownColour(tint) else Modifier).graphicsLayer { alpha = (0.78f + 0.22f * lift) * (voice?.value ?: 1f); translationY = under.toPx() * lift }
         )
         // Under the title, as on YouTube: the channel, the views and how long ago, on one grey line
         val ownChannel = LocalYtOwnChannel.current
@@ -1067,6 +1067,13 @@ fun YtRowView(
             .filter { row.canGrow && cards.size == row.items.size && it >= row.items.size - 6 }
             .collect { onNeedMore(row) }
     }
+    // (Neon Tokyo OS: a card carried along one's own row: the row goes with it)
+    val ownRow = com.lumera.app.os.NeonOs.active && row.raw == null && row.title == com.lumera.app.youtube.YtMine.ROW
+    val heldKey = remember { arrayOfNulls<String>(1) }
+    if (ownRow) LaunchedEffect(row.items.map { it.key }) {
+        val at = row.items.indexOfFirst { it.key == heldKey[0] }
+        if (mine && at >= 0 && at != focusedIndex) { focusedIndex = at; state.animateScrollToItem(at) }
+    }
     Column(modifier.fillMaxWidth()) {
         if (heading != null) heading()
         else if (row.title.isNotBlank()) {
@@ -1131,10 +1138,10 @@ fun YtRowView(
                 YtCard(
                     v,
                     onClick = { onOpen(v, row) },
-                    onFocused = { focusedIndex = i; heir.held(v.key, i); onFocused(v) },
+                    onFocused = { focusedIndex = i; heldKey[0] = v.key; heir.held(v.key, i); onFocused(v) },
                     square = square,
                     vertical = vertical,
-                    modifier = if (i == heir.at) m.focusRequester(heir.spot) else m
+                    modifier = (if (i == heir.at) m.focusRequester(heir.spot) else m).then(if (ownRow && !com.lumera.app.os.OsAccess.still) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = tween(180)) else Modifier)
                 )
             }
             // (Neon Tokyo OS: more are on their way: the row's end is not where it stops)
@@ -1901,6 +1908,12 @@ internal fun ytKeepLastWord(title: String): String {
     return com.lumera.app.launcher.keepLastWord(title)
 }
 
+/** Neon Tokyo OS: the colour one gave it, a short line before its name while it rests: it was seen under the card in focus alone (critic round 78). */
+private fun Modifier.ownColour(c: Color): Modifier = drawBehind {
+    val w = 14.dp.toPx(); val h = 3.dp.toPx()
+    drawRoundRect(c, Offset(0f, 8.5.dp.toPx() - h / 2f), Size(w, h), androidx.compose.ui.geometry.CornerRadius(h / 2f))
+}.padding(start = 20.dp)
+
 /** Each card its own key wherever it stands, a repeat counted apart: what comes in over the card in focus never takes the focus off it. */
 internal fun countedKeys(keys: List<String>): List<String> {
     val seen = HashMap<String, Int>()
@@ -1934,13 +1947,15 @@ internal class Heir {
     private var place = 0
     private var lostAt = 0L
     private var toMenu = false
+    private var has = false
 
     /** The card [key] at [place] has the focus. */
     fun held(key: String, place: Int) { this.key = key; this.place = place }
 
     /** Whether one of the cards has it. */
     fun focus(has: Boolean) {
-        if (has) lostAt = 0L
+        this.has = has
+        if (has) { lostAt = 0L; holder = java.lang.ref.WeakReference(this) }
         else if (lostAt == 0L) { lostAt = android.os.SystemClock.uptimeMillis(); toMenu = YtCardMenu.shown.value != null }
     }
 
@@ -1951,6 +1966,8 @@ internal class Heir {
         // (gone before its menu had given the focus back, as one of the TV's own lists is)
         val byMenu = toMenu && lostAt != 0L && YtCardMenu.shown.value == null && now - YtCardMenu.closedAt < 1_000L
         if (keys.isEmpty() || k in keys || (lostAt != 0L && now - lostAt > 500L && !byMenu)) return
+        // (left by an arrow for another row meanwhile: that one keeps it; critic round 78, a held Down jumped back up)
+        if (!byMenu && !has && holder?.get()?.let { it !== this && it.has } == true) return
         at = place.coerceAtMost(last)
         repeat(2) { androidx.compose.runtime.withFrameNanos { } }
         // (after the menu's own giving back, which finds no card and falls to the page's first)
@@ -1958,4 +1975,6 @@ internal class Heir {
         runCatching { spot.requestFocus() }
         at = -1
     }
+
+    private companion object { var holder: java.lang.ref.WeakReference<Heir>? = null }
 }

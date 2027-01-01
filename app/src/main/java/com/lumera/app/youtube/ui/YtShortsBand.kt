@@ -172,7 +172,7 @@ internal fun ShortsBandLayer(band: ShortsBand) {
                 val frame = picture.frame
                 val v = picture.video
                 if (frame != null) Image(frame, null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
-                else if (v != null) OpeningStill(v.id, upright = !band.wide, thumb = v.thumb, who = v.channel)
+                else if (v != null) OpeningStill(v.id, upright = !band.wide, thumb = v.thumb)
             }
         }
     }

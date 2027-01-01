@@ -87,6 +87,8 @@ internal object OsWarm {
             }
             // (and the album's list: a film's page, Look & feel and the album itself ask for it as they open)
             if (NeonOs.box) runCatching { com.lumera.app.album.AlbumStore.load(app) }
+            // (and YouTube's Home as it was kept: its first frame has its rows)
+            if (NeonOs.box) runCatching { com.lumera.app.youtube.KeptPages.ahead(app) }
             // Then the OS's interface sounds (some twenty asset files opened), which Home otherwise
             // opened on its main thread just after its first frame
             runCatching { OsSounds.init(app) }
