@@ -50,8 +50,10 @@ enum CardArt {
         return out
     }
 
-    static func image(_ name: String?) -> UIImage? {
-        guard let name, let folder else { return nil }
+    /// `small`: for the Dynamic Island. iOS draws nothing at all from a picture much larger than its place.
+    static func image(_ name: String?, small: Bool = false) -> UIImage? {
+        guard var name, let folder else { return nil }
+        if small { name = "s-" + name }
         return UIImage(contentsOfFile: folder.appendingPathComponent(name).path)
     }
 
@@ -69,9 +71,10 @@ enum CardArt {
         guard let folder else { return (nil, tiny) }
         let name = "card-\(id).jpg"
         // (the ones before it are let go, all but the last, which may still be fading out)
-        let old = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey])) ?? []).filter { $0.lastPathComponent.hasPrefix("card-") }
+        let old = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey])) ?? []).filter { $0.lastPathComponent.contains("card-") }
             .sorted { (((try? $0.resourceValues(forKeys: [.creationDateKey]))?.creationDate) ?? .distantPast) > (((try? $1.resourceValues(forKeys: [.creationDateKey]))?.creationDate) ?? .distantPast) }
-        old.dropFirst(2).forEach { try? FileManager.default.removeItem(at: $0) }
+        old.dropFirst(4).forEach { try? FileManager.default.removeItem(at: $0) }
+        try? cut(CGSize(width: 204, height: 115)).jpegData(compressionQuality: 0.8)?.write(to: folder.appendingPathComponent("s-" + name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         do { try cut(size).jpegData(compressionQuality: 0.84)?.write(to: folder.appendingPathComponent(name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) } catch { return (nil, tiny) }
         return (name, nil)
     }

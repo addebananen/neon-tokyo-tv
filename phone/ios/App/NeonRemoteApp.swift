@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import WebKit
+import os
 
 @main
 struct NeonRemoteApp: App {
@@ -226,6 +227,6 @@ struct Page: UIViewRepresentable {
             screen.shows = .away
         }
 
-        func webViewWebContentProcessDidTerminate(_ w: WKWebView) { w.reload() }
+        func webViewWebContentProcessDidTerminate(_ w: WKWebView) { Logger(subsystem: "com.neontokyo.remote", category: "page").notice("iOS let the page go: it is fetched again"); w.reload() }
     }
 }

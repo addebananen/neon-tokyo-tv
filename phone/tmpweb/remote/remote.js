@@ -862,7 +862,7 @@
         $('#lk-card').classList.toggle('on', isOn);
         const row = $('#lock-open');
         if (row) { row.classList.toggle('lit', isOn); row.querySelector('.sub').textContent = isOn ? 'On. It comes as the TV plays' : 'The film or the video, with its buttons'; }
-        $('#lk-note').textContent = phoneApp ? (isOn ? (ios ? 'It stands there as long as the TV plays. Open the app once in the evening, or let the iPhone do it: see below.' : 'It comes by itself on the home Wi-Fi, and the phone’s volume keys turn the TV up and down.') : 'It is off on this phone.')
+        $('#lk-note').textContent = phoneApp ? (isOn ? (ios ? 'It stands there as long as the TV plays. It comes up when you open this app, or by itself as you get home, once you have set that up.' : 'It comes by itself on the home Wi-Fi, and the phone’s volume keys turn the TV up and down.') : 'It is off on this phone.')
           : lock.on ? 'Lock the phone: it is there. It goes when this page is closed or another app plays.'
           : ios ? 'This puts the iPhone’s own player card there. In the Neon Remote app the picture fills the whole card.'
           : hello.app ? 'The app is on the TV. With it the card comes by itself, filled with the picture.' : 'This puts the phone’s own player card there.';

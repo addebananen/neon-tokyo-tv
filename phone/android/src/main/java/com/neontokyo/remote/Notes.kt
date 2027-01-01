@@ -64,7 +64,7 @@ object Notes {
 
     fun open(context: Context, what: String?, code: Int): PendingIntent = PendingIntent.getActivity(
         context, code,
-        Intent(context, RemoteActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply { what?.let { putExtra("open", it) } },
+        Intent(context, CardRemote::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply { what?.let { putExtra("open", it) } },
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
 

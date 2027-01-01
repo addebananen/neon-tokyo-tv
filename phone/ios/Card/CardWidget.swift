@@ -21,7 +21,7 @@ struct CardWidget: Widget {
             let s = context.state
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Cover(s: s).frame(width: 78, height: 44).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous)).padding(.leading, 4)
+                    Cover(s: s, small: true).frame(width: 78, height: 44).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous)).padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Link(destination: Go.type) { Image(systemName: "keyboard").font(.system(size: 20)).frame(width: 44, height: 44) }.tint(.white)
@@ -36,7 +36,7 @@ struct CardWidget: Widget {
                     if s.playing { VStack(spacing: 6) { Line(s: s); Keys(s: s, height: 38) }.padding(.top, 4) }
                 }
             } compactLeading: {
-                Cover(s: s).frame(width: 34, height: 21).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                Cover(s: s, small: true).frame(width: 34, height: 21).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             } compactTrailing: {
                 Image(systemName: s.playing ? (s.on ? "play.fill" : "pause.fill") : "tv").font(.system(size: 13)).foregroundStyle(Go.blue)
             } minimal: {
@@ -110,11 +110,12 @@ private struct LockCard: View {
 /// The picture, or the night with a light in it until it has come.
 private struct Cover: View {
     let s: CardAttributes.ContentState
+    var small = false
 
     var body: some View {
         // (over a clear ground that takes the size it is given: the picture never decides it)
         Color.clear.overlay {
-            if let big = CardArt.image(s.art) { Image(uiImage: big).resizable().scaledToFill() }
+            if let big = CardArt.image(s.art, small: small) { Image(uiImage: big).resizable().scaledToFill() }
             else if let t = s.tiny, let small = UIImage(data: t) { Image(uiImage: small).resizable().interpolation(.high).scaledToFill().blur(radius: 3).scaleEffect(1.08) }
             else { LinearGradient(colors: [Color(red: 0.08, green: 0.32, blue: 0.56), Color(red: 0.03, green: 0.07, blue: 0.2)], startPoint: .topLeading, endPoint: .bottomTrailing) }
         }.clipped()

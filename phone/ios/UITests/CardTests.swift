@@ -38,7 +38,7 @@ final class CardTests: XCTestCase {
         shot("2-lock-film")
         let pause = spring.buttons["Pause"].firstMatch
         XCTAssertTrue(pause.waitForExistence(timeout: 10), "no card with a Pause button on the lock screen")
-        pause.tap(); sleep(3); shot("3-lock-paused")
+        pause.tap(); sleep(2); shot("3-lock-paused")
         XCTAssertTrue(get("/mock/pressed").contains("\"pause\""), "Pause never reached the box: \(get("/mock/pressed"))")
         spring.buttons["On 10 seconds"].firstMatch.tap(); sleep(1)
         spring.buttons["Louder"].firstMatch.tap(); sleep(2)
@@ -51,7 +51,7 @@ final class CardTests: XCTestCase {
         tell(#"{"playing":null}"#); sleep(4); shot("5-lock-rest")
         tell(#"{"playing":{"title":"Night Train to Hakodate","artist":"Neon Tokyo","kind":"film","art":"a1","on":true,"duration":6540000,"position":1523000,"speed":1,"seek":true}}"#); sleep(4)
         // the remote, from the lock screen
-        spring.descendants(matching: .any)["Remote"].firstMatch.tap(); sleep(4); shot("6-remote-from-card")
+        spring.descendants(matching: .any)["Remote"].firstMatch.tap(); sleep(3); shot("6-remote-from-card"); sleep(8); shot("6b-remote-from-card"); XCTAssertTrue(app.webViews.firstMatch.staticTexts["Living room"].exists || app.webViews.firstMatch.buttons.count > 3, "the remote is empty when opened from the card")
         XCUIDevice.shared.press(.home); sleep(2); shot("7-island")
     }
 }

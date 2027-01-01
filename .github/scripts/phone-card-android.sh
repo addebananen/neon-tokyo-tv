@@ -67,7 +67,7 @@ adb shell wm dismiss-keyguard; sleep 2; adb shell input keyevent KEYCODE_HOME; s
 adb shell cmd statusbar collapse; sleep 1
 # and by itself after a restart of the app, as after a boot: nothing opened by hand
 adb shell am force-stop $P; sleep 2
-adb shell am start -W -n $P/.RemoteActivity >/dev/null; sleep 6; shot 8-again
+adb shell am start -W -n $P/.RemoteActivity >/dev/null; sleep 15; shot 8-again
 adb logcat -d > /tmp/all.log
 grep -E "NeonRemote|AndroidRuntime|$P" /tmp/all.log | tail -400 > "shots/android$API-log.txt"
 grep -A12 "FATAL EXCEPTION" /tmp/all.log | head -40 | grep . && fail "the app crashed" crash

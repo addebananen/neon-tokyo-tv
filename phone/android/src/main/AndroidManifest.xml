@@ -43,6 +43,17 @@
             </intent-filter>
         </activity>
 
+        <!-- The remote from the lock screen's card, over the lock -->
+        <activity
+            android:name=".CardRemote"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:taskAffinity=".card"
+            android:windowSoftInputMode="adjustResize" />
+
         <service android:name=".CardService" android:exported="false" />
 
         <receiver android:name=".Awake" android:exported="true">

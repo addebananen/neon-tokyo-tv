@@ -48,7 +48,7 @@ final class Keeper {
                 guard let self else { return }
                 if await self.box.find() != nil {
                     wait = 1; missed = 0
-                    do { try await self.box.line { card in await self.heard(card) } } catch { self.log.info("the line: \(error.localizedDescription)") }
+                    do { try await self.box.line { card in await self.heard(card) } } catch { self.log.notice("the line: \(error.localizedDescription, privacy: .public)") }
                     try? await Task.sleep(for: .seconds(0.6))
                 } else {
                     missed += 1
@@ -69,13 +69,14 @@ final class Keeper {
         follow()
         // (joining the Wi-Fi takes the phone a moment; iOS gives an intent about half a minute)
         for _ in 0..<40 where heardAt.timeIntervalSinceNow < -15 { try? await Task.sleep(for: .milliseconds(400)) }
-        if heardAt.timeIntervalSinceNow >= -15 { await put(force: true) }
+        if heardAt.timeIntervalSinceNow >= -15 { put(force: true) }
     }
 
     // MARK: what the TV says
 
     private func heard(_ card: [String: Any]) async {
         heardAt = Date()
+        log.notice("heard: \((card["playing"] as? [String: Any])?["title"] as? String ?? "nothing", privacy: .public)")
         regret?.cancel()
         if let n = card["name"] as? String, !n.isEmpty { box.tv = n }
         let p = card["playing"] as? [String: Any]
@@ -94,7 +95,7 @@ final class Keeper {
             if !id.isEmpty { if artId == id { next.art = state.art; next.tiny = state.tiny } else { fetch(id) } } else { artId = nil }
         } else { artId = nil }
         state = next
-        await put(force: false)
+        put(force: false)
     }
 
     private var artId: String?
@@ -106,22 +107,22 @@ final class Keeper {
             let (file, tiny) = await Task.detached { CardArt.keep(data, id: id) }.value
             guard let self, self.artId == id, self.state.playing else { return }
             self.state.art = file; self.state.tiny = tiny
-            await self.put(force: false)
+            self.put(force: false)
         }
     }
 
     // MARK: the card
 
-    private func put(force: Bool) async {
+    private func put(force: Bool) {
         guard box.card else { return }
         ending?.cancel()
         let content = ActivityContent(state: state, staleDate: state.playing && state.on && state.duration > 0 ? state.end.addingTimeInterval(120) : nil, relevanceScore: state.playing ? 100 : 10)
         if let a = activity, a.activityState == .active || a.activityState == .stale {
-            await a.update(content)
+            push(a, content)
         } else if force || (state.playing && UIApplication.shared.applicationState != .background) {
-            guard ActivityAuthorizationInfo().areActivitiesEnabled else { log.info("Live Activities are off"); return }
-            do { activity = try Activity.request(attributes: CardAttributes(tv: box.tv), content: content, pushType: nil); log.info("the card is up") }
-            catch { log.error("no card: \(error.localizedDescription)") }
+            guard ActivityAuthorizationInfo().areActivitiesEnabled else { log.notice("Live Activities are off"); return }
+            do { activity = try Activity.request(attributes: CardAttributes(tv: box.tv), content: content, pushType: nil); log.notice("the card is up") }
+            catch { log.error("no card: \(error.localizedDescription, privacy: .public)") }
         }
         if activity != nil { awake() }
         // (nothing plays any more: the slim line waits a while for the next, and longer where it was asked to stay)
@@ -130,6 +131,19 @@ final class Keeper {
             ending = Task { [weak self] in try? await Task.sleep(for: .seconds(wait)); if !Task.isCancelled { await self?.end() } }
         }
     }
+
+    /// One at a time and only the newest: iOS takes its time over each, and a press never waits for it.
+    private func push(_ a: Activity<CardAttributes>, _ c: ActivityContent<CardAttributes.ContentState>) {
+        coming = c
+        if pushing { return }
+        pushing = true
+        Task {
+            while let c = coming { coming = nil; let t = Date(); await a.update(c); log.notice("shown in \(Int(Date().timeIntervalSince(t) * 1000)) ms: \(c.state.title, privacy: .public) \(c.state.on ? "on" : "off", privacy: .public)") }
+            pushing = false
+        }
+    }
+    private var coming: ActivityContent<CardAttributes.ContentState>?
+    private var pushing = false
 
     private func end() async {
         ending?.cancel()
@@ -147,7 +161,7 @@ final class Keeper {
             try s.setActive(true)
             if silence == nil { silence = try AVAudioPlayer(data: Keeper.nothing); silence?.numberOfLoops = -1 }
             silence?.play()
-        } catch { log.info("can't stay awake: \(error.localizedDescription)") }
+        } catch { log.notice("can't stay awake: \(error.localizedDescription, privacy: .public)") }
     }
 
     /// Ten seconds of nothing, as a WAV.
@@ -165,6 +179,7 @@ final class Keeper {
 
     /// Seen on the card at once; what the TV says next is the truth, and if it says nothing it is as it was.
     func press(_ key: String) async {
+        log.notice("pressed \(key, privacy: .public)")
         let before = state, now = Date()
         func moved(_ s: Double) -> Double { let p = before.position + (before.on ? now.timeIntervalSince(before.at) : 0) + s; return before.duration > 0 ? min(before.duration, max(0, p)) : max(0, p) }
         switch key {
@@ -175,14 +190,14 @@ final class Keeper {
         default: break
         }
         if state != before {
-            await put(force: false)
+            put(force: false)
             regret?.cancel()
-            regret = Task { [weak self] in try? await Task.sleep(for: .seconds(3)); guard !Task.isCancelled, let self else { return }; self.state = before; await self.put(force: false) }
+            regret = Task { [weak self] in try? await Task.sleep(for: .seconds(3)); guard !Task.isCancelled, let self else { return }; self.state = before; self.put(force: false) }
         }
         if line == nil { follow() }
         var ok = await box.press(key)
         // (the box may have another address since the app last looked)
         if !ok, await box.find() != nil { ok = await box.press(key) }
-        if !ok, state != before { regret?.cancel(); state = before; await put(force: false) }
+        if !ok, state != before { regret?.cancel(); state = before; put(force: false) }
     }
 }

@@ -31,23 +31,20 @@ import android.widget.Toast
 import java.util.concurrent.Executors
 
 /**
- * The remote: the TV's own page (web/remote, served by the box), in a window of its own. From the
- * lock screen's card it opens over the lock, as Apple's does: on the pad, or on the keyboard with
- * Paste beside it. A phone that isn't paired finds the TV by its name and types the TV's code.
+ * The remote: the TV's own page (web/remote, served by the box), in a window of its own. A phone that isn't paired finds the TV by its name and types the TV's code.
  */
-class RemoteActivity : Activity() {
+open class RemoteActivity : Activity() {
     private lateinit var box: Box
     private lateinit var frame: FrameLayout
     private var web: WebView? = null
     private val work = Executors.newSingleThreadExecutor()
     private var shownAt = ""
     private var asked = 0
-    private var picked: ValueCallback<Array<Uri>>? = null
+    protected var picked: ValueCallback<Array<Uri>>? = null
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         box = Box(this)
-        if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true)
         frame = FrameLayout(this).apply { setBackgroundColor(NIGHT) }
         setContentView(frame)
         if (Build.VERSION.SDK_INT >= 30) {
@@ -58,8 +55,11 @@ class RemoteActivity : Activity() {
             }
         }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(NOTIFY) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(NOTIFY), 7)
-        take(intent)
+        if (!elsewhere()) take(intent)
     }
+
+    /** Whether another screen of ours takes this over at once. */
+    protected open fun elsewhere() = false
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); take(intent) }
 
@@ -245,4 +245,23 @@ class RemoteActivity : Activity() {
         val HOST = Regex("[A-Za-z0-9.-]{1,80}:\\d{2,5}")
         val KEY = Regex("[A-Za-z0-9_.-]{6,80}")
     }
+}
+
+/**
+ * The same, as the lock screen's card opens it: over the lock, as Apple's does, on the pad or on the
+ * keyboard. Only from the card, and only until the phone is laid down: a remote left open would
+ * otherwise lie over the lock screen, and the card under it.
+ */
+class CardRemote : RemoteActivity() {
+    // (an unlocked phone has no need of it: the remote itself, where it was)
+    override fun elsewhere(): Boolean {
+        if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) return false
+        startActivity(Intent(this, RemoteActivity::class.java).putExtra("open", intent.getStringExtra("open")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        finish()
+        @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+        return true
+    }
+
+    // (not while a picture is being picked for the TV)
+    override fun onStop() { super.onStop(); if (!isChangingConfigurations && picked == null) finish() }
 }
