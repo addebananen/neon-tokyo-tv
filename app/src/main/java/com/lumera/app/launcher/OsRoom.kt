@@ -129,7 +129,7 @@ internal fun roomOf(key: String, on: Boolean, value: String? = null): RoomScene 
             OsSetPage.Remotes -> RoomAct.Pads
             OsSetPage.Games -> RoomAct.Play
             OsSetPage.Access -> RoomAct.Text
-            OsSetPage.Notices -> RoomAct.Banner
+            OsSetPage.Notices, OsSetPage.Voice -> RoomAct.Banner
             OsSetPage.System, OsSetPage.Versions, null -> RoomAct.Box
             OsSetPage.Rest -> RoomAct.Saver
         })
