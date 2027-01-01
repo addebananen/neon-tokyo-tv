@@ -1481,6 +1481,15 @@ else
   adb logcat -d -s OsBanner:I | tail -n 2 >> "$ps"
   sleep 10
   shot phone-sent-player
+  # what a phone's lock screen shows of the video: its name and its thumbnail, large (phone/, PhoneCard)
+  adb shell cmd notification allow_listener "$PKG/com.lumera.app.launcher.NowPlayingListener" >> "$ps" 2>&1; sleep 2
+  cy=$(curl -s -N -m 6 -H "X-Neon-Key: $k" "$R/api/card" | grep -m1 '^data: '); echo "the phone's card of the video: $cy" >> "$ps"
+  if echo "$cy" | grep -q '"kind":"youtube"'; then
+    ay=$(echo "$cy" | sed -n 's/.*"art":"\([0-9a-f]*\)".*/\1/p')
+    curl -s -m 20 -H "X-Neon-Key: $k" "$R/api/art?id=$ay" > /tmp/card-yt.jpg
+    echo "its thumbnail: $(file -b /tmp/card-yt.jpg | cut -c1-160), $(stat -c %s /tmp/card-yt.jpg) bytes" | tee -a "$ps"
+    file -b /tmp/card-yt.jpg | grep -q JPEG || fail "the phone's card has no thumbnail of the YouTube video"
+  else echo "::warning::the phone's card said nothing of the YouTube video (did it play here?): $cy"; fi
   # A channel's link by its id opens the channel's page in the OS's YouTube (no lookup needed)
   r=$(curl -s -m 15 "$R/api/send?k=$k&url=https://www.youtube.com/channel/UCBR8-60-B28hp2BmDPdntcQ")
   echo "send a channel: $r" >> "$ps"
@@ -1931,11 +1940,29 @@ b=io.BytesIO();i.crop((x,0,x+n,n)).resize((192,192)).save(b,'JPEG',quality=55);p
   if [ -s "$sp/kitchen.mp4" ]; then
     (cd "$sp" && exec python3 -m http.server 8094 --bind 127.0.0.1) > /dev/null 2>&1 & ksrv=$!
     adb reverse tcp:8094 tcp:8094 > /dev/null
+    # (what plays is told only to an app allowed to hear it: the box's setup gives it that, this emulator had not)
+    adb shell cmd notification allow_listener "$PKG/com.lumera.app.launcher.NowPlayingListener" >> "$pc" 2>&1
     n0=$(adb logcat -d -s NeonStart:I | grep -c "done")
     adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "http://localhost:8094/kitchen.mp4" > /dev/null 2>&1
     for _ in $(seq 1 90); do [ "$(adb logcat -d -s NeonStart:I | grep -c "done")" -gt "$n0" ] && break; sleep 1; done
     sleep 6
     st=$(curl -s -m 8 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/state"); echo "a film plays: $st" >> "$pc"
+    # what the phone's lock screen is told of it: the film, where it is, and its picture; a pause from there
+    # is heard, and nobody without a key is told (phone/, PhoneCard)
+    card_() { curl -s -N -m 4 -H "X-Neon-Key: $1" "http://127.0.0.1:18765/api/card" | grep -m1 '^data: '; }
+    for _ in $(seq 1 10); do cd_=$(card_ "$rkey"); echo "$cd_" | grep -q '"on":true' && break; sleep 2; done; echo "the phone's card: $cd_" >> "$pc"
+    echo "$cd_" | grep -q '"on":true' || echo "::warning::the film on the phone's card never ran"
+    echo "$cd_" | grep -q '"kind":"film"' || fail "the phone's lock screen card says nothing of the film: $cd_"
+    aid=$(echo "$cd_" | sed -n 's/.*"art":"\([0-9a-f]*\)".*/\1/p')
+    if [ -n "$aid" ]; then
+      curl -s -m 20 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/art?id=$aid" > /tmp/card-art.jpg
+      echo "its picture: $(file -b /tmp/card-art.jpg | cut -c1-120), $(stat -c %s /tmp/card-art.jpg) bytes" >> "$pc"
+      file -b /tmp/card-art.jpg | grep -q JPEG || echo "::warning::the card's picture is no JPEG"
+    else echo "::warning::the phone's card has no picture (the film's own had not come)"; fi
+    card_ "nobody" | grep -q '"title"' && fail "a phone without a key was told what plays"
+    curl -s -m 8 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"key":"pause"}' "http://127.0.0.1:18765/api/key" >/dev/null; sleep 3
+    card_ "$rkey" | tee -a "$pc" | grep -q '"on":false' || fail "pause on the phone's card did not pause the film"
+    curl -s -m 8 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"key":"play"}' "http://127.0.0.1:18765/api/key" >/dev/null; sleep 2
     echo "$st" | grep -q '"sound":true' || fail "the sound can't go along while a film plays"
     (curl -s -N -m 55 "http://127.0.0.1:18765/api/sound?k=$rkey&who=phoneadrian&name=Adrian&quiet=1" > "$sp/took.aac" 2>/dev/null &)
     # (the state first: run 1105's picture took so long that the phone had hung up before the TV was asked)

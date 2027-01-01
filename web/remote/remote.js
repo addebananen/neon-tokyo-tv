@@ -108,6 +108,10 @@
     phones: '<rect x="9.5" y="3" width="9" height="16" rx="2.4"/><path d="M7 6.2H6.6A2.1 2.1 0 004.5 8.3v10.6A2.1 2.1 0 006.6 21h6.2a2.1 2.1 0 002-1.6"/><path d="M13 16h2"/>',
     // (headphones: the TV's sound along on this phone)
     along: '<path d="M4 14.5v-2a8 8 0 0116 0v2"/><rect x="3" y="13.5" width="4.6" height="7" rx="2.1"/><rect x="16.4" y="13.5" width="4.6" height="7" rx="2.1"/>',
+    // (a phone's lock screen with the card on it)
+    lock: '<rect x="6" y="2.5" width="12" height="19" rx="2.8"/><path d="M10.2 5.6h3.6"/><rect x="8.4" y="11" width="7.2" height="6.6" rx="1.5" fill="currentColor" stroke="none"/>',
+    pause: '<path d="M8 5.5v13M16 5.5v13" stroke-width="3.4"/>',
+    paste: '<path d="M9 5H7.500A2 2 0 005.500 7v12a2 2 0 002 2h9a2 2 0 002-2V7a2 2 0 00-2-2H15"/><rect x="9" y="3" width="6" height="4" rx="1.4"/><path d="M12 10.500v6M9.500 14.200l2.500 2.500 2.500-2.500"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[name] || ''}</svg>`;
@@ -214,6 +218,11 @@
     const guestWord = (hash.get('g') || '').slice(0, 40);
     // Something shared to the web app on its way to this TV (see launcher()); taken once
     const sharedText = (hash.get('send') || '').trim();
+    // Neon Tokyo OS: the lock screen's card opened this on the pad or the keyboard (phone/, the apps)
+    let wanted = hash.get('open') || '';
+    // The Neon Remote app around this page, when there is one: what was copied on the phone, and its card
+    const phoneApp = window.neonApp || null;
+    if (phoneApp) document.documentElement.classList.add('inapp');
 
     // The key stays in the address: a home-screen remote on iOS starts with its own empty storage
     const keepKey = (k) => {
@@ -577,7 +586,7 @@
         <div class="sheet" id="kb" role="dialog" aria-label="Type on the TV">
           <i class="grab"></i>
           <div class="head"><h2 id="kb-title">Type on the TV</h2><span class="step" id="kb-step" hidden></span><button class="round" id="kb-close" aria-label="Close">${svg('close')}</button></div>
-          <div class="field"><input id="kb-in" type="text" enterkeyhint="go" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button class="eye" id="kb-eye" hidden aria-label="Show the password">${svg('eye')}</button><button class="go" id="kb-go" aria-label="Send">${svg('send')}</button></div>
+          <div class="field"><input id="kb-in" type="text" enterkeyhint="go" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button class="eye" id="kb-eye" hidden aria-label="Show the password">${svg('eye')}</button>${phoneApp || navigator.clipboard?.readText ? `<button class="eye" id="kb-paste" aria-label="Paste">${svg('paste')}</button>` : ''}<button class="go" id="kb-go" aria-label="Send">${svg('send')}</button></div>
           <div class="note" id="kb-note"></div>
         </div>
         ${hello.sound ? `<div class="sheet along" id="along" role="dialog" aria-label="Where the sound is">
@@ -589,6 +598,17 @@
             <button class="al-lamp me" id="al-me"><i>${svg('along')}</i><b>This phone</b><small></small></button>
           </div>
           <div class="note" id="al-note" aria-live="polite"></div>
+        </div>` : ''}
+        ${hello.card && !guest ? `<div class="sheet lock" id="lock" role="dialog" aria-label="On your lock screen">
+          <i class="grab"></i>
+          <div class="head"><h2>On your lock screen</h2><button class="round" id="lk-close" aria-label="Close">${svg('close')}</button></div>
+          <div class="lk-card" id="lk-card" aria-hidden="true"><img id="lk-art" alt=""><div class="lk-in">
+            <small id="lk-tv"></small><b id="lk-title"></b><span id="lk-sub"></span>
+            <i class="lk-line"><i id="lk-at"></i></i>
+            <div class="lk-keys">${svg('back10')}${svg('pause')}${svg('fwd10')}${svg('remote')}</div>
+          </div></div>
+          <div class="note" id="lk-note" aria-live="polite"></div>
+          <div class="lk-go" id="lk-go"></div>
         </div>` : ''}
         ${hello.os ? `<div class="sheet mine-sheet" id="mine-sheet" role="dialog" aria-label="Your buttons">
           <i class="grab"></i>
@@ -774,18 +794,106 @@
       const along = { on: false, here: false, quiet: false, gone: 0, audio: null };
       const alongName = () => (told.playing?.here && told.playing.title) || 'What the TV plays';
       const alongUrl = () => `/api/sound?k=${encodeURIComponent(key)}&who=${who}&name=${encodeURIComponent(store.get('nt.name', ''))}&quiet=${along.quiet ? 1 : 0}&t=${Date.now()}`;
+      const artUrl = (p) => (p?.art ? `/api/art?id=${p.art}&k=${encodeURIComponent(key)}` : '');
       function alongCard() {
-        // (what the lock screen shows, and its play button, which is the TV's)
-        const m = navigator.mediaSession;
-        if (!m || !along.on) return;
+        // (what the lock screen shows, and its buttons, which are the TV's: while the sound is here,
+        // or while the card alone is, see lock below)
+        const m = navigator.mediaSession, p = told.playing;
+        if (!m || !(along.on || lock.on)) return;
         try {
-          if (window.MediaMetadata && along.said !== alongName()) { along.said = alongName(); m.metadata = new MediaMetadata({ title: along.said, artist: told.playing?.artist || '', album: state.name || 'Neon Tokyo' }); }
-          m.playbackState = told.playing && !told.playing.on ? 'paused' : 'playing';
+          const title = along.on ? alongName() : p?.title || state.name || 'Neon Tokyo', said = `${title}|${p?.artist || ''}|${p?.art || ''}`;
+          if (window.MediaMetadata && along.said !== said) {
+            along.said = said;
+            m.metadata = new MediaMetadata({ title, artist: p?.artist || p?.app || '', album: state.name || 'Neon Tokyo', ...(p?.art ? { artwork: [{ src: new URL(artUrl(p), location.href).href, sizes: '1280x720', type: 'image/jpeg' }] } : {}) });
+          }
+          m.playbackState = p && !p.on ? 'paused' : 'playing';
+          // (where it is on the TV, not in the phone's own stream, which has no end or only silence)
+          if (m.setPositionState) try { if (p?.duration > 0) m.setPositionState({ duration: p.duration / 1000, position: Math.max(0, Math.min(p.duration, p.position + (Date.now() - (p.got || Date.now())) * (p.speed || 0))) / 1000, playbackRate: p.speed || 1 }); else m.setPositionState(); } catch { /* an old browser */ }
+          if (along.hands === !!p?.seek) return;
+          along.hands = !!p?.seek;
           const on = (what, f) => { try { m.setActionHandler(what, f); } catch { /* not on this phone */ } };
-          on('play', () => { if (along.audio?.paused) hearAlong(); if (told.playing && !told.playing.on) press('playpause'); });
-          on('pause', () => { if (told.playing?.on) press('playpause'); });
-          on('nexttrack', () => press('next')); on('previoustrack', () => press('previous'));
+          on('play', () => { if (along.on && along.audio?.paused) hearAlong(); if (lock.on) lock.audio?.play()?.catch(() => {}); if (told.playing && !told.playing.on) press('play'); });
+          // (the phone may show Pause while the TV stands still: the press then means the other)
+          on('pause', () => { if (told.playing?.on) press('pause'); else if (told.playing) press('play'); });
+          // (ten seconds back and on where what plays can be moved; else the one before and after)
+          on('seekbackward', along.hands ? () => press('back10') : null); on('seekforward', along.hands ? () => press('fwd10') : null);
+          on('seekto', along.hands ? (e) => { if (e.seekTime >= 0) send('seek', { to: Math.round(e.seekTime * 1000) }); } : null);
+          on('previoustrack', along.hands ? null : () => press('previous')); on('nexttrack', along.hands ? null : () => press('next'));
         } catch { /* not on this phone */ }
+      }
+
+      // ---------- On the phone's lock screen (Neon Tokyo OS) ----------
+      // What the TV plays as a card there: its picture, its title, ten seconds back and on, pause.
+      // In the Neon Remote app the app draws it (phone/). In a browser the phone's own player card
+      // is borrowed: it stands while something sounds, so the page plays silence to itself.
+      const lock = { on: false, audio: null, url: '', held: false };
+      const canHold = !phoneApp && !!navigator.mediaSession && !!window.MediaMetadata;
+      function silence() {
+        // (30 s of nothing, 8 kHz: made here, over and over)
+        if (lock.url) return lock.url;
+        const n = 240_000, b = new Uint8Array(44 + n).fill(128), d = new DataView(b.buffer), w = (at, t) => [...t].forEach((c, i) => { b[at + i] = c.charCodeAt(0); });
+        w(0, 'RIFF'); d.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); w(36, 'data'); d.setUint32(40, n, true);
+        return (lock.url = URL.createObjectURL(new Blob([b], { type: 'audio/wav' })));
+      }
+      async function holdCard() {
+        const a = lock.audio || (lock.audio = new Audio());
+        a.loop = true; if (!a.src) a.src = silence();
+        lock.on = true; lock.held = false; along.said = ''; along.hands = null;
+        // (another app's music or a call took the phone's sound: the card is theirs, and back at the next tap here)
+        a.onpause = () => { if (lock.on) { lock.on = false; lock.held = true; lockDraw(); } };
+        try { await a.play(); } catch { lock.on = false; lock.held = true; }
+        alongCard(); lockDraw();
+        return lock.on;
+      }
+      function dropCard() {
+        lock.on = lock.held = false; along.said = ''; along.hands = null;
+        lock.audio?.pause();
+        if (!along.on) try { navigator.mediaSession.playbackState = 'none'; navigator.mediaSession.metadata = null; } catch { /* not on this phone */ }
+        lockDraw();
+      }
+      function lockDraw() {
+        const box = $('#lock'); if (!box) return;
+        const p = told.playing, art = artUrl(p), img = $('#lk-art');
+        $('#lk-tv').textContent = state.name || 'TV';
+        $('#lk-title').textContent = p?.title || 'The film or the video'; $('#lk-sub').textContent = p ? p.artist || p.app || '' : 'With its picture, as it plays';
+        $('#lk-at').style.width = p?.duration > 0 ? `${Math.min(100, (npPos() / p.duration) * 100)}%` : '34%';
+        if (img.dataset.at !== art) { img.dataset.at = art; img.classList.remove('in'); if (art) { img.onload = () => img.classList.add('in'); img.src = art; } else img.removeAttribute('src'); }
+        const isOn = phoneApp ? !!phoneApp.card?.() : lock.on, ios = /iPhone|iPad/.test(navigator.userAgent);
+        $('#lk-card').classList.toggle('on', isOn);
+        const row = $('#lock-open');
+        if (row) { row.classList.toggle('lit', isOn); row.querySelector('.sub').textContent = isOn ? 'On. It comes as the TV plays' : 'The film or the video, with its buttons'; }
+        $('#lk-note').textContent = phoneApp ? (isOn ? (ios ? 'It stands there as long as the TV plays. It comes up when you open this app, or by itself as you get home, once you have set that up.' : 'It comes by itself on the home Wi-Fi, and the phone’s volume keys turn the TV up and down.') : 'It is off on this phone.')
+          : lock.on ? 'Lock the phone: it is there. It goes when this page is closed or another app plays.'
+          : ios ? 'This puts the iPhone’s own player card there. In the Neon Remote app the picture fills the whole card.'
+          : hello.app ? 'The app is on the TV. With it the card comes by itself, filled with the picture.' : 'This puts the phone’s own player card there.';
+        const key = (id, text, main) => `<button class="pill${main ? '' : ' quiet'}" id="${id}">${text}</button>`;
+        $('#lk-go').innerHTML = phoneApp ? key('lk-app', isOn ? 'Turn off' : 'Turn on', !isOn) + (ios && isOn && phoneApp.auto ? key('lk-auto', 'By itself at home') : '')
+          : !ios && hello.app ? key('lk-get', 'Get the app', true) + key('lk-into', 'I have it: open it') + (canHold ? key('lk-hold', lock.on ? 'Take it away' : 'Without the app') : '')
+          : (canHold ? key('lk-hold', lock.on ? 'Take it away' : 'Put it there', !lock.on) : '') + (ios ? key('lk-into', 'Open in the app') : '');
+      }
+      const lockSheet = {
+        show() { lockDraw(); $('#lock').classList.add('on'); $('#scrim').classList.add('on'); haptic(); },
+        hide() { if (!$('#lock')?.classList.contains('on')) return; $('#lock').classList.remove('on'); $('#scrim').classList.remove('on'); },
+      };
+      if ($('#lock')) {
+        $('#lk-close').addEventListener('click', () => lockSheet.hide());
+        $('#lk-go').addEventListener('click', async (e) => {
+          const b = e.target.closest('button'); if (!b) return;
+          haptic(true);
+          if (b.id === 'lk-app') { phoneApp.setCard(!phoneApp.card()); setTimeout(lockDraw, 60); }
+          else if (b.id === 'lk-auto') phoneApp.auto();
+          else if (b.id === 'lk-get') { location.href = `/${hello.app}`; toast('Open it when it is down. Android asks once if it may be installed', false, 7000); }
+          else if (b.id === 'lk-into') {
+            // (nothing happens where the app isn't: said after a moment, if the page still is in front)
+            location.href = `neonremote://join?h=${encodeURIComponent(location.host)}&k=${encodeURIComponent(key)}`;
+            setTimeout(() => { if (!document.hidden) toast('The Neon Remote app isn’t on this phone yet', true); }, 2200);
+          } else if (b.id === 'lk-hold') {
+            if (lock.on) { store.set('nt.lock', ''); dropCard(); }
+            else { store.set('nt.lock', '1'); if (!await holdCard()) toast('The phone wouldn’t let it stand there', true); }
+          }
+        });
+        // (wanted once, it is back with the next touch of the page: a phone starts no sound without one)
+        document.addEventListener('pointerup', () => { if (canHold && !lock.on && !along.on && store.get('nt.lock', '') === '1' && told.playing?.title) holdCard(); });
       }
       function alongDraw() {
         if (!hello.sound) return;
@@ -851,7 +959,8 @@
         along.on = along.here = along.held = false; along.said = ''; along.again = 0;
         const a = along.audio;
         if (a) { a.removeAttribute('src'); a.load(); }
-        try { navigator.mediaSession.playbackState = 'none'; } catch { /* not on this phone */ }
+        along.hands = null;
+        if (!lock.on) try { navigator.mediaSession.playbackState = 'none'; } catch { /* not on this phone */ }
         alongDraw();
       }
       const alongSheet = {
@@ -920,6 +1029,8 @@
         // (somebody at the TV turned it up: it is quiet there no more)
         if (along.on && along.here && along.quiet && !s.quiet && Date.now() - along.asked > 2500) along.quiet = false;
         alongDraw();
+        if (lock.on) { if (s.playing?.title) alongCard(); else dropCard(); }
+        if ($('#lock')?.classList.contains('on')) lockDraw();
         if (hello.os) wears(s.look);
         settle(s);
         paint(seen());
@@ -951,12 +1062,29 @@
         else if (!f && kb.open && kb.auto) kb.hide();
       }
 
+      // ---------- From the lock screen's card and the app around the page ----------
+      window.neonOpen = (what) => {
+        if (what !== 'type' && what !== 'remote') return;
+        alongSheet.hide(); lockSheet.hide();
+        if (page !== 'remote') tabs.querySelector('.tab[data-page="remote"]').click();
+        if (what === 'type') kb.show(state.field || null, false); else kb.hide();
+      };
+      window.neonKey = (k) => { if (['volup', 'voldown'].includes(k)) press(k); };
+      window.neonBack = () => {
+        const sheet = document.querySelector('.sheet.on');
+        if (sheet) { kb.hide(); voice.stop(); alongSheet.hide(); lockSheet.hide(); $('#ms-close')?.click(); return true; }
+        if (page !== 'remote') { tabs.querySelector('.tab[data-page="remote"]').click(); return true; }
+        return false;
+      };
+
       // ---------- Tabs ----------
       const tabs = $('#tabs'), mark = tabs.querySelector('.mark');
       const placeMark = () => {
         const on = tabs.querySelector('.tab.on');
         mark.style.transform = `translateX(${on.offsetLeft + on.offsetWidth / 2 - 22}px)`;
       };
+      // (the card's remote or keyboard button opened the page: there at once, its field known by then)
+      if (wanted) { const what = wanted; wanted = ''; setTimeout(() => window.neonOpen(what), 380); }
       tabs.addEventListener('click', (e) => {
         const b = e.target.closest('.tab');
         if (!b || b.dataset.page === page) return;
@@ -1046,7 +1174,7 @@
           go.classList.toggle('words', !!signIn);
           go.innerHTML = signIn ? (f?.password ? 'Sign in' : 'Next') : svg('send');
           go.setAttribute('aria-label', signIn ? go.textContent : 'Send');
-          this.input.placeholder = f?.hint || (f ? '' : 'Type here to send it to the TV');
+          this.input.placeholder = f?.hint || (f ? '' : $('#kb-paste') ? 'Type or paste for the TV' : 'Type here to send it to the TV');
           this.input.value = f?.text || '';
           // (Neon Tokyo OS with the bridge up: an app with no text field, Netflix's letter grid,
           // takes the letters as from a keyboard on the box)
@@ -1099,6 +1227,17 @@
       kb.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); typeNow(true); haptic(true); if (kb.target !== 'neon') kb.hide(); else kb.input.blur(); } });
       $('#kb-go').addEventListener('click', () => { typeNow(true); haptic(true); kb.hide(); });
       $('#kb-close').addEventListener('click', () => kb.hide());
+      // What was copied on the phone goes in where the cursor is, and to the TV at once
+      $('#kb-paste')?.addEventListener('click', async () => {
+        haptic(true);
+        let text = '';
+        try { text = String((phoneApp ? await phoneApp.paste() : await navigator.clipboard.readText()) || ''); } catch { /* said below */ }
+        text = text.replace(/\s+/g, ' ').trim().slice(0, 500);
+        if (!text) { toast('Nothing copied on the phone'); return; }
+        const i = kb.input, a = i.selectionStart ?? i.value.length, b = i.selectionEnd ?? a;
+        i.value = i.value.slice(0, a) + text + i.value.slice(b);
+        typeNow(false);
+      });
       $('#kb-eye').addEventListener('click', (e) => {
         const eye = e.currentTarget, shown = kb.input.type === 'password';
         kb.input.type = shown ? 'text' : 'password';
@@ -1106,7 +1245,7 @@
         eye.setAttribute('aria-label', shown ? 'Hide the password' : 'Show the password');
         kb.input.focus();
       });
-      scrim.addEventListener('click', () => { kb.hide(); voice.stop(); alongSheet.hide(); });
+      scrim.addEventListener('click', () => { kb.hide(); voice.stop(); alongSheet.hide(); lockSheet.hide(); });
       $('#kbd').addEventListener('click', () => { haptic(); kb.show(state.field || null, false); });
 
       // ---------- Search ----------
@@ -1225,6 +1364,14 @@
           $('#share-rows').append(row);
           row.addEventListener('click', () => { if (!along.on && told.sound === true) hearAlong(); alongSheet.show(); });
           alongDraw();
+        }
+        if ($('#lock')) {
+          const row = document.createElement('button');
+          row.className = 'row'; row.id = 'lock-open';
+          row.innerHTML = `${svg('lock')}<span class="two">On your lock screen<em class="sub"></em></span>${svg('send')}`;
+          $('#share-rows').append(row);
+          row.addEventListener('click', () => lockSheet.show());
+          lockDraw();
         }
         if (hello.photos) picture();
         // (the room, then sending from other apps; Share my screen goes on top as it is made)

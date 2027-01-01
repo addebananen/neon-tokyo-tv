@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.lumera.app.os.OsAccess
 import com.lumera.app.os.OsSounds
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /*
  * Another app on one of Home's tiles: Home's own row on a page of its own, and every app on the
@@ -68,7 +69,7 @@ internal fun HomeTilePage(slots: List<HomeSlot>, index: Int, apps: List<Installe
     var sure by remember { mutableStateOf(false) }
     // (the box's own page for the app on the tile: its storage, taking it off)
     val page = remember(slot) { runCatching { context.packageManager.getApplicationInfo(slot.key, 0) }.isSuccess }
-    val buttons = remember(page, sure) { listOfNotNull("Move it", if (page) "App info" else null, if (sure) "Put them back?" else "The first apps again") }
+    val buttons = remember(page, sure) { listOfNotNull("Move it", if (page) "App info" else null, if (sure) "Put them back?" else "Reset the row") }
     val armed = remember { booleanArrayOf(false) }
     LaunchedEffect(Unit) { Log.i("HomeBoard", "tile page, ${slot.name}, ${choices.size} to choose from") }
     BoardPage("Another app here", onClose, onKey = { e, down ->
@@ -137,12 +138,14 @@ internal fun BoxScope.HomeTileView(slots: List<HomeSlot>, index: Int, choices: L
     }
     // Every app there is, the one on the tile in the middle of the line
     val shownAt by animateFloatAsState(at.toFloat(), if (OsAccess.still) tween(1) else spring(dampingRatio = 0.9f, stiffness = 420f), label = "TileAt")
+    // (which signs there are changes as the line passes one, not with every frame of its way)
+    val mid by remember { androidx.compose.runtime.derivedStateOf { shownAt.roundToInt() } }
     val cell = 76.dp
     Box(Modifier.align(Alignment.TopCenter).padding(top = 250.dp).fillMaxWidth().height(74.dp).clipToBounds(), contentAlignment = Alignment.Center) {
         val on by animateFloatAsState(if (foot < 0) 1f else 0.16f, tween(120), label = "TilePlate")
         Box(Modifier.size(70.dp).graphicsLayer { alpha = on }.background(Color.White.copy(alpha = 0.94f), RoundedCornerShape(18.dp)))
         choices.forEachIndexed { i, s ->
-            if (abs(i - shownAt) > 7f) return@forEachIndexed
+            if (abs(i - mid) > 7) return@forEachIndexed
             key(s.key) {
                 SlotSign(s, 46.dp, Modifier.graphicsLayer {
                     val d = i - shownAt

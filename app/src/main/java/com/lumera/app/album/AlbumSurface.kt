@@ -40,15 +40,17 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
 
     // ---- Of the drawing thread ----
     private var thread: HandlerThread? = null
+    /** The one before, drawing its last frame. */
+    private var ending: HandlerThread? = null
     private var handler: Handler? = null
-    private var lane: ExecutorService? = null
-    /** The threads reading, and until when they read as for someone waiting. */
-    private val readers = java.util.concurrent.CopyOnWriteArrayList<Int>()
+    /** Until when they read as for someone waiting. */
     private var hurried = 0L
-    private var stage: AlbumStage? = null
-    private var show: AlbumShow? = null
-    private var beat: Choreographer? = null
-    private var last = 0L
+    /** What plays now; all it is made of is its own, so one that is late to end takes nothing of the next with it. */
+    @Volatile private var run: Run? = null
+    private val stage: AlbumStage? get() = run?.stage
+    private val show: AlbumShow? get() = run?.show
+    /** Held still by Play/Pause, since when; 0 as it plays. */
+    @Volatile private var halted = 0L
     private var slow = 0f
     private var tripped = false
     private var minute = -1L
@@ -58,7 +60,6 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     private var signs = false
     private val pill = Paint(Paint.ANTI_ALIAS_FLAG)
 
-    @Volatile private var running = false
     private var there = false
     private var awake = false
     private var view = given ?: AlbumStore.setup.value.view
@@ -79,7 +80,7 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
 
     /** Told on the main thread as the view on the screen, or the picture leading it, becomes another. */
     var onNow: ((AlbumView, Photo?) -> Unit)? = null
-    private var told: Pair<AlbumView, Photo?>? = null
+    @Volatile private var told: Pair<AlbumView, Photo?>? = null
 
     init {
         setBackgroundColor(Color.TRANSPARENT)
@@ -112,7 +113,14 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         there = true
         settle()
     }
-    override fun surfaceDestroyed(holder: SurfaceHolder) { there = false; settle() }
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        there = false
+        settle()
+        // (the surface must not be drawn on once this returns)
+        ended()
+    }
+
+    private fun ended() { ending?.let { runCatching { it.join(1_500) } }; ending = null }
 
     /** Starts or stops the drawing as the surface and the page come and go. */
     private fun settle() {
@@ -123,34 +131,41 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
             val w = holder.surfaceFrame.width()
             val h = holder.surfaceFrame.height()
             if (w <= 0 || h <= 0) return
-            running = true
+            // (never two at once on what they both draw from)
+            ended()
+            halted = 0L
+            val r = Run(holder)
+            run = r
             val t = HandlerThread("album", android.os.Process.THREAD_PRIORITY_DISPLAY).apply { start() }
             thread = t
-            handler = Handler(t.looper).apply { post { begin(holder, w, h) } }
+            handler = Handler(t.looper).apply { post { begin(r, w, h) } }
         } else {
-            running = false
+            val r = run
+            r?.on = false
+            run = null
             val t = thread
-            handler?.post { end() }
+            if (r != null) handler?.post { r.end() }
             t?.quitSafely()
-            // (the surface must not be drawn on once this returns)
-            runCatching { t?.join(1_500) }
+            // (the page that is left doesn't stand waiting for a frame nobody will see: a press of Back was held up by it)
+            ending = t
             thread = null
             handler = null
         }
     }
 
-    private fun begin(holder: SurfaceHolder, w: Int, h: Int) {
+    private fun begin(r: Run, w: Int, h: Int) {
         val app = context.applicationContext
         val photos = AlbumStore.load(app)
+        // (left again while the album was being read)
+        if (!r.on) return
         val setup = AlbumStore.setup.value
         if (given == null && !chosen) view = AlbumStore.setup.value.view
         // (three at a time: a street of twenty pictures read one after another was 2 to 5 s, critic round 27)
-        readers.clear()
         hurried = 0L
-        val reader = Executors.newFixedThreadPool(3) { r ->
-            Thread({ readers += android.os.Process.myTid(); pace(android.os.Process.myTid(), hurried != 0L); r.run() }, "album-read")
+        val reader = Executors.newFixedThreadPool(3) { work ->
+            Thread({ r.readers += android.os.Process.myTid(); pace(android.os.Process.myTid(), hurried != 0L); work.run() }, "album-read")
         }
-        lane = reader
+        r.lane = reader
         hurry()
         val month = SimpleDateFormat("MMMM yyyy", Locale.ENGLISH)
         val st = AlbumStage(
@@ -161,22 +176,42 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
             dateWords = { month.format(Date(it)) }
         )
         st.paged = paged
-        stage = st
-        show = AlbumShow(st, view).also { s -> s.quick = quick; pin?.let { s.pin(it, likely) }; placed?.let { (p, at) -> s.place(p, at) } }
-        beat = Choreographer.getInstance()
-        last = 0L
+        // (these days go on from where they were the last time, and an evening opens on them once a day)
+        AlbumStore.dayAt(app).let { (at, seen) -> st.dayAt = at; r.dayAt = at; st.opensOnDay = !seen }
+        r.stage = st
+        r.show = AlbumShow(st, view).also { s -> s.quick = quick; pin?.let { s.pin(it, likely) }; placed?.let { (p, at) -> s.place(p, at) } }
+        told = null
+        r.beat = Choreographer.getInstance()
         android.util.Log.i(TAG, "playing ${view.key} at ${w}x$h, ${photos.size} pictures")
-        beat?.postFrameCallback(frame)
-        this.holder = holder
+        r.beat?.postFrameCallback(r)
     }
 
-    private var holder: SurfaceHolder? = null
+    /** One playing of it, from the page or the screensaver coming up until it goes. */
+    private inner class Run(val holder: SurfaceHolder) : Choreographer.FrameCallback {
+        @Volatile var on = true
+        @Volatile var stage: AlbumStage? = null
+        @Volatile var show: AlbumShow? = null
+        var lane: ExecutorService? = null
+        /** The threads reading. */
+        val readers = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        var beat: Choreographer? = null
+        var dayAt = 0
+        private var last = 0L
 
-    private val frame = object : Choreographer.FrameCallback {
+        fun end() {
+            beat?.removeFrameCallback(this)
+            stage?.let { st -> if (st.dayAt != dayAt) AlbumStore.keepDay(context.applicationContext, st.dayAt, seen = !st.paged) }
+            runCatching { show?.leave() }
+            show = null
+            stage = null
+            lane?.shutdown()
+            lane = null
+        }
+
         override fun doFrame(time: Long) {
             val s = show ?: return
-            val h = holder ?: return
-            if (!running) return
+            val h = holder
+            if (!on) return
             // (one frame held up is not jumped over, the show goes on from where it was; a machine slow
             // at every frame keeps the clock's pace all the same)
             val real = if (last == 0L) 0f else (time - last) / 1e9f
@@ -184,7 +219,9 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
             slow = real
             last = time
             // (whatever a view trips on, the box stays up: that beat is skipped)
-            var draw = runCatching { s.step(dt) }.getOrElse { e -> if (!tripped) android.util.Log.e(TAG, "${s.showing.key} tripped", e); tripped = true; false }
+            // (held still it is as it was, for as long as anyone would look at it)
+            if (halted != 0L && System.currentTimeMillis() - halted > HALT_MS) halted = 0L
+            var draw = if (halted != 0L) false else runCatching { s.step(dt) }.getOrElse { e -> if (!tripped) android.util.Log.e(TAG, "${s.showing.key} tripped", e); tripped = true; false }
             val now = System.currentTimeMillis()
             if (now / 60_000L != minute) { minute = now / 60_000L; draw = true }
             if (sign != null || signs) draw = true
@@ -203,22 +240,11 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         }
     }
 
-    private fun end() {
-        beat?.removeFrameCallback(frame)
-        runCatching { show?.leave() }
-        show = null
-        stage = null
-        holder = null
-        told = null
-        lane?.shutdown()
-        lane = null
-    }
-
     /** Someone waits for a picture: they are read as fast as the box can, until a while after the last press. */
     private fun hurry() {
         val was = hurried
         hurried = System.currentTimeMillis()
-        if (was == 0L) readers.forEach { pace(it, true) }
+        if (was == 0L) run?.readers?.forEach { pace(it, true) }
     }
 
     /** At rest on the small cores behind everything else; with someone waiting on any that is free. */
@@ -227,9 +253,9 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     }
 
     /** Asked of the show, and drawn in the next frame: at rest it looks ten times a second alone. */
-    private fun on(work: (AlbumShow) -> Unit) { handler?.post { show?.let { hurry(); work(it); wake() } } }
+    private fun on(work: (AlbumShow) -> Unit) { halted = 0L; handler?.post { show?.let { hurry(); work(it); wake() } } }
 
-    private fun wake() { beat?.removeFrameCallback(frame); if (running && show != null) beat?.postFrameCallback(frame) }
+    private fun wake() { run?.let { r -> r.beat?.removeFrameCallback(r); if (r.on && r.show != null) r.beat?.postFrameCallback(r) } }
 
     // ---- What it is asked ----
 
@@ -243,9 +269,15 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     fun place(photo: Photo?, place: AlbumWallpaper.Place?) { placed = if (photo != null && place != null) photo to place else null; on { it.place(photo, place) } }
 
     /** It plays on the screen in the album's page, or has the panel to itself. */
-    fun page(on: Boolean) { if (on == paged) return; paged = on; handler?.post { stage?.paged = on; wake() } }
+    fun page(on: Boolean) { if (on == paged) return; paged = on; halted = 0L; handler?.post { stage?.paged = on; wake() } }
 
     fun turn(by: Int) = on { it.turn(by) }
+
+    /** Play/Pause: what is on stands still, and goes on at the next press of anything that moves it. */
+    fun halt() { halted = if (halted == 0L) System.currentTimeMillis() else 0L; say(if (halted != 0L) "Holding still" else view.title) }
+
+    /** The picture in front now, or null. */
+    val leading: Photo? get() = told?.second
 
     /** How it is shown, taken up as it plays. */
     fun look(setup: AlbumSetup) {
@@ -329,7 +361,10 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
         val key = st.small.measureText("OK") + 36f * s
         val home = key + 20f * s + st.small.measureText(this.home)
         val b = arrows * (if (single) 1 else 2) + picture + views + home + (if (single) 1 else 2) * 58f * s
-        val wide = a + b + 230f * s
+        // (in the album the picture in front can be taken from there: put on Home, made a look of, left out)
+        val hold = if (keeps || single) 0f else st.small.measureText("Hold OK") + 36f * s
+        val mine = if (hold > 0f) hold + 20f * s + st.small.measureText(THIS) + 58f * s else 0f
+        val wide = a + b + mine + 230f * s
         box.set(st.wf / 2 - wide / 2, y - 62f * s, st.wf / 2 + wide / 2, y + 62f * s)
         pill.color = Color.argb((205 * glow).roundToInt(), 6, 12, 28)
         c.drawRoundRect(box, 62f * s, 62f * s, pill)
@@ -356,6 +391,12 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
             x += arrows
             c.drawText("View", x, y + 13f * s, st.small)
             x += views + 58f * s
+        }
+        if (hold > 0f) {
+            cap(c, x, y, hold, s)
+            c.drawText("Hold OK", x + 18f * s, y + 13f * s, st.small)
+            c.drawText(THIS, x + hold + 20f * s, y + 13f * s, st.small)
+            x += mine
         }
         cap(c, x, y, key, s)
         c.drawText("OK", x + 18f * s, y + 13f * s, st.small)
@@ -387,6 +428,8 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     private companion object {
         const val TAG = "Album"
         const val SIGN_MS = 2_600L
+        const val HALT_MS = 30 * 60_000L
+        const val THIS = "This picture"
         const val HURRY_MS = 4_000L
     }
 }

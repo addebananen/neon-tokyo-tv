@@ -37,6 +37,11 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
 .cell { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: #121a30; }
 .cell canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.45; transition: opacity 0.4s; }
 .cell.in canvas { opacity: 1; }
+#words.warn { color: #ffc46b; }
+.cell.in { cursor: pointer; transition: transform 0.12s ease; }
+.cell.in:active { transform: scale(0.96); }
+.cell.on::before { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 5px rgba(7, 11, 24, 0.7); }
+.cell.home::after { content: "On Home"; position: absolute; left: 7px; top: 7px; padding: 3px 8px; border-radius: 10px; font-size: 11px; color: #fff; background: rgba(7, 11, 24, 0.78); }
 .cell svg { position: absolute; right: 7px; bottom: 7px; width: 28px; height: 28px; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.6)); }
 .cell .ring { fill: rgba(7, 11, 24, 0.55); stroke: rgba(255, 255, 255, 0.25); stroke-width: 3; }
 .cell .go { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 69.1; stroke-dashoffset: 69.1; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset 0.25s linear; }
@@ -54,6 +59,7 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
 .btn:active { transform: scale(0.97); }
 .btn.quiet { color: var(--text); background: rgba(255, 255, 255, 0.12); }
 .btn input { display: none; }
+.btn + .btn, #one + .btn { margin-top: 10px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -67,6 +73,7 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
 </main>
 <div class="foot"><div>
   <div class="said" id="said" hidden><span id="left"></span><b id="count"></b></div>
+  <button class="btn" id="one" type="button" hidden>Put it on Home</button>
   <label class="btn" id="pickLabel"><input type="file" accept="image/*" multiple id="pick"><span id="pickWords">Choose pictures</span></label>
 </div></div>
 <!-- (a page from the box's own address may not take the wake lock, which needs https: a phone stays awake while a film plays on the page) -->
@@ -91,10 +98,11 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
       if (seen[key]) return;
       var cell = document.createElement("div");
       cell.className = "cell";
-      cell.innerHTML = '<canvas width="180" height="180"></canvas><svg viewBox="0 0 28 28"><circle class="ring" cx="14" cy="14" r="11"/><circle class="go" cx="14" cy="14" r="11"/><path class="tick" d="M9 14.5l3.4 3.3L19 11"/></svg>';
+      cell.innerHTML = '<canvas width="360" height="360"></canvas><svg viewBox="0 0 28 28"><circle class="ring" cx="14" cy="14" r="11"/><circle class="go" cx="14" cy="14" r="11"/><path class="tick" d="M9 14.5l3.4 3.3L19 11"/></svg>';
       $("grid").appendChild(cell);
       var item = { file: f, cell: cell, tries: 0, key: key, id: me + "-" + (++nr), small: null, on: false, shown: false };
       seen[key] = item;
+      cell.addEventListener("click", function () { choose(item); });
       total++;
       queue.push(item);
       small.push(item);
@@ -111,8 +119,8 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
     var done = function () { URL.revokeObjectURL(url); img.src = ""; drawing = false; setTimeout(draw, 0); };
     img.onload = function () {
       try {
-        var k = Math.max(180 / img.naturalWidth, 180 / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;
-        item.cell.firstChild.getContext("2d").drawImage(img, (180 - w) / 2, (180 - h) * 0.4, w, h);
+        var k = Math.max(360 / img.naturalWidth, 360 / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;
+        item.cell.firstChild.getContext("2d").drawImage(img, (360 - w) / 2, (360 - h) * 0.4, w, h);
         // The same one small and whole, for the TV: its print lands there the moment the picture starts on its way
         var s = Math.min(1, 420 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
         c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
@@ -123,6 +131,35 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
     };
     img.onerror = done;
     img.src = url;
+  }
+
+  // One that has arrived, tapped: it can go straight on the TV's Home. Said at the press; taken back if the box can't
+  var one = null, home = null;
+  function choose(item) {
+    if (!item.photo) return;
+    var was = one;
+    if (was) was.cell.classList.remove("on");
+    one = was === item ? null : item;
+    if (one) one.cell.classList.add("on");
+    tell();
+  }
+  $("one").addEventListener("click", function () {
+    var item = one, before = home;
+    if (!item || item === home) return;
+    wear(item);
+    choose(item);
+    fetch(BASE + "/home", { method: "POST", headers: { "X-Photo": item.photo } }).then(function (r) { if (!r.ok) throw r.status; }).catch(function (e) {
+      if (home !== item) return;
+      wear(before);
+      $("words").className = "warn";
+      $("words").textContent = e === 404 ? "That one isn't in the album any more." : typeof e === "number" ? "That one couldn't be put on Home. Try it once more." : "The TV doesn't answer. Open Add from phone on it again, or put the picture on Home from the album there.";
+    });
+  });
+  function wear(item) {
+    if (home) home.cell.classList.remove("home");
+    home = item;
+    if (home) home.cell.classList.add("home");
+    tell();
   }
 
   function show(item) {
@@ -166,7 +203,7 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
     xhr.onload = function () {
       end();
       since = 0;
-      if (xhr.status === 200) { item.shown = true; item.small = null; item.cell.className = "cell in"; sent++; going--; tell(); next(); }
+      if (xhr.status === 200) { try { item.photo = JSON.parse(xhr.responseText).id; } catch (e) {} item.shown = true; item.small = null; item.cell.className = "cell in"; sent++; going--; tell(); next(); }
       else if (xhr.status >= 500) again(item);
       else over(item, xhr.responseText && xhr.responseText.length < 200 ? xhr.responseText : "The box couldn't take this one.");
     };
@@ -200,14 +237,18 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
   function finish() { letSleep(); tell(); if (total) fetch(BASE + "/status?done=1", { cache: "no-store" }).catch(function () {}); }
 
   function tell() {
+    $("words").className = "";
     var left = total - sent - failed;
     $("said").hidden = !total;
     $("count").textContent = sent + " of " + total;
     $("pickWords").textContent = total ? "Choose more" : "Choose pictures";
-    $("pickLabel").className = left && !closed ? "btn quiet" : "btn";
+    $("one").hidden = !one || closed;
+    $("one").textContent = one && one === home ? "It is on Home" : "Put it on Home";
+    $("one").className = one && one === home ? "btn quiet" : "btn";
+    $("pickLabel").className = (left || one) && !closed ? "btn quiet" : "btn";
     if (closed) { $("left").textContent = "The box stopped answering"; $("title").textContent = "Open it again"; $("words").textContent = "Open Add from phone on the box again and scan its new code. What has arrived is safe in the album."; }
     else if (left) { $("left").textContent = left === 1 ? "1 picture to go" : left + " pictures to go"; $("title").textContent = "On their way"; $("words").textContent = "Keep this page open. They land on the TV as they arrive, in full resolution."; }
-    else if (total) { $("left").textContent = failed ? failed + " couldn't be sent" : "All there"; $("title").textContent = sent ? "In your album" : "Your album"; $("words").textContent = sent ? "Look up: they are on the TV now." : "Pick others and try again."; }
+    else if (total) { $("left").textContent = failed ? failed + " couldn't be sent" : "All there"; $("title").textContent = sent ? "In your album" : "Your album"; $("words").textContent = sent ? (home ? "It is behind Home as you go back there. Tap another to change it." : sent === 1 ? "Look up: it is on the TV now. Tap it here to put it on Home." : "Look up: they are on the TV now. Tap one here to put it on Home.") : "Pick others and try again."; }
   }
 
   function play(v) { try { var p = v.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }

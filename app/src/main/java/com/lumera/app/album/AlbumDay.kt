@@ -193,7 +193,7 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
             val u = (off * (1f + 0.22f * i)).coerceIn(0f, 1f)
             if (u > 0f) r.offset(side * u * w * (if (leaves) 0.06f else 0.22f), 0f)
             // (gone before the ones that come are really there: two pictures half seen through each other are neither)
-            val alpha = (1f - u * if (leaves) 2.7f else 1.6f).coerceIn(0f, 1f)
+            val alpha = (1f - u * if (leaves) 2.7f else 1.35f).coerceIn(0f, 1f)
             if (alpha <= 0f) return@forEachIndexed
             stage.shadow(c, r, 150f * s, 0f, 40f * s, 0.55f * alpha, over = r.takeIf { alpha < 1f })
             stage.picture(c, pic, r, alpha)
@@ -216,6 +216,9 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
         val base = h * 0.575f
         // As a counter turns: a figure goes on as the one after it goes from nine to nought
         val told = AlbumStage.lerp(a.then.year.toFloat(), b.then.year.toFloat(), k)
+        // (each goes round behind a window as high as it is: one over the other they were no figure at all, critic 7)
+        c.save()
+        c.clipRect(0f, base - 336f * s, w, base + 22f * s)
         for (i in 0..3) {
             val unit = TENS[3 - i]
             val whole = floor(told / unit)
@@ -225,13 +228,14 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
             val cell = AlbumStage.lerp(wide[under.toInt() % 10], wide[(under.toInt() + 1) % 10], at - under) + 6f * s
             for (n in 0..1) {
                 val off = under + n - at
-                val alpha = (1f - abs(off) * 1.7f).coerceIn(0f, 1f)
+                val alpha = (1f - abs(off) * 1.15f).coerceIn(0f, 1f)
                 if (alpha <= 0f) continue
                 ink.alpha = (alpha * 245 * stage.saidBy).roundToInt()
-                c.drawText(DIGITS[(under.toInt() + n) % 10], pen + cell / 2, base + off * 210f * s, ink)
+                c.drawText(DIGITS[(under.toInt() + n) % 10], pen + cell / 2, base + off * 350f * s, ink)
             }
             pen += cell
         }
+        c.restore()
         ink.textAlign = Paint.Align.LEFT
         small.textAlign = Paint.Align.LEFT
         fun told(x: Stop, alpha: Float) {
@@ -257,7 +261,7 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
         val here = x(AlbumStage.lerp(a.then.year.toFloat(), b.then.year.toFloat(), k))
         line.color = Color.argb(170, 255, 255, 255)
         c.drawRect(x0, y - 1.5f * s, here, y + 1.5f * s, line)
-        small.textSize = 40f * s
+        small.textSize = 46f * s
         val each = max(1, (span + 13) / 14)
         val had = stops.map { it.then.year }.toHashSet()
         for (year in first..last) {

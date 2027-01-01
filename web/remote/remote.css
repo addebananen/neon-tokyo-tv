@@ -793,3 +793,27 @@ html.os .page.with-room.with-np .np.has-along .np-keys { order: 3; }
 .ma:active .mb { transform: scale(.94); transition-duration: .07s; }
 .app-tile, .f-app, .f-live, .f-game { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 @media (prefers-reduced-motion: reduce) { .ms, .mb { transition: none; } .tab.got svg { animation: none; } }
+
+/* ---------- On the phone's lock screen (Neon Tokyo OS) ---------- */
+/* The card as it stands there: the film's picture or the video's thumbnail is the whole card, dark
+   only under the words and the keys */
+.lk-card { position: relative; border-radius: 26px; overflow: hidden; min-height: 168px; background: linear-gradient(150deg, rgba(var(--lit), .28), rgba(var(--deep), .9)); box-shadow: inset 0 0 0 1px rgba(242, 247, 255, .12), 0 18px 44px rgba(0, 0, 0, .45); opacity: .78; transition: opacity .3s, box-shadow .3s; }
+.lk-card.on { opacity: 1; box-shadow: inset 0 0 0 1px rgba(242, 247, 255, .14), 0 0 0 1.5px rgba(var(--lit), .75), 0 18px 54px rgba(var(--lit), .18); }
+.lk-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .45s; }
+.lk-card img.in { opacity: 1; }
+.lk-card::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(4, 8, 20, .34), rgba(4, 8, 20, .2) 34%, rgba(4, 8, 20, .86)); }
+.lk-in { position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 168px; padding: 14px 18px 12px; text-shadow: 0 1px 10px rgba(0, 0, 0, .6); }
+.lk-in small { font-size: 12.5px; color: rgba(242, 247, 255, .82); }
+.lk-in b { margin-top: auto; font-weight: 600; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lk-in span { font-size: 14px; color: rgba(242, 247, 255, .8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lk-line { display: block; height: 4px; margin: 10px 0 8px; border-radius: 4px; background: rgba(242, 247, 255, .28); overflow: hidden; }
+.lk-line i { display: block; height: 100%; border-radius: 4px; background: #f2f7ff; }
+.lk-keys { display: flex; align-items: center; justify-content: space-between; padding: 0 26px; }
+.lk-keys svg { width: 26px; height: 26px; filter: drop-shadow(0 1px 6px rgba(0, 0, 0, .5)); }
+.lk-go { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.lk-go .pill { padding: 11px 20px; min-height: 44px; border-radius: 999px; background: var(--text); color: #0b0820; font-weight: 600; font-size: 15px; }
+.lk-go .pill.quiet { background: var(--glass-hi); color: var(--text); }
+.lk-go .pill:active { transform: scale(.96); }
+.sheet.lock .note { text-align: center; font-size: 15px; line-height: 1.4; min-height: 42px; padding: 0 8px; text-wrap: balance; }
+.row#lock-open.lit > svg:first-child { color: rgb(var(--lit)); filter: drop-shadow(0 0 8px rgba(var(--lit), .8)); }
+#kb-paste { color: var(--text); }

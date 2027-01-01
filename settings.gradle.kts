@@ -31,4 +31,7 @@ for (m in listOf("commons-io", "sharedutils", "mediaserviceinterfaces", "youtube
 if ((gradle.startParameter.projectProperties["ntEdition"] ?: providers.gradleProperty("ntEdition").orNull) == "os") {
     include(":airplay")
     project(":airplay").projectDir = file("third_party/airplay")
+    // (and the phone's own small app, which the box hands out from its remote's page)
+    include(":neonremote")
+    project(":neonremote").projectDir = file("phone/android")
 }

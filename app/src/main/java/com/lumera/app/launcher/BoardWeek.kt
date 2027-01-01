@@ -36,9 +36,11 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.dp
 import com.lumera.app.os.OsAccess
 import com.lumera.app.os.OsSounds
@@ -58,17 +60,23 @@ private const val WEEK_GAP = 0.022f
 /** How many storeys the tallest of [days] has; a house is three windows wide. */
 private fun storeys(day: WeekDay): Int = maxOf(1, (day.windows.size + 2) / 3) + 1
 
+/** How tall one storey is where [days] stand [wide] by [tall] together. */
+private fun storeyTall(days: List<WeekDay>, wide: Float, tall: Float): Float {
+    val w = (wide - wide * WEEK_GAP * (days.size - 1)) / days.size
+    return minOf(tall / (days.maxOf { storeys(it) }.coerceAtLeast(5) + 0.35f), w * 0.58f)
+}
+
 /**
  * [days] as houses on the ground of [area]: [lit] of every window is on (they come on one after
  * another), the house [at] stands in the light and the others step back from it (-1: all alike).
  */
-internal fun DrawScope.houses(days: List<WeekDay>, area: Rect, lit: Float, at: Float = -1f) {
+internal fun DrawScope.houses(days: List<WeekDay>, area: Rect, lit: Float, at: Float = -1f, /** One house of them alone, or all but it ([without]). */ only: Int = -1, without: Int = -1, /** The windows of this alone shine ([alone] of the way). */ kind: WeekKind? = null, alone: Float = 0f) {
     if (days.isEmpty()) return
     val gap = area.width * WEEK_GAP
     val w = (area.width - gap * (days.size - 1)) / days.size
-    val most = days.maxOf { storeys(it) }.coerceAtLeast(5)
-    val storey = minOf(area.height / (most + 0.35f), w * 0.58f)
+    val storey = storeyTall(days, area.width, area.height)
     days.forEachIndexed { d, day ->
+        if (only >= 0 && d != only || d == without) return@forEachIndexed
         val near = if (at < 0f) 1f else (1f - kotlin.math.abs(d - at)).coerceIn(0f, 1f)
         val back = if (at < 0f) 1f else 0.5f + 0.5f * near
         val n = storeys(day)
@@ -96,18 +104,21 @@ internal fun DrawScope.houses(days: List<WeekDay>, area: Rect, lit: Float, at: F
         val windows = day.windows
         for (row in 0 until n) for (col in 0 until cols) {
             val i = row * cols + col
-            val kind = windows.getOrNull(i)
+            val what = windows.getOrNull(i)
             val o = Offset(x + side + col * (pw + between), area.bottom - (row + 1) * storey + storey * 0.18f)
-            val on = if (kind == null) 0f else ((lit * (windows.size + 3) - i) / 3f).coerceIn(0f, 1f)
+            val on = if (what == null) 0f else ((lit * (windows.size + 3) - i) / 3f).coerceIn(0f, 1f) * (if (kind == null || what == kind) 1f else 1f - 0.72f * alone)
             drawRoundRect(Color(0xFF05091E).copy(alpha = 0.55f), o, Size(pw, ph), CornerRadius(pw * 0.1f))
-            if (kind != null && on > 0f) {
-                drawRoundRect(kind.light.copy(alpha = 0.2f * on * back), Offset(o.x - pw * 0.22f, o.y - ph * 0.22f), Size(pw * 1.44f, ph * 1.44f), CornerRadius(pw * 0.35f))
-                drawRoundRect(Brush.verticalGradient(listOf(lerp(kind.light, Color.White, 0.3f), kind.light), o.y, o.y + ph), o, Size(pw, ph), CornerRadius(pw * 0.1f), alpha = on * back)
+            if (what != null && on > 0f) {
+                drawRoundRect(what.light.copy(alpha = 0.2f * on * back), Offset(o.x - pw * 0.22f, o.y - ph * 0.22f), Size(pw * 1.44f, ph * 1.44f), CornerRadius(pw * 0.35f))
+                drawRoundRect(Brush.verticalGradient(listOf(lerp(what.light, Color.White, 0.3f), what.light), o.y, o.y + ph), o, Size(pw, ph), CornerRadius(pw * 0.1f), alpha = on * back)
             }
         }
     }
-    drawLine(Color.White.copy(alpha = 0.16f), Offset(area.left, area.bottom), Offset(area.right, area.bottom), 1.dp.toPx())
+    if (only < 0) drawLine(Color.White.copy(alpha = 0.16f), Offset(area.left, area.bottom), Offset(area.right, area.bottom), 1.dp.toPx())
 }
+
+/** What has a search of its own to go to: the films' and YouTube's. */
+private val LookedUp = setOf(WeekKind.Films, WeekKind.Clips, WeekKind.Music)
 
 /** "M", "T", "W" ... for [day]. */
 private fun letter(day: Long): String = SimpleDateFormat("EEE", Locale.ENGLISH).apply { timeZone = Countdown.UTC }.format(day * 86_400_000L).take(1)
@@ -177,30 +188,41 @@ internal fun BoxScope.WeekFace(days: List<WeekDay>, size: BoardSize) {
 
 /**
  * The week on a page of its own: Left and Right walk from house to house and say what the day
- * held; Down to make Home from it, or to have it forgotten.
+ * held; OK goes up to one and names it, show by show; Down to make Home from it, or to have it forgotten.
  */
 @Composable
-internal fun WeekPage(days: List<WeekDay>, own: Boolean, onMake: (() -> Unit)?, onForget: () -> Unit, onClose: () -> Unit) {
+internal fun WeekPage(days: List<WeekDay>, names: List<WeekName>, own: Boolean, onMake: (() -> Unit)?, onForget: () -> Unit, onClose: () -> Unit, /** A film, a channel or a singer of a day, looked up again. */ onLook: (WeekName) -> Unit = {}) {
     var at by remember { mutableIntStateOf(days.indexOfLast { it.seconds >= 900 }.coerceAtLeast(0)) }
     // (-1: among the houses; then the buttons)
     var foot by remember { mutableIntStateOf(-1) }
     var sure by remember { mutableStateOf(false) }
+    // (one day, seen from its own street)
+    var near by remember { mutableStateOf(false) }
+    // (which of that day's names is come to: the windows it lit shine alone, h18)
+    var pick by remember { mutableIntStateOf(0) }
+    fun held() = WeekRules.held(names, days[at])
     val armed = remember { booleanArrayOf(false) }
     val buttons = remember(onMake != null, sure) { listOfNotNull(if (onMake != null) (if (own) "Put Home in this order" else "Make Home from it") else null, if (sure) "Forget it all?" else "Forget this") }
     LaunchedEffect(Unit) { Log.i("HomeBoard", "week, ${days.sumOf { it.windows.size }} windows") }
-    BoardPage("This week", onClose, onKey = { e, down ->
+    BoardPage("This week", onClose, back = { near.also { near = false } }, onKey = { e, down ->
         val code = e.keyCode
         when {
             code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT -> {
                 if (down) {
                     val step = if (code == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
-                    val ok = if (foot < 0) (at + step in days.indices).also { if (it) at += step } else (foot + step in buttons.indices).also { if (it) { foot += step; sure = false } }
+                    val ok = if (foot < 0) (at + step in days.indices).also { if (it) { at += step; pick = 0 } } else (foot + step in buttons.indices).also { if (it) { foot += step; sure = false } }
                     OsSounds.play(if (ok) OsSounds.Kind.Move else OsSounds.Kind.Edge)
                 }
                 true
             }
             code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_DPAD_UP -> {
-                if (down) {
+                if (down && near) {
+                    val to = pick + if (code == KeyEvent.KEYCODE_DPAD_DOWN) 1 else -1
+                    val ok = to in held().indices
+                    if (ok) pick = to
+                    OsSounds.play(if (ok) OsSounds.Kind.Move else OsSounds.Kind.Edge)
+                }
+                else if (down) {
                     val to = if (code == KeyEvent.KEYCODE_DPAD_DOWN) 0 else -1
                     if ((foot < 0) != (to < 0)) { foot = to; sure = false; OsSounds.play(OsSounds.Kind.Move) } else OsSounds.play(OsSounds.Kind.Edge)
                 }
@@ -210,9 +232,18 @@ internal fun WeekPage(days: List<WeekDay>, own: Boolean, onMake: (() -> Unit)?, 
                 if (down && e.repeatCount == 0) armed[0] = true
                 else if (!down && armed[0]) {
                     armed[0] = false
-                    OsSounds.play(OsSounds.Kind.Select)
+                    val again = if (near) held().getOrNull(pick)?.takeIf { it.kind in LookedUp } else null
+                    val none = foot < 0 && (if (near) again == null else days[at].parts.isEmpty())
+                    OsSounds.play(if (none) OsSounds.Kind.Edge else OsSounds.Kind.Select)
                     when {
-                        foot < 0 -> { foot = 0 }
+                        none -> Unit
+                        // (a game has no page of its own to look up)
+                        again != null -> { Log.i("HomeBoard", "week, looks up a name"); onLook(again) }
+                        foot < 0 -> {
+                            near = true
+                            pick = 0
+                            Log.i("HomeBoard", "week, day ${at + 1} held ${names.count { it.day == days[at].day }} names")
+                        }
                         onMake != null && foot == 0 -> onMake()
                         // (two weeks of it are gone for good: asked once more on the same button)
                         !sure -> sure = true
@@ -223,26 +254,51 @@ internal fun WeekPage(days: List<WeekDay>, own: Boolean, onMake: (() -> Unit)?, 
             }
             else -> false
         }
-    }) { WeekPageView(days, at, foot, buttons, sure) }
+    }) { WeekPageView(days, at, foot, buttons, sure, near, names, pick) }
 }
 
 @Composable
-internal fun BoxScope.WeekPageView(days: List<WeekDay>, at: Int, foot: Int, buttons: List<String>, sure: Boolean) {
-    BoardTitle("This week")
+internal fun BoxScope.WeekPageView(days: List<WeekDay>, at: Int, foot: Int, buttons: List<String>, sure: Boolean, up: Boolean = false, names: List<WeekName> = emptyList(), pick: Int = -1) {
+    // (how far one has walked up to the day's own house: read only where it is drawn)
+    val walk = animateFloatAsState(if (up) 1f else 0f, if (OsAccess.still) tween(160) else spring(dampingRatio = 0.92f, stiffness = 260f), label = "WeekWalk")
+    fun street() = (1f - walk.value * 1.8f).coerceIn(0f, 1f)
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = street() }) { BoardTitle("This week") }
     val lit = remember { Animatable(if (OsAccess.still) 1f else 0f) }
     LaunchedEffect(Unit) { lit.animateTo(1f, tween(900, delayMillis = 120)) }
     val near by animateFloatAsState(at.toFloat(), if (OsAccess.still) tween(1) else spring(dampingRatio = 0.9f, stiffness = 420f), label = "WeekAt")
     Canvas(Modifier.align(Alignment.TopCenter).padding(top = 76.dp).size(700.dp, 226.dp)) {
-        houses(days, Rect(0f, 14.dp.toPx(), size.width, size.height), lit.value, near)
+        if (street() > 0f) houses(days, Rect(0f, 14.dp.toPx(), size.width, size.height), lit.value, near, without = if (walk.value > 0.001f) at else -1)
     }
-    Row(Modifier.align(Alignment.TopCenter).padding(top = 308.dp).width(700.dp), horizontalArrangement = Arrangement.spacedBy((700 * WEEK_GAP).dp)) {
+    if (up || walk.value > 0.001f) androidx.compose.animation.Crossfade(at, Modifier.align(Alignment.TopCenter).padding(top = 76.dp).size(700.dp, 226.dp), tween(200), label = "WeekHouse") { i ->
+        val kind = if (pick < 0) null else WeekRules.held(names, days[i]).getOrNull(if (i == at) pick else 0)?.kind
+        val alone = animateFloatAsState(if (up && kind != null) 1f else 0f, tween(220), label = "WeekAlone")
+        Canvas(Modifier.fillMaxSize().graphicsLayer {
+            val f = walk.value
+            val w = (size.width - size.width * WEEK_GAP * (days.size - 1)) / days.size
+            val mid = (w + size.width * WEEK_GAP) * i + w / 2
+            val tall = storeyTall(days, size.width, size.height - 14.dp.toPx()) * (storeys(days[i]) + if (i == days.lastIndex) 1.3f else 0.5f)
+            val k = minOf(2.3f, 320.dp.toPx() / tall)
+            transformOrigin = TransformOrigin(mid / size.width, 1f)
+            scaleX = 1f + (k - 1f) * f
+            scaleY = scaleX
+            translationX = (108.dp.toPx() - mid) * f
+            translationY = 140.dp.toPx() * f
+        }) { houses(days, Rect(0f, 14.dp.toPx(), size.width, size.height), lit.value, i.toFloat(), only = i, kind = kind, alone = alone.value) }
+    }
+    if (up || walk.value > 0.001f) AnimatedContent(
+        at, Modifier.padding(start = 400.dp, top = 92.dp).width(470.dp).graphicsLayer {
+            alpha = ((walk.value - 0.62f) / 0.38f).coerceIn(0f, 1f)
+            if (!OsAccess.still) translationX = (1f - walk.value) * 26.dp.toPx()
+        }, transitionSpec = { fadeIn(tween(170, delayMillis = 50)) togetherWith fadeOut(tween(80)) using null }, label = "WeekHeld"
+    ) { i -> DayHeld(days[i], names, i == days.lastIndex, if (i == at) pick else -1) }
+    Row(Modifier.align(Alignment.TopCenter).padding(top = 308.dp).width(700.dp).graphicsLayer { alpha = street() }, horizontalArrangement = Arrangement.spacedBy((700 * WEEK_GAP).dp)) {
         days.forEachIndexed { i, d ->
             val on by animateFloatAsState(if (i == at) 1f else 0f, tween(140), label = "WeekDay")
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { BoardWords(SimpleDateFormat("EEE", Locale.ENGLISH).apply { timeZone = Countdown.UTC }.format(d.day * 86_400_000L), 14.5f, alpha = 0.6f + 0.4f * on, bold = i == at) }
         }
     }
     // what the day held, each thing beside the light its windows have
-    AnimatedContent(at, Modifier.align(Alignment.TopCenter).padding(top = 342.dp), transitionSpec = { fadeIn(tween(150, delayMillis = 40)) togetherWith fadeOut(tween(70)) using null }, contentAlignment = Alignment.Center, label = "WeekSaid") { i ->
+    AnimatedContent(at, Modifier.align(Alignment.TopCenter).padding(top = 342.dp).graphicsLayer { alpha = street() }, transitionSpec = { fadeIn(tween(150, delayMillis = 40)) togetherWith fadeOut(tween(70)) using null }, contentAlignment = Alignment.Center, label = "WeekSaid") { i ->
         val day = days[i]
         Row(Modifier.height(30.dp), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
             if (day.parts.isEmpty()) BoardWords(if (i == days.lastIndex) "Nothing yet today" else "The box rested", 17f, alpha = 0.82f)
@@ -255,7 +311,7 @@ internal fun BoxScope.WeekPageView(days: List<WeekDay>, at: Int, foot: Int, butt
             }
         }
     }
-    Row(Modifier.align(Alignment.TopCenter).padding(top = 396.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.align(Alignment.TopCenter).padding(top = 384.dp).graphicsLayer { alpha = street() }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         buttons.forEachIndexed { i, b -> PageDial(null, b, foot == i, tight = true) }
     }
     val line = when {
@@ -264,10 +320,50 @@ internal fun BoxScope.WeekPageView(days: List<WeekDay>, at: Int, foot: Int, butt
         sure -> "OK once more, and the last two weeks are gone"
         else -> "It is kept on this box only"
     }
-    BoardWords(line, 15f, Modifier.align(Alignment.TopCenter).padding(top = 462.dp).graphicsLayer { }, alpha = 0.78f)
-    Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+    BoardWords(line, 15f, Modifier.align(Alignment.TopCenter).padding(top = 446.dp).graphicsLayer { alpha = street() }, alpha = 0.78f)
+    Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
         if (foot < 0) SheetHint("\u25C0 \u25B6", "Day") else if (buttons.size > 1) SheetHint("\u25C0 \u25B6", "Choose")
-        if (foot < 0) SheetHint("\u25BC", "Use it") else SheetHint("OK", if (sure || buttons.size == 1 || foot == 1) "Forget" else "Do it")
-        SheetHint("Back", "Close")
+        if (up) {
+            val held = WeekRules.held(names, days[at])
+            if (held.size > 1) SheetHint("\u25B2 \u25BC", "What was on")
+            if (held.getOrNull(pick)?.kind in LookedUp) SheetHint("OK", "Look it up")
+        }
+        else if (foot < 0) { if (days[at].parts.isNotEmpty()) SheetHint("OK", "Look in"); SheetHint("\u25BC", "Use it") } else SheetHint("OK", if (sure || buttons.size == 1 || foot == 1) "Forget" else "Do it")
+        SheetHint("Back", if (up) "The week" else "Close")
+    }
+}
+
+/** One day on its own: its name large, and under each light what it shone on, the longest first. */
+@Composable
+private fun DayHeld(day: WeekDay, names: List<WeekName>, today: Boolean, pick: Int) {
+    fun say(how: String) = SimpleDateFormat(how, Locale.ENGLISH).apply { timeZone = Countdown.UTC }.format(day.day * 86_400_000L)
+    Column {
+        BoardWords(if (today) "Today" else say("EEEE"), 36f, bold = true)
+        BoardWords("${say("d MMMM")} \u00B7 ${WeekRules.long(day.seconds)}", 16f, Modifier.padding(top = 1.dp, bottom = 16.dp), alpha = 0.82f)
+        val parts = day.parts.take(5)
+        val held = remember(day, names) { WeekRules.held(names, day) }
+        parts.forEach { (kind, s) ->
+            Row(Modifier.width(430.dp).padding(bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Canvas(Modifier.size(12.dp, 15.dp)) {
+                    drawRoundRect(kind.light.copy(alpha = 0.3f), Offset(-4.dp.toPx(), -4.dp.toPx()), Size(size.width + 8.dp.toPx(), size.height + 8.dp.toPx()), CornerRadius(5.dp.toPx()))
+                    drawRoundRect(kind.light, cornerRadius = CornerRadius(2.dp.toPx()))
+                }
+                BoardWords(kind.title, 18f, Modifier.padding(start = 14.dp).weight(1f), bold = true)
+                BoardWords(WeekRules.long(s), 17f, bold = true)
+            }
+            held.forEachIndexed { i, n ->
+                if (n.kind != kind) return@forEachIndexed
+                val on by animateFloatAsState(if (i == pick) 1f else 0f, tween(120), label = "WeekName")
+                val ink = lerp(Color.White, Color(0xFF0A1530), on)
+                Row(
+                    Modifier.padding(start = 14.dp, bottom = 1.dp).width(428.dp).drawBehind { if (on > 0f) drawRoundRect(Color.White, cornerRadius = CornerRadius(size.height / 2), alpha = 0.94f * on) }.padding(horizontal = 12.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BoardWords(n.name, 16f, Modifier.weight(1f).padding(end = 12.dp), color = ink, alpha = 0.86f + 0.14f * on)
+                    BoardWords(WeekRules.long(n.seconds), 15f, color = ink, alpha = 0.7f)
+                }
+            }
+            androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
+        }
     }
 }
