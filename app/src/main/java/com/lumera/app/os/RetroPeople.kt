@@ -44,10 +44,16 @@ internal object RetroPeople {
         }
     }
 
-    private fun numberOf(context: Context, id: String): Int = synchronized(this) {
+    internal fun numberOf(context: Context, id: String): Int = synchronized(this) {
         val p = prefs(context)
         p.getInt("person:$id", 0).takeIf { it > 0 } ?: (p.getInt("persons", 0) + 1).coerceAtMost(98).also { n -> p.edit().putInt("person:$id", n).putInt("persons", n).apply() }
     }
+
+    /** The number of the profile [id], or null for one who has played nothing. */
+    internal fun knownNumber(context: Context, id: String): Int? = prefs(context).getInt("person:$id", 0).takeIf { it > 0 }
+
+    /** A number for somebody of a file of saves ([RetroBags]) who has no profile here, the same each time: their places stand aside, and are nobody else's. */
+    internal fun stranger(context: Context, was: Int, name: String?): Int = numberOf(context, "away:${name ?: was}")
 
     /** The household's first: what nobody has been noted for (a game played before this) is theirs. */
     private fun first(context: Context): Int = HomeProfiles.get(context).profiles.value.let { all -> if (all.size < 2) me(context) else numberOf(context, all.first().id) }
@@ -89,6 +95,8 @@ internal object RetroPeople {
         val me = me(context)
         if (prefs(context).getInt(key(game), 0) != me) prefs(context).edit().putInt(key(game), me).apply()
     }
+    /** The same by [pkg] and the game as its saves' folder has it, "console/name" ([RetroBags]). */
+    internal fun leftBy(context: Context, pkg: String, game: String, person: Int) = prefs(context).edit().putInt("left:$pkg|$game", person).apply()
     internal fun leftBy(context: Context, game: RetroLibrary.Game, person: Int) = prefs(context).edit().putInt(key(game), person).apply()
 
     /** The file [slot] of [game] is in now, as a slot: all that is mine stands aside while the game is somebody else's. */

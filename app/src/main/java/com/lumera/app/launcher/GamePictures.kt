@@ -121,6 +121,8 @@ internal fun GamePictures(g: AnyGame, onDone: () -> Unit) {
     val asked = remember { mutableStateMapOf<GameFaces.Slot, String>() }
     GameFaces.changed
     fun worn(s: GameFaces.Slot): String = asked[s] ?: GameFaces.from(context, g.title, s) ?: "found"
+    // How many cards have their picture: until the first has, the page says what it waits for
+    val there = remember { mutableStateMapOf<String, Boolean>() }
     // (none in focus yet: the game as it is now)
     var shown by remember { mutableStateOf<Wear?>(null) }
 
@@ -183,6 +185,9 @@ internal fun GamePictures(g: AnyGame, onDone: () -> Unit) {
                     Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         for (s in GameFaces.Slot.entries) SlotPill(if (s == GameFaces.Slot.Picture) "Picture" else "Cover", s == slot) { if (slot != s) { slot = s; shown = null } }
+                        val waits = com.lumera.app.os.rememberOsWait(kept == null || (all.size > 2 && all.drop(2).take(6).none { there["${slot.key} ${it.key}"] == true }))
+                        val a by animateFloatAsState(if (waits) 1f else 0f, tween(160), label = "wearsWait")
+                        BasicText("Looking for pictures", style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White.copy(alpha = 0.7f)), maxLines = 1, modifier = Modifier.padding(start = 8.dp, top = 8.dp).graphicsLayer { alpha = a })
                     }
                     Spacer(Modifier.height(12.dp))
                     val cover = slot == GameFaces.Slot.Cover
@@ -196,7 +201,7 @@ internal fun GamePictures(g: AnyGame, onDone: () -> Unit) {
                             WearCard(
                                 g, slot, w, on = worn(slot) == w.key,
                                 modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
-                                onFocus = { landed = true; shown = w }
+                                onFocus = { landed = true; shown = w }, onThere = { there["${slot.key} ${w.key}"] = true }
                             ) { wear(w) }
                         }
                     }
@@ -247,7 +252,7 @@ private fun rememberWear(g: AnyGame, slot: GameFaces.Slot, w: Wear, wide: Int): 
             value = withContext(Dispatchers.Default) {
                 runCatching {
                     val b = hung.asAndroidBitmap()
-                    CaptureUse.trimmed(if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b)
+                    CaptureUse.trimmed(if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b, CaptureShapes.of(w.c))
                         .let { if (slot == GameFaces.Slot.Cover) CaptureUse.asCover(it, 540) else it }.asImageBitmap()
                 }.getOrDefault(hung)
             }
@@ -364,13 +369,18 @@ private fun ChannelButtons(g: AnyGame, light: Color, modifier: Modifier) {
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun WearCard(g: AnyGame, slot: GameFaces.Slot, w: Wear, on: Boolean, modifier: Modifier, onFocus: () -> Unit, onClick: () -> Unit) {
+private fun WearCard(g: AnyGame, slot: GameFaces.Slot, w: Wear, on: Boolean, modifier: Modifier, onFocus: () -> Unit, /** Its picture is on it. */ onThere: () -> Unit, onClick: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
+    val pic = if (w == Wear.Phone) null else rememberWear(g, slot, w, 480)
+    // (each card comes with its picture, in its place: five empty ones stood there first; whole-OS round 67)
+    val bare = pic == null && w !is Wear.Phone && w != Wear.Found
+    LaunchedEffect(bare) { if (!bare) onThere() }
+    val come by animateFloatAsState(if (bare) 0f else 1f, tween(if (OsAccess.still) 0 else 200), label = "wearComes")
     var focused by remember { mutableStateOf(false) }
     val k by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 140 else 200), label = "wearLit")
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().aspectRatio(if (slot == GameFaces.Slot.Cover) CoverShape else if (g.classic != null) 4f / 3f else 16f / 9f).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() },
+        modifier = modifier.fillMaxWidth().aspectRatio(if (slot == GameFaces.Slot.Cover) CoverShape else if (g.classic != null) 4f / 3f else 16f / 9f).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }.graphicsLayer { alpha = maxOf(come, k) },
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still) 1f else 1.04f, pressedScale = 0.98f),
         colors = ClickableSurfaceDefaults.colors(
@@ -379,7 +389,6 @@ private fun WearCard(g: AnyGame, slot: GameFaces.Slot, w: Wear, on: Boolean, mod
         )
     ) {
         Box(Modifier.fillMaxSize()) {
-            val pic = if (w == Wear.Phone) null else rememberWear(g, slot, w, 480)
             // (its found cover whole, as the lists have it: cut to a card, a wide box lost its name)
             if (pic != null && w == Wear.Found && slot == GameFaces.Slot.Cover) CoverFace(g.color, pic, g.classic?.let { cartridgeTag(it.console) } ?: "PC", g.classic?.let { consoleGlyph(it.console) } ?: Glyph.Gamepad, g.title, lit = k, modifier = Modifier.fillMaxSize())
             else if (pic != null) Image(pic, null, contentScale = ContentScale.Crop, filterQuality = pixelsOf(pic), modifier = Modifier.fillMaxSize())

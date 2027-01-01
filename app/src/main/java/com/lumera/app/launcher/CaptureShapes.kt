@@ -50,6 +50,13 @@ internal object CaptureShapes {
         val g = gameNamed(c.game)?.classic ?: return Whole
         return if (consoleGlyph(g.console) == Glyph.Handheld) Whole else FourThree
     }
+
+    /** Where the game's own picture is in a clip of it: as in the screens kept from it. */
+    fun ofClip(c: GameCapture.Capture): CaptureShape {
+        ofGame[GameCapture.key(c.game)]?.let { return it }
+        val g = gameNamed(c.game)?.classic ?: return Whole
+        return if (consoleGlyph(g.console) == Glyph.Handheld) Whole else FourThree
+    }
     private val FourThree = CaptureShape(0.125f, 0f, 0.75f, 1f, 4f / 3f)
 
     /** Those of [captures] not looked at yet, looked at. Not for the main thread. */

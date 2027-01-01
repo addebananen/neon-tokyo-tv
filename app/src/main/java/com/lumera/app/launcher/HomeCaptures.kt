@@ -190,10 +190,12 @@ internal fun ClipMark(ms: Long, modifier: Modifier = Modifier) {
  * picture the card's small copy shows under it.
  */
 @Composable
-private fun ClipPlayer(
+internal fun ClipPlayer(
     uri: android.net.Uri,
     playing: Boolean,
     modifier: Modifier = Modifier,
+    /** Its picture alone: something else has the sound. */
+    silent: Boolean = false,
     onProgress: (atMs: Long, ofMs: Long) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
@@ -202,6 +204,11 @@ private fun ClipPlayer(
             setMediaItem(androidx.media3.common.MediaItem.fromUri(uri))
             repeatMode = androidx.media3.common.Player.REPEAT_MODE_ALL
             playWhenReady = true
+            if (silent) {
+                volume = 0f
+                // (its sound isn't even read: the room's own music plays on)
+                trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, true).build()
+            }
             prepare()
         }
     }

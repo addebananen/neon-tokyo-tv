@@ -35,6 +35,8 @@ class GameDropServer(
         fun onRequest() {}
         /** One capture's own page was opened ([share]: its token); on the main thread. */
         fun onShareOpened(share: String) {}
+        /** The saves were taken or put back from the page, in the sheet's words; "" while it is at it. On the main thread. */
+        fun onSaves(said: String) {}
     }
 
     /** One file sent: how far it has come, and what the box made of it. */
@@ -82,6 +84,10 @@ class GameDropServer(
             "/captures" -> json(captures())
             "/capture" -> capture(session.parameters["k"]?.firstOrNull().orEmpty(), thumb = false, range = session.headers["range"])
             "/thumb" -> capture(session.parameters["k"]?.firstOrNull().orEmpty(), thumb = true)
+            // (every classic save as one file to keep, and back from it: a box that breaks loses none)
+            "/saves" -> json(saves())
+            "/saves.zip" -> takeSaves()
+            "/putback" -> if (session.method == Method.POST) putBack(session) else plain(Response.Status.NOT_FOUND, "Not found")
             "/skyline.webp" -> resource(R.drawable.nt_skyline, "image/webp")
             "/outfit.ttf" -> resource(R.font.outfit_medium, "font/ttf")
             else -> plain(Response.Status.NOT_FOUND, "Not found")
@@ -183,6 +189,53 @@ class GameDropServer(
             val whole = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
             if (keep) addHeader("Content-Disposition", "attachment; filename=\"$plain\"; filename*=UTF-8''$whole")
         }
+    }
+
+    private fun saves(): String {
+        val s = RetroBags.state(context) ?: return JSONObject().put("able", false).toString()
+        return JSONObject().put("able", true).put("games", s.sum.games).put("bytes", s.sum.bytes).put("newest", s.sum.newest).put("taken", s.taken).put("newer", s.newer).toString()
+    }
+
+    /** Every save as one zip; noted as taken once its last byte has gone. */
+    private fun takeSaves(): Response = awake {
+        main.post { listener.onSaves("") }
+        val newest = RetroBags.state(context)?.sum?.newest ?: 0L
+        val zip = RetroBags.take(context)
+        if (zip == null) {
+            main.post { listener.onSaves("They couldn\u2019t be read just now") }
+            plain(Response.Status.INTERNAL_ERROR, "The box couldn't read its saves just now. Go back and try again.")
+        } else {
+            val size = zip.length()
+            val body = object : java.io.FilterInputStream(zip.inputStream()) {
+                private var sent = 0L
+                override fun read(): Int = super.read().also { if (it >= 0) sent++ }
+                override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { if (it > 0) { sent += it; listener.onRequest() } }
+                override fun close() {
+                    super.close()
+                    if (!zip.delete()) return
+                    if (sent >= size) RetroBags.arrived(context, newest)
+                    main.post { listener.onSaves(if (sent >= size) "A copy is on your phone or computer" else "The copy was broken off. Take it again") }
+                }
+            }
+            val name = "Neon Tokyo saves ${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())}.zip"
+            newFixedLengthResponse(Response.Status.OK, "application/zip", body, size).apply { addHeader("Content-Disposition", "attachment; filename=\"$name\""); addHeader("Cache-Control", "no-store") }
+        }
+    }
+
+    /** The saves in the zip sent put among the box's own ([RetroBags.putBack]). */
+    private fun putBack(session: IHTTPSession): Response = awake {
+        val size = session.headers["content-length"]?.toLongOrNull() ?: return@awake early(plain(Response.Status.BAD_REQUEST, "The file's size wasn't said"))
+        main.post { listener.onSaves("") }
+        var left = size
+        // (no further than this request's own bytes: the connection goes on after them)
+        val body = object : java.io.InputStream() {
+            override fun read(): Int = if (left <= 0) -1 else session.inputStream.read().also { if (it >= 0) left-- }
+            override fun read(b: ByteArray, off: Int, len: Int): Int = if (left <= 0) -1 else session.inputStream.read(b, off, minOf(len.toLong(), left).toInt()).also { if (it > 0) { left -= it; listener.onRequest() } }
+        }
+        val r = RetroBags.putBack(context, body)
+        val said = listOfNotNull(r.merged?.let(RetroBags::words), r.problem).joinToString(" \u00B7 ")
+        main.post { listener.onSaves(said) }
+        early(json(JSONObject().put("ok", r.merged != null).put("said", said).toString()))
     }
 
     private fun have(name: String, size: Long, path: String? = null): String {
@@ -365,6 +418,7 @@ object GameDropPage {
         override fun onReceiving(now: Boolean) { heard(); receiving = now; sheet?.onReceiving(now) }
         override fun onRequest() { heard() }
         override fun onShareOpened(share: String) { heard(); shareOpened?.invoke(share) }
+        override fun onSaves(said: String) { heard(); sheet?.onSaves(said) }
     }
 
     /** Told as a capture's own page is opened on a phone, by its token (the viewer, while its code shows). */

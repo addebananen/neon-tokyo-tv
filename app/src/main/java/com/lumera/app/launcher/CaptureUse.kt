@@ -278,23 +278,32 @@ internal object CaptureUse {
     /** [c] whole, at its own size, without black at its sides. Not for the main thread. */
     fun picture(context: Context, c: GameCapture.Capture): Bitmap? {
         val whole = decode(context, c) ?: return null
-        return trimmed(whole)
+        return trimmed(whole, CaptureShapes.of(c))
     }
 
     private fun decode(context: Context, c: GameCapture.Capture): Bitmap? = runCatching {
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, c.uri)) { d, _, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE }
     }.onFailure { Log.w(TAG, "couldn't read it: ${it.message}") }.getOrNull()
 
-    /** [whole] without black at two facing sides; itself where there is none. */
-    fun trimmed(whole: Bitmap): Bitmap {
-        val box = lit(whole.width, whole.height, whole::getPixel)
+    /**
+     * [whole] without black at two facing sides; itself where there is none. Where its own dark runs into
+     * it, the sides its game's pictures have ([known]), if they are black in this one too.
+     */
+    fun trimmed(whole: Bitmap, known: CaptureShape? = null): Bitmap {
+        var box = lit(whole.width, whole.height, whole::getPixel)
+        if (box[2] == whole.width && box[3] == whole.height && known != null && known.w < 0.96f && known.h > 0.99f) {
+            val l = (known.x * whole.width).toInt()
+            val w = (known.w * whole.width).toInt()
+            fun black(x: Int) = (0 until 24).all { i -> whole.getPixel(x.coerceIn(0, whole.width - 1), (whole.height - 1) * i / 23).let { c -> ((c shr 16) and 255) + ((c shr 8) and 255) + (c and 255) <= 18 } }
+            if (l > 4 && (0..6).all { i -> black((l - 3) * i / 6) && black(whole.width - 1 - (l - 3) * i / 6) }) box = intArrayOf(l, 0, w, whole.height)
+        }
         return if (box[2] == whole.width && box[3] == whole.height) whole else Bitmap.createBitmap(whole, box[0], box[1], box[2], box[3])
     }
 
     /** [c] written to [to]: the very file where nothing needs taking off, else its picture anew. */
     private fun make(context: Context, c: GameCapture.Capture, to: File, wholePixels: Boolean): Boolean = runCatching {
         val whole = decode(context, c) ?: return false
-        val pic = trimmed(whole)
+        val pic = trimmed(whole, CaptureShapes.of(c))
         // (the very file, not a copy of a copy)
         if (pic === whole && (!wholePixels || wholeTimes(pic.width, pic.height) == 1))
             return context.contentResolver.openInputStream(c.uri)?.use { s -> to.outputStream().use { s.copyTo(it) } > 0L } ?: false
@@ -404,6 +413,17 @@ internal object CaptureUse {
         }
         val (l, r) = pair(w, ::column)
         val (t, b) = pair(h, ::row)
+        if (l + t == 0) return intArrayOf(0, 0, w, h)
+        // (a screen is lit right along its edges; where little is, the dark is the game's own: a title alone
+        // in the night was cut to its letters; whole-OS round 67)
+        val inX = (w - l - r - 3) / 23f
+        val inY = (h - t - b - 3) / 23f
+        var seen = 0
+        for (i in 0 until 24) {
+            if (l > 0) { if (!dark(at(l + 1, t + 1 + (inY * i).toInt()))) seen++; if (!dark(at(w - r - 2, t + 1 + (inY * i).toInt()))) seen++ }
+            if (t > 0) { if (!dark(at(l + 1 + (inX * i).toInt(), t + 1))) seen++; if (!dark(at(l + 1 + (inX * i).toInt(), h - b - 2))) seen++ }
+        }
+        if (seen < 24 * (if (l > 0 && t > 0) 2 else 1)) return intArrayOf(0, 0, w, h)
         return intArrayOf(l, t, w - l - r, h - t - b)
     }
 }

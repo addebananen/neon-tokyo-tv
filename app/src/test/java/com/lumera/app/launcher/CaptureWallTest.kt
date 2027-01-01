@@ -65,6 +65,17 @@ class CaptureWallTest {
         assertEquals(null, CaptureShapes.shapeIn(480, 270) { _, _ -> 0xFF000000.toInt() })
     }
 
+    @Test
+    fun aLargeTitleInTheGamesOwnDarkIsNotCutToItsLetters() {
+        // two lines of letters and one under them, as wide and tall as a screen could be: lit here and there along their edges only
+        val title: (Int, Int) -> Int = { x, y ->
+            val line = (y in 30..89 && x in 60..419) || (y in 120..179 && x in 75..419) || (y in 215..239 && x in 90..390)
+            if (line && (x / 9) % 2 == 0) 0xFF40C0E0.toInt() else 0xFF000000.toInt()
+        }
+        assertArrayEquals(intArrayOf(0, 0, 480, 270), CaptureUse.lit(480, 270, title))
+        assertEquals(null, CaptureShapes.shapeIn(480, 270, title))
+    }
+
     private fun picture(w: Int, h: Int, x: IntRange, y: IntRange): (Int, Int) -> Int = { px, py -> if (px in x && py in y) 0xFF3060A0.toInt() else 0xFF000000.toInt() }
 
     @Test

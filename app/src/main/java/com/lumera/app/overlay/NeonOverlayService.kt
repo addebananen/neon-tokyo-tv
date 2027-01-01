@@ -721,6 +721,7 @@ class NeonOverlayService : AccessibilityService() {
         }
         if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         pkg ?: return
+        GameHold.front(pkg, className, packageName)
         // The TV's volume bar and other system panels sit over the app, which stays in front
         if (pkg == "com.android.systemui" || pkg == "android") return
         // The overlays' own windows and toasts don't change what is in front

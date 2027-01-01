@@ -74,6 +74,22 @@ input[type=file] { display: none; }
 .shot .cap { padding: 8px 10px 9px; font-size: 13px; line-height: 1.3; }
 .shot .cap small { display: block; color: var(--faint); font-size: 12px; }
 .shot .len { position: absolute; top: 8px; right: 8px; font-size: 11px; padding: 2px 7px; border-radius: 999px; background: rgba(5, 10, 26, 0.72); }
+/* The saves: one file to keep, one to put back. Opened from "Your saves" on the TV they stand first. */
+main { display: flex; flex-direction: column; }
+.saves { margin-top: 34px; }
+.saves h2 { font-size: 20px; font-weight: 500; }
+.saves p { color: var(--soft); font-size: 15px; line-height: 1.45; margin-top: 6px; }
+.saves .card { margin-top: 12px; padding: 20px; border-radius: 22px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--rim); }
+.saves .what { font-size: 19px; }
+.saves .when { font-size: 13px; color: var(--faint); margin-top: 4px; min-height: 1.4em; }
+.saves .buttons { justify-content: flex-start; margin-top: 16px; }
+.saves .btn { text-decoration: none; }
+.saves .btn.busy { opacity: 0.6; pointer-events: none; }
+body.savesfirst .saves { order: -1; margin-top: 0; }
+body.savesfirst .saves h2 { font-size: 30px; letter-spacing: -0.3px; margin-top: 8px; }
+body.savesfirst .saves::before { content: "NEON TOKYO"; font-size: 12px; letter-spacing: 3px; color: var(--cyan); }
+body.savesfirst .eyebrow { display: none; }
+body.savesfirst h1 { font-size: 20px; margin-top: 38px; }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -95,6 +111,19 @@ input[type=file] { display: none; }
   </div>
   <div class="summary" id="summary"></div>
   <div class="list" id="list"></div>
+  <section class="saves" id="saves" hidden>
+    <h2>Your saves</h2>
+    <p>Every classic game's saves as one file, to keep here. If the TV box ever breaks or is set up again, put them back from it.</p>
+    <div class="card">
+      <div class="what" id="savesWhat"></div>
+      <div class="when" id="savesWhen"></div>
+      <div class="buttons">
+        <a class="btn primary" id="savesTake" href="{{BASE}}/saves.zip" download>Keep a copy here</a>
+        <button class="btn" id="savesPut">Put a copy back</button>
+      </div>
+      <input type="file" id="savesFile" accept=".zip,application/zip">
+    </div>
+  </section>
   <div class="shots-head" id="shotsHead" hidden><h2>Captures from the TV</h2><span id="shotsCount"></span></div>
   <div class="shots" id="shots"></div>
   <p class="foot">Works with NES, SNES, N64, GameCube, Wii, Game Boy, GBA, DS, Mega Drive, Master System, PlayStation, PSP, PC Engine, arcade and more. Only add games you own. Keep this page open until every game says it's on the TV.</p>
@@ -329,6 +358,53 @@ function shots() {
   }).catch(() => {});
 }
 shots();
+// The saves: what there is, a copy kept here, and one put back (nothing on the TV is written over)
+const savesWhen = document.getElementById("savesWhen");
+function saves(said) {
+  return fetch(BASE + "/saves", { cache: "no-store" }).then(r => r.json()).then(r => {
+    document.getElementById("saves").hidden = !r.able;
+    if (!r.able) return;
+    const none = r.games === 0 && r.bytes === 0;
+    document.getElementById("savesWhat").textContent = none ? "No saves on the TV yet" : (r.games === 1 ? "1 game" : r.games + " games") + " with saves \u00b7 " + size(r.bytes);
+    document.getElementById("savesTake").hidden = none;
+    savesWhen.textContent = said || (none ? "" : !r.taken ? "No copy kept yet" : "Copy kept " + when(r.taken) + (r.newer ? " \u00b7 there is newer since" : " \u00b7 nothing newer since"));
+  }).catch(() => {});
+}
+if (location.hash === "#saves") document.body.classList.add("savesfirst");
+saves();
+document.getElementById("savesTake").onclick = e => {
+  // (said at the press; the browser shows the file coming by itself)
+  const b = e.currentTarget;
+  setTimeout(() => b.classList.add("busy"), 0);
+  savesWhen.textContent = "Packing them on the TV. The file comes by itself";
+  const was = Date.now();
+  let n = 0;
+  const ask = () => fetch(BASE + "/saves", { cache: "no-store" }).then(r => r.json()).then(r => {
+    if (r.taken > was - 5 * 60000 && !r.newer) { b.classList.remove("busy"); saves("A copy is kept here \u00b7 look in your downloads"); }
+    else if (++n < 90) setTimeout(ask, 2000); else { b.classList.remove("busy"); saves(); }
+  }).catch(() => { if (++n < 90) setTimeout(ask, 2000); else b.classList.remove("busy"); });
+  setTimeout(ask, 2000);
+};
+document.getElementById("savesPut").onclick = () => document.getElementById("savesFile").click();
+document.getElementById("savesFile").onchange = e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  const b = document.getElementById("savesPut");
+  b.classList.add("busy");
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", BASE + "/putback");
+  savesWhen.textContent = "Sending " + f.name;
+  xhr.upload.onprogress = ev => { if (ev.lengthComputable) savesWhen.textContent = ev.loaded >= ev.total ? "Putting them back" : "Sending \u00b7 " + Math.floor(100 * ev.loaded / ev.total) + "%"; };
+  xhr.onload = () => {
+    b.classList.remove("busy");
+    let r = {};
+    try { r = JSON.parse(xhr.responseText); } catch (err) {}
+    saves(r.said || "They couldn't be put back");
+  };
+  xhr.onerror = () => { b.classList.remove("busy"); savesWhen.textContent = "The TV couldn't be reached. Try again"; };
+  xhr.send(f);
+};
 const drop = document.getElementById("drop");
 ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
