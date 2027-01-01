@@ -270,10 +270,13 @@ if [ "$PART" = j2 ]; then step=229; jam --es mode bass:2; jam --es axe "'bass:ne
 # bass (no sound card here: the engine's own clock, the test source playing the notes asked)
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 8
+# (alone, this part meets a Home that has never been drawn: its first frames take half a minute, and
+# the presses waited behind them; run 1099 shot YT Music in focus and the Dojo never opened)
+[ "$PART" = j2 ] && sleep 35
 # (its tile is the row's last, after the four favourites: the focus walks to it, a press or two
 # more stay on it; slow enough that the tiles passed have settled back, and the focus lands)
-for _ in 1 2 3 4 5 6 7; do adb shell input keyevent 22; sleep 2; done
-sleep 9
+for _ in 1 2 3 4 5 6 7; do adb shell input keyevent 22; sleep 2.5; done
+sleep 16
 j_shot dojo-home-tile
 # (OK: it grows out of its tile, in its own night from the first frame. The bass was left on a D
 # yesterday: the day's first sight of it gives the note back)
@@ -297,7 +300,7 @@ j_shot dojo-today
 # (the last note played dies away on the card and on the Dojo's tile once the Dojo is left)
 # (the row first stands still: the card was caught halfway through its change, run 1068)
 glass_caught_up 30 > /dev/null || true; sleep 6
-jam --es echo 38:on; sleep 2; glass_caught_up 20 > /dev/null || true
+jam --es echo 38:on; sleep 18
 j_now dojo-today-echo
 jam --es echo 38:off
 jam --es dojocard off
