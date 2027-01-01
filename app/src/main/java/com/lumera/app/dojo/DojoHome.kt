@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.graphics.drawscope.inset
@@ -31,6 +33,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -57,10 +60,18 @@ internal fun DojoHomeScreen() {
         DojoBackdrop(if (onBass || onGo || onOther) com.lumera.app.jam.accentOf(false) else focused.color)
         // (all of it on a 540 dp screen: two rows of five cards and the line under them)
         Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 24.dp)) {
+            // (with a bass in, an open string plays one of the two: the low E goes on with the lessons)
+            val doors = if (go != null) listOf(DojoNav.CONTINUE, DojoNav.OTHER) else listOf(DojoNav.OTHER)
+            LetRingLoop(Unit, doors.size, { DojoNav.homeFocus = doors[it] }) { i ->
+                val dojo = DojoActivity.current
+                if (doors[i] == DojoNav.CONTINUE) go?.let { dojo?.play(it.first, it.second) } else dojo?.other()
+            }
             TopLine(onBass)
             Spacer(Modifier.height(11.dp))
             DoorLine(go, onGo, onOther)
-            Spacer(Modifier.height(18.dp))
+            // (the note from the day before, on a string across the whole page: on the small bass alone
+            // it was hardly seen, round 22)
+            com.lumera.app.jam.EchoLine(com.lumera.app.jam.accentOf(false), Modifier.fillMaxWidth().height(18.dp))
             // the skills: five over four
             // (one string through the skills, in their order, lit as far as the player has come, round 17)
             val reached = skills.indexOfLast { s -> s.levels.indices.any { DojoProgress.stars(s.id, it) > 0 } }
@@ -100,7 +111,7 @@ private fun TopLine(onBass: Boolean) {
         // (the player's own bass where a mark stood: Up from Continue takes the remote to it)
         OwnBass(onBass, Modifier.offset(x = (-8).dp))
         Spacer(Modifier.width(8.dp))
-        Say("Bass Dojo", 28.sp, font = Display)
+        LeftOn()
         Spacer(Modifier.width(28.dp))
         BeltNow()
         Spacer(Modifier.weight(1f))
@@ -118,6 +129,24 @@ private fun TopLine(onBass: Boolean) {
                 Say(words, 12.sp, color = Color.White, font = Heavy)
             }
         }
+    }
+}
+
+/** The Dojo's name; while the note from the day before rings on the bass beside it, under it which, and from when. */
+@Composable
+private fun LeftOn() {
+    val l = DojoNav.left
+    val rings = l != null && com.lumera.app.jam.JamEcho.pluck > 0L
+    var said by remember { mutableStateOf("") }
+    if (l != null) said = if (l.second == 1) "Yesterday’s ${Theory.pcName(l.first)} rings on" else "${Theory.pcName(l.first)} from ${l.second} days ago"
+    val a by animateFloatAsState(if (rings) 1f else 0f, tween(if (rings) 250 else 900), label = "DojoLeft")
+    Box {
+        Say("Bass Dojo", 28.sp, Modifier.graphicsLayer { translationY = -8.dp.toPx() * a }, font = Display)
+        // (it takes no room of its own: the belt beside it stood aside for it)
+        if (a > 0.01f) Say(said, 12.sp, Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = a }.layout { m, c ->
+            val p = m.measure(androidx.compose.ui.unit.Constraints(maxHeight = c.maxHeight))
+            layout(0, 0) { p.place(1.dp.roundToPx(), -7.dp.roundToPx()) }
+        }, color = Soft)
     }
 }
 
@@ -154,7 +183,7 @@ private fun DoorLine(go: Pair<Skill, Int>?, onGo: Boolean, onOther: Boolean) {
             ContinueCard(go.first, go.second, onGo)
             Spacer(Modifier.width(18.dp))
         }
-        OtherCard(onOther, Modifier.width(278.dp))
+        OtherCard(onOther, Modifier.width(292.dp))
         Spacer(Modifier.weight(1f))
         // (no streak yet: one invitation, today's ring with the flame in it, not two zeros side by side)
         if (DojoProgress.streak == 0 && DojoProgress.today == 0) {
@@ -211,7 +240,7 @@ private fun ContinueCard(s: Skill, level: Int, focused: Boolean) {
     val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 500f), label = "DojoGo")
     Row(
         Modifier
-            .width(278.dp)
+            .width(292.dp)
             .height(58.dp)
             .gives(DojoNav.give, focused)
             .graphicsLayer { val k = 1f + 0.03f * lit; scaleX = k; scaleY = k }
@@ -220,6 +249,7 @@ private fun ContinueCard(s: Skill, level: Int, focused: Boolean) {
                 // (quiet out of focus, a hairline and a faint tint, its colour kept in the play disc:
                 // a saturated rim competed with the tile in focus, round 15)
                 drawRoundRect(Brush.horizontalGradient(listOf(lerp(Color(0xFF16223D), own, 0.08f + 0.34f * lit), Color(0xFF0A1226))), cornerRadius = r)
+                ringFill(LetRing.fillOf(0), own.copy(alpha = 0.55f), r.x)
                 drawRoundRect(Color.White.copy(alpha = 0.16f * (1f - lit)), cornerRadius = r, style = Stroke(1.dp.toPx()))
                 focusRim(lit, r.x)
             }
@@ -237,9 +267,10 @@ private fun ContinueCard(s: Skill, level: Int, focused: Boolean) {
         })
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
-            Say("CONTINUE · ${s.name.uppercase()}", 11.sp, color = lerp(own, Color.White, 0.25f * lit), font = Heavy, spacing = 1.5.sp)
+            Say("CONTINUE · ${s.name.uppercase()}", 11.sp, color = lerp(own, Color.White, if (LetRing.fillOf(0) > 0f) 0.85f else 0.25f * lit), font = Heavy, spacing = 1.5.sp)
             Say("${level + 1} · ${s.levels[level].name}", 16.sp, font = Heavy)
         }
+        LetRing.string(0)?.let { StringTag(it, LetRing.fillOf(0)); Spacer(Modifier.width(7.dp)) }
     }
 }
 
@@ -257,6 +288,7 @@ private fun ContinueLine(s: Skill, level: Int) {
             val at = if (l.game is Game.Groove || l.game is Game.Roots) listOf(55, 75, 90) else listOf(60, 80, 95)
             Say("${listOf("First", "Second", "Third")[got.coerceIn(0, 2)]} star at ${at[got.coerceIn(0, 2)]}% accuracy", 13.sp, color = Soft)
         }
+        RingHint(of = 0)
         DojoKeys("OK" to "Play", soundKeys())
     }
 }

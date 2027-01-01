@@ -104,8 +104,8 @@ impl Host {
     /// looks of two and a half cycles of `min_hz` from 15 ms after it (past the attack), 20 ms
     /// apart, until two in a row agree on the note. Read from the kept history, so the answer is
     /// the same however late it is asked (a slow frame loses nothing), and never from past the
-    /// next pluck. A look is only taken once 30 ms more have been played than it needs, so a
-    /// pluck in that time is already known.
+    /// next pluck. A look is only taken once 18 ms more have been played than it needs, so a
+    /// pluck in that time is already known (a start is said 6 ms after it, and a burst later).
     pub fn pluck_pitch(&self, onset: u64, min_hz: f32, max_hz: f32) -> PluckReading {
         let sr = self.shared.sample_rate();
         let dec = SCOPE_DECIMATE as u64;
@@ -120,7 +120,7 @@ impl Host {
             end = end.min(next);
         }
         let step = ((0.02 * sr) as u64).max(1);
-        let settle = (0.03 * sr) as u64;
+        let settle = (0.018 * sr) as u64;
         let mut t = onset + (0.015 * sr) as u64;
         let mut prev: Option<i32> = None;
         let mut g = self.tuner.lock().unwrap_or_else(|e| e.into_inner());

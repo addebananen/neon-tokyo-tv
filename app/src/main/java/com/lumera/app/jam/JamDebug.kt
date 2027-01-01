@@ -54,6 +54,17 @@ internal object JamDebug {
             ))
         }
         intent.getIntExtra("played", -1).takeIf { it >= 0 }?.let { MyAxe.debugPlayed(false, it.toLong(), System.currentTimeMillis() - 23L * 86_400_000L); if (it > 0) MyAxe.debugWorn(false) }
+        // the note the bass was left on: `--es left 38:1` (MIDI note, days ago; 0 days: just now)
+        intent.getStringExtra("left")?.split(':')?.let { v -> MyAxe.debugLeft(false, v[0].toIntOrNull() ?: 38, v.getOrNull(1)?.toIntOrNull() ?: 1) }
+        // that note dying away on Home now: `--es echo 38`
+        intent.getStringExtra("echo")?.toIntOrNull()?.let { JamEcho.ring(false, it) }
+        // an open string chooses: `--es ring on` (also from the demo bass), `--es ring 0:0.6` held on its way
+        intent.getStringExtra("ring")?.let { v ->
+            val r = com.lumera.app.dojo.LetRing
+            if (v == "on") { r.pose(-1, 0f); r.shown = true } else if (v == "off") { r.pose(-1, 0f); r.shown = false }
+            else if (v.startsWith("note:")) Jam.testNote(v.removePrefix("note:").toFloatOrNull() ?: 28f, Jam.frame() + 9_600L)
+            else r.pose(v.substringBefore(':').toIntOrNull() ?: 0, v.substringAfter(':').toFloatOrNull() ?: 0.6f)
+        }
         // Bass Dojo's progress for the CI's pictures: `--es dojo "fresh;xp:240;stars:notes:0:3,...;saves"`
         intent.getStringExtra("dojo")?.let { com.lumera.app.dojo.DojoProgress.debug(c, it) }
         when (intent.getStringExtra("jam")) {

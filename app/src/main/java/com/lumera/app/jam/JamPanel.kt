@@ -498,8 +498,8 @@ internal object JamPanel {
         // (then where it plays: the output in use was below the fold, round 18)
         out += JLine.Head("h-out", "Play through")
         // (what it plays through now always among them, first: a list without it had nothing ticked)
-        val kinds = (ctx?.let { JamDevices.outputs(it) } ?: listOf(OutKind.Tv)).let { all -> Jam.route?.outKind?.takeIf { it !in all }?.let { listOf(it) + all } ?: all }
         val now = Jam.route?.outKind ?: Jam.outPick ?: OutKind.Card
+        val kinds = (ctx?.let { JamDevices.outputs(it) } ?: listOf(OutKind.Tv)).let { all -> if (now in all) all else listOf(now) + all }
         for (k in kinds) {
             val detail = when (k) {
                 OutKind.Card -> Jam.route?.takeIf { it.outKind == OutKind.Card }?.outName ?: "Least delay"

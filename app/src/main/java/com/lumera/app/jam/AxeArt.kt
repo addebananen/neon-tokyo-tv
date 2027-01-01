@@ -444,7 +444,9 @@ private fun PlayedStrings(p: AxePlan, modifier: Modifier) {
     var phase by remember { mutableFloatStateOf(0f) }
     var midi by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
-        fun played() = if (Jam.live) ((Jam.meters.outRmsDb + 44f) / 34f).coerceIn(0f, 1f) else 0f
+        fun live() = if (Jam.live) ((Jam.meters.outRmsDb + 44f) / 34f).coerceIn(0f, 1f) else 0f
+        // (or the last note played on it, still dying away: see JamEcho)
+        fun played() = maxOf(live(), JamEcho.level(p.guitar))
         while (true) {
             snapshotFlow { played() > 0.04f }.first { it }
             var last = withFrameNanos { it }
@@ -452,7 +454,7 @@ private fun PlayedStrings(p: AxePlan, modifier: Modifier) {
                 val now = withFrameNanos { it }
                 val dt = ((now - last) / 1e9f).coerceIn(0f, 0.05f)
                 last = now
-                Jam.note?.let { midi = it.midi.roundToInt() }
+                if (live() < JamEcho.level(p.guitar)) midi = JamEcho.midi else Jam.note?.let { midi = it.midi.roundToInt() }
                 val want = played()
                 swing += (want - swing) * (1f - exp(-dt * if (want > swing) 45f else 7f))
                 phase = (phase + dt * (2f * PI.toFloat()) * 9f) % (2f * PI.toFloat())

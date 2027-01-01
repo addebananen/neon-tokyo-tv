@@ -83,7 +83,8 @@ internal fun TunerHead(t: Tuner, ask: Int, now: () -> Long, modifier: Modifier) 
         val won = t.tuned.map { done -> animateFloatAsState(if (done) 1f else 0f, spring(dampingRatio = 0.45f, stiffness = 380f), label = "DojoPeg").value }
         val on = if (t.heard) t.string else -1
         val hold = t.hold
-        val inTune = t.inTune
+        // (as the words over it say it: within four cents from the first reading)
+        val inTune = t.inTune || t.heard && kotlin.math.abs(t.cents) <= 4f
         Canvas(Modifier.fillMaxSize()) {
             val g = HeadPlace(plan, size.width, size.height, density)
             val time = now()
@@ -93,7 +94,7 @@ internal fun TunerHead(t: Tuner, ask: Int, now: () -> Long, modifier: Modifier) 
             // the strings that have something to say, from post to nut and along the neck
             for (i in 0 until plan.n) {
                 val p = plan.posts[i]
-                val c = if (won[i] > 0.02f || (i == on && inTune)) Mint else if (i == on) Color.White else if (i == ask) glow else continue
+                val c = if (won[i] > 0.02f || (i == on && inTune)) Mint else if (i == on) lerp(glow, Color.White, 0.5f) else if (i == ask) glow else continue
                 val a = if (i == on) 1f else if (i == ask) 0.55f + 0.35f * sin(time / 420.0).toFloat() else 0.85f * won[i].coerceIn(0f, 1f)
                 val post = g.at(p.first, p.second)
                 val nut = g.at(plan.nut, plan.stringY(i, plan.nut))
@@ -115,14 +116,15 @@ internal fun TunerHead(t: Tuner, ask: Int, now: () -> Long, modifier: Modifier) 
                 val here = i == on
                 val rr = r * (1f + 0.08f * done + if (here) 0.06f else 0f)
                 drawCircle(Color.Black.copy(alpha = 0.35f), rr + 1.5.dp.toPx(), c + Offset(0f, 1.5.dp.toPx()))
-                drawCircle(lerp(Color(0xFF0C1427), Mint, done.coerceIn(0f, 1f)), rr, c)
+                // (plucked: filled with the bass's own colour, as every played note is; in tune: mint)
+                drawCircle(lerp(if (here) lerp(Color(0xFF0C1427), glow, 0.85f) else Color(0xFF0C1427), Mint, if (here && inTune) 1f else done.coerceIn(0f, 1f)), rr, c)
                 if (i == ask) {
                     val b = 0.5f + 0.5f * sin(time / 420.0).toFloat()
                     drawCircle(glow.copy(alpha = 0.18f + 0.18f * b), rr + 5.dp.toPx() * b, c, style = Stroke(4.dp.toPx()))
                     drawCircle(lerp(glow, Color.White, 0.35f), rr, c, style = Stroke(2.5.dp.toPx()))
-                } else drawCircle(if (here) Color.White else lerp(Color.White.copy(alpha = 0.45f), Mint, done.coerceIn(0f, 1f)), rr, c, style = Stroke((if (here) 2.6f else 1.6f).dp.toPx()))
+                } else drawCircle(if (here) (if (inTune) Mint else lerp(glow, Color.White, 0.35f)) else lerp(Color.White.copy(alpha = 0.45f), Mint, done.coerceIn(0f, 1f)), rr, c, style = Stroke((if (here) 2.6f else 1.6f).dp.toPx()))
                 if (here && hold > 0f && done < 0.5f) drawArc(Mint, -90f, 360f * hold, false, c - Offset(rr, rr), Size(rr * 2f, rr * 2f), style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round))
-                val tl = say(t.name(i), if (r < 17.dp.toPx()) 16f else 20f, if (done > 0.5f) Ink else Color.White)
+                val tl = say(t.name(i), if (r < 17.dp.toPx()) 16f else 20f, if (done > 0.5f || here) Ink else Color.White)
                 drawText(tl, topLeft = Offset(c.x - tl.size.width / 2f, c.y - tl.size.height / 2f))
             }
         }
