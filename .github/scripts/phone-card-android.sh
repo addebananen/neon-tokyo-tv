@@ -17,7 +17,7 @@ pressed() { curl -s $BOX/mock/pressed; }
 said() { curl -s -X POST -d "$1" $BOX/mock/card >/dev/null; }
 # the middle of what carries this name on the screen, or nothing
 spot() {
-  adb shell rm -f /sdcard/w.xml; adb shell uiautomator dump /sdcard/w.xml 2>&1 | grep -iv dumped >&2; adb exec-out cat /sdcard/w.xml > /tmp/w.xml
+  ui_dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml > /tmp/w.xml
   python3 - "$1" <<'PY'
 import re, sys
 want = sys.argv[1]
@@ -30,14 +30,14 @@ PY
 }
 tap() { local at; for _ in 1 2 3 4 5 6; do at=$(spot "$1"); [ -n "$at" ] && { adb shell input tap $at; return 0; }; sleep 2; done; echo "on the screen: $(grep -oE '(text|content-desc)="[^"]+"' /tmp/w.xml | sort -u | tr '\n' ' ' | cut -c1-900)"; return 1; }
 
+# (the walks' own look at the screen: uiautomator waits for a stillness the card's wave never gives it)
+. .github/scripts/os-dump.sh
 adb install -r phone/android/build/outputs/apk/release/*.apk || exit 1
 [ "$API" -ge 33 ] && adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 adb shell settings put secure lock_screen_show_notifications 1
 adb shell settings put secure lock_screen_allow_private_notifications 1
 adb shell settings put system screen_off_timeout 600000
 adb shell cmd uimode night yes
-# (the card's wave never rests, and what never rests can't be read off the screen)
-adb shell settings put global animator_duration_scale 0
 # (a phone with a code, as people have them; locked at once as its screen goes dark, not 5 s later)
 adb shell locksettings set-pin 1234
 adb shell settings put secure lock_screen_lock_after_timeout 0
@@ -56,7 +56,7 @@ lock
 shot 2-lock-film
 # the phone's own volume key is the TV's while something plays there
 adb shell input keyevent KEYCODE_VOLUME_UP; sleep 2
-shot 2b-volume; adb shell dumpsys media_session | grep -E "state=|active=|volumeType|Volume key|package=" | head -12
+adb shell dumpsys media_session | grep -E "volumeType=REMOTE"; [ "$API" -lt 33 ] || { [ -n "$(spot "Living room")" ] && echo "the card names the TV" || echo "::warning::API $API: the card does not say the TV's name: $(grep -oE '(text|content-desc)="[^"]+"' /tmp/w.xml | tr '\n' ' ' | cut -c1-500)"; }
 pressed | grep -q volup && echo "the volume key steers the TV" || fail "the volume key did not reach the box" volume
 for b in "Pause" "On 10 seconds"; do tap "$b" || fail "no '$b' on the lock screen" "$(echo $b | tr ' ' -)"; shot "3-$(echo $b | tr ' ' -)"; sleep 2; echo "after $b: $(pressed)"; done
 shot 3-lock-paused

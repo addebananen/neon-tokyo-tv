@@ -76,6 +76,8 @@ class CardService : Service() {
         getSystemService(ConnectivityManager::class.java).registerNetworkCallback(
             NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), wifi)
         registerReceiver(screen, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) })
+        // (the slider in Android's own list of devices: as many presses as it was moved)
+        TvRoutes.set = { to -> main.post { val from = level; level = to; repeat(kotlin.math.abs(to - from).coerceAtMost(40)) { presses.execute { box.press(if (to > from) "volup" else "voldown") } } } }
         lit = getSystemService(PowerManager::class.java).isInteractive
         liner.start()
     }
@@ -97,6 +99,7 @@ class CardService : Service() {
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(wifi) }
         runCatching { unregisterReceiver(screen) }
         main.removeCallbacksAndMessages(null)
+        TvRoutes.leave(); TvRoutes.set = null
         session.release()
         presses.shutdown()
         super.onDestroy()
@@ -177,7 +180,7 @@ class CardService : Service() {
         main.removeCallbacks(leave)
         card.optJSONObject("volume")?.let { v ->
             val max = v.optInt("max"); val now = v.optInt("level")
-            if (max != loudest) { loudest = max; level = now; loud(); if (sessionUp) session.setPlaybackToRemote(volume) } else if (now != level) { level = now; volume.currentVolume = now }
+            if (max != loudest) { loudest = max; level = now; loud(); if (sessionUp) volume?.let(session::setPlaybackToRemote) } else if (now != level) { level = now; volume?.currentVolume = now }
         }
         val next = Playing.of(card)
         main.removeCallbacks(regret)
@@ -207,16 +210,20 @@ class CardService : Service() {
         }
     }
 
-    private var volume = VolumeProviderOf(0, 0)
-    private inner class VolumeProviderOf(max: Int, now: Int) : VolumeProvider(VOLUME_CONTROL_RELATIVE, max, now) {
-        override fun onAdjustVolume(direction: Int) {
+    private var volume: VolumeProvider? = null
+    private fun volumeOf(max: Int, now: Int): VolumeProvider {
+        fun turn(direction: Int, v: VolumeProvider) {
             if (direction == 0) return
-            level = (level + direction).coerceIn(0, maxVolume)
-            currentVolume = level
+            level = (level + direction).coerceIn(0, v.maxVolume)
+            v.currentVolume = level
             presses.execute { box.press(if (direction > 0) "volup" else "voldown") }
         }
+        // (it belongs to the TV as a place to play to, once there is one: TvRoute)
+        val id = TvRoutes.id
+        return if (Build.VERSION.SDK_INT >= 30 && id != null) object : VolumeProvider(VOLUME_CONTROL_RELATIVE, max, now, id) { override fun onAdjustVolume(direction: Int) = turn(direction, this) }
+        else object : VolumeProvider(VOLUME_CONTROL_RELATIVE, max, now) { override fun onAdjustVolume(direction: Int) = turn(direction, this) }
     }
-    private fun loud() { volume = VolumeProviderOf(loudest, level) }
+    private fun loud() { if (loudest > 0) volume = volumeOf(loudest, level) }
 
     private var stood = false
     private fun stand(): Boolean {
@@ -241,7 +248,7 @@ class CardService : Service() {
     private fun show() {
         val p = playing?.takeIf { putAway != word(it) }
         if (p == null) {
-            if (sessionUp) { sessionUp = false; session.isActive = false }
+            if (sessionUp) { sessionUp = false; session.isActive = false; TvRoutes.leave() }
             startForeground(Notes.ID, Notes.quiet(this, box.name, home))
             return
         }
@@ -261,9 +268,10 @@ class CardService : Service() {
             .build())
         if (!sessionUp) {
             sessionUp = true
-            if (loudest > 0) session.setPlaybackToRemote(volume)
+            volume?.let(session::setPlaybackToRemote)
             session.isActive = true
         }
+        TvRoutes.join(this, box.name, loudest, level) { loud(); if (sessionUp) { volume?.let(session::setPlaybackToRemote); show() } }
         startForeground(Notes.ID, Notes.card(this, session, p, box.name, picture))
     }
 

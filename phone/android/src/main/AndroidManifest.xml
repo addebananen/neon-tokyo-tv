@@ -59,6 +59,16 @@
 
         <service android:name=".CardService" android:exported="false" />
 
+        <!-- (the TV as a place to play to: Android itself binds it, and only this app sees it) -->
+        <service
+            android:name=".TvRoute"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.media.MediaRoute2ProviderService" />
+                <category android:name="android.media.MediaRoute2ProviderService.SELF_SCAN_ONLY" />
+            </intent-filter>
+        </service>
+
         <receiver android:name=".Awake" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
