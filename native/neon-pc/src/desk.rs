@@ -55,7 +55,8 @@ const RUN: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 fn with_windows() -> bool { reg(HKEY_CURRENT_USER, RUN, CLASS).is_some() }
 fn start_with_windows(on: bool) {
     unsafe {
-        let mut k: HKEY = null_mut(); if RegOpenKeyExW(HKEY_CURRENT_USER, w(RUN).as_ptr(), 0, KEY_SET_VALUE, &mut k) != 0 { return; }
+        // (made if it is not there: a new account has none yet)
+        let mut k: HKEY = null_mut(); if RegCreateKeyExW(HKEY_CURRENT_USER, w(RUN).as_ptr(), 0, null(), 0, KEY_SET_VALUE, null(), &mut k, null_mut()) != 0 { return; }
         if on { let v = w(&format!("\"{}\" --quiet", home().join("neon-pc.exe").display())); RegSetValueExW(k, w(CLASS).as_ptr(), 0, REG_SZ, v.as_ptr() as _, (v.len() * 2) as u32); } else { RegDeleteValueW(k, w(CLASS).as_ptr()); }
         RegCloseKey(k);
     }

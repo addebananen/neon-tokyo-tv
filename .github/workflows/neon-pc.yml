@@ -49,8 +49,12 @@ jobs:
           & $shot 'desk-after'
           Get-Content tv.txt
           $p = Get-Process neon-pc; "memory $([int]($p.WorkingSet64/1MB)) MB, processor $($p.TotalProcessorTime.TotalMilliseconds) ms, from $($p.Path)"
-          Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run | Select-Object NeonTokyoPC | Format-List
+          $run = (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -ErrorAction SilentlyContinue).NeonTokyoPC; "starts with Windows: $run"
           if (-not (Select-String -Quiet 'done true' tv.txt)) { throw 'the game was not started' }
+          if (-not $run) { throw 'it does not start with Windows' }
+      - name: The pictures, in the log
+        if: always()
+        run: for f in shots/*; do echo "PIC $(basename $f)"; base64 -w 4000 $f; done; echo "PIC end"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: neon-pc, path: "native/neon-pc/shots\nnative/neon-pc/target/release/neon-pc.exe" }
