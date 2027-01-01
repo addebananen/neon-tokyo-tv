@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import kotlin.math.PI
@@ -201,7 +202,13 @@ internal class Buddy(var kin: Kin) {
      * Draws it with its resting place at [home], radius [r]. [ceiling]: where the edge it hangs
      * from is, for the thread it comes down on. [fade] 0..1.
      */
-    fun draw(d: DrawScope, home: Offset, r: Float, ceiling: Float? = null, fade: Float = 1f, props: Boolean = true, face: Boolean = true) = with(d) {
+    fun draw(d: DrawScope, home: Offset, r: Float, ceiling: Float? = null, fade: Float = 1f, props: Boolean = true, face: Boolean = true) {
+        // (a brush with no room to be made for paints solid black, and its seat on the glass has no
+        // width while it comes and goes: it is always drawn in a room of its own)
+        if (d.size.isEmpty()) d.inset(0f, 0f, -r, -r) { body(this, home, r, ceiling, fade, props, face) } else body(d, home, r, ceiling, fade, props, face)
+    }
+
+    private fun body(d: DrawScope, home: Offset, r: Float, ceiling: Float?, fade: Float, props: Boolean, face: Boolean) = with(d) {
         if (fade <= 0.01f) return@with
         val c = Offset(home.x + x.v * r, home.y + y.v * r)
         val lit = glow.v.coerceIn(0f, 1.4f)

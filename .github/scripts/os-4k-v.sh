@@ -61,7 +61,7 @@ v_say assist:close; sleep 1
 
 # ---- The one who answers: what it does, and how it brings the next screen in (stopped on the way) ----
 for x in "LightsOut lampor-slacks" "Love alskade-filmen" "Snow snovader" "Dice tarning"; do v_say assist:face "do ${x%% *}"; sleep 3.5; v_shot "rost-maskot-${x##* }"; v_say assist:close; sleep 1.5; done
-for x in "Hana lugn" "Ren djup" "Kai varm"; do v_say assist:face "voice ${x%% *}"; sleep 1; v_say assist:face "do Nod"; sleep 3.5; v_shot "rost-maskot-${x%% *}-${x##* }"; v_say assist:close; sleep 1.5; done
+for x in "Hana lugn" "Ren djup" "Kai varm"; do v_say assist:face "voice ${x%% *}"; sleep 1; v_say assist:face "do Nod"; sleep 2.5; v_shot "rost-maskot-${x%% *}-${x##* }"; v_say assist:close; sleep 1.5; done
 v_say assist:face "voice Mio"; sleep 1
 for x in "film 0.42 drar-ner-filmen" "film 1.0 filmen-framme" "game 0.84 drar-in-spelet" "app 0.5 dyker-in-i-appen"; do
   set -- $x; v_say assist:face "trip $1 $2"; sleep 5; v_shot "rost-maskot-$3"; v_say assist:face "trip over"; sleep 2
@@ -77,10 +77,12 @@ v_say assist:face off
 
 # ---- The widget's week, and the page in Settings ----
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel settings:Voice > /dev/null 2>&1
-sleep 16; v_shot rost-installningar
-v_say assist:face "pc 482913"; sleep 2; v_shot rost-din-dator-siffror; v_say assist:face "pc"; sleep 2; v_shot rost-din-dator; v_say assist:face off; sleep 1
-adb shell input keyevent DPAD_DOWN; sleep 1; adb shell input keyevent DPAD_CENTER; sleep 3; v_shot rost-valj-rost
-adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 3
+sleep 24; v_shot rost-installningar
+adb shell input keyevent DPAD_DOWN; sleep 1; adb shell input keyevent DPAD_CENTER; sleep 4; v_shot rost-valj-rost
+# (its PC stands last on the page)
+adb shell input keyevent BACK; sleep 3; for _ in 1 2 3 4 5 6 7 8 9 10; do adb shell input keyevent DPAD_DOWN; sleep 0.4; done; sleep 2
+v_say assist:face "pc 482913"; sleep 3; v_shot rost-din-dator-siffror; v_say assist:face "pc"; sleep 3; v_shot rost-din-dator; v_say assist:face off; sleep 1
+adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 3
 
 # ---- Its real ears and voice: fetched as on the box, a recorded sentence in the microphone's place ----
 # (the engine's emulator build: how fast it is says nothing of the box)
