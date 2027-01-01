@@ -1967,13 +1967,17 @@ for i in $(seq 1 30); do adb logcat -d -s NeonFilm:* | grep -q "morning stub: " 
 sleep 6
 adb exec-out screencap -p > "$OUT/home-morning-stub.png"
 # (the first Down lifts Home so the widgets stand whole, the next goes to them)
-# (Home has fallen to Google's launcher about here three rounds running: who died, if anyone)
-adb shell ps -A -o PID,NAME > "$OUT/home-fell-ps.txt" 2>/dev/null
+# (Home's first paint holds the emulator's software GL for 15 s: a key pressed into it stood unanswered
+# for so long that the system put the app away, and Google's launcher took the pictures, runs 1063-1097)
+for i in $(seq 1 8); do
+  n=$(adb logcat -d -s NeonHealth:* | grep -c "STALL")
+  sleep 6
+  [ "$(adb logcat -d -s NeonHealth:* | grep -c "STALL")" = "$n" ] && [ "$i" -ge 4 ] && break
+done
 key DPAD_DOWN; sleep 2.5
 adb exec-out screencap -p > "$OUT/home-morning-stub-lifted.png"
 key DPAD_DOWN; sleep 2.5
 adb exec-out screencap -p > "$OUT/home-morning-stub-focus.png"
-adb logcat -d -b main,system,crash 2>/dev/null | grep -iE " F |FATAL|Fatal signal|surfaceflinger.*(died|crash|abort)|ABORT|has died|Zygote|lowmemorykiller|OutOfMemory" | tail -n 120 > "$OUT/home-fell-log.txt"
 # (beside it the match left midway, its stub face down: OK turns the result over)
 key DPAD_RIGHT; sleep 2
 adb exec-out screencap -p > "$OUT/home-covered-match.png"
