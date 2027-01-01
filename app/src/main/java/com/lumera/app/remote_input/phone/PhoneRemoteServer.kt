@@ -57,10 +57,13 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
         r.mimeType?.startsWith("text/event-stream") != true && super.useGzipWhenAccepted(r)
 
     private fun api(session: IHTTPSession, call: String): Response {
+        val guest = if (com.lumera.app.os.NeonOs.active) PhoneGuests.of(context, key(session)) else null
         when (call) {
             "hello" -> return json(Response.Status.OK, JsonObject().apply {
                 addProperty("name", PhoneRemote.name(context))
-                addProperty("paired", PhoneRemote.tokenMatches(context, key(session)))
+                addProperty("paired", PhoneRemote.tokenMatches(context, key(session)) || guest != null)
+                // Neon Tokyo OS: someone who was let in for tonight: no codes for others, and not the house's wall
+                if (guest != null) addProperty("guest", true)
                 addProperty("pairing", PhoneRemote.pin != null)
                 addProperty("version", BuildConfig.VERSION_NAME)
                 // Neon Tokyo OS: a link pasted into the search plays on the box (the page says so)
@@ -71,11 +74,11 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 // Neon Tokyo OS: the page wears the box's own night (its TV sheets' look), not the app's dusk
                 addProperty("os", com.lumera.app.os.NeonOs.active)
                 addProperty("find", com.lumera.app.os.NeonOs.active)
-                addProperty("invite", com.lumera.app.os.NeonOs.active)
+                addProperty("invite", com.lumera.app.os.NeonOs.active && guest == null)
                 // Neon Tokyo OS: a picture off the phone, for the TV's wall or its album
                 addProperty("photos", com.lumera.app.os.NeonOs.active)
                 // Neon Tokyo OS: this phone's own colour, on what it sends and where that lands
-                if (com.lumera.app.os.NeonOs.active && PhoneRemote.tokenMatches(context, key(session)))
+                if (com.lumera.app.os.NeonOs.active && (guest != null || PhoneRemote.tokenMatches(context, key(session))))
                     com.lumera.app.launcher.PhoneSeats.of(context, session.headers["x-who"])?.let { addProperty("me", com.lumera.app.launcher.PhoneSeats.css(it)) }
                 // Neon Tokyo OS: the box's name on the network (neontokyo.local:8765), so the page
                 // moves there from the IP and a Home Screen remote outlives the router's next IP
@@ -91,11 +94,34 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 return json(Response.Status.OK, JsonObject().apply { addProperty("k", token) })
             }
         }
-        if (!PhoneRemote.tokenMatches(context, key(session))) {
+        // Neon Tokyo OS: a phone that scanned a guest's code rings ({"g": …, "name": …}), and asks
+        // how it goes ({"id": …}); all it can do before someone lets it in
+        if (call == "knock" && com.lumera.app.os.NeonOs.active && session.method == Method.POST) {
+            val b = body(session) ?: return bad()
+            val id = b.get("id")?.asStringOrNull()
+            return json(Response.Status.OK, if (id != null) PhoneGuests.asked(id) else PhoneGuests.knock(context, b.get("g")?.asStringOrNull(), b.get("who")?.asStringOrNull(), b.get("name")?.asStringOrNull()))
+        }
+        if (guest != null && call in HOUSE) return json(Response.Status.FORBIDDEN, JsonObject().apply { addProperty("error", "guest") })
+        if (guest == null && !PhoneRemote.tokenMatches(context, key(session))) {
             return json(Response.Status.UNAUTHORIZED, JsonObject().apply { addProperty("error", "pair") })
         }
         return when (call) {
-            "events" -> events()
+            "events" -> events(guest?.key)
+            // Neon Tokyo OS: a guest says goodbye
+            "bye" -> {
+                if (guest == null || session.method != Method.POST) return notFound()
+                result(if (PhoneGuests.leave(context, guest.id)) "ok" else "none")
+            }
+            // Neon Tokyo OS: the door, from a phone of the house: let in ({"id": …, "yes": true}),
+            // not now, or shown out ({"bye": …})
+            "door" -> {
+                if (!com.lumera.app.os.NeonOs.active || session.method != Method.POST) return notFound()
+                val b = body(session) ?: return bad()
+                val out = b.get("bye")?.asStringOrNull()
+                val id = b.get("id")?.asStringOrNull()
+                if (out == null && id == null) return bad()
+                result(if (if (out != null) PhoneGuests.leave(context, out) else PhoneGuests.answer(context, id!!, b.get("yes")?.asBooleanOrNull() == true)) "ok" else "none")
+            }
             "state" -> json(Response.Status.OK, PhoneRemote.state())
             "key" -> {
                 val name = body(session)?.get("key")?.asStringOrNull() ?: return bad()
@@ -158,7 +184,8 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
             // joins from it without the TV (the key rides after the #, as in the TV's own code)
             "invite" -> {
                 if (!com.lumera.app.os.NeonOs.active) return notFound()
-                val url = PhoneRemote.pairUrl(context) ?: return json(Response.Status.OK, JsonObject().apply { addProperty("error", "no network") })
+                // (?guest=1: a code for tonight, which rings instead of opening)
+                val url = (if (session.parameters["guest"]?.firstOrNull() == "1") PhoneGuests.url(context) else PhoneRemote.pairUrl(context)) ?: return json(Response.Status.OK, JsonObject().apply { addProperty("error", "no network") })
                 json(Response.Status.OK, JsonObject().apply {
                     addProperty("url", url)
                     QrSvg.of(url)?.let { addProperty("qr", it) }
@@ -311,13 +338,15 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
 
     // ── Events ──
 
-    private fun events(): Response {
+    private fun events(guest: String?): Response {
         // A phone that comes and goes leaves streams behind; only the newest few stay
-        while (streams.size >= MAX_STREAMS) streams.firstOrNull()?.close()
-        val stream = EventStream()
+        while (streams.size >= (if (com.lumera.app.os.NeonOs.active) MAX_STREAMS_OS else MAX_STREAMS)) streams.firstOrNull()?.close()
+        val stream = EventStream(guest)
         streams.add(stream)
         PhoneRemote.phonesChanged(streams.size)
+        if (guest != null) PhoneGuests.opened(context, guest, 1)
         stream.send("state", PhoneRemote.state().toString())
+        if (guest == null && com.lumera.app.os.NeonOs.active) stream.send("door", PhoneGuests.told(context).toString())
         return newChunkedResponse(Response.Status.OK, "text/event-stream", stream).apply {
             addHeader("Cache-Control", "no-cache")
             addHeader("X-Accel-Buffering", "no")
@@ -328,6 +357,17 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
         if (streams.isEmpty()) return
         val text = data.toString()
         streams.forEach { it.send(event, text) }
+    }
+
+    /** Who rings and who is in, to the house's own phones. */
+    fun tellDoor() {
+        if (streams.none { it.guest == null }) return
+        val text = PhoneGuests.told(context).toString()
+        streams.forEach { if (it.guest == null) it.send("door", text) }
+    }
+
+    fun drop(guest: String) {
+        streams.forEach { if (it.guest == guest) it.close() }
     }
 
     fun dropAll() {
@@ -343,7 +383,7 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
      * What NanoHTTPD reads the event stream from: blocks until there is something to send, and
      * sends a comment every 15 s so a phone that went away is noticed (the write fails) and dropped.
      */
-    private inner class EventStream : InputStream() {
+    private inner class EventStream(/** The guest's key it was opened with, null for a phone of the house. */ val guest: String?) : InputStream() {
         private val queue = LinkedBlockingQueue<ByteArray>()
         private var current: ByteArray = "retry: 1500\n\n".toByteArray()
         private var at = 0
@@ -384,6 +424,7 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
             queue.offer(ByteArray(0))
             streams.remove(this)
             PhoneRemote.phonesChanged(streams.size)
+            if (guest != null) PhoneGuests.opened(context, guest, -1)
         }
     }
 
@@ -466,6 +507,10 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
         private const val TAG = "PhoneRemote"
         private const val ASSETS = "phone-remote"
         private const val MAX_STREAMS = 6
+        /** (the house's phones and its guests' at once) */
+        private const val MAX_STREAMS_OS = 12
+        /** What only the house's own phones may ask. */
+        private val HOUSE = setOf("invite", "door", "wall")
         private val PING = ": ping\n\n".toByteArray()
         private val SAFE_PATH = Regex("[A-Za-z0-9._/-]{1,80}")
         private val PKG = Regex("[A-Za-z0-9._]{1,120}")

@@ -103,7 +103,7 @@
     gamepad: '<path d="M7.5 8h9a4.5 4.5 0 014.4 5.5l-.8 3.4a2.2 2.2 0 01-3.8.9L14.5 15h-5l-1.8 2.8a2.2 2.2 0 01-3.8-.9l-.8-3.4A4.5 4.5 0 017.5 8z"/><path d="M8 10.5v3M6.5 12h3"/><path d="M15.5 11.2h.01M17.2 12.8h.01"/>',
     // (a screen with the waves of a phone casting to it: "Share my screen")
     cast: '<path d="M3.5 8V6.5a2 2 0 012-2h13a2 2 0 012 2v11a2 2 0 01-2 2H13"/><path d="M3.5 12.5a7 7 0 017 7M3.5 16a3.5 3.5 0 013.5 3.5"/><circle cx="3.9" cy="19.2" r="1" fill="currentColor" stroke="none"/>',
-    // (two phones, the back one tucked behind: "Add another phone")
+    // (two phones, the back one tucked behind: "Another phone")
     phones: '<rect x="9.5" y="3" width="9" height="16" rx="2.4"/><path d="M7 6.2H6.6A2.1 2.1 0 004.5 8.3v10.6A2.1 2.1 0 006.6 21h6.2a2.1 2.1 0 002-1.6"/><path d="M13 16h2"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   };
@@ -207,6 +207,8 @@
     const hash = new URLSearchParams(location.hash.slice(1));
     key = hash.get('k') || store.get(KEY, '') || '';
     const pinFromWeb = hash.get('pin');
+    // Neon Tokyo OS: a guest's code for tonight: it rings at the TV, and someone there lets this phone in
+    const guestWord = (hash.get('g') || '').slice(0, 40);
     // Something shared to the web app on its way to this TV (see launcher()); taken once
     const sharedText = (hash.get('send') || '').trim();
 
@@ -228,7 +230,7 @@
         body: body ? JSON.stringify(body) : undefined,
         cache: 'no-store',
       });
-      if (res.status === 401) { pair(); throw new Error('pair'); }
+      if (res.status === 401) { if (wasGuest()) over(); else pair(); throw new Error('pair'); }
       return res.json();
     };
 
@@ -240,7 +242,7 @@
       try {
         const hello = await (await fetch('/api/hello', { headers: { 'X-Neon-Key': key, 'X-Who': who }, cache: 'no-store' })).json();
         osLook(!!hello.os);
-        if (!hello.paired) { pair(); return; }
+        if (!hello.paired) { if (guestWord) door(hello); else if (wasGuest()) over(hello.name); else pair(); return; }
         keepKey(key);
         remote(hello);
         toName(hello);
@@ -342,6 +344,63 @@
       seekName();
     }
 
+    // ---------- At the door (Neon Tokyo OS) ----------
+    // A guest's phone: who it is, a ring, and the same round window as on the TV until someone lets
+    // it in. The key it gets is its own and good for tonight.
+    function wasGuest() { return key.startsWith('g.'); }
+    const SOMEONE = '<svg class="someone" viewBox="-100 -100 200 200" aria-hidden="true"><path d="M-66 110C-66 58-58 44-30 33-15 27-12 24-12 12-25 2-29-12-28-24-27-45-14-55 0-55 14-55 27-45 28-24 29-12 25 2 12 12 12 24 15 27 30 33 58 44 66 58 66 110Z"/></svg>';
+
+    function door(hello) {
+      const tv = hello.name || 'the TV';
+      let id = '', timer = 0, turn = 0;
+      app.innerHTML = `<div class="center door" data-step="name">
+        <div class="porthole" id="porthole"><i class="bell"></i><i class="bell two"></i><div class="pane">${SOMEONE}</div></div>
+        <div class="door-words"><h2 id="door-h">${esc(tv)}</h2><p class="say" id="door-say" aria-live="polite">You’re at the door. Say who you are, and ring.</p></div>
+        <input class="pic-name" id="door-name" type="text" maxlength="18" autocomplete="given-name" autocapitalize="words" enterkeyhint="go" placeholder="Your name" aria-label="Your name">
+        <button class="go ring" id="door-go">Ring</button></div>`;
+      const box = $('.door'), name = $('#door-name'), go = $('#door-go');
+      name.value = store.get('nt.name', '');
+      const step = (st, head, text, button) => { box.dataset.step = st; $('#door-h').textContent = head; $('#door-say').textContent = text; go.hidden = !button; go.textContent = button || ''; name.hidden = st !== 'name'; };
+      const knock = async (body) => (await fetch('/api/knock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' })).json();
+      const back = (head, text) => { clearTimeout(timer); id = ''; step('name', head, text, 'Ring again'); };
+      const hear = async (r, mine) => {
+        if (mine !== turn) return;
+        if (/^#[0-9a-f]{6}$/.test(r.color || '')) document.documentElement.style.setProperty('--me', r.color);
+        if (r.id) id = r.id;
+        if (r.result === 'wait') { timer = setTimeout(async () => { hear(await knock({ id }).catch(() => ({ result: 'wait' })), mine); }, 1100); return; }
+        if (r.result === 'in' && r.k) {
+          haptic(true);
+          step('in', 'Come in', name.value.trim() ? `Good to see you, ${name.value.trim()}.` : 'Good to see you.', '');
+          keepKey(r.k);
+          const next = fetch('/api/hello', { headers: { 'X-Neon-Key': key, 'X-Who': who }, cache: 'no-store' }).then((x) => x.json()).catch(() => null);
+          setTimeout(async () => { const h = await next; if (h?.paired) remote(h); else location.reload(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 500 : 1250);
+          return;
+        }
+        if (r.result === 'old') { clearTimeout(timer); step('old', 'This code has gone out', 'Codes are for one evening. Ask for tonight’s and scan it again.', ''); return; }
+        if (r.result === 'no') { back('Not just now', 'Ask in the room, and ring again in a moment.'); return; }
+        back('Nobody answered', `Someone lets you in on ${tv}, or from their own phone.`);
+      };
+      const ring = async () => {
+        if (box.dataset.step !== 'name') return;
+        haptic(true); name.blur();
+        store.set('nt.name', name.value.trim());
+        const mine = ++turn;
+        step('ring', 'Ringing', `Someone at ${tv} lets you in.`, '');
+        hear(await knock({ g: guestWord, who, name: name.value.trim() }).catch(() => ({ result: 'late' })), mine);
+      };
+      go.addEventListener('click', ring);
+      name.addEventListener('keydown', (e) => { if (e.key === 'Enter') ring(); });
+    }
+
+    /** A guest's evening is over: they said goodbye, or it is five in the morning. */
+    function over(name) {
+      store.set(KEY, ''); key = '';
+      history.replaceState(null, '', location.pathname);
+      app.innerHTML = `<div class="center door" data-step="over">
+        <div class="porthole"><div class="pane">${SOMEONE}</div></div>
+        <div class="door-words"><h2>Thanks for tonight</h2><p class="say">This phone has let go of ${esc(name || 'the TV')}. Next time, scan a new code and ring.</p></div></div>`;
+    }
+
     // ---------- Pairing with the code ----------
     function pair(note) {
       app.innerHTML = `<div class="center">
@@ -386,6 +445,8 @@
       let state = { name: hello.name || 'TV' };
       let page = 'remote';
       let where = store.get(WHERE, 'smart');
+      // (someone who was let in for tonight: what it sends lies among everyone's, never on the house's wall)
+      const guest = !!hello.guest;
       let warnedService = false;
       // Neon Tokyo OS: sharing has a tab of its own (the owner's "own mode"): the box's live
       // sharing state with Stop, Share my screen, the room, sending from other apps, YouTube's Cast
@@ -566,12 +627,48 @@
         $('#ban-x').addEventListener('click', () => { $('#banner').innerHTML = ''; });
       }
 
+      // ---------- Who rings, and who is in (Neon Tokyo OS) ----------
+      // Someone at the door is said on every phone of the house, whatever its page: a film on the
+      // TV is never disturbed, and OK here lets them in as OK there does.
+      let doorId = '';
+      function atDoor(d) {
+        const ring = d.ring, color = (c) => (/^#[0-9a-f]{6}$/.test(c || '') ? c : '#39c4ff');
+        if (ring?.id !== doorId) {
+          doorId = ring?.id || '';
+          $('.ringing')?.classList.add('away');
+          const old = $('.ringing'); if (old) setTimeout(() => old.remove(), 260);
+          if (ring) {
+            const el = document.createElement('div');
+            el.className = 'ringing'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-label', 'Someone at the door');
+            el.style.setProperty('--her', color(ring.color));
+            el.innerHTML = `<div class="porthole small"><i class="bell"></i><div class="pane">${SOMEONE}</div></div>
+              <span class="words"><b>${esc(ring.name || 'Someone')}</b><small>is at the door</small></span>
+              <button class="round no" aria-label="Not now">${svg('close')}</button><button class="pill yes">Let in</button>`;
+            document.body.append(el);
+            const say = async (yes) => {
+              haptic(true); el.classList.add(yes ? 'in' : 'away');
+              setTimeout(() => el.remove(), yes ? 620 : 260);
+              const r = await api('door', { id: ring.id, yes }).catch(() => ({}));
+              if (r.result !== 'ok') toast(`${ring.name || 'They'} had gone already`);
+            };
+            el.querySelector('.yes').addEventListener('click', () => say(true));
+            el.querySelector('.no').addEventListener('click', () => say(false));
+            haptic(true);
+          }
+        }
+        const list = $('#guests');
+        if (!list) return;
+        list.hidden = !d.guests?.length;
+        list.innerHTML = d.guests?.length ? `<div class="section">Here tonight</div>${d.guests.map((g) => `<div class="row info guest${g.awake ? ' awake' : ''}" style="--her:${color(g.color)}"><i class="lamp"></i><span>${esc(g.name || 'A guest')}</span><button class="pill quiet" data-bye="${esc(g.id)}">Say goodbye</button></div>`).join('')}` : '';
+      }
+
       // ---------- Live state from the TV ----------
       let es = null, lostAt = 0, lostTimer = 0;
       const connect = () => {
         es?.close();
         es = new EventSource(`/api/events?k=${encodeURIComponent(key)}`);
         es.addEventListener('state', (e) => { try { show(JSON.parse(e.data)); } catch { /* skip */ } });
+        es.addEventListener('door', (e) => { try { atDoor(JSON.parse(e.data)); } catch { /* skip */ } });
         es.onopen = () => { lostAt = 0; clearTimeout(lostTimer); $('#dot').className = 'dot on'; };
         es.onerror = () => {
           $('#dot').className = 'dot';
@@ -707,7 +804,7 @@
         // (a toast belongs to the page it was said on: Search's reminder followed onto Share, round 57)
         $('.toast')?.classList.remove('on');
         if (page === 'apps') $$apps.load();
-        if (page === 'share' && hello.invite) inviteCode().then((r) => { if (r?.qr && !$('#invite-qr').firstChild) $('#invite-qr').innerHTML = r.qr; }).catch(() => {});
+        if (page === 'share' && hello.invite) inviteCode(inviteFor).catch(() => {});
       });
       requestAnimationFrame(placeMark);
       // (the apps are there before their tab is first opened)
@@ -965,30 +1062,59 @@
         yt.className = 'row info';
         yt.innerHTML = `${svg('tv')}<span class="two">YouTube from your phone<em class="sub">In the YouTube app tap Cast and pick ${esc(state.name || 'the TV')}. The phone becomes the remote.</em></span>`;
         $('#share-rows').append(yt);
-        // "Add another phone": this phone shows the TV's code, so the next one joins from here
+        // "Another phone": this phone shows the TV's code, so the next one joins from here
         // without the TV (as any iPhone on the Wi-Fi finds an Apple TV)
         if (hello.invite) {
           const inv = document.createElement('div');
           inv.className = 'invite';
           inv.innerHTML = `
-            <button class="row" id="invite-open" aria-expanded="false">${svg('phones')}<span>Add another phone</span>${svg('send')}</button>
+            <button class="row" id="invite-open" aria-expanded="false">${svg('phones')}<span class="two">Another phone<em class="sub">A guest for tonight, or one of your own</em></span>${svg('send')}</button>
             <div class="invite-box" id="invite-box" hidden>
+              <div class="chips" id="invite-for"><button class="chip on" data-for="guest">A guest</button><button class="chip" data-for="own">One of ours</button></div>
               <div class="qr" id="invite-qr" role="img" aria-label="Code for another phone"></div>
-              <p class="say">Point the other phone’s camera at this code. Its remote opens, already linked to ${esc(state.name || 'the TV')}.</p>
-            </div>`;
+              <p class="say" id="invite-say"></p>
+            </div>
+            <div class="list" id="guests" hidden></div>`;
           $('#share-rows').append(inv);
-          $('#invite-open').addEventListener('click', async () => {
+          const words = () => { $('#invite-say').textContent = inviteFor === 'guest'
+            ? `They scan it and ring. You let them in on ${state.name || 'the TV'} or here, and their remote is good until the morning.`
+            : `Point its camera at this code. Its remote opens, linked to ${state.name || 'the TV'} for good.`; };
+          const draw = async () => {
+            words();
+            const mine = inviteFor;
+            let r = null;
+            try { r = await inviteCode(mine); } catch { r = null; }
+            if (mine !== inviteFor) return;
+            if (r?.qr) { $('#invite-qr').innerHTML = r.qr; $('#invite-qr').dataset.for = mine; $('#invite-box').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+            else { $('#invite-box').hidden = true; $('#invite-open').setAttribute('aria-expanded', 'false'); toast('The TV couldn’t make a code', true); }
+          };
+          $('#invite-open').addEventListener('click', () => {
             haptic();
             const box = $('#invite-box');
             box.hidden = !box.hidden;
             $('#invite-open').setAttribute('aria-expanded', String(!box.hidden));
-            if (box.hidden) return;
-            if ($('#invite-qr').firstChild) { box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
-            let r = null;
-            try { r = await inviteCode(); } catch { r = null; }
-            if (r?.qr) { $('#invite-qr').innerHTML = r.qr; box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
-            else { box.hidden = true; $('#invite-open').setAttribute('aria-expanded', 'false'); toast('The TV couldn’t make a code', true); }
+            if (!box.hidden) draw();
           });
+          $('#invite-for').addEventListener('click', (e) => {
+            const b = e.target.closest('.chip'); if (!b || b.dataset.for === inviteFor) return;
+            haptic(); inviteFor = b.dataset.for;
+            $('#invite-for').querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === b));
+            $('#invite-qr').textContent = ''; draw();
+          });
+          $('#guests').addEventListener('click', async (e) => {
+            const b = e.target.closest('[data-bye]'); if (!b) return;
+            haptic(true); b.closest('.guest').classList.add('gone');
+            const r = await api('door', { bye: b.dataset.bye }).catch(() => ({}));
+            if (r.result !== 'ok') { b.closest('.guest')?.classList.remove('gone'); toast('The TV didn’t answer', true); }
+          });
+        }
+        // A guest's own way out
+        if (guest) {
+          const bye = document.createElement('button');
+          bye.className = 'row'; bye.id = 'bye';
+          bye.innerHTML = `${svg('close')}<span class="two">Say goodbye<em class="sub">Your light on the TV goes out. Otherwise it does in the morning.</em></span>`;
+          $('#share-rows').append(bye);
+          bye.addEventListener('click', async () => { haptic(true); es?.close(); await api('bye', {}).catch(() => ({})); over(state.name); });
         }
       }
 
@@ -1000,7 +1126,7 @@
         const box = document.createElement('div');
         box.className = 'pic';
         box.innerHTML = `
-          <button class="row" id="pic-row">${svg('print')}<span class="two">Pictures for the TV<em class="sub">One behind Home, or several for everyone to see</em></span>${svg('send')}</button>
+          <button class="row" id="pic-row">${svg('print')}<span class="two">Pictures for the TV<em class="sub">${guest ? 'One or several, for everyone to see' : 'One behind Home, or several for everyone to see'}</em></span>${svg('send')}</button>
           <input type="file" id="pic-in" accept="image/*" multiple hidden>
           <div class="pic-box" id="pic-box" hidden>
             <div class="pic-table" id="pic-table"></div>
@@ -1042,7 +1168,7 @@
           step = st; words.textContent = text; go.textContent = a || ''; go.hidden = !a; alt.textContent = b || ''; alt.hidden = !b;
           $('#pic-box').dataset.step = st;
           // (a name only where there are others' to tell it from: on the TV's table)
-          if (st !== 'going') { called.hidden = !(st === 'ask' && (files.length > 1 || state.table)); named = !called.hidden; sign(); } else called.hidden = true;
+          if (st !== 'going') { called.hidden = !(st === 'ask' && (files.length > 1 || (guest || state.table))); named = !called.hidden; sign(); } else called.hidden = true;
         };
         const clear = () => { land(false); urls.forEach((u) => URL.revokeObjectURL(u)); urls = []; files = []; table.textContent = ''; $('#pic-box').hidden = true; step = ''; };
         const lay = () => {
@@ -1061,8 +1187,9 @@
           return table.lastElementChild;
         };
         const ask = () => {
+          if (guest) { show('ask', files.length === 1 ? 'Flick it up to the TV.' : 'They land on the TV from your side, in your colour.', files.length === 1 ? 'Show it on the TV' : `Lay all ${files.length} on the TV`, 'Never mind'); return; }
           // (everyone's lie on the TV just now: one more goes there first)
-          if (files.length === 1 && !state.table) show('ask', 'Flick it up to the TV.', 'Put it on the wall', 'Only in the album');
+          if (files.length === 1 && !(guest || state.table)) show('ask', 'Flick it up to the TV.', 'Put it on the wall', 'Only in the album');
           else show('ask', files.length === 1 ? 'Flick it up to the others on the TV.' : 'They land on the TV from your side, in your colour.', files.length === 1 ? 'Lay it with the others' : `Lay all ${files.length} on the TV`, 'Only in the album');
         };
         $('#pic-row').addEventListener('click', () => { haptic(); if (!busy) $('#pic-in').click(); });
@@ -1087,7 +1214,7 @@
           const watch = setInterval(() => { if (Date.now() - moved > 30000 && document.visibilityState === 'visible') x.abort(); }, 2000);
           x.upload.onprogress = (e) => { moved = Date.now(); if (e.lengthComputable) on(e.loaded / e.total); };
           const end = (r) => { clearInterval(watch); ok(r); };
-          x.onload = () => { if (x.status === 401) { pair(); end({}); return; } let r = {}; try { r = JSON.parse(x.responseText); } catch {} end(r); };
+          x.onload = () => { if (x.status === 401) { if (wasGuest()) over(); else pair(); end({}); return; } let r = {}; try { r = JSON.parse(x.responseText); } catch {} end(r); };
           x.onerror = x.onabort = () => end({});
           // (read whole first: an iPhone sending straight from its library can stop after the first bytes)
           f.arrayBuffer().then((b) => x.send(b), () => end({ why: 'This phone couldn’t read it' }));
@@ -1155,11 +1282,11 @@
         };
         go.addEventListener('click', () => {
           haptic();
-          if (step === 'ask') { if (files.length === 1 && !state.table) hang(); else sendAll(); } else $('#pic-in').click();
+          if (step === 'ask') { if (files.length === 1 && !(guest || state.table)) hang(); else sendAll(); } else $('#pic-in').click();
         });
         alt.addEventListener('click', async () => {
           haptic();
-          if (step === 'ask') { keep(); return; }
+          if (step === 'ask' && !guest) { keep(); return; }
           if (step !== 'hangs') { clear(); return; }
           // (back in the hand at once; the TV's word can still send it up again)
           const card = air;
@@ -1180,15 +1307,17 @@
           const drop = (e) => {
             if (!held) return;
             held = false; air?.classList.remove('held'); air?.style.setProperty('--x', '0px');
-            if (e.type === 'pointerup' && (y < -110 || (y < -24 && v < -0.45))) { haptic(true); if (state.table || files.length > 1) sendAll(y); else hang(y); } else land(true);
+            if (e.type === 'pointerup' && (y < -110 || (y < -24 && v < -0.45))) { haptic(true); if ((guest || state.table) || files.length > 1) sendAll(y); else hang(y); } else land(true);
           };
           card.addEventListener('pointerup', drop); card.addEventListener('pointercancel', drop);
         };
       }
 
       // (the code is there before it is asked for: fetched as the Share tab opens)
-      let inviteAsked = null;
-      function inviteCode() { return (inviteAsked ||= api('invite').then((r) => { if (!r?.qr) inviteAsked = null; return r; }, (e) => { inviteAsked = null; throw e; })); }
+      // (a guest's first: it is the safer of the two to show somebody)
+      let inviteFor = 'guest';
+      const inviteAsked = {};
+      function inviteCode(whom) { return (inviteAsked[whom] ||= api(whom === 'guest' ? 'invite?guest=1' : 'invite').then((r) => { if (!r?.qr) inviteAsked[whom] = null; return r; }, (e) => { inviteAsked[whom] = null; throw e; })); }
 
       // Neon Tokyo OS: "Share my screen": the TV gets ready for this phone (an Android phone's
       // receiver opens on it, an iPhone's page comes up) and the phone says what to tap next

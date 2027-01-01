@@ -469,7 +469,7 @@ html.os .app-tile .art .letter, html.os .heard { font-family: 'Outfit', system-u
 .row.info { cursor: default; }
 .row.info:active { background: none; }
 
-/* "Add another phone" (OS Share tab): the TV's code on this phone, for the next one to scan */
+/* "Another phone" (OS Share tab): the TV's code on this phone, for the next one to scan */
 /* A picture for the TV's wall: a paper print on the page, flicked off the phone's top */
 .pic-box { scroll-margin-bottom: calc(96px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 18px 2px 20px; border-bottom: 1px solid var(--line); }
 .pic-table { position: relative; width: 100%; height: 236px; display: grid; place-items: center; }
@@ -625,3 +625,52 @@ html.os .floor { display: none; }
 html.os .glow.leaving { animation: light-out 1.1s ease-out both; }
 @keyframes light-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { html.os .glow.leaving { animation-duration: .2s; } }
+
+/* ---------- The door (Neon Tokyo OS): a guest rings, in the round window the TV shows them in ---------- */
+.porthole { --d: 196px; --c: var(--her, var(--me, #39c4ff)); position: relative; width: var(--d); height: var(--d); margin: 0 auto 6px; }
+.porthole .pane { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; isolation: isolate;
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 62%, #fff) 0, color-mix(in srgb, var(--c) 64%, transparent) 30%, transparent 74%), linear-gradient(#101a30, #05070e);
+  box-shadow: 0 0 0 5px #0a0e1a, 0 0 0 6.5px color-mix(in srgb, var(--c) 70%, transparent), 0 0 44px color-mix(in srgb, var(--c) 26%, transparent), 0 18px 40px rgba(0, 0, 0, .5); }
+.porthole .pane::before { content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .5s; background: radial-gradient(circle, #ffe9c9 0, color-mix(in srgb, var(--c) 50%, #ffd9a0) 52%, var(--c) 100%); }
+.porthole .pane::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: linear-gradient(150deg, rgba(255, 255, 255, .24), transparent 42%); }
+.someone { position: absolute; inset: 0; width: 100%; height: 100%; animation: walk-in .9s .12s var(--settle) both; }
+.someone path { fill: #070a14 !important; stroke: color-mix(in srgb, var(--c) 34%, #fff) !important; stroke-width: 2.4 !important; transition: fill .5s; filter: drop-shadow(0 0 3px var(--c)); }
+@keyframes walk-in { from { transform: translateX(95%); } }
+.bell { position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid var(--c); opacity: 0; }
+.door[data-step="ring"] .bell, .ringing .bell { animation: bell 2.3s linear infinite; }
+.door[data-step="ring"] .bell.two { animation-delay: .5s; }
+@keyframes bell { 0% { transform: none; opacity: .6; } 70%, 100% { transform: scale(1.5); opacity: 0; } }
+.door { align-items: center; gap: 20px; text-align: center; }
+.door-words h2 { font-size: 26px; margin: 0 0 6px; }
+.door-words .say { margin: 0 auto; max-width: 300px; min-height: 2.8em; }
+.door .go.ring { height: 52px; padding: 0 44px; border-radius: 999px; font-size: 17px; background: var(--text); color: #0b0820; box-shadow: none; }
+.door .go[hidden] { display: none; }
+.door[data-step="in"] .pane::before, .ringing.in .pane::before { opacity: 1; }
+.door[data-step="in"] .porthole { animation: come-in 1.25s var(--settle) both; }
+@keyframes come-in { 0%, 42% { transform: none; opacity: 1; } 92% { opacity: 1; } 100% { transform: translateY(46vh) scale(.04); opacity: 0; } }
+.door[data-step="over"] .porthole, .door[data-step="old"] .porthole { filter: saturate(.35) brightness(.5); }
+.door[data-step="over"] .someone, .door[data-step="old"] .someone { opacity: 0; animation: none; }
+
+.ringing { position: fixed; z-index: 70; left: 12px; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 10px); display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 12px; border-radius: 26px;
+  background: rgba(10, 16, 32, .94); border: 1px solid color-mix(in srgb, var(--her) 42%, transparent); box-shadow: 0 18px 44px rgba(0, 0, 0, .55); animation: ring-in .46s var(--settle) both; transition: transform .26s, opacity .26s; }
+@keyframes ring-in { from { transform: translateY(-130%); } }
+.ringing.away { opacity: 0; transform: translateY(-30%); }
+.ringing.in { opacity: 0; transition: opacity .3s .3s; }
+.porthole.small { --d: 54px; margin: 4px; flex: none; }
+.porthole.small .pane { box-shadow: 0 0 0 2px #0a0e1a, 0 0 0 3px color-mix(in srgb, var(--c) 70%, transparent); }
+.ringing .words { flex: 1; min-width: 0; }
+.ringing .words b { display: block; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ringing .words small { color: var(--muted); font-size: 14px; }
+.ringing .no { width: 44px; height: 44px; flex: none; }
+.ringing .yes { min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--text); color: #0b0820; font-weight: 600; font-size: 15px; flex: none; }
+
+.invite-box .chips { justify-content: center; margin: 0; }
+#guests { margin-top: 10px; }
+#guests[hidden] { display: none; }
+.guest { transition: opacity .5s; }
+.guest.gone { opacity: .3; }
+.guest .lamp { width: 10px; height: 10px; margin: 0 7px; border-radius: 50%; flex: none; background: color-mix(in srgb, var(--her) 45%, #fff); opacity: .5; }
+.guest.awake .lamp { opacity: 1; box-shadow: 0 0 14px 3px var(--her); }
+.guest span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.guest .pill { padding: 9px 14px; border-radius: 999px; background: var(--glass-hi); color: var(--text); font-size: 14px; flex: none; }
+@media (prefers-reduced-motion: reduce) { .someone, .bell, .ringing, .door[data-step="in"] .porthole { animation: none !important; } }

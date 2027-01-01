@@ -1891,6 +1891,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         }
         // Neon Tokyo OS: a picture handed over from a phone, on its way up to the wall
         if (com.lumera.app.os.NeonOs.active) PhotoArrives(profile.background)
+        // Neon Tokyo OS: a guest at the door, and a small light along Home's foot for each who is in
+        if (com.lumera.app.os.NeonOs.active) HomeDoor()
         // Neon Tokyo OS: back from an app by Home, the app as it was left, zooming out of the
         // screen: into its card if Home comes twice, else back into Home
         val leftApp = if (com.lumera.app.os.NeonOs.active) AppLeave.shown.value else null

@@ -307,6 +307,7 @@ class NeonHomeActivity : ComponentActivity() {
         // are Home's, which stands ready under it (the sign played its tear out for a second and
         // every press meanwhile was lost; the speed critic, round 27)
         (osIntro != null && event.keyCode != android.view.KeyEvent.KEYCODE_HOME && introKey(event)) ||
+        (com.lumera.app.os.NeonOs.active && HomeDoorKeys.key(this, event)) ||
         (com.lumera.app.os.NeonOs.active && HomeAmbient.key(event)) ||
             com.lumera.app.os.OneBack.begins(this, event) || com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsFocus.key { super.dispatchKeyEvent(event) }.also { handled ->
                 // Neon Tokyo OS: an arrow that found nowhere to go bumps the tile in focus that way
@@ -576,6 +577,8 @@ class NeonHomeActivity : ComponentActivity() {
             if (com.lumera.app.os.NeonOs.active) android.util.Log.i("AppLeave", "Home press ${if (twice) "two" else "one"} (${if (pressed != null) "as pressed" else "${now - lastHomeAt} ms after the last"})")
             // A third press starts over rather than closing what the second opened
             lastHomeAt = if (twice) 0L else now
+            // (someone at the door, set aside while one went on with something: Home shows them again)
+            if (com.lumera.app.os.NeonOs.active && !twice) HomeDoorKeys.back()
             // Neon Tokyo OS: back from an app, Home's first frame is that app as it was left, which
             // then zooms out of the screen (into its card, if this press is the first of two).
             // Set before Home draws again, so not one frame of Home shows ahead of it

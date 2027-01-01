@@ -10,13 +10,15 @@ internal object PhoneSeats {
     /** A phone by the word it made up for itself, and when it was last here. */
     class Kept(val who: String, val seen: Long)
 
-    private val WHO = Regex("[a-z0-9]{8,32}")
+    val WHO = Regex("[a-z0-9]{8,32}")
 
     /** The seat of [who], or null when it doesn't say who it is. */
     @Synchronized
     fun of(context: Context, who: String?): Int? {
         if (who == null || !WHO.matches(who)) return null
-        val p = context.applicationContext.getSharedPreferences("neon_phone_seats", Context.MODE_PRIVATE)
+        // (a guest has one for tonight, none of the house's own)
+        com.lumera.app.remote_input.phone.PhoneGuests.seatOf(context, who)?.let { return it }
+        val p = prefs(context)
         val kept = read(p.getString("seats", null))
         val now = System.currentTimeMillis()
         val seat = seat(kept, who)
@@ -27,6 +29,11 @@ internal object PhoneSeats {
         }
         return seat
     }
+
+    /** The house's own phones, by seat. */
+    fun kept(context: Context): List<Kept?> = read(prefs(context).getString("seats", null))
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("neon_phone_seats", Context.MODE_PRIVATE)
 
     internal fun read(said: String?): List<Kept?> {
         val all = said?.split('|').orEmpty().map { s -> s.split(',').takeIf { it.size == 2 }?.let { Kept(it[0], it[1].toLongOrNull() ?: 0L) } }

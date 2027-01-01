@@ -1849,6 +1849,36 @@ print(a[0] if a else sys.argv[2])" "$pd" "$(dirname "$0")/photo-fixture.jpg"); [
     adb logcat -d -s PhotoArrival:I | tail -n 4 >> "$pc"
     sleep 6
   fi
+  # A guest's phone scans tonight's code and rings: the round window at Home's edge, OK lets them in
+  # and they are a small light along Home's foot; another one is let in from a phone of the house
+  ask() { curl -s -m 15 -X POST -H "X-Neon-Key: $3" -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:18765/api/$1"; }
+  door_log() { for _ in $(seq 1 60); do [ "$(adb logcat -d -s HomeDoor:I | grep -c "$1")" -ge "$2" ] && return 0; sleep 0.5; done; return 1; }
+  g=$(curl -s -m 15 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/invite?guest=1" | sed -n 's/.*#g\(=\|\\u003d\)\([a-z0-9]*\).*/\2/p')
+  if [ -z "$g" ]; then fail "no code for a guest"; else
+    ask knock '{"g":"yesterday","who":"emmasphone1","name":"Emma"}' "" | grep -q '"old"' || fail "the door: a wrong code rings"
+    rk=$(ask knock "{\"g\":\"$g\",\"who\":\"emmasphone1\",\"name\":\"Emma\"}" ""); echo "at the door: $rk" >> "$pc"
+    gid=$(echo "$rk" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
+    # (their page asks every second; one that stops asking has left the door)
+    ( for _ in $(seq 1 90); do ask knock "{\"id\":\"$gid\"}" "" > /tmp/door.txt; grep -q '"in"' /tmp/door.txt && break; sleep 1; done ) & askp=$!
+    door_log "the window is up" 1 || fail "the door: no window at Home's edge"
+    sleep 4; SHOT_NOW=1 shot phone-door-window
+    adb shell input keyevent 23
+    SHOT_NOW=1 shot phone-door-in
+    door_log "light is at Home" 1 || fail "the door: OK didn't let the guest in"
+    sleep 2; SHOT_NOW=1 shot phone-door-light
+    wait "$askp"; gk=$(sed -n 's/.*"k":"\([^"]*\)".*/\1/p' /tmp/door.txt)
+    [ -n "$gk" ] || fail "the door: the guest never got a key ($(cat /tmp/door.txt))"
+    ask wall '{"off":true}' "$gk" | grep -q '"guest"' || fail "the door: a guest may change the wall"
+    ( curl -s -m 60 "http://127.0.0.1:18765/api/events?k=$gk" > /dev/null ) & evp=$!
+    rk=$(ask knock "{\"g\":\"$g\",\"who\":\"johansphone\",\"name\":\"Johan\"}" ""); gid2=$(echo "$rk" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
+    door_log "the window is up" 2 || fail "the door: the second guest has no window"
+    sleep 2; adb shell input keyevent 20; sleep 2; SHOT_NOW=1 shot phone-door-aside
+    ask door "{\"id\":\"$gid2\",\"yes\":true}" "$rkey" | grep -q '"ok"' || fail "the door: the house's phone couldn't let them in"
+    door_log "light is at Home" 2; sleep 9; SHOT_NOW=1 shot phone-door-two
+    for i in "$gid" "$gid2"; do ask door "{\"bye\":\"$i\"}" "$rkey" > /dev/null; done
+    kill "$evp" 2> /dev/null; adb logcat -d -s HomeDoor:I PhoneGuests:I | tail -n 12 >> "$pc"
+    sleep 5; key DPAD_UP
+  fi
   # Three phones send at once: each one's prints slide in from its own side of the TV, in its own
   # colour, and once nobody has sent for a while they find their places over the whole screen
   lay() { # who, picture

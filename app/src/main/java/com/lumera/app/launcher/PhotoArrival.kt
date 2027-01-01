@@ -98,12 +98,7 @@ internal object PhotoArrival {
         val (of, seat, at, name) = said?.split('|', limit = 4)?.takeIf { it.size == 4 } ?: return null
         val then = at.toLongOrNull() ?: return null
         if (of != id || now < then) return null
-        val ends = java.util.Calendar.getInstance().apply {
-            timeInMillis = then - 5 * 3_600_000L
-            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0)
-            add(java.util.Calendar.DAY_OF_YEAR, 1); add(java.util.Calendar.HOUR_OF_DAY, 5)
-        }.timeInMillis
-        return if (now < ends) name to seat.toIntOrNull()?.takeIf { it >= 0 } else null
+        return if (now < com.lumera.app.remote_input.phone.PhoneGuests.until(then)) name to seat.toIntOrNull()?.takeIf { it >= 0 } else null
     }
 
     private const val NOTED = "neon_photo_by"

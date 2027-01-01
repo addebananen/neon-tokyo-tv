@@ -4,7 +4,8 @@ the page as the box serves it, and made-up answers for what it asks. Usage: remo
 ("os": the Neon Tokyo OS box, with links, the room, sharing and its own search; "tv": the Google
 TV app; "signin": an OS box with a sign-in on the TV, whose password field comes 0.5 s after Go on
 the email; "grid": an OS box with Netflix's letter grid in front, no text field; "down": an OS box
-that doesn't answer the page's first hello, as if the TV were off, and answers from then on). Env SHARE_STATE
+that doesn't answer the page's first hello, as if the TV were off, and answers from then on;
+"door": an OS box where the code "tonight" rings, and the house's phone, key "test", lets in). Env SHARE_STATE
 (default mirroring) is what the box's receiver does in the events.
 """
 import json, http.server, os, sys, threading, time
@@ -23,6 +24,11 @@ PASSWORD=dict(SIGNIN,field=dict(text="",hint="Password",password=True,app="Disne
 GRID=dict(name="Neon Tokyo",appLabel="Netflix",app="com.netflix.ninja",dpad=True,own=False)
 # ("lit": another Home on the TV with each POST to /mock/look, its light as PhoneLook.kt says it)
 HOME=dict(name="Neon Tokyo",own=True,volume=dict(level=9,max=15,muted=False),playing=dict(title="Plastic Love",artist="Mariya Takeuchi",app="YouTube Music",playing=True,pos=74000,length=291000))
+# ("door": who rings, what they were told, who is in)
+DOOR=dict(ring=None,answer="wait",guests=[])
+DOOR_LOCK=threading.Condition()
+def door_says():
+    return ("event: door\ndata: "+json.dumps(dict(guests=DOOR["guests"],**(dict(ring=DOOR["ring"]) if DOOR["ring"] else {})))+"\n\n").encode()
 DOWN=[1 if KIND=="down" else 0]
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self,*a): pass
@@ -32,6 +38,18 @@ class H(http.server.BaseHTTPRequestHandler):
         p=self.path.split("?")[0]
         if p=="/api/hello" and DOWN[0] and self.headers.get("X-Neon-Key"):
             DOWN[0]-=1; return self.send(503,"text/plain",b"away")
+        if p=="/api/hello" and KIND=="door":
+            k=self.headers.get("X-Neon-Key"); guest=k=="g.emma" and bool(DOOR["guests"])
+            return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=k=="test" or guest,guest=guest,links=True,watch=True,share=True,os=True,find=True,photos=True,me="#86ff6a" if guest else "#ff6ad5",invite=not guest)).encode())
+        if p=="/api/events" and KIND=="door":
+            self.send_response(200); self.send_header("Content-Type","text/event-stream"); self.end_headers()
+            try:
+                self.wfile.write(("event: state\ndata: "+json.dumps(dict(name="Neon Tokyo",own=True))+"\n\n").encode())
+                if "g.emma" in self.path: self.wfile.flush(); threading.Event().wait(60); return
+                while True:
+                    self.wfile.write(door_says()); self.wfile.flush()
+                    with DOOR_LOCK: DOOR_LOCK.wait(timeout=20)
+            except Exception: return
         if p=="/api/hello": return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=True,pairing=False,version="x",links=True,watch=True,share=True,os=True,find=True,photos=True,me="#ff6ad5",invite=True,**(dict(local=f"neontokyo.local:{os.environ.get('NAME_PORT') or PORT}") if KIND=="os" else {})) if KIND!="tv" else dict(name="Living room TV",paired=True,pairing=False,version="x")).encode())
         if p=="/api/invite":
             # (a real code, made by QrSvg for a made-up address, so a test can read it back)
@@ -85,6 +103,20 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.send(200,ct,open(f,"rb").read())
         self.send(404,"text/plain",b"no")
     def do_POST(self):
+        if KIND=="door" and self.path in ("/api/knock","/api/door","/api/bye"):
+            b=json.loads(self.rfile.read(int(self.headers.get("Content-Length",0) or 0)) or b"{}"); out=dict(result="ok")
+            with DOOR_LOCK:
+                if self.path=="/api/knock" and "id" in b: out=dict(result=DOOR["answer"],**(dict(k="g.emma") if DOOR["answer"]=="in" else {}))
+                elif self.path=="/api/knock":
+                    if b.get("g")!="tonight": out=dict(result="old")
+                    else: DOOR.update(ring=dict(id="r1",name=b.get("name",""),color="#86ff6a"),answer="wait"); out=dict(result="wait",id="r1",color="#86ff6a")
+                elif self.path=="/api/bye" or "bye" in b: DOOR["guests"]=[]
+                elif DOOR["ring"]:
+                    if b.get("yes"): DOOR["guests"]=[dict(DOOR["ring"],awake=True)]
+                    DOOR.update(ring=None,answer="in" if b.get("yes") else "no")
+                else: out=dict(result="none")
+                DOOR_LOCK.notify_all()
+            return self.send(200,"application/json",json.dumps(out).encode())
         if self.path=="/mock/look":
             push(dict(HOME,look=json.loads(self.rfile.read(int(self.headers.get("Content-Length",0) or 0)) or b"{}")))
             return self.send(200,"application/json",b"{}")

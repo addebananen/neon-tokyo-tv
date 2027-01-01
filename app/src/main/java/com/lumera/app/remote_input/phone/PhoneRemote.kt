@@ -140,6 +140,7 @@ object PhoneRemote {
     fun forgetPhones(context: Context) {
         prefs(context).edit().remove(KEY_TOKEN).commit()
         token(context)
+        if (com.lumera.app.os.NeonOs.active) PhoneGuests.clear(context)
         server?.dropAll()
     }
 
@@ -336,6 +337,18 @@ object PhoneRemote {
         worker.removeCallbacks(tell)
         worker.post(tell)
     }
+
+    /** Neon Tokyo OS: someone rings, was let in or left: the house's own phones hear it. */
+    internal fun doorChanged() {
+        if (server == null || _phones.value == 0) return
+        worker.removeCallbacks(door)
+        worker.post(door)
+    }
+
+    private val door = Runnable { server?.tellDoor() }
+
+    /** A guest's key is no good any more: their page is let go of, and hears why as it asks again. */
+    internal fun guestLeft(key: String) { server?.drop(key) }
 
     private val tell = Runnable { server?.broadcast("state", state()) }
 

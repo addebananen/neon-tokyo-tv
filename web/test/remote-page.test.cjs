@@ -103,9 +103,9 @@ async function visit(browser, port, kind, phone) {
           if (!await step('kept') || !/All 2/.test(await page.textContent('#pic-say'))) fail(`${name}: two pictures for the album: "${await page.textContent('#pic-say')}"`); else ok(`${name}: two pictures go into the album`);
           await page.click('#pic-alt');
         }
-        // "Add another phone": the TV's code on this phone, big enough for another camera
+        // "Another phone": the TV's code on this phone, big enough for another camera
         const inv = await page.$('#invite-open');
-        if (!inv) fail(`${name}: no "Add another phone" row`);
+        if (!inv) fail(`${name}: no "Another phone" row`);
         else {
           await inv.click();
           const qr = await page.waitForSelector('#invite-qr svg', { timeout: 5000 }).then(() => true, () => false);
@@ -114,9 +114,12 @@ async function visit(browser, port, kind, phone) {
             const r = document.querySelector('#invite-qr svg').getBoundingClientRect();
             return r.width >= 150 && r.bottom <= innerHeight && r.top >= 0 ? Math.round(r.width) : null;
           }, null, { timeout: 3000 }).then((h) => h.jsonValue(), () => null);
-          if (!qr) fail(`${name}: "Add another phone" showed no code`);
+          if (!qr) fail(`${name}: "Another phone" showed no code`);
           else if (!seen) fail(`${name}: the code is under 150 px or off the screen`);
           else ok(`${name}: another phone's code shows at ${seen} px`);
+          await page.click('#invite-for [data-for="own"]');
+          const own = await page.waitForSelector('#invite-qr[data-for="own"] svg', { timeout: 5000 }).then(() => true, () => false);
+          if (!own || !/for good/.test(await page.textContent('#invite-say'))) fail(`${name}: no code for one of the house's own phones`); else ok(`${name}: a guest's code, and one for the house's own`);
           await inv.click();
         }
       }
@@ -403,6 +406,57 @@ async function typing(browser, port, kind, phone) {
     const box = await serve(++port, kind);
     try {
       for (const phone of PHONES) await typing(browser, port, kind, phone);
+    } finally {
+      box.kill();
+    }
+  }
+  // A guest scans tonight's code and rings; a phone of the house lets them in, and later shows them out
+  {
+    const box = await serve(++port, 'door');
+    try {
+      const at = `http://127.0.0.1:${port}`, SHOTS = process.env.DOOR_SHOTS;
+      const host = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage();
+      const her = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage();
+      const shot = async (p, n, ms = 0) => { if (SHOTS) { await p.waitForTimeout(ms); await p.screenshot({ path: `${SHOTS}/${n}.png` }); } };
+      const there = (p, sel, ms = 5000) => p.waitForSelector(sel, { timeout: ms }).then(() => true, () => false);
+      await host.goto(`${at}/#k=test`);
+      await host.waitForSelector('#pad');
+      await her.goto(`${at}/#g=lastweek`);
+      await her.click('#door-go');
+      if (!await there(her, '.door[data-step="old"]')) fail('door box: an old code still rings'); else ok('door box: an old code says so');
+      await shot(her, 'phone-door-old', 400);
+      await her.goto('about:blank');
+      await her.goto(`${at}/#g=tonight`);
+      await her.fill('#door-name', 'Emma');
+      await shot(her, 'phone-door', 1200);
+      await her.click('#door-go');
+      const rang = await there(host, '.ringing') && /Emma/.test(await host.textContent('.ringing .words'));
+      if (!rang || !await there(her, '.door[data-step="ring"]')) fail("door box: the ring didn't reach the house's phone"); else ok('door box: a guest rings, and the phone of the house says who');
+      await shot(her, 'phone-door-ring', 500); await shot(host, 'phone-door-host', 300);
+      await host.click('.ringing .no');
+      if (!await there(her, '.door[data-step="name"]') || !/Not just now/.test(await her.textContent('#door-h'))) fail('door box: "Not now" never reached the guest'); else ok('door box: "Not now", and they may ring again');
+      await her.click('#door-go');
+      await there(host, '.ringing:not(.away)');
+      await host.click('.ringing:not(.away) .yes');
+      if (!await there(her, '#pad', 6000)) fail("door box: let in, the guest's remote never came");
+      else if (!/k=g\.emma/.test(her.url())) fail(`door box: the guest's own key isn't kept (${her.url()})`); else ok('door box: let in, and the remote is theirs');
+      await her.click('.tab[data-page="share"]');
+      if (await her.$('#invite-open')) fail('door box: a guest can hand out codes');
+      await her.setInputFiles('#pic-in', PHOTO);
+      const words = await her.textContent('#pic-go');
+      if (!/Show it on the TV/.test(words)) fail(`door box: a guest's picture is offered "${words}"`); else ok("door box: a guest's picture is for the table, not the wall");
+      await shot(her, 'phone-door-guest', 400);
+      await host.click('.tab[data-page="share"]');
+      if (!await there(host, '.guest.awake')) fail('door box: who is in is not on the Share tab'); else ok('door box: who is in stands on the Share tab');
+      await host.click('#invite-open'); await there(host, '#invite-qr svg');
+      await host.evaluate(() => document.querySelector('#guests').scrollIntoView({ block: 'end' }));
+      await shot(host, 'phone-door-invite', 500);
+      await her.click('#bye');
+      if (!await there(her, '.door[data-step="over"]')) fail('door box: goodbye left the remote up'); else ok('door box: a guest says goodbye');
+      const empty = await host.waitForFunction(() => document.querySelector('#guests').hidden, null, { timeout: 4000 }).then(() => true, () => false);
+      if (!empty) fail('door box: who left is still listed');
+      await shot(her, 'phone-door-over', 300);
+      await host.context().close(); await her.context().close();
     } finally {
       box.kill();
     }
