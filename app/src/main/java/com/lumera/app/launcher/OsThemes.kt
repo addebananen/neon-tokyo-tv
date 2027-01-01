@@ -3131,7 +3131,8 @@ internal fun ThemePicture(theme: OsTheme, /** Under a little Home: the neon city
     // Follow the sun shows the light of the hour now
     val look = when {
         theme.style != HomeStyle.DeepBlue -> null
-        theme.light.isNullOrEmpty() -> DeepBlueTide.turn().nearest
+        // (the sun's own, not the look tried a moment ago: Neon Tokyo's card had Sakura's petals, critic t16)
+        theme.light.isNullOrEmpty() -> DeepBlueTide.sunNow().nearest
         else -> theme.light
     }
     // (the neon city takes its light from the app in focus: a violet card of it stood beside a wine

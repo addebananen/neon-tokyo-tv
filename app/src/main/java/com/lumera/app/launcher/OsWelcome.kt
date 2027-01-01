@@ -137,9 +137,18 @@ internal object OsWelcome {
     fun someoneNew(context: Context) {
         val profiles = HomeProfiles.get(context)
         val before = profiles.active().id
-        val made = profiles.add("Profile ${profiles.profiles.value.size + 1}", profiles.styleForNew())
+        // (on Neon Tokyo's own look, the one the guide says it starts from; who skips gets one of their own, [skipped])
+        val made = profiles.add("Profile ${profiles.profiles.value.size + 1}", HomeStyle.BASE)
         HomeBoard.set(context, made.id, BoardSetup(emptyList()))
         begin(Run.Person, Made(made.id, before))
+    }
+
+    /** The set-up skipped on its first page: a look nobody else here has, so the profiles can be told apart. */
+    fun skipped(context: Context) {
+        val m = made ?: return
+        val profiles = HomeProfiles.get(context)
+        val style = profiles.styleForNew()
+        profiles.edit(m.id) { if (it.style == HomeStyle.BASE) it.copy(style = style) else it }
     }
 
     /** Not after all: the new profile goes, and who was here before is back. */
@@ -190,7 +199,7 @@ internal object OsWelcome {
 /** The welcome's steps, in order, by the name the line over each says. */
 private enum class WelcomeStep(val caption: String) {
     Hello("Welcome"), Network("Network"), Controllers("Controllers"), Phone("Phone"), You("You"), Look("Look"),
-    Motion("Motion"), Rest("At rest"), Widgets("Widgets"), Cat("The cat"), Voice("Voice"), Practice("The remote"), Ready("Ready"), More("What it can do")
+    Motion("Motion"), Rest("At rest"), Widgets("Widgets"), Cat("The cat"), Voice("Voice"), Tour("Your Home"), Practice("The remote"), Ready("Ready"), More("What it can do")
 }
 
 /** The steps of [run], in order: the box's own (network, controllers, phone, the cat) only at its first start. */
@@ -237,6 +246,9 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
     // (what else there is, looked at from the last page: Back goes there again)
     var more by remember(start, run) { mutableStateOf(false) }
     fun go(to: Int) { at = to.coerceIn(0, last) }
+    val hands = remember { GuideHands() }
+    // (what the look was called on its card, for the last page)
+    var named by remember(start, run) { mutableStateOf<String?>(null) }
     fun finish() {
         Log.i("OsWelcome", "done")
         OsWelcome.done(context)
@@ -258,6 +270,7 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
     Dialog(
         onDismissRequest = {
             when {
+                hands.back != null -> hands.back?.invoke()
                 more -> more = false
                 going -> Unit
                 at > 0 -> go(at - 1)
@@ -354,15 +367,15 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
                 ) { s ->
                     val next = { go(steps.indexOf(s) + 1) }
                     when (s) {
-                        WelcomeStep.Hello -> if (run == OsWelcome.Run.Person) PersonHello(profile, onBegin = next, onSkip = { finish() }) else HelloStep(onBegin = next, onSkip = { finish() })
+                        WelcomeStep.Hello -> if (run == OsWelcome.Run.Person) PersonHello(profile, onBegin = next, onSkip = { OsWelcome.skipped(context); finish() }) else HelloStep(onBegin = next, onSkip = { finish() })
                         WelcomeStep.Network -> NetworkStep(onNext = next)
                         WelcomeStep.Controllers -> ControllersStep(onNext = next)
                         WelcomeStep.Phone -> PhoneStep(onNext = next)
-                        WelcomeStep.You -> YouStep(profiles, profile, onNext = next)
-                        WelcomeStep.Look -> LookStep(profiles, profile, onNext = next)
-                        WelcomeStep.Motion -> MotionStep(profiles, profile, onNext = next)
+                        WelcomeStep.You -> YouStep(profiles, profile, hands, onNext = next)
+                        WelcomeStep.Look -> LookStep(profiles, profile, onNext = { name -> named = name; next() })
+                        WelcomeStep.Motion -> MotionStep(profiles, profile, hands, onNext = next)
                         WelcomeStep.Rest -> RestStep(profile, onNext = next)
-                        WelcomeStep.Widgets -> WidgetsStep(profile, onNext = next)
+                        WelcomeStep.Widgets -> WidgetsStep(profile, hands, onNext = next)
                         WelcomeStep.Cat -> CatStep(onNext = next)
                         WelcomeStep.Voice -> {
                             val first = remember { FocusRequester() }
@@ -370,7 +383,8 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
                             WelcomeFocus(first, "voice") { has }
                             Box(Modifier.fillMaxSize().onFocusChanged { has = it.hasFocus }) { OsGuide.voice?.invoke(profile, first, next) }
                         }
-                        WelcomeStep.Practice -> PracticeStep(profile, onNext = next)
+                        WelcomeStep.Practice -> PracticeStep(profile, hands, onNext = next)
+                        WelcomeStep.Tour -> TourStep(profile, hands, onNext = next)
                         WelcomeStep.Ready -> GuideReady(
                             profile, Modifier.graphicsLayer {
                                 // (the TV stands at the right, its screen's middle a little above the room's)
@@ -382,25 +396,27 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
                                 translationY = 60f * k * density
                                 alpha = 1f - ((k - 0.72f) / 0.28f).coerceIn(0f, 1f)
                             },
-                            onMore = { more = true }, onDone = { going = true }
+                            named = named, onMore = { more = true }, onDone = { going = true }
                         )
-                        WelcomeStep.More -> MoreStep(profile, onDone = { if (more) more = false else finish() })
+                        WelcomeStep.More -> MoreStep(profile)
                     }
                 }
                 Row(Modifier.graphicsLayer { alpha = 1f - into.value }, horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    when (step) {
+                    val own = hands.ok
+                    if (own != null) SheetHint("OK", own)
+                    else when (step) {
                         WelcomeStep.Practice -> SheetHint("\u25B6", "Skip this one")
-                        WelcomeStep.More -> SheetHint("\u25B2 \u25BC", "Look around")
+                        WelcomeStep.More -> { SheetHint("\u25B2 \u25BC", "Look around"); SheetHint("OK", "Play it again") }
                         else -> SheetHint("OK", when (step) {
                             WelcomeStep.Look -> if (WelcomeLookShown.key != null && WelcomeLookShown.theme == null) "Send a photo" else "Use this look"
-                            WelcomeStep.Motion -> "Move like this"; WelcomeStep.Rest -> "Rest like this"; WelcomeStep.Widgets -> "Add or take away"
+                            WelcomeStep.Motion, WelcomeStep.Rest -> "Use this"; WelcomeStep.Widgets -> "Add or take away"
                             WelcomeStep.You -> "Type"; else -> "Choose"
                         })
                     }
-                    if (step == WelcomeStep.You) SheetHint("Hold OK", "Capital")
+                    if (step == WelcomeStep.You) { if (own == null) SheetHint("Hold OK", "Capital") }
                     if (step == WelcomeStep.More) SheetHint("Back", if (more) "Back to the last step" else "Home")
                     else if (at > 0) SheetHint("Back", "Previous step")
-                    else if (OsWelcome.made != null) SheetHint("Back", "No new profile after all")
+                    else if (OsWelcome.made != null) SheetHint("Back", "Cancel this profile")
                     else if (run == OsWelcome.Run.Person) SheetHint("Back", "Home")
                 }
             }
@@ -462,9 +478,9 @@ private fun Modifier.wideLayer(by: androidx.compose.ui.unit.Dp, block: androidx.
 
 /** Up at the room's TV in the welcome, [k] times the size it has in Settings. */
 @Composable
-internal fun AtTheTv(k: Float, glow: Color, key: Any?, modifier: Modifier = Modifier, dark: Float = 0f, content: @Composable () -> Unit) {
+internal fun AtTheTv(k: Float, glow: Color, key: Any?, modifier: Modifier = Modifier, dark: Float = 0f, aside: Boolean = false, content: @Composable () -> Unit) {
     Box(modifier.size(324.dp * k, ROOM_HEIGHT * k).graphicsLayer { transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f); scaleX = k; scaleY = k }) {
-        Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)) { RoomFront(glow, key, dark, content) }
+        Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)) { RoomFront(glow, key, dark, aside, content) }
     }
 }
 
@@ -775,7 +791,7 @@ private fun PadLine(glyph: Glyph, brand: Color, name: String, what: String, pad:
 }
 
 @Composable
-private fun LookStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> Unit) {
+private fun LookStep(profiles: HomeProfiles, profile: HomeProfile, onNext: (name: String) -> Unit) {
     // Home behind blurred live while the looks are tried, so each one shows as it is put on
     KeepsHomeLive()
     val first = remember { FocusRequester() }
@@ -787,7 +803,7 @@ private fun LookStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () ->
         BasicText("Pick a look", style = TitleStyle)
         Spacer(Modifier.height(8.dp))
         BasicText(
-            "Each one dresses Home, its glass, icons, clock and sounds, YouTube and the films.",
+            "It changes the picture, the colours, the icons and the sounds.",
             style = SubStyle,
             modifier = Modifier.widthIn(max = WelcomeWide)
         )
@@ -809,13 +825,13 @@ private fun LookStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () ->
             WelcomeLooks(
                 profiles, profile, first,
                 onFocused = { n, b -> name = n; blurb = b },
-                onChosen = { onNext() },
+                onChosen = { onNext(it) },
                 onTried = { theme, key -> WelcomeLookShown.theme = theme; WelcomeLookShown.key = key }
             )
         }
         Spacer(Modifier.height(20.dp))
         BasicText(
-            "Every part of a look, and many more, waits in Settings \u203a Look & feel.",
+            "Find many more in Settings \u203a Look & feel.",
             style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Faint)
         )
         // (the looks a little higher, clear of the keys at the foot: round 31 found an empty band
@@ -918,7 +934,20 @@ private fun PhoneStep(onNext: () -> Unit) {
 }
 
 @Composable
-private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> Unit) {
+private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, hands: GuideHands, onNext: () -> Unit) {
+    val context = LocalContext.current
+    var photo by remember { mutableStateOf(false) }
+    if (photo) com.lumera.app.ui.profiles.ProfilePhotoDialog(
+        profileName = profile.name,
+        onDismissRequest = { photo = false },
+        onPhotoChosen = { ref ->
+            photo = false
+            keepProfilePhoto(context, profiles, ref)?.let { kept -> profiles.edit(profile.id) { it.copy(photo = kept) } }
+            Log.i("OsWelcome", "a photo of their own")
+        }
+    )
+    var does by remember { mutableStateOf<String?>(null) }
+    hands.Says(does)
     val first = remember { FocusRequester() }
     var has by remember { mutableStateOf(false) }
     TakeFocus(first, "you") { has }
@@ -938,18 +967,20 @@ private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> 
             BasicText("What should we call you?", style = TitleStyle)
             Spacer(Modifier.height(8.dp))
             BasicText(
-                "The box greets you by it as it wakes.",
+                "The TV says hello to you by name.",
                 style = SubStyle,
                 modifier = Modifier.widthIn(max = WelcomeWide)
             )
             Spacer(Modifier.weight(1f))
             // (the greeting itself, lit as it is typed: what the box will say. A small room here was half
             // a screen of show beside the keys, round 64)
-            NeonGreeting(name, faceLight(profile))
+            NeonGreeting(name, faceLight(profile)) { ProfileFace(if (name.isBlank()) profile else profile.copy(name = name), Modifier.size(38.dp), letterSize = 17.sp) }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                WelcomeButton("Continue", Modifier.focusRequester(onward), primary = true, onClick = { save() })
-                WelcomeButton("Skip for now", onClick = onNext)
+                WelcomeButton("Continue", Modifier.focusRequester(onward), primary = true, onFocus = { does = if (it) "Continue" else null }, onClick = { save() })
+                // (sent from the phone, by the code every photo comes in by)
+                WelcomeButton(if (profile.photo == null) "Add a photo" else "Another photo", onFocus = { does = if (it) "From your phone" else null }) { photo = true }
+                WelcomeButton("Skip", onFocus = { does = if (it) "Choose" else null }, onClick = onNext)
             }
             Spacer(Modifier.height(WelcomeFoot))
         }
@@ -976,7 +1007,7 @@ private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> 
  * one, the tube hangs there unlit.
  */
 @Composable
-private fun NeonGreeting(name: String, light: Color) {
+private fun NeonGreeting(name: String, light: Color, face: @Composable () -> Unit = {}) {
     val tube = tiltNeon()
     val hello = remember { com.lumera.app.os.OsGreeting.now().uppercase() }
     val px = androidx.compose.ui.platform.LocalDensity.current.density
@@ -1001,10 +1032,13 @@ private fun NeonGreeting(name: String, light: Color) {
             drawCircle(Brush.radialGradient(listOf(light.copy(alpha = 0.34f * lit), Color.Transparent), c, size.width * 0.62f), size.width * 0.62f, c)
         }
     ) {
-        BasicText(
-            if (shown.isEmpty()) hello else "$hello,",
-            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, letterSpacing = 3.sp, color = Color.White.copy(alpha = 0.82f))
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+            face()
+            BasicText(
+                if (shown.isEmpty()) hello else "$hello,",
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, letterSpacing = 3.sp, color = Color.White.copy(alpha = 0.82f))
+            )
+        }
         Spacer(Modifier.height(4.dp))
         Box(Modifier.height(84.dp), contentAlignment = Alignment.CenterStart) {
             val base = TextStyle(fontFamily = tube, fontSize = tall, letterSpacing = 1.sp)
@@ -1013,7 +1047,7 @@ private fun NeonGreeting(name: String, light: Color) {
                 if (shown.isNotEmpty()) addStyle(androidx.compose.ui.text.SpanStyle(color = c.copy(alpha = c.alpha * spark.value)), words.length - 1, words.length)
             }
             // (unlit glass: the tube itself, a breath of the room on it)
-            if (lit < 1f) BasicText(words, style = base.copy(color = Color(0xFF8FA6D6).copy(alpha = 0.42f * (1f - lit))), maxLines = 1)
+            if (lit < 1f) BasicText(words, style = base.copy(color = Color(0xFFB9C9EE).copy(alpha = 0.6f * (1f - lit))), maxLines = 1)
             if (lit > 0f) {
                 val halo = androidx.compose.ui.graphics.lerp(light, Color.White, 0.12f)
                 BasicText(last(halo.copy(alpha = 0.4f * lit)), style = base.copy(color = halo.copy(alpha = 0.4f * lit), shadow = androidx.compose.ui.graphics.Shadow(halo.copy(alpha = lit), blurRadius = 44f * px)), maxLines = 1)
@@ -1124,6 +1158,8 @@ internal fun WelcomeButton(
     first: Boolean = false,
     /** One of several side by side: less air round its word. */
     tight: Boolean = false,
+    /** The one that is on now: a tick before its word. */
+    chosen: Boolean = false,
     onFocus: (Boolean) -> Unit = {},
     onClick: () -> Unit
 ) {
@@ -1148,7 +1184,11 @@ internal fun WelcomeButton(
             Modifier.fillMaxHeight().btPane(shape, { lit }, rest = if (primary) 0.14f else 0f).padding(horizontal = if (tight) 20.dp else 26.dp),
             contentAlignment = Alignment.Center
         ) {
-            BasicText(label, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = lerp(Color.White, Color(0xFF0A1222), lit)))
+            val ink = lerp(Color.White, Color(0xFF0A1222), lit)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (chosen) { NeonGlyph(Glyph.Check, ink, Modifier.size(14.dp), plain = true); Spacer(Modifier.width(7.dp)) }
+                BasicText(label, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = ink), maxLines = 1)
+            }
         }
     }
 }

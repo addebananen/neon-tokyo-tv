@@ -166,18 +166,24 @@ private fun leanAt(f: MiniFocus): Float {
     return a + (b - a) * guideOut(f.since / 0.8f)
 }
 
-private val MiniApps = listOf(HomeCatalog.YouTube, HomeCatalog.Spotify, HomeCatalog.NeonTokyo, HomeCatalog.YtMusic, HomeCatalog.Spotify)
+/** In the order they have on a new Home. */
+private val MiniApps = listOf(HomeCatalog.YouTube, HomeCatalog.YtMusic, HomeCatalog.Spotify, HomeCatalog.NeonTokyo)
 
 /** The small Home's measures on a screen of 300 x 168.75 dp. */
 private object MiniAt {
     val Left = 16.dp
-    val Tile = 54.dp
-    val Tall = 37.dp
-    val Gap = 9.dp
+    val Tile = 60.dp
+    val Tall = 40.dp
+    val Gap = 9.3.dp
     /** Where the row of apps stands alone, and with widgets under it. */
     val Alone = 88.dp
-    val Above = 50.dp
-    val Board = 102.dp
+    val Above = 54.dp
+    val Board = 103.dp
+    /** How far over the apps the tabs stand. */
+    val Tabs = 17.dp
+    /** The top icons' line, and the middle of each from the right: Settings, Updates, Search, the face. */
+    val Icons = 22.dp
+    val IconAt = listOf(280.dp, 264.dp, 248.dp, 232.dp)
     /** A widget's size beside the real one. */
     const val K = 0.317f
 }
@@ -186,12 +192,14 @@ private object MiniAt {
  * Home on the room's TV: its picture (or the look [look]'s), the clock, the apps with the focus at
  * [focus], moving as [motion] says, and [widgets] under them, each coming in from the side as it is
  * added. [away] 0..1 takes all but the picture out of sight; [up] 0..1 carries the apps up for the widgets.
+ * [spot]: the one place on it that is lit, all else a step back in the dark. [plus] 0..1: the plus that adds
+ * a widget, after the last one, with the focus on it.
  */
 @Composable
 internal fun MiniHome(
     profile: HomeProfile, motion: GuideMotion, focus: () -> MiniFocus,
     widgets: List<BoardItem> = emptyList(), look: String? = null, away: () -> Float = { 0f }, up: () -> Float = { 0f },
-    lift: () -> Float = { 0f }, tint: IconTint = profile.tint, icons: IconPack = profile.icons
+    lift: () -> Float = { 0f }, tint: IconTint = profile.tint, icons: IconPack = profile.icons, spot: GuideSpot? = null, plus: (() -> Float)? = null
 ) {
     val raised = animateFloatAsState(if (widgets.isEmpty()) 0f else 1f, spring(dampingRatio = 0.9f, stiffness = 260f), label = "MiniUp")
     val reach = when (motion.lean) { HomeMotion.Lean.Off -> 0f; HomeMotion.Lean.Subtle -> 5f; HomeMotion.Lean.Normal -> 8f; HomeMotion.Lean.Strong -> 13f }
@@ -208,7 +216,23 @@ internal fun MiniHome(
                 rememberOsClock(), style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 24.sp, color = Color.White),
                 modifier = Modifier.padding(start = MiniAt.Left, top = 10.dp).graphicsLayer { val k = 1f - 0.18f * rise(); scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0f, 0f) }
             )
-            Canvas(Modifier.fillMaxSize()) { for (i in 0..2) drawCircle(Color.White.copy(alpha = 0.4f), 4.4.dp.toPx(), Offset((280f - i * 14f).dp.toPx(), 23.dp.toPx())) }
+            // the corner as Home's own: who is watching, Search, Updates, Settings
+            listOf(Glyph.Gear, Glyph.Update, Glyph.Search, null).forEachIndexed { i, g ->
+                Box(Modifier.offset(x = MiniAt.IconAt[i] - 6.5.dp, y = MiniAt.Icons - 6.5.dp).size(13.dp).then(if (g == null) Modifier else Modifier.background(Color.White.copy(alpha = 0.16f), CircleShape)), contentAlignment = Alignment.Center) {
+                    if (g == null) ProfileFace(profile, Modifier.size(13.dp), letterSize = 6.5.sp) else NeonGlyph(g, Color.White.copy(alpha = 0.92f), Modifier.size(7.5.dp), plain = true)
+                }
+            }
+            // the tabs, the first of them the one that is open
+            Row(
+                Modifier.offset(x = MiniAt.Left - 5.dp, y = MiniAt.Alone - MiniAt.Tabs).graphicsLayer { translationY = (MiniAt.Above - MiniAt.Alone).toPx() * rise() },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OsGuide.tabs.values.forEachIndexed { i, w ->
+                    Box((if (i == 0) Modifier.background(Color.White.copy(alpha = 0.2f), CircleShape) else Modifier).padding(horizontal = 5.dp, vertical = 1.5.dp)) {
+                        BasicText(w, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 7.sp, lineHeight = 9.sp, color = Color.White.copy(alpha = if (i == 0) 1f else 0.8f)), maxLines = 1)
+                    }
+                }
+            }
             MiniApps.forEachIndexed { i, app ->
                 val pose = remember { MiniPose() }
                 Box(
@@ -230,7 +254,7 @@ internal fun MiniHome(
                         drawRoundRect(Color.White.copy(alpha = 0.3f + 0.65f * k), cornerRadius = r, style = Stroke((0.8f + 0.7f * k).dp.toPx()))
                     }
                     val at = remember { MiniPose() }
-                    AppIconSample(app, icons, tint, Modifier.align(Alignment.Center).size(21.dp).graphicsLayer {
+                    AppIconSample(app, icons, tint, Modifier.align(Alignment.Center).size(23.dp).graphicsLayer {
                         val p = at.of(motion, i, focus())
                         translationY = -p.iconUp.dp.toPx(); translationX = p.iconSide.dp.toPx(); rotationZ = p.iconTurn
                     }, painted = true)
@@ -250,7 +274,73 @@ internal fun MiniHome(
                     Box(Modifier.graphicsLayer { translationX = spot.value.x; translationY = spot.value.y; alpha = here.value }) { SmallStand(item, room, MiniAt.K) }
                 }
             }
+            if (plus != null) miniPlus(widgets)?.let { at ->
+                val round = RoundedCornerShape(7.dp)
+                Box(
+                    Modifier.offset(at.left, at.top).size(at.right - at.left, at.bottom - at.top).graphicsLayer { val a = plus(); alpha = a; translationY = 26.dp.toPx() * (1f - a) }
+                        .background(Color.White.copy(alpha = 0.2f), round).border(1.5.dp, Color.White.copy(alpha = 0.95f), round),
+                    contentAlignment = Alignment.Center
+                ) { Canvas(Modifier.size(11.dp)) { val w = 1.6.dp.toPx(); drawLine(Color.White, Offset(0f, center.y), Offset(size.width, center.y), w, StrokeCap.Round); drawLine(Color.White, Offset(center.x, 0f), Offset(center.x, size.height), w, StrokeCap.Round) } }
+            }
+            if (spot != null) SpotLight(spot, widgets)
         }
+    }
+}
+
+/** Where the plus stands after [widgets] on the small Home, or null where it has no room. */
+private fun miniPlus(widgets: List<BoardItem>): androidx.compose.ui.unit.DpRect? {
+    val all = BoardRules.lay(widgets).orEmpty()
+    val p = if (widgets.isEmpty()) BoardPlace("plus", 0, 0, BoardSize.Small) else BoardRules.free(widgets) ?: return null
+    if (p.row > 1 && all.isNotEmpty()) return null
+    val left = MiniAt.Left + (BoardCell + BoardGap) * MiniAt.K * p.col
+    val top = MiniAt.Board + (BoardRowHeight + BoardGap) * MiniAt.K * p.row
+    return androidx.compose.ui.unit.DpRect(left, top, left + BoardCell * MiniAt.K, top + BoardRowHeight * MiniAt.K)
+}
+
+/** [profile]'s own widgets as the guide's small Home shows them. */
+internal fun guideBoard(context: android.content.Context, profile: HomeProfile): List<BoardItem> =
+    if (com.lumera.app.os.NeonOs.box) miniBoard(HomeBoard.get(context, profile.id).items) else emptyList()
+
+/** The widgets of a board the small Home has room for: its first two rows. */
+internal fun miniBoard(items: List<BoardItem>): List<BoardItem> {
+    var kept = emptyList<BoardItem>()
+    for (i in items) { if (BoardRules.lay(kept + i)?.all { it.foot <= 2 } == true) kept = kept + i else break }
+    return kept
+}
+
+/** One place on the small Home lit, and the rest of it in the dark; the light goes over from one place to the next. */
+@Composable
+private fun SpotLight(spot: GuideSpot, widgets: List<BoardItem>) {
+    val top = (if (widgets.isEmpty()) MiniAt.Alone else MiniAt.Above).value
+    fun icon(i: Int) = MiniAt.IconAt[i].value.let { x -> androidx.compose.ui.geometry.Rect(x - 10f, MiniAt.Icons.value - 10f, x + 10f, MiniAt.Icons.value + 10f) }
+    val to = when (spot) {
+        GuideSpot.Tabs -> androidx.compose.ui.geometry.Rect(8f, top - MiniAt.Tabs.value - 3f, 152f, top - MiniAt.Tabs.value + 15f)
+        GuideSpot.Apps -> androidx.compose.ui.geometry.Rect(7f, top - 7f, 293f, top + MiniAt.Tall.value + 7f)
+        GuideSpot.Widgets -> {
+            val rows = BoardRules.lay(widgets).orEmpty().maxOfOrNull { it.foot } ?: 1
+            val wide = BoardRules.lay(widgets).orEmpty().maxOfOrNull { it.right } ?: 1
+            val one = (BoardCell + BoardGap).value * MiniAt.K
+            val tall = (BoardRowHeight + BoardGap).value * MiniAt.K
+            if (widgets.isEmpty()) androidx.compose.ui.geometry.Rect(10f, MiniAt.Board.value - 6f, 86f, MiniAt.Board.value + 33f)
+            else androidx.compose.ui.geometry.Rect(10f, MiniAt.Board.value - 6f, 17f + one * wide, (MiniAt.Board.value + tall * rows + 1f).coerceAtMost(166f))
+        }
+        GuideSpot.Face -> icon(3)
+        GuideSpot.Search -> icon(2)
+        GuideSpot.Gear -> icon(0)
+    }
+    val at by androidx.compose.animation.core.animateRectAsState(to, if (OsAccess.still) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.86f, stiffness = 190f), label = "SpotLight")
+    val path = remember { Path() }
+    Canvas(Modifier.fillMaxSize()) {
+        val d = 1.dp.toPx()
+        val r = androidx.compose.ui.geometry.Rect(at.left * d, at.top * d, at.right * d, at.bottom * d)
+        val round = CornerRadius(minOf(11f * d, r.height / 2, r.width / 2))
+        path.rewind()
+        path.fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+        path.addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
+        path.addRoundRect(androidx.compose.ui.geometry.RoundRect(r, round))
+        drawPath(path, Color(0xFF040914).copy(alpha = 0.66f))
+        drawRoundRect(Color(0xFF7FD6FF).copy(alpha = 0.28f), r.topLeft, r.size, round, style = Stroke(5f * d))
+        drawRoundRect(Color.White.copy(alpha = 0.95f), r.topLeft, r.size, round, style = Stroke(1.4f * d))
     }
 }
 
@@ -277,7 +367,7 @@ internal fun GuideRemote(key: () -> RemoteKey?, down: () -> Float, modifier: Mod
         val d = 1.dp.toPx()
         val body = CornerRadius(20f * d)
         // its shadow, its body, and the room's light down one side
-        for (i in 3 downTo 1) drawRoundRect(Color.Black.copy(alpha = 0.14f), Offset(-i * 1.5f * d, i * 2f * d), Size(size.width + 3f * i * d, size.height + i * d), body)
+        for (i in 3 downTo 1) drawRoundRect(Color.Black.copy(alpha = 0.06f), Offset(-i * 1.5f * d, i * 2f * d), Size(size.width + 3f * i * d, size.height + i * d), body)
         drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF2B3550), Color(0xFF10172B))), cornerRadius = body)
         drawRoundRect(Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.5f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.2f))), cornerRadius = body, style = Stroke(1f * d))
         val now = key(); val p = down().coerceIn(0f, 1f)
@@ -352,29 +442,23 @@ internal class PressShow(val press: GuidePress, val t: Float) {
 
 /**
  * What [press] does, on the room's TV: the small Home, and the answer to the press [answer] of the
- * way in. Drawn as the real thing looks, with little in it, so the one thing that happens is what is seen.
+ * way in. Drawn as the real thing looks, with little in it, so the one thing that happens is what is seen;
+ * [own] are the widgets this person has just put there.
  */
 @Composable
-internal fun PressOnTv(press: GuidePress, profile: HomeProfile, answer: () -> Float) {
-    val sample = remember { listOf(BoardItem("g-w", BoardKind.Weather), BoardItem("g-c", BoardKind.Countdown), BoardItem("g-m", BoardKind.Music)) }
+internal fun PressOnTv(press: GuidePress, profile: HomeProfile, own: List<BoardItem> = emptyList(), answer: () -> Float) {
     Box(Modifier.fillMaxSize()) {
         MiniHome(
-            profile, GuideMotion.Calm, { MiniFocus.Rest },
+            // (Down leaves the apps: the focus is on the plus then)
+            profile, GuideMotion.Calm, { answer().let { a -> if (press == GuidePress.Down && a > 0f) MiniFocus(0, -1, 0.2f * a) else MiniFocus.Rest } }, widgets = own,
+            plus = if (press == GuidePress.Down) answer else null,
             away = { if (press == GuidePress.HomeTwice) answer() else 0f },
             up = { if (press == GuidePress.Down) answer() else 0f },
             lift = { if (press == GuidePress.HoldOk) answer() else 0f }
         )
         when (press) {
-            GuidePress.HoldOk -> HoldAnswer(answer)
-            GuidePress.Down -> {
-                val room = remember(profile) { BoardRoom(profile, null, sea = false, hockey = false, sample = true) }
-                val places = remember { BoardRules.lay(sample).orEmpty() }
-                Box(Modifier.fillMaxSize().graphicsLayer { val a = answer(); alpha = a; translationY = 46.dp.toPx() * (1f - a) }) {
-                    sample.zip(places).forEach { (item, p) ->
-                        Box(Modifier.offset(x = MiniAt.Left + (BoardCell + BoardGap) * MiniAt.K * p.col, y = MiniAt.Board + (BoardRowHeight + BoardGap) * MiniAt.K * p.row)) { SmallStand(item, room, MiniAt.K) }
-                    }
-                }
-            }
+            GuidePress.HoldOk -> HoldAnswer(if (own.isEmpty()) 62.dp else 40.dp, answer)
+            GuidePress.Down -> Unit
             GuidePress.HomeTwice -> SwitcherAnswer(profile, answer)
             GuidePress.HoldHome -> ControlAnswer(answer)
         }
@@ -388,12 +472,12 @@ private fun Modifier.guidePane(round: Dp) = clip(RoundedCornerShape(round)).back
 
 /** An app held: it lifts, and says what can be done with it. */
 @Composable
-private fun BoxScope.HoldAnswer(answer: () -> Float) {
+private fun BoxScope.HoldAnswer(top: Dp, answer: () -> Float) {
     Column(
-        Modifier.offset(x = 84.dp, y = 62.dp).graphicsLayer { val a = answer(); alpha = a; val k = 0.86f + 0.14f * a; scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0f, 0.5f) }.width(116.dp).guidePane(11.dp).padding(6.dp),
+        Modifier.offset(x = 92.dp, y = top).graphicsLayer { val a = answer(); alpha = a; val k = 0.86f + 0.14f * a; scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0f, 0.5f) }.width(116.dp).guidePane(11.dp).padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        listOf(Glyph.Motion to "Move it", Glyph.Replay to "Another app here", Glyph.Sliders to "About the app").forEachIndexed { i, (g, words) ->
+        listOf(Glyph.Motion to "Move it", Glyph.Replay to "Swap it", Glyph.Sliders to "About the app").forEachIndexed { i, (g, words) ->
             Row(
                 Modifier.clip(RoundedCornerShape(7.dp)).background(if (i == 0) Color.White.copy(alpha = 0.92f) else Color.Transparent).padding(horizontal = 7.dp, vertical = 5.dp).width(104.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -470,7 +554,7 @@ private fun BoxScope.ControlAnswer(answer: () -> Float) {
         Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).graphicsLayer { val a = answer(); alpha = a; translationX = 60.dp.toPx() * (1f - a) }.width(112.dp).guidePane(14.dp).padding(10.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(Glyph.Wifi, Glyph.Bluetooth, Glyph.Moon).forEachIndexed { i, g ->
+            listOf(Glyph.Wifi, Glyph.Headphones, Glyph.Power).forEachIndexed { i, g ->
                 Box(Modifier.size(25.dp).background(if (i == 0) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
                     NeonGlyph(g, if (i == 0) Color(0xFF0A1222) else Color.White, Modifier.size(14.dp), plain = true)
                 }

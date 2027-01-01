@@ -212,7 +212,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
-private enum class HomeTab { Home, Apps, Games, Sources }
+// (a new tab gets its name in OsGuide.tabs: the guided start shows Home with its tabs)
+internal enum class HomeTab { Home, Apps, Games, Sources }
 
 
 internal val BigTile = 190.dp to 82.dp

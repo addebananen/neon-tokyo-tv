@@ -471,8 +471,17 @@ key DPAD_DOWN; sleep 5; shot guide-rest-album
 g0=$(t_count OsWelcome "in focus widgets"); key DPAD_LEFT; sleep 4; shot guide-rest-drive; key DPAD_CENTER; t_focus widgets "$g0"; sleep 4
 shot guide-widgets
 key DPAD_CENTER; sleep 4; shot guide-widgets-one
-key DPAD_RIGHT DPAD_CENTER DPAD_DOWN DPAD_CENTER; sleep 5; shot guide-widgets-three
-g0=$(t_count OsWelcome "in focus practice"); key DPAD_DOWN; sleep 3; shot guide-widgets-on; key DPAD_CENTER; t_focus practice "$g0"; sleep 2
+# (a day and a city ask which one: the first answer to one, the one under it to the other)
+n0=$(t_count OsGuide "asks Countdown"); key DPAD_RIGHT DPAD_CENTER; t_wait OsGuide "asks Countdown" "$n0" 15 || fail "the guide never asked which day"
+sleep 2; key DPAD_RIGHT; sleep 4; shot guide-widgets-day; key DPAD_CENTER; sleep 3
+n0=$(t_count OsGuide "asks City"); key DPAD_DOWN DPAD_CENTER; t_wait OsGuide "asks City" "$n0" 15 || fail "the guide never asked which city"
+sleep 4; shot guide-widgets-city; key DPAD_CENTER; sleep 4; shot guide-widgets-three
+g0=$(t_count OsWelcome "in focus tour"); key DPAD_DOWN; sleep 3; shot guide-widgets-on; key DPAD_CENTER; t_focus tour "$g0"; sleep 1
+SHOT_NOW=1 shot guide-tour
+n0=$(t_count OsGuide "shows Widgets"); t_wait OsGuide "shows Widgets" "$n0" 30 || echo "::warning::the tour of Home never came to the widgets"
+sleep 1; SHOT_NOW=1 shot guide-tour-widgets
+key DPAD_UP; sleep 4; shot guide-tour-settings
+g0=$(t_count OsWelcome "in focus practice"); key DPAD_DOWN; sleep 2; key DPAD_CENTER; t_focus practice "$g0"; sleep 2
 shot guide-practice
 # (OK held and Down for real; the emulator's own Home key opens its own launcher, so Home's two come by hand)
 n0=$(t_count OsGuide "did HoldOk"); adb shell input keyevent --longpress DPAD_CENTER; t_wait OsGuide "did HoldOk" "$n0" 6 || fail "the guide never heard OK held"
@@ -498,7 +507,7 @@ shot guide-home
 # (a new profile thought better of: Back on its first page, and who was there before is back)
 g0=$(t_count OsWelcome "in focus person"); t_home --es guide new; t_focus person "$g0"; sleep 2
 n0=$(t_count OsWelcome "never mind"); key BACK; t_wait OsWelcome "never mind" "$n0" 15 || fail "Back didn't take the new profile away again"
-sleep 12; shot guide-never
+sleep 24; shot guide-never
 t_settings settings:profiles; shot guide-settings-profiles; t_close
 t_settings settings:general; t_to_row general:more; sleep 5; shot guide-settings-more; t_close
 # (and with Reduce motion on: nothing moves, each choice still told apart)

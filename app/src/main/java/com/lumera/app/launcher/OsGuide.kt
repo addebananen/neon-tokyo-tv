@@ -34,7 +34,7 @@ internal object OsGuide {
     val widgets: List<GuideWidget> = listOf(
         GuideWidget(BoardKind.Weather, "The weather", "The sky outside right now, and the hours to come.", true),
         GuideWidget(BoardKind.Countdown, "Days to go", "Counts down to something you look forward to: a holiday, a birthday, a trip.", true),
-        GuideWidget(BoardKind.Tonight, "How late it gets", "What you are in the middle of, and what the clock will say when it ends.", true),
+        GuideWidget(BoardKind.Tonight, "When it ends", "What you are in the middle of, and what the clock will say when it ends.", true),
         GuideWidget(BoardKind.Photo, "My photos", "A picture of your own on Home, a new one every day. Send them from your phone.", true),
         GuideWidget(BoardKind.City, "Someone far away", "The time where they live, and if it is day or night there. Good to see before you call.", true),
         GuideWidget(BoardKind.Music, "What\u2019s playing", "The song that is on. OK pauses it and starts it again.", true),
@@ -45,6 +45,20 @@ internal object OsGuide {
         GuideWidget(BoardKind.Sky, "Sun and moon", "The sun\u2019s way over the day, and tonight\u2019s moon."),
         GuideWidget(BoardKind.Hockey, "Hockey", "The next match of the team you follow.")
     )
+    /** Home's tabs, as they are called on it. */
+    val tabs: Map<String, String> = mapOf("Home" to "Home", "Apps" to "All apps", "Games" to "Games", "Sources" to "Inputs")
+
+    /** What is where on Home, each lit on the small TV as it is told. */
+    fun tour(widgets: Boolean): List<GuidePlace> = listOf(
+        GuidePlace(GuideSpot.Tabs, Glyph.Grid, "The tabs", "Every app you have, your games, and whatever is plugged into the TV."),
+        GuidePlace(GuideSpot.Apps, Glyph.Tiles, "Your apps", "The ones you use most. OK opens the one that is lit."),
+        if (widgets) GuidePlace(GuideSpot.Widgets, Glyph.Note, "Your widgets", "Small cards to look at, under your apps. Press Down to go there.")
+        else GuidePlace(GuideSpot.Widgets, Glyph.Note, "Room for widgets", "Empty for now. Press Down, then the plus, the day you want one."),
+        GuidePlace(GuideSpot.Face, Glyph.Person, "Who is watching", "That is you. OK here changes to somebody else on this TV."),
+        GuidePlace(GuideSpot.Search, Glyph.Search, "Search", "One search for films, series, YouTube, apps and channels."),
+        GuidePlace(GuideSpot.Gear, Glyph.Gear, "Settings", "Everything you choose today can be changed here.")
+    ).filter { NeonOs.box || it.spot != GuideSpot.Widgets }
+
     val offered: List<GuideWidget> get() = widgets.filter { it.offered }
 
     /** What can play when the box rests: its key, its name here, and a line on it. */
@@ -107,6 +121,12 @@ internal object OsGuide {
     var voice: (@Composable (profile: HomeProfile, first: FocusRequester, onNext: () -> Unit) -> Unit)? by mutableStateOf(null)
 }
 
+/** The places on Home the guide points at. */
+internal enum class GuideSpot { Tabs, Apps, Widgets, Face, Search, Gear }
+
+/** One of them: what it is called and what it is for. */
+internal class GuidePlace(val spot: GuideSpot, val glyph: Glyph, val name: String, val says: String)
+
 /** A widget as the guide says it. */
 internal class GuideWidget(val kind: BoardKind, val name: String, val says: String, val offered: Boolean = false)
 
@@ -155,8 +175,8 @@ internal enum class GuideMotion(
 
 /** The presses tried in the guide, each on the real remote. */
 internal enum class GuidePress(val keys: List<String>, val title: String, val does: String, val done: String) {
-    HoldOk(listOf("Hold OK"), "Change an app\u2019s place", "Hold OK on an app. It can be moved or swapped for another", "That works on most things. Hold OK to see what can be changed"),
-    Down(listOf("\u25BC"), "Look further down", "Press Down on Home. Your widgets, and the plus that adds more", "And Up takes you back to your apps"),
+    HoldOk(listOf("Hold OK"), "Move or swap an app", "Hold OK on an app, and a small menu opens beside it", "It works on most things: hold OK to see what can be changed"),
+    Down(listOf("\u25BC"), "Look further down", "Press Down on Home. Past your apps are your widgets, and a plus that adds one", "Well done. Up takes you back to your apps"),
     HomeTwice(listOf("Home", "Home"), "See what is open", "Press Home twice, quickly. Your open apps, side by side", "One press alone always brings you Home"),
     HoldHome(listOf("Hold Home"), "The Control Center", "Hold Home. Sound, light, headphones and power, anywhere", "It opens over films and games too");
 

@@ -17,6 +17,24 @@ class GuideTest {
         assertTrue("In OsGuide.themes, but no tab any more: ${OsGuide.themes.keys - ThemeTab.entries.map { it.name }.toSet()}", ThemeTab.entries.map { it.name }.containsAll(OsGuide.themes.keys))
     }
 
+    @Test fun everyTabOfHomeIsInTheGuide() {
+        assertEquals("Home's tabs and the guide's (OsGuide.tabs) are not the same", HomeTab.entries.map { it.name }, OsGuide.tabs.keys.toList())
+    }
+
+    @Test fun everyDayOfferedIsStillToCome() {
+        // (New Year's Day 2027: the New Year of that very day is nothing to wait for)
+        val today = Countdown.dayOf(2027, 1, 1)
+        val days = daysToWaitFor(today)
+        assertTrue("Too few to choose from: $days", days.size >= 4)
+        assertTrue(days.all { it.second.getValue("day").toLong() > today })
+        assertTrue("What the card starts with is not among the answers", nextDay(emptyList(), today) in days.map { it.second })
+    }
+
+    @Test fun theSmallHomeShowsNoMoreThanTwoRows() {
+        val many = OsGuide.offered.map { BoardItem(it.kind.name, it.kind) } + OsGuide.offered.map { BoardItem("more" + it.kind.name, it.kind, BoardSize.Large) }
+        assertTrue(BoardRules.lay(miniBoard(many)).orEmpty().all { it.foot <= 2 })
+    }
+
     @Test fun everyWidgetIsInTheGuide() {
         val missing = BoardKind.entries.filter { it != BoardKind.Extra } - OsGuide.widgets.map { it.kind }.toSet()
         assertTrue("New widgets, not in the guide. Say what they are in plain words in OsGuide.widgets: $missing", missing.isEmpty())
