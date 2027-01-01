@@ -293,7 +293,7 @@ class SearchViewModel @Inject constructor(
                     currentCoroutineContext().ensureActive()
                     _state.value = _state.value.copy(
                         results = own, movies = own.filter { it.type == "movie" }, series = own.filter { it.type != "movie" },
-                        isLoading = false, answered = query, wish = listOf("Stamped $word"), wishLeftOut = emptyList()
+                        isLoading = false, answered = query, wish = listOf("$OS_STAMPED$word"), wishLeftOut = emptyList()
                     )
                     return
                 }

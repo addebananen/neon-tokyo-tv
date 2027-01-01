@@ -911,6 +911,18 @@ class DetailsViewModel @Inject constructor(
 
     private var lookAgainJob: Job? = null
 
+    /** What the page's Play asks the sources for: the film, or the episode it would start. */
+    val osAskedFor: String? get() = prefetchedStreamKey?.substringAfter(':')
+
+    /** Neon Tokyo OS: nobody has it; the box is to say so once somebody does ([OsTellHere]), or not after all. */
+    fun tellWhenHere() {
+        val meta = _state.value.meta ?: return
+        val play = osAskedFor ?: return
+        com.lumera.app.ui.watchlist.OsTellHere.toggle(appContext, com.lumera.app.ui.watchlist.OsTellHere.Ask(
+            osProfile ?: return, meta.type, play, meta.id, meta.name, meta.releaseInfo?.let(VodCatalog::yearIn), meta.poster, meta.background, meta.logo
+        ))
+    }
+
     /**
      * Neon Tokyo OS: no add-on had it, and OK on "Look again" asks them all once more, on the page
      * itself. (It opened the list of sources instead, empty, on the answer from before.)
@@ -1002,6 +1014,7 @@ class DetailsViewModel @Inject constructor(
             sourceNews[key]?.let { best.copy(news = it) } ?: best
         } else best
         if (prefetchedStreamKey != key) return
+        if (com.lumera.app.os.NeonOs.active && best != null) com.lumera.app.ui.watchlist.OsTellHere.done(appContext, osProfile, key.substringAfter(':'))
         val names = if (com.lumera.app.os.NeonOs.active) raw.map { st -> st.description ?: st.title ?: st.name ?: "" } else emptyList()
         _state.update { now -> now.copy(bestSource = shown, findingBestSource = false, sourceNames = names, sourcesNone = com.lumera.app.os.NeonOs.active && raw.isEmpty()) }
         warmBestSource(key)

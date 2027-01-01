@@ -350,12 +350,28 @@ fun backdropRequest(context: Context, background: String?, poster: String?): Bac
         // A backdrop at most as big as the screen, never blown up to it: TMDB's are 1280 wide, and
         // made exactly 1920 x 1080 each was 8 MB instead of 3.7 MB in memory and on its way to the
         // graphics chip, which scales it up just as well as it is drawn
-        .apply { if (wash) size(36, 54).memoryCacheKey("$url#wash") else size(1920, 1080).precision(coil.size.Precision.INEXACT) }
+        // (Neon Tokyo OS: its colours alone: 36 points across a screen were blocks, and a face among
+        // them a broken one, whole-OS critic round 68)
+        .apply { if (wash) size(36, 54).memoryCacheKey("$url#wash").apply { if (com.lumera.app.os.NeonOs.active) transformations(ColoursAlone).allowHardware(false) } else size(1920, 1080).precision(coil.size.Precision.INEXACT) }
         .build()
     return Backdrop(request, wash)
 }
 
 class Backdrop(val request: ImageRequest, val wash: Boolean)
+
+/** A picture's colours where they are in it, and nothing of what it shows: down to 5 x 7, and softly up again. */
+internal object ColoursAlone : coil.transform.Transformation {
+    override val cacheKey = "colours-alone"
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
+        fun android.graphics.Bitmap.to(w: Int, h: Int) = android.graphics.Bitmap.createScaledBitmap(this, w, h, true)
+        // (by halves: one step from 36 to 5 reads only some of the points)
+        var b = input.to(18, 27).to(9, 14).to(5, 7)
+        for ((w, h) in STEPS) b = b.to(w, h)
+        return b
+    }
+    // (each step no more than twice the one before: the scaling's own straight lines round off)
+    private val STEPS = listOf(8 to 11, 13 to 18, 22 to 31, 40 to 56, 76 to 106, 148 to 206, 290 to 404)
+}
 
 
 /**
@@ -386,4 +402,7 @@ object DetailsHint {
     fun card(key: String): com.lumera.app.data.model.stremio.MetaItem? = cards[key]
     /** Neon Tokyo OS: the title's name, when what opened the page knew it (a page opened from outside). */
     fun name(key: String): String? = names[key]
+    /** Neon Tokyo OS: Play pressed on a title's page while nobody was signed in yet to play it ([OsPageOnItsWay]). */
+    @Volatile var playAsked: String? = null
+    fun takePlayAsked(key: String): Boolean = (playAsked == key).also { if (it) playAsked = null }
 }

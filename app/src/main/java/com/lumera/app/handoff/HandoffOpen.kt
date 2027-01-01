@@ -86,7 +86,7 @@ object HandoffOpen {
      * On a box where the film app has no profile yet, the app opens on making the first one and
      * shows the page right after it. False when it couldn't be opened.
      */
-    suspend fun showPage(context: Context, id: String, type: String, name: String = "", poster: String = "", background: String = ""): Boolean {
+    suspend fun showPage(context: Context, id: String, type: String, name: String = "", poster: String = "", background: String = "", logo: String = ""): Boolean {
         val app = context.applicationContext
         val dao = EntryPointAccessors.fromApplication(app, HomeWatchingEntryPoint::class.java).dao()
         val profileId = withContext(Dispatchers.IO) {
@@ -107,6 +107,7 @@ object HandoffOpen {
             .putExtra(MainActivity.EXTRA_OPEN_NAME, name)
             .putExtra(MainActivity.EXTRA_OPEN_POSTER, poster)
             .putExtra(MainActivity.EXTRA_OPEN_BACKGROUND, background)
+            .putExtra(MainActivity.EXTRA_OPEN_LOGO, logo)
         return try {
             withContext(Dispatchers.Main) { app.startActivity(intent) }
             Log.i(TAG, "page of $id ($type) opened")

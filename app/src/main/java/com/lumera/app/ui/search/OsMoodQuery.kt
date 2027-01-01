@@ -249,12 +249,17 @@ internal fun OsMood.without(dropped: Set<String>): OsMood {
 }
 
 
+/** The chip of a word stamped on one's tickets: "Stamped Beautiful". */
+internal const val OS_STAMPED = "Stamped "
+
 /**
  * What the titles under a wish's chips are, said as a sentence: "Comedy films from the 1990s,
  * under 2 h, best known first" (critic film round 26: the posters stood under the chips with no
  * line saying what they were). Built from the chips' own words, so it follows what is left out.
  */
 internal fun osWishLine(words: List<String>): String {
+    // (the word on one's own tickets is no genre: "Stamped Beautiful films and series" stood there)
+    words.firstOrNull { it.startsWith(OS_STAMPED) }?.let { return "What you called ${it.removePrefix(OS_STAMPED)}" }
     val kind = when {
         "Films" in words -> "films"
         "Series" in words -> "series"

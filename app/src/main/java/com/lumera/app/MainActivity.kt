@@ -843,6 +843,8 @@ class MainActivity : ComponentActivity() {
         intent?.removeExtra("nt_tickets")
         if (intent?.getBooleanExtra("nt_stub", false) == true) com.lumera.app.ui.watchlist.OsMorningStub.demo = true
         intent?.removeExtra("nt_stub")
+        if (intent?.getBooleanExtra("nt_here", false) == true) com.lumera.app.ui.watchlist.OsTellHere.now = true
+        intent?.removeExtra("nt_here")
         // A playlist and guide to open Live TV on (the CI's OS pass serves made-up channels)
         intent?.getStringExtra("nt_iptv")?.takeIf { it.isNotBlank() }?.let { url ->
             val epg = intent.getStringExtra("nt_epg").orEmpty()
@@ -1286,6 +1288,7 @@ class MainActivity : ComponentActivity() {
                 // poster in the app opens it: from "What should we watch?" the page came up as a dark
                 // blank, whole-OS critic round 53)
                 com.lumera.app.ui.components.DetailsHint.put("${open.type}:${open.id}", open.background.ifBlank { null }, open.poster.ifBlank { null }, open.name)
+                if (com.lumera.app.os.NeonOs.active && open.name.isNotBlank()) com.lumera.app.ui.components.DetailsHint.card("${open.type}:${open.id}", open.card)
                 selectedMovieId = open.id
                 selectedMovieType = open.type
                 selectedMovieTitle = open.name
@@ -1412,6 +1415,8 @@ class MainActivity : ComponentActivity() {
                     com.lumera.app.ui.details.LocalOsPlayKept provides playKept
                 ) {
                 LumeraBackground {
+                    // (Neon Tokyo OS: a title asked for stands there while the film app makes ready)
+                    val onItsWay = openRequest?.takeIf { com.lumera.app.os.NeonOs.active && currentProfile == null && it.name.isNotBlank() && it.type != com.lumera.app.livetv.LiveTv.OPEN_TYPE }
                     if (currentProfile == null) {
                         // Double-back-to-exit on profile selection
                         var lastBackPressMs by remember { mutableStateOf(0L) }
@@ -1453,8 +1458,11 @@ class MainActivity : ComponentActivity() {
                                 // (the first time, the rows' catalogs are fetched: a second or two of the deep
                                 // blue the rows open on, and words only if it takes longer)
                                 if (!askWho) {
-                                    com.lumera.app.ui.components.DeepBlueBackdrop()
-                                    com.lumera.app.ui.profiles.OsHouseholdWait()
+                                    if (onItsWay != null) com.lumera.app.ui.details.OsPageOnItsWay(onItsWay.card)
+                                    else {
+                                        com.lumera.app.ui.components.DeepBlueBackdrop()
+                                        com.lumera.app.ui.profiles.OsHouseholdWait()
+                                    }
                                 } else ProfileScreen(
                                     profiles = profiles,
                                     onProfileSelected = {
@@ -1465,7 +1473,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
                             }
-                        }
+                        } else if (onItsWay != null) com.lumera.app.ui.details.OsPageOnItsWay(onItsWay.card)
                     } else {
                         // MAIN APP CONTENT
                         LaunchedEffect(Unit) { onSplashAppReady() }
@@ -3230,6 +3238,11 @@ class MainActivity : ComponentActivity() {
         /** The device it came from, for the "Fortsätter från …" note. */
         val from: String = ""
     ) {
+        /** What is known of it, as a card's title is. */
+        val card get() = com.lumera.app.data.model.stremio.MetaItem(
+            id = id, type = type, name = name, poster = poster.ifBlank { null }, background = background.ifBlank { null }, logo = logo.ifBlank { null }
+        )
+
         companion object {
             fun from(intent: Intent?): OpenRequest? {
                 intent ?: return null

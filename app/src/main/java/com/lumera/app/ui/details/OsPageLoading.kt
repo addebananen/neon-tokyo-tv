@@ -2,11 +2,13 @@ package com.lumera.app.ui.details
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -19,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +29,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -158,5 +162,49 @@ internal fun OsPageLoading(card: MetaItem, resume: String?, waits: Boolean, earl
                 onClick = { if (waits) early.value = true }
             )
         }
+    }
+}
+
+/**
+ * The shade over a title's picture: dark behind the words on the left. Deep enough for the story by
+ * itself, one long slope: a pool of its own under the words stood as a box, its left and right sides
+ * to be seen on a dark picture (critic film rounds 61 and 65).
+ */
+internal fun osHeroShade(bg: Color): Brush = Brush.horizontalGradient(
+    0.0f to bg,
+    0.12f to bg.copy(alpha = 0.96f),
+    0.26f to bg.copy(alpha = 0.91f),
+    0.4f to bg.copy(alpha = 0.84f),
+    0.52f to bg.copy(alpha = 0.7f),
+    0.64f to bg.copy(alpha = 0.46f),
+    0.76f to bg.copy(alpha = 0.2f),
+    0.9f to bg.copy(alpha = 0.05f),
+    1.0f to Color.Transparent
+)
+
+/**
+ * Neon Tokyo OS: a title sent here before the film app was up (from a phone, from Home): its page
+ * already, with its picture, its name and its Play, while the app makes ready behind it. The page
+ * itself comes up over the very same words. ("Setting out your films" stood on an empty screen over
+ * a film the box knew, whole-OS critic round 68.)
+ */
+@Composable
+internal fun OsPageOnItsWay(card: MetaItem) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val bg = MaterialTheme.colorScheme.background
+    val art = remember(card.id) { com.lumera.app.ui.components.backdropRequest(context, card.background, card.poster) }
+    val play = remember(card.id) { mutableStateOf(false) }
+    val turned = remember(card.id) { arrayOfNulls<Key>(1) }
+    LaunchedEffect(play.value) {
+        if (play.value) com.lumera.app.ui.components.DetailsHint.playAsked = "${card.type}:${card.id}"
+    }
+    LaunchedEffect(card.id) { android.util.Log.i("NeonFilm", "page on its way: ${card.name}") }
+    Box(Modifier.fillMaxSize().background(bg)) {
+        if (art != null) coil.compose.AsyncImage(
+            model = art.request, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (art.wash) 0.5f else 0.84f }
+        )
+        Box(Modifier.fillMaxSize().background(osHeroShade(bg)).background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to bg.copy(alpha = 0.78f))))
+        OsPageLoading(card, resume = null, waits = true, early = play, turned = turned) { 0f }
     }
 }

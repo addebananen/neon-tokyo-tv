@@ -114,8 +114,16 @@ internal object OsMorningStub {
                 }
             }
         }
+        // (what nobody had yet and was asked for: the sources again, a few times a day)
+        LaunchedEffect(profile.id) {
+            owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // (Home comes up first)
+                delay(4_000L)
+                while (true) delay(OsTellHere.look(context, profile).coerceAtLeast(60_000L))
+            }
+        }
         // (one list for the whole box: another profile's ticket is not theirs)
-        DisposableEffect(profile.id) { onDispose { TodayExtra.remove(KEY); OsCoveredMatch.away() } }
+        DisposableEffect(profile.id) { onDispose { TodayExtra.remove(KEY); OsCoveredMatch.away(); OsTellHere.away() } }
     }
 
     fun untilTurn(now: ZonedDateTime): Long {
