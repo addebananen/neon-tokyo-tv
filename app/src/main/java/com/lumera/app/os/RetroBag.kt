@@ -370,4 +370,30 @@ object RetroBag {
         val own = parts.getOrNull(1)?.takeIf { parts.size > 2 }?.let { FOR.find(it) }
         return parts.dropLast(1).mapIndexed { i, p -> if (i == 1 && own != null) "for${now(own.groupValues[1].toInt())}" else p } + name
     }
+
+    // ── A copy on a stick in the box ([RetroStick]) ──
+
+    /** The copies in [dir]: "c|seconds|name" each, then "listed". */
+    internal fun stickList(dir: String): String = "for f in ${quote(dir)}/Saves*.zip; do [ -s \"\$f\" ] && stat -c 'c|%Y|%n' \"\$f\"; done; echo listed"
+
+    internal fun stickNewest(out: String?): Long = out?.lines()?.filter { it.startsWith("c|") }?.maxOfOrNull { it.split('|').getOrNull(1)?.toLongOrNull() ?: 0L }?.times(1000L) ?: 0L
+
+    /**
+     * [zip] as [name] in [dir]: written beside, read back, then in its place; the oldest over [most] go after,
+     * and before it only where there is no room, never the last one. Says "kept", "full" or "not".
+     */
+    internal fun stickKeep(zip: String, dir: String, name: String, most: Int): String = buildString {
+        append("Z=${quote(zip)}; D=${quote(dir)}; N=${quote(name)}; mkdir -p \"\$D\" 2>/dev/null || { echo not; exit; }; rm -f \"\$D/.new\"; ")
+        append("old() { ls -1 \"\$D\" | grep '^Saves.*\\.zip\$' | grep -vxF \"\$N\" | sort; }; ")
+        append("while :; do cp \"\$Z\" \"\$D/.new\" 2>/dev/null && sync && cmp -s \"\$Z\" \"\$D/.new\" && break; rm -f \"\$D/.new\"; ")
+        append("k=\$(df -k \"\$D\" | awk 'END {print \$(NF-2)}'); z=\$(( \$(stat -c %s \"\$Z\") / 1024 + 1024 )); [ \"\${k:-0}\" -lt \"\$z\" ] || { echo not; exit; }; ")
+        append("[ \$(old | wc -l) -gt 1 ] || { echo full; exit; }; rm -f \"\$D/\$(old | head -n 1)\"; done; ")
+        append("mv -f \"\$D/.new\" \"\$D/\$N\" || { echo not; exit; }; ")
+        append("while [ \$(old | wc -l) -ge $most ]; do rm -f \"\$D/\$(old | head -n 1)\" || break; done; sync; echo kept")
+    }
+
+    /** The newest copy in [dir] at [to], in the app's own folder [home], for the app to read. Says "fetched", or "not". */
+    internal fun stickFetch(dir: String, to: String, home: String): String =
+        "n=\$(ls -1 ${quote(dir)} 2>/dev/null | grep '^Saves.*\\.zip\$' | sort | tail -n 1); [ -n \"\$n\" ] && cp ${quote(dir)}/\"\$n\" ${quote(to)} || { echo not; exit; }; " +
+            "chown \$(stat -c %u:%g ${quote(home)}) ${quote(to)}; chmod 600 ${quote(to)}; chcon \"\$(ls -Zd ${quote(home)} | awk '{print \$1}')\" ${quote(to)} 2>/dev/null; echo fetched"
 }

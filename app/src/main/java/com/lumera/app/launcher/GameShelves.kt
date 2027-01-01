@@ -1,0 +1,399 @@
+package com.lumera.app.launcher
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Surface
+import com.lumera.app.os.OsAccess
+import com.lumera.app.os.OsGames
+import com.lumera.app.os.PcLibrary
+import com.lumera.app.os.RetroLibrary
+import com.lumera.app.os.RetroPeople
+import com.lumera.app.os.RetroSaveFiles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Neon Tokyo OS: the game view's shelves. Every game stands on a lit glass shelf in the shape its box
+ * had, a Super Nintendo's wide and a Game Boy's square beside a PC game's tall one, never in a frame
+ * of another shape with its colours smeared round it. What was played last stands first, as the
+ * screens it was left at, each with when and whose on a tag under the shelf.
+ */
+
+/** How tall a shelf is, and the room under it for what it mirrors. */
+internal val ShelfTall = 196.dp
+internal val ShelfUnder = 14.dp
+/** What a box keeps free on each side, for it to come forward in. */
+internal val BoxSide = 8.dp
+/** The screens of the first shelf, and their tags under it. */
+internal val PlayedTall = 136.dp
+internal val PlayedTag = 48.dp
+
+private val Night = Color(0xFF050A1A)
+
+/** The size [g]'s box stands at before its picture has come: its console's own shape, so nothing moves as it does. */
+internal fun boxSize(g: AnyGame): DpSize {
+    val name = g.classic?.path.orEmpty()
+    val japan = "(Japan" in name || "(J)" in name
+    val (shape, tall) = when (g.classic?.console?.short) {
+        null -> (2f / 3f) to 0.94f
+        "SNES", "N64" -> if (japan) 0.56f to 0.94f else 1.4f to 0.7f
+        "Game Boy", "GB Color", "GBA", "PlayStation", "Dreamcast", "PC Engine", "Neo Geo Pocket", "WonderSwan" -> 1f to 0.72f
+        "DS" -> 1.12f to 0.7f
+        "PSP" -> 0.58f to 0.92f
+        "Saturn", "Mega-CD" -> if (japan) 1f to 0.72f else 0.62f to 0.94f
+        else -> 0.71f to 0.92f
+    }
+    val h = ShelfTall * tall
+    return DpSize(h * shape, h)
+}
+
+/** The size a box of [aspect] stands at in the room kept for [of]: its own shape, the whole of it. */
+private fun standing(aspect: Float, of: DpSize): DpSize {
+    if (kotlin.math.abs(aspect / (of.width / of.height) - 1f) <= 0.14f) return of
+    val h = minOf(ShelfTall * 0.94f, of.width / aspect)
+    return DpSize(h * aspect, h)
+}
+
+/** The screen [g] plays on: a PC's wide, an old TV's, a handheld's own. */
+internal fun screenSize(g: AnyGame): DpSize = DpSize(
+    PlayedTall * when (g.classic?.console?.short) {
+        null, "PSP" -> 16f / 9f
+        "Game Boy", "GB Color", "Game Gear" -> 10f / 9f
+        "GBA" -> 3f / 2f
+        else -> 4f / 3f
+    }, PlayedTall
+)
+
+/** As many of the games played [lately] as stand on one shelf [wide] across: never a last one alone under it. */
+internal fun onOneShelf(lately: List<AnyGame>, wide: Dp): List<AnyGame> {
+    var left = wide
+    return lately.takeWhile { g -> left -= screenSize(g).width + BoxSide * 2; left >= 0.dp }
+}
+
+/** What stands on a shelf, lit: the key under it, its rim, and how it comes forward. Its foot stays on the glass. */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun Standing(
+    modifier: Modifier, tall: Dp, size: DpSize, foot: Dp, waiting: Boolean, onFocus: () -> Unit, onPress: (Rect?) -> Unit, onHold: (() -> Unit)?,
+    placed: ((Rect) -> Unit)?, under: DrawScope.(Float) -> Unit,
+    over: @Composable androidx.compose.foundation.layout.BoxScope.(() -> Float) -> Unit = {}, content: @Composable androidx.compose.foundation.layout.BoxScope.(() -> Float) -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val lit = animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused || waiting) 160 else 240), label = "StandingLit")
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    Surface(
+        onClick = { onPress(place[0]?.takeIf { it.isAttached }?.boundsInWindow()) },
+        onLongClick = onHold,
+        modifier = modifier.fillMaxWidth().height(tall).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() },
+        shape = ClickableSurfaceDefaults.shape(shape = RectangleShape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 0.98f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent, contentColor = Color.White, focusedContainerColor = Color.Transparent, focusedContentColor = Color.White,
+            pressedContainerColor = Color.Transparent, pressedContentColor = Color.White
+        )
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = foot).requiredSize(size.width, size.height)
+                    .graphicsLayer {
+                        val s = if (OsAccess.still) 1f else 1f + 0.05f * lit.value
+                        scaleX = s; scaleY = s
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                    }
+                    .onGloballyPositioned { place[0] = it; placed?.invoke(it.boundsInWindow()) }
+                    .drawBehind { under(lit.value) }
+            ) { content { lit.value } }
+            over { lit.value }
+        }
+    }
+}
+
+/** A white rim round what is in focus, on its own edge, with a dark line inside it for a white box. */
+private fun DrawScope.rim(lit: Float, corner: Dp) {
+    if (lit <= 0f) return
+    val w = 3.dp.toPx()
+    drawRoundRect(Color.White.copy(alpha = lit), Offset(w / 2f, w / 2f), Size(size.width - w, size.height - w), CornerRadius((corner.toPx() - w / 2f).coerceAtLeast(1f)), style = Stroke(w))
+    val i = w + 0.6.dp.toPx()
+    drawRoundRect(Night.copy(alpha = 0.5f * lit), Offset(i, i), Size(size.width - i * 2f, size.height - i * 2f), CornerRadius((corner.toPx() - i).coerceAtLeast(1f)), style = Stroke(1.2.dp.toPx()))
+}
+
+/** Where it touches the glass, and what the glass gives back of its foot. */
+private fun DrawScope.onGlass(art: ImageBitmap?, color: Color, lit: Float) {
+    val d = ShelfUnder.toPx()
+    if (art != null) {
+        // (a thin slice of its own foot, turned over and gone within the glass's depth)
+        val slice = (art.height * 0.09f).toInt().coerceAtLeast(1)
+        drawContext.transform.let { t ->
+            drawContext.canvas.save()
+            t.translate(0f, size.height * 2f)
+            t.scale(1f, -1f, Offset.Zero)
+            drawImage(art, IntOffset(0, art.height - slice), IntSize(art.width, slice), IntOffset(0, (size.height - d).toInt()), IntSize(size.width.toInt(), d.toInt() + 1), alpha = 0.2f + 0.16f * lit)
+            drawContext.canvas.restore()
+        }
+    } else drawRect(color.copy(alpha = 0.16f + 0.12f * lit), Offset(0f, size.height), Size(size.width, d))
+    drawRect(Brush.verticalGradient(0f to Night.copy(alpha = 0.2f), 1f to Night, startY = size.height, endY = size.height + d), Offset(0f, size.height), Size(size.width, d + 1f))
+}
+
+/** A game's box on its shelf: in its own shape, whole, standing on the glass. */
+@Composable
+internal fun BoxOnShelf(
+    g: AnyGame, modifier: Modifier, waiting: Boolean, starred: Boolean, onFocus: () -> Unit, onPlay: (Rect?) -> Unit, onHold: () -> Unit, placed: ((Rect) -> Unit)? = null
+) {
+    val art = rememberCover(g)
+    val kept = boxSize(g)
+    val size = remember(art, kept) { art?.let { standing(it.width / it.height.toFloat(), kept) } ?: kept }
+    val corner = 5.dp
+    val wayIn = g.pc?.isFrontEnd == true
+    val color = if (wayIn) Color(0xFF8E7CFF) else g.color
+    Standing(
+        modifier, ShelfTall + ShelfUnder, size, ShelfUnder, waiting, onFocus, onPlay, onHold, placed,
+        under = { lit -> onGlass(art, color, lit) }
+    ) { lit ->
+        val shape = RoundedCornerShape(corner)
+        Box(Modifier.fillMaxSize().clip(shape).drawWithContent {
+            drawContent()
+            // (light from above along its upper edges, as on a printed box under a lamp)
+            val w = 1.dp.toPx()
+            drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.3f), 0.3f to Color.White.copy(alpha = 0.06f), 1f to Color.Transparent), Offset(w / 2f, w / 2f), Size(this.size.width - w, this.size.height - w), CornerRadius(corner.toPx()), style = Stroke(w))
+            if (lit() < 1f) drawRect(Night.copy(alpha = 0.2f * (1f - lit())))
+            rim(lit(), corner)
+        }) {
+            if (art != null) Image(art, g.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            else PlainBox(color, g.title, g.classic?.console?.name ?: if (g.pc != null) "PC" else "Game", if (wayIn) (if (g.title.contains("desktop", ignoreCase = true)) Glyph.Pc else Glyph.TvScreen) else null, Modifier.fillMaxSize())
+        }
+        // (a small star on a disc of night, so it reads over any box)
+        if (starred) Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(24.dp).background(Night.copy(alpha = 0.78f), CircleShape), contentAlignment = Alignment.Center) {
+            NeonGlyph(Glyph.Star, Color(0xFFFFD36B), Modifier.size(14.dp), plain = true)
+        }
+    }
+}
+
+/**
+ * A game played lately: the very screen it was left at, standing on the shelf in that screen's own
+ * shape, and on a tag under the shelf its name, when it was played and, where several play here, whose.
+ */
+@Composable
+internal fun PlayedScreen(
+    g: AnyGame, modifier: Modifier, waiting: Boolean, onFocus: () -> Unit, onPlay: (Rect?) -> Unit, onHold: () -> Unit, placed: ((Rect) -> Unit)? = null
+) {
+    val context = LocalContext.current
+    val pic = rememberPlayedPicture(g)
+    val size = screenSize(g)
+    val corner = 8.dp
+    val who = remember(g.key, RetroPeople.now) { whoLeft(context, g) }
+    val at = remember(g.key) { playedWords(playedAt(context, g))?.removePrefix("Played ") }
+    Standing(
+        modifier, PlayedTall + PlayedTag, size, PlayedTag, waiting, onFocus, onPlay, onHold, placed,
+        under = { lit -> onGlass(pic, g.color, lit) },
+        over = { lit ->
+            Row(Modifier.align(Alignment.BottomStart).padding(start = BoxSide, end = BoxSide).fillMaxWidth().height(PlayedTag - ShelfUnder), verticalAlignment = Alignment.CenterVertically) {
+                if (who != null) {
+                    SeatFace(who, Modifier)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    BasicText(g.title, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 17.sp, color = Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = 0.84f + 0.16f * lit() })
+                    val line = listOfNotNull(who?.name, at).joinToString(" \u00B7 ").replaceFirstChar { it.uppercase() }
+                    BasicText(line.ifEmpty { g.classic?.console?.name ?: g.pc?.pcName ?: "On the box" }, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, lineHeight = 15.sp, color = Color.White.copy(alpha = 0.62f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    ) { lit ->
+        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(corner)).background(lerp(g.color, Night, 0.82f)).drawWithContent {
+            drawContent()
+            if (lit() < 1f) drawRect(Night.copy(alpha = 0.2f * (1f - lit())))
+            drawRoundRect(Color.White.copy(alpha = 0.14f), Offset.Zero, this.size, CornerRadius(corner.toPx()), style = Stroke(1.dp.toPx()))
+            rim(lit(), corner)
+        }) {
+            if (pic != null) Image(pic, null, contentScale = ContentScale.Crop, filterQuality = pixelsOf(pic), modifier = Modifier.fillMaxSize())
+            else if (g.pc == null || rememberCover(g) == null) PlainBox(g.color, "", "", null, Modifier.fillMaxSize())
+        }
+    }
+}
+
+/** When [g] was played last from here (ms), 0 where nobody knows. */
+internal fun playedAt(context: android.content.Context, g: AnyGame): Long = when {
+    g.pc != null -> PcLibrary.playedAt(context, g.pc)
+    g.classic != null -> if (RetroLibrary.lastGame(context)?.path == g.classic.path) RetroLibrary.lastAt(context) else 0L
+    g.app != null -> OsGames.playedAt(context, g.app.packageName)
+    else -> 0L
+}
+
+/** Whose [g] was left by, where more than one plays here and it is known. */
+private fun whoLeft(context: android.content.Context, g: AnyGame): Seat? {
+    val game = g.classic ?: return null
+    if (!OsGames.demo && HomeProfiles.get(context).profiles.value.size < 2) return null
+    val n = RetroPeople.owner(context, game) ?: return null
+    val slot = RetroSaveFiles.by(n)
+    val profile = RetroPeople.profileOf(context, slot)
+    return Seat(slot, profile?.name ?: RetroPeople.nameOf(context, slot) ?: return null, 0L, profile)
+}
+
+/** What [g] showed last: an old game's own screen as it was left, the last one kept from a PC's or an app's, else its wide picture. */
+@Composable
+private fun rememberPlayedPicture(g: AnyGame): ImageBitmap? {
+    if (g.classic != null) return rememberGameScene(g.classic)
+    val context = LocalContext.current
+    val again = LastKept.changed
+    val last = produceState<Pair<Boolean, ImageBitmap?>>(false to null, g.key, again) {
+        value = withContext(Dispatchers.IO) { true to LastKept.file(context, g.title)?.let { f -> runCatching { android.graphics.BitmapFactory.decodeFile(f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 })?.asImageBitmap() }.getOrNull() } }
+    }.value
+    return when {
+        last.second != null -> last.second
+        // (not its wide picture for a moment, and then the screen kept from it)
+        !last.first -> null
+        g.pc != null -> rememberSteamFace(g.title)?.hero
+        else -> rememberCover(g)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// A box for a game that has none
+
+/**
+ * A game nobody has a box of wears one of the OS's own: a low sun over the sea in its console's
+ * colour, never two alike, its name on the water. (A controller's outline on a brown field read as a
+ * picture that hadn't come.) With a [glyph] it is a way in, not a game.
+ */
+@Composable
+internal fun PlainBox(color: Color, title: String, console: String, glyph: Glyph?, modifier: Modifier) {
+    val seed = remember(title, console) { (title + console).fold(7) { h, c -> h * 31 + c.code } and 0x7fffffff }
+    val c = remember(color) { shadeOf(color) }
+    Box(modifier.drawBehind { ownSea(c, seed, sun = glyph == null) }) {
+        if (console.isNotEmpty()) BasicText(
+            console.uppercase(), style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 9.sp, letterSpacing = 1.1.sp, color = Color.White.copy(alpha = 0.8f)),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp, end = 8.dp, top = 10.dp)
+        )
+        if (glyph != null) NeonGlyph(glyph, Color.White.copy(alpha = 0.86f), Modifier.align(Alignment.Center).padding(bottom = 26.dp).size(50.dp), plain = true, lines = true)
+        if (title.isNotEmpty()) BasicText(
+            remember(title) { keepLastWord(title) },
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 17.sp, color = Color.White, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
+            maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 8.dp, bottom = 10.dp)
+        )
+    }
+}
+
+/** [PlainBox]'s picture: the sky going from night to [c], the sun cut by its bands, and its light lying on the sea. */
+internal fun DrawScope.ownSea(c: Color, seed: Int, sun: Boolean = true) {
+    val w = size.width
+    val h = size.height
+    val horizon = h * 0.6f
+    val warm = lerp(c, Color(0xFFFF6FA8), 0.34f)
+    drawRect(Brush.verticalGradient(0f to lerp(c, Night, 0.78f), 0.6f to lerp(c, Night, 0.34f), 1f to lerp(warm, Night, 0.1f), startY = 0f, endY = horizon), size = Size(w, horizon + 1f))
+    drawRect(Brush.verticalGradient(0f to lerp(c, Night, 0.56f), 0.3f to lerp(c, Night, 0.76f), 1f to lerp(c, Night, 0.9f), startY = horizon, endY = h), Offset(0f, horizon), Size(w, h - horizon))
+    if (!sun) return
+    val r = minOf(w, h) * (0.25f + 0.05f * (seed % 5) / 4f)
+    val at = Offset(w * (0.36f + 0.28f * (seed / 7 % 9) / 8f), horizon - r * (0.34f + 0.5f * (seed / 63 % 6) / 5f))
+    drawCircle(Brush.radialGradient(0f to warm.copy(alpha = 0.6f), 1f to warm.copy(alpha = 0f), center = at, radius = r * 2.3f), r * 2.3f, at)
+    clipPath(Path().apply { addRect(Rect(0f, 0f, w, horizon)) }) {
+        clipPath(Path().apply {
+            // (whole above, its bands wider the lower they lie)
+            var y = at.y - r
+            var n = 0
+            addRect(Rect(at.x - r, y, at.x + r, at.y))
+            y = at.y
+            while (y < at.y + r) {
+                val gap = r * (0.035f + 0.022f * n)
+                addRect(Rect(at.x - r, y + gap, at.x + r, y + r * 0.2f))
+                y += r * 0.2f; n++
+            }
+        }) { drawCircle(Brush.verticalGradient(0f to Color(0xFFFFF1D2), 0.5f to lerp(warm, Color.White, 0.5f), 1f to warm, startY = at.y - r, endY = at.y + r), r, at) }
+    }
+    // (its light on the water, in strokes that part as they come nearer)
+    for (i in 0..5) {
+        val y = horizon + (h - horizon) * (0.05f + 0.022f * i * i)
+        val half = r * (0.92f - 0.13f * i) * (if ((seed shr i) and 1 == 0) 1f else 0.7f)
+        val x = at.x + r * 0.1f * (((seed shr (i + 3)) and 3) - 1.5f)
+        drawRoundRect(lerp(warm, Color.White, 0.4f).copy(alpha = 0.66f - 0.1f * i), Offset(x - half, y), Size(half * 2f, h * 0.008f + 1f), CornerRadius(h * 0.01f))
+    }
+    drawRect(Color.White.copy(alpha = 0.24f), Offset(0f, horizon), Size(w, (h * 0.003f).coerceAtLeast(1f)))
+}
+
+// ---------------------------------------------------------------------------------------------
+// The glass itself
+
+/**
+ * A shelf's edge at [y], across from [left] to [right], lit in [color]; where the box in focus stands
+ * ([light], null on every other shelf) it burns, and throws its light down through the glass.
+ */
+internal fun DrawScope.glassShelf(y: Float, left: Float, right: Float, color: Color, light: Float?, k: Float) {
+    val w = right - left
+    val thin = 1.4.dp.toPx()
+    drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.05f), 1f to Color.Transparent, startY = y, endY = y + ShelfUnder.toPx()), Offset(left, y), Size(w, ShelfUnder.toPx()))
+    drawRect(
+        Brush.horizontalGradient(0f to lerp(color, Color.White, 0.3f).copy(alpha = 0.46f), 0.6f to lerp(color, Color.White, 0.4f).copy(alpha = 0.2f), 1f to Color.White.copy(alpha = 0f), startX = left, endX = right),
+        Offset(left, y), Size(w, thin)
+    )
+    if (light == null || k <= 0f) return
+    val reach = 190.dp.toPx()
+    drawRect(
+        Brush.horizontalGradient(0f to Color.Transparent, 0.5f to lerp(color, Color.White, 0.66f).copy(alpha = 0.95f * k), 1f to Color.Transparent, startX = light - reach, endX = light + reach),
+        Offset((light - reach).coerceAtLeast(left), y - thin * 0.2f), Size((light + reach).coerceAtMost(right) - (light - reach).coerceAtLeast(left), thin * 1.5f)
+    )
+    drawContext.canvas.save()
+    drawContext.transform.translate(light, y)
+    drawContext.transform.scale(1f, 0.16f, Offset.Zero)
+    drawCircle(Brush.radialGradient(0f to color.copy(alpha = 0.5f * k), 0.5f to color.copy(alpha = 0.16f * k), 1f to color.copy(alpha = 0f), center = Offset.Zero, radius = reach), reach, Offset.Zero)
+    drawContext.canvas.restore()
+}

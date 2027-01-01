@@ -1033,6 +1033,23 @@ internal class GameBar(private val context: Context, private val actions: Action
             retroLane.execute {
                 val status = com.lumera.app.os.RetroCommand.status()
                 if (status?.game != null && !once.get()) {
+                    // (silent from the press: it played on under the night for as long as its keep took, 4 s at
+                    // most; speed critic, round 32. It waits paused, as one left from the menu, until it is back)
+                    if (!status.paused) {
+                        com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE")
+                        heldIn = pkg
+                        heldAway = false
+                        heldAt = SystemClock.uptimeMillis()
+                        // (Home never came: it goes on by itself)
+                        main.postDelayed({
+                            if (heldIn == pkg && !heldAway && OsGames.inFront == pkg && !anyOpen) {
+                                heldIn = null
+                                android.util.Log.w("GameBar", "Home never came: the game goes on")
+                                retroLane.execute { if (com.lumera.app.os.RetroCommand.status()?.paused == true) com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE") }
+                            }
+                        }, KEEP_LONGEST_MS + 2_500L)
+                        Thread.sleep(SLOT_STEP_MS)
+                    }
                     keepWhereItIs()
                     android.util.Log.i("GameBar", "classic: kept where it is, then left (no menu)")
                 }

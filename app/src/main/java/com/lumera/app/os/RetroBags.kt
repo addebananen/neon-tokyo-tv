@@ -56,7 +56,7 @@ internal object RetroBags {
      * game started meanwhile waits for one at most. [ended] says how it went: null with the last byte sent,
      * else why not. A file broken off breaks off for the phone too, never one that looks whole.
      */
-    fun take(context: Context, heard: () -> Unit, ended: (String?) -> Unit): InputStream {
+    fun take(context: Context, /** To a phone or a computer: when they were taken there last is noted. */ phone: Boolean = true, heard: () -> Unit, ended: (String?) -> Unit): InputStream {
         val out = java.io.PipedOutputStream()
         val pipe = java.io.PipedInputStream(out, 1 shl 17)
         var whole = false
@@ -93,7 +93,7 @@ internal object RetroBags {
             private fun end(n: Int): Int {
                 if (n >= 0) { heard(); return n }
                 if (!whole) throw java.io.IOException("broken off")
-                if (!done) { done = true; prefs(context).edit().putLong("taken", System.currentTimeMillis()).putLong("newest", newest).apply(); ended(null) }
+                if (!done) { done = true; if (phone) prefs(context).edit().putLong("taken", System.currentTimeMillis()).putLong("newest", newest).apply(); ended(null) }
                 return n
             }
             override fun read(): Int = end(super.read())

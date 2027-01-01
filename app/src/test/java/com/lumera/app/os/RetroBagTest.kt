@@ -141,4 +141,26 @@ class RetroBagTest {
         assertEquals(setOf("SNES/Ok.srm"), RetroBag.unpack(ByteArrayInputStream(out), File(app, "x")) { n, _, _ -> n }!!.box.files.keys)
         assertTrue(!File(root, "evil").exists() && !File(app, "evil").exists())
     }
+
+    /** What the stick's scripts do, run as they are: a copy a day, the last ones kept, a cut-off one never counted. */
+    @Test
+    fun theStickKeepsTheLastDaysAndGivesTheNewestBack() {
+        val stick = File(box.parentFile, "It's a stick/Neon Tokyo saves")
+        val zip = File(box.parentFile, "stick.zip")
+        for (d in 1..5) {
+            zip.writeText("day $d")
+            assertEquals("kept", sh(RetroBag.stickKeep(zip.path, stick.path, "Saves 2027-01-0$d.zip", 3)).trim())
+        }
+        assertEquals(listOf("Saves 2027-01-03.zip", "Saves 2027-01-04.zip", "Saves 2027-01-05.zip"), stick.list()!!.sorted())
+        zip.writeText("the same day again")
+        assertEquals("kept", sh(RetroBag.stickKeep(zip.path, stick.path, "Saves 2027-01-05.zip", 3)).trim())
+        assertEquals(3, stick.list()!!.size)
+        File(stick, ".new").writeText("half")
+        File(stick, "holiday.zip").writeText("somebody's own")
+        val back = File(box.parentFile, "back.zip")
+        assertEquals("fetched", sh(RetroBag.stickFetch(stick.path, back.path, box.path)).trim().lines().last())
+        assertEquals("the same day again", back.readText())
+        assertTrue(RetroBag.stickNewest(sh(RetroBag.stickList(stick.path))) > 0L)
+        assertEquals("not", sh(RetroBag.stickFetch(box.path, back.path, box.path)).trim())
+    }
 }

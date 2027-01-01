@@ -125,7 +125,9 @@ internal fun developed(p: Float): ColorFilter? {
     if (p >= 1f) return null
     fun ease(x: Float) = x.coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
     // (what is on the paper so far, and how much of the room's own light is on)
-    val on = ease(p / 0.66f)
+    // (never a blank sheet: its picture is faint on it from the first frame, or the card read as one that
+    // hadn't come; whole-OS round 69)
+    val on = 0.42f + 0.58f * ease(p / 0.66f)
     val lamp = ease((p - 0.6f) / 0.4f)
     val red = 1f - lamp
     val l = floatArrayOf(0.3f, 0.59f, 0.11f)
@@ -264,21 +266,17 @@ private fun Mosaic(some: List<GameCapture.Capture>, count: Int, shape: RoundedCo
     }
 }
 
-/**
- * The wall in the game view, after a first row of a few games: the rest of that row, which stood empty
- * (whole-OS round 62), as tall as the covers beside it. [spans] columns of them with [gap] between.
- */
+/** The wall in the game view, on what the screens of its first shelf leave of it, as tall as they are. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun WallCover(captures: List<GameCapture.Capture>, spans: Int, gap: Dp, onClick: () -> Unit) {
+internal fun WallCover(captures: List<GameCapture.Capture>, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val k by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 180 else 240), label = "wallCover")
     val shape = RoundedCornerShape(10.dp)
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val h = (maxWidth - gap * (spans - 1)) / spans / CoverShape
+    Box(Modifier.fillMaxWidth().padding(horizontal = BoxSide)) {
         Surface(
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth().height(h).onFocusChanged { focused = it.isFocused },
+            modifier = Modifier.fillMaxWidth().height(PlayedTall).onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) },
             shape = ClickableSurfaceDefaults.shape(shape = shape),
             scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still) 1f else 1.03f, pressedScale = 0.98f),
             colors = ClickableSurfaceDefaults.colors(

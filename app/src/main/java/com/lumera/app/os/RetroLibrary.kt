@@ -1036,6 +1036,7 @@ object RetroLibrary {
             Thread.sleep(12_000L)
             val ok = synchronized(RetroPeople.files) { RootShell.run(RetroStage.savesSync(pkg, SAVES_COPY, restore = false) + "echo synced", 90_000) }?.contains("synced") == true
             Log.i(TAG, "saves of $pkg copied beside the games: $ok")
+            if (ok) RetroStick.soon(context)
         }
     }
 

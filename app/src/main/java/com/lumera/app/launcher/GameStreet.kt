@@ -159,10 +159,15 @@ internal fun NeonSign(s: GameSign, last: com.lumera.app.overlay.GameCapture.Capt
                     val i = 1.dp.toPx()
                     val round = CornerRadius((look.corner.toPx() - i).coerceAtLeast(4.dp.toPx()))
                     fun ring(w: Float, of: Color) = drawRoundRect(of, topLeft = Offset(i, i), size = Size(size.width - i * 2f, size.height - i * 2f), cornerRadius = round, style = Stroke(w))
-                    ring(14.dp.toPx(), own.copy(alpha = 0.05f + 0.09f * p))
-                    ring(9.dp.toPx(), own.copy(alpha = 0.07f + 0.13f * p))
-                    ring(5.dp.toPx(), own.copy(alpha = 0.1f + 0.22f * p))
-                    ring(1.8.dp.toPx(), lerp(lerp(own, Color(0xFF8C9BB8), 0.5f).copy(alpha = 0.38f), lerp(own, Color.White, 0.6f), (p * 1.4f).coerceAtMost(1f)))
+                    // (burning only where one stands: four frames lit at once shouted each other down; whole-OS
+                    // round 69. At rest the mark alone says whose it is, and how much it has been played)
+                    val near = ((p - rest) / (1f - rest).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                    if (near > 0f) {
+                        ring(14.dp.toPx(), own.copy(alpha = 0.14f * near))
+                        ring(9.dp.toPx(), own.copy(alpha = 0.2f * near))
+                        ring(5.dp.toPx(), own.copy(alpha = 0.32f * near))
+                    }
+                    ring((1f + 0.8f * near).dp.toPx(), lerp(lerp(own, Color(0xFF8C9BB8), 0.72f).copy(alpha = 0.26f), lerp(own, Color.White, 0.6f), near))
                 })
             }
         }

@@ -1355,9 +1355,8 @@ private fun WhereLine(g: AnyGame, waking: Boolean, onAwake: (Boolean) -> Unit) {
 
 /** [ownBox], painted behind; only once a cover on the box has had its moment to come, so the box never changes picture as its channel opens. */
 @Composable
-private fun rememberOwnBox(context: android.content.Context, g: AnyGame): ImageBitmap? {
-    // (its console and colour are all that is on it)
-    val key = "${g.classic?.console?.short ?: if (g.pc != null) "PC" else "Game"} ${g.color.toArgb()}"
+internal fun rememberOwnBox(context: android.content.Context, g: AnyGame): ImageBitmap? {
+    val key = "${g.key.removePrefix("lately:").removePrefix("fav:")} ${g.color.toArgb()}"
     return androidx.compose.runtime.produceState<ImageBitmap?>(null, g.key) {
         value = null
         delay(110)
@@ -1370,57 +1369,31 @@ private val ownBoxes = object : android.util.LruCache<String, ImageBitmap>(8 shl
 }.also { com.lumera.app.os.OsMemory.keep(it) }
 
 /**
- * A box for a game that has none: its console's colour, the console's mark drawn large as a neon
- * line, so it stands and turns on the floor like the others. (Not its name: that is lit beside it,
- * and stood there three times over with the box's and the floor's; visual critic 12.)
+ * A box for a game that has none, as it stands on its shelf ([PlainBox]), so it turns on the floor like
+ * the others. (Not its name: that is lit beside it, and stood there three times over; visual critic 12.)
  */
 private fun ownBox(context: android.content.Context, g: AnyGame): ImageBitmap {
     // (the shape such boxes had: the Game Boys' square, the Super Nintendo's and Nintendo 64's wide)
     val console = g.classic?.console?.short
     val w = when (console) { "SNES", "N64" -> 720; "Game Boy", "GB Color", "GBA" -> 600; else -> 520 }
     val h = when (console) { "SNES", "N64" -> 510; "Game Boy", "GB Color", "GBA" -> 600; else -> 720 }
-    val at = 84f + (h - 84f) / 2f
     val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
     val c = android.graphics.Canvas(b)
-    // (the colour its plain cover has in the lists: gold there and coral here read as two games)
-    val color = g.color
     val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.DITHER_FLAG)
-    p.shader = android.graphics.LinearGradient(
-        0f, 0f, w * 0.4f, h.toFloat(),
-        intArrayOf(lerp(color, Night, 0.34f).toArgb(), lerp(color, Night, 0.7f).toArgb(), lerp(color, Night, 0.88f).toArgb()), floatArrayOf(0f, 0.55f, 1f),
-        android.graphics.Shader.TileMode.CLAMP
-    )
-    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
-    // (the light its mark throws on it)
-    p.shader = android.graphics.RadialGradient(w / 2f, at, 300f, lerp(color, Color.White, 0.2f).copy(alpha = 0.7f).toArgb(), color.copy(alpha = 0f).toArgb(), android.graphics.Shader.TileMode.CLAMP)
-    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
-    p.shader = null
-    val medium = androidx.core.content.res.ResourcesCompat.getFont(context, com.lumera.app.R.font.outfit_medium)
-    // The console's name across the top, as every maker had its own strip there
-    p.color = lerp(color, Night, 0.52f).toArgb()
-    c.drawRect(0f, 0f, w.toFloat(), 84f, p)
-    p.color = lerp(color, Color.White, 0.3f).toArgb()
-    c.drawRect(0f, 84f, w.toFloat(), 89f, p)
-    val text = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; this.color = android.graphics.Color.WHITE }
-    text.textSize = 31f
-    text.letterSpacing = 0.08f
-    val tag = (g.classic?.console?.name ?: if (g.pc != null) "PC" else "Game").uppercase()
-    while (text.measureText(tag) > w - 72f && text.textSize > 16f) text.textSize -= 1f
-    c.drawText(tag, 36f, 42f - (text.ascent() + text.descent()) / 2f, text)
-    // Its mark, a tube of light
-    val mark = (g.classic?.let { consoleGlyph(it.console) } ?: Glyph.Gamepad).path.asAndroidPath()
-    val s = h / 205f
-    val kept = c.save()
-    c.translate(w / 2f - 50f * s, at - 50f * s)
-    c.scale(s, s)
-    p.style = android.graphics.Paint.Style.STROKE
-    p.strokeCap = android.graphics.Paint.Cap.ROUND
-    p.strokeJoin = android.graphics.Paint.Join.ROUND
-    for ((wide, of) in listOf(15f to color.copy(alpha = 0.16f), 9f to color.copy(alpha = 0.32f), 3.4f to lerp(color, Color.White, 0.82f))) {
-        p.strokeWidth = wide; p.color = of.toArgb(); c.drawPath(mark, p)
-    }
-    c.restoreToCount(kept)
-    p.style = android.graphics.Paint.Style.FILL
+    val color = shadeOf(g.color)
+    // (the very picture it wears on the shelf: the low sun over the sea, its own for each game)
+    val name = g.classic?.console?.name ?: if (g.pc != null) "PC" else "Game"
+    val seed = (g.title + name).fold(7) { n, ch -> n * 31 + ch.code } and 0x7fffffff
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+        androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(c), androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat())
+    ) { ownSea(color, seed) }
+    // The console's name at its head, as every maker had its own there
+    val text = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = androidx.core.content.res.ResourcesCompat.getFont(context, com.lumera.app.R.font.outfit_medium); this.color = android.graphics.Color.WHITE; alpha = 210 }
+    text.textSize = 30f
+    text.letterSpacing = 0.12f
+    val tag = name.uppercase()
+    while (text.measureText(tag) > w - 76f && text.textSize > 16f) text.textSize -= 1f
+    c.drawText(tag, 38f, 66f, text)
     // (its edge catches the light, so it stands off the night)
     p.style = android.graphics.Paint.Style.STROKE
     p.strokeWidth = 5f

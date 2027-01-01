@@ -588,6 +588,7 @@ private fun BoxCard(
                 glyph = consoleGlyph(game.console),
                 title = game.name,
                 lit = lit,
+                stands = true,
                 modifier = Modifier.fillMaxSize(),
                 frame = if (wide) cellShape else CoverShape
             )
