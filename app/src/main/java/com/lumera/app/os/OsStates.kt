@@ -14,6 +14,10 @@ internal object OsStates {
             // Home, its Today row and what it says
             com.lumera.app.launcher.HomeToday, com.lumera.app.launcher.TodayExtra, com.lumera.app.launcher.HomeBoard, com.lumera.app.launcher.WaterLine, com.lumera.app.launcher.SleepTide, com.lumera.app.control.CcRounds, com.lumera.app.launcher.HomeExtraApps,
             com.lumera.app.launcher.OsMyLooks, com.lumera.app.launcher.OsPhotoLooks, com.lumera.app.launcher.PhotoEvening, com.lumera.app.launcher.LookSign, com.lumera.app.launcher.OsCat, com.lumera.app.launcher.QuietClock, com.lumera.app.launcher.PictureStill,
+            // (read or loaded as Home's first frame is composed, and by the overlay's and the phone's workers: how
+            // the tiles move ended the process so in CI run 53155773551)
+            com.lumera.app.launcher.HomeMotion, com.lumera.app.launcher.HomeSheets, com.lumera.app.launcher.HomeBackTo, com.lumera.app.launcher.HomePanelAsk,
+            com.lumera.app.launcher.HomeDoorKeys, com.lumera.app.launcher.TideVeil, com.lumera.app.launcher.OsDayNight, com.lumera.app.control.CcShown, com.lumera.app.ui.motion.NeonMotion, com.lumera.app.ui.motion.OsLookLight,
             com.lumera.app.launcher.HomeGamesHook, com.lumera.app.launcher.AppLeave, com.lumera.app.overlay.OsBanners,
             OsNotices, OsAppLooks, OsAccess, OsRest,
             // the film app and live TV
