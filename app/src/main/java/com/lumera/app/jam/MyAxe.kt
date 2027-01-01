@@ -395,7 +395,7 @@ internal class AxeEditor(private val strung: () -> Unit = {}, private val knocks
             AxeRow.Shape -> MyAxe.shapes(guitar) to a.shape
             AxeRow.Board -> AxeBoard.values().map { it.label } to a.board.ordinal
             AxeRow.Tune -> MyAxe.tunes(guitar).map { it.label } to MyAxe.tunes(guitar).indexOf(a.tune).coerceAtLeast(0)
-            AxeRow.Knock -> KnockFor.values().map { it.label } to JamKnock.does.ordinal
+            AxeRow.Knock -> JamKnock.places to JamKnock.place
             AxeRow.Strings -> MyAxe.counts(guitar).map { "$it" } to MyAxe.counts(guitar).indexOf(a.strings).coerceAtLeast(0)
         }
     }
@@ -405,6 +405,8 @@ internal class AxeEditor(private val strung: () -> Unit = {}, private val knocks
             val rows = rows(guitar)
             val to = rows.getOrNull(rows.indexOf(row) + dy)
             if (to == null) { snd(com.lumera.app.os.OsSounds.Kind.Edge); return false }
+            // (the row left: what is played on is trying the bass, not teaching it)
+            if (row == AxeRow.Knock) JamKnock.leave()
             row = to
             snd(com.lumera.app.os.OsSounds.Kind.Move)
             return true
@@ -413,7 +415,7 @@ internal class AxeEditor(private val strung: () -> Unit = {}, private val knocks
         val to = now + dx
         if (to !in all.indices) { snd(com.lumera.app.os.OsSounds.Kind.Edge); return false }
         val a = MyAxe.of(guitar)
-        if (row == AxeRow.Knock) { JamKnock.pick(KnockFor.values()[to]); snd(com.lumera.app.os.OsSounds.Kind.Select); return true }
+        if (row == AxeRow.Knock) { JamKnock.pick(to); snd(com.lumera.app.os.OsSounds.Kind.Select); return true }
         MyAxe.set(
             guitar,
             when (row) {

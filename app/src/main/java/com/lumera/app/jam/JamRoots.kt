@@ -273,7 +273,9 @@ internal fun RootsUnder(show: Boolean, modifier: Modifier = Modifier) {
     val names = MyAxe.names(guitar).let { listOf(it[at0], it[at0 + 1]) }
     val song = JamSong.song
     // (the song's own: what it has let go of, and what sits)
-    val play = remember(low, song) { RootsPlay(low, LetGo(JamSongs.of(song)?.clean ?: 0)) }
+    val play = remember(low, song) { RootsPlay(low, LetGo(JamSongs.cleanOf(song, guitar)), guitar) }
+    // (another song, another row: the last one's went on into it and was written as its best)
+    LaunchedEffect(play) { JamRoots.row = 0 }
     var gone by remember { mutableIntStateOf(0) }
     val frets = helps(gone < 1); val coming = helps(gone < 2); val all = helps(gone < 3)
     /** "8 in a row": said as it is reached, and gone again. */
@@ -304,12 +306,15 @@ internal fun RootsUnder(show: Boolean, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(JamRoots.TALL).graphicsLayer { alpha = there; translationY = (1f - there) * 14.dp.toPx() }) {
         val key = JamSong.key
         val now = here?.now
+        // (in the place of what comes, for as long as it is said: under it, it was the one thing at the very
+        // edge of the screen, critic 24)
+        val seen by animateFloatAsState(if (told > 0) 1f else 0f, tween(if (told > 0) 200 else 500), label = "rootsRow")
         Column(Modifier.offset(x = 96.dp, y = 12.dp).graphicsLayer { alpha = all.value }) {
             ChordName(now?.let { SongChord(it.root, it.q, JamSong.nameOf(it.root, it.q, key)) } ?: JamSong.held, (now?.let { JamSong.nameOf(it.root, it.q, key).length } ?: 1).let { if (it > 4) 23.sp else if (it > 2) 29.sp else 36.sp }, accent, tight = true)
             val next = here?.next
             BasicText(
                 if (next != null) "then ${JamSong.nameOf(next.root, next.q, key)}" else " ", maxLines = 1,
-                modifier = Modifier.graphicsLayer { alpha = coming.value },
+                modifier = Modifier.graphicsLayer { alpha = coming.value * (1f - seen) },
                 style = TextStyle(color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, fontFamily = Body)
             )
         }
@@ -320,23 +325,24 @@ internal fun RootsUnder(show: Boolean, modifier: Modifier = Modifier) {
                 drawText(l, topLeft = Offset(at.x - l.size.width / 2f, at.y - l.size.height / 2f), alpha = a)
             }
         })
-        // (under the chord's own words: up by the progress line it lay jammed between two lines, YouTube's critic 78)
-        val seen by animateFloatAsState(if (told > 0) 1f else 0f, tween(if (told > 0) 200 else 500), label = "rootsRow")
         val row = remember { intArrayOf(0) }.also { if (told > 0) it[0] = told }[0]
         if (seen > 0f) BasicText(
             "$row in a row", maxLines = 1,
-            modifier = Modifier.offset(x = 96.dp, y = 76.dp).graphicsLayer { alpha = seen },
-            style = TextStyle(color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, fontFamily = Body)
+            modifier = Modifier.offset(x = 96.dp, y = ROW_Y).graphicsLayer { alpha = seen },
+            style = TextStyle(color = accent, fontSize = 15.sp, fontFamily = Body)
         )
     }
 }
+
+/** Where "then F" stands, and "8 in a row" in its place. */
+private val ROW_Y = 56.dp
 
 /** A part of the help, 1 there and 0 gone: it leaves slowly and is soon back. */
 @Composable
 private fun helps(on: Boolean) = animateFloatAsState(if (on) 1f else 0f, tween(if (on) 500 else 2_400), label = "rootsHelp")
 
 /** What is played against it: the string that swings and from where, the roots met, the light's way. */
-internal class RootsPlay(private val low: IntArray, val help: LetGo = LetGo()) {
+internal class RootsPlay(private val low: IntArray, val help: LetGo = LetGo(), private val guitar: Boolean = false) {
     var swing = 0f; var phase = 0f
     var string = 0; var fret = 0; var root = false
     /** The note sounding now, as a place on the piece of neck seen (-1: none, or higher up). */
@@ -365,6 +371,9 @@ internal class RootsPlay(private val low: IntArray, val help: LetGo = LetGo()) {
     /** Something was played under this chord (the song is not only listened to). */
     private var hands = false
     private var root0 = -1
+    private var wasHands = false
+    private var wasRoot = -1
+    private var begun = false
 
     fun step(h: SongRound.Here?, up: Long) {
         val dt = if (last == 0L) 0f else ((up - last) / 1000f).coerceIn(0f, 0.1f)
@@ -372,16 +381,21 @@ internal class RootsPlay(private val low: IntArray, val help: LetGo = LetGo()) {
         of = h?.of ?: 0
         val m = Jam.note?.midi?.roundToInt() ?: -1
         if (h != null && h.turn != turn) {
-            if (h.turn != before[0] && turn != Int.MIN_VALUE && root0 >= 0) {
-                // (how the chord that went by was met: the song's own, and what help it still needs)
-                if (met) help.met() else help.missed(hands)
-                if (hands) { JamSongs.root(root0, met); JamSongs.clean(help.clean) }
-            }
-            hands = false; root0 = h.now.root
             if (h.turn == before[0]) {
                 // (the change never came, the song stands on its chord: as it was, nothing lost)
-                met = wasMet; JamRoots.row = before[1]; inRound = before[2]
+                met = wasMet; hands = wasHands; root0 = h.now.root; JamRoots.row = before[1]; inRound = before[2]; wasRoot = -1
             } else {
+                // how the chord before the one that goes by was met: the song's own, and what help it
+                // still needs. One behind, when no change can be taken back any more (one miss counted
+                // as two); and nothing is missed before they have played at all (the intro of a song
+                // known by heart gave all the help back)
+                if (wasRoot >= 0 && begun) {
+                    if (wasMet) help.met() else help.missed(wasHands)
+                    if (wasHands) { if (!guitar) JamSongs.root(wasRoot, wasMet); JamSongs.clean(help.clean, guitar) }
+                }
+                if (hands) begun = true
+                wasHands = hands; wasRoot = if (turn == Int.MIN_VALUE) -1 else root0
+                hands = false; root0 = h.now.root
                 // the next chord: its root not played yet, unless the hand was there a moment early
                 before = intArrayOf(turn, JamRoots.row, inRound, 0); wasMet = met
                 if (!met && turn != Int.MIN_VALUE) { JamRoots.row = 0; inRound = 0 }
@@ -442,8 +456,8 @@ internal class RootsPlay(private val low: IntArray, val help: LetGo = LetGo()) {
         JamRoots.row++
         if (JamRoots.row % 4 == 0) android.util.Log.i("JamRoots", "${JamRoots.row} in a row")
         inRound++
-        JamSongs.row(JamRoots.row)
-        if (of > 0 && inRound % of == 0) { roundAt = up; help.round(); JamSongs.clean(help.clean) }
+        if (!guitar) JamSongs.row(JamRoots.row)
+        if (of > 0 && inRound % of == 0) { roundAt = up; help.round(); JamSongs.clean(help.clean, guitar) }
     }
 }
 
@@ -465,8 +479,9 @@ private fun DrawScope.neck(
         val a = (if (f == 0) 0.6f else 0.2f) * (0.25f + 0.75f * all)
         drawLine(Color.White.copy(alpha = a), Offset(wire(f), yA - 7.dp.toPx()), Offset(wire(f), yE + 7.dp.toPx()), (if (f == 0) 2.5f else 1.2f).dp.toPx(), StrokeCap.Round)
     }
-    val taken = listOfNotNull(here?.now, here?.next).map { SongRound.place(it.root, low).second }
-    for (f in intArrayOf(3, 5, 7)) if (f !in taken) drawCircle(Color.White.copy(alpha = 0.28f * all), 2.6.dp.toPx(), Offset(x(f), (yA + yE) / 2f))
+    // (under a root there is none; but one missing where nothing else is shown gives that root away)
+    fun under(f: Int): Float = if (here?.now?.let { SongRound.place(it.root, low).second == f } == true) 1f - all else if (here?.next?.let { SongRound.place(it.root, low).second == f } == true) 1f - coming else 1f
+    for (f in intArrayOf(3, 5, 7)) if (under(f) > 0f) drawCircle(Color.White.copy(alpha = 0.28f * maxOf(all, 0.25f) * under(f)), 2.6.dp.toPx(), Offset(x(f), (yA + yE) / 2f))
     for (s in 0..1) word(names[s], 13f, Color.White, Offset(nut - 54.dp.toPx(), y(s)), 0.7f * all)
     // the strings, on out of the screen (past its edge: the whole of it drifts a little at rest)
     val edge = size.width + 30.dp.toPx()

@@ -124,11 +124,12 @@ internal object JamDebug {
             })
         }
         // the player's knock: `--es knock "dojo:28:0,31:300,33:620"` (what it does, its notes and their ms),
-        // `learn` asks for one, `learn:28:0,31:300` with what was played of it, `play` plays it on the demo bass
+        // `again:28:0,…` its first take, asked for once more, `learn` asks for one, `learn:28:0,31:300` with what was played of it, `play` plays it on the demo bass
         intent.getStringExtra("knock")?.let { v ->
             val line = v.substringAfter(':', "")
             when {
                 v == "play" -> JamKnock.knock?.notes?.forEach { Jam.testNote((it.midi - MyAxe.down(Jam.guitar)).toFloat(), Jam.frame() + 96_000L + (it.at * Jam.sampleRate()).toLong()) }
+                v.startsWith("again") -> JamKnock.debug(KnockFor.Dojo, null, emptyList(), line)
                 v.startsWith("learn") -> JamKnock.debug(KnockFor.Dojo, null, line.split(',').mapNotNull { p -> p.split(':').mapNotNull { it.toIntOrNull() }.takeIf { it.size == 2 }?.let { Knock.Note(it[0], it[1] / 1000f) } })
                 else -> JamKnock.debug(KnockFor.values().firstOrNull { it.id == v.substringBefore(':') } ?: KnockFor.Off, line)
             }

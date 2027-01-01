@@ -272,7 +272,7 @@ class DojoActivity : ComponentActivity() {
     }
 
     /** The player's own songs, the latest in front. */
-    fun songs() { DojoSongs.at = 0; DojoNav.screen = DojoNav.Screen.Songs }
+    fun songs() { DojoSongs.front = null; DojoSongs.gone = null; DojoNav.screen = DojoNav.Screen.Songs }
 
     private fun bassDone() { com.lumera.app.jam.JamKnock.leave(); com.lumera.app.jam.MyAxe.keepSet(); DojoNav.homeFocus = DojoNav.BASS; DojoNav.screen = DojoNav.Screen.Home }
 
@@ -306,6 +306,8 @@ class DojoActivity : ComponentActivity() {
             DojoNav.give.release()
             // (a press of OK is done with the bass; held, a new set of strings goes on it)
             if (DojoNav.screen is DojoNav.Screen.Bass && DojoNav.axe.okUp(false)) { bassDone(); snd(OsSounds.Kind.Select) }
+            // (and a song is put on as it is let go: held, it is taken out)
+            if (DojoNav.screen is DojoNav.Screen.Songs && DojoSongs.okUp()) { snd(OsSounds.Kind.Select); DojoSongs.ok(this) }
         }
         if (event.action == KeyEvent.ACTION_DOWN) {
             val from = DojoNav.screen
@@ -424,16 +426,13 @@ class DojoActivity : ComponentActivity() {
                 return true
             }
             is DojoNav.Screen.Songs -> {
-                val all = com.lumera.app.jam.JamSongs.all
                 when (code) {
                     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        val to = DojoSongs.at + if (code == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
-                        if (to in all.indices) DojoSongs.at = to
-                        snd(if (to in all.indices) OsSounds.Kind.Move else OsSounds.Kind.Edge)
+                        snd(if (DojoSongs.step(if (code == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1)) OsSounds.Kind.Move else OsSounds.Kind.Edge)
                     }
                     KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { DojoNav.homeFocus = DojoNav.SONGS; DojoNav.screen = DojoNav.Screen.Home; snd(OsSounds.Kind.Back) }
                     KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> snd(OsSounds.Kind.Edge)
-                    else -> { if (!ok) return false; if (repeat == 0) { snd(OsSounds.Kind.Select); all.getOrNull(DojoSongs.at)?.let { DojoSongs.play(this, it) } ?: DojoSongs.music(this) } }
+                    else -> { if (!ok) return false; if (repeat == 0) DojoSongs.okDown() else if (DojoSongs.held()) snd(OsSounds.Kind.Back) }
                 }
                 return true
             }

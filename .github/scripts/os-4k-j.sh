@@ -332,6 +332,8 @@ jam --es knock learn
 for _ in 1 2 3 4 5 6; do adb shell input keyevent 20; sleep 0.7; done
 sleep 7
 j_shot dojo-knock-teach
+jam --es knock "'again:28:0,31:300,33:620'"; sleep 6
+j_shot dojo-knock-again
 jam --es knock "'dojo:28:0,31:300,33:620'"; sleep 6
 j_shot dojo-knock-known
 adb shell input keyevent 4; sleep 2

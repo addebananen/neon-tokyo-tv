@@ -1647,7 +1647,7 @@ internal fun TunerScreen(t: Tuner) {
             Spacer(Modifier.height(6.dp))
             TunerHead(t, if (s < 0) first else -1, now, Modifier.fillMaxWidth().weight(1f))
         }
-        if (t.allAt == 0L) DojoKeys("Back" to "Skills", modifier = Modifier.align(Alignment.BottomEnd).padding(end = SIDE, bottom = 42.dp))
+        if (t.allAt == 0L) DojoKeys("Back" to "Dojo", modifier = Modifier.align(Alignment.BottomEnd).padding(end = SIDE, bottom = 42.dp))
     }
 }
 

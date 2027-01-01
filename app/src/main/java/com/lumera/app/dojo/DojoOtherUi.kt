@@ -139,18 +139,18 @@ internal fun DuetScreen(d: Duet) {
                 Spacer(Modifier.weight(1f))
                 if (d.phase == Duet.Phase.Ready || d.phase == Duet.Phase.Done) RingHint(of = if (d.focus > 1) -1 else d.focus, or = false)
                 when {
-                    kept -> DojoKeys("OK" to "Skills")
+                    kept -> DojoKeys("OK" to "Dojo")
                     d.phase == Duet.Phase.Play -> DojoKeys("Back" to "Stop")
-                    d.phase == Duet.Phase.Ready && other == null -> DojoKeys("▲ ▼" to "Tempo", "Back" to "Skills")
-                    else -> DojoKeys("Back" to "Skills")
+                    d.phase == Duet.Phase.Ready && other == null -> DojoKeys("▲ ▼" to "Tempo", "Back" to "Dojo")
+                    else -> DojoKeys("Back" to "Dojo")
                 }
             }
         }
     }
 }
 
-private val WIDE = 424.dp
-private val AWAY = 440.dp
+private val WIDE = 416.dp
+private val AWAY = 432.dp
 private const val TAIL = 9
 
 /** The other's light: that day's bass's own, gone pale. */

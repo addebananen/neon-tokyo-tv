@@ -3168,6 +3168,8 @@ $J --es jam notes > /dev/null 2>&1; sleep 2; $J --es song demo --es roots play >
 for _ in $(seq 1 30); do adb logcat -d -s JamRoots:I | grep -q "4 in a row" && break; sleep 1.5; done
 shot ytm-rest-roots; ycrash ytm-rest-roots
 sleep 2.7; shot ytm-rest-roots2; sleep 1.3; shot ytm-rest-roots3
+# (a song known by heart: the neck has let go of everything but the two strings and what is played)
+$J --ei help 3 > /dev/null 2>&1; sleep 7; shot ytm-rest-roots-heart; ycrash ytm-rest-roots-heart; $J --ei help -1 > /dev/null 2>&1
 adb logcat -d -s JamRoots:I JamSong:I NeonJam:* JamDebug:I | tail -n 60 > "$OUT/ytm-rest-roots.txt" 2>&1 || true
 grep -q "4 in a row" "$OUT/ytm-rest-roots.txt" || echo "::warning::The roots under the resting record were not played four in a row by the demo bass"
 $J --es song off --es roots off --es jam stop > /dev/null 2>&1; sleep 2

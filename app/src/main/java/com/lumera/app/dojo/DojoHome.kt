@@ -116,6 +116,13 @@ private fun TopLine(onBass: Boolean) {
         Spacer(Modifier.width(28.dp))
         BeltNow()
         Spacer(Modifier.weight(1f))
+        InPill()
+    }
+}
+
+/** What the bass comes in through, or that it doesn't. */
+@Composable
+internal fun InPill() {
         val (dot, words) = when {
             Jam.live && !Jam.simulated -> Mint to "${Jam.route?.inName ?: "Sound card"} · live"
             // (the demo bass playing or not yet: the same words, its dot says which)
@@ -130,7 +137,6 @@ private fun TopLine(onBass: Boolean) {
                 Say(words, 12.sp, color = Color.White, font = Heavy)
             }
         }
-    }
 }
 
 /** The Dojo's name; while the note from the day before rings on the bass beside it, under it which, and from when. */
@@ -199,7 +205,7 @@ private fun DoorLine(go: Pair<Skill, Int>?, onGo: Boolean, onSongs: Boolean, onO
                 Spacer(Modifier.width(9.dp))
                 Column {
                     Say("Today · 0 of ${DojoProgress.DAILY_GOAL}", 13.sp, font = Heavy)
-                    Say("starts a streak", 12.sp, color = Amber, font = Heavy)
+                    Say("one starts a streak", 12.sp, color = Amber, font = Heavy)
                 }
             }
             return@Row
@@ -214,7 +220,7 @@ private fun DoorLine(go: Pair<Skill, Int>?, onGo: Boolean, onSongs: Boolean, onO
         Spacer(Modifier.width(9.dp))
         Column {
             Say(if (done) "Goal done" else "Today · ${DojoProgress.today} of ${DojoProgress.DAILY_GOAL}", 13.sp, font = Heavy, color = if (done) Mint else Color.White)
-            Say(if (DojoProgress.streak == 0) "starts a streak" else if (DojoProgress.streak == 1) "1 day in a row" else "${DojoProgress.streak} days in a row", 12.sp, color = Amber, font = Heavy)
+            Say(if (DojoProgress.streak == 0) "one starts a streak" else if (DojoProgress.streak == 1) "1 day in a row" else "${DojoProgress.streak} days in a row", 12.sp, color = Amber, font = Heavy)
         }
     }
 }
@@ -445,7 +451,7 @@ internal fun LevelsScreen(s: Skill) {
                 Spacer(Modifier.weight(1f))
                 // (the pegs say E♭ and the lessons say E: that both are meant, said once where a lesson is chosen)
                 if (com.lumera.app.jam.MyAxe.down(false) > 0) { Say("Written as E A D G, sounds ${com.lumera.app.jam.MyAxe.bass.tune.label.lowercase().removeSuffix(" down")} lower", 13.sp, color = Soft); Spacer(Modifier.height(8.dp)) }
-                DojoKeys("OK" to "Play", "Back" to "Skills")
+                DojoKeys("OK" to "Play", "Back" to "Dojo")
             }
             Spacer(Modifier.width(30.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -49,8 +49,9 @@ internal data class JamTune(
     /** Each root (0 = C): how often it was played as it came, and how often it came. */
     val roots: Map<Int, Pair<Int, Int>> = emptyMap(),
 ) {
-    /** This root sits: played most of the times it comes. */
-    fun knows(root: Int): Boolean = roots[root]?.let { (got, of) -> got >= 6 && got >= of * 0.8f } == true
+    /** This root is known: played most of the times it comes, or the whole round played right over and over (the
+     *  line over it then says they know what comes: the two said different things, critic 24). */
+    fun knows(root: Int): Boolean = clean >= LetGo.STEPS[1] || roots[root]?.let { (got, of) -> got >= 6 && got >= of * 0.8f } == true
     val stage: Int get() = LetGo.stageOf(clean)
 }
 
@@ -74,11 +75,26 @@ internal object JamSongs {
         app = c.applicationContext
         Jam.onEngine {
             val read = runCatching { parse(prefs()?.getString("all", null)) }.getOrDefault(emptyList())
+            val gone = prefs()?.getString("out", null)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
+            val strings = prefs()?.getString("guitar", null)?.split(',')?.mapNotNull { p -> p.substringAfterLast(':').toIntOrNull()?.let { p.substringBeforeLast(':') to it } }.orEmpty()
+            android.os.Handler(android.os.Looper.getMainLooper()).post { out.addAll(0, gone); for ((k, v) in strings) guitar.putIfAbsent(k, v) }
             if (read.isNotEmpty()) android.os.Handler(android.os.Looper.getMainLooper()).post { if (all.isEmpty()) all = read; now = now?.let { n -> all.firstOrNull { it.id == n.id } ?: n } }
         }
     }
 
     private fun prefs() = app?.getSharedPreferences("neon_os_songs", Context.MODE_PRIVATE)
+
+    /** The songs taken out of the page: they don't come back by themselves. */
+    private val out = ArrayList<String>()
+    /** The whole rounds played on the guitar: the page is the bass's, but the guitar's neck lets go too. */
+    private val guitar = LinkedHashMap<String, Int>()
+
+    /** How many whole rounds of it have been played on this instrument. */
+    fun cleanOf(id: String?, onGuitar: Boolean): Int = if (onGuitar) guitar[id] ?: 0 else of(id)?.clean ?: 0
+
+    fun takeOut(t: JamTune) { all = all.filter { it.id != t.id }; out.remove(t.id); out.add(t.id); if (out.size > 200) out.removeAt(0); store() }
+    /** Taken out by mistake: where it stood. */
+    fun putBack(t: JamTune, at: Int) { out.remove(t.id); all = all.filter { it.id != t.id }.let { it.take(at) + t + it.drop(at) }; store() }
 
     fun of(id: String?): JamTune? = id?.let { i -> now?.takeIf { it.id == i } ?: all.firstOrNull { it.id == i } }
 
@@ -103,7 +119,15 @@ internal object JamSongs {
     /** A root came and was played, or not. */
     fun root(pc: Int, met: Boolean) = change { t -> val (g, o) = t.roots[pc] ?: (0 to 0); t.copy(roots = t.roots + (pc to fade(g + if (met) 1 else 0, o + 1))) }
     fun row(n: Int) { if (n > (now?.best ?: 0)) change { it.copy(best = n) } }
-    fun clean(n: Int) { if (n != now?.clean) change { it.copy(clean = n) } }
+    fun clean(n: Int, onGuitar: Boolean) {
+        if (!onGuitar) { if (n != now?.clean) change { it.copy(clean = n) }; return }
+        val id = now?.id ?: return
+        if (guitar[id] == n) return
+        guitar.remove(id); guitar[id] = n
+        if (guitar.size > MOST) guitar.remove(guitar.keys.first())
+        val line = guitar.entries.joinToString(",") { "${it.key}:${it.value}" }
+        Jam.onEngine { prefs()?.edit()?.putString("guitar", line)?.apply() }
+    }
     /** The round it goes in, told from its key's own chord where that is in it ([home]), else as it was first heard. */
     fun chords(c: List<Pair<Int, Int>>, home: Int = -1) {
         val had = now?.chords ?: return
@@ -127,13 +151,19 @@ internal object JamSongs {
     /** What is known of the song now goes with the others, once it has been played along to. */
     fun keep() {
         val t = now ?: return
-        if (!changed || (t.ms < JOINS_MS && t.best < 8)) return
+        if (!changed || (t.ms < JOINS_MS && t.best < 8) || t.id in out) return
         changed = false
         now = t.copy(at = System.currentTimeMillis())
         all = (listOf(now!!) + all.filter { it.id != t.id }).take(MOST)
-        val line = write(all)
-        Jam.onEngine { prefs()?.edit()?.putString("all", line)?.apply() }
+        store()
     }
+
+    private fun store() {
+        if (posed) return
+        val line = write(all); val gone = out.joinToString(",")
+        Jam.onEngine { prefs()?.edit()?.putString("all", line)?.putString("out", gone)?.apply() }
+    }
+    private var posed = false
 
     private fun write(l: List<JamTune>) = JSONArray().also { a ->
         for (t in l) a.put(JSONObject().put("id", t.id).put("t", t.title).put("b", t.by).put("c", t.cover).put("ms", t.ms).put("at", t.at).put("n", t.best).put("k", t.clean)
@@ -152,7 +182,7 @@ internal object JamSongs {
     }
 
     /** For pictures alone: a handful of songs at different stages, or none. Nothing is kept. */
-    fun debug(l: List<JamTune>) { all = l; now = null; changed = false }
+    fun debug(l: List<JamTune>) { posed = true; out.clear(); all = l; now = null; changed = false }
 }
 
 /** "4 min", "2 h 10 min". */

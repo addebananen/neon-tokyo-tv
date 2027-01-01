@@ -64,6 +64,13 @@ class JamOwnTest {
         assertFalse(own.begins(played(28 to 0, 31 to 300, 33 to 620, 35 to 900)))
     }
 
+    @Test fun oneNoteInEvenTimeIsNone() {
+        assertTrue(Knock(played(28 to 0, 28 to 300, 28 to 610)).plain)
+        // (a rhythm, or another note in it, is enough)
+        assertFalse(Knock(played(28 to 0, 28 to 200, 28 to 700)).plain)
+        assertFalse(Knock(played(28 to 0, 28 to 300, 31 to 600)).plain)
+    }
+
     @Test fun keptAndRead() {
         assertEquals("28:0,31:300,33:620", Knock.of(own.line())?.line())
         assertNull(Knock.of(null)); assertNull(Knock.of("")); assertNull(Knock.of("28:0,31:300"))

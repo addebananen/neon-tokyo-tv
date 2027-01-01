@@ -800,7 +800,7 @@ internal object Jam {
         val plucks = counters[JamP.C_ONSETS]
         if (plucks != seenOnsets) {
             // (the time between plucks while it is being played: what the instrument remembers)
-            if (!simulated && seenOnsets >= 0L) (now - playedAt).coerceIn(0L, 6_000L).let { more -> MyAxe.played(guitar, more); if (JamSong.chord != null) JamSongs.played(more) }
+            if (!simulated && seenOnsets >= 0L) (now - playedAt).coerceIn(0L, 6_000L).let { more -> MyAxe.played(guitar, more); if (!guitar && JamSong.chord != null) JamSongs.played(more) }
             seenOnsets = plucks; playedAt = now
             wearDue = !simulated
         }

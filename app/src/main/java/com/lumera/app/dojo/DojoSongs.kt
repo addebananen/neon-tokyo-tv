@@ -23,7 +23,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,7 +66,44 @@ import kotlin.math.pow
  * ring. OK puts the record on, its roots under it from the start.
  */
 internal object DojoSongs {
-    var at by mutableIntStateOf(0)
+    /** The record in front, by its id: played, it goes to the head of the row, and the page with it. */
+    var front by mutableStateOf<String?>(null)
+    var at: Int
+        get() = JamSongs.all.indexOfFirst { it.id == front }.coerceAtLeast(0)
+        set(v) { front = JamSongs.all.getOrNull(v)?.id }
+    /** The one just taken out, and where it stood: for a few seconds OK puts it back. */
+    var gone by mutableStateOf<Pair<JamTune, Int>?>(null)
+
+    fun step(d: Int): Boolean {
+        gone = null
+        val to = at + d
+        if (to !in JamSongs.all.indices) return false
+        at = to
+        return true
+    }
+
+    private var downAt = 0L
+    fun okDown() { downAt = android.os.SystemClock.uptimeMillis() }
+    /** OK is still down: after a moment the record in front is taken out (true as it goes). */
+    fun held(): Boolean {
+        val t = JamSongs.all.getOrNull(at)
+        if (downAt == 0L || gone != null || t == null || android.os.SystemClock.uptimeMillis() - downAt < 600L) return false
+        downAt = 0L
+        val i = at
+        JamSongs.takeOut(t)
+        at = i.coerceAtMost(JamSongs.all.size - 1)
+        gone = t to i
+        android.util.Log.i("BassDojo", "song taken out ${t.id}")
+        return true
+    }
+    fun okUp(): Boolean { val short = downAt > 0L; downAt = 0L; return short }
+
+    /** OK on the page: the record in front goes on, or the one taken out comes back. */
+    fun ok(c: Context) {
+        val g = gone
+        if (g != null) { gone = null; JamSongs.putBack(g.first, g.second); front = g.first.id; return }
+        JamSongs.all.getOrNull(at)?.let { front = it.id; play(c, it) } ?: music(c)
+    }
 
     fun play(c: Context, t: JamTune) {
         android.util.Log.i("BassDojo", "song ${t.id}")
@@ -100,7 +138,7 @@ internal object DojoSongs {
 
 /** A record's sleeve: its cover, or its own colours and first letter until that is there. */
 @Composable
-internal fun Sleeve(t: JamTune, modifier: Modifier, corner: Dp) {
+internal fun Sleeve(t: JamTune, modifier: Modifier, corner: Dp, letter: Boolean = true) {
     val hue = remember(t.id) { Math.floorMod(t.id.hashCode(), 360).toFloat() }
     Box(
         modifier.clip(RoundedCornerShape(corner)).drawBehind {
@@ -108,7 +146,7 @@ internal fun Sleeve(t: JamTune, modifier: Modifier, corner: Dp) {
         },
         contentAlignment = Alignment.Center
     ) {
-        Say(t.title.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "♪", 40.sp, color = Color.White.copy(alpha = 0.55f), font = Display)
+        if (letter) Say(t.title.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "♪", 40.sp, color = Color.White.copy(alpha = 0.55f), font = Display)
         if (t.cover.isNotEmpty()) coil.compose.AsyncImage(t.cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
 }
@@ -117,8 +155,16 @@ internal fun Sleeve(t: JamTune, modifier: Modifier, corner: Dp) {
 internal fun SongsScreen() {
     val own = accentOf(false)
     val all = JamSongs.all
-    val at = DojoSongs.at.coerceIn(0, (all.size - 1).coerceAtLeast(0))
+    val at = DojoSongs.at
     val t = all.getOrNull(at)
+    val gone = DojoSongs.gone
+    val live = com.lumera.app.jam.Jam.live
+    val c = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(gone) { if (gone != null) { kotlinx.coroutines.delay(5_000); DojoSongs.gone = null } }
+    // the bass stays in the hands here too: the low E puts on the record in front, A and D leaf
+    LetRingLoop(t?.id, if (t == null) 0 else 3, focus = {}) { i ->
+        when (i) { 0 -> { DojoSongs.gone = null; DojoSongs.ok(c) }; 1 -> DojoSongs.step(1); else -> DojoSongs.step(-1) }
+    }
     Box(Modifier.fillMaxSize()) {
         DojoBackdrop(own)
         Box(Modifier.fillMaxSize().padding(top = 26.dp)) {
@@ -127,11 +173,12 @@ internal fun SongsScreen() {
                 Spacer(Modifier.height(2.dp))
                 val heart = all.count { it.stage == 3 }
                 Say(
-                    if (all.isEmpty()) "Play along to a song on YouTube and it stands here the next time"
+                    if (all.isEmpty()) "Play along to a song on YouTube and it shows up here"
                     else listOfNotNull("${all.size} ${if (all.size == 1) "song" else "songs"}", "${longOf(all.sumOf { it.ms })} played along", if (heart > 0) "$heart by heart" else null).joinToString(" · "),
                     13.sp, color = Soft
                 )
             }
+            Box(Modifier.align(Alignment.TopEnd).padding(end = SIDE, top = 4.dp)) { InPill() }
             Crate(all, at, Modifier.padding(top = 70.dp))
             if (t != null) Row(Modifier.padding(start = SIDE, end = SIDE, top = 284.dp).fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
@@ -146,14 +193,21 @@ internal fun SongsScreen() {
                 val sits = t?.let { s -> s.chords.map { it.first }.distinct().let { r -> r.count { s.knows(it) } to r.size } }
                 Say(
                     when {
+                        gone != null -> "Taken out: ${gone.first.title}"
                         t == null -> "Forty-five seconds of playing is enough"
-                        sits == null || sits.second == 0 -> "Its round comes once it has been heard twice"
-                        sits.first == sits.second -> "Every root of it sits"
+                        sits == null || sits.second == 0 -> "Play it once more and its chords show here"
+                        sits.first == sits.second -> "You know every root"
                         sits.first == 0 -> "${sits.second} roots to find"
-                        else -> "${sits.first} of ${sits.second} roots sit"
+                        else -> "You know ${sits.first} of ${sits.second} roots"
                     }, 13.sp, Modifier.weight(1f), color = Soft
                 )
-                if (t == null) DojoKeys("OK" to "YouTube Music", "Back" to "Dojo") else DojoKeys("OK" to "Play along", "Back" to "Dojo")
+                if (gone != null) DojoKeys("OK" to "Put it back", "Back" to "Dojo")
+                else if (t == null) DojoKeys("OK" to "YouTube Music", "Back" to "Dojo")
+                else {
+                    RingHint(of = 0)
+                    // (with no bass in, the roots don't come: it only plays)
+                    DojoKeys("OK" to if (live) "Play along" else "Play", "Hold OK" to "Take out", "Back" to "Dojo")
+                }
             }
         }
     }
@@ -190,6 +244,13 @@ private fun Crate(all: List<JamTune>, at: Int, modifier: Modifier) {
                 Modifier.offset(x = x, y = BIG - big).gives(DojoNav.give, front).size(big).drawBehind { focusRim(lit, 16.dp.toPx()) }
                     .graphicsLayer { alpha = 0.62f + 0.38f * lit }
             ) { Sleeve(t, Modifier.fillMaxSize(), 16.dp) }
+            // (the strings: the low E rings on the one in front until it goes on, A the next, D the one before)
+            val s = when (i - at) { 0 -> 0; 1 -> 1; -1 -> 2; else -> -1 }
+            LetRing.string(s)?.let { name ->
+                Box(Modifier.offset(x = x, y = BIG - big).size(big).drawBehind { ringFill(LetRing.fillOf(s), accentOf(false).copy(alpha = 0.5f), 16.dp.toPx()) }.padding(9.dp)) {
+                    Box(Modifier.align(Alignment.TopEnd).drawBehind { drawCircle(Color(0xFF0B1220).copy(alpha = 0.72f), size.minDimension / 2f + 4.dp.toPx()) }) { StringTag(name, LetRing.fillOf(s), size = 24) }
+                }
+            }
             // (how far it is known: the string along its foot, lit as the help has gone)
             Spacer(Modifier.offset(x = x, y = BIG + 8.dp).width(big).height(5.dp).drawBehind {
                 val y = size.height / 2f
@@ -215,8 +276,11 @@ private fun RoundStrings(t: JamTune?, modifier: Modifier) {
     val names = MyAxe.names(false).let { listOf(it[o], it[o + 1]) }
     val chords = t?.chords.orEmpty()
     val key = remember(t?.id) { chords.firstOrNull()?.let { com.lumera.app.jam.SongKey(it.first, it.second == 1, "") } }
-    val run = rememberInfiniteTransition(label = "DojoRound").animateFloat(0f, chords.size.coerceAtLeast(1).toFloat(), infiniteRepeatable(tween(1_500 * chords.size.coerceAtLeast(1), easing = LinearEasing)), label = "DojoRoundAt")
+    // (only where there is something to run: an endless animation costs its frames even when nothing moves)
+    val run = if (still || chords.isEmpty()) null else rememberInfiniteTransition(label = "DojoRound").animateFloat(0f, chords.size.coerceAtLeast(1).toFloat(), infiniteRepeatable(tween(1_500 * chords.size.coerceAtLeast(1), easing = LinearEasing)), label = "DojoRoundAt")
     val words = rememberTextMeasurer()
+    // (each word laid out once: the measurer keeps eight, the page draws ten, and every frame laid them all out anew)
+    val laid = remember { HashMap<String, androidx.compose.ui.text.TextLayoutResult>() }
     Box(modifier) {
         // (its chords in words, in the room before the nut)
         val said = chords.joinToString("  ") { JamSong.nameOf(it.first, it.second, key) }
@@ -227,7 +291,7 @@ private fun RoundStrings(t: JamTune?, modifier: Modifier) {
             fun wire(f: Int) = nut + long * (1f - 2f.pow(-f / 12f))
             fun x(f: Int) = if (f == 0) nut - 19.dp.toPx() else (wire(f - 1) + wire(f)) / 2f
             val yA = 18.dp.toPx(); val yE = 54.dp.toPx()
-            fun word(s: String, sp: Float, c: Color, p: Offset) { val l = words.measure(s, TextStyle(color = c, fontSize = sp.sp, fontFamily = Heavy)); drawText(l, topLeft = Offset(p.x - l.size.width / 2f, p.y - l.size.height / 2f)) }
+            fun word(s: String, sp: Float, c: Color, p: Offset) { val l = laid.getOrPut("$s|$sp|${c.value}") { words.measure(s, TextStyle(color = c, fontSize = sp.sp, fontFamily = Heavy)) }; drawText(l, topLeft = Offset(p.x - l.size.width / 2f, p.y - l.size.height / 2f)) }
             for (f in 0..7) drawLine(Color.White.copy(alpha = if (f == 0) 0.6f else 0.2f), Offset(wire(f), yA - 8.dp.toPx()), Offset(wire(f), yE + 8.dp.toPx()), (if (f == 0) 2.5f else 1.2f).dp.toPx(), StrokeCap.Round)
             val rest = lerp(own, Color.White, 0.72f).copy(alpha = 0.5f)
             for (s in 0..1) {
@@ -238,7 +302,7 @@ private fun RoundStrings(t: JamTune?, modifier: Modifier) {
             if (chords.isEmpty()) { for (f in intArrayOf(3, 5, 7)) drawCircle(Color.White.copy(alpha = 0.28f), 2.6.dp.toPx(), Offset(x(f), (yA + yE) / 2f)); return@drawBehind }
             val places = chords.map { SongRound.place(it.first, low) }
             fun spot(i: Int) = places[Math.floorMod(i, places.size)].let { Offset(x(it.second), if (it.first == 0) yE else yA) }
-            val now = if (still) -1f else run.value
+            val now = run?.value ?: -1f
             val r = 14.dp.toPx()
             // (the light between two roots: it waits on each, and goes over in the last third)
             if (now >= 0f && chords.size > 1) {
@@ -286,12 +350,12 @@ internal fun SongsCard(focused: Boolean, modifier: Modifier = Modifier) {
             .padding(start = 12.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(width = 46.dp, height = 36.dp)) {
+        Box(Modifier.size(width = 52.dp, height = 36.dp)) {
             for (i in 2 downTo 0) {
                 val t = all.getOrNull(i)
-                val m = Modifier.offset(x = (i * 8).dp, y = (i * 2).dp).size((34 - i * 4).dp)
-                // (each sleeve's own edge, or three dark ones were one blot)
-                if (t != null) Sleeve(t, m.graphicsLayer { alpha = 1f - 0.22f * i }, 6.dp)
+                val m = Modifier.offset(x = (i * 11).dp, y = (i * 2.5f).dp).size((34 - i * 5).dp)
+                // (each sleeve whole, with a dark edge of its own: seen through each other, the ones behind were one blot)
+                if (t != null) Sleeve(t, m.drawBehind { drawRoundRect(Color(0xFF0A1226), Offset(-1.5.dp.toPx(), -1.5.dp.toPx()), Size(size.width + 3.dp.toPx(), size.height + 3.dp.toPx()), CornerRadius(7.dp.toPx())) }, 6.dp, letter = i == 0)
                 else if (all.isEmpty()) Spacer(m.drawBehind {
                     drawRoundRect(lerp(Color(0xFF16223D), own, 0.10f), cornerRadius = CornerRadius(6.dp.toPx()))
                     drawRoundRect(own.copy(alpha = 0.8f - 0.25f * i), cornerRadius = CornerRadius(6.dp.toPx()), style = Stroke(1.4.dp.toPx()))
@@ -301,7 +365,7 @@ internal fun SongsCard(focused: Boolean, modifier: Modifier = Modifier) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Say("Your songs", 16.sp, font = Heavy)
-            Say(if (all.isEmpty()) "Play to YouTube" else all.size.let { if (it == 1) "1 to play along to" else "$it to play along to" }, 12.sp, color = Soft)
+            Say(if (all.isEmpty()) "Play along to start" else all.size.let { if (it == 1) "1 song" else "$it songs" }, 12.sp, color = Soft)
         }
         LetRing.string(s)?.let { StringTag(it, LetRing.fillOf(s)); Spacer(Modifier.width(4.dp)) }
     }
@@ -316,7 +380,7 @@ internal fun SongsLine() {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Say(if (t == null) "The records you play along to, kept with their roots" else "Last: ${t.title}", 16.sp, font = Heavy)
-            Say(if (t == null) "They gather by themselves as you play to YouTube" else DojoSongs.help(t), 13.sp, color = Soft)
+            Say(if (t == null) "They gather by themselves as you play to music on YouTube" else DojoSongs.help(t), 13.sp, color = Soft)
         }
         RingHint(of = DojoNav.SONGS_STRING)
         DojoKeys("OK" to "Open", soundKeys())

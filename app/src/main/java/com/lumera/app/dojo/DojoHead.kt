@@ -97,7 +97,8 @@ internal fun TunerHead(t: Tuner, ask: Int, now: () -> Long, modifier: Modifier) 
             // the strings that have something to say, from post to nut and along the neck
             for (i in 0 until plan.n) {
                 val p = plan.posts[i]
-                val c = if (won[i] > 0.02f || (i == on && inTune)) Mint else if (i == on) lerp(glow, Color.White, 0.5f) else if (i == ask) glow else continue
+                // (the one heard says how it is now: a string once in tune stood green while the needle was sharp)
+                val c = if (i == on) (if (inTune) Mint else lerp(glow, Color.White, 0.5f)) else if (won[i] > 0.02f) Mint else if (i == ask) glow else continue
                 val a = if (i == on) 1f else if (i == ask) 0.55f + 0.35f * sin(time / 420.0).toFloat() else 0.85f * won[i].coerceIn(0f, 1f)
                 val post = g.at(p.first, p.second)
                 val nut = g.at(plan.nut, plan.stringY(i, plan.nut))
@@ -120,12 +121,12 @@ internal fun TunerHead(t: Tuner, ask: Int, now: () -> Long, modifier: Modifier) 
                 val rr = r * (1f + 0.08f * done + if (here) 0.06f else 0f)
                 drawCircle(Color.Black.copy(alpha = 0.35f), rr + 1.5.dp.toPx(), c + Offset(0f, 1.5.dp.toPx()))
                 // (plucked: filled with the bass's own colour, as every played note is; in tune: mint)
-                drawCircle(lerp(if (here) lerp(Color(0xFF0C1427), glow, 0.85f) else Color(0xFF0C1427), Mint, if (here && inTune) 1f else done.coerceIn(0f, 1f)), rr, c)
+                drawCircle(lerp(if (here) lerp(Color(0xFF0C1427), glow, 0.85f) else Color(0xFF0C1427), Mint, if (here) (if (inTune) 1f else 0f) else done.coerceIn(0f, 1f)), rr, c)
                 if (i == ask) {
                     val b = 0.5f + 0.5f * sin(time / 420.0).toFloat()
                     drawCircle(glow.copy(alpha = 0.18f + 0.18f * b), rr + 5.dp.toPx() * b, c, style = Stroke(4.dp.toPx()))
                     drawCircle(lerp(glow, Color.White, 0.35f), rr, c, style = Stroke(2.5.dp.toPx()))
-                } else drawCircle(if (here) (if (inTune) Mint else lerp(glow, Color.White, 0.35f)) else lerp(Color.White.copy(alpha = 0.45f), Mint, done.coerceIn(0f, 1f)), rr, c, style = Stroke((if (here) 2.6f else 1.6f).dp.toPx()))
+                } else drawCircle(if (here) (if (inTune || done > 0.5f) Mint else lerp(glow, Color.White, 0.35f)) else lerp(Color.White.copy(alpha = 0.45f), Mint, done.coerceIn(0f, 1f)), rr, c, style = Stroke((if (here) 2.6f else 1.6f).dp.toPx()))
                 if (here && hold > 0f && done < 0.5f) drawArc(Mint, -90f, 360f * hold, false, c - Offset(rr, rr), Size(rr * 2f, rr * 2f), style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round))
                 // (the flat in the OS's own hand: the font's is a hairline, E♭ read as E from the sofa)
                 val nm = t.name(i)
