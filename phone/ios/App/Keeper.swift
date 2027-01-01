@@ -189,15 +189,17 @@ final class Keeper {
         case "fwd10": state.position = moved(10); state.at = now
         default: break
         }
-        if state != before {
-            put(force: false)
-            regret?.cancel()
-            regret = Task { [weak self] in try? await Task.sleep(for: .seconds(6)); guard !Task.isCancelled, let self else { return }; self.state = before; self.put(force: false) }
-        }
+        let guessed = state != before
+        if guessed { put(force: false); regret?.cancel() }
         if line == nil { follow() }
         var ok = await box.press(key)
         // (the box may have another address since the app last looked)
         if !ok, await box.find() != nil { ok = await box.press(key) }
-        if !ok, state != before { regret?.cancel(); state = before; put(force: false) }
+        // (the TV has said what it plays since: that stands)
+        guard guessed, heardAt < now else { return }
+        regret?.cancel()
+        if !ok { state = before; put(force: false); return }
+        // (the wait for its word begins once the press is with it: on a slow line the card went back and then there again)
+        regret = Task { [weak self] in try? await Task.sleep(for: .seconds(6)); guard !Task.isCancelled, let self else { return }; self.state = before; self.put(force: false) }
     }
 }

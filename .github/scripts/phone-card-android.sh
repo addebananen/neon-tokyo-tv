@@ -58,6 +58,8 @@ shot 2-lock-film
 adb shell input keyevent KEYCODE_VOLUME_UP; sleep 2
 adb shell dumpsys media_session | grep -E "volumeType=REMOTE"; [ "$API" -lt 33 ] || { [ -n "$(spot "Living room")" ] && echo "the card names the TV" || echo "::warning::API $API: the card does not say the TV's name: $(grep -oE '(text|content-desc)="[^"]+"' /tmp/w.xml | tr '\n' ' ' | cut -c1-500)"; }
 pressed | grep -q volup && echo "the volume key steers the TV" || fail "the volume key did not reach the box" volume
+# (Android's own volume panel stands beside the card a while, and takes the first tap outside it for its goodbye)
+sleep 6
 for b in "Pause" "On 10 seconds"; do tap "$b" || fail "no '$b' on the lock screen" "$(echo $b | tr ' ' -)"; shot "3-$(echo $b | tr ' ' -)"; sleep 2; echo "after $b: $(pressed)"; done
 shot 3-lock-paused
 P1=$(pressed); echo "pressed: $P1"
@@ -81,6 +83,8 @@ adb shell dumpsys media_session | grep -q "Midnight Pretenders" || fail "the car
 [ -n "$REMOTE" ] && adb shell input tap $REMOTE || fail "no Remote button on the card" remote-button
 sleep 9; shot 5-remote-from-card
 adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "$P" || fail "the Remote button did not open the remote" remote
+# (Android 13 and later ask for the phone's code first)
+if [ "$API" -ge 33 ]; then adb shell input text 1234; adb shell input keyevent KEYCODE_ENTER; sleep 6; shot 5b-remote-after-code; fi
 # nothing plays: the card goes
 said '{"playing":null}'; lock; shot 6-lock-rest
 # the phone runs out of memory and lets the app go: the card comes back by itself
