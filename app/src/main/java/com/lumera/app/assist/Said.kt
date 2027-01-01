@@ -41,6 +41,8 @@ sealed class Ask {
     /** 0 takes the timer away. */
     data class Sleep(val minutes: Int) : Ask()
     data object Standby : Ask()
+    /** The PC with the games: woken, or put to sleep. */
+    data class Computer(val on: Boolean) : Ask()
 
     data class Weather(val day: LocalDate?) : Ask()
     data object Clock : Ask()
@@ -377,6 +379,8 @@ object Sentence {
         return null
     }
 
+    private val computer = re("^((?:starta|sätt på|slå på|väck|sätt igång|stäng av|slå av|släck|sätt|söv|start|turn on|switch on|wake|turn off|switch off|put|sleep|shut down) (?:upp |up )?)(?:min |speldatorn? |my |the )?(?:dator|datorn|speldatorn|pc|pcn|pc:n|computer|gaming pc)(?: (?:i viloläge|i sömn|på vila|to sleep|up))?$")
+
     private fun film(s: String, w: List<String>): Ask? {
         if (goingOn.containsMatchIn(s)) return Ask.Continue
         if (pause.containsMatchIn(s) && w.size <= 3) return Ask.Media(Ask.Press.Pause)
@@ -387,6 +391,8 @@ object Sentence {
         // (so many seconds or minutes, or as far as the remote's own button goes)
         back.first(s)?.let { m -> val l = SpokenTime.length(m.g(1)?.split(' ').orEmpty()); if (l != null || w.size <= 3) return Ask.Seek(-(l?.value ?: 15_000L)) }
         forward.first(s)?.let { m -> val l = SpokenTime.length(m.g(1)?.split(' ').orEmpty()); if (l != null || w.size <= 3) return Ask.Seek(l?.value ?: 30_000L) }
+        // (the PC by its own word, before the TV's "stäng av" is thought of)
+        computer.first(s)?.let { m -> return Ask.Computer(re("^(?:starta|sätt på|slå på|väck|sätt igång|start|turn on|switch on|wake)").containsMatchIn(m.g(1)!!)) }
         off.first(s)?.let { m ->
             if (!re("^(?:stäng av|slå av|turn off|switch off|släck) (?!(?:tv|tvn|teven|boxen|allt|the tv|the box|dig|everything|om|in|efter|after)\\b)").containsMatchIn(s)) {
                 val l = SpokenTime.length(m.g(1)?.split(' ').orEmpty())

@@ -21,6 +21,7 @@ internal object AssistDemo {
             // (a journey, stopped so many seconds in: "trip film 0.42"; "trip over")
             "trip" -> if (w[1] == "over") Trips.pretendOver() else Trips.pretend(c, TripKind.entries.first { it.name.equals(w[1], true) }, w[2].toFloat()) {
                 android.graphics.BitmapFactory.decodeResource(c.resources, com.lumera.app.R.drawable.home_style_dusk)?.let { b -> Trips.of(b.asImageBitmap()) } }
+            "pc" -> PcLink.pretend(w.getOrNull(1))
             "voice" -> { AssistPrefs.setVoice(c, HomeProfiles.get(c).active().id, AssistVoice.of(w[1])); Island.voice = AssistVoice.of(w[1]) }
             "off" -> { AssistTimers.take(c, AssistTimers.all.map { it.id }); Assist.close() }
         }

@@ -58,6 +58,10 @@ class AssistTest {
         assertEquals(Ask.Seek(-30_000L), ask("spola tillbaka trettio sekunder").ask)
         assertEquals(Ask.Media(Ask.Press.Pause), ask("pausa").ask)
         assertEquals(Ask.Sleep(30), ask("stäng av tv:n om en halvtimme").ask)
+        assertEquals(Ask.Computer(false), ask("stäng av datorn").ask)
+        assertEquals(Ask.Computer(false), ask("sätt datorn i viloläge").ask)
+        assertEquals(Ask.Computer(true), ask("väck datorn").ask)
+        assertEquals(Ask.Computer(true), ask("wake up the pc").ask)
         assertEquals(Ask.WhatSaid, ask("vad sa han").ask)
         assertTrue(ask("flurk blarg snork").ask is Ask.Unknown)
     }

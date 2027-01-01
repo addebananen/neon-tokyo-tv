@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -143,14 +144,27 @@ internal class Buddy(var kin: Kin) {
         glow.to(g.glow, dt); boxy.to(g.boxy, dt); arm.to(g.arm, dt); stir.to(g.stir, dt); tip.to(g.tip + kin.tip, dt); big.to(g.size, dt); turn.to(g.turn, dt)
     }
 
-    /** A streak of light just inside its wall, from angle [a0] to [a1]. */
-    private fun shine(d: DrawScope, c: Offset, r: Float, a0: Float, a1: Float, w: Float, al: Float) = with(d) {
-        outline(c, r, -0.19f * r)
-        val i0 = (a0 / TAU * N).toInt(); val i1 = (a1 / TAU * N).toInt()
-        val p = Path().apply { for (i in i0..i1) { val k = i % N; if (i == i0) moveTo(px[k], py[k]) else lineTo(px[k], py[k]) } }
-        drawPath(p, Color.White.copy(alpha = al * 0.28f), style = Stroke(w * r * 1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawPath(p, Color.White.copy(alpha = al), style = Stroke(w * r, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    /** A light that lies on its wall from angle [a0] to [a1]: widest in its middle, bright at its upper end, gone at the lower. */
+    private fun shine(d: DrawScope, c: Offset, r: Float, a0: Float, a1: Float, wide: Float, al: Float, bright: Float = 0f) = with(d) {
+        outline(c, r, -0.115f * r)
+        val m = 26
+        fun on(t: Float): Offset { val f = (a0 + (a1 - a0) * t) / TAU * N; val i = floor(f).toInt(); val k = f - i; val p = Offset(px[i % N], py[i % N]); val q = Offset(px[(i + 1) % N], py[(i + 1) % N]); return p + (q - p) * k }
+        fun shape(grow: Float) = Path().apply {
+            for (i in 0..2 * m) {
+                val out = i <= m; val t = (if (out) i else 2 * m - i) / m.toFloat(); val p = on(t); val to = c - p; val l = to.getDistance().coerceAtLeast(1f)
+                // (an ellipse laid along the wall: round at its ends, whatever its length)
+                val w = wide * sqrt(max(0f, 1f - (2 * t - 1).pow(2))); val deep = r * (wide / 2 + (if (out) -w / 2 - grow else w / 2 + grow))
+                val q = p + to / l * deep; if (i == 0) moveTo(q.x, q.y) else lineTo(q.x, q.y)
+            }
+            close()
+        }
+        val ends = listOf(Color.White.copy(alpha = al), Color.White.copy(alpha = al * (0.12f + 0.88f * bright))); val b = Brush.linearGradient(ends, on(1f), on(0f))
+        for (k in 3 downTo 1) drawPath(shape(0.010f * k), b, alpha = 0.16f)
+        drawPath(shape(0f), b)
     }
+
+    /** A line on [p] that fades out to both sides, [w] wide in all. */
+    private fun soft(d: DrawScope, p: Path, b: Brush, w: Float, al: Float, n: Int = 12) { for (k in 1..n) d.drawPath(p, b, alpha = (al * 2f * (n + 1 - k) / (n * (n + 1f))).coerceIn(0f, 1f), style = Stroke(w * k / n, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
 
     private val px = FloatArray(N); private val py = FloatArray(N)
 
@@ -213,12 +227,14 @@ internal class Buddy(var kin: Kin) {
             drawCircle(Brush.radialGradient(0f to lerp(light, Color.White, 0.35f).copy(alpha = (0.78f + 0.22f * lit).coerceAtMost(1f) * fade), 0.45f to light.copy(alpha = 0.50f * fade), 1f to Color.Transparent, center = warm, radius = r * 1.25f), r * 1.25f, warm)
             if (lit > 0.4f) drawCircle(Brush.radialGradient(listOf(light.copy(alpha = ((lit - 0.4f) * 0.75f).coerceIn(0f, 0.8f) * fade), Color.Transparent), c, r * 1.15f), r * 1.15f, c)
             // the darker inside of its wall
-            drawPath(body, Brush.verticalGradient(listOf(lerp(deep, Color.Black, 0.55f).copy(alpha = 0.55f * fade), Color.Transparent, lerp(light, Color.White, 0.6f).copy(alpha = 0.55f * fade)), c.y - rr, c.y + rr), style = Stroke(r * 0.16f))
+            soft(this, body, Brush.verticalGradient(0f to lerp(deep, Color.Black, 0.70f), 0.55f to lerp(deep, Color.Black, 0.45f), 0.8f to deep.copy(alpha = 0f), startY = c.y - rr, endY = c.y + rr), r * 0.62f, 0.80f * fade)
+            // the light that went through it comes together along its foot
+            soft(this, body, Brush.verticalGradient(0.50f to lerp(light, Color.White, 0.55f).copy(alpha = 0f), 1f to lerp(light, Color.White, 0.55f), startY = c.y - rr, endY = c.y + rr), r * 0.34f, 1.25f * fade)
             // small air on its way up
             for (i in 0 until 3) { val p = ((t * (0.16f + 0.05f * i) + i * 0.37f) % 1f); val bx = c.x + r * (0.55f - 0.5f * i) + sin(t * 1.3f + i) * r * 0.05f; val by = c.y + r * (0.85f - 1.5f * p); drawCircle(Color.White.copy(alpha = 0.26f * sin(PI.toFloat() * p) * fade), r * (0.045f + 0.012f * i), Offset(bx, by)) }
         }
         // the room's light on its shoulder, following its wall wherever that goes
-        shine(this, c, r, 3.55f, 4.42f, 0.105f, 0.72f * fade); shine(this, c, r, 4.60f, 4.68f, 0.085f, 0.60f * fade); shine(this, c, r, 0.55f, 1.15f, 0.045f, 0.42f * fade)
+        shine(this, c, r, 3.38f, 4.42f, 0.20f, 0.80f * fade); shine(this, c, r, 4.55f, 4.74f, 0.095f, 0.66f * fade, 1f); shine(this, c, r, 0.45f, 1.15f, 0.07f, 0.42f * fade, 0.6f)
         drawPath(body, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.50f * fade), Color.White.copy(alpha = 0.04f * fade), Color.White.copy(alpha = 0.30f * fade)), c.y - rr, c.y + rr), style = Stroke(r * 0.024f))
         eyes(this, c, r * big.v, fade)
         if (props) before(this, c, r, fade)
@@ -248,8 +264,8 @@ internal class Buddy(var kin: Kin) {
                 if (i == 0) p.moveTo(fx, fy) else p.lineTo(fx, fy)
             }
             val w = r * lerpF(lerpF(0.088f, 0.215f * turnAway, smooth(0.02f, 0.5f, o)) * (1f + 0.12f * wide.v), 0.115f, hp)
-            for (k in 1..4) drawPath(p, Color.White.copy(alpha = 0.055f * fade), style = Stroke(w * (1f + 0.34f * k), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(p, Color.White.copy(alpha = fade), style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            soft(this, p, SolidColor(Color.White), w * 2.9f, 0.42f * fade)
+            drawPath(p, Brush.verticalGradient(listOf(Color.White, lerp(Color.White, kin.light, 0.30f)), ey - hh - w / 2, ey + hh + w / 2), alpha = fade, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
 

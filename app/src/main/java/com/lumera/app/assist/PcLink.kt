@@ -50,6 +50,7 @@ internal object PcLink {
         private set
 
     private val live = ConcurrentHashMap<String, Live>()
+    private val told = ConcurrentHashMap<String, List<PcGame>>()
     private val asks = ConcurrentHashMap<Int, CompletableDeferred<Boolean>>()
     private val n = AtomicInteger()
     private val knocking = AtomicInteger()
@@ -64,7 +65,7 @@ internal object PcLink {
     fun start(c: Context) {
         if (!NeonOs.box) return
         box = c.applicationContext
-        thread(name = "pc-link") { val l = read(c); main.post { known = l }; if (l.isNotEmpty()) open() }
+        thread(name = "pc-link") { val l = read(c); l.forEach { p -> told[p.id] = list(runCatching { JSONArray(store(c).getString("games|${p.id}", "[]")) }.getOrNull()) }; main.post { known = l; AssistLibrary.forget() }; if (l.isNotEmpty()) open() }
     }
 
     fun stop() { close(); box = null }
@@ -85,7 +86,7 @@ internal object PcLink {
     }
     fun answer(yes: Boolean) { door?.said?.complete(yes); door = null }
 
-    fun forget(id: String) { keep(read(box ?: return).filter { it.id != id }); live.remove(id)?.socket?.close(); seen() }
+    fun forget(id: String) { box?.let { store(it).edit().remove("games|$id").apply() }; told.remove(id); keep(read(box ?: return).filter { it.id != id }); live.remove(id)?.socket?.close(); seen() }
 
     @Synchronized private fun open() {
         if (server != null || box == null) return
@@ -146,6 +147,8 @@ internal object PcLink {
         }
     }
 
+    private fun list(a: JSONArray?): List<PcGame> = if (a == null) emptyList() else (0 until minOf(a.length(), 2_000)).mapNotNull { a.optJSONObject(it)?.let { o -> PcGame(o.optString("id"), o.optString("title").take(90), o.optString("store")) } }.filter { it.id.isNotEmpty() && it.title.isNotBlank() }
+
     private fun hear(l: Live, m: JSONObject) {
         when (m.optString("t")) {
             "hi" -> {
@@ -153,14 +156,17 @@ internal object PcLink {
                 val name = m.optString("name").take(40).ifBlank { l.pc.name }; val mac = m.optString("mac").takeIf { MAC.matches(it) } ?: l.pc.mac
                 if (name != l.pc.name || mac != l.pc.mac) box?.let { c -> keep(read(c).map { if (it.id == l.pc.id) it.copy(name = name, mac = mac) else it }) }
             }
-            "games" -> { val a = m.optJSONArray("games") ?: return; l.games = (0 until minOf(a.length(), 2_000)).mapNotNull { a.optJSONObject(it)?.let { o -> PcGame(o.optString("id"), o.optString("title").take(90), o.optString("store")) } }.filter { it.id.isNotEmpty() && it.title.isNotBlank() }; Log.i(TAG, "${l.games.size} games on the PC"); AssistLibrary.forget() }
+            "games" -> { val a = m.optJSONArray("games") ?: return; l.games = list(a); told[l.pc.id] = l.games; box?.let { store(it).edit().putString("games|${l.pc.id}", a.toString()).apply() }; Log.i(TAG, "${l.games.size} games on the PC"); AssistLibrary.forget() }
             "did" -> asks.remove(m.optInt("q"))?.complete(m.optBoolean("ok"))
             "beat" -> l.line.say(JSONObject().put("t", "beat"))
         }
     }
 
-    /** The games on PCs that are in touch. */
-    val games: List<Pair<Pc, PcGame>> get() = live.values.flatMap { l -> l.games.map { l.pc to it } }
+    /** Every game on the PCs it knows: a PC that sleeps has the ones it told of last, and is woken for them. */
+    val games: List<Pair<Pc, PcGame>> get() = known.flatMap { p -> (live[p.id]?.games?.takeIf { it.isNotEmpty() } ?: told[p.id].orEmpty()).map { p to it } }
+    fun find(key: String): Pair<Pc, PcGame>? = games.firstOrNull { (p, g) -> key(p, g) == key }
+    fun key(p: Pc, g: PcGame) = "link:${p.id}:${g.id}"
+    fun awake(p: Pc) = live.containsKey(p.id)
     fun streams(pc: Pc) = live[pc.id]?.streams == true
 
     private suspend fun ask(id: String, m: JSONObject): Boolean {
@@ -188,5 +194,5 @@ internal object PcLink {
     private val MAC = Regex("(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")
 
     /** For the pictures. */
-    internal fun pretend(digits: String?) { door = digits?.let { AtDoor("Spelrummet", it, CompletableFuture()) }; if (digits == null) { known = listOf(Pc("x", "Spelrummet", "", null)); awake = setOf("x") } }
+    internal fun pretend(digits: String?) { door = digits?.let { AtDoor("Spelrummet", it, CompletableFuture()) }; if (digits == null) { known = listOf(Pc("x", "Spelrummet", "", null)); awake = setOf("x"); told["x"] = listOf("Hades", "Forza Horizon 5", "Celeste").map { PcGame("steam:$it", it, "Steam") } } }
 }

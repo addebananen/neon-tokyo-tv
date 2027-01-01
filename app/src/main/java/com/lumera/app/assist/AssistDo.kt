@@ -20,6 +20,7 @@ import com.lumera.app.launcher.LightTone
 import com.lumera.app.launcher.NeonHomeActivity
 import com.lumera.app.launcher.NowPlaying
 import com.lumera.app.launcher.WeatherKind
+import com.lumera.app.os.PcLibrary
 import com.lumera.app.overlay.NeonOverlayService
 import com.lumera.app.remote_input.phone.PhoneFind
 import com.lumera.app.remote_input.phone.RemoteActions
@@ -129,6 +130,8 @@ internal object AssistDo {
             }
             Ask.Standby -> { later(1_300) { NeonOverlayService.current?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) }; Reply(Glyph.Power, t(sv, "Hej då", "Goodbye"), brief = true, act = Act.Night) }
 
+            is Ask.Computer -> computer(c, a.on, sv)
+
             is Ask.Weather -> weather(c, a.day, now, sv)
             Ask.Clock -> Reply(Glyph.Clock, AssistWords.clock(now), say = t(sv, "Klockan är ${AssistWords.clockSaid(now, true)}.", "It's ${AssistWords.clockSaid(now, false)}."), aloud = true, act = Act.Nod)
             Ask.Today -> {
@@ -215,7 +218,42 @@ internal object AssistDo {
         return Reply(Glyph.Gamepad, t(sv, "Jag hittar inte ${up(a.name)}", "I can’t find ${up(a.name)}"), t(sv, "varken på datorn eller boxen", "on the PC or on the box"))
     }
 
+    /** A game the PC's own program told of: the PC woken if it sleeps, its screen on the TV, and the game started in it. */
+    private suspend fun linked(c: Context, key: String, sv: Boolean): Reply {
+        val (pc, g) = PcLink.find(key) ?: return Reply(Glyph.Gamepad, t(sv, "Det spelet finns inte kvar", "That game is gone"), act = Act.Lost)
+        // (the PC's desktop as Moonlight knows it: the game comes up in it)
+        val desk = withContext(Dispatchers.IO) { PcLibrary.load(c, freshMs = 30 * 60_000L) }.games.filter { it.title.contains("desktop", true) }.let { l -> l.firstOrNull { it.pcName.equals(pc.name, true) } ?: l.singleOrNull() }
+        suspend fun start(): Boolean {
+            if (desk == null) return PcLink.play(pc, g)
+            val any = com.lumera.app.launcher.AnyGame(key, g.title, com.lumera.app.launcher.Shelf.Pc, pc.name, Color(0xFF3A2A6E), pc = desk.copy(title = g.title))
+            val going = own.async { PcLink.play(pc, g) }
+            Trips.go(c, TripKind.Game, Color(0xFF3A2A6E), any) { com.lumera.app.launcher.gamePicture(c, any)?.let { Trips.of(it) } }
+            PcLibrary.play(c, desk)
+            return going.await().also { if (!it) Trips.drop() }
+        }
+        fun said(ok: Boolean) = when {
+            !ok -> Reply(Glyph.Pc, t(sv, "${pc.name} startade det inte", "${pc.name} didn’t start it"), g.title, act = Act.Lost)
+            desk == null -> Reply(Glyph.Pc, g.title, t(sv, "startar på ${pc.name}. Koppla Moonlight en gång, så kommer bilden hit", "is starting on ${pc.name}. Link Moonlight once and it shows here"))
+            else -> Reply(Glyph.Pc, g.title, brief = true)
+        }
+        if (PcLink.awake(pc)) return said(start())
+        if (pc.mac == null) return Reply(Glyph.Pc, t(sv, "${pc.name} är av", "${pc.name} is off"), t(sv, "Starta den, så hittar den hit själv", "Turn it on and it finds its way here"), act = Act.Lost)
+        own.launch(Dispatchers.Main) { if (!PcLink.wake(pc)) Assist.show(Reply(Glyph.Pc, t(sv, "${pc.name} vaknar inte", "${pc.name} doesn’t wake"), act = Act.Lost)) else said(start()).let { if (!it.brief) Assist.show(it) } }
+        return Reply(Glyph.Pc, t(sv, "Väcker ${pc.name}", "Waking ${pc.name}"), t(sv, "${g.title} startar så fort den är vaken", "${g.title} starts as soon as it is up"), act = Act.Nod)
+    }
+
+    private suspend fun computer(c: Context, on: Boolean, sv: Boolean): Reply {
+        val all = PcLink.known
+        val pc = (if (on) all.firstOrNull { !PcLink.awake(it) } else all.firstOrNull { PcLink.awake(it) }) ?: return if (all.isEmpty()) Reply(Glyph.Pc, t(sv, "Ingen dator är kopplad", "No PC is linked"), t(sv, "Inställningar › Röst & kalender › Din dator", "Settings › Voice & calendar › Your PC"), act = Act.Lost)
+            else Reply(Glyph.Pc, if (on) t(sv, "Den är redan igång", "It is already on") else t(sv, "Den sover redan", "It is already asleep"))
+        if (!on) return if (PcLink.sleep(pc)) Reply(Glyph.Moon, t(sv, "${pc.name} går och lägger sig", "${pc.name} goes to sleep"), act = Act.Night) else Reply(Glyph.Pc, t(sv, "${pc.name} svarade inte", "${pc.name} didn’t answer"), act = Act.Lost)
+        if (pc.mac == null) return Reply(Glyph.Pc, t(sv, "Jag kan inte väcka ${pc.name} än", "I can’t wake ${pc.name} yet"), t(sv, "Starta den en gång, så lär jag mig", "Turn it on once and I’ll know how"), act = Act.Lost)
+        own.launch { PcLink.wake(pc) }
+        return Reply(Glyph.Pc, t(sv, "Väcker ${pc.name}", "Waking ${pc.name}"), act = Act.Sun)
+    }
+
     private suspend fun game(c: Context, g: Thing, sv: Boolean): Reply {
+        if (g.key.startsWith("link:")) return linked(c, g.key, sv)
         val game = withContext(Dispatchers.IO) { PhoneFind.allGames(c).firstOrNull { it.key == g.key } } ?: return Reply(Glyph.Gamepad, t(sv, "${g.name} finns inte kvar", "${g.name} is gone"))
         suspend fun start() { Trips.go(c, TripKind.Game, Color(0xFF3A2A6E), game) { com.lumera.app.launcher.gamePicture(c, game)?.let { Trips.of(it) } }; com.lumera.app.launcher.playGame(c, game) }
         val pc = game.pc

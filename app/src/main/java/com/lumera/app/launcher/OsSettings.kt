@@ -758,7 +758,7 @@ internal fun OsSettingsSheet(
         onDone = { n -> nameBoxAs(context, n); namingBox = false; tick++ },
         onClose = { namingBox = false }
     )
-    if (namingVoice) AssistNameSheet(profiles.active().id) { namingVoice = false; tick++ }
+    if (namingVoice) AssistNameSheet(HomeProfiles.get(context).active().id) { namingVoice = false; tick++ }
     if (namingCat) CatNameSheet { namingCat = false; tick++ }
     // Find a setting: a word typed, then every row that has it (an idea from round t3)
     if (finding) OsNameSheet(

@@ -35,6 +35,7 @@ internal class IslandKeeper(private val service: Context, private val handler: H
 
     fun start() {
         Assist.attach(service)
+        PcLink.start(service)
         AssistTimers.onChange = { soon() }
         Calendars.onChange = { soon() }
         watch = scope.launch { snapshotFlow { Assist.face }.collect { look() } }
@@ -50,6 +51,7 @@ internal class IslandKeeper(private val service: Context, private val handler: H
         window?.close()
         window = null
         Assist.detach()
+        PcLink.stop()
     }
 
     fun soon() { handler.removeCallbacks(tick); handler.post(tick) }

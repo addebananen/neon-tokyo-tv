@@ -61,7 +61,9 @@ internal object AssistLibrary {
             }
         }.onFailure { Log.w(TAG, "the film app's own list: $it") }
         popular(c).forEach { t -> films.putIfAbsent(t.id, t) }
-        val games = runCatching { PhoneFind.allGames(c).map { Thing(it.key, it.title, if (it.pc != null) 1f else 0.6f) } }.getOrDefault(emptyList())
+        val here = runCatching { PhoneFind.allGames(c).map { Thing(it.key, it.title, if (it.pc != null) 1f else 0.6f) } }.getOrDefault(emptyList())
+        // (the ones its own program told of, where the PC's list for the TV has them not)
+        val games = here + PcLink.games.filter { (_, g) -> here.none { it.name.equals(g.title, true) } }.map { (p, g) -> Thing(PcLink.key(p, g), g.title, 1f) }
         val apps = HomeApps.load(c).map { Thing(it.packageName, it.label, 1f) } + OWN.keys.map { Thing("own:" + OWN[it], it, 0.5f) }
         val l = Library(films.values.toList(), games, apps, HomeProfiles.get(c).profiles.value.map { it.name })
         kept = who to l

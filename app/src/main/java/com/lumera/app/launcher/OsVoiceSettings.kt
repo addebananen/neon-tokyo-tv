@@ -18,6 +18,7 @@ import com.lumera.app.assist.AssistTalk
 import com.lumera.app.assist.AssistVoice
 import com.lumera.app.assist.Calendars
 import com.lumera.app.assist.Learning
+import com.lumera.app.assist.PcLink
 import com.lumera.app.assist.VoiceLink
 import com.lumera.app.os.OsNote
 import kotlinx.coroutines.delay
@@ -62,7 +63,7 @@ internal fun voiceRows(context: Context, profile: HomeProfile, tick: Int, change
             choose = { AssistPrefs.setAhead(context, id, it.toIntOrNull() ?: 15); changed(); Calendars.onChange?.invoke() }),
         OsSetRow("cal:add", "Add a calendar", null, kind = RowKind.Info, glyph = Glyph.Calendar,
             note = "Copy the calendar’s own link and paste it in the phone remote: it lands here. Outlook: Settings, Shared calendars, Publish, ICS. Google: Settings, Secret address. iCloud: Public Calendar") {}
-    ) + links.map { l ->
+    ) + pcRows(profileTick = tick) + links.map { l ->
         OsSetRow("cal:${l.url.hashCode()}", l.name, if (gone == l.url) "OK again to take away" else if (Calendars.fine) "Linked" else "No answer just now", kind = RowKind.Act, glyph = Glyph.Calendar,
             note = if (gone == l.url) "It goes from this box only" else "${profile.name}’s alone. The link is kept locked on the box, and only read from") {
             if (gone != l.url) gone = l.url else { gone = null; Calendars.remove(context, id, l.url); changed() }
@@ -75,4 +76,28 @@ internal fun voiceRows(context: Context, profile: HomeProfile, tick: Int, change
 internal fun AssistNameSheet(profile: String, onClose: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     OsNameSheet("Name your assistant", AssistPrefs.name(context, profile), null, maxLength = 14, mark = Glyph.Mic, onDone = { AssistPrefs.setName(context, profile, it); onClose() }, onClose = onClose)
+}
+
+/** The PC with the games: linked once by six digits that both screens show, in touch by itself after that. */
+@Composable
+private fun pcRows(profileTick: Int): List<OsSetRow> {
+    var linking by remember { mutableStateOf(false) }
+    val door = PcLink.door
+    val known = PcLink.known
+    val awake = PcLink.awake
+    var gone by remember(profileTick) { mutableStateOf<String?>(null) }
+    val n = remember { intArrayOf(known.size) }
+    // (the door is open only while somebody stands here, five minutes at most; a PC that came closes it)
+    LaunchedEffect(linking) { if (linking) { delay(5 * 60_000L); linking = false } }
+    LaunchedEffect(known.size) { if (linking && known.size > n[0]) linking = false; n[0] = known.size }
+    DisposableEffect(linking) { if (linking) PcLink.pairing(true); onDispose { if (linking) PcLink.pairing(false) } }
+    val add = if (door != null) listOf(
+        OsSetRow("pc:yes", "${door.digits.take(3)} ${door.digits.drop(3)}", "OK if they are the same", kind = RowKind.Act, glyph = Glyph.Check, note = "${door.name} wants to come in. Its window shows six digits: press OK only if they are these") { PcLink.answer(true) },
+        OsSetRow("pc:no", "They are not the same", null, kind = RowKind.Act, glyph = Glyph.Cross, note = "Then it is somebody else, and it is kept out") { PcLink.answer(false) }
+    ) else listOf(OsSetRow("pc:add", "Your PC", if (linking) "Waiting for it" else if (known.isEmpty()) "Link it" else "Link another", kind = RowKind.Act, glyph = Glyph.Pc,
+        note = if (linking) "On the PC, open github.com/addebananen/neon-tokyo-tv/releases/tag/neon-pc, run NeonTokyoPC and leave its window open. It finds the TV by itself" else "Say a game and it starts on the PC and shows here. A small program there starts with Windows and lets in no TV but yours") { linking = !linking })
+    return add + known.map { p ->
+        val games = remember(p.id, awake) { PcLink.games.count { it.first.id == p.id } }
+        OsSetRow("pc:${p.id}", p.name, if (gone == p.id) "OK again to take away" else if (p.id in awake) "In touch" else "Asleep", kind = RowKind.Act, glyph = Glyph.Pc, note = if (gone == p.id) "It has to be linked again after that" else "$games games. It calls the TV by itself as it starts") { if (gone != p.id) gone = p.id else { gone = null; PcLink.forget(p.id) } }
+    }
 }
