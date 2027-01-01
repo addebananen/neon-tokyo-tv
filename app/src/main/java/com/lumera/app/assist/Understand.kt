@@ -17,7 +17,8 @@ class Library(val films: List<Title> = emptyList(), val games: List<Thing> = emp
 }
 
 /** What was meant: the ask, and the one on this box it is about. */
-data class Meaning(val ask: Ask, val swedish: Boolean, val text: String, val film: Title? = null, val game: Thing? = null, val app: Thing? = null)
+/** [then]: a second wish said in the same breath. */
+data class Meaning(val ask: Ask, val swedish: Boolean, val text: String, val film: Title? = null, val game: Thing? = null, val app: Thing? = null, val then: Meaning? = null)
 
 /**
  * From what the ears heard, in several readings, to what is meant: the likeliest reading that
@@ -61,12 +62,13 @@ object Understand {
             if (text.isBlank()) continue
             val said = Sentence.read(text, now, name, swedishBefore)
             var (m, fit) = about(said, text, library)
+            both(text, m, library, now, name, swedishBefore)?.let { m = it; fit = 1f }
             // (nothing a rule knows: what it is most like, of all one says to the box)
             if (m.ask is Ask.Unknown) near?.of(text, now)?.let { (a, how) -> if (how >= Nearby.ENOUGH) { m = Meaning(a, said.swedish, text); fit = how - 0.9f } }
             // (nothing it knows: perhaps only the first word was heard wrong)
             if (m.ask is Ask.Unknown) mended(text)?.let { t ->
                 val (m2, fit2) = about(Sentence.read(t, now, name, swedishBefore), t, library)
-                if (m2.ask !is Ask.Unknown && fit2 != 0f) { m = m2; fit = (fit2 ?: 0f) - 0.5f }
+                if (m2.ask !is Ask.Unknown && m2.ask !is Ask.Standby && m2.ask !is Ask.Close && fit2 != 0f) { m = m2; fit = (fit2 ?: 0f) - 0.5f }
             }
             if (m.ask is Ask.Unknown) inside(said, text, library)?.let { m = it; fit = -0.5f }
             val score = sure + when {
@@ -79,6 +81,23 @@ object Understand {
             if (score > top) { top = score; best = m }
         }
         return best ?: Meaning(Ask.Unknown(""), swedishBefore, "")
+    }
+
+    /** "släck lampan och sätt på Interstellar": two wishes, each whole by itself. Null: it is one. */
+    private fun both(text: String, whole: Meaning, l: Library, now: ZonedDateTime, name: String?, swedishBefore: Boolean): Meaning? {
+        val all = SpokenTime.words(text)
+        Repairs.timers(all)?.let { (a, b) ->
+            val x = Sentence.read(a, now, name, swedishBefore); val y = Sentence.read(b, now, name, swedishBefore)
+            if (x.ask is Ask.Timer && y.ask is Ask.Timer && x.ask.ms > 0 && y.ask.ms > 0) Sentence.isSwedish(all, swedishBefore).let { return Meaning(x.ask, it, text, then = Meaning(y.ask, it, text)) }
+        }
+        if (all.size < 3 || whole.ask is Ask.Later || whole.ask is Ask.Remind || whole.ask is Ask.Find || whole.ask is Ask.Never || whole.ask is Ask.Opinion || whole.ask is Ask.Alarm) return null
+        for ((a, b) in Repairs.halves(Repairs.restarted(all).joinToString(" "))) {
+            val first = Sentence.read(a, now, name, swedishBefore); val second = Sentence.read(b, now, name, first.swedish)
+            val (x, fx) = about(first, a, l); val (y, fy) = about(second, b, l)
+            if (x.ask is Ask.Unknown || y.ask is Ask.Unknown || fx == 0f || fy == 0f) continue
+            return x.copy(swedish = Sentence.isSwedish(all, swedishBefore), text = text, then = y)
+        }
+        return null
     }
 
     private fun <T> nearest(names: List<Pair<T, SoundAlike.Name>>, heard: String, least: Float = SoundAlike.enough(heard), worth: (T) -> Float): SoundAlike.Hit<T>? {
@@ -95,7 +114,26 @@ object Understand {
     }
 
     private fun film(l: Library, s: String) = nearest(l.filmNames, s) { it.worth }
-    private fun game(l: Library, s: String) = nearest(l.gameNames, s) { it.worth }
+    private fun game(l: Library, s: String) = listOfNotNull(nearest(l.gameNames, s) { it.worth }, short(l, s)).maxByOrNull { it.score }
+
+    /** A game by the name people have for it: "gta", "cs", "forza", "red dead". The newest of a row, where there are several. */
+    private fun short(l: Library, s: String): SoundAlike.Hit<Thing>? {
+        val w = SpokenTime.words(s).ifEmpty { return null }
+        val letters = if (w[0].length in 2..5 && w[0].all { it in 'a'..'z' }) w[0] else null
+        val no = w.getOrNull(1)?.let { SpokenTime.number(w, 1)?.first ?: ROMAN.indexOf(it).takeIf { n -> n > 0 } }
+        val hit = l.games.mapNotNull { g ->
+            val n = SpokenTime.words(g.name); if (n.size < 2) return@mapNotNull null
+            val its = n.lastOrNull { it.all(Char::isDigit) }?.toIntOrNull() ?: n.firstNotNullOfOrNull { ROMAN.indexOf(it).takeIf { k -> k > 1 } } ?: 1
+            // ("gta fem": its letters, and its number where one was said)
+            val first = n.filterNot { it in SMALL }.joinToString("") { it.take(1) }; val every = n.joinToString("") { it.take(1) }
+            val by = letters != null && w.size <= 2 && (no != null || w.size == 1) && listOf(first, every).any { it.startsWith(letters) && it.length <= letters.length + 3 } && (letters.length > 2 || n.size <= 4)
+            val begins = w.size < n.size && w.joinToString("").length >= 4 && SoundAlike.fit(SoundAlike.name(n.take(w.size).joinToString(" ")), SoundAlike.name(w.joinToString(" "))) > 0.88f
+            if (begins || by && (no == null || no == its)) Triple(g, its, if (begins) 0.9f else 0.87f) else null
+        }.maxWithOrNull(compareBy<Triple<Thing, Int, Float>> { it.third }.thenBy { it.second.takeIf { n -> n < 100 } ?: 0 }.thenBy { it.first.worth }) ?: return null
+        return SoundAlike.Hit(hit.first, hit.third)
+    }
+    private val ROMAN = listOf("-", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x")
+    private val SMALL = setOf("the", "of", "and", "a", "an", "to", "in", "s")
     private fun app(l: Library, s: String) = nearest(l.appNames, s) { it.worth }
 
     /** The sentence with what it names found on the box; how well it fits, 0 when it names something not there, null when it names nothing. */
@@ -104,15 +142,19 @@ object Understand {
         when (val a = said.ask) {
             is Ask.Play -> {
                 // "nästa avsnitt av Severance": the series' page, where its next one waits
-                val name = a.name.replace(EPISODE, "")
+                // ("lite jazz": a little of something is music, when it is no game)
+                val little = a.name.startsWith("lite ") || a.name.startsWith("some ")
+                val name = a.name.replace(EPISODE, "").removePrefix("lite ")
                 val f = if (a.kind != Ask.Kind.Game && a.app == null) film(l, name) else null
                 val g = if (a.kind != Ask.Kind.Film && a.app == null && a.kind != Ask.Kind.Music) game(l, name) else null
                 // ("jag vill se YouTube", "sätt på Spotify": an app is opened)
                 val p = if (a.app == null && a.kind != Ask.Kind.Game) app(l, name)?.takeIf { it.score > 0.9f } else null
                 val fs = f?.score ?: 0f; val gs = g?.score ?: 0f; val ps = p?.score ?: 0f
                 if (a.kind == Ask.Kind.Music) return m() to null
+                if (little && fs == 0f && gs == 0f && ps == 0f) return m(ask = Ask.Play(name.removePrefix("some "), Ask.Kind.Music)) to null
                 return when {
-                    fs == 0f && gs == 0f && ps == 0f -> m() to 0f
+                    // ("jag vill se en spännande rysare": no name at all, a kind)
+                    fs == 0f && gs == 0f && ps == 0f -> if (a.kind != Ask.Kind.Game && a.name.split(' ').size in 1..4) (Sentence.wishOf(a.name)?.takeIf { w -> w.split(' ').size >= a.name.split(' ').size - 1 }?.let { m(ask = Ask.Suggest(it)) to null } ?: (m() to 0f)) else m() to 0f
                     ps >= fs && ps >= gs -> m(app = p!!.item, ask = Ask.Open(p.item.name)) to ps
                     // (a name that is both: what is played is a game, unless it was to be seen)
                     gs >= fs -> m(game = g!!.item) to gs
@@ -122,7 +164,8 @@ object Understand {
             is Ask.Open -> {
                 val p = app(l, a.name)
                 val f = film(l, a.name); val g = game(l, a.name)
-                val best = listOfNotNull(p?.score, g?.score, f?.score).maxOrNull() ?: return m() to 0f
+                // (one starts a game and watches a film: of two by the same name it is the game)
+                val best = listOfNotNull(p?.score, g?.score, f?.score?.takeIf { g == null || it > g.score + 0.12f }).maxOrNull() ?: return m() to 0f
                 return when (best) { p?.score -> m(app = p.item); g?.score -> m(game = g.item, ask = Ask.Play(a.name, Ask.Kind.Game)); else -> m(film = f!!.item, ask = Ask.Play(a.name, Ask.Kind.Film)) } to best
             }
             is Ask.Opinion -> {
@@ -130,6 +173,23 @@ object Understand {
                 // (said of a film one has seen: a name that is only rather like one is meant as that one)
                 val f = film(l, t) ?: nearest(l.filmNames, t, 0.62f) { it.worth } ?: return m() to 0f
                 return m(film = f.item) to f.score
+            }
+            // ("något som ..." may be a name all the same: "Some Like It Hot")
+            is Ask.Suggest -> {
+                if (a.wish.isBlank()) re("\\b(?:se|watch|see|titta på|kolla på|play|spela) (.+)$").find(SpokenTime.words(text).joinToString(" "))?.groupValues?.get(1)?.let { q -> if (q.contains(' ')) film(l, q)?.takeIf { it.score > 0.92f }?.let { return m(film = it.item, ask = Ask.Play(it.item.name, Ask.Kind.Film)) to it.score } }
+                return m() to null
+            }
+            is Ask.Save -> {
+                if (a.name in Sentence.THIS) return m() to null
+                val f = film(l, a.name)
+                // (a list of other things is none of its)
+                if (f == null && re("\\blistan$").containsMatchIn(text.trim().trimEnd('.').lowercase())) return m(ask = Ask.Unknown(text)) to null
+                return m(film = f?.item) to f?.score }
+            is Ask.Close -> {
+                val n = a.name ?: return m() to null
+                val p = app(l, n); val g = game(l, n)
+                val hit = (if ((g?.score ?: 0f) > (p?.score ?: 0f)) g else p) ?: return m(ask = Ask.Unknown(text)) to null
+                return m(ask = Ask.Close(hit.item.name), app = hit.item.takeIf { hit === p }, game = hit.item.takeIf { hit === g }) to hit.score
             }
             is Ask.Profile -> {
                 val who = SoundAlike.best(l.people, a.name) { it } ?: return m() to 0f

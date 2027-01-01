@@ -313,6 +313,7 @@ internal fun OsSettingsSheet(
     onDone: () -> Unit
 ) {
     val context = LocalContext.current
+    com.lumera.app.assist.IslandAside()
     var page by remember { mutableStateOf(start) }
     // The row whose values are listed in place of the page (tvOS's value lists), and its name
     var choosing by remember { mutableStateOf<String?>(null) }

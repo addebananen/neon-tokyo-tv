@@ -23,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.ZonedDateTime
+import kotlin.concurrent.thread
 
 /** What the island shows of the assistant. */
 internal sealed class Face {
@@ -50,6 +51,8 @@ internal data class Reply(
     val act: Act = Act.Nod,
     /** The drop on the island it is about ([Drop.key]): that stands there, alive, instead of words. */
     val key: String? = null,
+    /** How long it stands at least, for what nobody asked for just now and may not be looking at. */
+    val stays: Long = 0L,
     /** What the die shows. */
     val n: Int = 0
 )
@@ -89,8 +92,10 @@ internal object Assist : VoiceHears {
     private var pressedAt = 0L
     private var held = false
     /** The voice is at it. */
-    var speaking by mutableStateOf(false)
-        private set
+    private val says = mutableStateOf(false)
+    var speaking: Boolean
+        get() = says.value
+        private set(x) { says.value = x; speaks = x }
     /** What came of it while the next screen was brought in: shown when that stands. */
     private var after: Reply? = null
     private var shownAt = 0L
@@ -119,6 +124,10 @@ internal object Assist : VoiceHears {
 
     private val profile get() = box?.let { HomeProfiles.get(it).active().id } ?: ""
 
+    private val learning = Runnable { learn() }
+    /** A PC told of its games, a calendar was read: the ears hear of the new names in a while. From any thread. */
+    fun learnSoon() { if (box != null) { main.removeCallbacks(learning); main.postDelayed(learning, 6_000L) } }
+
     /** The names on this box, read in again: for the ears and for what is meant. */
     fun learn() {
         val c = box ?: return
@@ -141,38 +150,38 @@ internal object Assist : VoiceHears {
     fun press() {
         pressedAt = SystemClock.uptimeMillis()
         held = true
-        begin()
+        begin(hold = true)
     }
 
     /** Let go: a held press ends with it, a tap goes on until one is quiet. */
     fun release() {
         if (!held) return
         held = false
-        if (face is Face.Listening && SystemClock.uptimeMillis() - pressedAt > HOLD_MS) engine?.stop()
+        if (face is Face.Listening) { if (SystemClock.uptimeMillis() - pressedAt > HOLD_MS) engine?.stop() else engine?.tapped() }
     }
 
     /** Listens now, or stops listening when it does. */
-    fun begin() {
+    fun begin(hold: Boolean = false) {
         val c = box ?: return
         if (face is Face.Listening) { close(); return }
         if (face is Face.Fetching) return
         work?.cancel()
         hush()
-        ring(null)
+        quiet()
         if (!VoiceLink.here(c)) return fetch(c)
-        listen()
+        listen(hold)
         // (the calendar is read again as one begins to speak: it is there when it is asked for)
         Calendars.refresh(c, profile)
     }
 
-    private fun listen() {
+    private fun listen(hold: Boolean = false) {
         words = ""
         level.floatValue = 0f
         speaking = false
         lower(true)
         face = Face.Listening
         // (until the button is let go when it is held; the engine is told at the release)
-        engine?.listen(hold = false)
+        engine?.listen(hold)
         main.removeCallbacks(tooLong)
         main.postDelayed(tooLong, 22_000L)
     }
@@ -212,11 +221,12 @@ internal object Assist : VoiceHears {
         val was = face
         main.removeCallbacks(tooLong)
         main.removeCallbacks(goes)
+        main.removeCallbacks(slow)
         work?.cancel()
         pending = null
         engine?.cancel()
         hush()
-        ring(null)
+        quiet()
         face = Face.None
         return was !is Face.None
     }
@@ -233,6 +243,18 @@ internal object Assist : VoiceHears {
     internal fun landed() { Island.back(); after?.let { after = null; show(it) } }
 
     private val goes = Runnable { if (face is Face.Answer && !speaking) face = Face.None }
+
+    /** It has thought for long enough: something it asked does not answer. */
+    private val slow = Runnable {
+        if (face !is Face.Thinking) return@Runnable
+        Log.w(TAG, "it took too long")
+        work?.cancel()
+        show(Reply(Glyph.Hourglass, if (sv) "Det tog för lång tid" else "That took too long", if (sv) "Något jag frågade svarade inte" else "Something I asked didn’t answer", act = Act.Lost))
+    }
+
+    /** It speaks: Back quiets it, and does nothing else. */
+    @Volatile var speaks = false
+        private set
 
     // ── what the ears say ──
 
@@ -261,6 +283,8 @@ internal object Assist : VoiceHears {
         face = Face.Thinking
         val began = SystemClock.uptimeMillis()
         work?.cancel()
+        main.removeCallbacks(slow)
+        main.postDelayed(slow, SLOW_MS)
         work = scope.launch {
             val who = profile
             val more = pending
@@ -275,12 +299,17 @@ internal object Assist : VoiceHears {
                 words = m.text.ifBlank { words }
                 AssistPrefs.setSwedish(c, m.swedish)
                 Log.i(TAG, "${m.ask::class.simpleName} in ${SystemClock.uptimeMillis() - began} ms")
-                if (m.ask is Ask.Undo) undone(m.swedish) else AssistDo.run(c, m, who)
+                if (m.ask is Ask.Undo) undone(m.swedish) else {
+                    val one = AssistDo.run(c, m, who)
+                    val next = m.then
+                    if (next == null) one else AssistDo.together(one, AssistDo.run(c, next.copy(swedish = m.swedish), who))
+                }
             }.getOrElse { e ->
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 Log.w(TAG, "it did not work", e)
                 Reply(Glyph.Mic, if (sv) "Det gick inte" else "That didn’t work", if (sv) "Försök en gång till" else "Try once more")
             }
+            main.removeCallbacks(slow)
             if (reply.undo != null) { lastUndo = reply.undo; saidAt = SystemClock.uptimeMillis() }
             show(reply)
         }
@@ -314,7 +343,7 @@ internal object Assist : VoiceHears {
             // (should the voice never say that it is done)
             main.postDelayed({ if (speaking && (face as? Face.Answer)?.reply === r) spoke() }, 20_000L)
         } else if (r.ask != null) main.postDelayed({ if ((face as? Face.Answer)?.reply === r) listen() }, 900L)
-        else main.postDelayed(goes, (r.act.tells * 1000).toLong() + if (r.brief) 1_500L else (1_900L + 55L * (r.title.length + r.detail.length)).coerceAtMost(8_000L))
+        else main.postDelayed(goes, (r.act.tells * 1000).toLong() + if (r.brief) 1_500L else (1_900L + 55L * (r.title.length + r.detail.length)).coerceAtMost(8_000L).coerceAtLeast(r.stays))
     }
 
     override fun spoke() {
@@ -330,6 +359,8 @@ internal object Assist : VoiceHears {
         speaking = false
         lower(false)
         Log.w(TAG, "voice: $why")
+        // (it stopped in the middle of an answer: what is written stands as long as it would have, and goes)
+        if (face is Face.Answer) { main.removeCallbacks(goes); main.postDelayed(goes, 3_500L) }
         if (face !is Face.Listening && face !is Face.Thinking) return
         show(when (why) {
             VoiceTrouble.NotAllowed -> Reply(Glyph.Mic, if (sv) "Jag får inte använda mikrofonen" else "I may not use the microphone", if (sv) "Settings › Voice & calendar visar hur" else "Settings › Voice & calendar shows how")
@@ -365,12 +396,20 @@ internal object Assist : VoiceHears {
     private var bell: AssistBell? = null
     private var ringing: Job? = null
 
-    private fun ring(t: AssistTimers.One?) {
+    /** Those that fell due while another one rang: each gets its turn. */
+    private val waiting = ArrayDeque<AssistTimers.One>()
+    private val turn = Runnable { waiting.removeFirstOrNull()?.let { due(it) } }
+    /** What rang last and when: for "fem minuter till" and "snooza". */
+    private var rang: Pair<AssistTimers.One, Long>? = null
+    fun justRang(): AssistTimers.One? = rang?.takeIf { SystemClock.elapsedRealtime() - it.second < 15 * 60_000L }?.first
+
+    private fun quiet() {
         ringing?.cancel()
         ringing = null
         bell?.stop()
         bell = null
-        if (t == null) { if (face is Face.Ringing) face = Face.None; return }
+        if (face is Face.Ringing) face = Face.None
+        if (waiting.isNotEmpty()) { main.removeCallbacks(turn); main.postDelayed(turn, 900L) }
     }
 
     /** [t]'s time has come. */
@@ -379,19 +418,43 @@ internal object Assist : VoiceHears {
         Log.i(TAG, "${t.kind} is due")
         // (one is in the middle of saying something: it waits its turn, a moment)
         if (face is Face.Listening || face is Face.Thinking) { main.postDelayed({ due(t) }, 2_500L); return }
+        // (a wish kept until now: done as if it had just been said, and never in the way of one who speaks)
+        if (t.kind == AssistTimers.Kind.Do) {
+            scope.launch {
+                runCatching { AssistDo.run(c, Understand.of(listOf(t.label.orEmpty() to 0f), withContext(Dispatchers.Default) { AssistLibrary.load(c) }, ZonedDateTime.now(), swedishBefore = t.swedish).copy(swedish = t.swedish), profile) }
+                    .onSuccess { r -> if (!open) { if (r.undo != null) { lastUndo = r.undo; saidAt = SystemClock.uptimeMillis() }; show(r.copy(say = null)) } }.onFailure { Log.w(TAG, "a kept wish did not work", it) }
+            }
+            return
+        }
+        // (two at once: the second waits for the first)
+        if (face is Face.Ringing) { waiting.addLast(t); return }
+        rang = t to SystemClock.elapsedRealtime()
+        // (somebody is waiting for it: a dark TV comes on, and goes dark again if nobody was there)
+        val slept = !com.lumera.app.os.WakeTv.awake(c)
+        if (slept) thread(name = "assist-wake") { com.lumera.app.os.WakeTv.fromPhone(c, "what it was asked to tell of") }
         val title = told(t)
         if (t.kind == AssistTimers.Kind.Remind) {
             com.lumera.app.os.OsNotices.add(c, Glyph.Bell, title, null)
             val saved = AssistPrefs.swedishBefore(c)
             if (saved != t.swedish) AssistPrefs.setSwedish(c, t.swedish)
-            show(Reply(Glyph.Bell, title, if (t.swedish) "Påminnelse" else "Reminder", say = title, aloud = true))
+            // (one soft bell, and the words only where one wants everything said: others may be in the room)
+            ringing = scope.launch {
+                if (slept) delay(WAKES_MS)
+                lower(true)
+                bell = AssistBell().also { it.start(rising = false, times = 1) }
+                show(Reply(Glyph.Bell, title, if (t.swedish) "Påminnelse" else "Reminder", say = title, stays = 20_000L))
+                delay(2_600L)
+                bell = null
+                if (!speaking) lower(false)
+                if (slept) { delay(60_000L); dark(c) }
+            }
             return
         }
-        ring(null)
+        quiet()
         hush()
         words = ""
         face = Face.Ringing(t)
-        if (t.kind == AssistTimers.Kind.Alarm) com.lumera.app.os.WakeTv.fromPhone(c, "an alarm")
+        if (t.lit) scope.launch { AssistDo.dawn(c) }
         ringing = scope.launch {
             lower(true)
             bell = AssistBell().also { it.start(rising = t.kind == AssistTimers.Kind.Alarm) }
@@ -399,28 +462,37 @@ internal object Assist : VoiceHears {
             if (AssistPrefs.talk(c, profile) != AssistTalk.Never && VoiceLink.here(c)) engine?.say(title, t.swedish, AssistPrefs.voice(c, profile).speaker)
             delay(if (t.kind == AssistTimers.Kind.Alarm) 5 * 60_000L else 75_000L)
             com.lumera.app.os.OsNotices.add(c, Glyph.Timer, title, null)
-            ring(null)
-            lower(false)
+            // (from outside itself: what ends the ringing ends this)
+            main.post { quiet(); lower(false); if (slept) dark(c) }
         }
     }
+
+    /** It woke the TV and nobody came: dark again, as it was found. */
+    private fun dark(c: Context) { if (!open && SystemClock.elapsedRealtime() - lastKey > 60_000L) { Log.i(TAG, "nobody came: dark again"); com.lumera.app.overlay.NeonOverlayService.current?.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) } }
+    /** A key was pressed, whichever (told from the keys' own thread). */
+    @Volatile var lastKey = 0L
 
     internal fun told(t: AssistTimers.One): String = when (t.kind) {
         AssistTimers.Kind.Timer -> AssistWords.done(t.label, t.swedish)
         AssistTimers.Kind.Alarm -> AssistWords.forWhat(t.label) ?: if (t.swedish) "God morgon".takeIf { ZonedDateTime.now().hour in 4..10 } ?: "Alarm" else "Good morning".takeIf { ZonedDateTime.now().hour in 4..10 } ?: "Alarm"
-        AssistTimers.Kind.Remind -> AssistWords.up(t.label.orEmpty())
+        AssistTimers.Kind.Remind, AssistTimers.Kind.Do -> AssistWords.up(t.label.orEmpty())
     }
 
     /** OK or Back while it rings: it stops. OK on the remote's own button too. */
     fun stopRinging(): Boolean {
         if (face !is Face.Ringing) return false
         engine?.cancel()
-        ring(null)
+        quiet()
         lower(false)
         return true
     }
 
     /** A game begins, or the memory is short: the voice gives back what it holds. */
-    fun rest() { if (!open) engine?.rest() }
+    fun rest() {
+        if (com.lumera.app.os.OsGames.inFront == null) return
+        // (it is just saying that it starts it)
+        if (open) main.postDelayed({ rest() }, 4_000L) else engine?.rest()
+    }
 
     fun warm() { box?.let { if (can && AssistPrefs.ready(it) && VoiceLink.here(it)) engine?.warm() } }
 
@@ -439,4 +511,7 @@ internal object Assist : VoiceHears {
     }
 
     private const val HOLD_MS = 420L
+    private const val SLOW_MS = 10_000L
+    /** How long a TV takes to show a picture after it was woken. */
+    private const val WAKES_MS = 5_000L
 }

@@ -25,7 +25,7 @@ import kotlin.concurrent.thread
 internal object Calendars {
     data class Link(val name: String, val url: String, val color: Int)
 
-    /** What comes, for the profile on Home: two weeks. Read on any thread. */
+    /** What comes, for the profile on Home: two months. Read on any thread. */
     var events by mutableStateOf<List<Event>>(emptyList())
         private set
     /** When it was read last, 0 never; false [fine]: a link did not answer. */
@@ -35,6 +35,16 @@ internal object Calendars {
         private set
     private var whose: String? = null
     private val busy = AtomicBoolean()
+    /** Whose were asked for while it read somebody else's. */
+    @Volatile private var wanted: String? = null
+    private var wait = FIRST_TRY_MS
+    /** When one that did not answer is asked again; 0: all is well. */
+    @Volatile var againAt = 0L
+        private set
+    /** It knows what stands in them for [profile]: read, or kept from the last time it was. */
+    fun knows(profile: String) = whose == profile && readAt > 0L
+    /** Further than this it does not see. */
+    fun sees(day: LocalDate) = !day.isAfter(LocalDate.now().plusDays(DAYS))
     @Volatile var onChange: (() -> Unit)? = null
 
     private fun store(c: Context) = SecureStore.open(c.applicationContext, "neon_calendars")
@@ -90,36 +100,57 @@ internal object Calendars {
 
     /** Reads them again when it was a while ago, in the background. */
     fun refresh(c: Context, profile: String, force: Boolean = false, now: Long = System.currentTimeMillis()) {
-        if (!force && whose == profile && now - readAt < EVERY_MS) return
+        if (!force && whose == profile && (if (fine) now - readAt < EVERY_MS else now < againAt)) return
+        wanted = profile
         if (!busy.compareAndSet(false, true)) return
         thread(name = "calendars") {
             try {
+                // (another one's: what was read for the last profile goes at once, and this one's own copy stands meanwhile)
+                if (whose != profile) { val (old, at) = copy(c, profile); events = old; readAt = at; fine = true; wait = FIRST_TRY_MS; whose = profile; onChange?.invoke() }
                 val l = links(c, profile)
                 val zone = ZoneId.systemDefault(); val today = LocalDate.now(zone)
                 var ok = true
-                val before = if (whose == profile) events else emptyList()
+                val before = events
                 val all = l.flatMap { k ->
                     val t = get(k.url)
                     if (t == null) { ok = false; before.filter { it.uid.startsWith(k.name + "\u0001") } }
                     else runCatching { Ics.read(t, today.minusDays(1), today.plusDays(DAYS), zone).map { it.copy(uid = k.name + "\u0001" + it.uid) } }.getOrElse { ok = false; emptyList() }
                 }
                 // (the same meeting in two calendars is one)
-                events = all.distinctBy { it.title.lowercase() to it.from.toEpochSecond() }.sortedBy { it.from.toEpochSecond() }
-                whose = profile
+                val new = all.distinctBy { it.title.lowercase() to it.from.toEpochSecond() }.sortedBy { it.from.toEpochSecond() }
                 fine = ok
-                readAt = System.currentTimeMillis()
+                // (none answered: what it knew stays as old as it was, and it asks again soon, then less and less often)
+                if (ok || l.size > 1 && new.isNotEmpty()) { if (new != events || readAt == 0L) keep(c, profile, new, System.currentTimeMillis()); readAt = System.currentTimeMillis() }
+                events = new
+                if (ok) { againAt = 0L; wait = FIRST_TRY_MS } else { againAt = System.currentTimeMillis() + wait; wait = (wait * 2).coerceAtMost(EVERY_MS) }
                 if (l.isNotEmpty()) Log.i(TAG, "${l.size} calendars read: ${events.size} events" + if (ok) "" else ", one did not answer")
                 onChange?.invoke()
-            } finally { busy.set(false) }
+            } catch (e: Exception) { Log.w(TAG, "the calendars were not read: ${e.javaClass.simpleName}") } finally {
+                busy.set(false)
+                wanted?.takeIf { it != profile }?.let { refresh(c, it) }
+            }
         }
     }
+
+    /** The next [n] that begin at the same time or nearly, within [within] ms from [now]. */
+    fun near(now: ZonedDateTime, within: Long, n: Int = 2): List<Event> = events.filter { !it.day && it.from.isAfter(now) && java.time.Duration.between(now, it.from).toMillis() <= within }.take(n)
+
+    // (kept encrypted like the links, so that a restart or a dead network does not make the day empty)
+    private fun keep(c: Context, profile: String, l: List<Event>, at: Long) = runCatching {
+        store(c).edit().putString("events|$profile", JSONObject().put("at", at).put("l", JSONArray().apply { l.take(600).forEach { e -> put(JSONArray().put(e.uid).put(e.title).put(e.from.toInstant().toEpochMilli()).put(e.to.toInstant().toEpochMilli()).put(e.day).put(e.place ?: "").put(e.free)) } }).toString()).apply()
+    }
+    private fun copy(c: Context, profile: String): Pair<List<Event>, Long> = runCatching {
+        val o = JSONObject(store(c).getString("events|$profile", null) ?: return emptyList<Event>() to 0L); val a = o.getJSONArray("l"); val z = ZoneId.systemDefault()
+        fun t(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(z)
+        (0 until a.length()).map { a.getJSONArray(it).let { e -> Event(e.getString(0), e.getString(1), t(e.getLong(2)), t(e.getLong(3)), e.getBoolean(4), e.getString(5).ifEmpty { null }, e.getBoolean(6)) } } to o.getLong("at")
+    }.getOrDefault(emptyList<Event>() to 0L)
 
     /** What is left of today and what comes: from [now] on. */
     fun next(now: ZonedDateTime, timed: Boolean = true): Event? = events.firstOrNull { !(timed && it.day) && it.from.isAfter(now) }
     fun on(day: LocalDate): List<Event> = events.filter { e -> if (e.day) !e.from.toLocalDate().isAfter(day) && e.to.toLocalDate().isAfter(day) else e.from.toLocalDate() == day }
 
     /** Made-up ones for the CI's pictures. */
-    internal fun pretend(l: List<Event>, profile: String) { events = l; whose = profile; readAt = System.currentTimeMillis() + 3_600_000L * 24; onChange?.invoke() }
+    internal fun pretend(l: List<Event>, profile: String) { events = l; whose = profile; wanted = profile; fine = true; readAt = System.currentTimeMillis() + 3_600_000L * 24; onChange?.invoke() }
 
     private fun get(url: String): String? = runCatching {
         var u = URL(url)
@@ -141,7 +172,8 @@ internal object Calendars {
     }.onFailure { Log.w(TAG, "a calendar did not answer: ${it.javaClass.simpleName}") }.getOrNull()
 
     private val COLORS = intArrayOf(0xFF7CC8FF.toInt(), 0xFFFF8FB8.toInt(), 0xFF9BE8C4.toInt(), 0xFFFFC98A.toInt(), 0xFFC6A8FF.toInt())
-    private const val DAYS = 15L
+    private const val DAYS = 62L
+    private const val FIRST_TRY_MS = 30_000L
     private const val EVERY_MS = 15 * 60_000L
     private const val MOST = 12_000_000
     private const val TAG = "NeonCalendar"

@@ -75,13 +75,15 @@ internal object VoiceLink {
                 if (!bound) { waiting.clear(); main.post { hears.failed(VoiceTrouble.Engine) } }
             } else runCatching { l.send(m) }.onFailure { off(); hears.failed(VoiceTrouble.Engine) }
             main.removeCallbacks(idle)
-            main.postDelayed(idle, STAYS_MS)
+            // (always ready: it stays until a game begins)
+            if (!AssistPrefs.ready(context) || com.lumera.app.os.OsGames.inFront != null) main.postDelayed(idle, STAYS_MS)
         }
 
         private fun send(what: Int, a: Int = 0, b: Int = 0, data: Bundle? = null) = send(Message.obtain(null, what, a, b).also { if (data != null) it.data = data })
 
         override fun warm() = send(VoiceService.WARM)
         override fun listen(hold: Boolean) = send(VoiceService.LISTEN, if (hold) 1 else 0)
+        override fun tapped() { if (link != null) send(VoiceService.TAPPED) else waiting.addLast(Message.obtain(null, VoiceService.TAPPED)) }
         override fun stop() { if (link != null) send(VoiceService.STOP) else waiting.addLast(Message.obtain(null, VoiceService.STOP)) }
         override fun cancel() { waiting.clear(); if (link != null) send(VoiceService.CANCEL) }
         override fun say(text: String, swedish: Boolean, voice: Int) = send(VoiceService.SAY, if (swedish) 1 else 0, voice, Bundle().apply { putString("text", text) })

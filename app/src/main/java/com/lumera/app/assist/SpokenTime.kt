@@ -1,5 +1,6 @@
 package com.lumera.app.assist
 
+import java.time.Duration
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
@@ -25,10 +26,10 @@ object SpokenTime {
     data class Moment(val at: ZonedDateTime, val timed: Boolean)
 
     private val joined = listOf(
-        re("\\b(?:tv|t v)[:' ]?n\\b") to "tvn", re("\\btv (?:in|en|and|än) (?=om\\b)") to "tvn ", re("\\bigenom (?=\\S+ (?:min|sek|tim))") to "om ", re("\\binom (?=\\S+ (?:min|sek|tim))") to "om ", re("\\bpc[:' ]n\\b") to "pcn", re("\\bi morgon\\b") to "imorgon", re("\\bi dag\\b") to "idag", re("\\bi kväll\\b") to "ikväll",
+        re("\\b(?:tv|t v)[:' ]?n\\b") to "tvn", re("\\btv (?:in|en|and|än) (?=om\\b)") to "tvn ", re("\\bigenom (?=\\S+ (?:min|sek|tim))") to "om ", re("\\binom (?=\\S+ (?:min|sek|tim))") to "om ", re("\\bpc[:' ]n\\b") to "pcn", re("\\b(?:i ?morr?[oe]?n|i morgon|imorgån)\\b") to "imorgon", re("\\bi dag\\b") to "idag", re("\\bi kväll\\b") to "ikväll",
         re("\\bi natt\\b") to "inatt", re("\\bi över ?morgon\\b") to "övermorgon", re("\\bi eftermiddag\\b") to "eftermiddag",
         re("\\bo'clock\\b") to "oclock", re("\\bp\\.m\\.?") to "pm", re("\\ba\\.m\\.?") to "am",
-        re("\\bday after tomorrow\\b") to "övermorgon", re("\\bkl\\.") to "kl "
+        re("\\bhalv ?timma\\b") to "halvtimme", re("\\b(?:i )?(?:den här )?helgen\\b") to "helgen", re("\\bday after tomorrow\\b") to "övermorgon", re("\\bkl\\.") to "kl "
     )
     private val clockDots = re("\\b([01]?\\d|2[0-3])[.:]([0-5]\\d)\\b")
     private val junk = Regex("[^\\p{L}\\p{N}:+%'&]+")
@@ -169,12 +170,18 @@ object SpokenTime {
     /** The day said, and which words said it. A bare weekday is the next one that comes. */
     internal fun day(w: List<String>, today: LocalDate): Found<LocalDate>? {
         for (i in w.indices) {
-            val from = if (w.getOrNull(i - 1) in setOf("på", "on", "this", "nu")) i - 1 else i
+            val from = if (w.getOrNull(i - 1) in setOf("på", "on", "this", "nu") || w[i] == "weekend" && w.getOrNull(i - 1) in setOf("the", "over")) i - 1 else i
             when (w[i]) {
                 "idag", "today", "ikväll", "tonight", "eftermiddag" -> return Found(today, if (w[i] == "eftermiddag") from else i, i + 1)
                 "inatt" -> return Found(today, i, i + 1)
                 "imorgon", "tomorrow", "imorron" -> return Found(today.plusDays(1), i, i + 1)
                 "övermorgon" -> return Found(today.plusDays(2), i, i + 1)
+                // (said on the Sunday it is today that is left of it)
+                "helgen", "weekend", "helg" -> {
+                    val next = w.getOrNull(i - 1) in setOf("nästa", "next")
+                    val sat = if (today.dayOfWeek.value >= 6) today else today.plusDays(6L - today.dayOfWeek.value)
+                    return Found(if (next) today.with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.MONDAY)).plusDays(5) else sat, if (next) i - 1 else from, i + 1)
+                }
             }
             dayOfWeek(w[i])?.let { d ->
                 val near = today.plusDays(((d - today.dayOfWeek.value + 7) % 7).toLong().let { if (it == 0L) 7L else it })
@@ -207,6 +214,17 @@ object SpokenTime {
         return null
     }
 
+    /** What is asked about in a calendar, its first day and how many: a day, a weekend, a week. */
+    internal fun span(w: List<String>, today: LocalDate): Pair<LocalDate, Int>? {
+        val k = w.indexOfFirst { it in setOf("veckan", "vecka", "week") }
+        if (k >= 0 && w.getOrNull(k - 1) !in setOf("en", "ett", "a", "vilken", "what", "per")) {
+            val monday = today.with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.MONDAY))
+            return if (w.getOrNull(k - 1) in setOf("nästa", "next")) monday to 7 else today to (8 - today.dayOfWeek.value)
+        }
+        val d = day(w, today)?.value ?: return null
+        return d to if (w.any { it in setOf("helgen", "helg", "weekend") } && d.dayOfWeek.value == 6) 2 else 1
+    }
+
     /** Hour and minute as said, before morning or evening is settled; [sure] when it can only be one of them. */
     private data class Clock(val h: Int, val m: Int, val sure: Boolean)
 
@@ -215,7 +233,7 @@ object SpokenTime {
     /** [loose]: "på", "till" and "for" lead to an hour too ("ställ alarmet på sju"). */
     private fun clock(w: List<String>, loose: Boolean = false): Found<Clock>? {
         for (i in w.indices) {
-            val led = w.getOrNull(i - 1).let { it in clockWord || loose && it in setOf("på", "till", "for", "to") }
+            val led = w.getOrNull(i - 1).let { it in clockWord || loose && it in setOf("på", "till", "for", "to", "vid", "runt", "omkring", "around", "by", "about") }
             val from = if (led) (if (w.getOrNull(i - 2) in setOf("till", "until", "vid")) i - 2 else i - 1) else i
             fun hour(k: Int): Pair<Int, Int>? = number(w, k)?.takeIf { it.first in 0..24 && w[k] !in setOf("a", "an", "en") && (w[k] != "ett" && w[k] != "one" || w.getOrNull(k - 1) in clockWord || w.getOrNull(k - 1) in setOf("halv", "över", "i", "past", "to")) }
             Regex("^(\\d{1,2}):(\\d{2})$").find(w[i])?.let { m ->
@@ -229,6 +247,8 @@ object SpokenTime {
             // "halv åtta" is half an hour before, "half past seven" after
             if (w[i] == "halv") hour(i + 1)?.let { (h, u) -> return Found(Clock((h + 23) % 24, 30, h > 12), from, i + 1 + u) }
             if (w[i] == "half" && w.getOrNull(i + 1) == "past") hour(i + 2)?.let { (h, u) -> return Found(Clock(h % 24, 30, h > 12), from, i + 2 + u) }
+            // ("half seven", as the British say it, is half past)
+            if (w[i] == "half" && w.getOrNull(i + 1) !in setOf("a", "an")) hour(i + 1)?.takeIf { unit(w.getOrNull(i + 1 + it.second)) == null }?.let { (h, u) -> return Found(Clock(h % 24, 30, h > 12), from, i + 1 + u) }
             // "kvart över sju", "tio i åtta", "fem i halv tre", "twenty past six"
             val q = if (w[i] in setOf("kvart", "quarter")) 15 to 1 else number(w, i)?.takeIf { it.first in 1..29 && w[i] !in setOf("a", "an", "en") }
             if (q != null) {
@@ -286,14 +306,14 @@ object SpokenTime {
      * When: a day, an hour, or both, or a length from now ("om två timmar"). An hour said without
      * morning or evening is the next one that comes; [wake] prefers the morning's.
      */
-    fun moment(w: List<String>, now: ZonedDateTime, wake: Boolean = false, loose: Boolean = false): Found<Moment>? {
+    fun moment(w: List<String>, now: ZonedDateTime, wake: Boolean = false, loose: Boolean = false, rings: Boolean = false): Found<Moment>? {
         for (i in w.indices) if (w[i] == "om" || w[i] == "in") {
             val l = length(w.drop(i + 1))?.takeIf { it.from == 0 } ?: continue
             val rest = clock(w)
             val whole = l.value % DAY == 0L
             if (whole) {
                 val d = now.toLocalDate().plusDays(l.value / DAY)
-                val at = rest?.let { settle(it.value, d, now, part(w)?.value, wake) } ?: d.atTime(9, 0).atZone(now.zone)
+                val at = rest?.let { settle(it.value, d, now, part(w)?.value, wake, rings) } ?: d.atTime(9, 0).atZone(now.zone)
                 return Found(Moment(at, rest != null), i, maxOf(i + 1 + l.to, rest?.takeIf { it.from >= i + 1 + l.to }?.to ?: 0))
             }
             return Found(Moment(now.plus(l.value, ChronoUnit.MILLIS), true), i, i + 1 + l.to)
@@ -302,14 +322,15 @@ object SpokenTime {
         val c = clock(w, loose)
         val p = part(w)
         if (d == null && c == null) return null
-        val at = if (c != null) settle(c.value, d?.value, now, p?.value, wake)
+        val at = if (c != null) settle(c.value, d?.value, now, p?.value, wake, rings)
         else d!!.value.atTime(when (p?.value) { Part.Morning -> 8; Part.Day -> 14; Part.Evening -> 19; Part.Night -> 22; else -> 9 }, 0).atZone(now.zone)
         val spans = listOfNotNull(d?.let { it.from to it.to }, c?.let { it.from to it.to }, p?.let { it.from to it.to }).sortedBy { it.first }
         // (the words used are one stretch when they stand together; what lies between them is kept by [without])
         return Found(Moment(at, c != null), spans.minOf { it.first }, spans.maxOf { it.second })
     }
 
-    private fun settle(c: Clock, day: LocalDate?, now: ZonedDateTime, part: Part?, wake: Boolean): ZonedDateTime {
+    /** [rings]: an alarm, which may well be for five in the morning; anything else at that hour is the afternoon's. */
+    private fun settle(c: Clock, day: LocalDate?, now: ZonedDateTime, part: Part?, wake: Boolean, rings: Boolean): ZonedDateTime {
         val zone = now.zone
         fun on(d: LocalDate, h: Int) = d.atTime(h % 24, c.m).atZone(zone)
         val late = (c.h % 12) + 12
@@ -328,7 +349,60 @@ object SpokenTime {
         }
         if (h != null) return on(now.toLocalDate(), h).let { if (it.isAfter(now)) it else on(now.toLocalDate().plusDays(1), h) }
         if (wake) return on(now.toLocalDate(), c.h % 12).let { if (it.isAfter(now)) it else on(now.toLocalDate().plusDays(1), c.h % 12) }
-        return listOf(on(now.toLocalDate(), c.h % 12), on(now.toLocalDate(), late), on(now.toLocalDate().plusDays(1), c.h % 12)).first { it.isAfter(now) }
+        // (nobody means the middle of the night, unless it is nearly there: "halv tre" said in the evening is tomorrow afternoon)
+        fun night(t: ZonedDateTime) = t.hour < (if (rings) 4 else 6) && Duration.between(now, t).toMinutes() > 5 * 60
+        return listOf(on(now.toLocalDate(), c.h % 12), on(now.toLocalDate(), late), on(now.toLocalDate().plusDays(1), c.h % 12), on(now.toLocalDate().plusDays(1), late)).first { it.isAfter(now) && !night(it) }
+    }
+
+    /** Where the hour stands, without the small word that leads to it: what a "nej, åtta" puts right. */
+    internal fun clockAt(w: List<String>): IntRange? = clock(w, loose = true)?.let { f -> var a = f.from; while (a < f.to - 1 && (w[a] in clockWord || w[a] in setOf("på", "till", "until", "vid", "for", "to"))) a++; a until f.to }
+
+    private val EVERY = setOf("varje", "varenda", "alla", "every", "each", "all")
+
+    /**
+     * "varje dag", "varje måndag", "på vardagar", "every weekday": the days of the week it comes
+     * again on (1 Monday), and the sentence without the word that said so. Null: only once.
+     */
+    fun every(w: List<String>, today: LocalDate): Pair<Set<Int>, List<String>>? {
+        fun all(x: String) = when (x.removeSuffix("s")) {
+            "dag", "dagar", "day", "daily", "dagligen" -> (1..7).toSet()
+            "vardag", "vardagar", "weekday", "arbetsdag", "arbetsdagar" -> (1..5).toSet()
+            "helg", "helger", "helgdag", "weekend" -> setOf(6, 7)
+            else -> null
+        }
+        for (i in w.indices) {
+            val led = w[i] in EVERY
+            val k = if (led) i + 1 else i
+            val x = w.getOrNull(k) ?: break
+            val lone = !led && (x == "dagligen" || x == "daily" || x in setOf("vardagar", "weekdays", "helger", "weekends"))
+            val from = if (!led && w.getOrNull(i - 1) in setOf("på", "on", "om", "under")) i - 1 else i
+            if (led || lone) all(x)?.let { return it to w.take(from) + w.drop(k + 1) }
+            // ("varje morgon klockan sju": the morning stays, it says which seven)
+            if (led) when (x) {
+                "morgon", "morning", "kväll", "evening", "natt", "night", "eftermiddag", "afternoon" -> return (1..7).toSet() to w.take(i) + mapOf("morgon" to "morgonen", "kväll" to "kvällen", "natt" to "natten").getOrDefault(x, x) + w.drop(k + 1)
+                // (a hundred and the day of the month: "den första varje månad")
+                "månad", "month" -> return setOf(100 + (day(w, today)?.value ?: today).dayOfMonth) to w.take(i) + w.drop(k + 1)
+                "vecka", "week" -> return setOf((day(w, today)?.value ?: today).dayOfWeek.value) to w.take(i) + w.drop(k + 1)
+            }
+            // "varje måndag och onsdag", "på måndagar"
+            val many = x.endsWith("ar") && days[x.removeSuffix("ar")] != null || x.endsWith("days")  && days[x.removeSuffix("s")] != null
+            if (led || many) {
+                fun one(s: String?) = s?.let { days[it] ?: days[it.removeSuffix("ar")] ?: days[it.removeSuffix("s")] }
+                val set = HashSet<Int>(); var to = k
+                while (true) { val d = one(w.getOrNull(to)) ?: break; set += d; to++; if (w.getOrNull(to) in and && one(w.getOrNull(to + 1)) != null) to++ }
+                if (set.isNotEmpty()) return set to w.take(from) + w.drop(to)
+            }
+        }
+        return null
+    }
+
+    /** [at], or the first time after it that falls on one of [days]. */
+    fun nextOn(at: ZonedDateTime, days: Set<Int>, now: ZonedDateTime): ZonedDateTime {
+        if (days.isEmpty()) return at
+        // (from today's: "varje dag klockan åtta" said at nine begins tomorrow)
+        var t = now.toLocalDate().atTime(at.toLocalTime()).atZone(now.zone)
+        while (!t.isAfter(now) || t.dayOfWeek.value !in days && t.dayOfMonth + 100 !in days) t = t.toLocalDate().plusDays(1).atTime(at.toLocalTime()).atZone(now.zone)
+        return t
     }
 
     /** The words without those that said the day, the hour and the part of the day. */

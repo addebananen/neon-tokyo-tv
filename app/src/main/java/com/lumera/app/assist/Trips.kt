@@ -104,8 +104,12 @@ internal object Trips {
     /** A window came forward: the picture goes as soon as it has had time to draw. */
     fun front(pkg: String, className: String?) {
         if (window == null || openedAt == 0L || ready || className?.endsWith("Activity") != true && pkg == NeonOverlayService.current?.packageName) return
+        Log.i(TAG, "it stands under the picture: ${SystemClock.uptimeMillis() - openedAt} ms")
         main.postDelayed({ ready = true }, 260L)
     }
+
+    /** What was asked for is a page of the app that is in front already: no window comes forward to tell of it. */
+    fun same() { if (window != null && !ready) main.postDelayed({ ready = true }, 700L) }
 
     /** It could not be opened after all. */
     fun drop() { ready = true; trip?.let { if (it.left < 0f) it.left = 0f } }

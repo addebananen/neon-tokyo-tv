@@ -82,6 +82,18 @@ object AssistWords {
         }
     }
 
+    /** "varje dag", "på vardagar", "varje måndag och onsdag". */
+    fun days(d: Set<Int>, swedish: Boolean): String {
+        val l = if (swedish) Locale("sv") else Locale.ENGLISH
+        d.firstOrNull { it > 100 }?.let { n -> return if (swedish) "den ${n - 100} varje månad" else "every month on the ${n - 100}" }
+        return when (d) {
+            (1..7).toSet() -> if (swedish) "varje dag" else "every day"
+            (1..5).toSet() -> if (swedish) "på vardagar" else "on weekdays"
+            setOf(6, 7) -> if (swedish) "på helger" else "on weekends"
+            else -> (if (swedish) "varje " else "every ") + d.sorted().map { java.time.DayOfWeek.of(it).getDisplayName(TextStyle.FULL, l) }.let { n -> if (n.size < 2) n.joinToString() else n.dropLast(1).joinToString(", ") + (if (swedish) " och " else " and ") + n.last() }
+        }
+    }
+
     fun up(s: String): String = s.replaceFirstChar { it.uppercase() }
 
     /** What a timer is for, as a name: "ägg" -> "Äggen". */

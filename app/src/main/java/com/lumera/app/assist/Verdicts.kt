@@ -11,29 +11,48 @@ enum class Verdict { NotForMe, Like, Love }
  */
 object Verdicts {
     private val praise = mapOf(
-        3 to "fantastisk fantastiskt fantastic amazing incredible masterpiece mästerverk mästerlig underbar underbart otrolig otroligt outstanding perfekt perfect älskade älskar loved love suverän suveränt grym grymt magisk magiskt magical bäst bästa best brilliant briljant wow awesome episk epic tårar",
+        3 to "fantastisk fantastiskt fantastic amazing incredible masterpiece mästerverk mästerlig underbar underbart otrolig otroligt outstanding perfekt perfect älskade älskar loved love suverän suveränt grym grymt magisk magiskt magical bäst bästa best brilliant briljant wow awesome episk epic tårar rockade rockar rocks rocked ägde äger klockren klockrent mästerligt",
         2 to "jättebra skitbra superbra toppen great excellent wonderful superb stark starkt beautiful vacker vackert gripande rörande kanon kanonbra skitkul jätterolig asbra",
         1 to "bra good nice fin fint gillade gillar liked like enjoyed kul rolig roligt fun funny spännande exciting smart mysig mysigt cozy sevärd okej-plus snygg snyggt interesting intressant intressanta underhållande entertaining tyckte-om värd worth"
     ).flatMap { (v, s) -> s.split(' ').map { it to v } }.toMap()
     private val blame = mapOf(
-        -3 to "hatade hatar hated hate avskydde usel uselt värdelös värdelöst awful terrible horrible worst sämst sämsta skit kass kasst trash garbage sög suger sucked fruktansvärd fruktansvärt katastrof",
+        -3 to "hatade hatar hated hate avskydde usel uselt värdelös värdelöst awful terrible horrible worst sämst sämsta skit kass kasst trash garbage sög suger sucks sucked floppade blew fruktansvärd fruktansvärt katastrof",
         -2 to "dålig dåligt bad trist trista boring tråkig tråkigt tråkiga seg segt somnade asleep slow långsam långsamt meningslös pointless besvikelse disappointing besviken disappointed overrated överskattad stupid dum dumt fånig",
         -1 to "sådär meh mediocre medelmåttig svag svagt weak konstig konstigt rörig rörigt messy förutsägbar predictable"
     ).flatMap { (v, s) -> s.split(' ').map { it to v } }.toMap()
     private val not = setOf("inte", "not", "ej", "aldrig", "never", "didn't", "didnt", "wasn't", "wasnt", "isn't", "knappast", "hardly")
-    private val more = setOf("riktigt", "verkligen", "väldigt", "jätte", "otroligt", "really", "very", "so", "så", "super", "absolutely", "sjukt", "extremely")
+    private val more = setOf("riktigt", "verkligen", "väldigt", "jätte", "otroligt", "really", "very", "so", "så", "super", "absolutely", "sjukt", "extremely", "jävla", "jävligt", "fucking", "helt", "sinnessjukt", "fruktansvärt", "galet", "insanely", "ruskigt")
     private val too = setOf("för", "too", "alldeles")
+
+    private val STRONG = Regex("^(skit|jätte|as|super|svin|ur|dö|grym|mega|sjukt|hur|kanon|riktigt)(?=\\p{L}{3,})")
+    private fun worth(x: String): Int? = praise[x] ?: blame[x]
+        // ("skitdålig", "svinbra": the front only makes it weigh more)
+        ?: STRONG.replace(x, "").takeIf { it != x }?.let { praise[it] ?: blame[it] }?.let { if (it > 0) it + 1 else it - 1 }
+
+    /** It begins with praise or blame, or with what makes them weigh more. */
+    fun weighs(w: List<String>): Boolean { val k = w.indexOfFirst { it !in more && it !in not && it !in setOf("lite", "ganska", "rätt", "helt", "a", "bit", "inte", "för", "too", "kind", "of", "pretty") }; return k >= 0 && worth(w[k]) != null }
+
+    private val PHRASES = listOf(
+        "inget vidare|inte mycket att ha|inget för mig|inte (?:min|vår) (?:grej|smak|typ|stil)|inget speciellt|inte så mycket att se|slöseri med tid|tidsslöseri|kunde varit bättre|lämnade mig kall|inte värd\\S* (?:att se|tiden)|not (?:for me|my thing|my cup of tea|my type)|nothing special|(?:a )?waste of time|could have been better|not worth (?:it|watching)" to Verdict.NotForMe,
+        "(?:helt )?(?:okej|ok|okay)|över förväntan|bättre än (?:jag trodde|väntat)|helt klart sevärd|värd\\S* (?:att se|tiden)|inte (?:så )?(?:dum|tokig|pjåkig)\\S*|inte (?:illa|dålig\\S*)|not bad(?: at all)?|better than (?:i )?expected|worth (?:it|watching)|pretty good" to Verdict.Like,
+        "bland det bästa jag sett|(?:den |det )?bästa (?:jag|vi) (?:har )?sett(?: på länge)?|(?:min )?nya favorit|(?:the )?best (?:thing )?i've (?:ever )?seen|new favou?rite|gåshud|goosebumps" to Verdict.Love
+    ).map { re("^(?:(.+?) )?(?:(?:det |den )?(?:var|va|är|was|is|it was|it's) )?(?:${it.first})$") to it.second }
+
+    /** What is said in a phrase rather than a word: "inget vidare", "not my thing"; and of what, when that was said. */
+    fun phrase(s: String): Pair<Verdict, String?>? { for ((r, v) in PHRASES) r.find(s)?.let { m -> val t = m.groupValues[1].trim(); if (t.split(' ').size <= 6 && (t.isNotEmpty() || s !in setOf("okej", "ok", "okay"))) return v to t.takeIf { it.isNotEmpty() && it !in more } }; return null }
 
     fun of(text: String): Verdict? {
         val w = SpokenTime.words(text)
+        phrase(w.joinToString(" "))?.let { return it.first }
+        val turnsAt = w.indexOfLast { it == "men" || it == "but" }
         var sum = 0f
         var said = false
         w.forEachIndexed { i, x ->
             // ("otroligt bra": the first only makes the second weigh more)
             val next = w.getOrNull(i + 1)
-            if (x in more && next != null && (next in praise || next in blame)) return@forEachIndexed
+            if (x in more && next != null && worth(next) != null) return@forEachIndexed
             // ("för lång", "too scary": whatever it was, it was too much of it)
-            val v = praise[x] ?: blame[x] ?: (if (w.getOrNull(i - 1) in too && MUCH.containsMatchIn(x)) -1 else return@forEachIndexed)
+            val v = worth(x) ?: (if (w.getOrNull(i - 1) in too && MUCH.containsMatchIn(x)) -1 else return@forEachIndexed)
             said = true
             val near = w.subList(maxOf(0, i - 3), i)
             val turned = near.any { it in not } && !(near.lastOrNull() == "bara")
@@ -44,7 +63,7 @@ object Verdicts {
             else if (near.lastOrNull() in too && v in 1..2) n = -1f
             else if (much) n += if (v > 0) 1f else -1f
             // (what comes after "men" is what one means most)
-            if (w.subList(0, i).any { it == "men" || it == "but" }) n *= 1.4f
+            if (turnsAt >= 0) n *= if (i > turnsAt) 1.4f else 0.5f
             sum += n
         }
         if (!said) return null

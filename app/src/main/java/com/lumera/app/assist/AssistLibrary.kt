@@ -78,7 +78,7 @@ internal object AssistLibrary {
     fun names(c: Context, l: Library): Map<String, List<String>> = mapOf(
         "film" to l.films.map { it.name }.distinct().take(2500), "game" to l.games.map { it.name }.distinct().take(600), "app" to l.apps.map { it.name }.distinct(), "who" to l.people,
         // (what stands in the calendar is asked about by its own words)
-        "event" to Calendars.events.map { it.title.take(40) }.distinct().take(60),
+        "event" to Calendars.events.map { it.title.take(40) }.distinct().take(80),
         "room" to runCatching { runBlocking { kotlinx.coroutines.withTimeoutOrNull(4_000) { com.lumera.app.launcher.HomeLights.all(c) } } }.getOrNull().orEmpty().map { it.name }.distinct().take(40)
     )
 
@@ -88,16 +88,24 @@ internal object AssistLibrary {
     private fun popular(c: Context): List<Title> {
         val f = File(c.noBackupFilesDir, "assist-titles.json")
         fun kept() = runCatching { val a = JSONArray(f.readText()); (0 until a.length()).map { a.getJSONArray(it).let { o -> Title(o.getString(0), o.getString(1), o.getString(2), worth = 0.5f * (1f - it.toFloat() / a.length())) } } }.getOrDefault(emptyList())
-        if (f.exists() && System.currentTimeMillis() - f.lastModified() < 7 * 86_400_000L) return kept()
+        // (what it has is given at once; a newer list is read behind it, and nobody waits for the network to be understood)
+        if ((!f.exists() || System.currentTimeMillis() - f.lastModified() >= 7 * 86_400_000L) && System.currentTimeMillis() - askedAt > 10 * 60_000L) {
+            askedAt = System.currentTimeMillis()
+            kotlin.concurrent.thread(name = "assist-titles") { if (read(f)) { forget(); Assist.learnSoon() } }
+        }
+        return if (f.exists()) kept() else emptyList()
+    }
+    @Volatile private var askedAt = 0L
+
+    private fun read(f: File): Boolean {
         val out = ArrayList<List<String>>()
         for (page in 0 until 6) for (type in listOf("movie", "series")) runCatching {
             val m = JSONObject(get(CatalogUrls.catalog(CINEMETA, type, "top", if (page == 0) "" else "skip=${page * 50}"))).getJSONArray("metas")
             for (i in 0 until m.length()) m.getJSONObject(i).let { o -> out += listOf(o.optString("imdb_id").ifBlank { o.optString("id") }, type, o.optString("name")) }
         }
         val good = out.filter { it[0].startsWith("tt") && it[2].isNotBlank() }.distinctBy { it[0] }
-        if (good.size < 40) return kept()
-        runCatching { f.writeText(JSONArray().apply { good.forEach { put(JSONArray(it)) } }.toString()) }
-        return good.mapIndexed { i, t -> Title(t[0], t[1], t[2], worth = 0.5f * (1f - i.toFloat() / good.size)) }
+        if (good.size < 40) return false
+        return runCatching { val n = File(f.path + ".new"); n.writeText(JSONArray().apply { good.forEach { put(JSONArray(it)) } }.toString()); n.renameTo(f) }.getOrDefault(false)
     }
 
     /** A title nobody here has heard of: looked up, and the one that sounds like what was said. */

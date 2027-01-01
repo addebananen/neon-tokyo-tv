@@ -57,6 +57,8 @@ fn once(at: &Arc<Shared>) -> bool {
                 // (only what stands in the list, and by its id alone)
                 Some("start") => { let g = { let s = at.s.lock().unwrap(); s.games.iter().find(|g| m["id"] == g.id.as_str()).cloned() }; g.map_or(false, |g| match g.start { Start::Link(l) => desk::open(&l, None), Start::File(f, d) => desk::open(&f.to_string_lossy(), Some(&d.to_string_lossy())) }) }
                 Some("sleep") => { std::thread::spawn(|| { std::thread::sleep(Duration::from_millis(600)); desk::sleep(); }); true }
+                // (the TV asks whether it is awake at all, before it says that it is)
+                Some("ping") => true,
                 _ => continue,
             };
             if mouth.lock().unwrap().say(&json!({"t": "did", "q": m["q"], "ok": did})).is_err() { break; }

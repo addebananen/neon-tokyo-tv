@@ -49,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -82,6 +83,10 @@ internal object Island {
     var accent by mutableStateOf(Color(0xFF6FD3FF))
     /** Whose voice it is: each has a body of its own. */
     var voice by mutableStateOf(AssistVoice.Mio)
+    /** Pages open over Home whose name stands where it rests: it keeps to the right of them. */
+    private val over = mutableIntStateOf(0)
+    val aside get() = over.intValue > 0
+    fun besides(on: Boolean) { over.intValue = (over.intValue + if (on) 1 else -1).coerceAtLeast(0) }
     /** It is out on a journey ([Trips]). */
     var away by mutableStateOf(false)
         private set
@@ -182,8 +187,10 @@ internal fun AssistIslandUi(shown: Boolean) {
         var last = withFrameNanos { it }
         do withFrameNanos { now -> val dt = ((now - last) / 1e9f).coerceIn(0f, 0.05f); last = now; mate.step(dt, here, level.floatValue, speaks) } while (here || mate.out)
     }
-    Box(Modifier.fillMaxWidth().height(ROOM), contentAlignment = Alignment.TopCenter) {
-        Row(Modifier.padding(top = TOP).height(OPEN), verticalAlignment = Alignment.CenterVertically) {
+    // (beside a page's name, never over it; spoken to, it comes to the middle as always)
+    val side by animateFloatAsState(if (Island.aside && !spoken) 1f else 0f, if (still) tween(0) else spring(0.86f, 260f), label = "side")
+    Box(Modifier.fillMaxWidth().height(ROOM), contentAlignment = BiasAlignment(side, -1f)) {
+        Row(Modifier.padding(top = TOP, end = 48.dp * side.coerceAtLeast(0f)).height(OPEN), verticalAlignment = Alignment.CenterVertically) {
             // the one who answers, over the left end of what it says
             val seat by animateDpAsState(if (!spoken || Island.away) 0.dp else if (says) OPEN - TUCK else OPEN, spring(0.78f, 340f), label = "seat")
             Box(
@@ -244,6 +251,10 @@ internal fun AssistIslandUi(shown: Boolean) {
         }
     }
 }
+
+/** For a page over Home with its name along the top. */
+@Composable
+internal fun IslandAside() { DisposableEffect(Unit) { Island.besides(true); onDispose { Island.besides(false) } } }
 
 private enum class Kind { Rest, Listening, Thinking, Fetching, Answer, /** A clock it just set, running. */ Live, Ringing }
 

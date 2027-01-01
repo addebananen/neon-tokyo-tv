@@ -1,24 +1,37 @@
 package com.lumera.app.assist
 
+import java.time.Duration
 import java.time.LocalDate
 import java.time.ZonedDateTime
 
 /** What a spoken sentence asks the box for. */
 sealed class Ask {
-    data class Timer(val ms: Long, val label: String?) : Ask()
-    data class Alarm(val at: ZonedDateTime, val label: String?) : Ask()
-    data class TimerMore(val ms: Long) : Ask()
-    data class TimerStop(val label: String?, val all: Boolean) : Ask()
+    /** [instead]: of the one that runs. */
+    data class Timer(val ms: Long, val label: String?, val instead: Boolean = false) : Ask()
+    /** [days]: it comes again on these days of the week (1 Monday); [lit]: the lamps come on with it. */
+    data class Alarm(val at: ZonedDateTime, val label: String?, val days: Set<Int> = emptySet(), val lit: Boolean = false, val instead: Boolean = false) : Ask()
+    data class TimerMore(val ms: Long, val label: String? = null) : Ask()
+    /** [kind] as it was named; null: whatever runs. */
+    data class TimerStop(val label: String?, val all: Boolean, val kind: Runs? = null) : Ask()
+    enum class Runs { Timer, Alarm, Remind }
+    /** What just rang, once more in a while. */
+    data class Snooze(val ms: Long) : Ask()
     data object TimerLeft : Ask()
     /** [at] null: no hour was said, and the box asks for one. */
-    data class Remind(val what: String, val at: ZonedDateTime?) : Ask()
+    data class Remind(val what: String, val at: ZonedDateTime?, val days: Set<Int> = emptySet(), val atEnd: Boolean = false) : Ask()
+    /** A wish for later, in its own words. [at] null: when what plays is over. */
+    data class Later(val at: ZonedDateTime?, val words: String) : Ask()
     /** The calendar of [day], or what comes next when none was said. */
-    data class Agenda(val day: LocalDate?) : Ask()
+    data class Agenda(val day: LocalDate?, val days: Int = 1) : Ask()
     data class AgendaWhen(val what: String) : Ask()
 
     enum class Kind { Any, Film, Game, Music }
     data class Play(val name: String, val kind: Kind, val app: String? = null) : Ask()
     data class Open(val name: String) : Ask()
+    /** Out of it, to Home. [name] null: whatever is on. */
+    data class Close(val name: String?) : Ask()
+    /** Kept for later, among what one wants to see. */
+    data class Save(val name: String) : Ask()
     data class Find(val query: String) : Ask()
     /** A wish, not a title: the search's own words for it ("funny films under 2 hours"). */
     data class Suggest(val wish: String) : Ask()
@@ -28,7 +41,9 @@ sealed class Ask {
 
     enum class Mood { Cozy, Film, Bright, Neon, Sunset, Night }
     /** [on], [level] 0..1 and [mood], each only when said; [step]: brighter or dimmer. */
-    data class Lights(val where: String?, val on: Boolean? = null, val level: Float? = null, val step: Float? = null, val mood: Mood? = null) : Ask()
+    enum class Colour { Red, Orange, Yellow, Green, Cyan, Blue, Violet, Pink, White, Warm }
+    /** [but]: the lamps left as they are. */
+    data class Lights(val where: String?, val on: Boolean? = null, val level: Float? = null, val step: Float? = null, val mood: Mood? = null, val colour: Colour? = null, val but: String? = null) : Ask()
     enum class SceneKind { FilmNight, GoodNight, GoodMorning }
     data class Scene(val kind: SceneKind) : Ask()
 
@@ -36,10 +51,15 @@ sealed class Ask {
     enum class Press { Pause, Play, Next, Previous, Restart }
     data class Media(val press: Press) : Ask()
     data class Seek(val ms: Long) : Ask()
+    data class SeekTo(val ms: Long) : Ask()
+    /** [lang]: "sv", "en"; null when none was said. */
+    data class Subtitles(val on: Boolean, val lang: String? = null) : Ask()
     data object FilmEnd : Ask()
     data object WhatSaid : Ask()
     /** 0 takes the timer away. */
     data class Sleep(val minutes: Int) : Ask()
+    /** The TV goes dark as what plays is over. */
+    data object SleepAtEnd : Ask()
     data object Standby : Ask()
     /** The PC with the games: woken, or put to sleep. */
     data class Computer(val on: Boolean) : Ask()
@@ -108,11 +128,18 @@ object Sentence {
     private fun MatchResult.g(i: Int): String? = groupValues.getOrNull(i)?.trim()?.takeIf { it.isNotEmpty() }
 
     // ("teamen", "timmen": how the ears write "timern")
-    private const val TIMER = "(?:\\S*timer[ns]?|timern|timers|teamen|timmen|\\S*larmet|\\S*larm|\\S*alarmet|\\S*alarm|alarms|nedräkning(?:en)?|countdown|[eä]\\S*klock(?:a|an|or)|klockan ring)"
-    private val stopWords = "(?:stoppa|stopp|stop|avbryt|avbryter|ta bort|stäng av|slå av|cancel|turn off|delete|clear|remove|tysta|silence|dismiss|sluta)"
+    private const val TIMER = "(?:\\S*timer[ns]?|\\S*timrar(?:na)?|timern|timers|teamen|timmen|\\S*larmet|\\S*larmen|\\S*larm|\\S*alarmet|\\S*alarmen|\\S*alarm|alarms|nedräkning(?:en)?|countdown|[eä]\\S*klock(?:a|an|or)|väckar\\S+|väckning(?:en)?|klockan ring|alarm clock)"
+    private val stopWords = "(?:stoppa|stopp|stop|avbryt|avbryter|ta bort|stäng av|slå av|släng|radera|glöm|cancel|turn off|delete|clear|remove|tysta|silence|dismiss|sluta)"
 
     private val timerStop = re("^$stopWords (?:på )?(alla |all |min |mitt |den |my |the |all the )*(?:(.+?)[- ]?)?$TIMER\\b(?: (?:för|for) (.+))?$")
-    private val timerMore = re("^(?:lägg till|lägg på|ge (?:mig|den)|add|plus|give (?:me|it))\\b(.*)$")
+    private val change = re("^(?:ändra|byt|flytta|ställ om|gör om|change|move|reset) (?:min |mitt |my |the )?(?=$TIMER\\b)")
+    private val reminderStop = re("^(?:$stopWords) (alla |all |min |mina |my |the |all the |all my )*(?:påminnelse(?:n|r|rna)?|reminders?)\\b(?: (?:om|för|att|about|to|for) (.+))?$")
+    private val timerMore = re("^(?:lägg till|lägg på|ge(?: mig| den| timern)?|förläng|öka|dra ut(?: på)?|add|plus|plussa(?: på)?|extend|give (?:me|it))\\b(.*)$")
+    private val timerLess = re("^(?:minska|korta(?: av| ned| ner)?|ta bort|dra av|dra bort|shorten|take off|remove)\\b(.*)$")
+    private val wakeClock = re("^(?:ställ|sätt|set)(?: på)? (?:klockan|klocka|väckarklockan|the clock|my alarm)(?: (?:på|till|for|to|at))? (?=\\S)")
+    private val notWake = re("^(?:väck (?:mig |oss )?inte|don't wake (?:me|us)|du behöver inte väcka (?:mig|oss)|jag ska inte upp|ingen väckning)\\b(.*)$")
+    private val snooze = re("^(?:snooz\\S*|snus\\S* (?=\\d|lite|en|tio|fem)|snu[sz]a|slumra\\S*|ring igen|väck mig igen|(?:bara |låt mig sova )?(?:lite|en stund|en liten stund) till(?: bara)?|sova? (?:lite )?(?:till|mer)|let me sleep|a few more minutes|wake me again)\\b(.*)$")
+    private val clockOnly = re("^(?:timer|timern|teamen|timmen)$")
     private val timerLeft = re("\\b(?:hur (?:lång tid|länge|mycket(?: tid)?) (?:är det |är |har jag )?kvar|när (?:ringer|är) (?:timern|äggen|den) ?(?:klara?|färdiga?)?$|how (?:long|much(?: time)?) (?:is )?(?:left|remaining))\\b")
     private val timerWord = re("\\b$TIMER\\b")
     private val timerLead = re("\\b(?:säg till|ring|räkna ned|räkna ner|tell me|count down|let me know|alarm|larma)\\b")
@@ -125,10 +152,10 @@ object Sentence {
     private val agendaNext = re("^(?:vad (?:har|gör) (?:jag|vi)(?: för (?:mig|oss))?|what(?:'s| is| do i have| have i got)|visa|show|when is|när är|har (?:jag|vi)|do i have|läs upp|read)\\b")
     private val whenIs = re("^(?:när (?:är|har jag|börjar|ska jag till)|hur länge (?:är det )?(?:till|tills|kvar till)|hur långt (?:är det )?(?:kvar )?(?:till|tills)|when (?:is|does|do i have)|how long (?:is it )?(?:until|till|to))\\b ?(.*)$")
 
-    private val wish = re("^(?:vad (?:ska|kan|borde) (?:jag|vi) (?:se|titta på|kolla på)|what should (?:i|we) watch|föreslå|rekommendera|tipsa(?: mig| oss)?(?: om)?|suggest|recommend|hitta på något|(?:ge (?:mig|oss)|har du|jag behöver|vi vill ha|jag vill ha) (?:ett |några |lite )?(?:bra )?(?:film)?(?:tips|förslag)(?: på| om)?|vilken film (?:ska|kan|borde) (?:jag|vi|man) (?:se|titta på|kolla på))\\b(.*)$")
+    private val wish = re("^(?:(?:ett |några )?(?:bra )?(?:tips|förslag)(?: på| om)?|vad (?:ska|kan|borde) (?:jag|vi) (?:se|titta på|kolla på)|what should (?:i|we) watch|föreslå|rekommendera|tipsa(?: mig| oss)?(?: om)?|suggest|recommend|hitta på något|(?:ge (?:mig|oss)|har du|jag behöver|vi vill ha|jag vill ha) (?:ett |några |lite )?(?:bra )?(?:film)?(?:tips|förslag)(?: på| om)?|vilken film (?:ska|kan|borde) (?:jag|vi|man) (?:se|titta på|kolla på))\\b(.*)$")
     private val something = re("\\b(?:något|nåt|nån|någon|några|something|anything|some)\\b")
     private val watch = re("^(?:jag |vi |i |we )?(?:vill |skulle vilja |want to |wanna |would like to |'d like to )?(?:se|titta på|kolla på|kolla|watch|see)\\b(?: på)? (.+)$")
-    private val play = re("^(?:jag |vi |i |we )?(?:vill |skulle vilja |want to |wanna |would like to )?(?:spela(?: upp)?|play)\\b (.+)$")
+    private val play = re("^(?:jag |vi |i |we )?(?:vill |skulle vilja |want to |wanna |would like to )?(?:spela(?: upp)?|lira|gejma|play)\\b (.+)$")
     private val listen = re("^(?:jag |vi |i |we )?(?:vill |skulle vilja |want to |wanna |would like to )?(?:lyssna på|höra(?: på)?|hör(?: på)?|listen to|hear)\\b (.+)$")
     private val put = re("^(?:sätt på|put on|sätt igång|dra igång|slå på|turn on|switch on)\\b (.+)$")
     private val open = re("^(?:öppna|starta(?: upp)?|kör(?: igång)?|(?:jag |vi )?(?:vill )?(?:gå )?in på|ta fram|plocka fram|leta fram|ladda|gå till|ta mig till|visa|open|launch|start|go to|take me to|show(?: me)?|show)\\b (.+)$")
@@ -138,6 +165,10 @@ object Sentence {
     private val tooMuch = re("^(?:(?:det|den|it|it's|its|ljudet|tvn|här) ?(?:är|is)? ?)(?:lite |alldeles |way |a bit )?(?:för|too) (\\S+)")
     private val lamp = "(?:\\S*lampan|\\S*lampa|\\S*lamporna|\\S*lampor|\\S*ljuset|\\S*ljus|\\S*belysningen|\\S*belysning|\\S*lights?|\\S*lamps?|lighting)"
     private val lampWord = re("\\b$lamp\\b")
+    private val COLOURS = listOf(
+        "röd\\S*|rött|red" to Ask.Colour.Red, "orangea?" to Ask.Colour.Orange, "gul|gult|gula|yellow" to Ask.Colour.Yellow, "grön|grönt|gröna|green" to Ask.Colour.Green, "turkos\\S*|cyan|turquoise|teal" to Ask.Colour.Cyan,
+        "blå|blått|blåa|blue" to Ask.Colour.Blue, "lila|violett?|violetta|purple|violet" to Ask.Colour.Violet, "rosa|pink|magenta|cerise" to Ask.Colour.Pink, "varmvit\\S*|varm vit\\S*|varmt vit\\S*|varmt|varmare|warmer|warm(?: white)?" to Ask.Colour.Warm, "vit|vitt|vita|kallvit\\S*|kallare|svalare|cooler|colder|white" to Ask.Colour.White
+    ).map { re("\\b(?:${it.first})\\b") to it.second }
     private val room = re("\\b(?:i|på|in|on|vid|by) (?:the |mitt |min |my )?([\\p{L} ]+?)(?: (?:till|to|på|at|lite)\\b.*)?$")
     private val rooms = listOf(
         "vardagsrum" to "living|vardagsrum", "sovrum" to "bedroom|sovrum", "kök" to "kitchen|kök", "hall" to "hall|hallway", "badrum" to "bath|badrum", "kontor" to "office|kontor|study",
@@ -162,7 +193,7 @@ object Sentence {
     private val back = re("^(?:spola (?:tillbaka|bakåt)|backa|hoppa tillbaka|hoppa bakåt|rewind|go back|back|skip back)\\b(.*)$")
     private val forward = re("^(?:spola (?:fram(?:åt)?)|hoppa fram(?:åt)?|fast forward|forward|skip(?: ahead| forward)?|go forward)\\b(.*)$")
     private val whatSaid = re("^(?:vad sa(?:de)? (?:han|hon|de|hen|dom|den|du)|vad sades|va sa (?:han|hon|de|dom)|what did (?:he|she|they) (?:just )?say|what was that)\\b")
-    private val filmEnd = re("\\b(?:när (?:är|slutar) (?:filmen|avsnittet|den|det här|programmet)(?: slut)?|hur (?:lång|mycket|länge).*\\bkvar (?:av|på|i) (?:filmen|avsnittet|den|matchen)|when (?:does|will|is) (?:it|this|the (?:film|movie|episode|show)) (?:end|over|finish|be over)|how (?:much|long) (?:is )?left (?:of|in) (?:the|this|it)\\b.*|hur långt är det kvar på filmen)\\b?")
+    private val filmEnd = re("\\b(?:när (?:är|slutar) (?:filmen|avsnittet|den|det här|programmet)(?: slut)?|hur (?:lång|mycket|länge).*\\bkvar (?:av|på|i) (?:filmen|avsnittet|den|matchen)|hur lång är (?:filmen|avsnittet|den)|how long is (?:the (?:film|movie|episode)|it|this)|(?:when|what time) (?:does|will|is) (?:it|this|the (?:film|movie|episode|show)) (?:end|over|finish|be over)|how (?:much|long) (?:is )?left (?:of|in) (?:the|this|it)\\b.*|hur långt är det kvar på filmen)\\b?")
 
     private val sleepWords = re("\\b(?:insomningstimer|sovtimer|sleep timer)\\b")
     private val off = re("^(?:stäng(?: ner)?(?: av)?|slå av|släck(?: ner)?|turn off|switch off|shut down|sleep|somna)(?: (?:tvn|teven|boxen|skärmen|allt|the tv|tv|the box|dig|everything))?\\b(.*)$")
@@ -176,13 +207,13 @@ object Sentence {
     private val dice = re("\\b(?:kasta|slå|roll)(?: en| a| the)? (?:tärning|tärningen|dice|die)\\b")
     private val profile = re("^(?:byt(?: till)?(?: profil(?:en)?)?(?: till)?|switch to|change to|switch profile to|det är (?=\\p{L}+ (?:här|som tittar)$))\\b ?(.+)$")
     private val help = re("^(?:hjälp|help|vad kan (?:du|jag) (?:göra|säga|fråga)|what can (?:you|i) (?:do|say|ask)|hur funkar (?:du|det här))\\b")
-    private val never = re("^(?:glöm det|strunta i det|skit i det|det var inget|inget|aldrig mind|never ?mind|forget it|cancel|avbryt|nej)$")
+    private val never = re("^(?:glöm det|strunta i det|skit i det|det var inget|inget|aldrig mind|never ?mind|forget it|cancel|avbryt|nej|låt bli|det är lugnt|inget tack)$")
     private val undo = re("^(?:ångra(?: det)?|undo(?: that)?|gör det ogjort|ta tillbaka det)\\b")
 
     /** Ways to say what one thought, with or without the title first. */
     private val thought = re("^(?:jag |vi |i |we )(?:tyckte|tycker|thought|think|found)\\b ?(?:att |that )?(.+)$")
     private val liked = re("^(?:jag |vi |i |we )(?:verkligen |really |absolutely )?(älskade|älskar|gillade|gillar|tyckte om|hatade|hatar|avskydde|somnade (?:till|av|under)|loved|love|liked|like|enjoyed|hated|hate|(?:gillade|tyckte|liked|like) inte(?: om)?|didn't (?:really )?(?:like|enjoy)|did not like|fell asleep (?:to|during|in|watching))\\b ?(.*)$")
-    private val was = re("^(.+?) (?:var|är|was|is|kändes|felt) (.+)$")
+    private val was = re("^(.+?) (?:var|va|är|blev|was|is|kändes|felt) (.+)$")
     private val grade = re("^(?:(?:jag |vi )?(?:ger|ge|i(?:'d)? give|give|betygsätt|sätt betyg på|rate)\\b )(.+)$")
 
     /**
@@ -190,20 +221,42 @@ object Sentence {
      * film was just left, or is on, so "den var fantastisk" has something to be about.
      */
     fun read(text: String, now: ZonedDateTime, name: String? = null, swedishBefore: Boolean = true): Said {
-        val all = SpokenTime.words(text)
-        val s = bare(all.filterIndexed { i, x -> x !in fillers || x == "like" && (all.getOrNull(i - 1) in LIKED || i == all.lastIndex) || x == "just" && i == all.lastIndex }.joinToString(" ").replace(DEN, ""), name?.lowercase())
-            .let { b -> DOING[b.substringBefore(' ')]?.let { it + b.removePrefix(b.substringBefore(' ')) } ?: b }
-        val w = s.split(' ').filter { it.isNotEmpty() }
+        val all = Repairs.restarted(SpokenTime.words(text))
         val swedish = isSwedish(all, swedishBefore)
-        return Said(if (w.isEmpty()) Ask.Unknown(text.trim()) else ask(s, w, text.trim(), now), swedish)
+        // (a "nej" is an answer before it is a way to begin)
+        val whole = all.joinToString(" ").let { x -> if (name != null) x.removePrefix(name.lowercase()).trim() else x }
+        if (no.matches(whole) || Repairs.off(whole)) return Said(Ask.Never, swedish)
+        val plain = bare(all.filterIndexed { i, x -> x !in fillers || x == "like" && (all.getOrNull(i - 1) in LIKED || i == all.lastIndex) || x == "just" && i == all.lastIndex }.joinToString(" ").replace(DEN, ""), name?.lowercase())
+            .let(::doing)
+        val s = Repairs.corrected(plain, { x -> doing(bare(x, null)).let { it.isNotEmpty() && ask(it, it.split(' '), it, now) !is Ask.Unknown } }) { x ->
+            when (val a = ask(x, x.split(' '), x, now)) { is Ask.Play -> a.name; is Ask.Open -> a.name; is Ask.Find -> a.query; is Ask.Save -> a.name; else -> null }
+        }
+        val w = s.split(' ').filter { it.isNotEmpty() }
+        if (w.isEmpty()) return Said(Ask.Unknown(text.trim()), swedish)
+        return Said(later(s, w, now) ?: ask(s, w, text.trim(), now), swedish)
     }
+
+    private val atItsEnd = re("\\b(?:när|efter(?: att)?|after|when|once|så fort) (?:(?:den här |det här |the )?(?:filmen|avsnittet|den|det|programmet|matchen|serien|movie|film|episode|show|it))(?: (?:är|har|is|has))?(?: (?:slut|slutar|slutat|klar|över|färdig|over|done|ends|ended|finished))?\\b")
+
+    /** "släck lampan om tio minuter", "pausa klockan åtta", "tänd när filmen är slut": done then, not now. */
+    private fun later(s: String, w: List<String>, now: ZonedDateTime): Ask? {
+        fun can(a: Ask) = a is Ask.Lights || a is Ask.Media && a.press in setOf(Ask.Press.Pause, Ask.Press.Play) || a is Ask.Computer || a is Ask.Volume && a.step == null
+        fun of(words: String): String? = words.trim().takeIf { it.isNotEmpty() && can(ask(it, it.split(' '), it, now)) }
+        atItsEnd.find(s)?.let { m -> if (m.range.first > 0) of(s.removeRange(m.range).replace("  ", " "))?.let { return Ask.Later(null, it) } }
+        val at = SpokenTime.moment(w, now)?.takeIf { it.value.timed } ?: return null
+        return of(SpokenTime.withoutMoment(w, now).joinToString(" "))?.let { Ask.Later(at.value.at, it) }
+    }
+
+    private val apart = re("^(turn|switch|shut) (the tv|tv|the box|everything|it all) (off|down)\\b")
+    private fun doing(b0: String): String { val b = apart.replace(b0) { "${it.groupValues[1]} ${it.groupValues[3]} ${it.groupValues[2]}" }; return DOING[b.substringBefore(' ')]?.let { it + b.removePrefix(b.substringBefore(' ')) } ?: b }
+    private val no = re("^(?:nej|nä|nää|no|nope)(?: (?:nej|nä|no|tack|thanks|det var inget|inget|glöm det|glöm|strunta i det|skit i det|avbryt|never mind|nevermind|forget it|cancel|stopp|sluta|låt bli|det behövs inte|det är bra))*$")
 
     private val LIKED = setOf("i", "really", "didn't", "don't", "not", "we", "something", "movie", "anything", "would", "more", "i'd")
     private val DEN = re("^den (?:där|här) (?=(?!filmen|serien|är|var)\\S)")
 
     /** "kan du släcka": what is asked for so is the same as "släck". */
     private val DOING = mapOf("släcka" to "släck", "tända" to "tänd", "stänga" to "stäng", "sätta" to "sätt", "ställa" to "ställ", "höja" to "höj", "sänka" to "sänk", "köra" to "kör", "påminna" to "påminn",
-        "väcka" to "väck", "lägga" to "lägg", "göra" to "gör", "byta" to "byt", "söka" to "sök", "säga" to "säg", "dra" to "dra", "slå" to "slå", "hoppa" to "hoppa", "skruva" to "skruva", "välja" to "välj", "ge" to "ge", "stoppa" to "stoppa")
+        "väcka" to "väck", "lägga" to "lägg", "göra" to "gör", "byta" to "byt", "söka" to "sök", "säga" to "säg", "stoppas" to "stoppa", "pausa" to "pausa", "spara" to "spara", "avsluta" to "avsluta", "ändra" to "ändra", "förlänga" to "förläng", "snooza" to "snooza", "dra" to "dra", "slå" to "slå", "hoppa" to "hoppa", "skruva" to "skruva", "välja" to "välj", "ge" to "ge", "stoppa" to "stoppa")
 
     private fun ask(s: String, w: List<String>, text: String, now: ZonedDateTime): Ask {
         if (never.matches(s)) return Ask.Never
@@ -222,17 +275,19 @@ object Sentence {
         timers(s, w, now)?.let { return it }
         lights(s, w)?.let { return it }
         sound(s, w)?.let { return it }
-        film(s, w)?.let { return it }
+        film(s, w, now)?.let { return it }
         opinion(s, text)?.let { return it }
         planned(s, w, now)?.let { return it }
-        if (weather.containsMatchIn(s) && w.size >= 2 && !watch.matches(s) && !find.matches(s)) return Ask.Weather(SpokenTime.day(w, now.toLocalDate())?.value)
+        if (weather.containsMatchIn(s) && w.size >= 2 && !watch.matches(s) && !find.matches(s)) return Ask.Weather(SpokenTime.day(w, now.toLocalDate())?.value
+            // ("paraply morgon": the little word before it is the first that is lost)
+            ?: if (w.last() in setOf("morgon", "morn", "morron", "moron")) now.toLocalDate().plusDays(1) else null)
         return wanted(s, text)
     }
 
     /** What a wait is for, without the words round it: "för äggen" -> "ägg". */
     private fun label(left: List<String>): String? {
         val skip = setOf("för", "for", "till", "to", "the", "min", "mitt", "my", "en", "ett", "a", "an", "på", "on", "i", "in", "of", "det", "den", "att", "är", "med", "when", "när", "om", "att", "so", "mig", "me", "nu", "lite", "kl", "klockan", "at")
-        val drop = re("^(?:sätt|ställ|starta|stoppa|lägg|gör|dra|kör|set|start|make|put|create|a|up|igång|säg|ring|tell|let|know|räkna|ned|ner|count|down|larma|ny|new|ge|give|vill|ha|jag|i|want|need|behöver|$TIMER)$")
+        val drop = re("^(?:sätt|ställ|starta|stoppa|lägg|gör|dra|kör|set|start|make|put|create|a|up|igång|säg|ring|tell|let|know|räkna|ned|ner|count|down|larma|ny|new|ge|give|vill|ha|jag|noll|från|from|i|want|need|behöver|$TIMER)$")
         val kept = left.filterNot { drop.matches(it) }
         // (a label ends where a small word leads on to nothing: only its own small words inside are kept)
         val a = kept.indexOfFirst { it !in skip }
@@ -257,10 +312,21 @@ object Sentence {
     }
 
     private fun timers(s: String, w: List<String>, now: ZonedDateTime): Ask? {
-        wake.first(s)?.let { m ->
-            val rest = m.g(1)?.split(' ').orEmpty()
-            SpokenTime.moment(rest, now, wake = true, loose = true)?.let { return Ask.Alarm(it.value.at, null) }
-            SpokenTime.moment(listOf("klockan") + rest, now, wake = true)?.let { return Ask.Alarm(it.value.at, null) }
+        change.first(s)?.let { m ->
+            val r = ("sätt " + s.removeRange(m.range)).replace(re(" (?:från|from) .+? (?=(?:till|to) )"), " ")
+            return when (val a = timers(r, r.split(' '), now)) { is Ask.Timer -> a.copy(instead = true); is Ask.Alarm -> a.copy(instead = true); else -> null }
+        }
+        if (notWake.containsMatchIn(s)) return Ask.TimerStop(null, false, Ask.Runs.Alarm)
+        if (w.size <= 7) snooze.first(s)?.let { m -> return Ask.Snooze(SpokenTime.length(m.g(1)?.split(' ').orEmpty())?.value ?: SpokenTime.number(m.g(1)?.split(' ').orEmpty().dropWhile { it in setOf("i", "på", "for", "om") }, 0)?.first?.times(60_000L) ?: (9 * 60_000L)) }
+        (wake.first(s)?.g(1) ?: if (wakeClock.containsMatchIn(s)) s.replace(wakeClock, "") else if (wake.matches(s)) "" else null)?.let { r ->
+            val again = SpokenTime.every(r.split(' '), now.toLocalDate())
+            val rest = again?.second ?: r.split(' ')
+            val days = again?.first.orEmpty()
+            val lit = lampWord.containsMatchIn(r)
+            (SpokenTime.moment(rest, now, wake = true, loose = true)?.takeIf { it.value.timed } ?: SpokenTime.moment(listOf("klockan") + rest, now, wake = true)?.takeIf { it.value.timed })
+                ?.let { return Ask.Alarm(SpokenTime.nextOn(it.value.at, days, now), null, days, lit) }
+            // (a day and no hour: asked for)
+            if (wake.containsMatchIn(s)) return Ask.Alarm(SpokenTime.day(rest, now.toLocalDate())?.value?.atTime(7, 0)?.atZone(now.zone) ?: now, ASKED, days, lit)
         }
         // "timmar på sju minuter": how the ears write a timer said fast
         val sooner = re("^(?:timmar?|timme[nr]?|tima|time) (?:på|for) (?=.*\\b(?:minut|sekund|minute|second))")
@@ -273,21 +339,45 @@ object Sentence {
         }
         val length = SpokenTime.length(w)
         // (the ears write "nej, avbryt timern" as "när jag avbryter teamen")
-        val end = timerStop.first(s.replace(re("^(?:när jag|när) (?=avbryt)"), ""))
+        val plain = s.replace(re("^(?:när jag|när) (?=avbryt)"), "")
+        // ("ta bort alarmet imorgon bitti": whose it is, not when it is done)
+        val end = timerStop.first(plain) ?: if (length == null) timerStop.first(SpokenTime.withoutMoment(plain.split(' '), now).joinToString(" ")) else null
         if (end != null && length == null && !sleepWords.containsMatchIn(s)) {
-            val l = (end.g(3) ?: end.g(2))?.split(' ')?.let(::label)
-            return Ask.TimerStop(l, s.contains("alla") || re("\\ball\\b").containsMatchIn(s))
+            val l = (end.g(3) ?: end.g(2))?.split(' ')?.let(::label) ?: re("\\b(\\p{L}{2,}?)s?(?:timer[ns]?|klockan)$").first(s)?.g(1)?.takeIf { it !in setOf("sov", "insomning", "väckar", "klocka", "en", "min", "my", "the") }
+            val kind = if (re("\\b(?:\\S*timer[ns]?|teamen|timmen|nedräkning\\S*|countdown|ägg\\S*|egg\\S*)\\b").containsMatchIn(s)) Ask.Runs.Timer else null
+            return Ask.TimerStop(l, s.contains("alla") || re("\\ball\\b").containsMatchIn(s), kind)
         }
+        reminderStop.first(s)?.let { m -> return Ask.TimerStop(m.g(2)?.removePrefix("att ")?.removePrefix("om "), s.contains("alla") || re("\\ball\\b|\\bpåminnelserna\\b").containsMatchIn(s), Ask.Runs.Remind) }
         if (timerLeft.containsMatchIn(s) && !re("\\b(?:till|until|av filmen|på filmen)\\b").containsMatchIn(s)) return Ask.TimerLeft
-        if (length != null) timerMore.first(s)?.let { if (!remind.containsMatchIn(s) && (w.size <= 6 || timerWord.containsMatchIn(s))) return Ask.TimerMore(length.value) }
+        // (a film of so many minutes is a film)
+        if (length != null && re("\\b(?:film|filmer|filmen|serie|serier|movies?|series|show|avsnitt|episode)\\b").containsMatchIn(s) && !timerWord.containsMatchIn(s) && re("\\b(?:under|max|kortare|längre|mindre|högst|less|shorter|longer|at most|på)\\b").containsMatchIn(s)) return null
+        if (length != null && !remind.containsMatchIn(s) && !sleepWords.containsMatchIn(s)) {
+            fun to(x: List<String>) = label(x.filterNot { clockOnly.matches(it) || it in setOf("till", "mer", "more", "extra", "ytterligare", "another") })
+            if (w.size <= 6 || timerWord.containsMatchIn(s)) {
+                timerMore.first(s)?.g(1)?.split(' ')?.let { r -> val l = SpokenTime.length(r); if (l != null) return Ask.TimerMore(l.value, to(r.take(l.from) + r.drop(l.to))) }
+                timerLess.first(s)?.g(1)?.split(' ')?.let { r -> val l = SpokenTime.length(r); if (l != null) return Ask.TimerMore(-l.value, to(r.take(l.from) + r.drop(l.to))) }
+            }
+            // "fem minuter till", "ten more minutes"
+            if (length.from <= 1 && w.size <= 7 && w.getOrNull(length.to) in setOf("till", "mer", "extra", "more") && (length.to == w.lastIndex || w.getOrNull(length.to + 1) in setOf("på", "för", "on", "for", "nu", "tack"))) return Ask.TimerMore(length.value, to(w.drop(length.to + 1)))
+            re("^(?:(?:bara )?(\\S+) more minutes)$").first(s)?.g(1)?.let { n -> SpokenTime.number(listOf(n), 0)?.let { return Ask.TimerMore(it.first * 60_000L) } }
+        }
         if (sleepWords.containsMatchIn(s)) return Ask.Sleep(if (length != null) (length.value / 60_000).toInt() else if (end != null || re("\\b(?:av|off|bort)\\b").containsMatchIn(s)) 0 else 30)
         val timer = timerWord.containsMatchIn(s)
         if (timer || timerLead.containsMatchIn(s)) {
-            val moment = SpokenTime.moment(w, now, loose = true)
+            val again = SpokenTime.every(w, now.toLocalDate())
+            if (again != null) SpokenTime.moment(again.second, now, loose = true, rings = true)?.takeIf { it.value.timed }?.let { return Ask.Alarm(SpokenTime.nextOn(it.value.at, again.first, now), label(SpokenTime.withoutMoment(again.second, now, loose = true)), again.first) }
+            val moment = SpokenTime.moment(w, now, loose = true, rings = true)
+            // ("på tre och en halv minut": the three belongs to the minutes)
+            val clash = length != null && moment != null && SpokenTime.clockAt(w)?.any { it in length.from until length.to } == true
+            // ("en timer på fem" is five minutes: an hour is an alarm's, or said with its "klockan")
+            if (timer && length == null && moment?.value?.timed == true && w.any(clockOnly::matches) && SpokenTime.moment(w, now, rings = true)?.value?.timed != true)
+                w.indices.firstNotNullOfOrNull { i -> if (i > 0 && w[i - 1] in setOf("på", "for", "till", "to")) SpokenTime.number(w, i)?.let { i to it } else null }?.let { (i, n) -> if (n.first in 1..180) return Ask.Timer(n.first * 60_000L, label(w.take(i) + w.drop(i + n.second))) }
             val from = w.indices.firstOrNull { w[it] == "om" || w[it] == "in" }
-            if (length != null && (moment == null || from != null || !moment.value.timed)) return Ask.Timer(length.value, label(w.take(length.from) + w.drop(length.to)))
-            if (moment != null && moment.value.timed) return Ask.Alarm(SpokenTime.moment(w, now, wake = re("\\b(?:imorgon|tomorrow)\\b").containsMatchIn(s), loose = true)!!.value.at, label(SpokenTime.withoutMoment(w, now, loose = true)))
+            if (length != null && (moment == null || clash || from != null || !moment.value.timed)) return Ask.Timer(length.value, label(w.take(length.from) + w.drop(length.to)))
+            if (moment != null && moment.value.timed) return Ask.Alarm(SpokenTime.moment(w, now, wake = now.hour >= 17 || re("\\b(?:imorgon|tomorrow)\\b").containsMatchIn(s), loose = true, rings = true)!!.value.at, label(SpokenTime.withoutMoment(w, now, loose = true)))
             known(s)?.let { return Ask.Timer(it, label(w)) }
+            // "timer 25"
+            if (timer && length == null && w.size <= 4) SpokenTime.number(w, w.lastIndex)?.let { n -> if (n.first in 1..180 && w.last() !in setOf("en", "ett", "a")) return Ask.Timer(n.first * 60_000L, label(w.dropLast(1))) }
             if (timer && re("^(?:sätt|ställ|starta|stoppa|lägg|gör|set|start|make|a|en|ett|ny|new)\\b").containsMatchIn(s)) return Ask.Timer(0, label(w))
         }
         // "tio minuter för äggen", "fem minuter": a length and hardly anything else
@@ -295,27 +385,44 @@ object Sentence {
             val rest = w.drop(length.to)
             if (rest.isEmpty() && length.from == 0 || rest.firstOrNull() in setOf("för", "for", "till", "på") && rest.size <= 5) return Ask.Timer(length.value, label(rest))
         }
+        // "pasta nio minuter", "pizza i tolv minuter"
+        if (length != null && length.to == w.size && length.from in 1..3 && KITCHEN.containsMatchIn(w[0])) return Ask.Timer(length.value, label(w.take(length.from)))
         // "koka löskokta ägg"
         if (re("^(?:koka|kokar|boil|cook|brygg|brew|make|jag kokar|i'm boiling|stoppa på|sätt på)\\b").containsMatchIn(s)) known(s)?.let { return Ask.Timer(it, label(w.drop(1))) }
         return null
     }
 
+    internal val THIS = setOf("den", "det", "den här", "det här", "filmen", "serien", "den här filmen", "den här serien", "it", "this", "that", "den där", "this movie", "this one")
+    /** The label of an alarm whose hour was not said. */
+    const val ASKED = "?"
+    private val KITCHEN = re("^(?:ägg\\S*|löskokta|hårdkokta|pasta\\S*|spaghetti|spagetti|makaroner\\S*|ris|riset|te|teet|kaffe|kaffet|pizza\\S*|potatis\\S*|kyckling\\S*|bröd\\S*|kaka|kakan|kakor\\S*|bullar\\S*|tvätt\\S*|tork\\S*|gröt\\S*|nudlar\\S*|lax\\S*|fisk\\S*|ugn\\S*|soppa\\S*|sås\\S*|korv\\S*|pommes|gratäng\\S*|lasagne\\S*|eggs?|rice|tea|coffee|potatoes|chicken|bread|cookies|laundry|noodles|salmon|fish|oven|soup)$")
+
     private fun reminder(rest: List<String>, now: ZonedDateTime): Ask {
-        val at = SpokenTime.moment(rest, now)
-        var left = SpokenTime.withoutMoment(rest, now)
+        atItsEnd.find(rest.joinToString(" "))?.let { m -> if (re("slut|klar|över|färdig|over|done|ends|ended|finished|efter|after").containsMatchIn(m.value)) return Ask.Remind(rest.joinToString(" ").removeRange(m.range).trim().replace(re("^(?:att|om|to|about) "), "").trim(), null, atEnd = true) }
+        val again = SpokenTime.every(rest, now.toLocalDate())
+        val said = again?.second ?: rest
+        // (the days alone say when well enough: in the morning)
+        // (what comes back every day at eight does so in the morning, unless the evening was said)
+        val at = (if (again != null) SpokenTime.moment(said, now, wake = true)?.takeIf { it.value.timed && it.value.at.hour in 6..11 } ?: SpokenTime.moment(said, now)?.takeIf { it.value.timed } ?: SpokenTime.moment(listOf("klockan", "09:00"), now) else null) ?: SpokenTime.moment(said, now)
+        var left = SpokenTime.withoutMoment(said, now)
         val lead = setOf("att", "om", "to", "about", "på", "det", "that", "of", "i", "kalendern")
         while (left.firstOrNull() in lead) left = left.drop(1)
         while (left.lastOrNull() in lead) left = left.dropLast(1)
-        return Ask.Remind(left.joinToString(" "), at?.value?.at)
+        return Ask.Remind(left.joinToString(" "), at?.value?.at?.let { SpokenTime.nextOn(it, again?.first.orEmpty(), now) }, again?.first.orEmpty())
     }
 
-    private fun lights(s: String, w: List<String>): Ask? {
+    private val wantsIt = re("^(?:(?:jag|vi) vill ha(?: det)?|kan (?:vi|jag) (?:ha|få)(?: det)?|kan det (?:bli|vara)|det (?:får|ska) (?:gärna )?(?:vara|bli)|ha det|få det|i want it|can it be) (?=(?:(?:lite|mycket|ännu|riktigt|a bit|a little|much) )?(?:mörk|ljus(?:are|t)|mys|varm|dark|bright|dim|cozy|cosy|warm))")
+
+    private fun lights(said: String, w: List<String>): Ask? {
+        val s = said.replace(wantsIt, "gör det ")
         if (re("\\b(?:tvn|tv|teven|skärmen|boxen)\\b").containsMatchIn(s) && !lampWord.containsMatchIn(s)) return null
         // "det är för mörkt här inne": said as what is wrong, not as what to do
         tooMuch.first(s)?.g(1)?.let { x ->
             if (x.startsWith("mörk") || x == "dark") return Ask.Lights(where(s), step = 0.3f)
             if (x.startsWith("ljus") || x == "bright") return Ask.Lights(where(s), step = -0.3f)
         }
+        // "det är mörkt här", "jag ser inget"
+        if (re("^(?:(?:det|här) (?:är|blev|blir)|it's|it is|it got)(?: (?:så|väldigt|ganska|rätt|lite|jätte|helt|so|very|pretty|really))* (?:mörkt|kolmörkt|becksvart|kolsvart|dark)(?: (?:här|i|in|nu|inne)\\b.*)?$|^jag ser (?:inget|ingenting|inte något)$|^i can't see(?: anything)?$").matches(s)) return Ask.Lights(where(s), step = 0.3f)
         val lit = lampWord.containsMatchIn(s)
         val dark = re("^(?:tänd|släck|dimma|dämpa)\\b").containsMatchIn(s)
         val cozy = re("\\b(?:mysigt?|mysiga|mysbelysning\\S*|cozy|cosy|hemtrevligt|stämning\\S*|nice|fin|fint|skön|skönt|varmt ljus|warm light)\\b").containsMatchIn(s)
@@ -327,14 +434,30 @@ object Sentence {
             if (re("\\b(?:ljus\\S*|bright\\S*)\\b").containsMatchIn(s)) return Ask.Lights(null, step = 0.3f)
             return Ask.Lights(null, on = true, mood = Ask.Mood.Cozy)
         }
+        // "gör det mörkt", "make it a bit brighter", "allt ljus" and the rest that only a lamp can be
+        if (!lit && !dark && makes && w.size <= 7) re("^(?:gör|make|ha) (?:det|it)(?: (?:lite|helt|riktigt|ännu|mycket|ganska|a bit|a little|much|even|really|completely|totally|all))* (mörk\\S*|ljus\\S*|dark\\S*|dim\\S*|bright\\S*|light\\S*)(?: .*)?$").first(s)?.g(1)?.let { x ->
+            val whole = re("\\b(?:helt|completely|totally)\\b").containsMatchIn(s)
+            return when {
+                x in setOf("mörkare", "darker", "dimmer") -> Ask.Lights(where(s), step = -0.3f)
+                x in setOf("ljusare", "brighter", "lighter") -> Ask.Lights(where(s), step = 0.3f)
+                x.startsWith("mörk") || x.startsWith("dark") || x.startsWith("dim") -> if (whole) Ask.Lights(where(s), on = false) else Ask.Lights(where(s), on = true, level = 0.1f)
+                else -> Ask.Lights(where(s), on = true, mood = Ask.Mood.Bright)
+            }
+        }
+        // "gör det rött"
+        if (!lit && !dark && makes && w.size <= 4 && re("^(?:gör|make) (?:det|it|allt|everything)\\b").containsMatchIn(s)) COLOURS.firstOrNull { (k, _) -> k.containsMatchIn(s) }?.let { return Ask.Lights(null, on = true, colour = it.second) }
         if (!lit && !dark && !(cozy && makes && w.size <= 5)) return null
         if (!lit && re("\\b(?:musik|music|film|spel|låt)\\b").containsMatchIn(s)) return null
         if (re("^(?:sök|search|spela|play|titta|watch|jag vill se|öppna|open|påminn|remind)\\b").containsMatchIn(s)) return null
+        // "överallt utom i hallen": those are left as they are
+        val except = re(" (?:utom|förutom|men inte|except(?: for)?|but not|apart from)(?: (?:i|in|på|on|den|the))* (.+)$").first(s)
+        if (except != null) (lights(s.take(except.range.first), s.take(except.range.first).split(' ')) as? Ask.Lights)?.let { return it.copy(where = null, but = where(except.g(1)!!) ?: except.g(1)) }
         val at = where(s.replace(re("\\b\\S+(?: \\S+)? (?:procent|percent)\\b"), "").trim())
+        val colour = COLOURS.firstOrNull { (k, _) -> k.containsMatchIn(s) }?.second
         val mood = when {
             re("\\b(?:film|filmen|bio|filmljus\\S*|movie|cinema)\\b").containsMatchIn(s) && !re("^släck").containsMatchIn(s) -> Ask.Mood.Film
-            re("\\b(?:neon|tokyo|cyberpunk|synthwave|party|fest|disco|rosa|lila|pink|purple)\\b").containsMatchIn(s) -> Ask.Mood.Neon
-            re("\\b(?:solnedgång\\S*|sunset|orange)\\b").containsMatchIn(s) -> Ask.Mood.Sunset
+            re("\\b(?:neon|tokyo|cyberpunk|synthwave|party|fest|disco)\\b").containsMatchIn(s) -> Ask.Mood.Neon
+            re("\\b(?:solnedgång\\S*|sunset)\\b").containsMatchIn(s) -> Ask.Mood.Sunset
             re("\\b(?:natt|nattljus\\S*|nattlampa\\S*|night)\\b").containsMatchIn(s) -> Ask.Mood.Night
             re("\\b(?:jobb\\S*|plugg\\S*|dagsljus\\S*|skarpt|starkt|klart|bright|daylight|work|study|städ\\S*)\\b").containsMatchIn(s) -> Ask.Mood.Bright
             cozy -> Ask.Mood.Cozy
@@ -342,11 +465,13 @@ object Sentence {
         }
         val percent = re("\\b(\\p{L}+|\\d+)(?: (\\p{L}+))? (?:procent|percent)\\b").first(s)?.let { m ->
             SpokenTime.number(listOfNotNull(m.g(1), m.g(2)), 0)?.first ?: SpokenTime.number(listOfNotNull(m.g(2)), 0)?.first
-        } ?: if (re("\\b(?:hälften|halvt|half)\\b").containsMatchIn(s)) 50 else null
+        } ?: (if (lit) re("\\b(?:på|till|to|at) (\\S+(?: \\S+)?)$").first(s)?.g(1)?.split(' ')?.let { n -> SpokenTime.number(n, 0)?.takeIf { it.second == n.size && n[0] !in setOf("en", "ett", "a") }?.first } else null)
+            ?: if (re("\\b(?:hälften|halvt|half)\\b").containsMatchIn(s)) 50 else if (re("\\b(?:max|full|fullt|maximum|högsta)\\b").containsMatchIn(s)) 100 else if (re("\\b(?:minimum|lägsta)\\b").containsMatchIn(s)) 5 else null
         if (percent != null) return Ask.Lights(at, on = percent > 0, level = percent.coerceIn(0, 100) / 100f)
         val on = re("^(?:tänd|slå på|sätt på|turn on|switch on|lights on)\\b|\\b(?:på|on)$|^turn (?:the )?.*\\bon\\b").containsMatchIn(s)
         val off = re("^(?:släck|stäng av|slå av|stäng|turn off|switch off|lights off|kill)\\b|\\b(?:av|off)$|^turn (?:the )?.*\\boff\\b").containsMatchIn(s)
         if (off) return Ask.Lights(at, on = false)
+        if (colour != null) return Ask.Lights(at, on = true, colour = colour)
         if (mood != null) return Ask.Lights(at, on = true, mood = mood)
         if (re("\\b(?:dimma|dämpa|mörkare|svagare|sänk|dim|dimmer|darker|lower|mindre)\\b").containsMatchIn(s)) return Ask.Lights(at, step = -0.3f)
         if (re("\\b(?:ljusare|starkare|höj|brighter|raise|mer|more)\\b").containsMatchIn(s)) return Ask.Lights(at, step = 0.3f)
@@ -359,9 +484,9 @@ object Sentence {
     internal fun wished(text: String): String = wishOf(SpokenTime.words(text).joinToString(" ")) ?: ""
 
     private fun where(s: String): String? {
-        rooms.firstOrNull { (k, _) -> re("\\b$k\\S*").containsMatchIn(s) }?.let { return it.second }
+        rooms.filter { (k, _) -> re("\\b$k\\S*").containsMatchIn(s) }.takeIf { it.isNotEmpty() }?.let { l -> return l.joinToString("|") { it.second } }
         if (re("\\b(?:alla|allt|all|everything|every)\\b").containsMatchIn(s)) return null
-        room.first(s)?.g(1)?.let { r -> if (r !in setOf("rummet", "room", "rum", "the room", "here", "här", "hela huset", "off", "on", "av", "kväll", "tv", "tvn") && !re("^(?:$lamp|\\d+.*)$").matches(r)) return r.trim() }
+        room.first(s)?.g(1)?.let { r -> if (COLOURS.none { (k, _) -> k.matches(r) } && r !in setOf("rummet", "room", "rum", "the room", "here", "här", "hela huset", "max", "full", "fullt", "hälften", "halvt", "minimum", "off", "on", "av", "kväll", "tv", "tvn") && !re("^(?:$lamp|\\d+.*)$").matches(r)) return r.trim() }
         // "golvlampan", "sänglampan": a lamp by its own name
         re("\\b(\\p{L}{3,})(?:lampan|lampa|lamporna|ljuset|lamp|light)\\b").first(s)?.g(1)?.let { n -> if (n !in setOf("tak", "natt", "film", "mys", "dags", "night", "day") || n == "tak") return n }
         return null
@@ -373,6 +498,16 @@ object Sentence {
         if (unmute.containsMatchIn(s)) return Ask.Volume(mute = false)
         if (mute.containsMatchIn(s)) return Ask.Volume(mute = true)
         volumeTo.first(s)?.g(1)?.let { n -> SpokenTime.number(n.split(' '), 0)?.let { return Ask.Volume(to = it.first.coerceIn(0, 100)) } }
+        // "volym trettio", "höj till tjugo", "full volym"
+        re("^(?:(?:sätt|ställ|ha|set|put|höj|sänk|dra|skruva|turn)(?: (?:it|upp|ner|ned|up|down|på))*(?: |$))?(?:(?:volym|volymen|ljud|ljudet|the volume|volume|the sound|sound)(?: |$))?(?:(?:upp|ner|ned|up|down) )?(till |på |to |at )?(?:nivå |level )?(\\S+(?: \\S+)?)(?: procent| percent)?$").first(s)?.let { m ->
+            val about = re("\\b(?:volym\\S*|ljud\\S*|volume|sound)\\b").containsMatchIn(s)
+            if (!about && (m.g(1) == null || !re("^(?:höj|sänk|turn|skruva)\\b").containsMatchIn(s))) return@let
+            val n = m.g(2)!!.split(' ')
+            SpokenTime.number(n, 0)?.takeIf { it.second == n.size && n[0] !in setOf("en", "ett", "a") }?.let { return Ask.Volume(to = it.first.coerceIn(0, 100)) }
+            if (about && n.last() in setOf("max", "full", "maximum", "max!")) return Ask.Volume(to = 100)
+        }
+        if (re("^(?:full|max|högsta) (?:volym|ljud|volume)$").matches(s)) return Ask.Volume(to = 100)
+        if (re("^(?:halv|half) (?:volym|volume)$").matches(s)) return Ask.Volume(to = 50)
         val much = re("\\b(?:mycket|ordentligt|rejält|a lot|way)\\b").containsMatchIn(s)
         if (w.size <= 6 && louder.containsMatchIn(s)) return Ask.Volume(step = if (much) 4 else 2)
         if (w.size <= 6 && quieter.containsMatchIn(s)) return Ask.Volume(step = if (much) -4 else -2)
@@ -381,13 +516,29 @@ object Sentence {
 
     private val computer = re("^((?:starta|sätt på|slå på|väck|sätt igång|stäng av|slå av|släck|sätt|söv|start|turn on|switch on|wake|turn off|switch off|put|sleep|shut down) (?:upp |up )?)(?:min |speldatorn? |my |the )?(?:dator|datorn|speldatorn|pc|pcn|pc:n|computer|gaming pc)(?: (?:i viloläge|i sömn|på vila|to sleep|up))?$")
 
-    private fun film(s: String, w: List<String>): Ask? {
+    private fun subtitles(s: String): Ask? {
+        if (!re("\\b(?:undertext\\S*|subtitles?|captions?|textning\\S*|text(?=$| på| av))\\b").containsMatchIn(s) || find.matches(s)) return null
+        if (!re("^(?:sätt|slå|stäng|ta|visa|byt|dölj|ha|jag vill ha|med|utan|turn|switch|show|hide|put|no|with|svensk\\S*|engelsk\\S*|swedish|english|undertext\\S*|text|textning\\S*|subtitles?|captions?|i want|add|remove|lägg|slipp|inga|kan vi ha)\\b").containsMatchIn(s)) return null
+        val lang = if (re("\\b(?:svensk\\S*|swedish)\\b").containsMatchIn(s)) "sv" else if (re("\\b(?:engelsk\\S*|english)\\b").containsMatchIn(s)) "en" else null
+        return Ask.Subtitles(!re("\\b(?:av|bort|off|utan|dölj|hide|remove|no|inga|stäng|slipp)\\b").containsMatchIn(s), lang)
+    }
+
+    private fun film(s: String, w: List<String>, now: ZonedDateTime): Ask? {
         if (goingOn.containsMatchIn(s)) return Ask.Continue
+        if (re("^(?:stopp|stop|stoppa|sluta|stoppa (?:filmen|musiken|låten|videon|avsnittet|serien|klippet|uppspelningen|det|den)|stop (?:the )?(?:movie|film|music|song|video|episode|playing|it|that|show))$").matches(s)) return Ask.Media(Ask.Press.Pause)
+        subtitles(s)?.let { return it }
         if (pause.containsMatchIn(s) && w.size <= 3) return Ask.Media(Ask.Press.Pause)
         if (goOn.matches(s)) return Ask.Media(Ask.Press.Play)
         if (restart.containsMatchIn(s)) return Ask.Media(Ask.Press.Restart)
         if (next.matches(s)) return Ask.Media(Ask.Press.Next)
         if (previous.matches(s)) return Ask.Media(Ask.Press.Previous)
+        // "spola fram till en timme", "hoppa till minut fyrtio": a place, not a way
+        re("^(?:spola|hoppa|gå|dra|skip|go|jump|seek|fast forward|forward|rewind)(?: (?:fram|framåt|tillbaka|bak|bakåt|ahead|forward|back))? (?:till|to) (?:minut |minute )?(.+)$").first(s)?.g(1)?.split(' ')?.let { r ->
+            SpokenTime.length(r)?.takeIf { it.from == 0 && it.to == r.size }?.let { return Ask.SeekTo(it.value) }
+            if (re("\\bminute?\\b").containsMatchIn(s)) SpokenTime.number(r, 0)?.takeIf { it.second == r.size }?.let { return Ask.SeekTo(it.first * 60_000L) }
+            if (r.joinToString(" ") in setOf("början", "starten", "the start", "the beginning", "start")) return Ask.Media(Ask.Press.Restart)
+        }
+        if (re("^(?:hoppa över|skippa|skip)(?: the)? (?:introt|intro|vinjetten|förtexterna|recapen|recap|title sequence|opening)$").matches(s)) return Ask.Seek(60_000L)
         // (so many seconds or minutes, or as far as the remote's own button goes)
         back.first(s)?.let { m -> val l = SpokenTime.length(m.g(1)?.split(' ').orEmpty()); if (l != null || w.size <= 3) return Ask.Seek(-(l?.value ?: 15_000L)) }
         forward.first(s)?.let { m -> val l = SpokenTime.length(m.g(1)?.split(' ').orEmpty()); if (l != null || w.size <= 3) return Ask.Seek(l?.value ?: 30_000L) }
@@ -395,7 +546,14 @@ object Sentence {
         computer.first(s)?.let { m -> return Ask.Computer(re("^(?:starta|sätt på|slå på|väck|sätt igång|start|turn on|switch on|wake)").containsMatchIn(m.g(1)!!)) }
         off.first(s)?.let { m ->
             if (!re("^(?:stäng av|slå av|turn off|switch off|släck) (?!(?:tv|tvn|teven|boxen|allt|the tv|the box|dig|everything|om|in|efter|after)\\b)").containsMatchIn(s)) {
-                val l = SpokenTime.length(m.g(1)?.split(' ').orEmpty())
+                val rest = m.g(1)?.split(' ').orEmpty()
+                val l = SpokenTime.length(rest)
+                // "stäng av tvn klockan elva", "when the film is over"
+                if (re("\\b(?:när|efter|då|when|after)\\b.*\\b(?:filmen|avsnittet|den|programmet|matchen|film|movie|episode|it|show|this)\\b").containsMatchIn(m.g(1).orEmpty())) return Ask.SleepAtEnd
+                if (l == null && rest.isNotEmpty()) SpokenTime.moment(rest, now, loose = true)?.takeIf { it.value.timed }?.let { t ->
+                    var at = t.value.at; if (Duration.between(now, at).toHours() >= 12 && SpokenTime.day(rest, now.toLocalDate()) == null) at = at.minusHours(12)
+                    return Ask.Sleep(((Duration.between(now, at).seconds + 59) / 60).toInt().coerceIn(1, 24 * 60))
+                }
                 return if (l != null) Ask.Sleep((l.value / 60_000).toInt().coerceAtLeast(1)) else if (m.g(1) == null) Ask.Standby else null
             }
         }
@@ -410,10 +568,12 @@ object Sentence {
             val v = if (re("\\b(?:inte|didn't|not)\\b").containsMatchIn(how)) Verdict.NotForMe else if (how == "tyckte om") Verdict.Like else Verdicts.of(how) ?: return@let
             val rest = m.g(2)?.replace(re("\\s*\\b(?:(?:väldigt|så|riktigt|jätte|very|so) ?(?:mycket|much)|jättemycket|mycket|verkligen|a lot)$"), "")?.ifBlank { null }
             // ("jag gillar inte den", "i didn't like it": the "not" is part of how it was liked)
-            val no = rest?.startsWith("inte ") == true
-            val t = about(if (no) rest!!.removePrefix("inte ").removePrefix("om ") else rest?.removePrefix("om "))
+            val no = rest?.startsWith("inte ") == true || rest?.endsWith(" inte") == true
+            val t = about(if (no) rest!!.removePrefix("inte ").removeSuffix(" inte").removePrefix("om ") else rest?.removePrefix("om "))
             return Ask.Opinion(t, if (no) Verdict.NotForMe else v, text)
         }
+        // "älskar den här serien": said without the one who does
+        re("^(älskade|älskar|gillade|gillar|hatade|hatar|avskydde|loved|hated|enjoyed)(?: (inte))?\\b ?(.*)$").first(s)?.let { m -> Verdicts.of(m.g(1)!!)?.let { v -> return Ask.Opinion(about(m.g(3)), if (m.g(2) != null) Verdict.NotForMe else v, text) } }
         grade.first(s)?.g(1)?.let { rest ->
             val g = Verdicts.grade(rest.split(' ')) ?: return@let
             return Ask.Opinion(about(g.second), g.first, text)
@@ -427,27 +587,40 @@ object Sentence {
         }
         // "Interstellar, en fyra av fem"
         if (s.split(' ').size <= 10) Verdicts.grade(s.split(' '))?.let { g -> if (!timerWord.containsMatchIn(s)) return Ask.Opinion(about(g.second), g.first, text) }
+        // "den sög", "interstellar suger", "inget vidare", "inte min grej"
+        re("^(.+?) ((?:sög|suger|sucks|sucked|rockar|rockade|ägde|äger|rocks|rocked|floppade|blew)\\b.*)$").first(body ?: s)?.let { m ->
+            if (!re("^(?:vad|när|hur|var|vem|what|when|how|who)\\b").containsMatchIn(s)) Verdicts.of(m.g(2)!!)?.let { v -> return Ask.Opinion(about(m.g(1)), v, text) }
+        }
+        Verdicts.phrase(body ?: s)?.let { (v, t) -> return Ask.Opinion(about(t), v, text) }
+        // "seg i början men sen blev den bra", "riktigt bra": praise or blame and nothing else
+        if (w(s).let { l -> l.size <= 14 && Verdicts.weighs(l) && (l.any { it == "men" || it == "but" } || l.size <= 3 && !kindOfFilm.containsMatchIn(s)) }) Verdicts.of(s)?.let { v -> return Ask.Opinion(null, v, text) }
         // "fantastisk film", "jag tyckte den sög", "what a great movie"
         if (body != null) Verdicts.of(body)?.let { v -> return Ask.Opinion(null, v, text) }
         if (re("^(?:vilken |what an? |riktigt |en |a )*(?:\\S+ ){1,3}(?:film|serie|movie|show)$").matches(s)) Verdicts.of(s)?.let { v -> return Ask.Opinion(null, v, text) }
         return null
     }
 
+    private fun w(s: String) = s.split(' ')
+
     private fun planned(s: String, w: List<String>, now: ZonedDateTime): Ask? {
-        val day = SpokenTime.day(w, now.toLocalDate())?.value
+        val span = SpokenTime.span(w, now.toLocalDate())
+        val day = span?.first; val days = span?.second ?: 1
         whenIs.first(s)?.g(1)?.let { rest ->
             val what = SpokenTime.withoutMoment(rest.split(' '), now).filterNot { it in setOf("det", "min", "mitt", "my", "the", "en", "ett", "nästa", "next", "att", "jag", "ska", "till") }.joinToString(" ")
-            if (agenda.containsMatchIn(what) && what.split(' ').size == 1 && !re("möte|meeting").containsMatchIn(what)) return Ask.Agenda(day)
+            if (agenda.containsMatchIn(what) && what.split(' ').size == 1 && !re("möte|meeting").containsMatchIn(what)) return Ask.Agenda(day, days)
             if (what.isNotEmpty()) return Ask.AgendaWhen(what)
         }
-        if (agenda.containsMatchIn(s) && !watch.matches(s) && !find.matches(s)) return Ask.Agenda(day)
+        if (agenda.containsMatchIn(s) && !watch.matches(s) && !find.matches(s)) return Ask.Agenda(day, days)
         // "vad händer imorgon", "vad gör jag på fredag", "what am i doing tomorrow"
-        if (re("^(?:vad (?:händer|gör jag|gör vi|har jag|har vi)|what(?:'s| is) (?:happening|on|up)|what am i doing|what do i have)\\b").containsMatchIn(s) && (day != null || w.size <= 5)) return Ask.Agenda(day)
+        if (re("^(?:vad (?:händer|gör jag|gör vi|har jag|har vi)|what(?:'s| is) (?:happening|on|up)|what am i doing|what do i have)\\b").containsMatchIn(s) && (day != null || w.size <= 5)) return Ask.Agenda(day, days)
+        // "är jag ledig på fredag", "har vi något i helgen"
+        if (day == null && w.size <= 5 && re("^(?:har (?:jag|vi) (?:något|nåt|nånting|någonting)|do (?:i|we) have anything)\\b").containsMatchIn(s) && wishOf(s) == null) return Ask.Agenda(null)
+        if (day != null && re("^(?:är (?:jag|vi) (?:ledig\\S*|upptag\\S*|bokad\\S*|fria?)|(?:har (?:jag|vi)|är det|händer det) (?:något|nåt|nånting|någonting|tid|mycket|fullt)|hur ser .*\\but\\b|am i (?:free|busy|booked)|are we (?:free|busy)|do (?:i|we) have (?:anything|something|time)|anything on|how does .* look)\\b").containsMatchIn(s)) return Ask.Agenda(day, days)
         return null
     }
 
     private val wishWords = mapOf(
-        "rolig" to "funny", "roligt" to "funny", "roliga" to "funny", "kul" to "funny", "komedi" to "comedy", "skrattig" to "funny", "läskig" to "scary", "läskigt" to "scary", "läskiga" to "scary", "skräck" to "horror", "skräckfilm" to "horror",
+        "rolig" to "funny", "roligt" to "funny", "roliga" to "funny", "kul" to "funny", "komedi" to "comedy", "skrattig" to "funny", "läskig" to "scary", "läskigt" to "scary", "läskiga" to "scary", "feelgood" to "feel good", "rysare" to "horror", "skräckis" to "horror", "komedier" to "comedy", "svensk" to "swedish", "svenska" to "swedish", "svenskt" to "swedish", "julfilm" to "christmas", "barnfilm" to "kids", "barnfilmer" to "kids", "romcom" to "romantic comedy", "spännade" to "thriller", "mysig" to "feel good", "mysigt" to "feel good", "lättsam" to "light comedy", "lättsamt" to "light comedy", "lätt" to "light comedy", "skräck" to "horror", "skräckfilm" to "horror",
         "romantisk" to "romantic", "romantiskt" to "romantic", "action" to "action", "actionfilm" to "action", "spännande" to "thriller", "thriller" to "thriller", "äventyr" to "adventure", "tecknad" to "animated", "tecknat" to "animated", "animerad" to "animated", "animerat" to "animated",
         "anime" to "anime", "deckare" to "detective", "kriminal" to "crime", "dokumentär" to "documentary", "dokumentärer" to "documentary", "drama" to "drama", "sorglig" to "sad", "sorgligt" to "sad", "familjefilm" to "family", "familj" to "family", "barnen" to "kids",
         "fantasy" to "fantasy", "historisk" to "historical", "musikal" to "musical", "mysterium" to "mystery", "rymd" to "space", "rymden" to "space", "scifi" to "scifi", "sci-fi" to "scifi", "krig" to "war", "krigsfilm" to "war", "western" to "western",
@@ -467,6 +640,8 @@ object Sentence {
     }
 
     private fun wanted(s: String, text: String): Ask {
+        close.first(s)?.g(1)?.let { n -> return Ask.Close(n.takeIf { it !in setOf("spelet", "appen", "filmen", "den", "det", "den här", "det här", "programmet", "the game", "the app", "game", "app", "it", "this", "that", "videon", "the movie", "the video") }?.removePrefix("appen ")?.removePrefix("spelet ")?.removePrefix("the ")) }
+        save.firstNotNullOfOrNull { it.first(s)?.g(1) }?.let { n -> return Ask.Save(n.replace(re("^(?:filmen|serien|the (?:movie|film|series|show)) (?=\\S)"), "")) }
         // (the words as they were said, capitals and all, for a search one will read)
         wish.first(s)?.let { return Ask.Suggest(wishOf(it.g(1).orEmpty()) ?: "") }
         profile.first(s)?.g(1)?.let { n -> if (n.split(' ').size <= 3) return Ask.Profile(n.removeSuffix(" profil").removeSuffix(" här").removeSuffix(" som tittar").removeSuffix("'s profile").removeSuffix("s profil")) }
@@ -477,23 +652,48 @@ object Sentence {
         }
         listen.first(s)?.g(1)?.let { return named(it, Ask.Kind.Music) }
         watch.first(s)?.g(1)?.let { q ->
-            if (something.containsMatchIn(q)) return Ask.Suggest(wishOf(q) ?: "")
-            return named(q, Ask.Kind.Film)
+            return some(q) ?: named(q, Ask.Kind.Film)
         }
-        play.first(s)?.g(1)?.let { q -> return named(q, if (re("\\b(?:låten|musik|music|song|album|albumet|spellistan|playlist)\\b").containsMatchIn(q)) Ask.Kind.Music else Ask.Kind.Any) }
+        // "sätt på lite musik": what was on goes on
+        if (re("^(?:spela(?: upp)?|sätt på|sätt igång|dra igång|kör|play|put on|turn on)(?: (?:lite|någon|nån|some|the))* (?:musik|musiken|music|låtar|tunes)$").matches(s)) return Ask.Media(Ask.Press.Play)
+        play.first(s)?.g(1)?.let { q -> some(q)?.takeIf { (it as? Ask.Suggest)?.wish != "" }?.let { return it }; return named(q, if (re("\\b(?:låten|musik|music|song|album|albumet|spellistan|playlist)\\b").containsMatchIn(q)) Ask.Kind.Music else Ask.Kind.Any) }
         put.first(s)?.g(1)?.let { q ->
-            if (something.containsMatchIn(q) && q.split(' ').size <= 4) return Ask.Suggest(wishOf(q) ?: "")
-            return named(q, Ask.Kind.Any)
+            return some(q)?.takeIf { q.split(' ').size <= 9 } ?: named(q, Ask.Kind.Any)
         }
         open.first(s)?.g(1)?.let { q ->
             where.first(q)?.let { return named(q, Ask.Kind.Any) }
+            some(q)?.let { return it }
             if (q.startsWith("spelet ") || q.startsWith("game ")) return named(q, Ask.Kind.Game)
             if (q.startsWith("filmen ") || q.startsWith("serien ")) return named(q, Ask.Kind.Film)
-            return Ask.Open(q.removePrefix("appen ").removePrefix("the ").removeSuffix(" appen").removeSuffix(" app"))
+            return Ask.Open(q.removePrefix("lite ").removePrefix("appen ").removePrefix("the ").removeSuffix(" appen").removeSuffix(" app"))
         }
         // "något roligt", "something funny under two hours": a wish with nothing before it
-        if (something.containsMatchIn(s) && s.split(' ').size <= 9) wishOf(s)?.let { return Ask.Suggest(it) }
+        if (s.split(' ').size <= 9) some(s)?.takeIf { (it as? Ask.Suggest)?.wish != "" }?.let { return it }
+        // "stäng", "gå hem"
+        if (re("^(?:gå hem|hem|till hem|go home|home|exit|quit|stäng|avsluta|lämna)$").matches(s)) return Ask.Close(null)
         return Ask.Unknown(text)
+    }
+
+    private val close = re("^(?:stäng(?: ner| ned)?(?: av)?|avsluta|lämna|gå ur|gå ut ur|hoppa ur|close|quit|exit|leave|shut(?: down)?)\\b (.+)$")
+    private val save = listOf(
+        re("^(?:spara|save)\\b (.+?)(?: (?:till senare|for later|i (?:min )?listan?|i (?:min )?watchlist\\S*|to (?:my )?(?:watch ?list|list)))?$"),
+        re("^(?:lägg till|lägg|lägg in|add|put)\\b (.+?) (?:i|på|till|to|on|in) (?:min |my |the )?(?:lista|listan|watchlist\\S*|watch list|list|se senare|att se|filmlista\\S*)$"),
+        re("^(?:jag vill se|i want to (?:see|watch)) (.+?) (?:någon gång|nån gång|senare|sen|en annan dag|some ?time|later|another day)$")
+    )
+    private val kindOfFilm = re("\\b(?:\\S*film(?:er)?|\\S*serier?|\\S*komedi(?:er)?|\\S*deckare|\\S*dokumentär(?:er)?|\\S*thrillers?|\\S*movies?|series|shows?|comedy|comedies|documentary|documentaries|rysare|drama|anime|skräckis|feelgood)\\b")
+    private val starring = re("\\b(?:med|av|with|by|starring|from|som regisserats av|directed by)\\b (?!(?:dig|mig|oss|barnen|familjen|me|us|you|the kids|kids)\\b)(.+)$")
+
+    /** "en rolig film", "något med Tom Hanks": one of a kind, not one by its name. Null when it is a name. */
+    private fun some(q: String): Ask? {
+        if (q in setOf("film", "filmer", "serie", "serier", "en film", "nån film", "movie", "a movie", "movies", "a show", "a series")) return Ask.Suggest("")
+        val open = something.containsMatchIn(q)
+        val one = re("^(?:en|ett|nån|a|an|some|lite|fler|flera|bra|en till|another)\\b (?!(?:för|to|of)\\b)").containsMatchIn(q)
+        if (!open && !one && !re("^(?:\\S*filmer|\\S*serier|\\S*komedier|dokumentärer|movies|films|series|comedies|documentaries)\\b").containsMatchIn(q) && !re("^(?:rolig|läskig|romantisk|spännande|funny|scary|romantic|kort|gammal)\\S* (?:film|serie|movie|show)\\S*$").matches(q)) return null
+        if (!open && !kindOfFilm.containsMatchIn(q)) return null
+        val w = wishOf(q)
+        val who = starring.first(q)?.g(1)?.takeIf { x -> wishOf(x) == null && !re("\\b(?:högt|betyg|undertext\\S*|svensk\\S*|subtitles|under|minut\\S*)\\b").containsMatchIn(x) }
+        if (who != null) return Ask.Find(listOfNotNull(who, w?.takeIf { it.split(' ').size <= 2 }).joinToString(" "))
+        return Ask.Suggest(w ?: "")
     }
 
     private fun app(w: String): String? = when (w) {

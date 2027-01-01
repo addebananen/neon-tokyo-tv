@@ -50,6 +50,8 @@ internal class GameMode(private val context: Context, private val banner: (Banne
             hear(true)
             follow()
             apply(announce = first)
+            // (the assistant's ears and voice, most of a gigabyte, go back to the game; its button still brings them)
+            if (first) com.lumera.app.assist.Assist.rest()
             // Instant replay keeps the last half minute of it from now on; not of a PC's stream,
             // whose 4K HDR picture mirrored again weighs on the box and records washed out (the
             // PC keeps its own; function critic 4)
@@ -132,6 +134,7 @@ internal class GameMode(private val context: Context, private val banner: (Banne
         OsGames.playing = null
         OsGames.lightAll(context)
         if (unhold()) Log.i(TAG, "off")
+        com.lumera.app.assist.Assist.warm()
     }
 
     /** The play time so far put down to the game known now, and counted afresh from here: RetroArch turned to another. */

@@ -22,6 +22,8 @@ interface VoiceEngine {
     fun warm()
     /** Listens; [hold]: until [stop], else until one goes quiet. */
     fun listen(hold: Boolean)
+    /** It was only tapped: from here on it ends when one goes quiet. */
+    fun tapped()
     /** The button was let go: what was said is read. */
     fun stop()
     /** Forget it: nothing more comes. */

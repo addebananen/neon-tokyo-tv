@@ -30,8 +30,13 @@ object Ics {
         val events = ArrayList<Raw>()
         var open: ArrayList<Prop>? = null
         var deep = 0
+        // (the zones it brings itself: what Outlook calls a place the box has never heard of)
+        var zone0: ArrayList<Prop>? = null
         for (l in lines(text)) {
             val p = prop(l) ?: continue
+            if (p.name == "BEGIN" && p.value == "VTIMEZONE") { zone0 = ArrayList(); continue }
+            if (p.name == "END" && p.value == "VTIMEZONE") { zone0?.let { z -> z.firstOrNull { it.name == "TZID" }?.value?.let { id -> (zoneOf(id) ?: runCatching { told(z) }.getOrNull())?.let { zones[id] = it } } }; zone0 = null; continue }
+            if (zone0 != null) { zone0.add(p); continue }
             when {
                 p.name == "BEGIN" && p.value == "VEVENT" -> { open = ArrayList(); deep = 0 }
                 open != null && p.name == "BEGIN" -> deep++
@@ -152,6 +157,26 @@ object Ics {
     }
 
     private fun words(s: String?): String = s.orEmpty().replace("\\n", " ").replace("\\N", " ").replace("\\,", ",").replace("\\;", ";").replace("\\\\", "\\").replace(Regex("\\s+"), " ").trim()
+
+    /** A zone by what the calendar says of it: how far from Greenwich in winter and summer, and when it turns. */
+    private fun told(p: List<Prop>): ZoneId? {
+        class Part(val summer: Boolean) { var to: ZoneOffset? = null; var month = 0; var from = "" }
+        val parts = ArrayList<Part>()
+        for (x in p) when (x.name) {
+            "BEGIN" -> if (x.value == "STANDARD" || x.value == "DAYLIGHT") parts += Part(x.value == "DAYLIGHT")
+            "TZOFFSETTO" -> parts.lastOrNull()?.to = ZoneOffset.of(x.value.let { v -> v.take(3) + ":" + v.drop(3).take(2) })
+            "DTSTART" -> parts.lastOrNull()?.let { it.from = x.value; if (it.month == 0) it.month = x.value.substring(4, 6).toInt() }
+            "RRULE" -> Regex("BYMONTH=(\\d+)").find(x.value)?.let { parts.lastOrNull()?.month = it.groupValues[1].toInt() }
+        }
+        val plain = parts.filter { !it.summer && it.to != null }.maxByOrNull { it.from }?.to ?: return null
+        val summer = parts.filter { it.summer && it.to != null }.maxByOrNull { it.from }?.takeIf { it.to != plain } ?: return plain
+        val year = LocalDate.now().year
+        fun LocalDate.at(z: ZoneId) = z.rules.getOffset(atTime(12, 0))
+        // (a place that keeps the same hours: the month before it turns and the month after)
+        val turns = LocalDate.of(year, summer.month, 1)
+        return ZoneId.getAvailableZoneIds().asSequence().filter { '/' in it && !it.startsWith("Etc") && !it.startsWith("SystemV") }.sorted().map { ZoneId.of(it) }
+            .firstOrNull { z -> turns.at(z) == plain && turns.plusMonths(1).plusDays(5).at(z) == summer.to && parts.filter { !it.summer }.maxByOrNull { it.from }!!.month.let { m -> LocalDate.of(year, m, 1).at(z) == summer.to && LocalDate.of(year, m, 1).plusMonths(1).plusDays(5).at(z) == plain } } ?: plain
+    }
 
     /** Outlook names its zones in Windows' own words. */
     private fun zoneOf(id: String): ZoneId? = runCatching { ZoneId.of(id) }.getOrNull() ?: WINDOWS[id]?.let { ZoneId.of(it) } ?: id.substringAfterLast('/', "").takeIf { it.isNotEmpty() }?.let { c -> ZoneId.getAvailableZoneIds().firstOrNull { it.endsWith("/$c") } }?.let { ZoneId.of(it) }

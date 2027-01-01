@@ -35,11 +35,17 @@ v_ask "sätt en timer på tio minuter för äggen" Timer rost-timer-svar
 sleep 4; v_shot rost-timer-droppen
 v_ask "set a timer for five minutes for the pizza" Timer
 sleep 4; v_shot rost-tva-timrar
+# (run 1145: every gradient of it was black in this one picture; whether it comes again)
+sleep 2; v_shot rost-tva-timrar-vila
 v_ask "hur lång tid är det kvar" TimerLeft rost-hur-lange-kvar
 sleep 3
 v_ask "vad har jag imorgon" Agenda rost-vad-har-jag-imorgon
 v_ask "när är tandläkaren" AgendaWhen rost-nar-ar-tandlakaren
 v_ask "påminn mig om att ringa hem klockan åtta" Remind rost-paminnelse
+v_ask "väck mig varje vardag klockan sju" Alarm rost-vackning-varje-vardag
+v_ask "pausa om tio minuter" Later rost-pausa-om-tio-minuter
+v_ask "sätt två timrar, en på fem minuter och en på tio" Timer rost-tva-timrar-i-en-mening
+v_ask "spara dune till senare" Save rost-sparad-till-senare
 v_ask "höj volymen" Volume
 v_ask "ångra" Undo
 v_ask "släck i köket" Lights rost-inga-lampor-kopplade

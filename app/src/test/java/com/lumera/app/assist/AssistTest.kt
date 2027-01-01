@@ -15,7 +15,7 @@ class AssistTest {
     private val now = ZonedDateTime.of(2027, 1, 1, 18, 20, 0, 0, zone)
     private val lib = Library(
         listOf("Interstellar", "The Dark Knight", "Blade Runner", "Blade Runner 2049", "Her", "Dune", "Dune: Part Two", "The Bear").map { Title(it, "movie", it) },
-        listOf("Hades II", "Mario Kart 8 Deluxe", "Forza Horizon 5").map { Thing(it, it) }, listOf("YouTube", "Spotify", "Steam Link").map { Thing(it, it) }, listOf("Alva", "Noel")
+        listOf("Hades II", "Mario Kart 8 Deluxe", "Forza Horizon 4", "Forza Horizon 5", "Grand Theft Auto V", "Red Dead Redemption 2", "Counter-Strike 2").map { Thing(it, it) }, listOf("YouTube", "Spotify", "Steam Link").map { Thing(it, it) }, listOf("Alva", "Noel")
     )
     private fun ask(t: String) = Understand.of(listOf(t to 0f), lib, now)
     private fun at(h: Int, m: Int, d: Int = 1) = ZonedDateTime.of(2027, 1, d, h, m, 0, 0, zone)
@@ -69,15 +69,87 @@ class AssistTest {
     @Test fun whatOneThoughtOfIt() {
         fun v(t: String) = (ask(t).ask as? Ask.Opinion)?.verdict
         assertEquals(Verdict.Love, v("jag älskade interstellar")); assertEquals(Verdict.NotForMe, v("filmen var inte bra")); assertEquals(Verdict.NotForMe, v("that movie was boring"))
+        assertEquals(Verdict.NotForMe, v("interstellar var skitdålig")); assertEquals(Verdict.NotForMe, v("den sög")); assertEquals(Verdict.NotForMe, v("inget vidare")); assertEquals(Verdict.Like, v("seg i början men sen blev den bra"))
         assertEquals(mapOf("Horror" to -1), Verdicts.kinds("den var för läskig")); assertEquals(mapOf("Comedy" to 1), Verdicts.kinds("den var så rolig"))
         assertEquals(1f, AssistTaste.lean(emptyMap(), listOf("Horror")), 0f)
         assertEquals(0.7f, AssistTaste.lean(mapOf("Horror" to -0.3f), listOf("Horror", "Drama")), 0.001f)
         assertEquals(0.5f, AssistTaste.lean(mapOf("Horror" to -0.9f), listOf("Horror")), 0.001f)
     }
 
+    /** What the first critic found it did wrong: each of these once did something nobody had asked for. */
+    @Test fun peopleDoNotSpeakInSentences() {
+        fun ms(t: String) = (ask(t).ask as? Ask.Timer)?.ms
+        // (halves, and hours that are none)
+        assertEquals(210_000L, ms("timer på tre och en halv minut")); assertEquals(9_000_000L, ms("timer på två och en halv timme")); assertEquals(1_800_000L, ms("timer på en halvtimma")); assertEquals(300_000L, ms("timer på fem"))
+        // (put right on the way)
+        assertEquals(600_000L, ms("timer på fem, nej vänta, tio minuter")); assertEquals(900_000L, ms("tio minuter, nej femton")); assertEquals(600_000L, ms("set a timer for five, no ten minutes"))
+        assertEquals(at(8, 0, 2), (ask("väck mig klockan sju, nej åtta").ask as Ask.Alarm).at)
+        assertEquals("Interstellar", ask("jag vill se dune, nej, interstellar").film?.name)
+        assertEquals("Interstellar", ask("jag vill, eh, jag vill se interstellar").film?.name)
+        assertEquals(Ask.Never, ask("sätt en timer på tio minuter, nej glöm det").ask)
+        // (a no is a no, and what is not named is not taken away)
+        assertEquals(Ask.Never, ask("nej").ask); assertEquals(Ask.Never, ask("nej tack").ask)
+        assertEquals(Ask.Media(Ask.Press.Pause), ask("stoppa filmen").ask)
+        assertEquals(Ask.Runs.Timer, (ask("stoppa timern").ask as Ask.TimerStop).kind)
+        assertEquals(Ask.Runs.Alarm, (ask("väck mig inte imorgon").ask as Ask.TimerStop).kind)
+        assertEquals("tvätten", (ask("ta bort påminnelsen om tvätten").ask as Ask.TimerStop).label)
+        assertEquals(Ask.TimerMore(300_000L), ask("förläng timern med fem minuter").ask); assertEquals(Ask.Snooze(600_000L), ask("snooza i tio minuter").ask)
+    }
+
+    @Test fun twoWishesInOneBreath() {
+        val a = ask("släck lampan och sätt på interstellar")
+        assertEquals(false, (a.ask as Ask.Lights).on); assertEquals("Interstellar", a.then?.film?.name)
+        val b = ask("släck i köket och tänd i vardagsrummet")
+        assertTrue((b.ask as Ask.Lights).where!!.contains("kök")); assertEquals(true, (b.then!!.ask as Ask.Lights).on)
+        // (one sentence with an "och" in it is one)
+        assertNull(ask("påminn mig om att handla och släcka ljuset klockan åtta").then); assertNull(ask("spela bonnie and clyde").then)
+        assertTrue((ask("släck överallt utom i hallen").ask as Ask.Lights).but!!.contains("hall"))
+        assertEquals(Ask.Colour.Red, (ask("lamporna på rött").ask as Ask.Lights).colour)
+        assertEquals(-0.3f, (ask("gör det mörkare").ask as Ask.Lights).step); assertEquals(0.1f, (ask("gör det mörkt").ask as Ask.Lights).level); assertEquals(0.3f, (ask("det är mörkt här").ask as Ask.Lights).step)
+    }
+
+    @Test fun whatComesAgain() {
+        val a = ask("väck mig varje vardag klockan sju").ask as Ask.Alarm
+        assertEquals((1..5).toSet(), a.days); assertEquals(at(7, 0, 4), a.at)
+        val r = ask("påminn mig varje måndag om soporna").ask as Ask.Remind
+        assertEquals(setOf(1), r.days); assertEquals("soporna", r.what); assertEquals(at(9, 0, 4), r.at)
+        assertEquals(at(14, 30, 2), (ask("påminn mig om mötet halv tre").ask as Ask.Remind).at)
+        assertEquals("på vardagar", AssistWords.days((1..5).toSet(), true)); assertEquals("every Monday and Friday", AssistWords.days(setOf(5, 1), false))
+        val l = listOf(AssistTimers.One(3, AssistTimers.Kind.Alarm, null, 2_000, 1_000, true, setOf(1, 2), lit = true))
+        assertEquals(l, AssistTimers.read(AssistTimers.write(l)))
+    }
+
+    @Test fun daysAndWeeks() {
+        assertEquals(Ask.Agenda(LocalDate.of(2027, 1, 2)), ask("vad har jag imorrn").ask); assertEquals(Ask.Agenda(LocalDate.of(2027, 1, 2), 2), ask("vad händer i helgen").ask); assertEquals(Ask.Agenda(LocalDate.of(2027, 1, 4), 7), ask("vad har jag nästa vecka").ask)
+        assertEquals(Ask.Sleep(280), ask("stäng av tvn klockan elva").ask); assertEquals(Ask.SleepAtEnd, ask("stäng av tvn när filmen är slut").ask); assertEquals(Ask.Standby, ask("stäng av tvn").ask)
+    }
+
+    @Test fun whatIsToBeDoneLater() {
+        assertEquals(Ask.Later(at(18, 30), "pausa"), ask("pausa om tio minuter").ask)
+        assertEquals(Ask.Later(null, "tänd lampan"), ask("tänd lampan när filmen är slut").ask)
+        assertTrue((ask("påminn mig när filmen är slut").ask as Ask.Remind).atEnd)
+        val two = ask("sätt två timrar, en på fem minuter och en på tio")
+        assertEquals(300_000L, (two.ask as Ask.Timer).ms); assertEquals(600_000L, (two.then!!.ask as Ask.Timer).ms)
+        val named = ask("sätt timer för pizzan tolv minuter och pastan åtta minuter")
+        assertEquals("pizzan", (named.ask as Ask.Timer).label); assertEquals("pastan", (named.then!!.ask as Ask.Timer).label)
+        assertEquals(setOf(101), (ask("påminn mig den första varje månad om hyran").ask as Ask.Remind).days)
+        assertTrue((ask("ändra timern till tio minuter").ask as Ask.Timer).instead)
+        assertEquals("sorry to bother you", (ask("i want to watch sorry to bother you").ask as Ask.Play).name)
+    }
+
+    @Test fun namesAsPeopleHaveThem() {
+        assertEquals("Forza Horizon 5", ask("starta forza").game?.name); assertEquals("Grand Theft Auto V", ask("gta").game?.name); assertEquals("Grand Theft Auto V", ask("starta gta fem").game?.name)
+        assertEquals("Red Dead Redemption 2", ask("spela red dead").game?.name); assertEquals("Counter-Strike 2", ask("cs").game?.name)
+        assertTrue(ask("jag vill se en rolig film").ask is Ask.Suggest); assertTrue(ask("en film under två timmar").ask is Ask.Suggest); assertEquals(Ask.Find("tom hanks"), ask("något med tom hanks").ask)
+        assertEquals(Ask.SeekTo(3_600_000L), ask("spola fram till en timme").ask); assertEquals(Ask.Volume(to = 30), ask("volym trettio").ask); assertEquals(Ask.Volume(to = 20), ask("höj till tjugo").ask)
+        assertEquals("YouTube", (ask("stäng youtube").ask as Ask.Close).name); assertEquals(Ask.Subtitles(true, "sv"), ask("sätt på svenska undertexter").ask); assertEquals("Dune", ask("spara dune till senare").film?.name)
+    }
+
     @Test fun theMissingHalfIsFilledIn() {
         fun f(first: Ask, t: String) = AssistDo.filled(first, ask(t), now).ask
         assertEquals(600_000L, (f(Ask.Timer(0, "ägg"), "tio minuter") as Ask.Timer).ms)
+        assertEquals(600_000L, (f(Ask.Timer(0, "ägg"), "tio") as Ask.Timer).ms)
+        assertEquals(at(7, 30, 2), (f(ask("väck mig imorgon").ask, "halv åtta") as Ask.Alarm).at)
         assertEquals("ägg", (f(Ask.Timer(0, "ägg"), "tio minuter") as Ask.Timer).label)
         assertEquals(at(20, 0), (f(Ask.Remind("tvätten", null), "klockan åtta") as Ask.Remind).at)
         assertEquals(at(20, 0), (f(Ask.Remind("tvätten", null), "åtta") as Ask.Remind).at)
@@ -129,6 +201,15 @@ END:VCALENDAR""".replace("\n", "\r\n")
         assertEquals(at(9, 0, 4).toInstant(), l[0].from.toInstant()); assertEquals(at(9, 30, 5).toInstant(), l[1].from.toInstant()); assertEquals(at(14, 0, 11).toInstant(), l[3].from.toInstant())
         assertTrue(l[2].day)
         assertTrue(Ics.read("no calendar at all", LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 15), zone).isEmpty())
+    }
+
+    @Test fun aZoneTheBoxHasNoNameFor() {
+        fun zone(id: String, body: String, at: String) = "BEGIN:VCALENDAR\r\nBEGIN:VTIMEZONE\r\nTZID:$id\r\n$body\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:z\r\nSUMMARY:Samtal\r\nDTSTART;TZID=$id:$at\r\nEND:VEVENT\r\nEND:VCALENDAR"
+        fun hour(t: String) = Ics.read(t, LocalDate.of(2027, 1, 1), LocalDate.of(2027, 8, 1), this.zone).single().from.hour
+        assertEquals(9, hour(zone("Far East Office", "BEGIN:STANDARD\r\nDTSTART:16010101T000000\r\nTZOFFSETFROM:+0800\r\nTZOFFSETTO:+0800\r\nEND:STANDARD", "20270105T160000")))
+        val east = "BEGIN:STANDARD\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:-0400\r\nTZOFFSETTO:-0500\r\nRRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400\r\nRRULE:FREQ=YEARLY;BYDAY=2SU;BYMONTH=3\r\nEND:DAYLIGHT"
+        // (the winter's hour and the summer's: both six from here)
+        assertEquals(16, hour(zone("Customized Time Zone", east, "20270105T100000"))); assertEquals(16, hour(zone("Customized Time Zone", east, "20270706T100000")))
     }
 
     @Test fun whatIsACalendarsOwnLink() {

@@ -60,6 +60,7 @@ class VoiceService : Service() {
             WARM -> warm()
             LISTEN -> listen(m.arg1 == 1)
             STOP -> stopped = true
+            TAPPED -> holding = false
             CANCEL -> { turn++; saying++ }
             SAY -> say(m.data.getString("text").orEmpty(), m.arg1 == 1, m.arg2)
             NAMES -> mind.execute { learn() }
@@ -117,12 +118,19 @@ class VoiceService : Service() {
         val me = ++turn
         saying++
         stopped = false
+        holding = hold
+        unfinished = false
         mind.execute { ready() }
-        thread(name = "voice-ear") { hear(me, hold) }
+        thread(name = "voice-ear") { hear(me) }
     }
 
     @SuppressLint("MissingPermission")
-    private fun hear(me: Int, hold: Boolean) {
+    /** The button is held: it listens until it is let go, however long one thinks. */
+    @Volatile private var holding = false
+    /** What was read so far ends in a word that leads on ("sätt en timer på ..."): it waits a little longer. */
+    @Volatile private var unfinished = false
+
+    private fun hear(me: Int) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val fake = File(filesDir, TEST_FILE).takeIf { it.exists() }
         if (fake == null && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return fail(me, VoiceTrouble.NotAllowed)
@@ -161,6 +169,7 @@ class VoiceService : Service() {
                         val h = e.hear(sound, n, cue)
                         if (partial && turn == me) {
                             val text = e.read(h, lm, 3).firstOrNull()?.text
+                            unfinished = text != null && Repairs.leadsOn(text)
                             if (turn == me && !text.isNullOrBlank()) tell(PARTIAL) { putString("text", text) }
                         }
                         synchronized(lock) { read = h; readTo = n }
@@ -179,8 +188,9 @@ class VoiceService : Service() {
                 val level = end.step(sound, size, size + n)
                 size += n
                 tell(LEVEL, (level * 1000).toInt())
-                if (stopped && hold) break
-                if (!hold && (end.over || stopped)) break
+                if (stopped) break
+                // (held, but the remote never said that it was let go: three seconds of quiet are enough)
+                if (if (holding) end.began && end.silence >= 30 else end.over && (!end.began || !unfinished || end.silence >= 17)) break
                 val idle = synchronized(lock) { !busy }
                 // (two tenths of quiet: read already, so that the answer is there when it is sure that one has stopped)
                 if (idle && end.began && end.silence == 2 && early != size) { early = size; look(true) }
@@ -188,7 +198,7 @@ class VoiceService : Service() {
             }
         } finally { rec?.runCatching { stop(); release() } }
         if (turn != me) return
-        if (!end.began && !(hold && end.top > 0.01f)) { tell(HEARD) { putStringArray("text", emptyArray()); putFloatArray("sure", FloatArray(0)) }; return }
+        if (!end.began && !(holding && end.top > 0.01f)) { tell(HEARD) { putStringArray("text", emptyArray()); putFloatArray("sure", FloatArray(0)) }; return }
         // (read already to where one went quiet: nothing more to hear)
         val spokenTo = size - end.silence * step
         synchronized(lock) { while (busy) lock.wait(50) }
@@ -243,6 +253,7 @@ class VoiceService : Service() {
         const val WARM = 1
         const val LISTEN = 2
         const val STOP = 3
+        const val TAPPED = 17
         const val CANCEL = 4
         const val SAY = 5
         const val NAMES = 6

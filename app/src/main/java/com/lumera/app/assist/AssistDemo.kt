@@ -17,7 +17,7 @@ internal object AssistDemo {
             "listen" -> Assist.pretendListening(w.drop(1).joinToString(" "))
             "fetch" -> Assist.pretendFetching(w[1].toFloat())
             "day" -> Calendars.pretend(day(ZonedDateTime.now(), w.getOrNull(1)?.toLongOrNull() ?: 12L), HomeProfiles.get(c).active().id)
-            "do" -> Act.entries.firstOrNull { it.name.equals(w[1], true) }?.let { a -> Assist.show(Reply(com.lumera.app.launcher.Glyph.Sparkle, a.name, "", act = a, n = 5)) }
+            "do" -> Act.entries.firstOrNull { it.name.equals(w[1], true) }?.let { a -> SAYS[a].let { x -> Assist.show(Reply(com.lumera.app.launcher.Glyph.Sparkle, x?.first ?: "Hej", x?.second.orEmpty(), act = a, n = 5)) } }
             // (a journey, stopped so many seconds in: "trip film 0.42"; "trip over")
             "trip" -> if (w[1] == "over") Trips.pretendOver() else Trips.pretend(c, TripKind.entries.first { it.name.equals(w[1], true) }, w[2].toFloat()) {
                 android.graphics.BitmapFactory.decodeResource(c.resources, com.lumera.app.R.drawable.home_style_dusk)?.let { b -> Trips.of(b.asImageBitmap()) } }
@@ -26,6 +26,11 @@ internal object AssistDemo {
             "off" -> { AssistTimers.take(c, AssistTimers.all.map { it.id }); Assist.close() }
         }
     }
+
+    private val SAYS = mapOf(
+        Act.LightsOut to ("Släckt i vardagsrummet" to ""), Act.LightsOn to ("Tänt i vardagsrummet" to ""), Act.Love to ("Kul att du älskade den" to "Interstellar"), Act.Snow to ("Snö, −3°" to "Kiruna i morgon"),
+        Act.Dice to ("En femma" to ""), Act.Nod to ("Okej" to ""), Act.Coin to ("Krona" to ""), Act.Night to ("God natt" to ""), Act.Sun to ("Sol, 21°" to "I morgon")
+    )
 
     /** A day somebody could have: [soon] minutes to the first thing. */
     fun day(now: ZonedDateTime, soon: Long): List<Event> {

@@ -54,6 +54,9 @@ internal object PcLink {
     private val asks = ConcurrentHashMap<Int, CompletableDeferred<Boolean>>()
     private val n = AtomicInteger()
     private val knocking = AtomicInteger()
+    /** Those that have not shown yet who they are, by address: one each, so nobody holds the door for the others. */
+    private val outside = ConcurrentHashMap.newKeySet<String>()
+    private val pairsNow = java.util.concurrent.atomic.AtomicBoolean()
     private var box: Context? = null
     private var server: ServerSocket? = null
     private var shout: DatagramSocket? = null
@@ -93,7 +96,7 @@ internal object PcLink {
         val s = runCatching { ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(PcTalk.PORT), 8) } }.onFailure { Log.w(TAG, "no door: ${it.message}") }.getOrNull() ?: return
         val u = runCatching { DatagramSocket(null).apply { reuseAddress = true; broadcast = true; bind(InetSocketAddress(PcTalk.PORT)) } }.getOrNull()
         server = s; shout = u
-        thread(name = "pc-link-door") { while (!s.isClosed) { val g = runCatching { s.accept() }.getOrNull() ?: break; if (knocking.get() >= 4) g.close() else thread(name = "pc-link-call") { take(g) } } }
+        thread(name = "pc-link-door") { while (!s.isClosed) { val g = runCatching { s.accept() }.getOrNull() ?: break; if (knocking.get() >= 8 || !outside.add(g.inetAddress?.hostAddress.orEmpty())) g.close() else thread(name = "pc-link-call") { take(g) } } }
         if (u != null) thread(name = "pc-link-ear") {
             val b = ByteArray(128)
             while (!u.isClosed) runCatching {
@@ -117,17 +120,23 @@ internal object PcLink {
 
     private fun take(s: Socket) {
         var counted = true; knocking.incrementAndGet()
-        fun through() { if (counted) { counted = false; knocking.decrementAndGet() } }
+        val from = s.inetAddress?.hostAddress.orEmpty()
+        // (eight seconds to say who it is, all in all: not eight for every byte)
+        val late = Runnable { runCatching { s.close() } }
+        main.postDelayed(late, 8_000)
+        fun through() { main.removeCallbacks(late); if (counted) { counted = false; outside.remove(from); knocking.decrementAndGet() } }
         try {
             s.tcpNoDelay = true; s.soTimeout = 8_000
             val i = s.getInputStream().buffered(); val o = s.getOutputStream()
             val g = PcTalk.guest(i)
             if (g.pairs) {
-                if (!pairs || door != null || g.id.isEmpty()) { PcTalk.no(o); return }
+                if (!pairs || g.id.isEmpty() || !pairsNow.compareAndSet(false, true)) { PcTalk.no(o); return }
+                main.removeCallbacks(late)
                 s.soTimeout = 130_000
+                try {
                 val key = PcTalk.pair(i, o, g, me) { digits -> val f = CompletableFuture<Boolean>(); main.post { door = AtDoor(g.name, digits, f) }; runCatching { f.get(120, TimeUnit.SECONDS) }.getOrDefault(false) }
-                main.post { door = null }
                 if (key != null) { keep(read(box ?: return).filter { it.id != g.id } + Pc(g.id, g.name, PcTalk.hex(key), null)); Log.i(TAG, "a PC is paired") }
+                } finally { pairsNow.set(false); main.post { door = null } }
                 return
             }
             val pc = known.firstOrNull { it.id == g.id } ?: return PcTalk.no(o)
@@ -156,7 +165,7 @@ internal object PcLink {
                 val name = m.optString("name").take(40).ifBlank { l.pc.name }; val mac = m.optString("mac").takeIf { MAC.matches(it) } ?: l.pc.mac
                 if (name != l.pc.name || mac != l.pc.mac) box?.let { c -> keep(read(c).map { if (it.id == l.pc.id) it.copy(name = name, mac = mac) else it }) }
             }
-            "games" -> { val a = m.optJSONArray("games") ?: return; l.games = list(a); told[l.pc.id] = l.games; box?.let { store(it).edit().putString("games|${l.pc.id}", a.toString()).apply() }; Log.i(TAG, "${l.games.size} games on the PC"); AssistLibrary.forget() }
+            "games" -> { val a = m.optJSONArray("games") ?: return; val before = told[l.pc.id]; l.games = list(a); told[l.pc.id] = l.games; if (before != l.games) Assist.learnSoon(); box?.let { store(it).edit().putString("games|${l.pc.id}", a.toString()).apply() }; Log.i(TAG, "${l.games.size} games on the PC"); AssistLibrary.forget() }
             "did" -> asks.remove(m.optInt("q"))?.complete(m.optBoolean("ok"))
             "beat" -> l.line.say(JSONObject().put("t", "beat"))
         }
@@ -164,7 +173,8 @@ internal object PcLink {
 
     /** Every game on the PCs it knows: a PC that sleeps has the ones it told of last, and is woken for them. */
     val games: List<Pair<Pc, PcGame>> get() = known.flatMap { p -> (live[p.id]?.games?.takeIf { it.isNotEmpty() } ?: told[p.id].orEmpty()).map { p to it } }
-    fun find(key: String): Pair<Pc, PcGame>? = games.firstOrNull { (p, g) -> key(p, g) == key }
+    /** The game by its key; of several PCs that have it, one that is awake. */
+    fun find(key: String): Pair<Pc, PcGame>? { val all = games; val it = all.firstOrNull { (p, g) -> key(p, g) == key } ?: return null; return if (awake(it.first)) it else all.firstOrNull { (p, g) -> awake(p) && g.title.equals(it.second.title, true) } ?: it }
     fun key(p: Pc, g: PcGame) = "link:${p.id}:${g.id}"
     fun awake(p: Pc) = live.containsKey(p.id)
     fun streams(pc: Pc) = live[pc.id]?.streams == true
@@ -173,10 +183,20 @@ internal object PcLink {
         val l = live[id] ?: return false
         val q = n.incrementAndGet(); val d = CompletableDeferred<Boolean>()
         asks[q] = d
-        return try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { l.line.say(m.put("q", q)) }.isSuccess } && withTimeoutOrNull(6_000) { d.await() } == true } finally { asks.remove(q) }
+        return try {
+            val said = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { l.line.say(m.put("q", q)) }.isSuccess }
+            val a = if (said) withTimeoutOrNull(if (m.optString("t") == "ping") 2_500L else 6_000L) { d.await() } else null
+            // (no answer at all: it sleeps, whatever the line says)
+            if (a == null) gone(l)
+            a == true
+        } finally { asks.remove(q) }
     }
+    private fun gone(l: Live) { kotlin.concurrent.thread(name = "pc-link-gone") { runCatching { l.socket.close() } }; if (live.remove(l.pc.id, l)) seen() }
+
+    /** It answers now: a PC put to sleep by its own button keeps its line open a while. */
+    suspend fun answers(pc: Pc) = ask(pc.id, JSONObject().put("t", "ping"))
     suspend fun play(pc: Pc, g: PcGame) = ask(pc.id, JSONObject().put("t", "start").put("id", g.id))
-    suspend fun sleep(pc: Pc) = ask(pc.id, JSONObject().put("t", "sleep"))
+    suspend fun sleep(pc: Pc): Boolean { val l = live[pc.id]; return ask(pc.id, JSONObject().put("t", "sleep")).also { if (it && l != null) gone(l) } }
 
     /** Wakes [pc] and waits until it has called, [forMs] at most. */
     suspend fun wake(pc: Pc, forMs: Long = 90_000L): Boolean {

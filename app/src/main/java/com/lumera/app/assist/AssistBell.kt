@@ -15,7 +15,8 @@ internal class AssistBell {
     private var track: AudioTrack? = null
     @Volatile private var on = false
 
-    fun start(rising: Boolean) {
+    /** [times]: how often at most; a reminder rings once. */
+    fun start(rising: Boolean, times: Int = 120) {
         on = true
         kotlin.concurrent.thread(name = "assist-bell") {
             runCatching {
@@ -27,7 +28,7 @@ internal class AssistBell {
                 t.play()
                 val once = bar()
                 var n = 0
-                while (on && n < 120) {
+                while (on && n < times) {
                     val loud = if (rising) (0.10f + n * 0.05f).coerceAtMost(0.7f) else (0.22f + n * 0.04f).coerceAtMost(0.5f)
                     var at = 0
                     while (on && at < once.size) {

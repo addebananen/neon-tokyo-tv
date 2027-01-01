@@ -1901,7 +1901,7 @@ private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, gap: Dp = 16.
 internal fun HomePanelDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     // Neon Tokyo OS: Home blurs into light behind the panel, as behind Settings (round 26: a
     // panel over Home dimmed to near black read as a different, heavier way of opening something)
-    if (com.lumera.app.os.NeonOs.active) VeilsHome()
+    if (com.lumera.app.os.NeonOs.active) { VeilsHome(); com.lumera.app.assist.IslandAside() }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             // Neon Tokyo OS: a dialog is a window of its own, which NeonGlass doesn't draw under,

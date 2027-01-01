@@ -154,3 +154,16 @@ kom ihåg att (påminna mig (om |att )|) {event} {day} klockan {clock}
 (vilka|vad) är (med i|skådespelarna i) {film}
 (tack|tack så mycket|tackar|bra|perfekt|okej|ja|nej|ja tack|nej tack|nej det var fel|thanks|yes|no)
 (byt|ändra) (till |) (profil|min profil|{who})
+(snooza|snooze|vänta) ({min}|lite till|)
+(tänd|släck|pausa|dimma) (lampan|lamporna|ljuset|filmen|) (om {min}|när filmen är slut|klockan {clock})
+påminn mig (när filmen är slut|varje {day} om {event}|varje dag klockan {clock} om {event})
+väck mig (varje vardag|varje dag|på helgen|imorgon) klockan {clock}
+(sätt på|slå på|stäng av|visa) (undertexter|undertexterna|textningen|svenska undertexter|engelska undertexter)
+(spara|lägg till) {film} (till senare|i min lista|i listan|)
+(stäng|lämna|avsluta) ({app}|{game}|filmen|appen)
+(gör det|sätt lamporna på) (rött|blått|lila|grönt|rosa|varmare|kallare|mörkare|ljusare)
+(ändra|flytta) (timern|alarmet) till ({min}|{clock})
+(förläng|korta) timern med {min}
+(hoppa över|skip) (introt|the intro)
+sätt två timrar en på {min} och en på {min}
+(släck lampan|dimma ljuset|släck ner) och (spela|sätt på|starta) {film}
