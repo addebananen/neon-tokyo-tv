@@ -82,6 +82,18 @@ object OsSourceNews {
         return (unpack(prefs.getString(key, null)) ?: unpack(prefs.getString(usual(key), null)))?.second.orEmpty()
     }
 
+    private const val NONE = "neon_source_none"
+
+    /** No add-on had [key] the last time it was looked for. */
+    fun noneLast(context: Context, key: String): Boolean = context.getSharedPreferences(NONE, Context.MODE_PRIVATE).contains(key)
+
+    fun none(context: Context, key: String, none: Boolean) {
+        val p = context.getSharedPreferences(NONE, Context.MODE_PRIVATE)
+        if (p.contains(key) == none) return
+        // (a few hundred at most; past that it begins again)
+        p.edit().apply { if (!none) remove(key) else { if (p.all.size >= KEEP) clear(); putBoolean(key, true) } }.apply()
+    }
+
     /**
      * Remembers [labels] as [key]'s best source and returns the chips that are new since the last
      * visit, or null when nothing got better (or it is the first visit).

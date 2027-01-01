@@ -159,9 +159,12 @@ internal object OsMatchTickets {
         val to = if (m.done) n else (((m.at - m.start).toFloat() / (m.stop - m.start)).coerceIn(0.02f, 1f) * n).toInt()
         val from = (to - (m.seenMs.toFloat() / (m.stop - m.start) * n).toInt()).coerceIn(0, to)
         for (i in from until to) px[i] = 0x477FA6D8
-        if (!hidden) for ((share, side) in m.goals) {
+        // (two close together stand side by side: a green and a red that touched read as one, critic film round 72)
+        var last = -4
+        if (!hidden) for ((share, side) in m.goals.sortedBy { it.first }) {
             val c = bright(teamColour((if (side == 0) m.first else m.second).code)).toArgb()
-            val at = (share * n).toInt().coerceIn(1, n - 3)
+            val at = maxOf((share * n).toInt(), last + 4).coerceIn(1, n - 3)
+            last = at
             for (i in at - 1..at + 1) px[i] = c
         }
         // (and those that fell before one looked on, fainter, together where one came in: "3 – 1" stood

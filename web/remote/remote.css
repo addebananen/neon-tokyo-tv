@@ -716,7 +716,7 @@ html.os .page.with-room.with-np .np.has-along .np-keys { order: 3; }
 .al-stage { display: flex; align-items: flex-start; justify-content: center; padding: 14px 6px 4px; }
 .al-lamp { --l: rgb(var(--lit, 62, 240, 255)); flex: none; width: 116px; display: flex; flex-direction: column; align-items: center; background: none; border: 0; color: var(--text); padding: 0; transition: transform .4s var(--pop); }
 .al-lamp:active { transform: scale(.95); transition-duration: .07s; }
-.al-lamp.mine { --l: var(--c); }
+.al-lamp.me { --l: var(--c); }
 .al-lamp i { position: relative; width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; margin-bottom: 14px; color: rgba(226, 236, 250, .55);
   background: radial-gradient(circle at 50% 36%, rgba(255, 255, 255, .09), rgba(255, 255, 255, .02) 70%); box-shadow: inset 0 0 0 1.5px rgba(226, 236, 250, .2); transition: box-shadow .5s, color .4s; }
 .al-lamp i::before { content: ""; position: absolute; inset: 0; border-radius: 50%; opacity: 0; transition: opacity .6s;
@@ -764,8 +764,6 @@ html.os .page.with-room.with-np .np.has-along .np-keys { order: 3; }
 .mb.more { background: none; color: var(--muted); box-shadow: inset 0 0 0 1px rgba(242, 247, 255, .08); opacity: .7; }
 .mb.more svg { width: 17px; height: 17px; }
 .mine .mb:active { transform: scale(.92); transition-duration: .07s; box-shadow: 0 0 0 1.5px rgba(var(--lit), .7), 0 0 20px rgba(var(--lit), .4); }
-/* (a room to join and something playing above, on a short phone: the pad keeps the room) */
-@media (max-height: 700px) { html.os .page.with-room.with-np .mine { display: none; } }
 /* (and with only the song above it, that closes up instead) */
 @media (max-height: 700px) {
   html.os .page.with-np:not(.with-room) { gap: 10px; }

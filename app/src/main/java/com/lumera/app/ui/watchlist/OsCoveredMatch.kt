@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -116,10 +117,10 @@ private fun CoveredCard(c: OsCoveredMatch.Covered, modifier: Modifier) {
         onClick = { if (!open) { open = true; OsCoveredMatch.turned(context, c) } else OsCoveredMatch.away() },
         onFocus = {},
         modifier = modifier,
-        onGlass = { Row(Modifier.fillMaxSize()) { Box(Modifier.width(64.dp).fillMaxHeight()) { OsMatchArt(m.first, m.second, small = true) }; Spacer(Modifier.weight(1f)) } }
+        onGlass = { Row(Modifier.fillMaxSize().clip(RoundedCornerShape(LocalHomeLook.current.corner))) { Box(Modifier.width(64.dp).fillMaxHeight()) { OsMatchArt(m.first, m.second, small = true) }; Spacer(Modifier.weight(1f)) } }
     ) { _ ->
         Column(Modifier.fillMaxSize().padding(start = 78.dp, end = STUB_OFF + 12.dp), verticalArrangement = Arrangement.Center) {
-            BoardWords(if (open) "HOW IT ENDED" else "IT HAS ENDED", 10.5f, alpha = 0.72f, bold = true)
+            BoardWords(if (open) "HOW IT ENDED" else "IT HAS ENDED", 10.5f, alpha = 0.72f, bold = true, spaced = true)
             Spacer(Modifier.height(1.dp))
             BoardWords(m.name, 19f, bold = true)
             Spacer(Modifier.height(1.dp))

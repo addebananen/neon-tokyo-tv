@@ -85,6 +85,7 @@ internal fun rememberSignsOut(off: () -> Boolean): State<Float> {
     // (watched here, not read by the page: its press need not compose it all again)
     LaunchedEffect(Unit) {
         snapshotFlow { now() }.collectLatest { dark ->
+            OsPageTop.dark = dark
             if (dark) {
                 out.animateTo(1f, tween(OsSignsOut.OUT_MS, easing = LinearEasing))
                 OsSignsOut.allOut = true
@@ -97,21 +98,24 @@ internal fun rememberSignsOut(off: () -> Boolean): State<Float> {
     DisposableEffect(Unit) {
         OsSignsOut.pages++
         OsSignsOut.allOut = false
-        onDispose { OsSignsOut.pages--; OsSignsOut.allOut = false }
+        onDispose { OsSignsOut.pages--; OsSignsOut.allOut = false; OsPageTop.dark = false }
     }
     return out.asState()
 }
 
 /** One of the page's signs, read as it is drawn. */
 internal fun Modifier.osSign(out: State<Float>): Modifier =
-    if (!NeonOs.active) this else graphicsLayer { alpha = OsSignsOut.light(out.value) }
+    if (!NeonOs.active) this else graphicsLayer { alpha = minOf(OsSignsOut.light(out.value), titleLight()) }
 
 /**
  * The page's title: lit through the wait for a source, and gone as the film's own neon name comes up
  * in the dark behind it (two names lay over each other, critic film round 70).
  */
 internal fun Modifier.osSignTitle(): Modifier =
-    if (!NeonOs.active) this else graphicsLayer { alpha = (1f - com.lumera.app.ui.motion.NeonMotion.veilNow / 0.38f).coerceIn(0f, 1f) }
+    if (!NeonOs.active) this else graphicsLayer { alpha = titleLight() }
+
+// (the page's words go with its title, never after it: the logo was gone over facts and buttons still lit, critic film round 72)
+private fun titleLight(): Float = (1f - com.lumera.app.ui.motion.NeonMotion.veilNow / 0.38f).coerceIn(0f, 1f)
 
 /**
  * The rows under the hero as one sign: what lies below [top] (px from the list's top, read as it is

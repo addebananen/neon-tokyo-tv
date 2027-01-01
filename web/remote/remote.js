@@ -586,7 +586,7 @@
           <div class="al-stage">
             <button class="al-lamp" id="al-room"${guest ? ' disabled' : ''}><i>${svg('tv')}</i><b>${guest ? 'The TV' : 'Living room'}</b><small></small></button>
             <div class="al-way"><i></i><i></i><i></i></div>
-            <button class="al-lamp mine" id="al-me"><i>${svg('along')}</i><b>This phone</b><small></small></button>
+            <button class="al-lamp me" id="al-me"><i>${svg('along')}</i><b>This phone</b><small></small></button>
           </div>
           <div class="note" id="al-note" aria-live="polite"></div>
         </div>` : ''}

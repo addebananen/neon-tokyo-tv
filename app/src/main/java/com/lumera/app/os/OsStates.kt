@@ -23,7 +23,7 @@ internal object OsStates {
             OsNotices, OsAppLooks, OsAccess, OsRest,
             // the film app and live TV
             com.lumera.app.livetv.OsLiveScore, com.lumera.app.livetv.OsMatchTickets, com.lumera.app.livetv.OsTeams, com.lumera.app.livetv.LiveRecordings,
-            com.lumera.app.livetv.LiveReminders, OsComingSoon, com.lumera.app.ui.home.OsHomeSeasons,
+            com.lumera.app.livetv.LiveReminders, OsComingSoon, com.lumera.app.ui.watchlist.OsTellHere, com.lumera.app.ui.home.OsHomeSeasons,
             com.lumera.app.ui.details.OsSpoilers, com.lumera.app.remote_input.phone.RemoteSearch,
             com.lumera.app.ui.search.OsSearchAirs,
             // YouTube
@@ -47,7 +47,7 @@ internal object OsStates {
             com.lumera.app.ui.home.OsOnTvFocus,
             com.lumera.app.ui.motion.NeonMotion, com.lumera.app.ui.motion.OsLookLight,
             com.lumera.app.ui.navigation.OsRailDim,
-            com.lumera.app.ui.player.os.NeonStartAhead, com.lumera.app.ui.player.os.OsMini,
+            com.lumera.app.ui.player.os.NeonStartAhead, com.lumera.app.ui.player.os.OsFilmWords, com.lumera.app.ui.player.os.OsMini,
             com.lumera.app.ui.watchlist.OsMorningStub,
             com.lumera.app.youtube.YtLists,
             com.lumera.app.youtube.ui.YtFlight, com.lumera.app.youtube.ui.YtDoor, com.lumera.app.youtube.ui.YtFocusSpot, com.lumera.app.youtube.ui.QueueCarry, com.lumera.app.youtube.ui.YtRestLook, com.lumera.app.youtube.ui.RestSleeve,

@@ -55,6 +55,11 @@ class OsTonightTest {
 
     @Test fun onesOwnWordComesBackAsAWish() {
         assertEquals(null, OsCalled.offered(listOf("Funny", "Funny", "Beautiful")))
+        val day = 24L * 60 * 60_000L
+        assertEquals("Seen 16 Dec", OsCalled.seen("16 Dec 2026", 0L, 16 * day))
+        assertEquals("Seen in 2025", OsCalled.seen("3 Jan 2025", 0L, 363 * day))
+        assertEquals("Seen last night", OsCalled.seen("Last night", 0L, day))
+        assertEquals("Seen Monday", OsCalled.seen("Monday", 0L, 3 * day))
         assertEquals("Beautiful", OsCalled.offered(listOf("Beautiful", "Funny", "Beautiful", "Beautiful")))
         assertEquals(null, OsCalled.offered(List(4) { "Fell asleep" }))
         assertEquals("Beautiful", OsCalled.of(OsCalled.query("Beautiful")))

@@ -597,6 +597,7 @@ class ExoPlayerBackend(
                             applySubtitleSize(this, subtitleSizePercent)
                             applySubtitleCaptionStyle(this)
                             playerView = this
+                            if (com.lumera.app.os.NeonOs.osPlayer) com.lumera.app.ui.player.os.OsFilmWords.under(subtitleView)
                         }
                         addView(pv, android.widget.FrameLayout.LayoutParams(
                             android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
@@ -1048,6 +1049,7 @@ class ExoPlayerBackend(
 
         subtitleVerticalOffsetPercent = 0
         lastCueGroup = null
+        com.lumera.app.ui.player.os.OsFilmWords.clear(this)
         _uiState.update { it.copy(subtitleVerticalOffsetPercent = 0) }
         playerView?.let { applySubtitleOffset(it, 0) }
 
@@ -1239,6 +1241,7 @@ class ExoPlayerBackend(
 
     private fun applyTransformedCues() {
         val cueGroup = lastCueGroup ?: return
+        frontWords(cueGroup.cues)
         val offset = subtitleVerticalOffsetPercent
         val sizeScale = subtitleSizePercent
         val needsOffset = offset != 0
@@ -1290,10 +1293,43 @@ class ExoPlayerBackend(
         }
         // Use post to apply after PlayerView's internal cue handling
         sv.post { sv.setCues(transformed) }
+        frontWords(transformed)
+    }
+
+    /** Neon Tokyo OS: the same words, in front of the controls and in the box's letters. */
+    private fun frontWords(cues: List<androidx.media3.common.text.Cue>) {
+        if (com.lumera.app.os.NeonOs.osPlayer) com.lumera.app.ui.player.os.OsFilmWords.put(this, playerView?.subtitleView, cues)
+    }
+
+    private var unpackJob: Job? = null
+    private var unpacked = false
+
+    /**
+     * Neon Tokyo OS: a phone takes the sound along ([PhoneSound]), and what went packed to the soundbar
+     * is decoded here meanwhile; a while after the last one hung up it goes straight there again. The
+     * sound's track is put away and taken up again, so its way out is chosen anew; the picture goes on.
+     */
+    private val unpack: (Boolean) -> Unit = { on ->
+        scope.launch {
+            unpackJob?.cancel()
+            unpackJob = launch {
+                // (a browser asks for its stream twice, and a phone may be back at once)
+                if (!on) delay(5_000)
+                if (released || com.lumera.app.remote_input.phone.PhoneSound.wanted != on) return@launch
+                val player = exoPlayer ?: return@launch
+                if (on) { if (PlaybackSignal.current?.audioPassthrough != true) return@launch } else if (!unpacked) return@launch
+                unpacked = on
+                fun sound(off: Boolean) { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, off).build() }
+                sound(off = true)
+                try { delay(150) } finally { if (!released && exoPlayer === player) sound(off = false) }
+                android.util.Log.i("NeonFilm", if (on) "sound unpacked for a phone" else "sound packed to the soundbar again")
+            }
+        }
     }
 
     override fun release() {
         released = true
+        if (com.lumera.app.remote_input.phone.PhoneSound.opener === unpack) com.lumera.app.remote_input.phone.PhoneSound.opener = null
         PlaybackSignal.stop(this)
         thumbnailer?.close()
         thumbnailer = null
@@ -1319,6 +1355,7 @@ class ExoPlayerBackend(
         beside.forget()
         playerView = null
         lastCueGroup = null
+        com.lumera.app.ui.player.os.OsFilmWords.clear(this)
         subtitleDelayUs.set(0L)
 
         // The streaming client shares quick start's pool and threads, which outlive the player
@@ -1548,6 +1585,7 @@ class ExoPlayerBackend(
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
         player.setAudioAttributes(audioAttributes, true)
+        if (com.lumera.app.os.NeonOs.box) com.lumera.app.remote_input.phone.PhoneSound.opener = unpack
         player.setHandleAudioBecomingNoisy(true)
         com.lumera.app.os.ModeSwitchSound.playOn(player)
         // Our own sound session, so night mode can sit on it

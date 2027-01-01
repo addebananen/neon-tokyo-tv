@@ -959,7 +959,9 @@ private fun MultiviewTile(
                     tint = com.lumera.app.os.OsOn.lit,
                     modifier = Modifier.size(16.dp)
                 )
-            } else if (framed && failed) Box(Modifier.height(lineH), contentAlignment = Alignment.Center) {
+            // (at the end of the line under it: its own name is unseen here, and the mark hung beside
+            // nothing, critic film round 72)
+            } else if (framed && failed) Box(Modifier.align(Alignment.Bottom).height(lineH), contentAlignment = Alignment.Center) {
                 Icon(
                     // (framed with nothing to hear: the speaker struck through, the sound left where it plays)
                     Icons.AutoMirrored.Rounded.VolumeOff,

@@ -82,7 +82,9 @@ internal fun BoardWords(
     lines: Int = 1,
     end: Boolean = false,
     /** A soft dark behind it, for words that stand on a picture. */
-    shade: Boolean = false
+    shade: Boolean = false,
+    /** A label in capitals, set as the system's others are: "ADMIT NEON", "HOCKEY LIVE". */
+    spaced: Boolean = false
 ) {
     val look = LocalHomeLook.current
     val seen = if (OsAccess.contrast && alpha < 1f) alpha + (1f - alpha) * 0.7f else alpha
@@ -90,6 +92,7 @@ internal fun BoardWords(
         text, modifier, maxLines = lines, overflow = TextOverflow.Ellipsis,
         style = TextStyle(
             fontFamily = look.font, fontWeight = if (bold) FontWeight.SemiBold else look.weight, fontSize = size.sp,
+            letterSpacing = if (spaced) 1.2.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
             lineHeight = if (lines > 1) (size * 1.24f).sp else androidx.compose.ui.unit.TextUnit.Unspecified,
             // (lines of like length: never one word alone on the last)
             lineBreak = if (lines > 1) androidx.compose.ui.text.style.LineBreak.Heading else androidx.compose.ui.text.style.LineBreak.Unspecified,

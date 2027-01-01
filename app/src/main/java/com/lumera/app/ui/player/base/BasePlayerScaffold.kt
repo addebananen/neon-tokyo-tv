@@ -128,6 +128,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.wrapContentSize
 import kotlin.math.roundToInt
@@ -1537,6 +1539,24 @@ fun BasePlayerScaffold(
             )
         }
 
+        // Neon Tokyo OS: the subtitles in front of the controls, and clear of their title
+        if (com.lumera.app.os.NeonOs.osPlayer && !mini) {
+            val screenTall = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            com.lumera.app.ui.player.os.OsFilmWords.Layer(
+                over = {
+                    when {
+                        showControls && uiState.errorMessage.isNullOrBlank() -> com.lumera.app.ui.player.os.OsFilmWords.controlsTop
+                        showSeekOverlay -> with(density) { (screenTall - 118.dp).toPx() }
+                        else -> null
+                    }
+                },
+                hidden = showPauseOverlay || filmEnd > 0.001f || !uiState.errorMessage.isNullOrBlank() || (barSeekPreviewMs != null && thumbnailer != null),
+                size = uiState.subtitleSizePercent, offset = uiState.subtitleVerticalOffsetPercent,
+                colour = uiState.subtitleTextColor, behind = uiState.subtitleBackgroundColor
+            )
+        }
+
         // Neon Tokyo OS: Left/Right with the controls hidden say at that side how far they went,
         // stacking on each press ("−10 s", "−20 s"), as the TV apps' skip marks do
         val stackShown = com.lumera.app.os.NeonOs.osPlayer && seekStackMs != 0L && !showControls && !panelOpen && uiState.errorMessage.isNullOrBlank()
@@ -2798,7 +2818,11 @@ private fun OsPlayerControls(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.weight(1f).padding(end = 24.dp).osRise(enter, 0f, blur = true)) {
+                Column(
+                    Modifier.weight(1f).padding(end = 24.dp)
+                        .onGloballyPositioned { com.lumera.app.ui.player.os.OsFilmWords.controlsTop = it.positionInRoot().y }
+                        .osRise(enter, 0f, blur = true)
+                ) {
                     // An episode, as the TV apps write it: "TOKYO NIGHTS · S2 E4" small over the
                     // episode's own name, large (round 52: the episode's name was never shown big)
                     val episodeLine = remember(subtitle) { subtitle?.let { osEpisodeLine.find(it) } }

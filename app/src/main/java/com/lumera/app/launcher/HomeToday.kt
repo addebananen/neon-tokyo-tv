@@ -449,10 +449,10 @@ internal object TodayExtra {
         private set
 
     /** Puts [card] in the row, or in the place of the one with its key. */
-    fun put(card: Card) {
+    fun put(card: Card, /** News goes before what was there. */ first: Boolean = false) {
         val at = cards.indexOfFirst { it.key == card.key }
         if (at >= 0 && cards[at] == card) return
-        cards = if (at < 0) cards + card else cards.toMutableList().also { it[at] = card }
+        cards = if (at < 0) (if (first) listOf(card) + cards else cards + card) else cards.toMutableList().also { it[at] = card }
     }
 
     fun remove(key: String) {

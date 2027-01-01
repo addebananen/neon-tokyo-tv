@@ -394,7 +394,13 @@ object RemoteActions {
         is com.lumera.app.os.SentLink.Film -> {
             // Its kind from the link, else from Cinemeta (an IMDb page doesn't say film or series)
             val type = link.type ?: filmKind(link.id) ?: "movie"
-            val opened = kotlinx.coroutines.runBlocking { com.lumera.app.handoff.HandoffOpen.showPage(context, link.id, type) }
+            // (Neon Tokyo OS: the page stands with its name and its picture from the first frame,
+            // whole-OS critic round 68: a known film opened on an empty page)
+            val art = link.id.takeIf { com.lumera.app.os.NeonOs.active && it.startsWith("tt") }
+            fun of(kind: String) = art?.let { "https://images.metahub.space/$kind/medium/$it/img" }.orEmpty()
+            val opened = kotlinx.coroutines.runBlocking {
+                com.lumera.app.handoff.HandoffOpen.showPage(context, link.id, type, name = title.orEmpty(), poster = of("poster"), background = of("background"), logo = of("logo"))
+            }
             if (opened) (if (type == "series") "Opening the series in Neon Tokyo" else "Opening the film in Neon Tokyo") else null
         }
         is com.lumera.app.os.SentLink.Spotify -> {

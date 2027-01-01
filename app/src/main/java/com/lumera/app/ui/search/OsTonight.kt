@@ -10,6 +10,20 @@ internal data class OsTonightWish(val said: String, val query: String)
 internal object OsCalled {
     private val SAID = Regex("^\\s*(?:show me |find )?(?:the |all )?(?:ones|films|movies|series|everything|what) (?:that )?(?:i|we|you) (?:called|said was|said were|stamped)\\s+(.+?)\\s*$", RegexOption.IGNORE_CASE)
 
+    /** When each of the titles last asked for so was seen, "15 Dec", by id: under its poster in place of a year the tickets don't know. */
+    @Volatile var days: Map<String, String> = emptyMap()
+
+    /**
+     * "Seen 16 Dec" under a poster, from the ticket's own words for the day ([said]). The year only once
+     * the day alone could be another year's, and then without the day: "Seen 16 Dec 2026" ended in dots.
+     */
+    fun seen(said: String, at: Long, now: Long): String = "Seen " + when {
+        said in listOf("Today", "Yesterday", "Earlier tonight", "Last night") -> said.replaceFirstChar { it.lowercaseChar() }
+        !said.matches(Regex(".* \\d{4}")) -> said
+        now - at < 330L * 24 * 60 * 60_000L -> said.substringBeforeLast(' ')
+        else -> "in " + said.substringAfterLast(' ')
+    }
+
     fun query(word: String): String = "the ones I called ${word.lowercase()}"
 
     /** The stamp's word [query] asks for, null when it asks for something else. */

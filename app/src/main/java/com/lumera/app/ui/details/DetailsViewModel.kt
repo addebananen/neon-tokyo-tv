@@ -188,6 +188,8 @@ class DetailsViewModel @Inject constructor(
         val lookingAgain: Boolean = false,
         /** OS: ...and they still had none. */
         val lookedAgain: Boolean = false,
+        /** OS: nobody had it at the last visit either, so the page opens on "Look again" and not on a Play that changes its mind. */
+        val noneLast: Boolean = false,
     )
 
     private val _state = MutableStateFlow(DetailsState())
@@ -888,10 +890,11 @@ class DetailsViewModel @Inject constructor(
         prefetchedStreams = null
         prefetchedSubtitles = null
         prefetchedSelectionId = selectionId
-        _state.update { now -> now.copy(bestSource = null, findingBestSource = true, sourcesNone = false) }
+        _state.update { now -> now.copy(bestSource = null, findingBestSource = true, sourcesNone = false, noneLast = false) }
         if (com.lumera.app.os.NeonOs.active) viewModelScope.launch {
             val likely = withContext(Dispatchers.IO) { OsSourceNews.likely(appContext, key) }
-            if (prefetchedStreamKey == key) _state.update { now -> now.copy(likelySource = likely) }
+            val none = withContext(Dispatchers.IO) { OsSourceNews.noneLast(appContext, key) }
+            if (prefetchedStreamKey == key) _state.update { now -> now.copy(likelySource = if (none) emptyList() else likely, noneLast = none) }
         }
         val coming = SourcesSoFar()
         prefetchSoFar = coming
@@ -910,6 +913,18 @@ class DetailsViewModel @Inject constructor(
     }
 
     private var lookAgainJob: Job? = null
+
+    /** What the page's Play asks the sources for: the film, or the episode it would start. */
+    val osAskedFor: String? get() = prefetchedStreamKey?.substringAfter(':')
+
+    /** Neon Tokyo OS: nobody has it; the box is to say so once somebody does ([OsTellHere]), or not after all. */
+    fun tellWhenHere() {
+        val meta = _state.value.meta ?: return
+        val play = osAskedFor ?: return
+        com.lumera.app.ui.watchlist.OsTellHere.toggle(appContext, com.lumera.app.ui.watchlist.OsTellHere.Ask(
+            osProfile ?: return, meta.type, play, meta.id, meta.name, meta.releaseInfo?.let(VodCatalog::yearIn), meta.poster, meta.background, meta.logo
+        ))
+    }
 
     /**
      * Neon Tokyo OS: no add-on had it, and OK on "Look again" asks them all once more, on the page
@@ -1002,6 +1017,9 @@ class DetailsViewModel @Inject constructor(
             sourceNews[key]?.let { best.copy(news = it) } ?: best
         } else best
         if (prefetchedStreamKey != key) return
+        if (com.lumera.app.os.NeonOs.active && best != null) com.lumera.app.ui.watchlist.OsTellHere.done(appContext, osProfile, key.substringAfter(':'))
+        // (offline nobody was asked)
+        if (com.lumera.app.os.NeonOs.active && (raw.isNotEmpty() || com.lumera.app.data.Online.connected(appContext))) withContext(Dispatchers.IO) { OsSourceNews.none(appContext, key, raw.isEmpty()) }
         val names = if (com.lumera.app.os.NeonOs.active) raw.map { st -> st.description ?: st.title ?: st.name ?: "" } else emptyList()
         _state.update { now -> now.copy(bestSource = shown, findingBestSource = false, sourceNames = names, sourcesNone = com.lumera.app.os.NeonOs.active && raw.isEmpty()) }
         warmBestSource(key)

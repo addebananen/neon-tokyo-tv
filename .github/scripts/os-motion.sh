@@ -1936,6 +1936,10 @@ if focus_seek "Beautiful" DPAD_UP 3 || focus_seek "Beautiful" DPAD_LEFT 3; then
   adb exec-out screencap -p > "$OUT/search-called.png"
   key DPAD_CENTER; sleep 4
   adb exec-out screencap -p > "$OUT/search-called-found.png"
+  # (one of them: its page carries the word)
+  key DPAD_RIGHT; sleep 0.8; key DPAD_CENTER; sleep 9
+  adb exec-out screencap -p > "$OUT/page-stamped.png"
+  key BACK; sleep 2
 else
   echo "::warning::the search never offered the ones called Beautiful"
   adb exec-out screencap -p > "$OUT/search-called.png"
@@ -1959,6 +1963,26 @@ adb exec-out screencap -p > "$OUT/page-offline-looked.png"
 adb logcat -d -s NeonSources:* | grep "look" | tail -n 4 > "$OUT/look-again.txt"
 adb shell svc wifi enable; adb shell svc data enable; sleep 4
 key BACK; sleep 2
+# (a film no add-on has: OK asks them all again, then the button offers to say when it is here; it is
+# asked for, a source comes, and the box finds it by itself on Home)
+(cd /tmp/addon && python3 -m http.server 8092 --bind 127.0.0.1) > /dev/null 2>&1 & ADDON2=$!
+adb reverse tcp:8092 tcp:8092 > /dev/null 2>&1
+rm -f /tmp/addon/stream/movie/tt0325980.json
+adb logcat -c
+open_title movie tt0325980 "Pirates of the Caribbean"
+if wait_for "Look again" 30; then
+  sleep 1; key DPAD_CENTER; wait_for "Tell me when" 15 || echo "::warning::asked again and with no source, the page did not offer to tell"
+  sleep 1; adb exec-out screencap -p > "$OUT/page-tell-me.png"
+  key DPAD_CENTER; sleep 1.2
+  adb exec-out screencap -p > "$OUT/page-tell-me-on.png"
+  sed 's/Dune Part Two 2024/Pirates of the Caribbean 2003/g; s/Dune.Part.Two.2024/Pirates.of.the.Caribbean.2003/g' /tmp/addon/stream/movie/tt15239678.json > /tmp/addon/stream/movie/tt0325980.json
+else
+  echo "::warning::a film with no source did not say Look again"
+fi
+key BACK; sleep 2
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --ez nt_here true > /dev/null 2>&1; sleep 1
+# (Home's first paint stands still for many seconds on the emulator: Android is not to put the app away for it)
+adb shell am set-debug-app --persistent "$PKG" > /dev/null 2>&1
 # The morning after: last night's ticket among Home's widgets (nt_stub: the last one seen, whatever
 # the hour), then with the focus on it (two bare caps, logged)
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --ez nt_stub true > /dev/null 2>&1
@@ -1966,6 +1990,7 @@ sleep 2
 # (the box's Home itself: in this part the Home key is still the emulator's own launcher)
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 for i in $(seq 1 30); do adb logcat -d -s NeonFilm:* | grep -q "morning stub: " && break; sleep 1; done
+for i in $(seq 1 30); do adb logcat -d -s NeonFilm:* | grep -q "when it's here: Pirates.* is here" && break; sleep 1; done
 sleep 6
 adb exec-out screencap -p > "$OUT/home-morning-stub.png"
 # (the first Down lifts Home so the widgets stand whole, the next goes to them)
@@ -1978,15 +2003,29 @@ for i in $(seq 1 8); do
 done
 key DPAD_DOWN; sleep 2.5
 adb exec-out screencap -p > "$OUT/home-morning-stub-lifted.png"
-key DPAD_DOWN; sleep 2.5
+# (the next stands on the film that came: whole for the first time, its name lights, once)
+adb shell settings put global animator_duration_scale 5; sleep 0.5
+adb shell input keyevent DPAD_DOWN; sleep 0.6; slow_caps slow-here 7
+adb shell settings put global animator_duration_scale 0; sleep 3
 adb exec-out screencap -p > "$OUT/home-morning-stub-focus.png"
-# (beside it the match left midway, its stub face down: OK turns the result over)
-key DPAD_RIGHT; sleep 2
+# (beside it the match left midway, its stub face down: OK turns the result over. The film that came
+# stands first, so the ticket is the second and the match on the line under them)
+key DPAD_DOWN; sleep 2
 adb exec-out screencap -p > "$OUT/home-covered-match.png"
 key DPAD_CENTER; sleep 1.5
 adb exec-out screencap -p > "$OUT/home-covered-turned.png"
 adb logcat -d -s NeonFilm:* | grep "covered match" | tail -n 4 > "$OUT/covered-match-log.txt"
 grep -q "covered match: " "$OUT/covered-match-log.txt" || echo "::warning::the match left midway never came to Home"
+# (and the film that came: the first card of them all; OK opens its page, which has a source now)
+key DPAD_UP; sleep 2.5
+adb exec-out screencap -p > "$OUT/home-its-here.png"
+key DPAD_CENTER; sleep 12
+adb exec-out screencap -p > "$OUT/home-its-here-page.png"
+adb logcat -d -s NeonFilm:* | grep "when it's here" | tail -n 6 > "$OUT/its-here-log.txt"
+grep -q "is here, " "$OUT/its-here-log.txt" || echo "::warning::the source that came was never found"
+grep -q "here: open " "$OUT/its-here-log.txt" || echo "::warning::OK on It's here opened nothing"
+adb shell am clear-debug-app > /dev/null 2>&1
+kill "$ADDON2" 2> /dev/null || true
 adb logcat -d -s NeonFilm:* | grep "morning stub" | tail -n 3 > "$OUT/morning-stub-log.txt"
 # (what fell, if anything did: the crash log whole, the app's own and the system's)
 adb logcat -d -b crash 2>/dev/null | tail -n 160 > "$OUT/crash-log.txt"
