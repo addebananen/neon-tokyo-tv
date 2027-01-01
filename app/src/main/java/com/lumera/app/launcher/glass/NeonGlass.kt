@@ -83,6 +83,7 @@ object NeonGlass {
         surfaceView = view
         active = r != null
         r?.setCovered(covered)
+        if (!rests[0].isNaN()) r?.ripple(rests[0], rests[1])
         // Where the panes are is read just before the window draws them (after this frame's
         // layout and animation), and the glass is drawn for the same frame at once, so the blur
         // and the rims Compose draws over it move together rather than a frame apart
@@ -125,8 +126,12 @@ object NeonGlass {
     @Volatile
     var calmBy: (() -> Float)? = null
 
+    private val rests = floatArrayOf(Float.NaN, Float.NaN)
+
     /** A tile took the focus at (x, y) px on the screen: Deep Blue's water rings out from there. */
     fun ripple(x: Float, y: Float) {
+        // (the first tile in focus has it before the glass is there: told again then)
+        rests[0] = x; rests[1] = y
         renderer?.ripple(x, y)
     }
 

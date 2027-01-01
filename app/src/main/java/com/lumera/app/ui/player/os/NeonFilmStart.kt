@@ -392,7 +392,7 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
     private var tagInk: List<android.graphics.RectF>? = null
     // (48: at 40 the greeting under the sign was still very small from the sofa, round 66)
     private var tagSize = 48f
-    private val TAG_WIDE = 1560f
+    private val TAG_WIDE = 1380f
     private val tagY: Float
     private val titleTop: Float
     private val titleBottom: Float
@@ -930,7 +930,7 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
         // (by the drawn advance, letter spacing and all: the ink bounds Android gives leave the
         // tracking out, and round 32's sign set the Latin over the last kanji. Android adds half a
         // letter's spacing before the first letter and after the last: left out of the gaps)
-        val parts = listOf("ネオン東京" to .15f, "\u00B7" to 0f, tag to .4f)
+        val parts = listOf("ネオン東京" to .15f, "\u00B7" to 0f, tag to if (greeting) .22f else .4f)
         val gap = 30f
         // (by the outlines of the glyphs as they are laid out to be drawn: round 33's sign still set
         // the Latin over the last kanji with widths from measureText, so neither Android's ink

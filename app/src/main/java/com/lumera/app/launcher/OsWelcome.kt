@@ -266,7 +266,7 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SheetHint("OK", when (step) { WelcomeStep.Look -> "Start with this look"; WelcomeStep.You -> "Type"; else -> "Choose" })
+                    SheetHint("OK", when (step) { WelcomeStep.Look -> if (WelcomeLookShown.key != null && WelcomeLookShown.theme == null) "Send a photo" else "Start with this look"; WelcomeStep.You -> "Type"; else -> "Choose" })
                     if (at > 0) SheetHint("Back", "Previous step")
                 }
             }
@@ -340,8 +340,9 @@ private fun AtTheTv(k: Float, glow: Color, key: Any?, modifier: Modifier = Modif
 private fun WelcomeLookRoom(profile: HomeProfile, modifier: Modifier = Modifier) {
     val key = WelcomeLookShown.key
     val theme = WelcomeLookShown.theme
-    if (key == null || theme == null) return
-    AtTheTv(0.86f, rememberPictureGlow(theme.key), key, modifier) {
+    if (key == null) return
+    // (the card that asks for a photo has no look of its own yet: its prints stand on the TV, never an empty room)
+    AtTheTv(0.86f, rememberPictureGlow(theme?.key ?: "deepblue"), key, modifier) {
         Crossfade(key, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 120 else 260), label = "WelcomeLookTv") { LookOnTv(it, profile) }
     }
 }

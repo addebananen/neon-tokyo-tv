@@ -444,7 +444,10 @@ private fun wears(context: android.content.Context, profile: HomeProfile, inUse:
     (if (p.photo != null) profile.background != null && (profile.background == p.photo || profile.background == p.photoFrom) else (profile.background == null || p.theme == null) && p.theme === inUse) &&
         p.glass == profile.glassLook && p.icons == profile.icons &&
         (p.icons == IconPack.Neon || p.tint == profile.tint) && (p.motion == null || p.motion == profile.focusMotion) &&
-        p.clock == QuietClock.face && p.dream == com.lumera.app.dream.NeonDreamStyle.get(context) &&
+        p.clock == QuietClock.face &&
+        // (the album as the screensaver is the household's own pictures, in any look: the first photo sent
+        // from the phone turned "Neon Tokyo" into "Your Mix", run 1067)
+        com.lumera.app.dream.NeonDreamStyle.get(context).let { now -> p.dream == now || com.lumera.app.os.NeonOs.box && now == com.lumera.app.dream.NeonDreamStyle.ALBUM } &&
         p.wake == HomeMotion.let { it.load(context); it.wake } && p.sound == com.lumera.app.os.OsSounds.voice &&
         (p.yt == null || p.yt == com.lumera.app.os.OsAppLooks.youTube.value) &&
         (p.film == null || p.film == com.lumera.app.os.OsAppLooks.film.value.ifEmpty { com.lumera.app.os.NeonOs.baseThemeId })
@@ -1180,6 +1183,7 @@ internal fun WelcomeLooks(
 /** The whole look [key] on the room's TV (300 dp across): Home in it, then all else it dresses. */
 @Composable
 internal fun LookOnTv(key: String, profile: HomeProfile) {
+    if (key == OWN_PHOTO) { Magnified(300.dp) { com.lumera.app.album.OwnPhotoCard() }; return }
     val pick = remember(key) { (lookPicks() + madeOfPhotos()).firstOrNull { it.key == key } } ?: return
     OnHomePicture(profile) { LargePicture(pick, remember(profile) { inUseOf(profile) }, profile, wide = 300.dp) }
 }

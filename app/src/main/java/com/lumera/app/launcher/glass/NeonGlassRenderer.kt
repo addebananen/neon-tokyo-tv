@@ -2290,8 +2290,8 @@ vec3 weather(vec3 col, vec2 at, vec2 px, vec2 hp, float d) {
     float reach = uWet.y * (0.05 + 0.20 * big * mid + 0.80 * corner * (0.25 + 0.75 * feather * feather) * (0.5 + 0.5 * big));
     float m = 1.0 - smoothstep(0.0, reach + 0.015, e);
     float ice = m * (0.35 + 0.35 * vein * vein + 0.5 * corner * feather * feather * feather + 0.25 * m);
-    vec3 white = mix(soft(px), vec3(0.88, 0.94, 1.0), 0.62);
-    return mix(col, white, clamp(ice, 0.0, 1.0) * 0.8 * smoothstep(0.0, 0.25, uWet.y) * (1.0 - uWet.z));
+    vec3 white = mix(soft(px), vec3(0.84, 0.93, 1.0), 0.8);
+    return mix(col, white, clamp(ice, 0.0, 1.0) * 0.92 * smoothstep(0.0, 0.25, uWet.y) * (1.0 - uWet.z));
 }
 void main() {
     vec2 px = vec2(gl_FragCoord.x, uOut.y - gl_FragCoord.y);

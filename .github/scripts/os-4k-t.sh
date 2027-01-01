@@ -408,7 +408,8 @@ if t_photos; then
   t_ok_until "values look:night"
   sleep 6; for _ in 1 2 3 4; do key DPAD_UP; sleep 1; done
   sleep 5; shot settings-daynight-photos
-  key BACK; sleep 2; key BACK; sleep 3
+  # (the list, its page, Look & feel, the main list: all the way out, or the page asked for again never said it stood)
+  for _ in 1 2 3 4; do key BACK; sleep 2; done
   # See the evening come: Home by day, then in its evening look, Settings back after it
   t_settings settings:daynight
   t_to_row look:see 8
@@ -431,11 +432,12 @@ if piece t2; then
 [ "$PART" = t2 ] && step=342
 # ---- The weather outside on the glass: drops on the tile in focus, and frost ----
 # (the tile's drops take 14 s to gather, the software renderer a while more to draw them)
-t_home --es glassweather rain; key DPAD_RIGHT; sleep 26
+# (a press first the emulator surely draws: the first after the start was lost, run 1067)
+key DPAD_RIGHT; sleep 4; t_home --es glassweather rain; key DPAD_RIGHT; sleep 26
 shot home-rain
 t_home --es glassweather snow; key DPAD_RIGHT; sleep 26
 shot home-frost
-t_home --es glassweather off; key DPAD_LEFT DPAD_LEFT; sleep 3
+t_home --es glassweather off; key DPAD_LEFT DPAD_LEFT DPAD_LEFT; sleep 3
 # ---- The quiet Home and its clock faces ----
 t_home --es ambient now
 t_wait HomeAmbient "quiet" 0 20 || echo "::warning::Home never went quiet"
