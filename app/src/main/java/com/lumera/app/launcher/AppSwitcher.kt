@@ -484,7 +484,7 @@ internal fun AppSwitcher(
                         }
                 ) {
                     // (the name changes with the press, not once the cards have glided: h14)
-                    val named by animateFloatAsState(if (target == 0f) 1f else 0f, tween(90), label = "cardName")
+                    val named by animateFloatAsState(if (target == 0f) 1f else 0f, if (target == 0f) tween(70) else androidx.compose.animation.core.snap(), label = "cardName")
                     val plays = nowTrack?.takeIf { SwitcherRules.plays(app.packageName, it.packageName, it.tag, appContext.packageName) }
                     CardHeader(
                         app,
@@ -940,8 +940,8 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                 1 -> wide?.let { StandIn(it, icon, Modifier.fillMaxWidth(0.5f), 14.dp) }
                 // No banner either: the app's own icon, large, on a night lit in the icon's colour
                 // (its name is over the card already, so it isn't written in it a second time)
-                2 -> icon?.let { IconStandIn(it, null, shrink = { SwitcherRules.stripShrink(side()) }) }
-                else -> IconStandIn(null, app.label.takeIf { osIcon.second }, ownYouTube = app.packageName == RecentApps.NEON_YOUTUBE, extra = HomeExtraApps.of(app.packageName), shrink = { SwitcherRules.stripShrink(side()) })
+                2 -> icon?.let { IconStandIn(it, null, app.label, shrink = { SwitcherRules.stripShrink(side()) }) }
+                else -> IconStandIn(null, app.label.takeIf { osIcon.second }, app.label, ownYouTube = app.packageName == RecentApps.NEON_YOUTUBE, extra = HomeExtraApps.of(app.packageName), shrink = { SwitcherRules.stripShrink(side()) })
             }
         } else when {
             picture != null -> Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -1052,10 +1052,14 @@ private fun Modifier.toneNight(tone: Color): Modifier {
  * tile in its place, once the TV has answered.
  */
 @Composable
-private fun IconStandIn(icon: ImageBitmap?, mark: String?, ownYouTube: Boolean = false, shrink: () -> Float = { 0f }, extra: ExtraApp? = null) {
+private fun IconStandIn(icon: ImageBitmap?, mark: String?, name: String, ownYouTube: Boolean = false, shrink: () -> Float = { 0f }, extra: ExtraApp? = null) {
     val look = LocalHomeLook.current
     // (an app with no colour of its own to take: one of the city's signs, always the same for it)
-    val tone = remember(icon) { icon?.let { iconTone(it) } } ?: extra?.color ?: if (ownYouTube) YOUTUBE_RED else mark?.let { NightSign.of(it) } ?: look.accent
+    // (from the first frame, by its name, and over to the icon's own when that has come: a card with no
+    // sign yet stood teal and was another colour a moment later, h17)
+    val tone by androidx.compose.animation.animateColorAsState(
+        remember(icon) { icon?.let { iconTone(it) } } ?: extra?.color ?: if (ownYouTube) YOUTUBE_RED else NightSign.of(name), tween(220), label = "cardTone"
+    )
     Box(
         Modifier
             .fillMaxSize()

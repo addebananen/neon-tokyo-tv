@@ -131,6 +131,23 @@ internal object WeekRules {
         if (people > 1) add(BoardKind.Note)
         return out
     }
+
+    /** The kinds that stand for what the evenings go to. */
+    private val USED = setOf(BoardKind.Tonight, BoardKind.Music, BoardKind.Week)
+
+    /**
+     * The widgets somebody has put up themselves, in the order the weeks say ([made] is the board they
+     * make of nothing): every one keeps its size and what it was told, and the first kind they use
+     * and do not have is added, one at most.
+     */
+    fun ordered(own: List<BoardItem>, made: List<BoardItem>): List<BoardItem> {
+        val rank = made.map { it.kind }.distinct()
+        val sorted = own.sortedBy { item -> rank.indexOf(item.kind).let { if (it < 0) rank.size else it } }
+        val missing = made.firstOrNull { m -> m.kind in USED && own.none { it.kind == m.kind } }?.takeIf { BoardRules.fits(sorted) } ?: return if (BoardRules.fits(sorted)) sorted else own
+        val at = sorted.indexOfFirst { item -> rank.indexOf(item.kind).let { it < 0 || it > rank.indexOf(missing.kind) } }.let { if (it < 0) sorted.size else it }
+        val more = sorted.toMutableList().apply { add(at, HomeBoard.fresh(own, missing.kind, missing.opts).copy(size = missing.size)) }
+        return if (BoardRules.fits(more)) more else sorted
+    }
 }
 
 /** Keeps [WeekRules]' two weeks for each person, from what the overlay service sees in front. */

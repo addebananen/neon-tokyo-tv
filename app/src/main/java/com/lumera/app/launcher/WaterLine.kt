@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import com.lumera.app.os.NeonOs
 import com.lumera.app.os.OsAccess
 import kotlinx.coroutines.launch
@@ -62,7 +63,7 @@ internal data class WaterLevel(val level: Float, val muted: Boolean, val press: 
 
 internal object WaterRules {
     /** Where the line stands for [level], in shares of the screen from its top: never up among the top buttons, never off the foot. */
-    fun height(level: Float): Float = 0.945f - 0.73f * level.coerceIn(0f, 1f)
+    fun height(level: Float): Float = 0.972f - 0.757f * level.coerceIn(0f, 1f)
 
     /**
      * What a press came to, or null when Home has nothing to show: the level stood still without
@@ -197,10 +198,11 @@ internal fun WaterUnder(w: WaterState, lit: () -> Float) {
         path.lineTo(0f, size.height)
         path.close()
         val deep = 150.dp.toPx()
-        drawPath(path, Brush.verticalGradient(0f to light.copy(alpha = 0.26f), 0.35f to light.copy(alpha = 0.11f), 1f to light.copy(alpha = 0.05f), startY = y - high, endY = y + deep), alpha = a)
+        drawPath(path, Brush.verticalGradient(0f to light.copy(alpha = 0.34f), 0.35f to light.copy(alpha = 0.19f), 1f to light.copy(alpha = 0.13f), startY = y - high, endY = y + deep), alpha = a)
         drawPath(line, light, alpha = 0.16f * a, style = Stroke(9.dp.toPx(), cap = StrokeCap.Round))
         drawPath(line, light, alpha = 0.3f * a, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
-        drawPath(line, Color.White, alpha = 0.92f * a, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
+        // (muted: the line lies quiet on the floor)
+        drawPath(line, Color.White, alpha = (if (w.shown?.muted == true) 0.4f else 0.92f) * a, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
     }
 }
 
@@ -210,10 +212,11 @@ internal fun BoxScope.WaterSays(w: WaterState, lit: () -> Float) {
     val said = w.shown ?: return
     val high = 30.dp
     Box(
-        Modifier.align(Alignment.TopEnd).padding(end = 14.dp)
+        Modifier.align(Alignment.TopEnd).padding(end = 56.dp)
             .graphicsLayer {
                 alpha = w.seen.value * lit()
-                translationY = SCREEN.dp.toPx() * WaterRules.height(w.level.value) - high.toPx() / 2f
+                // (over the line, its foot clear of it; on the floor it lies on the line itself, under the widgets)
+                translationY = SCREEN.dp.toPx() * WaterRules.height(w.level.value) - lerp(17f, 37f, (w.level.value / 0.1f).coerceIn(0f, 1f)).dp.toPx()
             }
             .height(high)
             .background(Color(0xFF0B1738).copy(alpha = if (OsAccess.contrast) 1f else 0.9f), CircleShape)

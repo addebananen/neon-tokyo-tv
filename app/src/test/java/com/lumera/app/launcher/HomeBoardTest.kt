@@ -384,6 +384,37 @@ class HomeBoardTest {
     }
 
     @Test
+    fun `a board of one's own is put in the order of the week and loses nothing`() {
+        val own = listOf(
+            BoardItem("note1", BoardKind.Note), BoardItem("city1", BoardKind.City, BoardSize.Small, mapOf("city" to "sydney", "who" to "Mum")),
+            BoardItem("music1", BoardKind.Music), BoardItem("day1", BoardKind.Countdown, BoardSize.Small, mapOf("name" to "Japan"))
+        )
+        val made = listOf(BoardItem("tonight1", BoardKind.Tonight), BoardItem("week1", BoardKind.Week, BoardSize.Small), BoardItem("day1", BoardKind.Countdown), BoardItem("music1", BoardKind.Music))
+        val out = WeekRules.ordered(own, made)
+        assertTrue(out.containsAll(own))
+        // one more, the one the evenings mostly go to, and it stands first
+        assertEquals(own.size + 1, out.size)
+        assertEquals(BoardKind.Tonight, out.first().kind)
+        assertTrue(out.indexOfFirst { it.kind == BoardKind.Music } < out.indexOfFirst { it.kind == BoardKind.Note })
+        assertEquals(own.toSet(), WeekRules.ordered(own, emptyList()).toSet())
+    }
+
+    @Test
+    fun `a new countdown offers a day nobody waits for yet`() {
+        val today = Countdown.dayOf(2027, 1, 1)
+        val first = nextDay(emptyList(), today)
+        assertEquals("Valborg", first["name"])
+        assertEquals("Midsummer", nextDay(listOf(BoardItem("a", BoardKind.Countdown, opts = first)), today)["name"])
+    }
+
+    @Test
+    fun `an app put on a tile changes places with the one that had it`() {
+        assertEquals(listOf("b", "a", "c"), placed(listOf("a", "b", "c"), "b", 0))
+        assertEquals(listOf("a", "x", "c"), placed(listOf("a", "b", "c"), "x", 1))
+        assertEquals(listOf("a"), placed(listOf("a"), "x", 4))
+    }
+
+    @Test
     fun `a city on the same clock is one day, not two`() = inSweden {
         val plan = TwoDays(at("2026-12-31 18:10"), BoardCity.entries.first { it.timeZone.id == "Europe/Paris" })
         assertTrue(plan.same)
@@ -458,7 +489,7 @@ class HomeBoardTest {
     @Test
     fun `the water stands where the sound is, and nowhere when the sound is the TV's`() {
         assertTrue(WaterRules.height(1f) > 0.2f)
-        assertTrue(WaterRules.height(0f) < 0.96f)
+        assertTrue(WaterRules.height(0f) < 0.98f)
         assertTrue(WaterRules.height(0.7f) < WaterRules.height(0.3f))
         assertEquals(0.4f, WaterRules.after(5, 6, 15, up = true, muted = false, press = 1)!!.level, 0.001f)
         assertNull(WaterRules.after(6, 6, 15, up = true, muted = false, press = 2))

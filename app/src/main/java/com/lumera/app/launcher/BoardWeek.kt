@@ -52,6 +52,9 @@ import java.util.Locale
 
 private val WeekSky = Brush.verticalGradient(listOf(Color(0xFF080D26), Color(0xFF17224F), Color(0xFF3A3A78)))
 
+/** The air between two houses, in shares of the street's width; the days' names keep it too. */
+private const val WEEK_GAP = 0.022f
+
 /** How many storeys the tallest of [days] has; a house is three windows wide. */
 private fun storeys(day: WeekDay): Int = maxOf(1, (day.windows.size + 2) / 3) + 1
 
@@ -61,7 +64,7 @@ private fun storeys(day: WeekDay): Int = maxOf(1, (day.windows.size + 2) / 3) + 
  */
 internal fun DrawScope.houses(days: List<WeekDay>, area: Rect, lit: Float, at: Float = -1f) {
     if (days.isEmpty()) return
-    val gap = area.width * 0.022f
+    val gap = area.width * WEEK_GAP
     val w = (area.width - gap * (days.size - 1)) / days.size
     val most = days.maxOf { storeys(it) }.coerceAtLeast(5)
     val storey = minOf(area.height / (most + 0.35f), w * 0.58f)
@@ -141,7 +144,7 @@ internal fun BoxScope.WeekFace(days: List<WeekDay>, size: BoardSize) {
     val all = days.sumOf { it.seconds }
     val total = if (all < 1800) "\u2013" else "${Math.round(all / 3600f).coerceAtLeast(1)} h"
     @Composable
-    fun letters(start: Float, end: Float, modifier: Modifier) = Row(modifier.padding(start = start.dp, end = end.dp)) {
+    fun letters(start: Float, end: Float, modifier: Modifier) = Row(modifier.padding(start = start.dp, end = end.dp), horizontalArrangement = Arrangement.spacedBy(((boardDims(size).first.value - start - end) * WEEK_GAP).dp)) {
             days.forEachIndexed { i, d -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { BoardWords(letter(d.day), 11f, alpha = if (i == days.lastIndex) 1f else 0.66f, bold = i == days.lastIndex) } }
     }
     val (w, _) = boardDims(size)
@@ -167,7 +170,7 @@ internal fun BoxScope.WeekFace(days: List<WeekDay>, size: BoardSize) {
                 Box(Modifier.weight(1f))
                 BoardWords(words, 14f, Modifier.padding(bottom = 5.dp), alpha = 0.82f)
             }
-            letters(18f, 18f, Modifier.align(Alignment.BottomStart).padding(bottom = 7.dp))
+            letters(14f * 1.3f, 14f * 1.3f, Modifier.align(Alignment.BottomStart).padding(bottom = 7.dp))
         }
     }
 }
@@ -177,13 +180,13 @@ internal fun BoxScope.WeekFace(days: List<WeekDay>, size: BoardSize) {
  * held; Down to make Home from it, or to have it forgotten.
  */
 @Composable
-internal fun WeekPage(days: List<WeekDay>, onMake: (() -> Unit)?, onForget: () -> Unit, onClose: () -> Unit) {
+internal fun WeekPage(days: List<WeekDay>, own: Boolean, onMake: (() -> Unit)?, onForget: () -> Unit, onClose: () -> Unit) {
     var at by remember { mutableIntStateOf(days.indexOfLast { it.seconds >= 900 }.coerceAtLeast(0)) }
     // (-1: among the houses; then the buttons)
     var foot by remember { mutableIntStateOf(-1) }
     var sure by remember { mutableStateOf(false) }
     val armed = remember { booleanArrayOf(false) }
-    val buttons = remember(onMake != null, sure) { listOfNotNull(if (onMake != null) "Make Home from it" else null, if (sure) "Forget it all?" else "Forget this") }
+    val buttons = remember(onMake != null, sure) { listOfNotNull(if (onMake != null) (if (own) "Put Home in this order" else "Make Home from it") else null, if (sure) "Forget it all?" else "Forget this") }
     LaunchedEffect(Unit) { Log.i("HomeBoard", "week, ${days.sumOf { it.windows.size }} windows") }
     BoardPage("This week", onClose, onKey = { e, down ->
         val code = e.keyCode
@@ -232,7 +235,7 @@ internal fun BoxScope.WeekPageView(days: List<WeekDay>, at: Int, foot: Int, butt
     Canvas(Modifier.align(Alignment.TopCenter).padding(top = 76.dp).size(700.dp, 226.dp)) {
         houses(days, Rect(0f, 14.dp.toPx(), size.width, size.height), lit.value, near)
     }
-    Row(Modifier.align(Alignment.TopCenter).padding(top = 308.dp).width(700.dp)) {
+    Row(Modifier.align(Alignment.TopCenter).padding(top = 308.dp).width(700.dp), horizontalArrangement = Arrangement.spacedBy((700 * WEEK_GAP).dp)) {
         days.forEachIndexed { i, d ->
             val on by animateFloatAsState(if (i == at) 1f else 0f, tween(140), label = "WeekDay")
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { BoardWords(SimpleDateFormat("EEE", Locale.ENGLISH).apply { timeZone = Countdown.UTC }.format(d.day * 86_400_000L), 14.5f, alpha = 0.6f + 0.4f * on, bold = i == at) }
@@ -257,14 +260,14 @@ internal fun BoxScope.WeekPageView(days: List<WeekDay>, at: Int, foot: Int, butt
     }
     val line = when {
         foot < 0 -> "A window for every half hour here, in the light of what was on"
-        buttons.size > 1 && foot == 0 -> "Your widgets in the order you live. You can undo it afterwards"
+        buttons.size > 1 && foot == 0 -> if (buttons[0].startsWith("Put")) "Your own widgets, what you use most first. You can undo it afterwards" else "A Home out of what you use here. You can undo it afterwards"
         sure -> "OK once more, and the last two weeks are gone"
         else -> "It is kept on this box only"
     }
     BoardWords(line, 15f, Modifier.align(Alignment.TopCenter).padding(top = 462.dp).graphicsLayer { }, alpha = 0.78f)
     Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-        SheetHint("\u25C0 \u25B6", if (foot < 0) "Day" else "Choose")
-        if (foot < 0) SheetHint("\u25BC", "Use it") else SheetHint("OK", if (sure) "Forget" else "Choose")
+        if (foot < 0) SheetHint("\u25C0 \u25B6", "Day") else if (buttons.size > 1) SheetHint("\u25C0 \u25B6", "Choose")
+        if (foot < 0) SheetHint("\u25BC", "Use it") else SheetHint("OK", if (sure || buttons.size == 1 || foot == 1) "Forget" else "Do it")
         SheetHint("Back", "Close")
     }
 }

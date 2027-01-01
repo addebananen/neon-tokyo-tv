@@ -514,7 +514,9 @@ internal fun HomeBoardRow(
         if (plus != null) key(BoardRules.PLUS) {
             // (a board nobody has touched is made one's own from three questions)
             val new = remember(setup) { HomeBoard.untouched(context, profile.id) }
-            PlusTile(plus, ui, shape, if (new) "Make it yours" else "Add a widget", { shownK }, onFocus, spots, late = settled[0], onAdd = { if (new) ui.panel = BoardPanel.Start else ui.gallery = true }, onHold = { armed[1] = false; ui.edit = BoardEdit(BoardRules.PLUS, if (ui.before != null) 1 else 0) })
+            // (one that changed by itself says why, where it is changed again: h17)
+            val lived = remember(setup) { new && HomeBoard.fromWeek(context, profile.id) }
+            PlusTile(plus, ui, shape, if (!new) "Add a widget" else if (lived) "Made from your week" else "Make it yours", { shownK }, onFocus, spots, late = settled[0], onAdd = { if (new) ui.panel = BoardPanel.Start else ui.gallery = true }, onHold = { armed[1] = false; ui.edit = BoardEdit(BoardRules.PLUS, if (ui.before != null) 1 else 0) })
         }
     }
 

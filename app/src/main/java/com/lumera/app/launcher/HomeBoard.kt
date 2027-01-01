@@ -214,6 +214,9 @@ internal object HomeBoard {
         android.util.Log.i("HomeBoard", "lived in: ${made.items.joinToString { it.id }}")
     }
 
+    /** [profileId]'s board is the one their own weeks made, as it came: Home says so until they have changed it. */
+    fun fromWeek(context: Context, profileId: String): Boolean = untouched(context, profileId) && context.prefsOf(PREFS).contains("lived:$profileId")
+
     /** What [bits] make of a board, with what is on the box now: its pictures, its people, its lamps. */
     fun ofWeek(context: Context, bits: List<WeekBit>, day: Map<String, String> = emptyMap(), city: BoardCity? = null): List<BoardItem> = WeekRules.board(
         bits, photos = com.lumera.app.album.AlbumStore.photos.value.isNotEmpty(), people = HomeProfiles.get(context).profiles.value.size,

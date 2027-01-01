@@ -69,7 +69,8 @@ internal object OsSky {
     fun name(look: String): String = when (look) {
         "night" -> "Night"
         "holiday" -> "Holiday lights"
-        "newyear" -> "New Year's Eve"
+        // (after midnight the Eve is over, and the widget beside it says so, h17)
+        "newyear" -> if (java.util.Calendar.getInstance().get(java.util.Calendar.MONTH) == java.util.Calendar.JANUARY) "New Year's night" else "New Year's Eve"
         "aurora" -> "Northern lights"
         "moon" -> "Full moon"
         "predawn" -> "Before dawn"

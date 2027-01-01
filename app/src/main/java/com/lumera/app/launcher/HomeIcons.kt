@@ -343,6 +343,25 @@ private fun Modifier.osIconGlass(big: Dp, lit: () -> Float): Modifier = this
         )
     }
 
+/** Neon Tokyo OS: the app's own icon, as its Home tile shows it, [size] across; a painted one for an app the box has none of. */
+@Composable
+internal fun SlotSign(slot: HomeSlot, size: Dp, modifier: Modifier = Modifier) {
+    HomeExtraApps.of(slot.key)?.let { ExtraIcon(it, size, modifier); return }
+    val art = rememberAppArt(remember(slot.key) { (listOf(slot.key) + slot.known?.packages.orEmpty()).distinct() }, banner = false)
+    val image = art.image
+    Box(
+        modifier.size(size).clip(RoundedCornerShape(size * 0.24f)).then(
+            if (image != null || !art.done) Modifier
+            else Modifier.background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(slot.color, Color.White, 0.14f), androidx.compose.ui.graphics.lerp(slot.color, Color.Black, 0.3f))))
+        ), contentAlignment = Alignment.Center
+    ) {
+        val known = slot.known
+        if (image != null) Image(image, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        else if (art.done && known != null) NeonGlyph(known.glyph, Color.White, Modifier.size(size * 0.58f), plain = true)
+        else if (art.done) BoardWords(slot.name.take(1).uppercase(), size.value * 0.5f, bold = true)
+    }
+}
+
 /** The first of [packages] that has art of that kind, read off the main thread. */
 @Composable
 private fun rememberAppArt(packages: List<String>, banner: Boolean): Art {

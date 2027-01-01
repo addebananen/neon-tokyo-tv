@@ -469,6 +469,11 @@ grep -q "WaterLine.*volume [1-9]" "$h_log" || fail "Home: the volume did not rai
 b_home default
 adb shell input keyevent --longpress DPAD_CENTER; sleep 14
 h_shot home-change-tile
+key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 6
+h_shot home-change-tile-next
+key DPAD_DOWN; sleep 5
+h_shot home-change-tile-more
+adb logcat -d -s HomeBoard:I | grep -q "tile page" || fail "Home: no page to put another app on a tile"
 key BACK; sleep 3
 
 fi

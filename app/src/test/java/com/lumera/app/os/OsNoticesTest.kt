@@ -39,6 +39,16 @@ class OsNoticesTest {
     }
 
     @Test
+    fun `one's own headphones stand behind what nobody has read`() {
+        val film = n(3, "New episode", Glyph.Ticket)
+        val old = n(40, "Capture kept", Glyph.Picture)
+        val pods = n(0, "AirPods Pro", Glyph.Earbuds)
+        assertEquals(listOf(film, pods, old), OsNotices.behind(OsNotices.merge(listOf(film, old), pods, now), pods, 1))
+        assertEquals(listOf(pods, film, old), OsNotices.behind(listOf(pods, film, old), pods, 0))
+        assert(!OsNotices.counts(Glyph.Earbuds) && OsNotices.counts(Glyph.Ticket))
+    }
+
+    @Test
     fun `how long ago reads as a person would say it`() {
         assertEquals("Just now", OsNotices.ago(now - 20_000L, now))
         assertEquals("4 min ago", OsNotices.ago(now - 4 * 60_000L, now))

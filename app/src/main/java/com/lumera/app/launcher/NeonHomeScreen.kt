@@ -1858,7 +1858,13 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         }
         changing?.let { index ->
             slots.getOrNull(index)?.let { slot ->
-                ChangeHomeTileDialog(
+                if (com.lumera.app.os.NeonOs.active) HomeTilePage(
+                    slots, index, orderedApps,
+                    onPick = { key -> placeOnHome(key, index); changing = null; focusFirst++ },
+                    onMove = { changing = null; lift(HomeOrder.Row.Favourites, slot.key) },
+                    onReset = { resetHome(); changing = null; focusFirst++ },
+                    onClose = { changing = null }
+                ) else ChangeHomeTileDialog(
                     slot = slot,
                     apps = orderedApps,
                     onPick = { app ->

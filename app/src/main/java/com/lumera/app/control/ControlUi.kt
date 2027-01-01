@@ -488,7 +488,8 @@ private fun InHand(stays: Boolean) {
         val r = size.minDimension / 2f * 1.13f
         drawCircle(Color.White, r + 3.5.dp.toPx() * k, style = Stroke(1.6.dp.toPx()), alpha = k.coerceIn(0f, 1f))
         fun way(dx: Float, dy: Float) {
-            val at = Offset(center.x + dx * (r + 9.dp.toPx() * k), center.y + dy * (r + 9.dp.toPx() * k))
+            // (clear of the panel's own edge at the last button, h17)
+            val at = Offset(center.x + dx * (r + 7.4.dp.toPx() * k), center.y + dy * (r + (if (dy > 0f) 6.4f else 12.2f).dp.toPx() * k) - (if (dy > 0f) 2f * (r + 6.4.dp.toPx() * k) + 2.dp.toPx() else 0f))
             val a = 2.6.dp.toPx()
             val p = androidx.compose.ui.graphics.Path().apply {
                 moveTo(at.x + dx * a, at.y + dy * a)
@@ -500,7 +501,8 @@ private fun InHand(stays: Boolean) {
         }
         way(-1f, 0f); way(1f, 0f)
         // (the settings can only move)
-        if (!stays) way(0f, -1f)
+        // (up over down, as every dial in the OS says that it turns)
+        if (!stays) { way(0f, -1f); way(0f, 1f) }
     })
 }
 
@@ -510,8 +512,8 @@ private fun RoundHints(model: CcModel, modifier: Modifier) {
     val edit = model.edit
     val says = when {
         edit == null -> listOf("Hold OK" to "to move or change it")
-        CcRoundRules.stays(edit) -> listOf("\u25C2\u25B8" to "Move", "OK" to "Done")
-        else -> listOf("\u25C2\u25B8" to "Move", "\u25B4\u25BE" to "Change", "OK" to "Done")
+        CcRoundRules.stays(edit) -> listOf("\u25C0 \u25B6" to "Move", "OK" to "Done")
+        else -> listOf("\u25C0 \u25B6" to "Move", "\u25B2 \u25BC" to "Change", "OK" to "Done")
     }
     Row(modifier, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(11.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
         says.forEach { (key, what) ->

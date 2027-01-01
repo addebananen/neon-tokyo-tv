@@ -150,11 +150,13 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
             val days = rememberWeek(room)
             val bits = days.flatMap { it.bits }
             WeekPage(
-                days, onMake = if (!WeekRules.known(bits)) null else ({
+                days, own = remember { !HomeBoard.untouched(context, room.profile.id) }, onMake = if (!WeekRules.known(bits)) null else ({
                     // (the day waited for and the city of somebody stay as they were told)
                     val day = items.firstOrNull { it.kind == BoardKind.Countdown }?.opts.orEmpty()
                     val home = items.firstOrNull { it.kind == BoardKind.City && it.opts["who"] != null }
-                    anew(HomeBoard.ofWeek(context, bits, day, home?.let { BoardCity.of(it.opts["city"]) }).map { if (home != null && it.kind == BoardKind.City) it.copy(id = home.id, opts = home.opts) else it })
+                    // (a board of one's own is put in order, never made over: critic h17)
+                    if (!HomeBoard.untouched(context, room.profile.id)) anew(WeekRules.ordered(items, HomeBoard.ofWeek(context, bits, day)))
+                    else anew(HomeBoard.ofWeek(context, bits, day, home?.let { BoardCity.of(it.opts["city"]) }).map { if (home != null && it.kind == BoardKind.City) it.copy(id = home.id, opts = home.opts) else it })
                     ui.panel = null
                 }),
                 onForget = { HomeWeek.forget(context, room.profile.id); ui.panel = null }, onClose = { ui.panel = null }
@@ -319,11 +321,20 @@ internal fun BoardStand(item: BoardItem, room: BoardRoom, modifier: Modifier = M
 }
 
 /** What the gallery offers: every kind not there yet, and those there can be more of. */
+internal fun nextDay(used: List<BoardItem>, today: Long): Map<String, String> {
+    val all = Countdown.feasts(today)
+    val taken = used.map { it.opts["name"] ?: all.first().first }
+    // (one that is today is nothing to wait for)
+    val (name, day) = all.firstOrNull { it.first !in taken && it.second > today } ?: return emptyMap()
+    return mapOf("name" to name, "day" to "$day") + if (name == "Midsummer") mapOf("since" to "$today") else mapOf("yearly" to "1")
+}
+
 internal fun galleryOf(items: List<BoardItem>, extras: List<Pair<String, String>>): List<BoardItem> =
     BoardKind.entries.filter { k -> k != BoardKind.Extra && (k.many || items.none { it.kind == k }) }.map { k ->
         val used = items.filter { it.kind == k }
         // (another city than the ones already looked in on)
-        val opts = if (k == BoardKind.City) mapOf("city" to (BoardCity.entries.firstOrNull { c -> used.none { BoardCity.of(it.opts["city"]) == c } } ?: BoardCity.Tokyo).key) else emptyMap()
+        // (and another day than the ones already waited for: New Year stood twice on New Year's Day, h17)
+        val opts = if (k == BoardKind.Countdown) nextDay(used, dayOf(System.currentTimeMillis())) else if (k == BoardKind.City) mapOf("city" to (BoardCity.entries.firstOrNull { c -> used.none { BoardCity.of(it.opts["city"]) == c } } ?: BoardCity.Tokyo).key) else emptyMap()
         HomeBoard.fresh(items, k, opts)
     } + extras.filter { (key, _) -> items.none { it.id == "extra-$key" } }.map { (key, _) -> BoardItem("extra-$key", BoardKind.Extra, opts = mapOf("key" to key)) }
 
@@ -512,7 +523,8 @@ private fun CountdownSetUp(was: BoardItem, room: BoardRoom, fresh: Boolean, onDo
     val photos = rememberPhotos()
     val today = dayOf(System.currentTimeMillis())
     var at by remember { mutableIntStateOf(0) }
-    var naming by remember { mutableStateOf(item.opts["day"] == null) }
+    // (one just put up asks what it is first, over the next day everyone waits for)
+    var naming by remember { mutableStateOf(fresh || item.opts["day"] == null) }
     val armed = remember { booleanArrayOf(false) }
     // (one just put up starts on the next day everyone waits for, to be turned from there)
     val c = Countdown.of(item.opts, System.currentTimeMillis())
@@ -585,7 +597,7 @@ private fun CountdownSetUp(was: BoardItem, room: BoardRoom, fresh: Boolean, onDo
         }
     }
     if (naming) OsNameSheet(
-        title = "What are you waiting for?", initial = item.opts["name"].orEmpty(), face = null, maxLength = 22, extra = "0123456789", mark = Glyph.Calendar, night = true, words = true,
+        title = "What are you waiting for?", initial = if (fresh && item.opts["name"] == was.opts["name"]) "" else item.opts["name"].orEmpty(), face = null, maxLength = 22, extra = "0123456789", mark = Glyph.Calendar, night = true, words = true,
         onDone = { name ->
             item = item.copy(opts = item.opts + ("name" to name) + ("day" to "$told") + ("since" to (item.opts["since"] ?: "$today")) + ("yearly" to (item.opts["yearly"] ?: "0")))
             naming = false

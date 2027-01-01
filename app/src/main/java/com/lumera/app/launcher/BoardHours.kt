@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.lumera.app.launcher.glass.DeepBlueTide
 import com.lumera.app.os.OsAccess
@@ -166,8 +167,8 @@ internal object HomeCalls {
     /** The call as it stands at [at]: its own hour, or any day's same hour when it comes every week. */
     fun stands(c: Call?, at: Long): Boolean = c != null && (c.at == at || c.every && boardClock(c.at) == boardClock(at))
 
-    /** When it rings, as short as a tile has room for: the hour, and the day when that is not today or tonight. */
-    fun short(c: Call, now: Long): String = if (c.at - now < DAY) boardClock(c.at) else "${SimpleDateFormat("EEE", Locale.ENGLISH).format(c.at)} ${boardClock(c.at)}"
+    /** When it rings, as short as a tile has room for: the hour, and the day when that is not today or tonight, or it comes back every week. */
+    fun short(c: Call, now: Long): String = if (!c.every && c.at - now < DAY) boardClock(c.at) else "${SimpleDateFormat("EEE", Locale.ENGLISH).format(c.at)} ${boardClock(c.at)}"
 
     /** What OK does to the hour the hand is on: once, every week, not at all. */
     fun turn(c: Call?, at: Long, made: () -> Call): Call? = when {
@@ -357,7 +358,10 @@ internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Home
     }
     @Composable
     fun sky(top: androidx.compose.ui.unit.Dp, name: String, zone: TimeZone) = Box(Modifier.padding(start = HoursSide, top = top).width(HoursWide)) {
-        BoardWords(name, 15f, Modifier.padding(start = 14.dp, top = 8.dp), bold = true, shade = true)
+        // (the name steps over to the other end while the hand stands where it is written: it was struck through, h17)
+        val aside by animateFloatAsState(if (plan.share(moment) < 0.22f) 1f else 0f, tween(160), label = "HourName")
+        BoardWords(name, 15f, Modifier.padding(start = 14.dp, top = 8.dp).graphicsLayer { alpha = 1f - aside }, bold = true, shade = true)
+        BoardWords(name, 15f, Modifier.align(Alignment.TopEnd).padding(end = 14.dp, top = 8.dp).graphicsLayer { alpha = aside }.clearAndSetSemantics { }, bold = true, shade = true)
         val hours = remember(plan, zone) { plan.hours(zone) }
         Along(hours.map { it.second }, Modifier.fillMaxWidth().padding(top = tallest - 23.dp)) { 
             // (none under the hand: it struck the hour through, h16)
@@ -368,11 +372,11 @@ internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Home
     if (!one) sky(SkyTwo, if (who != null) "$who \u00B7 ${plan.city.title}" else plan.city.title, plan.city.timeZone)
     // What the clocks say where the hand stands
     fun clock(zone: TimeZone) = boardClock(moment, zone)
-    Box(Modifier.padding(start = HoursSide - 30.dp, top = highest - 35.dp).width(HoursWide + 60.dp)) {
-        Along({ (30f + HoursWide.value * hand.value) / (HoursWide.value + 60f) }, Modifier.fillMaxWidth()) { BoardWords(clock(plan.here), 22f, bold = true) }
+    Box(Modifier.padding(start = HoursSide, top = highest - 35.dp).width(HoursWide)) {
+        Along({ hand.value }, Modifier.fillMaxWidth()) { BoardWords(clock(plan.here), 22f, bold = true) }
     }
-    if (!one) Box(Modifier.padding(start = HoursSide - 30.dp, top = SkyTwo + SkyTall + 7.dp).width(HoursWide + 60.dp)) {
-        Along({ (30f + HoursWide.value * hand.value) / (HoursWide.value + 60f) }, Modifier.fillMaxWidth()) { BoardWords(clock(plan.city.timeZone), 22f, bold = true) }
+    if (!one) Box(Modifier.padding(start = HoursSide, top = SkyTwo + SkyTall + 7.dp).width(HoursWide)) {
+        Along({ hand.value }, Modifier.fillMaxWidth()) { BoardWords(clock(plan.city.timeZone), 22f, bold = true) }
     }
     Column(Modifier.align(Alignment.TopCenter).padding(top = 390.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         AnimatedContent(
