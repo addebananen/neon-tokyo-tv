@@ -1902,22 +1902,24 @@ b=io.BytesIO();i.crop((x,0,x+n,n)).resize((192,192)).save(b,'JPEG',quality=55);p
     sleep 6
     st=$(curl -s -m 8 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/state"); echo "a film plays: $st" >> "$pc"
     echo "$st" | grep -q '"sound":true' || fail "the sound can't go along while a film plays"
-    (curl -s -N -m 26 "http://127.0.0.1:18765/api/sound?k=$rkey&who=phoneadrian&name=Adrian&quiet=1" > "$sp/took.aac" 2>/dev/null &)
-    for _ in $(seq 1 60); do adb logcat -d -s OsBanner:I | grep -q "drawn The sound went" && break; sleep 0.25; done
+    (curl -s -N -m 55 "http://127.0.0.1:18765/api/sound?k=$rkey&who=phoneadrian&name=Adrian&quiet=1" > "$sp/took.aac" 2>/dev/null &)
+    # (the state first: run 1105's picture took so long that the phone had hung up before the TV was asked)
+    hush=; for _ in $(seq 1 12); do st=$(curl -s -m 8 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/state"); echo "$st" | grep -q '"quiet":true' && { hush=1; break; }; sleep 1; done
+    echo "while the sound is out: $st" >> "$pc"; [ -n "$hush" ] || fail "the living room isn't quiet while the sound is out"
+    for _ in $(seq 1 20); do adb logcat -d -s OsBanner:I | grep -q "drawn The sound went" && break; sleep 0.25; done
     SHOT_NOW=1 shot phone-sound-along
-    curl -s -m 8 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/state" | grep -q '"quiet":true' || fail "the living room isn't quiet while the sound is out"
-    sleep 6; adb shell input keyevent 24; sleep 2
+    adb shell input keyevent 24; sleep 1
     curl -s -m 8 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/state" | grep -q '"quiet":true' && echo "::warning::volume up didn't bring the TV's sound back (a key from adb passes the overlay by: the phone's is tried)"
     ask key '{"key":"volup"}' "$rkey" > /dev/null; sleep 1
     curl -s -m 8 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/state" | grep -q '"quiet":true' && fail "volume up on the phone didn't bring the TV's sound back"
-    for _ in $(seq 1 30); do adb logcat -d -s PhoneSound:I | grep -q "the sound is back from" && break; sleep 1; done
+    for _ in $(seq 1 70); do adb logcat -d -s PhoneSound:I | grep -q "the sound is back from" && break; sleep 1; done
     adb logcat -d -s PhoneSound:I | tail -n 8 >> "$pc"
     adb logcat -d -s PhoneSound:I | grep -q "the sound is back from" || fail "a phone that hung up still has the sound"
     # (what came is a sound, the film's own tone, as long as it was listened to)
     said=$(ffmpeg -hide_banner -i "$sp/took.aac" -af "highpass=f=560,lowpass=f=760,astats=metadata=0" -f null - 2>&1)
     long=$(echo "$said" | sed -n 's/.*time=00:00:\([0-9]*\).*/\1/p' | tail -1); loud=$(echo "$said" | sed -n 's/.*RMS level dB: \([-0-9a-z.]*\).*/\1/p' | tail -1)
     echo "the sound that went along: $(stat -c %s "$sp/took.aac") bytes, ${long:-0} s, the tone at ${loud:-none} dB" >> "$pc"
-    [ "$((10#${long:-0}))" -ge 15 ] || fail "the sound that went along is ${long:-0} s of 26"
+    [ "$((10#${long:-0}))" -ge 15 ] || fail "the sound that went along is ${long:-0} s of 55"
     awk -v d="${loud:--inf}" 'BEGIN { exit !(d + 0 > -40 && d !~ /inf/) }' || fail "the film's tone isn't in the sound that went along (${loud:-none} dB)"
     kill "$ksrv" 2> /dev/null; adb reverse --remove tcp:8094 > /dev/null 2>&1
     key BACK BACK; adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 10

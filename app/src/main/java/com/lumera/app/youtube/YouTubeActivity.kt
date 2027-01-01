@@ -94,8 +94,9 @@ class YouTubeActivity : ComponentActivity() {
         YtMarks.init(this)
         YtMine.init(this)
         // (what Home itself has, for a video with nothing said to come after it; critic round 77)
-        if (NeonOs.active) com.lumera.app.youtube.ui.YtCardMenu.ledBy = { v -> model.homeExtras.value.chosen?.second?.id == v.id }
-        if (NeonOs.active) YtPlayback.atHand = { model.homeLaid().filterNot { HomeRows.isShorts(it) }.take(6).flatMap { it.items } }
+        // (both let go of in onDestroy: run 1105's health found every YouTube screen closed still held by them)
+        if (NeonOs.active) com.lumera.app.youtube.ui.YtCardMenu.ledBy = ledBy
+        if (NeonOs.active) YtPlayback.atHand = atHand
         YtReminders.init(this)
         YtLocalLists.init(this)
         LocalResume.init(this)
@@ -2788,9 +2789,18 @@ class YouTubeActivity : ComponentActivity() {
         model.toast(when (n) { 0 -> "No connection. This song plays on"; 1 -> "No connection. One more song is on this TV"; else -> "No connection. $n more songs are on this TV, and play on" })
     }
 
+    private val ledBy: (YtVideo) -> Boolean = { v -> model.homeExtras.value.chosen?.second?.id == v.id }
+    private val atHand: () -> List<YtVideo> = { model.homeLaid().filterNot { HomeRows.isShorts(it) }.take(6).flatMap { it.items } }
+
     override fun onDestroy() = timed("onDestroy") {
         netWatch?.let { cb -> runCatching { applicationContext.getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
         netWatch = null
+        // (a screen opened since has put its own there; what Home last had stays for a song that plays on)
+        if (com.lumera.app.youtube.ui.YtCardMenu.ledBy === ledBy) com.lumera.app.youtube.ui.YtCardMenu.ledBy = { false }
+        if (YtPlayback.atHand === atHand) {
+            val last = model.home.value.rows
+            YtPlayback.atHand = { last.filterNot { HomeRows.isShorts(it) }.take(6).flatMap { it.items } }
+        }
         super.onDestroy()
         // A party ends only from its own button (or after hours of silence), never because the host
         // paused and went Home; the player lets go of the decoder only when nothing plays or waits.
