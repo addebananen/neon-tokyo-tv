@@ -50,19 +50,19 @@ internal fun voiceRows(context: Context, profile: HomeProfile, tick: Int, change
         OsSetRow("voice:who", "Voice", voice.title, glyph = Glyph.Speaker, note = "${voice.says}. ${profile.name}’s own: every profile has the voice it likes",
             choices = AssistVoice.entries.map { SetChoice(it.name, it.title, it.says) }, chosen = voice.name,
             choose = { AssistPrefs.setVoice(context, id, AssistVoice.of(it)); changed(); Assist.meet(AssistVoice.of(it), AssistPrefs.swedishBefore(context)) }),
-        OsSetRow("voice:name", "Name", AssistPrefs.name(context, id), glyph = Glyph.Tag, note = "What you call it. You can say its name first, or leave it out") { nameIt() },
+        OsSetRow("voice:name", "Call it", AssistPrefs.name(context, id), glyph = Glyph.Tag, note = "What you call it. You can say its name first, or leave it out") { nameIt() },
+        OsSetRow("cal:add", "Add a calendar", null, kind = RowKind.Info, glyph = Glyph.Calendar,
+            note = "Copy the calendar’s own link and paste it in the phone remote: it lands here. Outlook: Settings, Shared calendars, Publish, ICS. Google: Settings, Secret address. iCloud: Public Calendar") {},
+        OsSetRow("cal:ahead", "Tell me before", if (ahead == 0) "Never" else "$ahead min", glyph = Glyph.Hourglass, note = "A small drop at the top of the picture, without a sound, that sinks until it is time",
+            choices = listOf(0 to "Never", 5 to "5 minutes", 10 to "10 minutes", 15 to "15 minutes", 30 to "30 minutes", 60 to "An hour").map { SetChoice("${it.first}", it.second) }, chosen = "$ahead",
+            choose = { AssistPrefs.setAhead(context, id, it.toIntOrNull() ?: 15); changed(); Calendars.onChange?.invoke() }),
         OsSetRow("voice:talk", "Answers aloud", remember(tick, id) { AssistPrefs.talk(context, id) }.title, glyph = Glyph.Note, note = "The answer always stands at the top of the picture as well",
             choices = AssistTalk.entries.map { SetChoice(it.name, it.title) }, chosen = AssistPrefs.talk(context, id).name,
             choose = { k -> AssistPrefs.setTalk(context, id, AssistTalk.valueOf(k)); changed() }),
         OsSetRow("voice:button", "Talk button", if (learning) "Press it now" else if (button != 0) "Learned" else "The remote’s microphone", kind = RowKind.Act, glyph = Glyph.Mic,
             note = if (learning) "Press the button you want to talk with" else "Hold it and speak, or press it once. OK lets you choose another button") { learning = !learning },
         OsSetRow("voice:ready", "Always ready", if (AssistPrefs.ready(context)) "On" else "Off", kind = RowKind.Toggle, on = AssistPrefs.ready(context), glyph = Glyph.Pulse,
-            note = "Kept in memory after the box starts, so the first word is heard at once. A game gets that memory back") { AssistPrefs.setReady(context, !AssistPrefs.ready(context)); changed() },
-        OsSetRow("cal:ahead", "Tell me before", if (ahead == 0) "Never" else "$ahead min", glyph = Glyph.Hourglass, note = "A small drop at the top of the picture, without a sound, that sinks until it is time",
-            choices = listOf(0 to "Never", 5 to "5 minutes", 10 to "10 minutes", 15 to "15 minutes", 30 to "30 minutes", 60 to "An hour").map { SetChoice("${it.first}", it.second) }, chosen = "$ahead",
-            choose = { AssistPrefs.setAhead(context, id, it.toIntOrNull() ?: 15); changed(); Calendars.onChange?.invoke() }),
-        OsSetRow("cal:add", "Add a calendar", null, kind = RowKind.Info, glyph = Glyph.Calendar,
-            note = "Copy the calendar’s own link and paste it in the phone remote: it lands here. Outlook: Settings, Shared calendars, Publish, ICS. Google: Settings, Secret address. iCloud: Public Calendar") {}
+            note = "Kept in memory after the box starts, so the first word is heard at once. A game gets that memory back") { AssistPrefs.setReady(context, !AssistPrefs.ready(context)); changed() }
     ) + pcRows(profileTick = tick) + links.map { l ->
         OsSetRow("cal:${l.url.hashCode()}", l.name, if (gone == l.url) "OK again to take away" else if (Calendars.fine) "Linked" else "No answer just now", kind = RowKind.Act, glyph = Glyph.Calendar,
             note = if (gone == l.url) "It goes from this box only" else "${profile.name}’s alone. The link is kept locked on the box, and only read from") {

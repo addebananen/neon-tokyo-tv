@@ -51,11 +51,11 @@ internal object BuddyProps {
             Act.Timer, Act.Alarm -> clock(this, s, c, r, kin, fade, a == Act.Alarm)
             Act.Remind, Act.Calendar -> slip(this, s, c, r, kin, fade, a == Act.Calendar)
             // threads of light from the room, drawn in
-            Act.LightsOut -> for (i in 0 until 12) {
+            Act.LightsOut -> for (i in 0 until 7) {
                 val g = (i * 0.618f) % 1f; val p = ((s - 0.04f - g * 0.34f) / 0.55f); if (p <= 0f || p >= 1f) continue
-                val an = TAU * i / 12f + 0.3f; val q = p * p
+                val an = TAU * i / 7f + 0.55f; val q = p * p
                 val far = r * (3.6f - 0.6f * g); val from = c + Offset(cos(an) * 1.5f, sin(an) * 0.62f) * far * (1f - q); val to = c + Offset(cos(an) * 1.5f, sin(an) * 0.62f) * far * (1f - min(1f, q + 0.10f + 0.14f * p))
-                drawLine(Brush.linearGradient(listOf(Gold.copy(alpha = 0f), Color(0xFFFFEFC4).copy(alpha = 0.95f * sin(PI.toFloat() * p) * fade)), from, to), from, to, r * 0.075f, StrokeCap.Round)
+                drawLine(Brush.linearGradient(listOf(Gold.copy(alpha = 0f), Color(0xFFFFEFC4).copy(alpha = 0.95f * sin(PI.toFloat() * p) * fade)), from, to), from, to, r * 0.14f, StrokeCap.Round)
             }
             Act.LightsOn -> { val p = smooth(0.3f, 1.25f, s); if (p > 0f && p < 1f) { drawCircle(Brush.radialGradient(0.6f to Color.Transparent, 0.9f to Color(0xFFFFE9B5).copy(alpha = 0.55f * (1 - p) * fade), 1f to Color.Transparent, center = c, radius = r * (1f + 5.5f * p)), r * (1f + 5.5f * p), c) } }
             Act.Love -> { val p = smooth(0.35f, 1.0f, s); val o = 1f - smooth(1.7f, 2.1f, s); if (p > 0f) for (i in 0 until 5) { val an = -PI.toFloat() * (0.08f + 0.84f * i / 4f); val q = c + Offset(cos(an), sin(an) * 0.92f) * (r * (0.9f + 0.95f * p)) + Offset(0f, r * 0.10f * sin(t * 3f + i)); star(this, q, r * (if (i == 2) 0.30f else 0.17f + 0.03f * (i % 2)) * p * o, Gold.copy(alpha = fade), t * 40f + i * 20f) } }
@@ -63,17 +63,19 @@ internal object BuddyProps {
             // what was not for you is flicked out of the picture
             Act.NoLove -> { val q = smooth(1.0f, 1.5f, s); val i = smooth(0f, 0.2f, s) * (1f - q); if (i > 0.01f) rotate(-200f * q, c + Offset(-r * (1.5f + 2.2f * q), r * 0.1f)) { val p = c + Offset(-r * (1.5f + 2.2f * q), r * 0.1f - r * 1.2f * q); drawRoundRect(Paper.copy(alpha = 0.9f * i * fade), p - Offset(r * 0.28f, r * 0.38f), Size(r * 0.56f, r * 0.76f), CornerRadius(r * 0.1f)); drawRoundRect(kin.deep.copy(alpha = 0.5f * i * fade), p - Offset(r * 0.19f, r * 0.28f), Size(r * 0.38f, r * 0.36f), CornerRadius(r * 0.06f)) } }
             Act.Rain, Act.Snow, Act.Cloud -> {
-                val k = smooth(0f, 0.35f, s) * fade; val p = c + Offset(r * (0.05f + if (a == Act.Cloud) -0.9f + 1.0f * smooth(0f, 2.4f, s) else 0.06f * sin(t)), -r * 1.42f)
-                if (a != Act.Cloud) for (i in 0 until 7) {
+                val k = smooth(0f, 0.35f, s) * fade; val p = c + Offset(r * (0.05f + if (a == Act.Cloud) -0.9f + 1.0f * smooth(0f, 2.4f, s) else 0.06f * sin(t)), -r * (if (a == Act.Snow) 1.62f else 1.5f))
+                // (snow falls slowly and in few, large flakes, and stops where it lands)
+                val many = if (a == Act.Rain) 7 else 5; val foot = -r * 1.0f * 0.9f - p.y + c.y
+                if (a != Act.Cloud) for (i in 0 until many) {
                     val f = ((s * (if (a == Act.Rain) 1.9f else 0.55f) + i * 0.37f) % 1f); val sway = if (a == Act.Snow) 0.10f * sin(t * 2f + i) else 0f
-                    val q = p + Offset(r * (-0.62f + 0.2f * i + sway), r * (0.25f + 1.05f * f)); val al = k * sin(PI.toFloat() * f).coerceAtLeast(0f)
-                    if (a == Act.Rain) drawLine(Color(0xFFBFE6FF).copy(alpha = al), q, q + Offset(-r * 0.03f, r * 0.2f), r * 0.055f, StrokeCap.Round) else drawCircle(Color.White.copy(alpha = al), r * 0.065f, q)
+                    val at = (i - (many - 1) / 2f) / ((many - 1) / 2f); val q = p + Offset(r * (0.62f * at + sway), if (a == Act.Rain) r * (0.25f + 1.05f * f) else r * 0.22f + (foot + r * 0.34f * at * at - r * 0.16f).coerceAtLeast(0f) * f); val al = k * sin(PI.toFloat() * f).coerceAtLeast(0f)
+                    if (a == Act.Rain) drawLine(Color(0xFFBFE6FF).copy(alpha = al), q, q + Offset(-r * 0.03f, r * 0.2f), r * 0.055f, StrokeCap.Round) else drawCircle(Color.White.copy(alpha = al), r * 0.095f, q)
                 }
                 cloud(this, p, r * 0.62f, k)
             }
             Act.Night -> { val k = smooth(0.1f, 0.7f, s); moon(this, c + Offset(r * 1.05f, -r * (0.5f + 0.5f * k)), r * 0.34f, Color(0xFFFFE9B5).copy(alpha = k * fade)); for (i in 0 until 2) { val f = ((s * 0.4f + i * 0.5f) % 1f); drawCircle(Color.White.copy(alpha = 0.5f * sin(PI.toFloat() * f) * smooth(1.2f, 1.6f, s) * fade), r * (0.05f + 0.05f * f), c + Offset(r * (0.55f + 0.5f * f), -r * (0.55f + 0.8f * f))) } }
             Act.Coin -> {
-                val u = ((s - 0.16f) / 0.9f).coerceIn(0f, 1f); val h = 4 * u * (1 - u); val land = smooth(1.06f, 1.2f, s); val p = c + Offset(0f, -r * (1.05f + 0.72f * h) + r * 0.0f)
+                val u = ((s - 0.16f) / 0.9f).coerceIn(0f, 1f); val h = 4 * u * (1 - u); val land = smooth(1.06f, 1.2f, s); val p = c + Offset(0f, -r * (1.05f + 0.50f * h) + r * 0.0f)
                 val q = smooth(0.05f, 0.18f, s) * (1f - smooth(2.2f, 2.5f, s)) * fade; val w = if (land > 0f) 1f else abs(cos(u * 5.5f * TAU / 2)).coerceAtLeast(0.10f); val rr = r * 0.40f
                 drawOval(Brush.verticalGradient(listOf(Color(0xFFFFE9AE), Color(0xFFE79A2E)), p.y - rr, p.y + rr), p - Offset(rr * w, rr), Size(2 * rr * w, 2 * rr), alpha = q)
                 drawOval(Color(0xFF9A5A10).copy(alpha = 0.5f * q), p - Offset(rr * w * 0.76f, rr * 0.76f), Size(2 * rr * w * 0.76f, 2 * rr * 0.76f), style = Stroke(r * 0.045f))
@@ -89,7 +91,7 @@ internal object BuddyProps {
         5 -> listOf(Offset(-1f, -1f), Offset(1f, 1f), Offset(-1f, 1f), Offset(1f, -1f), Offset.Zero); else -> listOf(-1f, 0f, 1f).flatMap { listOf(Offset(-0.85f, it), Offset(0.85f, it)) }
     }
 
-    private fun star(d: DrawScope, p: Offset, q: Float, col: Color, turn: Float) = with(d) {
+    fun star(d: DrawScope, p: Offset, q: Float, col: Color, turn: Float) = with(d) {
         if (q < 0.5f) return@with
         rotate(turn * 0.3f, p) { drawPath(Path().apply { for (i in 0 until 10) { val a = -PI.toFloat() / 2 + PI.toFloat() * i / 5; val w = if (i % 2 == 0) q else q * 0.5f; val o = p + Offset(cos(a), sin(a)) * w; if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }; close() }, col); drawPath(Path().apply { for (i in 0 until 10) { val a = -PI.toFloat() / 2 + PI.toFloat() * i / 5; val w = if (i % 2 == 0) q else q * 0.5f; val o = p + Offset(cos(a), sin(a)) * w; if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }; close() }, col, style = Stroke(q * 0.3f, join = StrokeJoin.Round)) }
     }
@@ -135,6 +137,9 @@ internal object BuddyProps {
         drawLine(Color.White.copy(alpha = al), p, p + Offset(cos(a), sin(a)) * (q * 0.60f), q * 0.13f, StrokeCap.Round); drawCircle(Color.White.copy(alpha = al), q * 0.11f, p)
         drawCircle(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.70f), Color.White.copy(alpha = 0.14f)), p.y - q, p.y + q), q, p, alpha = al, style = Stroke(q * 0.08f))
     }
+
+    /** How far to the side an act's things reach over what it says, in its own radius; 0 where they stay off it. */
+    fun room(a: Act, s: Float): Float = when (a) { Act.Calendar -> if (s in 0.05f..2.75f) 1.15f else 0f; Act.Louder -> if (s < 1.55f) 0.62f else 0f; Act.Quieter -> if (s < 1.55f) 0.15f else 0f; Act.Love -> if (s in 0.2f..1.9f) 0.62f else 0f; Act.Like -> if (s in 0.1f..1.4f) 0.25f else 0f; Act.Sun -> if (s > 0.05f) 0.35f else 0f; Act.Night -> 0.25f; else -> 0f }
 
     /** Where the clock ends up beside it, and its size there, in its own radius. */
     const val CLOCK_AT = 2.0f

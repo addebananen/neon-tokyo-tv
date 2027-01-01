@@ -76,7 +76,7 @@ internal class IslandKeeper(private val service: Context, private val handler: H
         for (t in AssistTimers.timers) {
             val left = t.left(now)
             if (!(home || now - t.from < SEEN_MS || left < LAST_MS || now - keyAt < KEY_MS)) continue
-            drops += Drop("t${t.id}", AssistWords.left(left), t.label?.let { AssistWords.up(it) }, t.share(now), left < LAST_MS / 2)
+            drops += Drop("t${t.id}", AssistWords.left(left), t.label?.let { AssistWords.up(it) }, t.share(now), left < LAST_MS)
         }
         val ahead = AssistPrefs.ahead(service, profile.id)
         val at0 = ZonedDateTime.now()
@@ -94,7 +94,7 @@ internal class IslandKeeper(private val service: Context, private val handler: H
                 }
                 if (home || now - since < CALM_MS || left < LAST_MS || now - keyAt < KEY_MS) {
                     val mins = ((left + 59_999) / 60_000).toInt()
-                    drops += Drop(k, if (mins <= 1) (if (Assist.sv) "nu" else "now") else "$mins min", next.title, left.toFloat() / (ahead * 60_000L), left < 2 * LAST_MS, day = true)
+                    drops += Drop(k, if (mins <= 1) (if (Assist.sv) "nu" else "now") else "$mins min", next.title, left.toFloat() / (ahead * 60_000L), left < 3 * LAST_MS, day = true, date = next.from.dayOfMonth)
                 }
             }
         }

@@ -13,7 +13,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.zIndex
 import com.lumera.app.os.OsAccess
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.SizeTransform
@@ -45,7 +46,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -75,7 +78,7 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /** What stands at rest on the island: a timer, or the next thing in the calendar, sinking as its time nears. */
-internal data class Drop(val key: String, val words: String, val name: String?, val share: Float, val late: Boolean, val day: Boolean = false)
+internal data class Drop(val key: String, val words: String, val name: String?, val share: Float, val late: Boolean, val day: Boolean = false, /** The day it is on, for its leaf. */ val date: Int = 0)
 
 /** What the island shows now; the overlay service's clock keeps it ([IslandKeeper]). */
 internal object Island {
@@ -93,6 +96,10 @@ internal object Island {
     /** Where it stands on the screen, in pixels; null while it does not. */
     var at: Offset? = null
     internal var mate: Mate? = null
+    private var lovedAt = 0L
+    /** A film was loved: a small star stays in it for the evening. */
+    fun loved() { lovedAt = android.os.SystemClock.elapsedRealtime() }
+    val keeps get() = lovedAt != 0L && android.os.SystemClock.elapsedRealtime() - lovedAt < 5 * 3_600_000L
 
     /** It sets off from here: itself as it stands, or null where it was not out. */
     fun leaves(): Buddy? { away = true; return mate?.takeIf { it.out }?.buddy }
@@ -114,6 +121,9 @@ internal class Mate(voice: AssistVoice) {
 
     /** [act] for [what]: asked again for the same, it goes on with what it is at. */
     fun wants(act: Act, what: Any?) { if (what !== given || act != wish) { wish = act; given = what; since = 0f; if (out && buddy.act != Act.Enter) buddy.begin(act) } }
+
+    /** It has done what its words are about. */
+    fun did(act: Act) = out && buddy.act != Act.Enter && given != null && since * buddy.kin.tempo >= act.tells
 
     fun step(dt: Float, here: Boolean, level: Float, speaks: Boolean) {
         val b = buddy
@@ -155,13 +165,15 @@ internal fun AssistIslandUi(shown: Boolean) {
     val reply = (face as? Face.Answer)?.reply
     // (the words wait until it has done what they tell of)
     var told by remember { mutableStateOf<Reply?>(null) }
-    LaunchedEffect(reply) { if (reply == null) told = null else { if (!still) delay((reply.act.tells * 1000 / mate.buddy.kin.tempo).toLong()); told = reply } }
+    // (told by its own clock: a slow frame holds the words back with the body, never lets them run ahead of it)
+    LaunchedEffect(reply) { if (reply == null) told = null else { if (!still) withTimeoutOrNull(2_600L) { snapshotFlow { mate.frame.intValue; mate.did(reply.act) }.first { it } }; told = reply } }
+    val come by remember(mate) { derivedStateOf { mate.frame.intValue; mate.out && mate.buddy.act != Act.Enter } }
     val kind = kindOf(face)
     val first = drops.firstOrNull()
     val about = reply?.key?.let { k -> drops.firstOrNull { it.key == k } }
     val says = when (kind) {
         Kind.Rest -> first != null
-        Kind.Listening, Kind.Thinking -> Assist.words.isNotEmpty()
+        Kind.Listening, Kind.Thinking -> Assist.words.isNotEmpty() && (come || still)
         Kind.Answer -> told === reply
         else -> true
     }
@@ -189,6 +201,9 @@ internal fun AssistIslandUi(shown: Boolean) {
     }
     // (beside a page's name, never over it; spoken to, it comes to the middle as always)
     val side by animateFloatAsState(if (Island.aside && !spoken) 1f else 0f, if (still) tween(0) else spring(0.86f, 260f), label = "side")
+    // what it holds up beside itself has room there: the words stand that much further in meanwhile
+    val things by remember(mate) { derivedStateOf { mate.frame.intValue; if (mate.out) BuddyProps.room(mate.buddy.act, mate.buddy.s) else 0f } }
+    val lead by animateDpAsState(LEAD + Trips.RADIUS * things, spring(0.82f, 340f), label = "lead")
     Box(Modifier.fillMaxWidth().height(ROOM), contentAlignment = BiasAlignment(side, -1f)) {
         Row(Modifier.padding(top = TOP, end = 48.dp * side.coerceAtLeast(0f)).height(OPEN), verticalAlignment = Alignment.CenterVertically) {
             // the one who answers, over the left end of what it says
@@ -200,6 +215,7 @@ internal fun AssistIslandUi(shown: Boolean) {
                     .drawBehind {
                         mate.frame.intValue
                         if (!mate.out || Island.away) return@drawBehind
+                        mate.buddy.words = if (says) OPEN.toPx() / 2 else 0f; mate.buddy.keeps = Island.keeps
                         val x = size.height / 2 * (size.width / size.height / 0.45f).coerceAtMost(1f)
                         if (still) mate.buddy.draw(this, Offset(x, size.height / 2), Trips.RADIUS.toPx(), fade = out) else mate.buddy.draw(this, Offset(x, size.height / 2), Trips.RADIUS.toPx(), ceiling = -TOP.toPx())
                     }
@@ -214,6 +230,7 @@ internal fun AssistIslandUi(shown: Boolean) {
                     else -> 0f
                 }, if (spoken) spring(0.8f, 120f) else tween(900), label = "fill"
             )
+            val rim by animateFloatAsState(if (kind == Kind.Rest && first?.late == true) 1f else 0f, tween(500), label = "rim")
             AnimatedVisibility(
                 says && shown && !Island.away,
                 enter = fadeIn(tween(140)) + expandHorizontally(spring(0.76f, 380f), Alignment.Start, clip = false) { it / 3 } + if (spoken) slideInHorizontally(spring(0.76f, 380f)) { -it / 5 } else slideInVertically(spring(0.7f, 300f)) { -it * 2 },
@@ -222,13 +239,13 @@ internal fun AssistIslandUi(shown: Boolean) {
                 AnimatedContent(
                     targetState = if (kind == Kind.Answer && about != null) Kind.Live else kind, contentAlignment = Alignment.Center, label = "island",
                     transitionSpec = { (fadeIn(tween(190, 70)) + scaleIn(tween(240, 40), 0.94f)) togetherWith fadeOut(tween(90)) using SizeTransform(clip = false) { _, _ -> spring(0.76f, 380f) } },
-                    modifier = Modifier.drawBehind { drop(fill, tint, if (face is Face.Ringing) 1f else 0f) }
+                    modifier = Modifier.drawBehind { drop(fill, tint, if (face is Face.Ringing) 1f else 0f, rim) }
                 ) { k ->
                     when (k) {
                         Kind.Rest -> held(first)?.let { RestUi(it, accent) }
-                        Kind.Listening, Kind.Thinking -> held(Assist.words.ifEmpty { null })?.let { ListeningUi(it, thinking = k == Kind.Thinking) }
-                        Kind.Fetching -> held(Assist.face as? Face.Fetching)?.let { FetchingUi(it) }
-                        Kind.Answer -> held((Assist.face as? Face.Answer)?.reply)?.let { AnswerUi(it) }
+                        Kind.Listening, Kind.Thinking -> held(Assist.words.ifEmpty { null })?.let { ListeningUi(it, thinking = k == Kind.Thinking, lead) }
+                        Kind.Fetching -> held(Assist.face as? Face.Fetching)?.let { FetchingUi(it, lead) }
+                        Kind.Answer -> held((Assist.face as? Face.Answer)?.reply)?.let { AnswerUi(it, lead) }
                         Kind.Live -> { val r = held((Assist.face as? Face.Answer)?.reply); held(about)?.let { LiveUi(it, r?.detail.orEmpty(), mate) } }
                         Kind.Ringing -> held((Assist.face as? Face.Ringing)?.what)?.let { RingingUi(it) }
                     }
@@ -244,7 +261,8 @@ internal fun AssistIslandUi(shown: Boolean) {
                 ) {
                     if (d != null) {
                         val f by animateFloatAsState(d.share, tween(900), label = "fill2")
-                        Box(Modifier.padding(start = 7.dp).drawBehind { drop(f, if (d.late) Warm else accent, 0f) }) { RestUi(d, accent, small = true) }
+                        val edge by animateFloatAsState(if (d.late) 1f else 0f, tween(500), label = "rim2")
+                        Box(Modifier.padding(start = 7.dp).drawBehind { drop(f, if (d.late) Warm else accent, 0f, edge) }) { RestUi(d, accent, small = true) }
                     }
                 }
             }
@@ -280,12 +298,23 @@ private val LEAD: Dp = 38.dp
 
 @Composable
 private fun RestUi(d: Drop, accent: Color, small: Boolean = false) {
-    Row(Modifier.height(REST).padding(start = if (d.day) 15.dp else 7.dp, end = 15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+    // (its last minute is the one to see: larger, and warm along its edge)
+    val near by animateFloatAsState(if (d.late) 1f else 0f, spring(0.72f, 260f), label = "near")
+    Row(Modifier.height(REST + 6.dp * near).padding(start = 7.dp, end = 15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         // (the clock it took down for you stays there, and runs)
-        if (!d.day) ClockMark(d.share, if (d.late) Warm else accent, 19.dp)
-        if (d.name != null) Text(d.name, style = style(13), color = Ink.copy(alpha = 0.82f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = if (small) 120.dp else 190.dp))
-        Text(d.words, style = style(15, FontWeight.SemiBold), color = Ink, maxLines = 1)
+        if (!d.day) ClockMark(d.share, if (d.late) Warm else accent, 19.dp + 4.dp * near) else Leaf(d.date, if (d.late) Warm else accent)
+        if (d.name != null) Text(d.name, style = style(14), color = Ink.copy(alpha = 0.96f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = if (small) 120.dp else 190.dp))
+        Text(d.words, style = style(15, FontWeight.SemiBold).copy(fontSize = (15f + 4f * near).sp), color = Ink, maxLines = 1)
     }
+}
+
+/** The calendar's mark: a leaf with the day on it. */
+@Composable
+private fun Leaf(date: Int, tint: Color) {
+    Box(Modifier.padding(start = 3.dp).size(17.dp, 19.dp).drawBehind {
+        val r = CornerRadius(4.dp.toPx()); drawRoundRect(Ink, cornerRadius = r)
+        drawPath(Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height * 0.27f, r, r, CornerRadius.Zero, CornerRadius.Zero)) }, lerp(tint, Color(0xFF0A3FA8), 0.45f))
+    }, contentAlignment = Alignment.BottomCenter) { Text("$date", style = style(10, FontWeight.Bold).copy(lineHeight = 13.sp), color = Color(0xFF12203C), maxLines = 1, softWrap = false) }
 }
 
 @Composable
@@ -305,28 +334,28 @@ private fun LiveUi(d: Drop, what: String, mate: Mate) {
 }
 
 @Composable
-private fun ListeningUi(words: String, thinking: Boolean) {
+private fun ListeningUi(words: String, thinking: Boolean, lead: Dp) {
     // (what was said last is what one looks for: a long sentence keeps its end)
     val text = words.let { if (it.length <= 44) it else "…" + it.takeLast(42).substringAfter(' ') }
-    Box(Modifier.height(OPEN - 8.dp).widthIn(max = 480.dp).padding(start = LEAD, end = 24.dp), contentAlignment = Alignment.CenterStart) {
+    Box(Modifier.height(OPEN - 8.dp).widthIn(max = 480.dp).padding(start = lead, end = 24.dp), contentAlignment = Alignment.CenterStart) {
         Text(text, style = style(19), color = Ink.copy(alpha = if (thinking) 0.72f else 1f), maxLines = 1, softWrap = false)
     }
 }
 
 @Composable
-private fun FetchingUi(f: Face.Fetching) {
+private fun FetchingUi(f: Face.Fetching, lead: Dp) {
     val sv = Assist.sv
-    Column(Modifier.heightIn(min = OPEN).padding(start = LEAD, end = 26.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.Center) {
+    Column(Modifier.heightIn(min = OPEN).padding(start = lead, end = 26.dp, top = 7.dp, bottom = 8.dp), verticalArrangement = Arrangement.Center) {
         Text(if (f.trouble) (if (sv) "Hämtningen avbröts" else "The download stopped") else (if (sv) "Hämtar rösten, " else "Fetching the voice, ") + "${(f.share * 100).toInt()} %", style = style(17), color = Ink)
-        Text(if (f.trouble) (if (sv) "Kolla nätet och tryck igen" else "Check the network and press again") else if (sv) "En gång bara. Gör annat så länge." else "Only this once. Carry on meanwhile.", style = style(13, FontWeight.Normal), color = Ink.copy(alpha = 0.72f))
+        Text(if (f.trouble) (if (sv) "Kolla nätet och tryck igen" else "Check the network and press again") else if (sv) "En gång bara. Gör annat så länge." else "Only this once. Carry on meanwhile.", style = style(15, FontWeight.Normal), color = Ink.copy(alpha = 0.92f))
     }
 }
 
 @Composable
-private fun AnswerUi(r: Reply) {
-    Column(Modifier.heightIn(min = OPEN - 6.dp).widthIn(max = 480.dp).padding(start = LEAD, end = 24.dp, top = 7.dp, bottom = 7.dp), verticalArrangement = Arrangement.Center) {
+private fun AnswerUi(r: Reply, lead: Dp) {
+    Column(Modifier.heightIn(min = OPEN - 6.dp).widthIn(max = 520.dp).padding(start = lead, end = 24.dp, top = 7.dp, bottom = 7.dp), verticalArrangement = Arrangement.Center) {
         Text(r.title, style = style(18, FontWeight.SemiBold), color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (r.detail.isNotEmpty()) Text(r.detail, style = style(13, FontWeight.Normal), color = Ink.copy(alpha = 0.78f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (r.detail.isNotEmpty()) Text(r.detail, style = style(15, FontWeight.Normal), color = Ink.copy(alpha = 0.85f), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -339,7 +368,7 @@ private fun RingingUi(t: AssistTimers.One) {
 }
 
 /** The glass and the water in it up to [fill]: deep and quiet, so what is written on it is always read first. */
-internal fun DrawScope.drop(fill: Float, tint: Color, lit: Float) {
+internal fun DrawScope.drop(fill: Float, tint: Color, lit: Float, rim: Float = 0f) {
     val w = size.width; val h = size.height; val dp = 1.dp.toPx()
     val r = h / 2f
     val glass = Path().apply { addRoundRect(RoundRect(Rect(0f, 0f, w, h), CornerRadius(r, r))) }
@@ -353,7 +382,7 @@ internal fun DrawScope.drop(fill: Float, tint: Color, lit: Float) {
             val top = h * (1f - fill); val amp = 1.1f * dp; val long = (w / (62 * dp)).coerceIn(2.2f, 9f); val n = 40
             fun y(u: Float) = top - amp * sin(PI.toFloat() * (0.12f + 0.76f * u)) * (sin(u * long) * 0.62f + sin(u * long * 2.3f) * 0.38f)
             val water = Path().apply { moveTo(0f, h); for (i in 0..n) lineTo(w * i / n, y(i / n.toFloat())); lineTo(w, h); close() }
-            drawPath(water, Brush.verticalGradient(listOf(deep.copy(alpha = 0.58f), lerp(deep, tint, 0.50f).copy(alpha = 0.86f)), startY = top, endY = h))
+            drawPath(water, Brush.verticalGradient(listOf(lerp(deep, Color(0xFF0A1A3C), 0.25f).copy(alpha = 0.46f), lerp(deep, tint, 0.10f).copy(alpha = 0.62f)), startY = top, endY = h))
             // (its surface is seen at the walls, where it climbs the glass, and never through a word)
             if (fill < 0.97f) {
                 val line = Path().apply { for (i in 0..n) if (i == 0) moveTo(0f, y(0f)) else lineTo(w * i / n, y(i / n.toFloat())) }
@@ -365,6 +394,7 @@ internal fun DrawScope.drop(fill: Float, tint: Color, lit: Float) {
         drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (lit > 0f) 0.30f else 0.11f), Color.White.copy(alpha = 0f)), startY = 0f, endY = h * 0.5f))
     }
     drawPath(glass, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.46f), Color.White.copy(alpha = 0.10f), lerp(tint, Color.White, 0.3f).copy(alpha = 0.34f))), style = Stroke(dp))
+    if (rim > 0.01f) { for (i in 3 downTo 1) drawPath(glass, tint.copy(alpha = 0.10f * rim), style = Stroke((2 + 3 * i) * dp)); drawPath(glass, tint.copy(alpha = 0.92f * rim), style = Stroke(2 * dp)) }
 }
 
 private val ROOM: Dp = 190.dp

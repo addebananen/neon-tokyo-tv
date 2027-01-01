@@ -9,21 +9,24 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.graphics.StrokeCap
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /** How it brings the next screen: a film is drawn down like a cinema's screen, a game is hauled in from the side, an app it dives into. */
 internal enum class TripKind(
-    /** When the picture covers all there was, in seconds; the new screen may open a little before. */
+    /** When the picture covers all there was, in seconds; the new screen opens just before, never so it is seen coming. */
     val covers: Float, val opens: Float
-) { Film(0.78f, 0.36f), Game(1.16f, 0.62f), App(0.72f, 0.34f) }
+) { Film(0.78f, 0.70f), Game(1.16f, 0.98f), App(0.72f, 0.64f) }
 
 /**
  * The one who answers brings in what was asked for, whole screen, with the next thing's own
@@ -60,12 +63,13 @@ internal class BuddyTrip(val kind: TripKind, val buddy: Buddy, private val first
                 g.lookX = if (s < 0.22f) 0.9f else if (!done) -0.8f else 0f; g.lean = if (pulls) -1.15f else if (s in 0.46f..0.56f) -0.3f else 0f
                 g.tall = if (pulls) 0.90f else 1f; g.open = if (pulls) 0.16f else 1f; g.stir = if (pulls) 0.5f else 0f; g.happy = if (s > kind.covers) 1f else 0f
             }
-            TripKind.App -> { g.lookY = if (s < 0.12f) 0.6f else 0.2f; g.tall = if (s < 0.10f) 0.78f else if (s < 0.30f) 1.25f else 0.8f; g.size = 1f; g.wide = 0.6f }
+            TripKind.App -> { g.lookY = if (s < 0.12f) 0.6f else 0.2f; g.tall = if (s < 0.10f) 0.78f else if (s < 0.17f) 1.25f else 0.86f; g.size = 1f; g.wide = 0.6f }
         }
     }
 
     /** Draws all of it; [from]: where it stood on the island, [r] its size there. */
-    fun draw(d: DrawScope, from: Offset, r: Float) = with(d) {
+    fun draw(d: DrawScope, from: Offset, r0: Float) = with(d) {
+        val r = r0 * near()
         val fade = if (left < 0f) 1f else 1f - smooth(0f, GONE, left)
         if (fade <= 0f) return@with
         when (kind) {
@@ -75,8 +79,11 @@ internal class BuddyTrip(val kind: TripKind, val buddy: Buddy, private val first
         }
     }
 
+    /** It comes nearer as it takes hold: what it does here is done for the whole room. */
+    private fun near() = if (kind == TripKind.App) 1f else 1f + 0.52f * smooth(0.04f, 0.34f, s)
+
     /** Only the one who brought it, for the picture that is kept over a game. */
-    fun rider(d: DrawScope, r: Float) = buddy.draw(d, at, r, fade = if (kind == TripKind.App) 0f else 1f - smooth(kind.covers + 0.55f, kind.covers + 0.80f, s))
+    fun rider(d: DrawScope, r0: Float) = buddy.draw(d, at, r0 * near(), fade = if (kind == TripKind.App) 0f else 1f - smooth(kind.covers + 0.55f, kind.covers + 0.80f, s))
 
     private fun film(d: DrawScope, from: Offset, r: Float, fade: Float) = with(d) {
         val h = size.height; val w = size.width
@@ -95,6 +102,7 @@ internal class BuddyTrip(val kind: TripKind, val buddy: Buddy, private val first
             for (i in 0..n) { val u = w * i / n; val k = (u - x) / (w * (0.10f + 0.12f * down)); val bell = exp(-k * k * 0.55f); lineTo(u, side + (mid - side) * bell + sin(u / w * 18f + s * 16f) * r * 0.10f * (1f - smooth(0.6f, 0.78f, s)) * smooth(0.1f, 0.3f, s)) }
             lineTo(w + r, side); lineTo(w + r, -r); close()
         }
+        grip = Offset(x, y - r * 0.4f); far = 0
         cloth(this, edge, fade, Offset(0f, -(1f - smooth(0f, 0.78f, s)) * h * 0.16f), Offset(x, y), r)
         buddy.draw(this, at, r, ceiling = if (s < 0.1f) 0f else null, fade = fade * (1f - smooth(kind.covers + 0.55f, kind.covers + 0.80f, s)))
     }
@@ -116,6 +124,7 @@ internal class BuddyTrip(val kind: TripKind, val buddy: Buddy, private val first
             for (i in 0..n) { val v = h * i / n; val k = (v - y) / (h * 0.20f); val bell = exp(-k * k * 0.6f); lineTo(side + (mid - side) * bell + sin(v / h * 13f - s * 17f) * r * 0.10f * smooth(0.2f, 0.4f, s) * (1f - smooth(0.95f, 1.16f, s)), v) }
             lineTo(side, h + r); lineTo(w + r, h + r); close()
         }
+        grip = at; far = 1
         if (s > 0.2f) cloth(this, edge, fade, Offset((1f - smooth(0.2f, 1.16f, s)) * w * 0.14f, 0f), at, r)
         buddy.draw(this, at, r, fade = fade * (1f - smooth(kind.covers + 0.55f, kind.covers + 0.80f, s)))
     }
@@ -125,17 +134,32 @@ internal class BuddyTrip(val kind: TripKind, val buddy: Buddy, private val first
         val go = ease((s / 0.30f).coerceIn(0f, 1f)); val grow = ((s - 0.28f) / 0.44f).coerceIn(0f, 1f); val g = grow * grow * (3 - 2 * grow)
         at = Offset(from.x + (c.x - from.x) * go, from.y + (c.y - from.y) * go * go)
         if (g > 0f) {
-            val big = r * 0.9f + (sqrt(w * w + h * h) * 0.54f - r * 0.9f) * g
-            val edge = Path().apply { val n = 64; for (i in 0..n) { val a = 2 * PI.toFloat() * i / n; val q = big * (1f + (1 - g) * (0.05f * sin(3 * a + s * 12f) + 0.03f * sin(5 * a - s * 17f))); val o = c + Offset(cos(a), sin(a)) * q; if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }; close() }
+            // it is the way in itself: its own body opens, from a drop to the whole of the glass
+            val rx = r * buddy.kin.wide + (w * 0.60f - r) * g; val ry = r * buddy.kin.high + (h * 0.60f - r) * g; val pw = 2f + 7f * g * g; val soft = 1f - g
+            fun on(a: Float, k: Float = 1f): Offset { val ca = cos(a); val sa = sin(a); val q = (abs(ca).pow(pw) + abs(sa).pow(pw)).pow(-1f / pw) * (1f + soft * (buddy.kin.tip * 0.34f * max(0f, -sa).pow(5) + 0.03f * sin(2 * a + s * 13f) + 0.02f * sin(3 * a - s * 17f))); return c + Offset(rx * q * ca * k, ry * q * sa * k) }
+            val edge = Path().apply { val n = 72; for (i in 0..n) { val o = on(2 * PI.toFloat() * i / n); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }; close() }
+            far = -1
             cloth(this, edge, fade, Offset.Zero, c, r)
-        }
-        if (g < 0.5f) buddy.draw(this, at, r, fade = fade * (1f - smooth(0.05f, 0.4f, g)))
+            // (its colour clears as it opens, the room's light stays on its shoulder, and its eyes part to let one through)
+            val own = 1f - smooth(0.02f, 0.55f, g); val deep = buddy.kin.deep; val light = buddy.kin.light
+            clipPath(edge) { drawRect(Brush.verticalGradient(listOf(lerp(deep, Color.Black, 0.3f), deep, lerp(deep, light, 0.5f)), c.y - ry, c.y + ry), alpha = own * fade)
+                drawCircle(Brush.radialGradient(listOf(lerp(light, Color.White, 0.3f).copy(alpha = 0.7f * own * fade), Color.Transparent), c + Offset(rx * 0.3f, ry * 0.6f), ry * 1.3f), ry * 1.3f, c + Offset(rx * 0.3f, ry * 0.6f)) }
+            val shine = (1f - smooth(0.25f, 0.8f, g)) * fade
+            if (shine > 0.01f) { val p = Path().apply { for (i in 0..16) { val o = on(3.42f + 0.92f * i / 16f, 0.90f); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) } }; val thick = r * (0.18f + 0.5f * g); drawPath(p, Color.White.copy(alpha = 0.10f * shine), style = Stroke(thick * 1.9f, cap = StrokeCap.Round)); drawPath(p, Color.White.copy(alpha = 0.60f * shine), style = Stroke(thick, cap = StrokeCap.Round)) }
+            val look = (1f - smooth(0.10f, 0.46f, g)) * fade
+            if (look > 0.01f) for (side in intArrayOf(-1, 1)) { val grow = 1f + 3.2f * g; val o = c + Offset(side * (r * 0.30f + rx * 0.62f * g), 0f); val eh = r * 0.17f * buddy.kin.eye * grow; drawLine(Color.White.copy(alpha = look), o - Offset(0f, eh), o + Offset(0f, eh), r * 0.215f * grow, StrokeCap.Round) }
+        } else buddy.draw(this, at, r, fade = fade)
     }
 
     /** The next thing's picture inside [edge], with the light the one who pulls it throws on it. */
+    private var grip = Offset.Zero
+    /** Where the cloth hangs from: 0 the upper edge, 1 the right one, -1: it is none. */
+    private var far = -1
+
     private fun cloth(d: DrawScope, edge: Path, fade: Float, shift: Offset, by: Offset, r: Float) = with(d) {
         val light = buddy.kin.light
-        for (i in 3 downTo 1) drawPath(edge, Color.Black.copy(alpha = 0.10f * fade), style = Stroke(r * 0.34f * i))
+        // (its shade on what it covers: soft, without a step in it)
+        for (i in 9 downTo 1) drawPath(edge, Color.Black.copy(alpha = 0.050f * (1f - i / 11f) * fade), style = Stroke(r * 0.17f * i))
         clipPath(edge) {
             val seen = if (cloth == null) 0f else smooth(0f, 0.16f, s - artAt + 0.02f); val tint = lerp(first, cloth?.tint ?: first, seen)
             drawRect(Brush.linearGradient(listOf(lerp(tint, Color.Black, 0.30f), lerp(tint, Color.Black, 0.78f)), Offset.Zero, Offset(size.width, size.height)), alpha = fade)
@@ -152,6 +176,21 @@ internal class BuddyTrip(val kind: TripKind, val buddy: Buddy, private val first
                 drawImage(a, IntOffset.Zero, IntSize(a.width, a.height), IntOffset(((size.width - dw) / 2 + shift.x).toInt(), ((size.height - dh) / 2 + shift.y).toInt()), IntSize(dw, dh), alpha = fade * seen, filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
             }
             drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.34f * fade)))
+            // the folds the pull makes in it: from the hand that holds it out to where it hangs, and gone as it comes to rest
+            val pull = if (far < 0) 0f else (1f - smooth(kind.covers * 0.72f, kind.covers + 0.06f, s)) * smooth(0.1f, 0.3f, s) * fade
+            if (pull > 0.01f) rotate(if (far == 0) 90f else 180f, grip) {
+                // (they fan out from its grip: dark in the valley, lit on the ridge beside it)
+                val wide = if (far == 0) 0.40f else 0.34f; val ends = ArrayList<Pair<Float, Color>>(FOLDS * 4 + 2); ends += 0f to Color.Transparent
+                for (i in 0 until FOLDS) {
+                    val a = 0.5f - wide / 2 + wide * (i + 0.10f + 0.10f * sin(i * 2.4f)) / FOLDS; val b = wide * (0.66f + 0.14f * sin(i * 1.7f + 1f)) / FOLDS; val k = pull * (0.75f + 0.25f * sin(i * 3.1f))
+                    ends += a to Color.Black.copy(alpha = 0f); ends += a + b * 0.42f to Color.Black.copy(alpha = 0.30f * k); ends += a + b * 0.66f to Color.White.copy(alpha = 0.13f * k); ends += a + b to Color.White.copy(alpha = 0f)
+                }
+                ends += 1f to Color.Transparent
+                val big = size.width * 1.3f
+                drawRect(Brush.sweepGradient(*ends.toTypedArray(), center = grip), grip - Offset(big, big), androidx.compose.ui.geometry.Size(2 * big, 2 * big))
+            }
+            // (and its hem, a little heavier than the rest)
+            if (far >= 0) for (i in 5 downTo 1) drawPath(edge, Color.Black.copy(alpha = 0.055f * fade), style = Stroke(r * 0.26f * i))
             val near = 1f - smooth(kind.covers - 0.1f, kind.covers + 0.5f, s) * 0.6f
             drawCircle(Brush.radialGradient(listOf(light.copy(alpha = 0.42f * near * fade), Color.Transparent), by, r * 5f), r * 5f, by)
         }
@@ -164,6 +203,7 @@ internal class BuddyTrip(val kind: TripKind, val buddy: Buddy, private val first
     companion object {
         /** A little over the glass's edges, so the picture can drift as it comes. */
         const val LARGER = 1.04f
+        private const val FOLDS = 6
         const val GONE = 0.30f
     }
 }

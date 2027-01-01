@@ -1,6 +1,6 @@
 //! Windows itself: the small window, the drop beside the clock, starting with the PC, and keeping the
 //! key where only this user of this PC can read it (DPAPI).
-use crate::{draw::{self, Sheet}, talk::{self, Face, Shared, State}};
+use crate::{draw::{self, Look, Sheet}, talk::{self, Face, Shared, State}};
 use neon_pc::{games::{Game, Start}, link::{self, Tv}};
 use serde_json::{json, Value};
 use std::net::IpAddr;
@@ -13,6 +13,10 @@ static WINDOW: AtomicIsize = AtomicIsize::new(0);
 static TRAY_AGAIN: AtomicU32 = AtomicU32::new(0);
 static HOVER: AtomicIsize = AtomicIsize::new(-1);
 static AT: OnceLock<Arc<Shared>> = OnceLock::new();
+/// The TV's own letters, so the two look like one thing.
+/// (both files call themselves "Outfit Thin"; which is which they tell by their weight, 400 and 600)
+const LETTERS: [&[u8]; 2] = [include_bytes!("../../../app/src/main/res/font/outfit_regular.ttf"), include_bytes!("../../../app/src/main/res/font/outfit_semibold.ttf")];
+unsafe fn own_letters() { for f in LETTERS { let n = 0u32; AddFontMemResourceEx(f.as_ptr() as _, f.len() as u32, null(), &n); } }
 const CLASS: &str = "NeonTokyoPC";
 const WM_TRAY: u32 = WM_APP + 1; const WM_CHANGED: u32 = WM_APP + 2; const WM_SHOWN: u32 = WM_APP + 3; const WM_MAKE_WAY: u32 = WM_APP + 4;
 const W: i32 = 420; const H: i32 = 452;
@@ -124,15 +128,19 @@ fn words(f: &Face, games: usize) -> Words {
         Face::Same(d) => Words { title: t("Står det samma på TV:n?", "Does the TV say the same?").into(), text: String::new(), digits: Some(format!("{} {}", &d[..3], &d[3..])), buttons: vec![(t("Nej", "No"), false), (t("Ja, samma", "Yes, the same"), true)] },
         Face::Waits => Words { title: t("Säg ja på TV:n också", "Say yes on the TV too").into(), text: t("Tryck OK på fjärrkontrollen.", "Press OK on the remote.").into(), digits: None, buttons: vec![] },
         Face::Linked => Words { title: t("Ihop med din TV", "Together with your TV").into(), text: format!("{found} {}", t("Jag startar med datorn och håller mig i bakgrunden.", "I start with the PC and stay in the background.")), digits: None, buttons: vec![(t("Klart", "Done"), true)] },
-        Face::Away => Words { title: t("TV:n är av just nu", "The TV is off right now").into(), text: format!("{} {found}", t("Vi hittar varandra så fort den är på.", "We find each other as soon as it is on.")), digits: None, buttons: vec![(t("Stäng", "Close"), true)] },
+        Face::Away => Words { title: t("TV:n är av just nu", "The TV is off right now").into(), text: format!("{} {found}", t("Vi hittar varandra så fort den är på.", "We find each other as soon as it is on.")), digits: None, buttons: vec![(t("Stäng", "Close"), false)] },
     }
 }
+/// How it looks at each: about it for the TV, down at the digits, up at the TV, glad, asleep as the TV is.
+fn look(f: &Face) -> Look { match f { Face::Looking => Look::At(if LEFT.load(Ordering::Relaxed) { -0.85 } else { 0.85 }, -0.12), Face::Same(_) => Look::At(0., 0.85), Face::Waits => Look::At(0., -0.75), Face::Linked => Look::Glad, Face::Away => Look::Shut } }
+static LEFT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /** Each button's place, in the window's own measure. */
 fn places(n: usize) -> Vec<(i32, i32, i32, i32)> { let bw = if n > 1 { 166 } else { 190 }; let all = bw * n as i32 + 14 * (n as i32 - 1).max(0); (0..n as i32).map(|i| ((W - all) / 2 + i * (bw + 14), H - 84, bw, 46)).collect() }
 
 unsafe fn letters(dc: HDC, s: &str, size: i32, weight: i32, col: u32, r: (i32, i32, i32, i32), k: f32, more: u32) {
     let px = |v: i32| (v as f32 * k).round() as i32;
-    let f = CreateFontW(-px(size), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET as u32, OUT_TT_PRECIS as u32, CLIP_DEFAULT_PRECIS as u32, ANTIALIASED_QUALITY as u32, 0, w("Segoe UI").as_ptr());
+    let f = CreateFontW(-px(size), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET as u32, OUT_TT_PRECIS as u32, CLIP_DEFAULT_PRECIS as u32, ANTIALIASED_QUALITY as u32, 0, w("Outfit Thin").as_ptr());
     let old = SelectObject(dc, f as _); SetTextColor(dc, col); SetBkMode(dc, TRANSPARENT as i32);
     let mut q = RECT { left: px(r.0), top: px(r.1), right: px(r.0 + r.2), bottom: px(r.1 + r.3) }; let s: Vec<u16> = s.encode_utf16().collect();
     DrawTextW(dc, s.as_ptr() as PCWSTR as _, s.len() as i32, &mut q, DT_CENTER | DT_NOPREFIX | more); SelectObject(dc, old); DeleteObject(f as _);
@@ -144,7 +152,7 @@ unsafe fn picture(f: &Face, games: usize, k: f32, hover: isize, done: impl FnOnc
     let mut i: BITMAPINFO = std::mem::zeroed(); i.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32; i.bmiHeader.biWidth = pw; i.bmiHeader.biHeight = -ph; i.bmiHeader.biPlanes = 1; i.bmiHeader.biBitCount = 32;
     let dc = CreateCompatibleDC(null_mut()); let mut bits = null_mut(); let b = CreateDIBSection(dc, &i, DIB_RGB_COLORS, &mut bits, null_mut(), 0); if b.is_null() { DeleteDC(dc); return; }
     let old = SelectObject(dc, b as _); let px = std::slice::from_raw_parts_mut(bits as *mut u32, (pw * ph) as usize); let x = words(f, games); let n = x.buttons.len();
-    { let mut s = Sheet { px, w: pw as usize, h: ph as usize }; s.night((W as f32 * k / 2., 112. * k), 300. * k); s.drop(W as f32 * k / 2., 110. * k, 172. * k);
+    { let mut s = Sheet { px, w: pw as usize, h: ph as usize }; s.night((W as f32 * k / 2., 112. * k), 300. * k); s.drop(W as f32 * k / 2., 110. * k, 172. * k, look(f));
       for (j, ((_, main), (bx, by, bw, bh))) in x.buttons.iter().zip(places(n)).enumerate() { let over = hover == j as isize; let (c, a) = if *main { ((244., 247., 255.), if over { 1. } else { 0.93 }) } else { ((200., 215., 255.), if over { 0.26 } else { 0.15 }) }; s.pill(bx as f32 * k, by as f32 * k, bw as f32 * k, bh as f32 * k, c, a); } }
     letters(dc, &x.title, 25, 600, 0xFFF7F4, (20, 206, W - 40, 40), k, DT_SINGLELINE);
     if let Some(d) = &x.digits { letters(dc, d, 58, 600, 0xFFEFC8, (20, 254, W - 40, 80), k, DT_SINGLELINE) } else { letters(dc, &x.text, 16, 400, 0xE6CFC0, (44, 252, W - 88, 110), k, DT_WORDBREAK) }
@@ -175,7 +183,7 @@ unsafe fn menu(h: HWND) {
     match TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, h, null()) { 1 => show(h, true), 2 => { let _ = std::fs::create_dir_all(own_games()); open(&own_games().to_string_lossy(), None); } 3 => start_with_windows(!with_windows()), 4 => AT.get().unwrap().forget(), 5 => { DestroyWindow(h); } _ => {} }
     DestroyMenu(m);
 }
-unsafe fn show(h: HWND, on: bool) { let at = AT.get().unwrap(); if !on { at.answer(false); } at.s.lock().unwrap().open = on; ShowWindow(h, if on { SW_SHOWNORMAL } else { SW_HIDE }); if on { SetForegroundWindow(h); at.stir(); } }
+unsafe fn show(h: HWND, on: bool) { let at = AT.get().unwrap(); if !on { at.answer(false); } at.s.lock().unwrap().open = on; ShowWindow(h, if on { SW_SHOWNORMAL } else { SW_HIDE }); if on { SetTimer(h, 1, 1700, None); } else { KillTimer(h, 1); } if on { SetForegroundWindow(h); at.stir(); } }
 fn press(h: HWND, which: usize) { let at = AT.get().unwrap(); let f = at.s.lock().unwrap().face.clone(); match f { Face::Same(_) => at.answer(which == 1), _ => unsafe { show(h, false) } } }
 
 unsafe extern "system" fn proc(h: HWND, m: u32, a: WPARAM, l: LPARAM) -> LRESULT {
@@ -184,6 +192,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, a: WPARAM, l: LPARAM) -> LRESULT
     match m {
         WM_PAINT => { let (f, n) = { let s = at.s.lock().unwrap(); (s.face.clone(), s.games.len()) }; let mut p: PAINTSTRUCT = std::mem::zeroed(); let dc = BeginPaint(h, &mut p); picture(&f, n, k, HOVER.load(Ordering::Relaxed), |d, pw, ph, _| { BitBlt(dc, 0, 0, pw, ph, d, 0, 0, SRCCOPY); }); EndPaint(h, &p); 0 }
         WM_ERASEBKGND => 1,
+        WM_TIMER => { if matches!(at.s.lock().unwrap().face, Face::Looking) { LEFT.fetch_xor(true, Ordering::Relaxed); InvalidateRect(h, null(), 0); } 0 }
         WM_MOUSEMOVE => { let n = under(); if HOVER.swap(n, Ordering::Relaxed) != n { InvalidateRect(h, null(), 0); } 0 }
         WM_LBUTTONUP => { let n = under(); if n >= 0 { press(h, n as usize); } 0 }
         WM_KEYDOWN => { if a as u16 == VK_RETURN { let n = { let s = at.s.lock().unwrap(); words(&s.face, 0).buttons.len() }; if n > 0 { press(h, n - 1); } } else if a as u16 == VK_ESCAPE { let same = matches!(at.s.lock().unwrap().face, Face::Same(_)); if same { press(h, 0) } else { show(h, false) } } 0 }
@@ -216,7 +225,7 @@ unsafe fn shots(dir: &str) {
 pub fn run() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     unsafe {
-        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); own_letters();
         if args.first().map_or(false, |a| a == "--shots") { shots(args.get(1).map_or(".", |s| s.as_str())); return; }
         if args.first().map_or(false, |a| a == "--games") { let _ = std::fs::write(args.get(1).map_or("games.json", |s| s.as_str()), json!(games().iter().map(Game::said).collect::<Vec<_>>()).to_string()); return; }
         // it lives in a folder of its own: the file that was downloaded puts itself there, and may be thrown away

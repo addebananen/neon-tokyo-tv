@@ -138,7 +138,7 @@ internal object AssistDo {
             is Ask.Find -> { withContext(Dispatchers.IO) { RemoteActions.search(c, a.query, "neon") }; Reply(Glyph.Search, up(a.query), t(sv, "Söker i Neon Tokyo", "Searching Neon Tokyo"), brief = true) }
             is Ask.Suggest -> suggest(c, a, sv)
             Ask.Continue -> goOn(c, sv)
-            is Ask.Opinion -> opinion(c, m, a, sv).let { if (it.undo == null) it.copy(act = Act.Lost) else it.copy(act = when (a.verdict) { Verdict.Love -> Act.Love; Verdict.Like -> Act.Like; Verdict.NotForMe -> Act.NoLove }) }
+            is Ask.Opinion -> opinion(c, m, a, sv).let { if (it.undo == null) it.copy(act = Act.Lost) else it.copy(act = when (a.verdict) { Verdict.Love -> { Island.loved(); Act.Love }; Verdict.Like -> Act.Like; Verdict.NotForMe -> Act.NoLove }) }
 
             is Ask.Lights -> lights(c, a, sv).let { if (it.undo == null) it.copy(act = Act.Lost) else it.copy(act = if (a.on == false || (a.step ?: 0f) < 0f) Act.LightsOut else Act.LightsOn) }
             is Ask.Scene -> scene(c, a.kind, profile, now, sv)

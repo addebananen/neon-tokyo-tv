@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import kotlin.math.PI
@@ -45,13 +46,13 @@ internal enum class Act {
 }
 
 /** What tells the four apart beside their voices: colour, build and temper. */
-internal class Kin(val light: Color, val deep: Color, val wide: Float, val tip: Float, val eye: Float, val set: Float, val tempo: Float)
+internal class Kin(val light: Color, val deep: Color, val wide: Float, val tip: Float, val eye: Float, val set: Float, val tempo: Float, /** Its own height where it stands at ease. */ val high: Float = 1f)
 
 internal fun AssistVoice.kin() = when (this) {
-    AssistVoice.Mio -> Kin(Color(0xFF8FE9FF), Color(0xFF0E6FE0), 1f, 0.30f, 1.08f, 0f, 1.12f)
-    AssistVoice.Hana -> Kin(Color(0xFFFFC4F0), Color(0xFF8A3FE0), 1.03f, 0.16f, 0.94f, 0.03f, 0.9f)
-    AssistVoice.Ren -> Kin(Color(0xFFFFD68F), Color(0xFFE0521C), 1.09f, 0.06f, 0.84f, -0.03f, 0.84f)
-    AssistVoice.Kai -> Kin(Color(0xFFB5FFDC), Color(0xFF0E9A86), 0.99f, 0.42f, 1f, 0.02f, 1f)
+    AssistVoice.Mio -> Kin(Color(0xFF8FE9FF), Color(0xFF0E6FE0), 1f, 0.46f, 1.08f, 0f, 1.12f)
+    AssistVoice.Hana -> Kin(Color(0xFFFFC4F0), Color(0xFF8A3FE0), 1.02f, 0f, 0.94f, 0.03f, 0.9f)
+    AssistVoice.Ren -> Kin(Color(0xFFFFD68F), Color(0xFFE0521C), 1.15f, 0f, 0.84f, -0.02f, 0.84f, 0.90f)
+    AssistVoice.Kai -> Kin(Color(0xFFB5FFDC), Color(0xFF0E9A86), 0.94f, 0.72f, 1f, 0.06f, 1f, 1.10f)
 }
 
 /** A value that follows what it is asked to be, as if on a spring. */
@@ -75,13 +76,13 @@ internal class Spr(var v: Float, private val k: Float, private val z: Float) {
 internal class Aim {
     var x = 0f; var y = 0f; var tall = 1f; var lean = 0f; var lookX = 0f; var lookY = 0f
     var open = 1f; var happy = 0f; var wide = 0f; var odd = 0f; var glow = 0.35f; var boxy = 0f
-    var arm = 0f; var armAt = -PI.toFloat() / 2; var stir = 0f; var tip = 0f; var hard = 1f; var turn = 0f; var size = 1f
-    fun rest() { x = 0f; y = 0f; tall = 1f; lean = 0f; lookX = 0f; lookY = 0f; open = 1f; happy = 0f; wide = 0f; odd = 0f; glow = 0.35f; boxy = 0f; arm = 0f; armAt = -PI.toFloat() / 2; stir = 0f; tip = 0f; hard = 1f; turn = 0f; size = 1f }
+    var dim = 0f; var arm = 0f; var armAt = -PI.toFloat() / 2; var stir = 0f; var tip = 0f; var hard = 1f; var turn = 0f; var size = 1f
+    fun rest() { x = 0f; y = 0f; tall = 1f; lean = 0f; lookX = 0f; lookY = 0f; open = 1f; happy = 0f; wide = 0f; odd = 0f; glow = 0.35f; boxy = 0f; dim = 0f; arm = 0f; armAt = -PI.toFloat() / 2; stir = 0f; tip = 0f; hard = 1f; turn = 0f; size = 1f }
 }
 
 /** How long an act lasts before it is itself again; the ones that go on while the answer stands: null. */
 internal val Act.lasts: Float? get() = when (this) {
-    Act.Enter -> 0.5f; Act.Nod -> 1.0f; Act.Timer, Act.Alarm -> 3.0f; Act.Remind -> 2.3f; Act.LightsOut -> 2.4f; Act.LightsOn -> 1.9f; Act.Louder, Act.Quieter -> 1.7f
+    Act.Enter -> 0.5f; Act.Nod -> 1.0f; Act.Timer, Act.Alarm -> 3.0f; Act.Remind -> 2.3f; Act.LightsOut -> 3.4f; Act.LightsOn -> 1.9f; Act.Louder, Act.Quieter -> 1.7f
     Act.Love -> 2.4f; Act.Like -> 1.7f; Act.NoLove -> 1.6f; Act.Lost -> 2.3f; Act.Undo -> 1.3f; Act.Dice -> 2.1f; Act.Me -> 1.8f; Act.Coin -> 3f; Act.Calendar -> 3.2f
     else -> null
 }
@@ -99,6 +100,7 @@ internal class Buddy(var kin: Kin) {
     private val open = Spr(0f, 900f, 0.95f); private val happy = Spr(0f, 380f, 0.9f); private val wide = Spr(0f, 260f, 0.7f); private val odd = Spr(0f, 200f, 0.7f)
     private val glow = Spr(0.2f, 120f, 1f); private val boxy = Spr(0f, 240f, 0.7f); private val arm = Spr(0f, 260f, 0.55f); private val stir = Spr(0f, 200f, 1f)
     private val tip = Spr(0f, 150f, 0.5f); private val big = Spr(1f, 200f, 0.5f); private val turn = Spr(0f, 160f, 0.75f)
+    private val dim = Spr(0f, 90f, 1f)
     private val aim = Aim()
     private var t = 0f
     private var blinkAt = 1.7f
@@ -138,10 +140,10 @@ internal class Buddy(var kin: Kin) {
         val y0 = y.v; val x0 = x.v
         x.to(g.x, dt, h); y.to(g.y, dt, h)
         val vy = (y.v - y0) / max(dt, 0.001f); val vx = (x.v - x0) / max(dt, 0.001f)
-        tall.to(g.tall + (abs(vy) * 0.035f - abs(vx) * 0.02f).coerceIn(-0.22f, 0.42f), dt)
+        tall.to(g.tall * kin.high + (abs(vy) * 0.035f - abs(vx) * 0.02f).coerceIn(-0.22f, 0.42f), dt)
         lean.to(g.lean + (vx * 0.045f).coerceIn(-0.5f, 0.5f), dt)
         lookX.to(g.lookX, dt); lookY.to(g.lookY, dt); open.to(g.open, dt); happy.to(g.happy, dt); wide.to(g.wide, dt); odd.to(g.odd, dt)
-        glow.to(g.glow, dt); boxy.to(g.boxy, dt); arm.to(g.arm, dt); stir.to(g.stir, dt); tip.to(g.tip + kin.tip, dt); big.to(g.size, dt); turn.to(g.turn, dt)
+        glow.to(g.glow, dt); boxy.to(g.boxy, dt); arm.to(g.arm, dt); stir.to(g.stir, dt); tip.to(g.tip + kin.tip, dt); big.to(g.size, dt); turn.to(g.turn, dt); dim.to(g.dim, dt)
     }
 
     /** A light that lies on its wall from angle [a0] to [a1]: widest in its middle, bright at its upper end, gone at the lower. */
@@ -199,46 +201,71 @@ internal class Buddy(var kin: Kin) {
      * Draws it with its resting place at [home], radius [r]. [ceiling]: where the edge it hangs
      * from is, for the thread it comes down on. [fade] 0..1.
      */
-    fun draw(d: DrawScope, home: Offset, r: Float, ceiling: Float? = null, fade: Float = 1f, props: Boolean = true) = with(d) {
+    fun draw(d: DrawScope, home: Offset, r: Float, ceiling: Float? = null, fade: Float = 1f, props: Boolean = true, face: Boolean = true) = with(d) {
         if (fade <= 0.01f) return@with
         val c = Offset(home.x + x.v * r, home.y + y.v * r)
         val lit = glow.v.coerceIn(0f, 1.4f)
         val light = kin.light; val deep = kin.deep
         // the light it gives off, and its shade
-        drawCircle(Brush.radialGradient(0f to lerp(light, deep, 0.35f).copy(alpha = 0.42f * lit * fade), 0.45f to deep.copy(alpha = 0.20f * lit * fade), 1f to Color.Transparent, center = c, radius = r * (2.3f + 0.7f * lit)), r * (2.3f + 0.7f * lit), c)
+        val glows: DrawScope.() -> Unit = { drawCircle(Brush.radialGradient(0f to lerp(light, deep, 0.35f).copy(alpha = 0.42f * lit * fade), 0.45f to deep.copy(alpha = 0.20f * lit * fade), 1f to Color.Transparent, center = c, radius = r * (2.3f + 0.7f * lit)), r * (2.3f + 0.7f * lit), c) }
+        if (act == Act.Ring) besideWords(this, home, glows) else glows()
         drawOval(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.34f * fade), Color.Transparent), c + Offset(0f, r * 1.02f), r * 1.15f), c + Offset(-r * 1.15f, r * 0.55f), Size(r * 2.3f, r * 1.0f))
-        // the thread it hangs by while it comes and goes
+        // the thread it hangs by while it comes and goes: one body of water with it until it lets go
+        var thread: Path? = null
         if (ceiling != null) {
             val far = c.y - r - ceiling; val hold = (act == Act.Enter && s < 0.42f) || act == Act.Leave
             val thin = if (hold) 1f else if (act == Act.Enter) 1f - smooth(0.42f, 0.56f, s) else 0f
             if (thin > 0.02f && far > -r) {
-                val w0 = r * 0.62f * thin; val w1 = r * 0.34f * thin; val mid = (ceiling + c.y - r * 0.4f) / 2; val m = r * (0.07f + 0.25f * exp(-max(0f, far) / (r * 1.2f))) * thin
-                drawPath(Path().apply { moveTo(c.x - w0, ceiling - 2f); quadraticBezierTo(c.x - m, ceiling + (mid - ceiling) * 0.5f, c.x - m, mid); quadraticBezierTo(c.x - m, c.y - r * 1.05f, c.x - w1, c.y - r * 0.5f); lineTo(c.x + w1, c.y - r * 0.5f)
-                    quadraticBezierTo(c.x + m, c.y - r * 1.05f, c.x + m, mid); quadraticBezierTo(c.x + m, ceiling + (mid - ceiling) * 0.5f, c.x + w0, ceiling - 2f); close() }, Brush.verticalGradient(listOf(lerp(deep, Color.Black, 0.2f).copy(alpha = fade), lerp(deep, light, 0.35f).copy(alpha = fade)), ceiling, c.y))
+                val w0 = r * 0.62f * thin; val mid = (ceiling + c.y - r * 0.4f) / 2; val m = r * (0.07f + 0.25f * exp(-max(0f, far) / (r * 1.2f))) * thin
+                // (it widens into the shoulders, so nothing tells where the thread ends and the body begins)
+                val top = c.y - r * big.v * tall.v; val high = c.y - top; val w2 = r * big.v * kin.wide / sqrt(tall.v.coerceIn(0.55f, 1.9f)) * sqrt(max(0f, 1f - (1f - r * 0.26f / max(high, r * 0.3f)).pow(2))) * 0.88f; val from = max(ceiling, min(mid, top - r * 0.35f)); val edge = w0 * (0.35f + 0.65f * smooth(0f, r, top - ceiling))
+                thread = Path().apply { moveTo(c.x - edge, ceiling - 3f); cubicTo(c.x - m, ceiling + r * 0.10f, c.x - m, from - r * 0.1f, c.x - m, from); cubicTo(c.x - m, top - r * 0.04f, c.x - (m + w2) * 0.46f, top + r * 0.04f, c.x - w2, top + r * 0.26f); lineTo(c.x + w2, top + r * 0.26f)
+                    cubicTo(c.x + (m + w2) * 0.46f, top + r * 0.04f, c.x + m, top - r * 0.04f, c.x + m, from); cubicTo(c.x + m, from - r * 0.1f, c.x + m, ceiling + r * 0.10f, c.x + edge, ceiling - 3f); close() }
+            } else if (act == Act.Enter && s > 0.4f || act != Act.Enter && act != Act.Leave && s < 0.5f && t < 1.4f) {
+                // what is left of it draws back up, and the edge it came out of is a moment settling
+                val q = t - 0.42f; val h = r * 0.42f * exp(-5.5f * q) * cos(q * 15f)
+                if (h > 0.6f) { val w = r * 1.5f; drawPath(Path().apply { moveTo(c.x - w, ceiling - 2f); cubicTo(c.x - w * 0.4f, ceiling, c.x - w * 0.34f, ceiling + h, c.x, ceiling + h); cubicTo(c.x + w * 0.34f, ceiling + h, c.x + w * 0.4f, ceiling, c.x + w, ceiling - 2f); close() }, Brush.verticalGradient(listOf(lerp(deep, Color.Black, 0.3f).copy(alpha = fade), lerp(deep, light, 0.4f).copy(alpha = fade)), ceiling, ceiling + h)) }
             }
         }
-        if (props) behind(this, c, r, fade)
-        val body = outline(c, r)
+        if (props) { if (act == Act.Ring || act == Act.LightsOut) besideWords(this, home) { behind(this, c, r, fade) } else behind(this, c, r, fade) }
+        val alone = outline(c, r)
+        val body = thread?.let { Path.combine(androidx.compose.ui.graphics.PathOperation.Union, it, alone) } ?: alone
         val rr = r * big.v * max(1f, tall.v)
-        drawPath(body, Brush.verticalGradient(listOf(lerp(deep, Color.Black, 0.34f), lerp(deep, Color.Black, 0.08f), lerp(deep, light, 0.45f)), c.y - rr, c.y + rr), alpha = fade)
+        // (its light swallowed, it is a dark drop with the room's shine on it)
+        val night = dim.v.coerceIn(0f, 1f); val awake = 1f - night
+        fun low(x: Color) = if (night < 0.01f) x else lerp(x, Color(0xFF060A18), 0.72f * night)
+        drawPath(body, Brush.verticalGradient(listOf(low(lerp(deep, Color.Black, 0.34f)), low(lerp(deep, Color.Black, 0.08f)), low(lerp(deep, light, 0.45f))), c.y - rr, c.y + rr), alpha = fade)
         clipPath(body) {
             // light goes in at its upper left and gathers low on the other side, as in any drop of water
             val warm = c + Offset(r * (0.30f - lean.v * 0.3f), r * 0.62f * tall.v)
-            drawCircle(Brush.radialGradient(0f to lerp(light, Color.White, 0.35f).copy(alpha = (0.78f + 0.22f * lit).coerceAtMost(1f) * fade), 0.45f to light.copy(alpha = 0.50f * fade), 1f to Color.Transparent, center = warm, radius = r * 1.25f), r * 1.25f, warm)
+            drawCircle(Brush.radialGradient(0f to lerp(light, Color.White, 0.35f).copy(alpha = (0.78f + 0.22f * lit).coerceAtMost(1f) * fade * (1f - 0.90f * night)), 0.45f to light.copy(alpha = 0.50f * fade * (1f - 0.90f * night)), 1f to Color.Transparent, center = warm, radius = r * 1.25f), r * 1.25f, warm)
             if (lit > 0.4f) drawCircle(Brush.radialGradient(listOf(light.copy(alpha = ((lit - 0.4f) * 0.75f).coerceIn(0f, 0.8f) * fade), Color.Transparent), c, r * 1.15f), r * 1.15f, c)
             // the darker inside of its wall
-            soft(this, body, Brush.verticalGradient(0f to lerp(deep, Color.Black, 0.70f), 0.55f to lerp(deep, Color.Black, 0.45f), 0.8f to deep.copy(alpha = 0f), startY = c.y - rr, endY = c.y + rr), r * 0.62f, 0.80f * fade)
+            soft(this, body, Brush.verticalGradient(0f to lerp(deep, Color.Black, 0.70f), 0.50f to lerp(deep, Color.Black, 0.48f).copy(alpha = 0.86f), 0.72f to lerp(deep, Color.Black, 0.3f).copy(alpha = 0.30f), 0.92f to deep.copy(alpha = 0f), startY = c.y - rr, endY = c.y + rr), r * 0.62f, 0.80f * fade)
             // the light that went through it comes together along its foot
-            soft(this, body, Brush.verticalGradient(0.50f to lerp(light, Color.White, 0.55f).copy(alpha = 0f), 1f to lerp(light, Color.White, 0.55f), startY = c.y - rr, endY = c.y + rr), r * 0.34f, 1.25f * fade)
+            soft(this, body, Brush.verticalGradient(0.28f to lerp(light, Color.White, 0.55f).copy(alpha = 0f), 0.52f to lerp(light, Color.White, 0.55f).copy(alpha = 0.06f), 0.74f to lerp(light, Color.White, 0.55f).copy(alpha = 0.40f), 1f to lerp(light, Color.White, 0.55f), startY = c.y - rr, endY = c.y + rr), r * 0.34f, 1.25f * fade * (0.18f + 0.82f * awake))
             // small air on its way up
-            for (i in 0 until 3) { val p = ((t * (0.16f + 0.05f * i) + i * 0.37f) % 1f); val bx = c.x + r * (0.55f - 0.5f * i) + sin(t * 1.3f + i) * r * 0.05f; val by = c.y + r * (0.85f - 1.5f * p); drawCircle(Color.White.copy(alpha = 0.26f * sin(PI.toFloat() * p) * fade), r * (0.045f + 0.012f * i), Offset(bx, by)) }
+            for (i in (if (keeps) 1 else 0) until 3) { val p = ((t * (0.16f + 0.05f * i) + i * 0.37f) % 1f); val bx = c.x + r * (0.55f - 0.5f * i) + sin(t * 1.3f + i) * r * 0.05f; val by = c.y + r * (0.85f - 1.5f * p); drawCircle(Color.White.copy(alpha = 0.26f * sin(PI.toFloat() * p) * fade), r * (0.045f + 0.012f * i), Offset(bx, by)) }
+            // (something loved this evening: it carries a small star about in itself)
+            if (keeps) { val q = c + Offset(r * (0.50f + 0.06f * sin(t * 0.7f)), r * (0.46f + 0.07f * sin(t * 0.9f + 1f))); BuddyProps.star(this, q, r * (0.105f + 0.012f * sin(t * 2.3f)), Color(0xFFFFE3A0).copy(alpha = 0.95f * fade), t * 14f) }
+            // snow that has landed on it, until it shakes itself
+            if (act == Act.Snow) {
+                val k = s % SNOW; val cap = r * 0.46f * smooth(0.7f, 3.4f, k) * (1f - smooth(SNOW - 0.45f, SNOW - 0.2f, k))
+                if (cap > 1f) { val y = c.y - r * big.v * tall.v - r * 0.10f; drawPath(Path().apply { moveTo(c.x - r * 1.3f, y - r); lineTo(c.x + r * 1.3f, y - r); val m = 18; for (i in m downTo 0) { val u = -1f + 2f * i / m; lineTo(c.x + u * r * 1.3f, y + cap * (1.15f - 0.55f * u * u) + sin(u * 9f) * r * 0.025f) }; close() }, Color(0xFFF4F9FF).copy(alpha = 0.97f * fade)) }
+            }
         }
         // the room's light on its shoulder, following its wall wherever that goes
         shine(this, c, r, 3.38f, 4.42f, 0.20f, 0.80f * fade); shine(this, c, r, 4.55f, 4.74f, 0.095f, 0.66f * fade, 1f); shine(this, c, r, 0.45f, 1.15f, 0.07f, 0.42f * fade, 0.6f)
         drawPath(body, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.50f * fade), Color.White.copy(alpha = 0.04f * fade), Color.White.copy(alpha = 0.30f * fade)), c.y - rr, c.y + rr), style = Stroke(r * 0.024f))
-        eyes(this, c, r * big.v, fade)
-        if (props) before(this, c, r, fade)
+        if (face) eyes(this, c, r * big.v, fade)
+        if (props) { if (act == Act.LightsOut) besideWords(this, home) { before(this, c, r, fade) } else before(this, c, r, fade) }
     }
+
+    /** Half the height of the glass its words stand on, to its right; 0: none. What it throws about it stays off them. */
+    var words = 0f
+    /** Something was loved this evening. */
+    var keeps = false
+    private inline fun besideWords(d: DrawScope, home: Offset, crossinline draw: DrawScope.() -> Unit) = with(d) { if (words <= 0f) draw() else clipRect(home.x, home.y - words, home.x + 4000f, home.y + words, androidx.compose.ui.graphics.ClipOp.Difference) { draw() } }
 
     private fun eyes(d: DrawScope, c: Offset, r: Float, fade: Float) = with(d) {
         val lx = lookX.v.coerceIn(-1.2f, 1.2f); val ly = lookY.v.coerceIn(-1.2f, 1.2f)
@@ -249,21 +276,21 @@ internal class Buddy(var kin: Kin) {
         val b = boxy.v.coerceIn(0f, 1f); if (b > 0.85f) return@with
         for (side in intArrayOf(-1, 1)) {
             val turnAway = (1f - 0.28f * abs(lx) * if (side * lx > 0) 1f else 0.25f)
-            val ex = c.x + r * (side * 0.30f * turnAway + lx * 0.34f + lean.v * 0.14f); val ey = c.y + r * (0.02f + kin.set + ly * 0.30f - (tall.v - 1f) * 0.12f)
+            val ex = c.x + r * (side * 0.30f * turnAway + lx * 0.34f + lean.v * 0.14f); val ey = c.y + r * (0.02f + kin.set + (if (side > 0) 0.028f else 0f) + ly * 0.30f - (tall.v - 1f) * 0.12f)
             val o = open.v.coerceIn(0f, 1.15f); val hp = happy.v.coerceIn(0f, 1f); val one = 1f + odd.v * side * 0.34f + wide.v * 0.22f
             val hh = r * 0.165f * kin.eye * one * o
             val p = Path(); val m = 10
+            // open: a standing pill; shut: a line lying down; glad: an arch. From the one to the others it goes
+            // by way of a dot, so an eye never tips over on its side
+            val shut = 1f - smooth(0.02f, 0.42f, o); val lies = max(shut, hp); val stands = 1f - smooth(0f, 0.5f, lies); val spread = smooth(0.5f, 1f, lies); val glad = if (shut + hp > 0.01f) hp / (shut + hp) else 0f
             for (i in 0..m) {
                 val u = -1f + 2f * i / m
-                // open: a standing pill; shut: a line lying down; glad: an arch
-                val shut = 1f - smooth(0.02f, 0.42f, o)
-                val sx = lerpF(0f, u * 0.125f, shut); val sy = lerpF(u * hh / r, 0.035f * (1 - u * u), shut)
-                val gx = u * 0.165f; val gy = 0.065f - 0.115f * cos(u * PI.toFloat() / 2)
-                val qx = lerpF(sx, gx, hp); val qy = lerpF(sy, gy, hp)
+                val qx = if (lies < 0.5f) 0f else u * lerpF(0.125f, 0.165f, glad) * spread
+                val qy = if (lies < 0.5f) u * hh / r * stands else lerpF(0.035f * (1 - u * u), 0.065f - 0.115f * cos(u * PI.toFloat() / 2), glad) * spread
                 val fx = ex + qx * r * turnAway; val fy = ey + qy * r
                 if (i == 0) p.moveTo(fx, fy) else p.lineTo(fx, fy)
             }
-            val w = r * lerpF(lerpF(0.088f, 0.215f * turnAway, smooth(0.02f, 0.5f, o)) * (1f + 0.12f * wide.v), 0.115f, hp)
+            val w = r * lerpF(0.215f * turnAway * (1f + 0.12f * wide.v), lerpF(0.088f, 0.115f, glad), smooth(0.25f, 1f, lies))
             soft(this, p, SolidColor(Color.White), w * 2.9f, 0.42f * fade)
             drawPath(p, Brush.verticalGradient(listOf(Color.White, lerp(Color.White, kin.light, 0.30f)), ey - hh - w / 2, ey + hh + w / 2), alpha = fade, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
@@ -300,22 +327,22 @@ internal class Buddy(var kin: Kin) {
             // it swings like a bell
             Act.Ring -> { val b = 0.5f + 0.5f * cos((s % 1.6f) / 1.6f * TAU); g.lean = 0.9f * sin(s * 11f) * b; g.x = 0.22f * sin(s * 11f) * b; g.y = -0.34f * abs(sin(s * 5.5f)) * b; g.stir = 0.3f * b; g.wide = 0.9f; g.glow = 0.7f + 0.5f * b; g.hard = 2f }
             // the room's light is breathed in and kept; let out again, it fills the room
-            Act.LightsOut -> { val i = smooth(0f, 0.85f, s); g.size = 1f + 0.24f * i * (1f - smooth(0.9f, 1.15f, s)); g.tall = 1f + 0.06f * i - 0.22f * bump(0.9f, 1.2f, s); g.glow = 0.35f + 1.0f * i - 0.75f * smooth(1.3f, 2.4f, s); g.open = if (s in 0.15f..0.95f) 0f else 1f; g.lookY = if (s > 1f) 0.1f else -0.2f; g.stir = 0.25f * i * (1f - smooth(0.9f, 1.1f, s)) }
-            Act.LightsOn -> { g.size = 1f - 0.16f * bump(0f, 0.35f, s) + 0.16f * bump(0.35f, 0.75f, s); g.glow = 0.3f + 1.1f * smooth(0.3f, 0.5f, s) - 0.7f * smooth(0.8f, 1.9f, s); g.open = if (s in 0.05f..0.34f) 0f else 1f; g.wide = 0.8f * bump(0.34f, 1.2f, s); g.tall = 1f - 0.12f * bump(0.05f, 0.3f, s) + 0.16f * bump(0.33f, 0.6f, s) }
+            Act.LightsOut -> { val i = smooth(0f, 0.85f, s); g.size = 1f + 0.24f * i * (1f - smooth(0.9f, 1.15f, s)); g.tall = 1f + 0.06f * i - 0.22f * bump(0.9f, 1.2f, s); g.glow = 0.35f + 0.8f * i - 1.13f * smooth(0.98f, 1.25f, s); g.dim = if (s > 0.95f) 1f else 0f; g.open = if (s in 0.15f..0.95f || s in 2.25f..2.55f) 0f else if (s > 1f) 0.8f else 1f; g.lookY = if (s > 1f) 0.1f else -0.2f; g.stir = 0.25f * i * (1f - smooth(0.9f, 1.1f, s)) }
+            Act.LightsOn -> { g.dim = if (s < 0.33f) 1f else 0f; g.size = 1f - 0.16f * bump(0f, 0.35f, s) + 0.16f * bump(0.35f, 0.75f, s); g.glow = 0.3f + 1.1f * smooth(0.3f, 0.5f, s) - 0.7f * smooth(0.8f, 1.9f, s); g.open = if (s in 0.05f..0.34f) 0f else 1f; g.wide = 0.8f * bump(0.34f, 1.2f, s); g.tall = 1f - 0.12f * bump(0.05f, 0.3f, s) + 0.16f * bump(0.33f, 0.6f, s) }
             Act.Louder -> { g.size = 1f + 0.16f * smooth(0f, 0.5f, s) * (1f - smooth(1.2f, 1.7f, s)); g.stir = 0.55f * bump(0f, 1.5f, s); g.wide = 0.5f; g.lookX = 0.35f }
             Act.Quieter -> { g.size = 1f - 0.15f * smooth(0f, 0.5f, s) * (1f - smooth(1.2f, 1.7f, s)); g.open = 0.55f; g.lookX = 0.35f; g.lookY = 0.2f }
-            Act.Love -> { val j = bump(0.16f, 0.72f, s); g.y = -0.85f * j + 0.14f * bump(0.72f, 0.95f, s); g.tall = 1f - 0.24f * bump(0f, 0.18f, s) + 0.10f * j - 0.18f * bump(0.72f, 0.92f, s); g.turn = TAU * smooth(0.18f, 0.72f, s) * if (s < 0.9f) 1f else 1f; g.happy = if (s in 0.1f..2.4f) 1f else 0f; g.glow = 0.5f + 0.7f * bump(0.2f, 1.6f, s) }
+            Act.Love -> { val j = bump(0.16f, 0.72f, s); g.y = ROOMY - 0.85f * j + 0.14f * bump(0.72f, 0.95f, s); g.tall = 1f - 0.24f * bump(0f, 0.18f, s) + 0.10f * j - 0.18f * bump(0.72f, 0.92f, s); g.turn = TAU * smooth(0.18f, 0.72f, s) * if (s < 0.9f) 1f else 1f; g.happy = if (s in 0.1f..2.4f) 1f else 0f; g.glow = 0.5f + 0.7f * bump(0.2f, 1.6f, s) }
             Act.Like -> { g.y = -0.30f * bump(0.10f, 0.42f, s) + 0.10f * bump(0.42f, 0.6f, s); g.tall = 1f - 0.16f * bump(0f, 0.14f, s); g.happy = if (s in 0.1f..1.6f) 1f else 0f; g.glow = 0.4f + 0.4f * bump(0.1f, 1f, s) }
             Act.NoLove -> { g.lookX = 0.75f * sin(s * 11f) * (1f - smooth(0.75f, 0.95f, s)); g.lean = 0.25f * sin(s * 11f) * (1f - smooth(0.75f, 0.95f, s)); g.open = 0.55f; g.glow = 0.22f; if (s in 0.95f..1.3f) { g.lean = -0.5f; g.lookX = -0.8f } }
             // one eye larger, its head on one side: say that again?
             Act.Lost -> { val k = smooth(0f, 0.25f, s) * (1f - smooth(1.9f, 2.2f, s)); g.lean = -0.55f * k; g.odd = 0.9f * k; g.lookY = -0.12f * k; g.y = 0.06f * k }
             Act.Undo -> { g.turn = -TAU * smooth(0.08f, 0.62f, s); g.tall = 1f - 0.16f * bump(0f, 0.16f, s) - 0.12f * bump(0.62f, 0.85f, s); g.happy = if (s in 0.62f..1.3f) 1f else 0f }
             Act.Sun -> { g.lookY = -0.55f + 0.5f * smooth(0.7f, 1.1f, s); g.happy = if (s > 0.8f) 1f else 0f; g.glow = 0.35f + 0.6f * smooth(0.2f, 1f, s) }
-            Act.Rain -> { g.lookY = -0.7f; g.lookX = 0.2f * sin(s * 2f); val hit = abs(sin(s * 8f)).pow(8); g.tall = 1f - 0.05f * hit; g.stir = 0.12f; g.open = if (s % 1.1f < 0.12f) 0f else 0.85f }
-            Act.Snow -> { g.lookY = -0.6f + 0.6f * ((s * 0.5f) % 1f); g.lookX = 0.4f * sin(s * 2.1f); g.stir = 0.16f * abs(sin(s * 17f)); g.size = 0.96f }
-            Act.Cloud -> { g.lookY = -0.6f; g.lookX = -0.5f + 1.0f * smooth(0f, 2.2f, s) }
+            Act.Rain -> { g.y = ROOMY; g.lookY = -0.7f; g.lookX = 0.2f * sin(s * 2f); val hit = abs(sin(s * 8f)).pow(8); g.tall = 1f - 0.05f * hit; g.stir = 0.12f; g.open = if (s % 1.1f < 0.12f) 0f else 0.85f }
+            Act.Snow -> { val k = s % SNOW; val shake = bump(SNOW - 0.75f, SNOW, k); g.y = ROOMY; g.lookY = if (k < 2.2f) -0.6f + 0.35f * ((k * 0.6f) % 1f) else -0.75f; g.lookX = 0.35f * sin(k * 1.7f) * (1f - shake); g.lean = 0.9f * sin(k * 34f) * shake; g.stir = 0.5f * shake; g.open = if (shake > 0.15f) 0f else 1f; g.size = 0.97f; g.hard = 1f + shake }
+            Act.Cloud -> { g.y = ROOMY; g.lookY = -0.6f; g.lookX = -0.5f + 1.0f * smooth(0f, 2.2f, s) }
             Act.Night -> { g.open = if (s < 0.5f) 0.7f else if (s < 1.3f) 0f else if (s < 1.9f) 0.4f else 0f; g.tall = 1f + 0.16f * bump(0.3f, 1.3f, s) - 0.05f; g.y = 0.10f * smooth(1.3f, 2f, s); g.glow = 0.4f - 0.25f * smooth(1f, 2.6f, s); g.lean = 0.14f * smooth(1.5f, 2.3f, s) }
-            Act.Coin -> { g.tall = 1f - 0.22f * bump(0f, 0.2f, s) + 0.14f * bump(0.18f, 0.4f, s) - 0.14f * bump(1.02f, 1.24f, s); g.lookY = -1f * bump(0.12f, 1.15f, s); g.lookX = 0f; g.wide = 0.6f * bump(0.2f, 1.1f, s) }
+            Act.Coin -> { g.y = ROOMY; g.tall = 1f - 0.22f * bump(0f, 0.2f, s) + 0.14f * bump(0.18f, 0.4f, s) - 0.14f * bump(1.02f, 1.24f, s); g.lookY = -1f * bump(0.12f, 1.15f, s); g.lookX = 0f; g.wide = 0.6f * bump(0.2f, 1.1f, s) }
             // it is the die itself
             Act.Dice -> { g.boxy = smooth(0f, 0.2f, s) * (1f - smooth(1.7f, 2f, s)); g.turn = TAU * 1.5f / 1.5f * smooth(0.1f, 0.75f, s); g.y = -0.55f * bump(0.1f, 0.55f, s) - 0.16f * bump(0.55f, 0.8f, s) }
             Act.Me -> { g.turn = TAU * smooth(0.05f, 0.6f, s); g.happy = if (s in 0.6f..1.7f) 1f else 0f; g.y = -0.2f * bump(0.05f, 0.5f, s); g.glow = 0.4f + 0.8f * bump(0.2f, 1f, s) }
@@ -326,6 +353,10 @@ internal class Buddy(var kin: Kin) {
 
     companion object {
         private const val N = 72
+        /** Lower down, where something is to have room over it. */
+        private const val ROOMY = 0.35f
+        /** Seconds from one shake of the snow to the next. */
+        const val SNOW = 5.4f
         /** Speech has a beat even where its sound can't be measured: words, and the breaths between them. */
         fun talk(s: Float): Float { val w = max(0f, sin(s * 13.1f)) * (0.6f + 0.4f * sin(s * 5.3f + 1f)); return (w * if (sin(s * 1.9f) > -0.8f) 1f else 0.1f).coerceIn(0f, 1f) }
         fun frac(x: Float) = x - floor(x)
