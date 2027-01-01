@@ -362,6 +362,36 @@ class HomeBoardTest {
     }
 
     @Test
+    fun `OK on an hour asks once, then every week, then not at all`() = inSweden {
+        val hour = at("2027-03-21 18:30")
+        val made = { HomeCalls.made("3", "city1", BoardCity.Tokyo, "Mum", hour) }
+        val once = HomeCalls.turn(null, hour, made)!!
+        assertFalse(once.every)
+        val weekly = HomeCalls.turn(once, hour, made)!!
+        assertTrue(weekly.every)
+        // another day's same hour is the weekly call's hour too, and there it can be taken away
+        assertTrue(HomeCalls.stands(weekly, at("2027-03-24 18:30")))
+        assertFalse(HomeCalls.stands(once, at("2027-03-24 18:30")))
+        assertNull(HomeCalls.turn(weekly, at("2027-03-24 18:30"), made))
+        // the clocks change on the 28th here and not in Tokyo: it stays half past six at home
+        val next = HomeCalls.after(weekly, hour + 60_000L)
+        assertEquals(at("2027-03-28 18:30"), next.at)
+        assertEquals("02:30 in Tokyo", weekly.words)
+        assertEquals("01:30 in Tokyo", next.words)
+        assertEquals("Sun 18:30", HomeCalls.short(next, hour + 60_000L))
+        // a box that slept a month says it once and waits for the next one to come
+        assertTrue(HomeCalls.after(weekly, at("2027-04-20 12:00")).at == at("2027-04-25 18:30"))
+    }
+
+    @Test
+    fun `a city on the same clock is one day, not two`() = inSweden {
+        val plan = TwoDays(at("2026-12-31 18:10"), BoardCity.entries.first { it.timeZone.id == "Europe/Paris" })
+        assertTrue(plan.same)
+        assertEquals("You would both be asleep", plan.words(at("2027-01-01 02:00"), "Anna"))
+        assertFalse(TwoDays(at("2026-12-31 18:10"), BoardCity.Tokyo).same)
+    }
+
+    @Test
     fun `an answer says what it answers`() {
         val sara = HomeProfile("1", "Sara", HomeStyle.DeepBlue)
         val now = 1_800_000_000_000L

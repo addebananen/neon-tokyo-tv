@@ -81,6 +81,9 @@ internal class TwoDays(val now: Long, val city: BoardCity, val here: TimeZone = 
 
     private fun hour(at: Long, zone: TimeZone): Int = Calendar.getInstance(zone).run { timeInMillis = at; get(Calendar.HOUR_OF_DAY) }
 
+    /** The clock is the same there: one sky over both, not the same one drawn twice. */
+    val same: Boolean = here.getOffset(now) == city.timeZone.getOffset(now)
+
     /** Nobody is woken and nobody is on their way to bed. */
     fun good(at: Long): Boolean = hour(at, city.timeZone) in 9..20 && hour(at, here) in 8..21
 
@@ -106,7 +109,8 @@ internal class TwoDays(val now: Long, val city: BoardCity, val here: TimeZone = 
         val name = who ?: city.title
         return when {
             good(at) -> if (who != null) "A good time for both of you" else "A good time to call"
-            there in 0..5 || there == 23 -> "$name sleeps"
+            there in 0..5 || there == 23 -> if (same) "You would both be asleep" else "$name sleeps"
+            same -> if (there < 12) "Early for both of you" else "Late for both of you"
             mine in 0..5 || mine == 23 -> "You would be asleep"
             there in 6..8 -> "Early for $name"
             there in 21..22 -> "Late for $name"
@@ -121,6 +125,7 @@ internal class TwoDays(val now: Long, val city: BoardCity, val here: TimeZone = 
         val mine = part(hour(at, here))
         val far = dayOf(at, here) - dayOf(now, here)
         val when0 = if (at - now < STEP / 2) "Now" else if (far > 0) "Tomorrow $mine" else if (mine == "evening") "This evening" else if (mine == "night") "Tonight" else "This $mine"
+        if (same) return "$when0, here and in ${city.title}"
         // (which day it is there, where it is another than here)
         val there = part(hour(at, city.timeZone))
         val day = if (dayOf(at, city.timeZone) != dayOf(at, here)) SimpleDateFormat("EEEE ", Locale.ENGLISH).apply { timeZone = city.timeZone }.format(at) else ""
@@ -153,7 +158,32 @@ internal object HomeCalls {
     /** One found this late (the box slept through it) is only kept among the notices. */
     const val LATE_MS = 45 * 60_000L
 
-    data class Call(val key: String, val at: Long, val title: String, val words: String)
+    /** [city] is where it rings; [every]: the same hour every week, until it is taken away. */
+    data class Call(val key: String, val at: Long, val title: String, val words: String, val every: Boolean = false, val city: String = "")
+
+    private const val DAY = 24 * 3_600_000L
+
+    /** The call as it stands at [at]: its own hour, or any day's same hour when it comes every week. */
+    fun stands(c: Call?, at: Long): Boolean = c != null && (c.at == at || c.every && boardClock(c.at) == boardClock(at))
+
+    /** When it rings, as short as a tile has room for: the hour, and the day when that is not today or tonight. */
+    fun short(c: Call, now: Long): String = if (c.at - now < DAY) boardClock(c.at) else "${SimpleDateFormat("EEE", Locale.ENGLISH).format(c.at)} ${boardClock(c.at)}"
+
+    /** What OK does to the hour the hand is on: once, every week, not at all. */
+    fun turn(c: Call?, at: Long, made: () -> Call): Call? = when {
+        !stands(c, at) -> made()
+        !c!!.every -> c.copy(every = true)
+        else -> null
+    }
+
+    /** The next week's, by the calendar: an hour stays that hour when the clocks change. */
+    internal fun after(c: Call, now: Long, zone: TimeZone = TimeZone.getDefault()): Call {
+        val to = Calendar.getInstance(zone).apply { timeInMillis = c.at; do add(Calendar.DAY_OF_YEAR, 7) while (timeInMillis <= now) }.timeInMillis
+        val city = BoardCity.of(c.city)
+        return c.copy(at = to, words = if (c.city.isEmpty()) c.words else there(city, to))
+    }
+
+    private fun there(city: BoardCity, at: Long) = "${boardClock(at, city.timeZone)} in ${city.title}"
 
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version.asStateFlow()
@@ -168,15 +198,15 @@ internal object HomeCalls {
 
     fun drop(context: Context, key: String) = change(context) { remove(key) }
 
-    internal fun write(c: Call): String = JSONObject().put("at", c.at).put("title", c.title).put("words", c.words).toString()
+    internal fun write(c: Call): String = JSONObject().put("at", c.at).put("title", c.title).put("words", c.words).put("every", c.every).put("city", c.city).toString()
 
-    internal fun read(key: String, text: String): Call? = runCatching { JSONObject(text).let { Call(key, it.getLong("at"), it.optString("title"), it.optString("words")) } }.getOrNull()
+    internal fun read(key: String, text: String): Call? = runCatching { JSONObject(text).let { Call(key, it.getLong("at"), it.optString("title"), it.optString("words"), it.optBoolean("every"), it.optString("city")) } }.getOrNull()
 
     /** The hours waited for have changed (the overlay service sets its clock by it). */
     @Volatile var onChange: (() -> Unit)? = null
 
-    /** Those whose hour has come by [now]: each is told once. */
-    fun due(context: Context, now: Long): List<Call> = all(context).filter { it.at <= now }.onEach { drop(context, it.key) }
+    /** Those whose hour has come by [now]: each is told once, and a weekly one waits for its next week. */
+    fun due(context: Context, now: Long): List<Call> = all(context).filter { it.at <= now }.onEach { if (it.every) set(context, after(it, now)) else drop(context, it.key) }
 
     private fun change(context: Context, how: android.content.SharedPreferences.Editor.() -> Unit) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply(how).apply()
@@ -186,8 +216,7 @@ internal object HomeCalls {
 
     /** What the box says when the hour comes. */
     fun made(profileId: String, widget: String, city: BoardCity, who: String?, at: Long): Call {
-        val there = "${boardClock(at, city.timeZone)} in ${city.title}"
-        return Call(keyOf(profileId, widget), at, if (who != null) "Time to call $who" else "Time to call ${city.title}", there)
+        return Call(keyOf(profileId, widget), at, if (who != null) "Time to call $who" else "Time to call ${city.title}", there(city, at), city = city.key)
     }
 }
 
@@ -206,8 +235,8 @@ internal fun HoursPage(item: BoardItem, room: BoardRoom, onClose: () -> Unit) {
     val key = HomeCalls.keyOf(room.profile.id, item.id)
     val told by HomeCalls.version.collectAsState()
     val call = remember(told, key) { HomeCalls.of(context, key) }
-    // (on the hour it is set to: OK there takes it away)
-    val set = at > 0 && call?.at == plan.at(at)
+    // (on the hour it is set to: OK there makes it every week's, and then takes it away)
+    val set = at > 0 && HomeCalls.stands(call, plan.at(at))
     val armed = remember { booleanArrayOf(false) }
     LaunchedEffect(Unit) { Log.i(TAG, "hours, ${city.title} best ${boardClock(plan.at(plan.best))}, ${plan.stretches.size} good") }
     // (the light the hand stands in is on Home's sea when one comes back to it)
@@ -231,8 +260,9 @@ internal fun HoursPage(item: BoardItem, room: BoardRoom, onClose: () -> Unit) {
                     armed[0] = false
                     if (at == 0) onClose()
                     else {
-                        if (set) HomeCalls.drop(context, key) else HomeCalls.set(context, HomeCalls.made(room.profile.id, item.id, city, who, plan.at(at)))
-                        Log.i(TAG, "call ${city.title} ${if (set) "off" else boardClock(plan.at(at))}")
+                        val next = HomeCalls.turn(call, plan.at(at)) { HomeCalls.made(room.profile.id, item.id, city, who, plan.at(at)) }
+                        if (next == null) HomeCalls.drop(context, key) else HomeCalls.set(context, next)
+                        Log.i(TAG, "call ${city.title} ${if (next == null) "off" else if (next.every) "every week ${boardClock(next.at)}" else boardClock(next.at)}")
                     }
                     OsSounds.play(OsSounds.Kind.Select)
                 }
@@ -240,18 +270,21 @@ internal fun HoursPage(item: BoardItem, room: BoardRoom, onClose: () -> Unit) {
             }
             else -> false
         }
-    }) { HoursView(plan, who, at, call?.at, set) }
+    }) { HoursView(plan, who, at, call, set) }
 }
 
 private val HoursSide = 56.dp
 private val HoursWide = 848.dp
 private val SkyTall = 88.dp
+private val SkyAlone = 168.dp
 private val SkyOne = 112.dp
 private val SkyTwo = 250.dp
 
+private fun weekday(at: Long): String = SimpleDateFormat("EEEE", Locale.ENGLISH).format(at)
+
 /** The page as it is drawn: the two skies, the light between them, and the hand at step [at]. */
 @Composable
-internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Long?, set: Boolean) {
+internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: HomeCalls.Call?, set: Boolean) {
     val moment = plan.at(at)
     // (read only where it is drawn or placed: the page was made again at every frame of its way, speed critic round 30)
     val hand = animateFloatAsState(plan.share(moment), if (OsAccess.still) tween(1) else spring(dampingRatio = 0.9f, stiffness = 520f), label = "Hand")
@@ -262,14 +295,19 @@ internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Long
     val mine = remember(plan) { DaySky.of(plan, plan.here, plan.lat, plan.lon, 11L) }
     val theirs = remember(plan) { DaySky.of(plan, plan.city.timeZone, plan.city.lat, plan.city.lon, 29L) }
     BoardTitle(if (who != null) "When to call $who" else "When to call ${plan.city.title}")
+    // (the same clock there: one sky, as tall as the page has room for, and the light lies along its foot)
+    val one = plan.same
+    val tallest = if (one) SkyAlone else SkyTall
+    val lowest = if (one) SkyOne + 24.dp else SkyTwo
+    val highest = if (one) SkyOne + 24.dp else SkyOne
     // (on their own, so the hand on its way draws nothing of them again)
     Canvas(Modifier.fillMaxSize().graphicsLayer { }) {
-        mine.draw(this, HoursSide.toPx(), SkyOne.toPx(), HoursWide.toPx(), SkyTall.toPx(), drawn.value)
-        theirs.draw(this, HoursSide.toPx(), SkyTwo.toPx(), HoursWide.toPx(), SkyTall.toPx(), drawn.value)
+        mine.draw(this, HoursSide.toPx(), highest.toPx(), HoursWide.toPx(), tallest.toPx(), drawn.value)
+        if (!one) theirs.draw(this, HoursSide.toPx(), SkyTwo.toPx(), HoursWide.toPx(), SkyTall.toPx(), drawn.value)
         // Where both are up: light from the one day to the other, soft at its ends, and on the two edges it leaves
         val left = HoursSide.toPx()
-        val under = (SkyOne + SkyTall).toPx()
-        val two = SkyTwo.toPx()
+        val under = (highest + tallest).toPx()
+        val two = if (one) under + 12.dp.toPx() else SkyTwo.toPx()
         val soft = 22.dp.toPx()
         val lip = 16.dp.toPx()
         plan.stretches.forEach { s ->
@@ -280,7 +318,8 @@ internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Long
             drawContext.canvas.saveLayer(all.inflate(2f), Paint())
             val h = all.height
             drawRect(
-                Brush.verticalGradient(
+                if (one) Brush.verticalGradient(0f to Color.Transparent, lip / h to BoardWarm.copy(alpha = 0.66f), 1f to Color.Transparent, startY = all.top, endY = all.bottom)
+                else Brush.verticalGradient(
                     0f to Color.Transparent, lip / h to BoardWarm.copy(alpha = 0.62f), 0.5f to BoardWarm.copy(alpha = 0.3f), 1f - lip / h to BoardWarm.copy(alpha = 0.62f), 1f to Color.Transparent,
                     startY = all.top, endY = all.bottom
                 ), all.topLeft, all.size
@@ -296,20 +335,21 @@ internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Long
     Canvas(Modifier.fillMaxSize()) {
         val left = HoursSide.toPx()
         val wide = HoursWide.toPx()
-        val tall = SkyTall.toPx()
-        val one = SkyOne.toPx()
-        val two = SkyTwo.toPx()
+        val tall = tallest.toPx()
+        val head = highest.toPx()
+        val two = lowest.toPx()
         // The hand, through both days
         val lit = lit.value
         val x = left + wide * hand.value
         val ink = lerp(Color.White, BoardWarm, lit)
-        val top = one - 5.dp.toPx()
+        val top = head - 5.dp.toPx()
         val foot = two + tall + 5.dp.toPx()
         drawRect(Brush.horizontalGradient(listOf(Color.Transparent, ink.copy(alpha = 0.26f + 0.2f * lit), Color.Transparent), startX = x - 16.dp.toPx(), endX = x + 16.dp.toPx()), Offset(x - 16.dp.toPx(), top), Size(32.dp.toPx(), foot - top))
         drawLine(Color.White, Offset(x, top), Offset(x, foot), 2.6.dp.toPx(), StrokeCap.Round)
         // (the hour the box will say it at)
-        if (call != null && call > plan.now) {
-            val c = Offset(left + wide * plan.share(call), (one + tall + two) / 2)
+        val rings = call?.at?.takeIf { it > plan.now && it <= plan.now + TwoDays.SPAN }
+        if (rings != null) {
+            val c = Offset(left + wide * plan.share(rings), if (one) head + tall + 15.dp.toPx() else (head + tall + two) / 2)
             drawCircle(Brush.radialGradient(listOf(BoardWarm.copy(alpha = 0.8f), Color.Transparent), c, 15.dp.toPx()), 15.dp.toPx(), c)
             drawCircle(Color.White, 5.dp.toPx(), c)
             drawCircle(BoardWarm, 3.dp.toPx(), c)
@@ -319,30 +359,32 @@ internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Long
     fun sky(top: androidx.compose.ui.unit.Dp, name: String, zone: TimeZone) = Box(Modifier.padding(start = HoursSide, top = top).width(HoursWide)) {
         BoardWords(name, 15f, Modifier.padding(start = 14.dp, top = 8.dp), bold = true, shade = true)
         val hours = remember(plan, zone) { plan.hours(zone) }
-        Along(hours.map { it.second }, Modifier.fillMaxWidth().padding(top = SkyTall - 23.dp)) { 
+        Along(hours.map { it.second }, Modifier.fillMaxWidth().padding(top = tallest - 23.dp)) { 
             // (none under the hand: it struck the hour through, h16)
             hours.forEach { BoardWords(if (kotlin.math.abs(it.second - plan.share(moment)) < 0.016f) " " else it.first, 13f, alpha = 0.9f, shade = true) }
         }
     }
-    sky(SkyOne, "Here", plan.here)
-    sky(SkyTwo, if (who != null) "$who \u00B7 ${plan.city.title}" else plan.city.title, plan.city.timeZone)
+    sky(highest, if (one) "Here and in ${plan.city.title}" else "Here", plan.here)
+    if (!one) sky(SkyTwo, if (who != null) "$who \u00B7 ${plan.city.title}" else plan.city.title, plan.city.timeZone)
     // What the clocks say where the hand stands
     fun clock(zone: TimeZone) = boardClock(moment, zone)
-    Box(Modifier.padding(start = HoursSide - 30.dp, top = SkyOne - 35.dp).width(HoursWide + 60.dp)) {
+    Box(Modifier.padding(start = HoursSide - 30.dp, top = highest - 35.dp).width(HoursWide + 60.dp)) {
         Along({ (30f + HoursWide.value * hand.value) / (HoursWide.value + 60f) }, Modifier.fillMaxWidth()) { BoardWords(clock(plan.here), 22f, bold = true) }
     }
-    Box(Modifier.padding(start = HoursSide - 30.dp, top = SkyTwo + SkyTall + 7.dp).width(HoursWide + 60.dp)) {
+    if (!one) Box(Modifier.padding(start = HoursSide - 30.dp, top = SkyTwo + SkyTall + 7.dp).width(HoursWide + 60.dp)) {
         Along({ (30f + HoursWide.value * hand.value) / (HoursWide.value + 60f) }, Modifier.fillMaxWidth()) { BoardWords(clock(plan.city.timeZone), 22f, bold = true) }
     }
     Column(Modifier.align(Alignment.TopCenter).padding(top = 390.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         AnimatedContent(
             remember(plan, moment, who) { plan.words(moment, who) }, transitionSpec = { fadeIn(tween(140, delayMillis = 30)) togetherWith fadeOut(tween(70)) using null }, contentAlignment = Alignment.Center, label = "HourWords"
         ) { BoardWords(it, 27f, bold = true) }
-        BoardWords(if (set) "The TV tells you when it is ${clock(plan.here)}" else remember(plan, moment) { plan.days(moment) }, 16f, Modifier.padding(top = 3.dp), alpha = 0.84f, color = if (set) BoardWarm else null)
+        // (the two answers a press gives, each in its own words)
+        val weekly = set && call?.every == true
+        BoardWords(if (weekly) "The TV tells you every ${weekday(call!!.at)} at ${clock(plan.here)}" else if (set) "The TV tells you when it is ${clock(plan.here)}" else remember(plan, moment) { plan.days(moment) }, 16f, Modifier.padding(top = 3.dp), alpha = 0.84f, color = if (set) BoardWarm else null)
     }
     Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
         SheetHint("\u25C0 \u25B6", "Turn the hour")
-        if (at > 0) SheetHint("OK", if (set) "Don\u2019t remind me" else "Remind me")
+        if (at > 0) SheetHint("OK", if (!set) "Remind me" else if (call?.every == true) "Don\u2019t remind me" else "Every ${weekday(call!!.at)}")
         SheetHint("Back", "Close")
     }
 }

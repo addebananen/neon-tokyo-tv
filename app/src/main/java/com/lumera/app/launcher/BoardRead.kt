@@ -485,7 +485,7 @@ private fun cityFact(item: BoardItem, room: BoardRoom): BoardFact {
     val who = item.opts["who"]?.takeIf { it.isNotBlank() }
     val context = LocalContext.current
     val told by HomeCalls.version.collectAsState()
-    val call = remember(told, item.id, room.profile.id, minute) { HomeCalls.of(context, HomeCalls.keyOf(room.profile.id, item.id))?.at?.takeIf { it > minute && !room.sample } }
+    val call = remember(told, item.id, room.profile.id, minute) { HomeCalls.of(context, HomeCalls.keyOf(room.profile.id, item.id))?.takeIf { it.at > minute && !room.sample } }
     val evening = rememberSky(room.sea)?.up == false
     return BoardFact(
         skyColours(now.sun, now.rising).last(), listOfNotNull(who, city.title, now.clock).joinToString(", "),
@@ -495,7 +495,7 @@ private fun cityFact(item: BoardItem, room: BoardRoom): BoardFact {
         // (a noon sky at midnight outshone the whole of Home)
         under = { size -> CityView(now, size, dim = if (evening && now.sun > 0) 0.24f else 0f, home = who != null) },
         whole = true
-    ) { size, _ -> CityFace(now, size, who = who, call = call?.let { boardClock(it) }) }
+    ) { size, _ -> CityFace(now, size, who = who, call = call?.let { HomeCalls.short(it, minute) }) }
 }
 
 // ---- Now playing ----
