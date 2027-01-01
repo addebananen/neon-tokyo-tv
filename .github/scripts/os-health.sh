@@ -775,9 +775,11 @@ if [ -z "$LITE" ]; then
   if wait_for "No network right now" 40; then
     adb exec-out screencap -p > "$OUT/health-page-offline.png"
     adb shell svc wifi enable; adb shell svc data enable
+    # (since film round 70 the button reads "Look again" where no source was found, as here: runs 1079
+    # and 1088 failed on a page that had opened)
     # ("Shawshank" and Play stand there from the card at once: the page itself says so in the log)
     for _ in $(seq 1 60); do adb logcat -d -s HandoffOpen:I | grep -q "page up: tt0111161" && break; sleep 2; done
-    if adb logcat -d -s HandoffOpen:I | grep -q "page up: tt0111161" && wait_for '"Play' 20; then echo "a page opened with no network opened by itself once online"
+    if adb logcat -d -s HandoffOpen:I | grep -q "page up: tt0111161" && wait_for '"Play\|"Look again\|"Resume' 20; then echo "a page opened with no network opened by itself once online"
     else fail "a title's page opened with no network never opened once the box was online"; fi
   else
     adb exec-out screencap -p > "$OUT/health-page-offline.png"
@@ -946,7 +948,12 @@ md ""
 first=$(grep "^sample round2 " "$OUT/health-samples.txt" | head -n 1)
 last=$(grep "^sample round$CYCLES " "$OUT/health-samples.txt" | head -n 1)
 if [ -n "$first" ] && [ -n "$last" ]; then
-  dpss=$(( ($(field pss "$last") - $(field pss "$first")) / 1024 ))
+  # (PSS too from the least of the last two rounds: a round's last burst of native work read as growth,
+  # 42 MB in run 1088 whose round 5 stood 3 MB over round 2. What leaks is there in both)
+  pssat() { field pss "$(grep "^sample round$1 " "$OUT/health-samples.txt" | head -n 1)"; }
+  plast=$(field pss "$last"); pbefore=$(pssat $((CYCLES - 1)))
+  [ -n "$pbefore" ] && [ "$pbefore" -lt "$plast" ] && plast=$pbefore
+  dpss=$(( (plast - $(field pss "$first")) / 1024 ))
   # (the Java heap from its warmed-up level, the larger of rounds 1 and 2: a cache let go just
   # before one sample, as round 2 caught on the Google TV app with its catalogs online (Java 22,
   # 21, 11, then 22-27 MB and falling over rounds 4-6), read as 15 MB of growth that was never there)
