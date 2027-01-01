@@ -125,7 +125,7 @@ internal class Mate(voice: AssistVoice) {
     }
 }
 
-private val Glass = listOf(Color(0xEB1A2640), Color(0xEB0C1424))
+private val Glass = listOf(Color(0xF0182440), Color(0xF00A1222))
 private val Warm = Color(0xFFFFB45C)
 private val Ink = Color(0xFFF4F7FF)
 
@@ -160,7 +160,9 @@ internal fun AssistIslandUi(shown: Boolean) {
         Kind.Answer -> told === reply
         else -> true
     }
-    val others = (if (kind == Kind.Rest) drops.drop(1) else drops.filter { it !== about && (reply?.key == null || it.key != reply.key) }).take(if (spoken) 1 else 2)
+    val others = (if (kind == Kind.Rest) drops.drop(1) else drops.filter { it !== about && (reply?.key == null || it.key != reply.key) }).take(2)
+    // (spoken to, there is one thing to look at: what runs beside comes back after, but for a clock just set among others)
+    val beside = if (!spoken || about != null && reply?.key != null) others.take(if (spoken) 1 else 2) else emptyList()
     val accent = Island.accent
     val out by animateFloatAsState(if (shown) 1f else 0f, if (shown) spring(0.7f, 300f) else tween(200), label = "out")
     val here = spoken && shown && !Island.away
@@ -227,9 +229,9 @@ internal fun AssistIslandUi(shown: Boolean) {
             }
             // (what runs beside: a drop of its own)
             for (i in 0 until 2) key(i) {
-                val d = held(others.getOrNull(i))
+                val d = held(beside.getOrNull(i))
                 AnimatedVisibility(
-                    others.getOrNull(i) != null && shown && !Island.away,
+                    beside.getOrNull(i) != null && shown && !Island.away,
                     enter = fadeIn(tween(160)) + expandHorizontally(spring(0.7f, 380f), clip = false) + scaleIn(spring(0.66f, 380f), 0.4f, TransformOrigin(0f, 0.5f)),
                     exit = fadeOut(tween(120)) + shrinkHorizontally(spring(1f, 500f), clip = false) + scaleOut(tween(140), 0.4f, TransformOrigin(0f, 0.5f))
                 ) {
@@ -270,7 +272,7 @@ private fun RestUi(d: Drop, accent: Color, small: Boolean = false) {
     Row(Modifier.height(REST).padding(start = if (d.day) 15.dp else 7.dp, end = 15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         // (the clock it took down for you stays there, and runs)
         if (!d.day) ClockMark(d.share, if (d.late) Warm else accent, 19.dp)
-        if (d.name != null) Text(d.name, style = style(13), color = Ink.copy(alpha = 0.82f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = if (small) 84.dp else 190.dp))
+        if (d.name != null) Text(d.name, style = style(13), color = Ink.copy(alpha = 0.82f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = if (small) 120.dp else 190.dp))
         Text(d.words, style = style(15, FontWeight.SemiBold), color = Ink, maxLines = 1)
     }
 }
@@ -294,8 +296,8 @@ private fun LiveUi(d: Drop, what: String, mate: Mate) {
 @Composable
 private fun ListeningUi(words: String, thinking: Boolean) {
     // (what was said last is what one looks for: a long sentence keeps its end)
-    val text = words.let { if (it.length <= 52) it else "…" + it.takeLast(50).substringAfter(' ') }
-    Box(Modifier.height(OPEN - 8.dp).widthIn(max = 560.dp).padding(start = LEAD, end = 24.dp), contentAlignment = Alignment.CenterStart) {
+    val text = words.let { if (it.length <= 44) it else "…" + it.takeLast(42).substringAfter(' ') }
+    Box(Modifier.height(OPEN - 8.dp).widthIn(max = 480.dp).padding(start = LEAD, end = 24.dp), contentAlignment = Alignment.CenterStart) {
         Text(text, style = style(19), color = Ink.copy(alpha = if (thinking) 0.72f else 1f), maxLines = 1, softWrap = false)
     }
 }
@@ -311,7 +313,7 @@ private fun FetchingUi(f: Face.Fetching) {
 
 @Composable
 private fun AnswerUi(r: Reply) {
-    Column(Modifier.heightIn(min = OPEN - 6.dp).widthIn(max = 560.dp).padding(start = LEAD, end = 24.dp, top = 7.dp, bottom = 7.dp), verticalArrangement = Arrangement.Center) {
+    Column(Modifier.heightIn(min = OPEN - 6.dp).widthIn(max = 480.dp).padding(start = LEAD, end = 24.dp, top = 7.dp, bottom = 7.dp), verticalArrangement = Arrangement.Center) {
         Text(r.title, style = style(18, FontWeight.SemiBold), color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (r.detail.isNotEmpty()) Text(r.detail, style = style(13, FontWeight.Normal), color = Ink.copy(alpha = 0.78f), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
@@ -325,29 +327,33 @@ private fun RingingUi(t: AssistTimers.One) {
     }
 }
 
-/** The glass and the water in it up to [fill]. */
-private fun DrawScope.drop(fill: Float, tint: Color, lit: Float) {
-    val w = size.width; val h = size.height
-    val r = minOf(h / 2f, 29.dp.toPx())
+/** The glass and the water in it up to [fill]: deep and quiet, so what is written on it is always read first. */
+internal fun DrawScope.drop(fill: Float, tint: Color, lit: Float) {
+    val w = size.width; val h = size.height; val dp = 1.dp.toPx()
+    val r = h / 2f
     val glass = Path().apply { addRoundRect(RoundRect(Rect(0f, 0f, w, h), CornerRadius(r, r))) }
     // its shade on the picture, soft and wide, so it reads over snow as over night
-    for (i in 3 downTo 1) { val g = i * 3.dp.toPx(); drawRoundRect(Color.Black.copy(alpha = 0.075f), Offset(-g, -g + 3.dp.toPx()), androidx.compose.ui.geometry.Size(w + 2 * g, h + 2 * g), CornerRadius(r + g, r + g)) }
+    for (i in 9 downTo 1) { val g = i * 1.3f * dp; drawRoundRect(Color.Black.copy(alpha = 0.030f), Offset(-g, -g + 3 * dp), androidx.compose.ui.geometry.Size(w + 2 * g, h + 2 * g), CornerRadius(r + g, r + g)) }
     drawPath(glass, Brush.verticalGradient(Glass))
-    if (fill > 0.002f) clipPath(glass) {
-        val top = h * (1f - fill); val amp = 0.9.dp.toPx(); val long = (w / 62.dp.toPx()).coerceIn(2.2f, 9f)
-        val water = Path().apply {
-            moveTo(0f, h)
-            val n = 40
-            // (calm at the walls, so the water belongs to the glass)
-            for (i in 0..n) { val u = i / n.toFloat(); lineTo(w * u, top - amp * sin(PI.toFloat() * (0.12f + 0.76f * u)) * (sin(u * long) * 0.62f + sin(u * long * 2.3f) * 0.38f)) }
-            lineTo(w, h); close()
+    val deep = lerp(tint, Color(0xFF0A3FA8), 0.60f)
+    clipPath(glass) {
+        if (lit > 0f) drawRect(Brush.verticalGradient(listOf(Color(0xFFFFD08A), Color(0xFFF59A3A))), alpha = lit)
+        else if (fill > 0.002f) {
+            val top = h * (1f - fill); val amp = 1.1f * dp; val long = (w / (62 * dp)).coerceIn(2.2f, 9f); val n = 40
+            fun y(u: Float) = top - amp * sin(PI.toFloat() * (0.12f + 0.76f * u)) * (sin(u * long) * 0.62f + sin(u * long * 2.3f) * 0.38f)
+            val water = Path().apply { moveTo(0f, h); for (i in 0..n) lineTo(w * i / n, y(i / n.toFloat())); lineTo(w, h); close() }
+            drawPath(water, Brush.verticalGradient(listOf(deep.copy(alpha = 0.58f), lerp(deep, tint, 0.50f).copy(alpha = 0.86f)), startY = top, endY = h))
+            // (its surface is seen at the walls, where it climbs the glass, and never through a word)
+            if (fill < 0.97f) {
+                val line = Path().apply { for (i in 0..n) if (i == 0) moveTo(0f, y(0f)) else lineTo(w * i / n, y(i / n.toFloat())) }
+                val wall = (h * 0.42f / w).coerceAtMost(0.5f); val light = lerp(tint, Color.White, 0.55f)
+                drawPath(line, Brush.horizontalGradient(0f to light.copy(alpha = 0.95f), wall to light.copy(alpha = 0f), 1f - wall to light.copy(alpha = 0f), 1f to light.copy(alpha = 0.95f)), style = Stroke(1.2f * dp))
+            }
         }
-        drawPath(water, Brush.verticalGradient(listOf(lerp(tint, Color.White, 0.12f).copy(alpha = 0.66f), tint.copy(alpha = 0.38f)), startY = top, endY = h))
-        if (fill < 0.985f) drawPath(water, Color.White.copy(alpha = 0.5f), style = Stroke(1.dp.toPx()))
+        // the lamp in the room, a breath of it along the upper wall
+        drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (lit > 0f) 0.30f else 0.11f), Color.White.copy(alpha = 0f)), startY = 0f, endY = h * 0.5f))
     }
-    // the light along its upper edge
-    drawPath(glass, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.38f), Color.White.copy(alpha = 0.06f))), style = Stroke(1.dp.toPx()))
-    if (lit > 0f) drawPath(glass, tint.copy(alpha = 0.22f * lit), style = Stroke(2.dp.toPx()))
+    drawPath(glass, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.46f), Color.White.copy(alpha = 0.10f), lerp(tint, Color.White, 0.3f).copy(alpha = 0.34f))), style = Stroke(dp))
 }
 
 private val ROOM: Dp = 190.dp

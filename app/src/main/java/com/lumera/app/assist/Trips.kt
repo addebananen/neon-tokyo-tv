@@ -57,7 +57,9 @@ internal object Trips {
     private var openedAt = 0L
     private var held = false
     @Volatile private var ready = false
-    private val tooLong = Runnable { Log.i(TAG, "nothing came under the picture"); ready = true }
+    // (by the clock, not by frames: whatever the screen is busy with, no picture is left standing)
+    private val atAll = Runnable { if (window != null) { Log.i(TAG, "taken away"); end() } }
+    private val tooLong = Runnable { Log.i(TAG, "nothing came under the picture"); ready = true; main.postDelayed(atAll, 1_500L) }
 
     val up get() = window != null
 
@@ -109,7 +111,7 @@ internal object Trips {
     fun drop() { ready = true; trip?.let { if (it.left < 0f) it.left = 0f } }
 
     private fun end() {
-        main.removeCallbacks(tooLong)
+        main.removeCallbacks(tooLong); main.removeCallbacks(atAll)
         val w = window ?: return
         window = null; trip = null
         w.hide()
@@ -136,7 +138,7 @@ internal object Trips {
 
     /** For the pictures: it stops [stands] seconds in. */
     private var stands: Float? = null
-    internal fun pretend(c: Context, kind: TripKind, at: Float, cloth: suspend () -> Cloth?) { stands = at; scope.launch { go(c, kind, Color(0xFF3A5BA0), cloth = cloth) } }
+    internal fun pretend(c: Context, kind: TripKind, at: Float, cloth: suspend () -> Cloth?) { stands = at; main.postDelayed({ main.removeCallbacks(tooLong) }, 3_000L); scope.launch { go(c, kind, Color(0xFF3A5BA0), cloth = cloth) } }
     internal fun pretendOver() { stands = null; drop(); trip?.left = BuddyTrip.GONE }
 
     val RADIUS = 25.dp

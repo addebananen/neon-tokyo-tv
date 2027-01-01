@@ -259,6 +259,7 @@ jobs:
           unzip -l "$APK" | grep -E "lib/arm64-v8a/(libairplay_native|liboboe|libc\+\+_shared)" || { echo "no AirPlay receiver in the APK"; exit 1; }
           # and the bass mode's engine
           unzip -l "$APK" | grep -E "lib/arm64-v8a/libneon_jam.so" || { echo "no bass engine in the APK"; exit 1; }
+          for x in libonnxruntime.so libonnxruntime4j_jni.so; do unzip -l "$APK" | grep -q "lib/arm64-v8a/$x" || { echo "no $x in the APK: the assistant would be deaf and mute"; exit 1; }; done
           # and every library it needs is in the APK or on the box (run 50660744445: it needed a
           # libcrypto.so that wasn't, so it could never load)
           unzip -p "$APK" lib/arm64-v8a/libairplay_native.so > /tmp/airplay_native.so
@@ -295,6 +296,11 @@ jobs:
           cp jam-x86_64/x86_64/libneon_jam.so airplay-x86_64/
           # (the 32-bit one under a name of its own, for the motion pass alone)
           cp jam-x86/x86/libneon_jam.so airplay-x86_64/libneon_jam_x86.so
+          # (the assistant's ears and voice run in ONNX Runtime: its emulator build, for the 4K pass's part v)
+          for x in libonnxruntime.so libonnxruntime4j_jni.so; do
+            f=$(find ~/.gradle/caches -path '*x86_64*' -name "$x" | head -1)
+            [ -n "$f" ] && cp "$f" airplay-x86_64/ || echo "::warning::no $x for the emulator: part v walks without its ears"
+          done
           ls -la airplay-x86_64
       - uses: actions/upload-artifact@v4
         with:

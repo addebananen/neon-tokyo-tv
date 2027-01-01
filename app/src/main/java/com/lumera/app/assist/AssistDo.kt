@@ -186,7 +186,7 @@ internal object AssistDo {
         val now = System.currentTimeMillis()
         val one = AssistTimers.all.firstOrNull { it.kind == AssistTimers.Kind.Timer } ?: AssistTimers.all.firstOrNull { it.kind == AssistTimers.Kind.Alarm } ?: return Reply(Glyph.Timer, t(sv, "Ingen timer går", "No timer is running"), say = t(sv, "Ingen timer går.", "No timer is running."), aloud = true)
         val l = AssistWords.length(one.left(now), sv)
-        return Reply(Glyph.Timer, AssistWords.left(one.left(now)), AssistWords.forWhat(one.label) ?: t(sv, "kvar", "left"), say = t(sv, "$l kvar.", "$l left."), aloud = true)
+        return Reply(Glyph.Timer, AssistWords.left(one.left(now)), listOfNotNull(AssistWords.forWhat(one.label) ?: t(sv, "kvar", "left"), *AssistTimers.all.filter { it !== one && it.kind == one.kind }.take(1).map { o -> listOfNotNull(AssistWords.forWhat(o.label), AssistWords.left(o.left(now))).joinToString(" ") }.toTypedArray()).joinToString("  ·  "), say = t(sv, "$l kvar.", "$l left."), aloud = true)
     }
 
     // ── films, games, apps, music ──

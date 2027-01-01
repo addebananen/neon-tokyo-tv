@@ -15,7 +15,7 @@ v_ask() {
   local b; b=$(v_count "$2 in ")
   v_say assist:say "$1"
   v_wait "$2 in " "$b" 20 || fail "\"$1\" was not taken for $2: $(adb logcat -d -s NeonAssist:I | tail -n 1)"
-  sleep "${4:-1.2}"
+  sleep "${4:-3}"
   [ -n "${3:-}" ] && v_shot "$3"
   return 0
 }
@@ -54,8 +54,8 @@ v_say assist:face "fetch 0.42"; sleep 2; v_shot rost-hamtas
 v_say assist:close; sleep 1
 
 # ---- The one who answers: what it does, and how it brings the next screen in (stopped on the way) ----
-for x in "LightsOut lampor-slacks" "Love alskade-filmen" "Snow snovader" "Dice tarning"; do v_say assist:face "do ${x%% *}"; sleep 2; v_shot "rost-maskot-${x##* }"; v_say assist:close; sleep 1.5; done
-for x in "Hana lugn" "Ren djup" "Kai varm"; do v_say assist:face "voice ${x%% *}"; sleep 1; v_say assist:face "do Nod"; sleep 2.5; v_shot "rost-maskot-${x%% *}-${x##* }"; v_say assist:close; sleep 1.5; done
+for x in "LightsOut lampor-slacks" "Love alskade-filmen" "Snow snovader" "Dice tarning"; do v_say assist:face "do ${x%% *}"; sleep 3.5; v_shot "rost-maskot-${x##* }"; v_say assist:close; sleep 1.5; done
+for x in "Hana lugn" "Ren djup" "Kai varm"; do v_say assist:face "voice ${x%% *}"; sleep 1; v_say assist:face "do Nod"; sleep 3.5; v_shot "rost-maskot-${x%% *}-${x##* }"; v_say assist:close; sleep 1.5; done
 v_say assist:face "voice Mio"; sleep 1
 for x in "film 0.42 drar-ner-filmen" "film 1.0 filmen-framme" "game 0.84 drar-in-spelet" "app 0.5 dyker-in-i-appen"; do
   set -- $x; v_say assist:face "trip $1 $2"; sleep 5; v_shot "rost-maskot-$3"; v_say assist:face "trip over"; sleep 2
@@ -64,20 +64,20 @@ done
 # ---- The film asked for opens on its page, and a timer over it goes out of the way ----
 v_say assist:face "timer 400 600 pasta"; sleep 1
 v_ask "jag vill se interstellar" Play
-sleep 14; v_shot rost-interstellar-oppnad
+sleep 24; v_shot rost-interstellar-oppnad
 adb shell dumpsys activity activities | grep -qE "(mResumedActivity|topResumedActivity).*MainActivity" || fail "the film asked for did not open"
 adb shell dumpsys window windows | grep -q "NeonOverlay" && echo "::warning::something of the overlay still stands over the film's page"
 v_say assist:face off
 
 # ---- The widget's week, and the page in Settings ----
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel settings:Voice > /dev/null 2>&1
-sleep 9; v_shot rost-installningar
+sleep 16; v_shot rost-installningar
 v_say assist:face "pc 482913"; sleep 2; v_shot rost-din-dator-siffror; v_say assist:face "pc"; sleep 2; v_shot rost-din-dator; v_say assist:face off; sleep 1
 adb shell input keyevent DPAD_DOWN; sleep 1; adb shell input keyevent DPAD_CENTER; sleep 3; v_shot rost-valj-rost
 adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 3
 
 # ---- Its real ears and voice: fetched as on the box, a recorded sentence in the microphone's place ----
-# (the emulator runs the box's 64-bit code through a translator: how fast it is says nothing here)
+# (the engine's emulator build: how fast it is says nothing of the box)
 adb root > /dev/null 2>&1; sleep 4; adb wait-for-device
 adb shell id | grep -q "uid=0" || { echo "::warning::no root on this emulator: the ears were not tried"; return 0; }
 v_say assist:press
