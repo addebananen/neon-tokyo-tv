@@ -241,6 +241,12 @@ private class WholeRows(private val gap: Float, private val pad: Float) : androi
     }
 }
 
+/** The row that opened a panel outside Settings, for when it comes back. */
+private object OsSetBack {
+    @Volatile var row: String? = null
+    fun take(): String? = row.also { row = null }
+}
+
 /** The main list's first row, and the list of what it found (Settings' value-list slot holds it). */
 private const val FIND = "find"
 
@@ -308,7 +314,8 @@ internal fun OsSettingsSheet(
     var choosing by remember { mutableStateOf<String?>(null) }
     var choosingTitle by remember { mutableStateOf("") }
     // Back on a list, the focus lands on the row just left (a page, a sub-page or a value list)
-    var cameFromRow by remember { mutableStateOf<String?>(null) }
+    // (and back from a panel a row opened, the picker or the evening shown on Home, on that row)
+    var cameFromRow by remember { mutableStateOf(OsSetBack.take()) }
     var focusedKey by remember { mutableStateOf<String?>(null) }
     // The page in view, as what each row shows on the left, and the row its focus goes to first:
     // the picture on the left is the row in focus among THESE, else that first row (round 33: a
@@ -521,7 +528,7 @@ internal fun OsSettingsSheet(
                         val rowsFor: @Composable (OsSetPage?) -> List<OsSetRow> = { pg -> rowsOf(
                             context, pg, tick, lookName, links, pads, profileList, activeProfile,
                             open = { cameFromRow = null; page = it },
-                            panel = { onPanel(it, pg) },
+                            panel = { OsSetBack.row = focusedKey; onPanel(it, pg) },
                             control = { cc ->
                                 if (!NeonOverlayService.openControlPage(cc)) {
                                     com.lumera.app.os.OsNote.say(context, "Turn on Neon Tokyo’s overlay to open the Control Center")
@@ -878,7 +885,7 @@ private fun rowsOf(
             // single curly ones, as Find and the picker's Back say them, round t6)
             if (u.undone) OsSetRow("undo", "\u2018${u.row}\u2019 is as it was", null, kind = RowKind.Info, glyph = Glyph.Check,
                 note = "Put back to \u2018${u.was}\u2019.") {}
-            else OsSetRow("undo", "Undo \u2018${u.row}\u2019", null, kind = RowKind.Act, glyph = Glyph.Undo,
+            else OsSetRow("undo", "Undo \u2018${u.row}\u2019", OsSetUndo.more().takeIf { it > 0 }?.let { "${it + 1} changes" }, kind = RowKind.Act, glyph = Glyph.Undo,
                 note = "Set to \u2018${u.now}\u2019 ${if (System.currentTimeMillis() - u.at < 60_000L) "just now" else "a few minutes ago"}. OK puts back \u2018${u.was}\u2019.${OsSetUndo.more().let { if (it == 0) "" else if (it == 1) " One more change can go back after it." else " $it more changes can go back after it." }}") {
                 android.util.Log.i("OsSettings", "undid ${u.row}")
                 u.undo()
@@ -1186,7 +1193,7 @@ private fun rowsOf(
                     choices = OsDayNight.turns.map { t -> if (t.key.startsWith("sunset")) SetChoice(t.key, t.title, listOfNotNull(OsDayNight.clockOf(t.key).takeIf { it.isNotEmpty() }?.let { "$it today" }, t.note?.replaceFirstChar { it.lowercase() }).joinToString(", ")) else t }, chosen = OsDayNight.turnAt,
                     choose = { OsDayNight.chooseTurn(context, it); changed() }) else null,
                 // (seen before the evening is there: Home goes from the one to the other, and Settings comes back)
-                if (dayNight && com.lumera.app.os.NeonOs.box) OsSetRow("look:see", "See the evening come", null, kind = RowKind.Act, glyph = Glyph.Sunset,
+                if (dayNight && com.lumera.app.os.NeonOs.box) OsSetRow("look:see", "See the evening come", "10 seconds", kind = RowKind.Act, glyph = Glyph.Play,
                     note = "Home by day, then in its evening look, for a few seconds. Any press brings you back here") { panel("turn") } else null,
                 // (for a late film or friends round: the day look stays this one evening, round t2's idea)
                 if (dayNight) run {
@@ -1251,7 +1258,7 @@ private fun rowsOf(
             val shareName = com.lumera.app.os.share.ScreenShare.name(context)
             val ytCast = com.lumera.app.youtube.YtCast.isOn(context)
             listOf(
-                OsSetRow("phone:connect", "Connect a phone", if (remote) null else "Off", glyph = Glyph.Grid, note = osTv("One code: the phone becomes the remote and the keyboard, and keeps this box on its Home Screen")) { panel("phone") },
+                OsSetRow("phone:connect", "Connect a phone", if (remote) null else "Off", glyph = Glyph.Phone, note = osTv("One code: the phone becomes the remote and the keyboard, and keeps this box on its Home Screen")) { panel("phone") },
                 OsSetRow("phone:share", "Screen sharing", if (sharing) "On" else "Off", kind = RowKind.Toggle, on = sharing, glyph = Glyph.AirPlay,
                     note = osTv("Phones list this box as $shareName: an iPhone under Screen Mirroring and AirPlay, Android under Smart View")) {
                     com.lumera.app.os.share.ScreenShare.setOn(context, !sharing); changed()

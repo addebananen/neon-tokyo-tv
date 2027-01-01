@@ -205,7 +205,7 @@ internal fun BoxScope.QuietClockFace(face: String, time: String, date: String, l
 }
 
 // (small and low enough to stay clear of the whale's lit rim at the film's left)
-private val DIAL = 156.dp
+private val DIAL = 186.dp
 
 private val FLAP_W = 84.dp
 private val FLAP_H = 118.dp
@@ -289,6 +289,8 @@ private fun FlapHalf(figure: Char, upper: Boolean, modifier: Modifier = Modifier
     val shape = if (upper) androidx.compose.foundation.shape.RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
     else androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)
     // (laid down first, so a folding leaf's layer starts at the hinge it turns on)
+    // (on a picture of one's own the glass is clear smoke, not the sea's navy: critic t14)
+    val own = LocalPictureLight.current.night != null
     Box(
         Modifier
             .offset(y = if (upper) 0.dp else FLAP_H / 2)
@@ -300,7 +302,8 @@ private fun FlapHalf(figure: Char, upper: Boolean, modifier: Modifier = Modifier
             // (round t3 read solid navy blocks)
             .background(
                 Brush.verticalGradient(
-                    if (upper) listOf(Color(0x8C55678C), Color(0x73283A5C)) else listOf(Color(0x80122038), Color(0x99070D1C))
+                    if (own) (if (upper) listOf(Color(0x4DFFFFFF), Color(0x24FFFFFF)) else listOf(Color(0x66000000), Color(0x8C000000)))
+                    else if (upper) listOf(Color(0x8C55678C), Color(0x73283A5C)) else listOf(Color(0x80122038), Color(0x99070D1C))
                 )
             )
             .drawBehind {
@@ -365,7 +368,8 @@ private fun BoxScope.DialFace(time: String, date: String, line: String?, layer: 
                 val dx = sin(a).toFloat()
                 val dy = -cos(a).toFloat()
                 when {
-                    i % 15 == 0 -> drawLine(Color.White.copy(alpha = 0.92f), Offset(c.x + dx * r * 0.76f, c.y + dy * r * 0.76f), Offset(c.x + dx * r * 0.9f, c.y + dy * r * 0.9f), 2.2.dp.toPx(), cap = StrokeCap.Round)
+                    // (twelve the strongest, so the dial has an up)
+                    i % 15 == 0 -> drawLine(Color.White.copy(alpha = if (i == 0) 1f else 0.85f), Offset(c.x + dx * r * (if (i == 0) 0.71f else 0.77f), c.y + dy * r * (if (i == 0) 0.71f else 0.77f)), Offset(c.x + dx * r * 0.9f, c.y + dy * r * 0.9f), (if (i == 0) 3.6.dp else 2.2.dp).toPx(), cap = StrokeCap.Round)
                     i % 5 == 0 -> drawLine(Color.White.copy(alpha = 0.7f), Offset(c.x + dx * r * 0.81f, c.y + dy * r * 0.81f), Offset(c.x + dx * r * 0.9f, c.y + dy * r * 0.9f), 1.4.dp.toPx(), cap = StrokeCap.Round)
                     else -> drawCircle(Color.White.copy(alpha = 0.26f), 0.6.dp.toPx(), Offset(c.x + dx * r * 0.88f, c.y + dy * r * 0.88f))
                 }
@@ -383,15 +387,15 @@ private fun BoxScope.DialFace(time: String, date: String, line: String?, layer: 
                 drawLine(color, from, to, width, cap = StrokeCap.Round)
             }
             hand(minutes / 720f, 0.5f, 5.dp.toPx(), Color.White)
-            hand((minutes % 60f) / 60f, 0.8f, 3.dp.toPx(), Color.White)
-            // the minute hand's tip lit like the tube
+            hand((minutes % 60f) / 60f, 0.8f, 2.4.dp.toPx(), TubeHalo)
+            // the minute hand is the tube, all its length: where the two meet they are still two (critic t14)
             run {
                 val a = Math.toRadians((minutes % 60f) / 60.0 * 360.0)
                 val dx = sin(a).toFloat()
                 val dy = -cos(a).toFloat()
-                val from = Offset(c.x + dx * r * 0.62f, c.y + dy * r * 0.62f)
+                val from = Offset(c.x + dx * r * 0.06f, c.y + dy * r * 0.06f)
                 val to = Offset(c.x + dx * r * 0.8f, c.y + dy * r * 0.8f)
-                drawLine(TubeHalo.copy(alpha = 0.35f), from, to, 7.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(TubeHalo.copy(alpha = 0.28f), from, to, 7.dp.toPx(), cap = StrokeCap.Round)
                 drawLine(TubeHalo, from, to, 3.dp.toPx(), cap = StrokeCap.Round)
                 drawLine(TubeCore, from, to, 1.2.dp.toPx(), cap = StrokeCap.Round)
             }

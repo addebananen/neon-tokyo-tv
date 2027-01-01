@@ -1287,8 +1287,10 @@ internal class NeonGlassRenderer private constructor() {
             GLES20.glUniform4fv(loc(p, "uBurst[0]"), 3, burstU, 0)
             // Where the quiet clock's words stand (0..1 of the screen, from the top), and how much
             // they show: the look's motes are kept off them
-            val calm = NeonGlass.calm
-            val calmK = if (calm != null && outW > 0 && outH > 0) (runCatching { NeonGlass.calmBy?.invoke() }.getOrNull() ?: 0f) else 0f
+            // (and off Home's own clock, until Home has gone quiet)
+            val quietK = if (NeonGlass.calm != null) (runCatching { NeonGlass.calmBy?.invoke() }.getOrNull() ?: 0f) else 0f
+            val calm = if (quietK > 0f) NeonGlass.calm else NeonGlass.calmHome
+            val calmK = if (calm == null || outW <= 0 || outH <= 0) 0f else if (quietK > 0f) quietK else 1f
             GLES20.glUniform4f(
                 loc(p, "uCalm"),
                 if (calmK > 0f) calm!!.left / outW else 0f, if (calmK > 0f) calm!!.top / outH else 0f,
@@ -2247,7 +2249,7 @@ vec3 drops(vec3 col, vec2 at, vec2 off, vec2 px, vec2 hp, float c, float few, fl
     vec4 h = hash4(id + few * 91.0);
     if (h.w < few) return col;
     float g = smoothstep(h.z, h.z + 0.22, grown * 1.22);
-    float rad = (0.10 + 0.20 * h.y * h.y) * g;
+    float rad = (0.14 + 0.16 * h.y * h.y) * g;
     if (rad < 0.02) return col;
     vec2 v = fract(at / c) - 0.5 - (h.xy - 0.5) * 0.3;
     // (none cut by the rim: a drop there would have run into it)
@@ -2274,7 +2276,7 @@ vec3 weather(vec3 col, vec2 at, vec2 px, vec2 hp, float d) {
         // Wiped off the way the focus went: a line over the pane, the drops behind it gone
         float u = dot(at / hp, uWay);
         if (uWet.z > 0.0 && u < mix(-1.45, 1.45, uWet.z) + 0.1 * (noise(at / (14.0 * o)) - 0.5)) return col;
-        col = drops(col, at + 700.0, vec2(700.0), px, hp, 12.0 * o, 0.7, uWet.y);
+        col = drops(col, at + 700.0, vec2(700.0), px, hp, 15.0 * o, 0.76, uWet.y);
         return drops(col, at + 900.0, vec2(900.0), px, hp, 33.0 * o, 0.55, uWet.y * uWet.y);
     }
     // Frost: ice in from the rim, furthest in at the corners, grown in feathers along their way in
@@ -2287,10 +2289,10 @@ vec3 weather(vec3 col, vec2 at, vec2 px, vec2 hp, float d) {
     float mid = noise(at / (11.0 * o) + 80.0 + big * 2.0);
     float feather = 1.0 - abs(2.0 * noise(vec2(a * 11.0 + big * 1.5, length(in1) / (70.0 * o))) - 1.0);
     float vein = 1.0 - abs(2.0 * noise(at / (6.5 * o) + mid * 3.0) - 1.0);
-    float reach = uWet.y * (0.05 + 0.20 * big * mid + 0.80 * corner * (0.25 + 0.75 * feather * feather) * (0.5 + 0.5 * big));
+    float reach = uWet.y * (0.05 + 0.20 * big * mid + 1.05 * corner * (0.25 + 0.75 * feather * feather) * (0.5 + 0.5 * big));
     float m = 1.0 - smoothstep(0.0, reach + 0.015, e);
-    float ice = m * (0.35 + 0.35 * vein * vein + 0.5 * corner * feather * feather * feather + 0.25 * m);
-    vec3 white = mix(soft(px), vec3(0.84, 0.93, 1.0), 0.8);
+    float ice = m * (0.45 + 0.40 * vein * vein + 0.5 * corner * feather * feather * feather + 0.25 * m);
+    vec3 white = mix(soft(px), vec3(0.80, 0.91, 1.0), 0.86);
     return mix(col, white, clamp(ice, 0.0, 1.0) * 0.92 * smoothstep(0.0, 0.25, uWet.y) * (1.0 - uWet.z));
 }
 void main() {

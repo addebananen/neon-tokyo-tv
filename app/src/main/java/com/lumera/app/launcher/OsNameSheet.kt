@@ -143,6 +143,7 @@ internal fun OsNameSheet(
                 }
                 Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                     SheetHint("OK", "Type")
+                    SheetHint("Hold OK", "Capital")
                     SheetHint("Back", if (initial.isBlank()) (if (words || mark == Glyph.Search) "Cancel" else "Leave it without a name") else if (words) "Keep it" else "Keep \u2018$initial\u2019")
                 }
             }
@@ -260,7 +261,9 @@ internal fun Keys(
                     Key(
                         if (capital) c.uppercase() else c.toString(),
                         Modifier.width(KeyW).height(tall).then(if (r == 0 && i == 0) Modifier.focusRequester(first) else Modifier),
-                        onFocus = onLanded
+                        onFocus = onLanded,
+                        // (held, a letter is the other size: "McKay", critic t14)
+                        onHold = if (c.isLetter()) ({ if (capital) onKey(c) else onKey(c.uppercaseChar()) }) else null
                     ) { onKey(c) }
                 }
             }
@@ -285,7 +288,8 @@ internal val KeysWide = KeyW * 6 + 6.dp * 5
 
 /** A key: a breath of glass at rest, the OS's white plate with dark writing in focus. */
 @Composable
-private fun Key(label: String, modifier: Modifier, onFocus: () -> Unit, strong: Boolean = false, onClick: () -> Unit) {
+private fun Key(label: String, modifier: Modifier, onFocus: () -> Unit, strong: Boolean = false, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
+    val held = remember { booleanArrayOf(false) }
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 120 else 200), label = "key")
     Box(
@@ -302,7 +306,11 @@ private fun Key(label: String, modifier: Modifier, onFocus: () -> Unit, strong: 
             .onPreviewKeyEvent { e ->
                 val k = e.nativeKeyEvent
                 val ok = k.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || (k.keyCode == KeyEvent.KEYCODE_ENTER && !k.isFromKeyboard())
-                if (ok && k.action == KeyEvent.ACTION_UP) { onClick(); true } else ok
+                if (ok && onHold != null && k.action == KeyEvent.ACTION_DOWN) {
+                    if (k.repeatCount == 0) held[0] = false
+                    else if (!held[0] && k.eventTime - k.downTime >= android.view.ViewConfiguration.getLongPressTimeout()) { held[0] = true; onHold() }
+                }
+                if (ok && k.action == KeyEvent.ACTION_UP) { if (held[0]) held[0] = false else onClick(); true } else ok
             }
             .focusable()
             .clip(RoundedCornerShape(10.dp))

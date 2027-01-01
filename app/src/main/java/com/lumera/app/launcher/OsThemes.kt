@@ -43,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -1087,8 +1088,11 @@ internal suspend fun playDayTurn(context: Context) {
         for (evening in listOf(false, true)) {
             val pick = looks.firstOrNull { it.key == if (evening) OsDayNight.night else OsDayNight.day } ?: continue
             tryOn(pick)
+            // (a picture of one's own stays behind both, as Day & night's own turns leave it: only the rest changes)
+            val own = HomeProfiles.get(context).active().background != null && pick.photo == null
+            if (own) { OsThemePreview.style = null; DeepBlueTide.trying = null }
             // (a sea that follows the sun stands in the hour that is told of, not in this one)
-            if (pick.theme?.style == HomeStyle.DeepBlue && pick.theme.light.isNullOrEmpty()) DeepBlueTide.trying = if (evening) "night" else "day"
+            if (!own && pick.theme?.style == HomeStyle.DeepBlue && pick.theme.light.isNullOrEmpty()) DeepBlueTide.trying = if (evening) "night" else "day"
             delay(900)
             LookSign.light(pick.name, signLight(pick))
             android.util.Log.i("OsDayNight", "shows the ${if (evening) "evening" else "day"} (${pick.key})")
@@ -1180,10 +1184,30 @@ internal fun WelcomeLooks(
     }
 }
 
+/**
+ * What a look of one's own photo is, before there is a photo: Home dressed in the colours of each
+ * of the card's three prints, one after the other (the prints alone said nothing, critic t14).
+ */
+@Composable
+private fun PhotoLooksShown() {
+    val prints = remember {
+        listOf(
+            listOf(Color(0xFF2A0F4F), Color(0xFFB0307E), Color(0xFFFFB066)) to IconTint.Sunset,
+            listOf(Color(0xFF0B2A3D), Color(0xFF1C8A96), Color(0xFFBFF3E6)) to IconTint.Ice,
+            listOf(Color(0xFF14264F), Color(0xFF6D3B7D), Color(0xFFFF8A6B)) to IconTint.Synthwave
+        )
+    }
+    var at by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { if (!com.lumera.app.os.OsAccess.still) while (true) { delay(1_900); at = (at + 1) % prints.size } }
+    androidx.compose.animation.Crossfade(at, animationSpec = tween(520), label = "PhotoLooks") { i ->
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(prints[i].first))) { LookHome(HomeGlass.Liquid, IconPack.Original, prints[i].second) }
+    }
+}
+
 /** The whole look [key] on the room's TV (300 dp across): Home in it, then all else it dresses. */
 @Composable
 internal fun LookOnTv(key: String, profile: HomeProfile) {
-    if (key == OWN_PHOTO) { Magnified(300.dp) { com.lumera.app.album.OwnPhotoCard() }; return }
+    if (key == OWN_PHOTO) { Magnified(300.dp) { PhotoLooksShown() }; return }
     val pick = remember(key) { (lookPicks() + madeOfPhotos()).firstOrNull { it.key == key } } ?: return
     OnHomePicture(profile) { LargePicture(pick, remember(profile) { inUseOf(profile) }, profile, wide = 300.dp) }
 }
@@ -1388,8 +1412,13 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     true
                 }
         ) {
+            // (round a picture of one's own the night is that picture's own, as under Home's rows: the
+            // picker laid the sea's navy across a golden beach, critic t14)
+            val ownNight = LocalPictureLight.current.night ?: Color(0xFF040914)
+            val ground by androidx.compose.animation.animateColorAsState(ownNight, tween(420), label = "PickerNight")
             Box(Modifier.fillMaxSize()
                 .drawBehind {
+                    val dark = ground
                     // A pool of night at the left behind the tabs and the name of the card in focus,
                     // so a bright look being tried (golden hour, sakura) never washes them out. Low
                     // and wide, so Home's clock above keeps its own light (round t6: 305's clock went
@@ -1397,8 +1426,8 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     scale(1f, 0.5f, Offset(size.width * 0.24f, size.height * 0.52f)) {
                         drawCircle(
                             Brush.radialGradient(
-                                0f to Color(0x99040914),
-                                0.5f to Color(0x59040914),
+                                0f to dark.copy(alpha = 0.6f),
+                                0.5f to dark.copy(alpha = 0.35f),
                                 1f to Color.Transparent,
                                 center = Offset(size.width * 0.24f, size.height * 0.52f),
                                 radius = size.width * 0.52f
@@ -1412,8 +1441,8 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                         Brush.verticalGradient(
                             0f to Color.Transparent,
                             0.36f to Color.Transparent,
-                            0.62f to Color(0xC7040914),
-                            1f to Color(0xF2040914)
+                            0.62f to dark.copy(alpha = 0.78f),
+                            1f to dark.copy(alpha = 0.95f)
                         )
                     )
                 })
@@ -2527,9 +2556,11 @@ private fun NeonSignSample(progress: () -> Float) {
     val context = LocalContext.current
     val face = remember {
         runCatching {
-            androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Typeface(android.graphics.Typeface.createFromAsset(context.assets, "fonts/tiltneon.ttf")))
+            // (the wake's own letters, lines within lines, not another sign: critic t14)
+            androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Typeface(android.graphics.Typeface.createFromAsset(context.assets, "fonts/monoton.ttf")))
         }.getOrNull() ?: OutfitFamily
     }
+    val greeting = remember { com.lumera.app.os.OsGreeting.now().uppercase() }
     Canvas(Modifier.fillMaxSize()) {
         // the tube draws out from a spark in the middle (to 30%), the city comes up in its light, the letters light (35-60%)
         val tube = easeOut(((progress() - 0.04f) / 0.26f).coerceIn(0f, 1f))
@@ -2574,17 +2605,28 @@ private fun NeonSignSample(progress: () -> Float) {
     }
     run {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((progress() - 0.35f) / 0.25f).coerceIn(0f, 1f) }, contentAlignment = Alignment.Center) {
-            BasicText(
-                "NEON TOKYO",
-                style = TextStyle(
-                    fontFamily = face,
-                    fontSize = 17.sp,
-                    letterSpacing = 1.5.sp,
-                    color = Color(0xFFF4FBFF),
-                    shadow = androidx.compose.ui.graphics.Shadow(Color(0xFF39C6FF), Offset.Zero, 14f)
-                ),
-                modifier = Modifier.padding(bottom = 14.dp)
-            )
+            Column(Modifier.padding(bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                BasicText(
+                    "NEON TOKYO",
+                    style = TextStyle(
+                        fontFamily = face,
+                        fontSize = 14.sp,
+                        color = Color(0xFFD9F5FF),
+                        shadow = androidx.compose.ui.graphics.Shadow(Color(0xFF39C6FF), Offset.Zero, 12f)
+                    ),
+                    maxLines = 1, softWrap = false
+                )
+                BasicText(
+                    greeting,
+                    style = TextStyle(
+                        fontFamily = OutfitFamily, fontWeight = FontWeight.Medium,
+                        fontSize = 5.sp, letterSpacing = 1.1.sp,
+                        color = Color(0xFFFFB3E0),
+                        shadow = androidx.compose.ui.graphics.Shadow(Color(0xFFFF4FC0), Offset.Zero, 8f)
+                    ),
+                    maxLines = 1, softWrap = false
+                )
+            }
         }
     }
 }

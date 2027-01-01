@@ -159,6 +159,7 @@ import com.lumera.app.domain.ContinueEntry
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
@@ -4149,7 +4150,12 @@ private fun HomeClock(resumes: () -> Int, light: () -> Float, ignite: () -> Floa
     val look = LocalHomeLook.current
     // Neon Tokyo OS: while the theme picker is up, a soft pool of night under the clock and date
     // (under the text, never over it), so a bright film being tried never swallows the date (round t6 305)
-    Column(Modifier.drawBehind {
+    // (Deep Blue's motes kept off its figures and date: one in the 1 read as a broken digit, critic t14)
+    DisposableEffect(Unit) { onDispose { com.lumera.app.launcher.glass.NeonGlass.calmHome = null } }
+    Column(Modifier.onGloballyPositioned { c ->
+        val b = c.boundsInWindow()
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.launcher.glass.NeonGlass.calmHome = android.graphics.RectF(b.left, b.top, b.right, b.bottom)
+    }.drawBehind {
         val p = pool()
         if (p > 0.01f) {
             val c = Offset(size.width * 0.42f, size.height * 0.56f)

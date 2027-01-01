@@ -267,6 +267,7 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     SheetHint("OK", when (step) { WelcomeStep.Look -> if (WelcomeLookShown.key != null && WelcomeLookShown.theme == null) "Send a photo" else "Start with this look"; WelcomeStep.You -> "Type"; else -> "Choose" })
+                    if (step == WelcomeStep.You) SheetHint("Hold OK", "Capital")
                     if (at > 0) SheetHint("Back", "Previous step")
                 }
             }

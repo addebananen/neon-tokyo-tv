@@ -377,7 +377,7 @@ if t_photos; then
   key DPAD_CENTER
   t_wait OsThemes "chose photo:" "$n0" 30 || echo "::warning::the look made of a photo was never put on"
   t_wait LookSign "lit" "$n1" 30 || echo "::warning::a look put on never signed itself"
-  sleep 5; SHOT_NOW=1 shot home-look-signs
+  sleep 13; SHOT_NOW=1 shot home-look-signs
   adb shell settings put global animator_duration_scale 1
   sleep 20
   shot home-photo-look

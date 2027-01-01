@@ -211,7 +211,9 @@ internal object OsPhotoLooks {
             else -> listOf("Blue", "Tide", "Indigo")
         }
         val month = if (taken <= 0L) null else java.text.SimpleDateFormat("MMMM", Locale.ENGLISH).format(taken)
-        val name = if (month != null) colours.map { "$month $it" }.let { all -> all.firstOrNull { n -> taken2.none { it.equals(n, ignoreCase = true) } } ?: all.first() } else OsLookMix.word(light, random) + " Days"
+        // (frost is a winter's word: a grey summer hike is mist)
+        val cold = month in setOf("November", "December", "January", "February", "March")
+        val name = if (month != null) (if (light == "ice" && !cold) colours.reversed() else colours).map { "$month $it" }.let { all -> all.firstOrNull { n -> taken2.none { it.equals(n, ignoreCase = true) } } ?: all.first() } else OsLookMix.word(light, random) + " Days"
         return OsMyLooks.freeName(name, taken2)
     }
 

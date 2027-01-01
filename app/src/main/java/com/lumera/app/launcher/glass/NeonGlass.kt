@@ -123,6 +123,9 @@ object NeonGlass {
      */
     @Volatile
     var calm: android.graphics.RectF? = null
+    /** Where Home's own clock and date stand, kept clear of the motes while Home isn't quiet. */
+    @Volatile
+    var calmHome: android.graphics.RectF? = null
     @Volatile
     var calmBy: (() -> Float)? = null
 

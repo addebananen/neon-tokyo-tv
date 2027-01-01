@@ -219,7 +219,7 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                         // (and, with Reduce motion on, why its rows are paused, beside the heading over
                         // them: round 60 asked the rows to say it, not only the line at the top)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            BasicText("Home", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 16.sp, color = if (com.lumera.app.os.OsAccess.contrast) look.text else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.6f)))
+                            BasicText("Home", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 17.sp, color = if (com.lumera.app.os.OsAccess.contrast) look.text else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.96f)))
                             val held by androidx.compose.animation.core.animateFloatAsState(
                                 if (com.lumera.app.os.OsAccess.still) 1f else 0f, androidx.compose.animation.core.tween(220), label = "HomeHeld"
                             )
@@ -267,7 +267,7 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                             wasStill[0] = access.still
                         }
                         // (what holds for the whole box, beside what is Home's own)
-                        BasicText("Everywhere", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 16.sp, color = if (com.lumera.app.os.OsAccess.contrast) look.text else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.6f)))
+                        BasicText("Everywhere", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 17.sp, color = if (com.lumera.app.os.OsAccess.contrast) look.text else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.96f)))
                         // (On and Off is the OS's one switch here too, as in Settings: critic t10 read four
                         // pairs of Off/On pills as a wall)
                         // (with Reduce motion on, the rows on the left are paused and the panel opens on this,
@@ -440,5 +440,5 @@ private fun MotionRow(title: String, note: String, paused: Boolean = false, butt
 }
 
 // (the OS calls the device the box everywhere: round 43 read "TV switched on" beside "the box")
-private val WakeTitle get() = if (com.lumera.app.os.NeonOs.box) "BOX WAKES" else "TV SWITCHED ON"
+private val WakeTitle get() = if (com.lumera.app.os.NeonOs.box) "WAKE ANIMATION" else "TV SWITCHED ON"
 private val WakeNote get() = if (com.lumera.app.os.NeonOs.active) "With its intro, from Look & feel \u203a Wake" else "Its intro as the TV comes on, chosen in Themes › Wake"

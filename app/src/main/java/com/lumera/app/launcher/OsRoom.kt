@@ -94,6 +94,8 @@ internal enum class RoomAct(
     Update(0xFF3EF0FF.toInt(), rest = 2.4f, lift = true), Store(rest = 1.6f, lift = true),
     Weather(rest = 1f, hour = 0.15f), Sun(0xFFFFD9A0.toInt(), rest = 1f, hour = 0f), Night(0xFF6E8CFF.toInt(), rest = 1f, hour = 1f),
     Turn(rest = 3f),
+    /** The day's look kept after dark: its light on the TV, the night it is outside. */
+    Kept(0xFFFFD9A0.toInt(), rest = 1f, hour = 1f),
     /** The wake late at night, the box waking on the last Home, and the evening at one set time. */
     Late(0xFF3EF0FF.toInt(), rest = 2.6f, dark = 0.45f, hour = 1f), Wakes(rest = 1.4f), Rows(rest = 1.4f), Square(rest = 1.4f), Names(rest = 1.4f), Today(rest = 1.4f), Consoles(rest = 1.4f),
     Tube(0xFFFF4B55.toInt(), rest = 1.2f), Films(0xFF5B8CFF.toInt(), rest = 1.6f), Captions(rest = 1.6f), Filter(rest = 1.6f)
@@ -140,7 +142,9 @@ internal fun roomOf(key: String, on: Boolean, value: String? = null): RoomScene 
         })
         "look" -> s(when (at) {
             "evening" -> if (on) RoomAct.Night else RoomAct.Sun
-            "day", "tonight" -> if (at == "day" || on) RoomAct.Sun else RoomAct.Night
+            "day" -> RoomAct.Sun
+            "tonight" -> if (on) RoomAct.Kept else RoomAct.Night
+            "see" -> RoomAct.Turn
             "night" -> RoomAct.Night; "turn", "daynight" -> RoomAct.Turn; "save" -> RoomAct.Star
             "glass" -> RoomAct.Glass; "icons" -> RoomAct.Icons; "focus", "motion" -> RoomAct.Tiles; "clock" -> RoomAct.Quiet
             "saver" -> RoomAct.Saver; "wake" -> RoomAct.Greet; "wakelate" -> RoomAct.Late; "sounds" -> RoomAct.Notes
@@ -1239,7 +1243,7 @@ private class RoomPen(context: android.content.Context) {
             RoomAct.Box -> { night(); words("NEON", w / 2, h * 0.47f, 40f, rgb(0xE9FEFF), centred = true, glow = CYAN, bold = true); words("TOKYO", w / 2, h * 0.47f + 42f, 40f, rgb(0xFFE3F1), centred = true, glow = NEON, bold = true) }
             RoomAct.Update -> { night(); val q = ease(tick(t, 4f) * 1.5f); arc(w / 2, h / 2, 42f, -90f, 360f, line(0x33FFFFFF, 7f)); arc(w / 2, h / 2, 42f, -90f, 360f * q, line(CYAN, 7f)); val y = sin(t * 3f) * 3f; c.drawLine(w / 2, h / 2 - 17f + y, w / 2, h / 2 + 13f + y, line(WHITE, 5f)); c.drawLine(w / 2 - 11f, h / 2 + 3f + y, w / 2, h / 2 + 14f + y, line(WHITE, 5f)); c.drawLine(w / 2 + 11f, h / 2 + 3f + y, w / 2, h / 2 + 14f + y, line(WHITE, 5f)) }
             RoomAct.Store -> { night(); val q = ease(tick(t, 4f) * 2.6f); val cs = intArrayOf(CYAN, rgb(0xB45CFF), NEON); var l = 28f; val ws = floatArrayOf(86f, 44f, 26f); rr(28f, h / 2 - 15f, w - 56f, 30f, 10f, plain(0x26FFFFFF)); for (i in 0..2) { rr(l, h / 2 - 15f, ws[i] * q, 30f, if (i == 0) 10f else 3f, plain(cs[i])); l += ws[i] * q + 3f } }
-            RoomAct.Weather, RoomAct.Sun, RoomAct.Night -> { home(st, focus = 0, clockIn = 1f); if (sc.act == RoomAct.Sun) veil(0x38FFE3B0, 0x00FFE3B0) else if (sc.act == RoomAct.Night) veil(0x61040B3A, 0x73040B3A) }
+            RoomAct.Weather, RoomAct.Sun, RoomAct.Night, RoomAct.Kept -> { home(st, focus = 0, clockIn = 1f); if (sc.act == RoomAct.Sun || sc.act == RoomAct.Kept) veil(0x38FFE3B0, 0x00FFE3B0) else if (sc.act == RoomAct.Night) veil(0x61040B3A, 0x73040B3A) }
             // (the sun goes down on the screen and in the window, the evening comes, the moon rises)
             RoomAct.Turn -> {
                 // (a time to choose from the list: the sky as it stands then, and the time itself)
