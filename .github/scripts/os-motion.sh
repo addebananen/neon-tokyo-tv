@@ -3914,6 +3914,24 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
     echo "::warning::The row of the account's channels did not end in all of them"
     screen_has "Your channels" || { key BACK; sleep 1; }
   fi
+  # (a channel let lead Home by hand, here where there are channels: signed out the tab has none; then
+  # Home chooses again, from the card that leads it, so the steps after see Home as ever; critic round 77)
+  yta --es tab subscriptions; sleep 5
+  for i in $(seq 1 15); do quick DPAD_LEFT; done; sleep 1; key DPAD_RIGHT; sleep 1.5
+  yshot yt-mine-lead-from
+  if card_menu "Let it lead Home" 3 DPAD_RIGHT && menu_pick "Let it lead Home"; then
+    yshot yt-mine-lead-menu
+    key DPAD_CENTER; sleep 1.5
+    yta --es tab home; sleep 8; for i in $(seq 1 12); do quick DPAD_UP; done; sleep 1.5
+    yshot yt-mine-leads
+    yt_log | grep -q "home: .* was let lead" || echo "::warning::A channel could not be let lead Home ($(yt_log | grep -E "home leads with|chooses what leads" | tail -n 2 | tr '\n' ' ' | cut -c1-240))"
+    yta --es tab subscriptions; sleep 5
+    for i in $(seq 1 15); do quick DPAD_LEFT; done; sleep 1; key DPAD_RIGHT; sleep 1
+    if card_menu "Let Home choose" 3 DPAD_RIGHT && menu_pick "Let Home choose"; then key DPAD_CENTER; sleep 1; else
+      echo "::warning::Home could not be given back what leads it"; fi
+  else
+    echo "::warning::No channel in the subscriptions could be let lead Home ($(menu_rows | cut -c1-240))"
+  fi
   yta --es tab library; sleep 7
   key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 2
   yshot yt-in-library
@@ -4089,8 +4107,10 @@ yshot yt-mine-out-foot
 # (a row passed over for three evenings says once what can be done with it; a row of one's own; and
 # what leads Home chosen by hand: critic round 77)
 yta --ez rows_passed true; yta --es tab home; sleep 5
-for i in $(seq 1 18); do quick DPAD_UP; done; sleep 1; key DPAD_DOWN; sleep 1; key DPAD_DOWN; sleep 2
+for i in $(seq 1 18); do quick DPAD_UP; done; sleep 1; key DPAD_DOWN; sleep 2
+# (it is said once, on the first such row one comes to)
 yshot yt-mine-hint
+key DPAD_DOWN; sleep 1
 yt_log | grep -q "mine: told that" || echo "::warning::A row passed over did not say it can be moved or left out"
 yta --ez rows_passed false
 if card_menu "Put in your row" 4 && mark_pick "Put in your row"; then
@@ -4101,19 +4121,6 @@ if card_menu "Put in your row" 4 && mark_pick "Put in your row"; then
   yshot yt-mine-row
 else
   echo "::warning::No card on Home could be put in a row of one's own ($(menu_marks | cut -c1-240))"
-fi
-yta --es tab subscriptions; sleep 7
-# (the page keeps the place it was left at, the channels' last tile: back to the first)
-for i in $(seq 1 15); do quick DPAD_LEFT; done; sleep 1; key DPAD_RIGHT; sleep 1
-if card_menu "Let it lead Home" 3 DPAD_RIGHT && menu_pick "Let it lead Home"; then
-  yshot yt-mine-lead-menu
-  key DPAD_CENTER; sleep 1.5
-  yta --es tab home; sleep 7; key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.5
-  yshot yt-mine-leads
-  yt_log | grep -q "home: .* was let lead" || echo "::warning::A channel could not be let lead Home"
-  yt_log | grep -E "was let lead|home leads with" | tail -n 3
-else
-  echo "::warning::No channel in the subscriptions could be let lead Home ($(menu_rows | cut -c1-240))"
 fi
 yta --es tab music; sleep 7
 key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8; key DPAD_DOWN; sleep 1; key DPAD_DOWN; sleep 1
