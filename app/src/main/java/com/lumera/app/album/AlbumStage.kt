@@ -115,6 +115,8 @@ internal class AlbumStage(
     var frame = 0L
     /** Where On This Day goes on the next time it comes. */
     var dayAt = 0
+    /** The evening has not opened on these very days yet. */
+    var opensOnDay = true
 
     /** The album's page stands round the show, which plays whole on a screen in it ([SCREEN]); else it has the panel to itself. */
     var paged = false

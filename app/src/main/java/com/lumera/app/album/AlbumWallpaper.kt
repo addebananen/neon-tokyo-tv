@@ -31,7 +31,7 @@ internal object AlbumWallpaper {
         val r = rect(photo, at, w, h)
         val wall = AlbumWall(photo, w, h, read)
         val mate = at.beside
-        if (mate == null) wall.field = wall.light(r)
+        if (mate == null) wall.field = wall.carried(r)
         wall.draw(Canvas(out), b, r, if (mate != null) 1f else 0f)
         if (mate != null) {
             // (one that can't be read leaves no half in the dark: the other stands alone)
@@ -268,6 +268,17 @@ internal object AlbumWallpaper {
             val ry = 1.1f * d / photo.h * ph
             !(x - rx < part.start || x + rx > part.endInclusive || y - ry < 0f || y + ry > homeTabs + TILES + 0.01f || worded(x - rx, y - ry, x + rx, y + ry))
         }
+    }
+
+    /** Where the heads of those [photo] is of are on Home with it at [at], each as its middle and its half width and height, of the screen; nobody far off. */
+    fun heads(photo: Photo, at: Place, w: Int = W, h: Int = H): List<FloatArray> {
+        val f = photo.heads ?: return emptyList()
+        val (left, top) = corner(photo, at, w, h)
+        val most = (0 until f.size / 3).maxOfOrNull { f[it * 3 + 2] } ?: return emptyList()
+        return (0 until f.size / 3).filter { f[it * 3 + 2] >= 0.45f * most }.map { i ->
+            val d = f[i * 3 + 2] * photo.w * at.k
+            floatArrayOf((left + f[i * 3] * photo.w * at.k) / w, (top + f[i * 3 + 1] * photo.h * at.k) / h, 0.6f * d / w, 0.8f * d / h)
+        } + (at.beside?.let { heads(it, beside(it, w, h), w, h) } ?: emptyList())
     }
 
     /** What a place on Home is worth to a picture behind it: 1 where nothing of Home's lies over it. */

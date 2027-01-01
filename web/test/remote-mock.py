@@ -29,6 +29,27 @@ DOOR=dict(ring=None,answer="wait",guests=[])
 DOOR_LOCK=threading.Condition()
 def door_says():
     return ("event: door\ndata: "+json.dumps(dict(guests=DOOR["guests"],**(dict(ring=DOOR["ring"]) if DOOR["ring"] else {})))+"\n\n").encode()
+PRESSED=[] # the keys pressed and what was typed, in order (/mock/pressed)
+# (the card's line, /api/card: a film that plays on, answers its keys, and can be changed by POST /mock/card)
+CARD=dict(name="Living room",volume=dict(level=9,max=25,muted=False),playing=dict(title="Night Train to Hakodate",artist="Neon Tokyo",kind="film",art="a1",on=True,duration=6540000,position=1523000,speed=1,seek=True))
+CARD_AT=[time.time()]; CARD_LOCK=threading.Condition(); CARD_TURN=[0]
+def card_now():
+    c=json.loads(json.dumps(CARD)); p=c.get("playing")
+    if p and p["on"]: p["position"]=int(p["position"]+(time.time()-CARD_AT[0])*1000)
+    return c
+def card_key(k):
+    with CARD_LOCK:
+        p=CARD.get("playing"); v=CARD["volume"]
+        if p:
+            now=card_now()["playing"]["position"]; CARD_AT[0]=time.time(); p["position"]=now
+            if k=="play": p["on"]=True
+            if k=="pause": p["on"]=False
+            if k=="playpause": p["on"]=not p["on"]
+            if k=="back10": p["position"]=max(0,now-10000)
+            if k=="fwd10": p["position"]=min(p["duration"],now+10000)
+        if k=="volup": v["level"]=min(v["max"],v["level"]+1)
+        if k=="voldown": v["level"]=max(0,v["level"]-1)
+        CARD_TURN[0]+=1; CARD_LOCK.notify_all()
 SOUND=[]   # who took the sound along, and when they let go
 DOWN=[1 if KIND=="down" else 0]
 class H(http.server.BaseHTTPRequestHandler):
@@ -51,7 +72,29 @@ class H(http.server.BaseHTTPRequestHandler):
                     self.wfile.write(door_says()); self.wfile.flush()
                     with DOOR_LOCK: DOOR_LOCK.wait(timeout=20)
             except Exception: return
-        if p=="/api/hello": return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=True,pairing=False,version="x",links=True,watch=True,share=True,os=True,find=True,photos=True,sound=True,timer=True,me="#ff6ad5",invite=True,**(dict(local=f"neontokyo.local:{os.environ.get('NAME_PORT') or PORT}") if KIND=="os" else {})) if KIND!="tv" else dict(name="Living room TV",paired=True,pairing=False,version="x")).encode())
+        if p=="/mock/pressed": return self.send(200,"application/json",json.dumps(PRESSED).encode())
+        if p=="/api/art":
+            f=os.environ.get("ART_DIR",os.path.join(os.path.dirname(os.path.abspath(__file__)),"art"))
+            from urllib.parse import parse_qs
+            g=os.path.join(f,os.path.basename(parse_qs(self.path.split("?",1)[1]).get("id",["a1"])[0])+".jpg")
+            return self.send(200,"image/jpeg",open(g,"rb").read()) if os.path.exists(g) else self.send(404,"text/plain",b"no")
+        if p=="/api/card":
+            self.send_response(200); self.send_header("Content-Type","text/event-stream"); self.end_headers()
+            try:
+                while True:
+                    self.wfile.write(("event: card\ndata: "+json.dumps(card_now())+"\n\n").encode()); self.wfile.flush()
+                    with CARD_LOCK:
+                        t=CARD_TURN[0]
+                        while CARD_TURN[0]==t:
+                            if not CARD_LOCK.wait(timeout=20): self.wfile.write(b": ping\n\n"); self.wfile.flush()
+            except Exception: return
+        if p=="/api/state" and "card" in self.path: return self.send(200,"application/json",json.dumps(card_now()).encode())
+        if p=="/api/hello" and "ask=" in self.path:
+            # (the box's proof that it knows the phone's key, PhoneCard.proof; the stand-in's key is "testkey")
+            import hmac, hashlib
+            word=self.path.split("ask=",1)[1].split("&")[0]
+            return self.send(200,"application/json",json.dumps(dict(name="Living room",paired=False,os=True,card=True,proof=hmac.new(os.environ.get("MOCK_KEY","testkey").encode(),("neon-card:"+word).encode(),hashlib.sha256).hexdigest())).encode())
+        if p=="/api/hello": return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=True,pairing=False,version="x",links=True,watch=True,share=True,os=True,find=True,photos=True,sound=True,timer=True,card=True,app="app/neon-remote.apk",me="#ff6ad5",invite=True,**(dict(local=f"neontokyo.local:{os.environ.get('NAME_PORT') or PORT}") if KIND=="os" else {})) if KIND!="tv" else dict(name="Living room TV",paired=True,pairing=False,version="x")).encode())
         if p=="/api/invite":
             # (a real code, made by QrSvg for a made-up address, so a test can read it back)
             qr=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"invite-qr.svg")).read()
@@ -69,7 +112,7 @@ class H(http.server.BaseHTTPRequestHandler):
                     for st in new: self.wfile.write(("event: state\ndata: "+json.dumps(st)+"\n\n").encode()); self.wfile.flush()
             except Exception: return
         if p=="/api/events":
-            self.send_response(200); self.send_header("Content-Type","text/event-stream"); self.end_headers(); self.wfile.write(b'event: state\ndata: {"name":"Neon Tokyo","room":true,"appLabel":"YouTube","volume":{"level":9,"max":15,"muted":false},"playing":{"title":"Midnight Pretenders","artist":"Tomoko Aran","app":"YouTube Music","on":true,"duration":265000,"position":83000,"speed":1,"seek":true,"here":true},"sound":true,"share":{"state":"'+os.environ.get("SHARE_STATE","mirroring").encode()+b'","on":true}}\n\n'); self.wfile.flush(); threading.Event().wait(60); return
+            self.send_response(200); self.send_header("Content-Type","text/event-stream"); self.end_headers(); self.wfile.write(b'event: state\ndata: {"name":"Neon Tokyo","room":true,"appLabel":"YouTube","volume":{"level":9,"max":15,"muted":false},"playing":{"title":"Midnight Pretenders","artist":"Tomoko Aran","app":"YouTube Music","kind":"youtube","art":"a2","on":true,"duration":265000,"position":83000,"speed":1,"seek":true,"here":true},"sound":true,"share":{"state":"'+os.environ.get("SHARE_STATE","mirroring").encode()+b'","on":true}}\n\n'); self.wfile.flush(); threading.Event().wait(60); return
         if p=="/api/sound":
             # (what the TV plays, as a stream without an end: here a quiet tone as WAV, which every test browser knows)
             import math, struct
@@ -138,6 +181,21 @@ class H(http.server.BaseHTTPRequestHandler):
                 else: out=dict(result="none")
                 DOOR_LOCK.notify_all()
             return self.send(200,"application/json",json.dumps(out).encode())
+        if self.path=="/mock/card":
+            b=json.loads(self.rfile.read(int(self.headers.get("Content-Length",0) or 0)) or b"{}")
+            with CARD_LOCK:
+                if "playing" in b and not b["playing"]: CARD.pop("playing",None)
+                elif "playing" in b: CARD["playing"]=b["playing"]; CARD_AT[0]=time.time()
+                CARD_TURN[0]+=1; CARD_LOCK.notify_all()
+            return self.send(200,"application/json",b"{}")
+        if self.path in ("/api/key","/api/seek"):
+            b=json.loads(self.rfile.read(int(self.headers.get("Content-Length",0) or 0)) or b"{}"); PRESSED.append(b.get("key") or "seek %s"%b.get("to"))
+            if "to" in b:
+                with CARD_LOCK:
+                    if CARD.get("playing"): CARD["playing"]["position"]=b["to"]; CARD_AT[0]=time.time()
+                    CARD_TURN[0]+=1; CARD_LOCK.notify_all()
+            else: card_key(b.get("key"))
+            return self.send(200,"application/json",b'{"result":"ok"}')
         if self.path=="/api/quiet":
             b=json.loads(self.rfile.read(int(self.headers.get("Content-Length",0) or 0)) or b"{}"); SOUND.append("quiet" if b.get("on") else "loud")
             return self.send(200,"application/json",b'{"result":"ok"}')
@@ -148,6 +206,7 @@ class H(http.server.BaseHTTPRequestHandler):
             n=int(self.headers.get("Content-Length",0) or 0); raw=self.rfile.read(n) if n else b"{}"
             try: b=json.loads(raw or b"{}")
             except Exception: b={}
+            PRESSED.append("text %s"%b.get("text",""))
             # (Go on the email: the TV's password field comes up half a second later)
             if KIND=="signin" and b.get("submit"): push(PASSWORD, 0.5)
             return self.send(200,"application/json",json.dumps(dict(result="keys" if KIND=="grid" else "field")).encode())
@@ -167,4 +226,4 @@ class H(http.server.BaseHTTPRequestHandler):
         if self.path.split("?")[0]=="/api/wall": time.sleep(0.4); return self.send(200,"application/json",b'{"result":"ok"}')
         if self.path.split("?")[0]=="/api/remind": return self.send(200,"application/json",b'{"result":"on"}')
         self.send(200,"application/json",b'{"result":"ok"}')
-http.server.ThreadingHTTPServer(("127.0.0.1",PORT),H).serve_forever()
+http.server.ThreadingHTTPServer((os.environ.get("MOCK_HOST","127.0.0.1"),PORT),H).serve_forever()

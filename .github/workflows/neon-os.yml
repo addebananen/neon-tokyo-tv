@@ -45,6 +45,7 @@ on:
       - app/**
       - native/neon-jam/**
       - third_party/airplay/**
+      - phone/android/**
       - tools/sk3/magisk/**
       - tools/sk3/bootanim/**
       # (the phone remote's page ships in the app, and its test runs here)
@@ -257,6 +258,8 @@ jobs:
           cp "$APK" "neon-tokyo-os-$VERSION_NAME.apk"
           # the SK3's AirPlay receiver is in it
           unzip -l "$APK" | grep -E "lib/arm64-v8a/(libairplay_native|liboboe|libc\+\+_shared)" || { echo "no AirPlay receiver in the APK"; exit 1; }
+          # the phone's own app, for the box to hand out
+          unzip -l "$APK" | grep "assets/phone-remote/app/neon-remote.apk" || { echo "no Neon Remote in the APK"; exit 1; }
           # and the bass mode's engine
           unzip -l "$APK" | grep -E "lib/arm64-v8a/libneon_jam.so" || { echo "no bass engine in the APK"; exit 1; }
           # and every library it needs is in the APK or on the box (run 50660744445: it needed a

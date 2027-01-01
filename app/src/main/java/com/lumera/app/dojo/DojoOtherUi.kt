@@ -93,7 +93,7 @@ internal fun DuetScreen(d: Duet) {
     LetRingLoop(d.phase to d.kind, if (d.phase == Duet.Phase.Play || kept) 0 else if (d.phase == Duet.Phase.Ready) d.choices().size.coerceAtMost(2) else if (d.mine.isEmpty()) 1 else 2, { d.focus = it }) { i -> d.choices().getOrNull(i)?.second?.invoke() }
     Box(Modifier.fillMaxSize()) {
         DojoBackdrop(own)
-        Column(Modifier.fillMaxSize().padding(start = 48.dp, end = 48.dp, top = 26.dp, bottom = 30.dp)) {
+        Column(Modifier.fillMaxSize().padding(start = SIDE, end = SIDE, top = 26.dp, bottom = 30.dp)) {
             DuetHead(d)
             Spacer(Modifier.height(14.dp))
             Box(Modifier.fillMaxWidth().height(164.dp)) {
@@ -139,18 +139,18 @@ internal fun DuetScreen(d: Duet) {
                 Spacer(Modifier.weight(1f))
                 if (d.phase == Duet.Phase.Ready || d.phase == Duet.Phase.Done) RingHint(of = if (d.focus > 1) -1 else d.focus, or = false)
                 when {
-                    kept -> DojoKeys("OK" to "Skills")
+                    kept -> DojoKeys("OK" to "Dojo")
                     d.phase == Duet.Phase.Play -> DojoKeys("Back" to "Stop")
-                    d.phase == Duet.Phase.Ready && other == null -> DojoKeys("▲ ▼" to "Tempo", "Back" to "Skills")
-                    else -> DojoKeys("Back" to "Skills")
+                    d.phase == Duet.Phase.Ready && other == null -> DojoKeys("▲ ▼" to "Tempo", "Back" to "Dojo")
+                    else -> DojoKeys("Back" to "Dojo")
                 }
             }
         }
     }
 }
 
-private val WIDE = 424.dp
-private val AWAY = 440.dp
+private val WIDE = 416.dp
+private val AWAY = 432.dp
 private const val TAIL = 9
 
 /** The other's light: that day's bass's own, gone pale. */
@@ -376,7 +376,7 @@ internal fun OtherCard(focused: Boolean, modifier: Modifier = Modifier) {
         DuetMark(Modifier.size(width = 38.dp, height = 44.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Say(if (t == null) "The other player" else OtherPlayer.who(t), 16.sp, font = Heavy)
+            Say(if (t == null) "Other player" else OtherPlayer.who(t), 16.sp, font = Heavy)
             Say(if (t == null) "Record eight bars" else if (waits) "is waiting for an answer" else "waits until tomorrow", 12.sp, color = if (waits) Pale else Soft)
         }
         LetRing.string(DojoNav.OTHER_STRING)?.let { StringTag(it, LetRing.fillOf(DojoNav.OTHER_STRING)); Spacer(Modifier.width(4.dp)) }

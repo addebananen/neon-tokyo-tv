@@ -25,6 +25,8 @@ internal class AlbumUploadServer(port: Int, private val context: Context, privat
         fun onSmall(key: String, small: android.graphics.Bitmap)
         /** The one under [key] isn't coming. */
         fun onNot(key: String)
+        /** One that was sent is on Home now, asked for on the phone. */
+        fun onHome(photo: Photo)
         /** The phone has sent all it had. */
         fun onDone()
         /** How many the phone still has to send. */
@@ -50,12 +52,31 @@ internal class AlbumUploadServer(port: Int, private val context: Context, privat
                 android.util.Log.w("AlbumUpload", "a picture couldn't be taken in", e)
                 refuse(Response.Status.INTERNAL_ERROR, "The box couldn't take it in. Try again.")
             } finally { now.decrementAndGet() } else refuse(Response.Status.NOT_FOUND, "Not found")
+            "/home" -> if (session.method == Method.POST) home(session) else refuse(Response.Status.NOT_FOUND, "Not found")
             "/small" -> if (session.method == Method.POST) small(session) else refuse(Response.Status.NOT_FOUND, "Not found")
             "/awake.mp4" -> stream(context.assets.open("dream_video_awake.mp4"), "video/mp4")
             "/outfit-medium.ttf" -> stream(context.resources.openRawResource(R.font.outfit_medium), "font/ttf")
             "/outfit-semibold.ttf" -> stream(context.resources.openRawResource(R.font.outfit_semibold), "font/ttf")
             else -> refuse(Response.Status.NOT_FOUND, "Not found")
         }
+    }
+
+    /** One of those the phone has sent, behind Home: answered once it is there. */
+    private fun home(session: IHTTPSession): Response {
+        // (nothing comes with it, or what comes is read, so the connection can be used again)
+        session.headers["content-length"]?.toIntOrNull()?.takeIf { it in 1..1024 }?.let { n -> runCatching { java.io.DataInputStream(session.inputStream).readFully(ByteArray(n)) } }
+        val id = session.headers["x-photo"]
+        val photo = AlbumStore.photos.value.firstOrNull { it.id == id } ?: return refuse(Response.Status.NOT_FOUND, "It isn't in the album any more.")
+        val there = java.util.concurrent.CountDownLatch(1)
+        var done = false
+        // (one the phone has given up on isn't put up behind its back)
+        val off = java.util.concurrent.atomic.AtomicBoolean()
+        com.lumera.app.album.AlbumWallpaper.making { try { if (off.compareAndSet(false, true)) done = com.lumera.app.album.AlbumWallpaper.wear(context, photo) } finally { there.countDown() } }
+        // (not begun in half a minute: never; begun, it is seen through)
+        if (!there.await(30, java.util.concurrent.TimeUnit.SECONDS) && !off.compareAndSet(false, true)) there.await(60, java.util.concurrent.TimeUnit.SECONDS)
+        if (!done) return refuse(Response.Status.INTERNAL_ERROR, "It couldn't be put on Home.")
+        listener.onHome(photo)
+        return json("{\"ok\":true}")
     }
 
     private fun key(session: IHTTPSession): String? = session.headers["x-key"]?.takeIf { it.length in 1..40 }
@@ -78,7 +99,7 @@ internal class AlbumUploadServer(port: Int, private val context: Context, privat
         return when (val r = PhotoIntake.take(context, session)) {
             is PhotoIntake.Got.In -> {
                 listener.onPicture(r.photo, r.twice, key)
-                json(if (r.twice) "{\"ok\":true,\"twice\":true}" else "{\"ok\":true,\"w\":${r.photo.w},\"h\":${r.photo.h}}")
+                json(if (r.twice) "{\"ok\":true,\"twice\":true,\"id\":\"${r.photo.id}\"}" else "{\"ok\":true,\"id\":\"${r.photo.id}\",\"w\":${r.photo.w},\"h\":${r.photo.h}}")
             }
             is PhotoIntake.Got.No -> { if (!r.again && key != null) listener.onNot(key); refuse(if (r.again) Response.Status.INTERNAL_ERROR else Response.Status.BAD_REQUEST, r.why) }
         }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,9 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lumera.app.jam.AxePlan
@@ -41,7 +44,7 @@ internal fun AxeScreen() {
     val axe = MyAxe.bass
     Box(Modifier.fillMaxSize()) {
         DojoBackdrop(accentOf(false))
-        Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 26.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = SIDE, vertical = 26.dp)) {
             // (the words up in the corner the head leaves free, so the bass has the room under them)
             Box(Modifier.fillMaxWidth()) {
                 Column {
@@ -56,7 +59,7 @@ internal fun AxeScreen() {
                     MyAxe.story(false)?.let { Spacer(Modifier.height(5.dp)); Say(it, 13.sp, color = Soft) }
                 }
                 // (its head under the first letter of its name, the choices under its head: one line down the page)
-                LiveAxe(false, Modifier.padding(top = 38.dp).offset(x = (-6).dp).width(776.dp).aspectRatio(AxePlan.WIDE / AxePlan.HIGH), DojoNav.axe.moved, tell = true, editor = DojoNav.axe)
+                LiveAxe(false, Modifier.padding(top = 36.dp).offset(x = (-6).dp).width(752.dp).aspectRatio(AxePlan.WIDE / AxePlan.HIGH), DojoNav.axe.moved, tell = true, editor = DojoNav.axe)
             }
             Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.Bottom) {
@@ -64,6 +67,79 @@ internal fun AxeScreen() {
                 DojoKeys("Hold OK" to if (MyAxe.changedSet) "Old strings" else "New strings", "OK" to "Done")
             }
         }
+        // (its knock, over the keys: the one place beside the rows that nothing stands in)
+        val seen by animateFloatAsState(if (DojoNav.axe.row == com.lumera.app.jam.AxeRow.Knock) 1f else 0f, androidx.compose.animation.core.tween(180), label = "DojoKnock")
+        if (seen > 0f) KnockCard(Modifier.align(Alignment.BottomEnd).padding(end = SIDE, bottom = 62.dp).graphicsLayer { alpha = seen; translationY = (1f - seen) * 10.dp.toPx() })
+    }
+}
+
+/**
+ * The player's knock, drawn as it is played: its notes on one string, each as far from the last as it
+ * comes after it. Being taught it fills as they play; known, a light runs through it.
+ */
+@Composable
+private fun KnockCard(modifier: Modifier) {
+    val own = accentOf(false)
+    val k = com.lumera.app.jam.JamKnock
+    val learning = k.learning
+    // (asked for once more: its first take as the broken places it is to be played on)
+    val asked = if (learning != null) k.take?.notes else null
+    val notes = learning ?: k.knock?.notes
+    val rests = learning == null && k.does == com.lumera.app.jam.KnockFor.Off
+    val lit = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(k.knownAt) { if (k.knownAt > 0L && android.os.SystemClock.uptimeMillis() - k.knownAt < 1_500L) { lit.snapTo(1f); lit.animateTo(0f, androidx.compose.animation.core.tween(1_100)) } }
+    val words = androidx.compose.ui.text.rememberTextMeasurer()
+    val n = learning?.size ?: 0
+    val said = k.said
+    val (head, under) = when {
+        learning != null && !com.lumera.app.jam.Jam.live -> "Plug the bass in to teach it" to "Then play three to five notes"
+        said != null && n == 0 -> said.head to said.under
+        learning != null && n == 0 && asked != null -> "Once more, the same" to "Twice alike, and it is yours"
+        learning != null && n == 0 -> "Play three to five notes" to "In a rhythm of your own"
+        learning != null && n < com.lumera.app.jam.Knock.LEAST -> (if (n == 1) "Two more at least" else "One more at least") to "Five at most"
+        learning != null -> "Now let it be quiet" to if (asked != null) "Twice alike, and it is yours" else "Then you play it once more"
+        notes != null && rests -> "Your knock rests" to "Left and right pick what it does"
+        notes != null -> "Your knock" to "From anywhere, it ${k.does.does}"
+        else -> "A knock of your own" to "A few notes, from any screen: pick what they do"
+    }
+    // (one height whatever it says: it jumped in the moment they played, critic 24)
+    Column(
+        modifier.size(262.dp, 138.dp).drawBehind {
+            val r = CornerRadius(20.dp.toPx())
+            drawRoundRect(Color(0xFF0A1226).copy(alpha = 0.86f), cornerRadius = r)
+            drawRoundRect(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.14f), own, lit.value), cornerRadius = r, style = Stroke((1f + 1.5f * lit.value).dp.toPx()))
+        }.padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 12.dp)
+    ) {
+        Say(head, 16.sp, font = Heavy)
+        Spacer(Modifier.height(3.dp))
+        Say(under, 12.sp, color = Soft, lines = 2)
+        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.fillMaxWidth().height(40.dp).drawBehind {
+            val y = size.height / 2f; val r = 13.dp.toPx()
+            val from = r + 2.dp.toPx(); val to = size.width - from
+            drawLine(androidx.compose.ui.graphics.lerp(own, Color.White, 0.72f).copy(alpha = 0.5f), Offset(0f, y), Offset(size.width, y), 2.2.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+            val dash = Stroke(2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.5.dp.toPx(), 3.5.dp.toPx())))
+            fun place(x: Float, a: Float) { drawCircle(Color(0xFF0A1226), r, Offset(x, y)); drawCircle(own.copy(alpha = a), r, Offset(x, y), style = dash) }
+            // (its own time, and never one note on top of another)
+            val long = maxOf((asked ?: notes)?.lastOrNull()?.at ?: 0f, notes?.lastOrNull()?.at ?: 0f, if (learning != null && asked == null) 2.4f else 0.01f)
+            fun spots(l: List<com.lumera.app.jam.Knock.Note>): List<Float> { var last = -9999f; return l.map { val x = (from + (to - from) * it.at / long).coerceAtLeast(last + 2.2f * r).coerceAtMost(to); last = x; x } }
+            if (asked != null) for (x in spots(asked)) place(x, 1f)
+            // (the places of three: asked for, as everywhere here)
+            else if (notes.isNullOrEmpty()) for (f in floatArrayOf(0.1f, 0.45f, 0.65f)) place(from + (to - from) * f, if (learning != null) 1f else 0.45f)
+            val a = if (rests) 0.5f else 1f
+            if (notes != null) for ((i, x) in spots(notes).withIndex()) {
+                val c = Offset(x, y)
+                drawCircle(Color(0xFF0A1226), r, c)
+                drawCircle(own.copy(alpha = (0.25f + 0.3f * lit.value) * a), r * (1.3f + 0.4f * lit.value), c)
+                drawCircle(own.copy(alpha = a), r, c)
+                // (the flat in the OS's own hand, as on every other ring)
+                val name = Theory.pcName(notes[i].midi)
+                val l = words.measure(name.take(1), androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 14.sp, fontFamily = Heavy))
+                val flat = if (name.length > 1) 14.sp.toPx() * 0.36f else 0f
+                drawText(l, topLeft = Offset(x - (l.size.width + flat) / 2f, y - l.size.height / 2f))
+                if (flat > 0f) flatSign(Offset(x + (l.size.width - flat) / 2f + 1.dp.toPx(), y + 14.sp.toPx() * 0.34f), 14.sp.toPx() * 0.72f, Ink)
+            }
+        })
     }
 }
 

@@ -199,6 +199,39 @@ val phoneRemoteAssets = tasks.register<PhoneRemoteAssets>("phoneRemoteAssets") {
 }
 
 /**
+ * Neon Tokyo OS only: Neon Remote, the phone's own small app (phone/android), packed beside the
+ * remote's page for the box to hand out (phone-remote/app/neon-remote.apk, see PhoneRemoteServer).
+ */
+abstract class PhoneApp : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val built: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun copy() {
+        files.sync {
+            from(built) { include("**/*.apk"); eachFile { path = "phone-remote/app/neon-remote.apk" } }
+            includeEmptyDirs = false
+            into(outputDir)
+        }
+        check(outputDir.file("phone-remote/app/neon-remote.apk").get().asFile.isFile) { "Neon Remote's APK is missing" }
+    }
+}
+
+val phoneApp = tasks.register<PhoneApp>("phoneApp") {
+    if ((project.findProperty("ntEdition") as String?) == "os") {
+        dependsOn(":neonremote:assembleRelease")
+        built.from(rootProject.layout.projectDirectory.dir("phone/android/build/outputs/apk/release"))
+    }
+}
+
+/**
  * The Google TV app wearing the OS (NeonOs.lite, the TCL edition): the OS's own assets it uses too,
  * its fonts (the film start's neon tube), its interface sounds, the room's "What should we watch?"
  * page and Deep Blue's looks, without what only the SK3 runs: the film's depth atlas for the GPU
@@ -461,6 +494,7 @@ androidComponents {
         }
         if ((project.findProperty("ntEdition") as String?) == "os" && variant.name == "release") {
             variant.sources.assets?.addGeneratedSourceDirectory(osDbSchema, OsDbSchema::outputDir)
+            variant.sources.assets?.addGeneratedSourceDirectory(phoneApp, PhoneApp::outputDir)
         }
         // (both apps: a button answers as OK goes down, and a focus asked of what isn't there is let go)
         run {
