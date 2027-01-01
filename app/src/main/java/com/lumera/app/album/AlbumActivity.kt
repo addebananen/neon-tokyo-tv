@@ -407,7 +407,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
                 Tab.Details -> {
                     Detail.entries[detailAt].next(context)
                     surface.look(AlbumStore.setup.value)
-                    if (Detail.entries[detailAt] != Detail.Pace && Detail.entries[detailAt] != Detail.Daily) surface.again()
+                    if (Detail.entries[detailAt] !in listOf(Detail.Pace, Detail.Daily, Detail.Frames)) surface.again()
                     // (asked for with nothing of the album on Home yet: the first one now, not tomorrow)
                     if (Detail.entries[detailAt] == Detail.Daily && AlbumStore.setup.value.daily && worn == null) AlbumWallpaper.making {
                         val done = AlbumWallpaper.another(context)
@@ -461,13 +461,24 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         Clock("Clock", "The time and the date, in the quietest corner of the picture."),
         Dates("When it was taken", "When a picture was taken, under the clock or on its frame, or how many years ago when it was these very days."),
         Order("Order", "By moment keeps pictures taken together side by side. By date goes from the oldest to the newest."),
+        Many("How many at once", "How many pictures stand together in Mosaic, Prints, Rivers and the others."),
+        Frames("Frames", "What the pictures on the Gallery Wall are framed in."),
         Daily("New on Home each day", "Another picture from the album behind Home every morning, these very days in earlier years first.");
+
+        /** The view what is set here is seen in: the one worn when it is of those, else one that is. */
+        fun seenIn(view: AlbumView, count: Int): AlbumView = when (this) {
+            Many -> if (view in listOf(AlbumView.Mosaic, AlbumView.Prints, AlbumView.Rivers, AlbumView.Gallery, AlbumView.Lanterns)) view else AlbumView.Mosaic
+            Frames -> AlbumView.Gallery
+            else -> view
+        }.of(count)
 
         fun value(s: AlbumSetup): String = when (this) {
             Pace -> s.pace.title
             Clock -> if (s.clock) "On" else "Off"
             Dates -> if (s.dates) "On" else "Off"
             Order -> if (s.order == AlbumOrder.Moments) "By moment" else "By date"
+            Many -> s.many.title
+            Frames -> s.frames.title
             Daily -> if (s.daily) "On" else "Off"
         }
 
@@ -478,6 +489,8 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
                     Clock -> it.copy(clock = !it.clock)
                     Dates -> it.copy(dates = !it.dates)
                     Order -> it.copy(order = if (it.order == AlbumOrder.Moments) AlbumOrder.Time else AlbumOrder.Moments)
+                    Many -> it.copy(many = AlbumMany.entries[(it.many.ordinal + 1) % AlbumMany.entries.size])
+                    Frames -> it.copy(frames = AlbumFrames.entries[(it.frames.ordinal + 1) % AlbumFrames.entries.size])
                     Daily -> it.copy(daily = !it.daily)
                 }
             }
@@ -534,7 +547,7 @@ class AlbumActivity : ComponentActivity() {
             ui.settle()
             ui.tab = AlbumUi.Tab.Photos
             val order = ui.shelf.order
-            ui.photoAt = (if (asked == "pair") order.indexOfFirst { AlbumDeck.yearsAgo(it.taken, System.currentTimeMillis()) != null && AlbumWallpaper.mates(it, order).isNotEmpty() } else if (asked == "small") order.indexOfFirst { !AlbumWallpaper.fills(it) && !it.upright } else order.indexOfLast { AlbumWallpaper.fills(it) && !it.upright && it.id != ui.worn }).coerceAtLeast(0) + 1
+            ui.photoAt = (if (asked == "pair") order.indexOfFirst { AlbumDeck.yearsAgo(it.taken, System.currentTimeMillis()) != null && AlbumWallpaper.mates(it, order).isNotEmpty() }.let { i -> if (i >= 0) i else order.indexOfFirst { AlbumWallpaper.mates(it, order).isNotEmpty() } } else if (asked == "small") order.indexOfFirst { !AlbumWallpaper.fills(it) && !it.upright } else order.indexOfLast { AlbumWallpaper.fills(it) && !it.upright && it.id != ui.worn }).coerceAtLeast(0) + 1
             ui.row = AlbumUi.Row.Cards
             return
         }

@@ -19,8 +19,8 @@ internal class Photo(
     /** When it landed here. */
     val added: Long = 0L,
     /** What it is about, as fractions of it: the faces, or the busiest part of a picture without any. */
-    val fx: Float = 0.5f,
-    val fy: Float = 0.42f,
+    @Volatile var fx: Float = 0.5f,
+    @Volatile var fy: Float = 0.42f,
     /** Its own light, for what stands round it. */
     val tone: Int = 0xFF2A3550.toInt(),
     /** How sharp it is, to choose the best of a burst. */
@@ -30,17 +30,22 @@ internal class Photo(
     /** [taken] is the camera's own, not when some program last saved it: only then do two so close make a burst. */
     val shot: Boolean = true,
     /** Where in it there is something to see: an [EYES] x [EYES] grid that sums to 1, or null where that was never looked for. */
-    val busy: FloatArray? = null,
+    @Volatile var busy: FloatArray? = null,
     /** The faces found in it, three figures each: where the eyes are, as parts of it, and how far apart, as a part of its width. */
-    val faces: FloatArray? = null,
+    @Volatile var faces: FloatArray? = null,
     /** How much of it is of each colour, by its [LIGHTS]: red, golden, green, blue, pink; null where that was never looked for. */
-    val hues: FloatArray? = null
+    val hues: FloatArray? = null,
+    /** Which [AlbumFaces.FINDER] looked for its faces: an older one is asked again. */
+    @Volatile var finder: Int = 0
 ) {
     val aspect: Float get() = w.toFloat() / h
     val upright: Boolean get() = h > w
 
+    /** [other] is the same picture looked through again: what it is about, as that found. */
+    fun seen(other: Photo) { fx = other.fx; fy = other.fy; busy = other.busy; faces = other.faces; finder = other.finder }
+
     /** The same picture in the file it is kept in, or drawn smaller ([k]) from another file of it. */
-    fun kept(file: File, k: Float = 1f) = Photo(id, file, (w * k).toInt().coerceAtLeast(1), (h * k).toInt().coerceAtLeast(1), taken, added, fx, fy, tone, sharp, corners, shot, busy, faces, hues)
+    fun kept(file: File, k: Float = 1f) = Photo(id, file, (w * k).toInt().coerceAtLeast(1), (h * k).toInt().coerceAtLeast(1), taken, added, fx, fy, tone, sharp, corners, shot, busy, faces, hues, finder)
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("file", file.name); put("w", w); put("h", h)
@@ -50,6 +55,7 @@ internal class Photo(
         busy?.let { b -> put("busy", JSONArray().also { a -> b.forEach { a.put((it * 10_000).toInt()) } }) }
         faces?.let { b -> put("faces", JSONArray().also { a -> b.forEach { a.put((it * 10_000).toInt()) } }) }
         hues?.let { b -> put("hues", JSONArray().also { a -> b.forEach { a.put((it * 1000).toInt()) } }) }
+        put("finder", finder)
         put("tone", tone); put("sharp", sharp.toDouble())
         put("corners", JSONArray().also { a -> corners.forEach { a.put((it * 1000).toInt()) } })
     }
@@ -86,7 +92,8 @@ internal class Photo(
                 o.optBoolean("shot", true),
                 o.optJSONArray("busy")?.takeIf { it.length() == EYES * EYES }?.let { b -> FloatArray(EYES * EYES) { b.optInt(it) / 10_000f } },
                 o.optJSONArray("faces")?.takeIf { it.length() >= 3 }?.let { b -> FloatArray(b.length() / 3 * 3) { b.optInt(it) / 10_000f } },
-                o.optJSONArray("hues")?.takeIf { it.length() == LIGHTS }?.let { b -> FloatArray(LIGHTS) { b.optInt(it) / 1000f } }
+                o.optJSONArray("hues")?.takeIf { it.length() == LIGHTS }?.let { b -> FloatArray(LIGHTS) { b.optInt(it) / 1000f } },
+                o.optInt("finder")
             )
         }
     }
@@ -189,6 +196,27 @@ internal class AlbumDeck(photos: List<Photo>, order: AlbumOrder, now: Long, priv
 
         /** How many years ago to the day (three days either way) [taken] was, or null. */
         fun yearsAgo(taken: Long, now: Long): Int? = if (taken <= 0L) null else yearsAgo(taken, daysOf(now))
+
+        /**
+         * These very days in an earlier year, as one says it, or null. Over the turn of the year, where the years
+         * between and the years on the calendar are not the same number, it is said by the calendar: one picture
+         * was of "three years ago" and the next of the same 2024 of "two" (whole-OS critic, round 66).
+         */
+        fun memory(taken: Long, now: Long): String? {
+            val ago = yearsAgo(taken, now) ?: return null
+            val cal = java.util.Calendar.getInstance()
+            cal.timeInMillis = now
+            val year = cal.get(java.util.Calendar.YEAR)
+            cal.timeInMillis = taken
+            val then = cal.get(java.util.Calendar.YEAR)
+            return if (then + ago == year) "${AlbumStage.spelt(ago)} $AGO" else "${if (cal.get(java.util.Calendar.MONTH) == 0) FIRST else LAST} $then"
+        }
+
+        private const val AGO = "ago this week"
+        private const val FIRST = "The first days of"
+        private const val LAST = "The last days of"
+        /** Whether [words] are of these very days in another year. */
+        fun isMemory(words: String?) = words != null && (words.endsWith(AGO) || words.startsWith(FIRST) || words.startsWith(LAST))
 
         /** The day of [now] and three either way, the nearest first: month, day of the month, year. */
         private fun daysOf(now: Long): List<IntArray> = intArrayOf(0, -1, 1, -2, 2, -3, 3).map { off ->

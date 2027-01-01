@@ -5,9 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
-import android.graphics.PointF
 import android.media.ExifInterface
-import android.media.FaceDetector
 import android.os.Build
 import java.io.File
 import java.text.SimpleDateFormat
@@ -63,8 +61,7 @@ internal object AlbumRead {
         val h = if (turned) bounds.outWidth else bounds.outHeight
         val plain = Photo(id, file, w, h, takenOf(file), now, shot = shotAt(file))
         val k = min(1f, 480f / max(w, h))
-        // (an even width: the face finder takes no other)
-        val sw = ((w * k).roundToInt() / 2 * 2).coerceAtLeast(2)
+        val sw = (w * k).roundToInt().coerceAtLeast(2)
         val sh = (h * k).roundToInt().coerceAtLeast(2)
         val small = picture(plain, sw, sh, shown = false) ?: return null
         return judged(plain, small).also { small.recycle() }
@@ -139,7 +136,7 @@ internal object AlbumRead {
             val sum = busy.sum()
             for (i in busy.indices) busy[i] = if (sum > 0f) busy[i] / sum else 1f / busy.size
         }
-        val faces = faces(small)
+        val faces = runCatching { AlbumFaces.find(px, w, h) }.onFailure { android.util.Log.w("Album", "faces: ${it.message}") }.getOrNull()
         if (faces != null) {
             // The middle of them, and whoever is in it is what it is of: each face counts for itself,
             // with what is under it (one point between them all left a father without his head on Home)
@@ -173,19 +170,6 @@ internal object AlbumRead {
             corners[k] = (kotlin.math.sqrt(max(0.0, m2 / n - m * m)) * 1.6 + edge / n * 6).toFloat().coerceIn(0f, 1f)
             corners[k + 4] = m.toFloat()
         }
-        return Photo(p.id, p.file, p.w, p.h, p.taken, p.added, fx, fy, tone, sharp.toFloat(), corners, p.shot, busy, faces, hues)
+        return Photo(p.id, p.file, p.w, p.h, p.taken, p.added, fx, fy, tone, sharp.toFloat(), corners, p.shot, busy, faces, hues, AlbumFaces.FINDER)
     }
-
-    /** The faces in [small] as [Photo.faces] keeps them, or null: Android's own finder, on the box itself. */
-    private fun faces(small: Bitmap): FloatArray? = runCatching {
-        val plain = small.copy(Bitmap.Config.RGB_565, false)
-        val found = arrayOfNulls<FaceDetector.Face>(8)
-        val n = FaceDetector(plain.width, plain.height, found.size).findFaces(plain, found)
-        plain.recycle()
-        val at = PointF()
-        (0 until n).mapNotNull { found[it] }.filter { it.confidence() >= 0.51f }.flatMap { f ->
-            f.getMidPoint(at)
-            listOf(at.x / small.width, at.y / small.height, f.eyesDistance() / small.width)
-        }.toFloatArray().takeIf { it.isNotEmpty() }
-    }.getOrNull()
 }

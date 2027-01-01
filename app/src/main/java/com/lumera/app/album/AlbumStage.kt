@@ -84,7 +84,11 @@ internal data class AlbumLook(
     /** How long a picture stays, 1 = as made; larger is slower. */
     val pace: Float = 1f,
     /** Reduce motion: everything drifts far slower, and nothing is thrown or turned. */
-    val still: Boolean = false
+    val still: Boolean = false,
+    /** How many pictures stand together: -1 a few large, 0 as made, 1 many small. */
+    val many: Int = 0,
+    /** What the gallery's frames are of. */
+    val frames: AlbumFrames = AlbumFrames.Mixed
 )
 
 internal class AlbumStage(
@@ -355,10 +359,7 @@ internal class AlbumStage(
 
     fun wordsFor(p: Photo): String? {
         if (!look.dates || p.taken <= 0L) return null
-        return when (val y = AlbumDeck.yearsAgo(p.taken, now())) {
-            null -> "Taken in ${dateWords(p.taken)}"
-            else -> "${spelt(y)} $AGO"
-        }
+        return AlbumDeck.memory(p.taken, now()) ?: "Taken in ${dateWords(p.taken)}"
     }
 
     /** The thread of the view being drawn, and how much of its words is there (0..1). */
@@ -375,9 +376,9 @@ internal class AlbumStage(
      * The time and the date in a corner, white over a breath of night or, on a calm bright sky, night
      * on the sky itself; [caption]: when the picture was taken, under the date.
      */
-    fun clock(c: Canvas, corner: Corner, shown: Float, dark: Boolean = false, shade: Float = 0.5f, caption: String? = null, margin: Float = 172f * s) {
+    fun clock(c: Canvas, corner: Corner, shown: Float, dark: Boolean = false, shade: Float = 0.5f, caption: String? = null, margin: Float = 172f * s, /** In a narrow place: the weekday over the date. */ narrow: Boolean = false) {
         // (the thread the view is on, and the month beside it where the thread doesn't say when; the years since say more than either)
-        val thread = told?.takeIf { look.dates && caption?.endsWith(AGO) != true }
+        val thread = told?.takeIf { look.dates && !AlbumDeck.isMemory(caption) }
         // (how much of a line there is under the date: the clock over it moves as that comes and goes, never in one step)
         val said = if (caption != null) 1f else if (thread != null) toldBy else 0f
         val alpha = shown * clockBy
@@ -394,7 +395,8 @@ internal class AlbumStage(
         ink.color = colour
         small.color = colour
         val x = (if (right) wf - margin else margin) + nudgeX
-        val lines = (if (look.clock) 1f else 0f) + said
+        val day = if (narrow && look.clock) date.indexOf(' ') else -1
+        val lines = (if (look.clock) 1f else 0f) + said + (if (day > 0) 0.82f else 0f)
         var y = if (top) margin + (if (look.clock) 118f * s else 30f * s) else hf - margin + 8f * s - (lines - 1f) * 68f * s
         y += nudgeY
         if (look.clock) {
@@ -405,7 +407,7 @@ internal class AlbumStage(
             y = timeY + 74f * s
             small.textSize = 46f * s
             small.alpha = (alpha * 225 * fine).roundToInt()
-            c.drawText(date, x, y, small)
+            if (day > 0) { c.drawText(date, 0, day, x, y, small); y += 56f * s; c.drawText(date, day + 1, date.length, x, y, small) } else c.drawText(date, x, y, small)
             y += 68f * s
         }
         if (thread != null) {
@@ -429,7 +431,7 @@ internal class AlbumStage(
             }
         } else if (caption != null) {
             // (the years since, on the very days: the line worth reading aloud)
-            val told = if (caption.endsWith(AGO)) ink else small
+            val told = if (AlbumDeck.isMemory(caption)) ink else small
             told.textSize = (if (told === ink) 54f else 46f) * s
             told.alpha = (alpha * fine * (if (told === ink) 245 else 215)).roundToInt()
             c.drawText(caption, x, y + (if (told === ink) 6f * s else 0f), told)
@@ -462,7 +464,6 @@ internal class AlbumStage(
     }
 
     companion object {
-        private const val AGO = "ago this week"
         private val SPELT = listOf("", "A year", "Two years", "Three years", "Four years", "Five years", "Six years", "Seven years", "Eight years", "Nine years", "Ten years", "Eleven years", "Twelve years")
         /** So many years, as one says it. */
         fun spelt(years: Int): String = SPELT.getOrNull(years) ?: "$years years"

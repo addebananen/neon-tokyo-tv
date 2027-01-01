@@ -73,7 +73,7 @@ internal object AlbumCollage {
      * can't be: a picture would have to be larger than it is, or too small to see. Without a clock
      * what is left over is cut from the pictures' edges, [crop] of them at most.
      */
-    fun solve(tree: Cut, aspects: FloatArray, widths: IntArray, w: Float, h: Float, gap: Float, crop: Float = 0.05f, smallest: Float = 0.028f): Layout? {
+    fun solve(tree: Cut, aspects: FloatArray, widths: IntArray, w: Float, h: Float, gap: Float, crop: Float = 0.05f, smallest: Float = 0.028f, /** How much of the screen the largest is to have, about. */ lead: Float = 0.3f): Layout? {
         val hasClock = has(tree, CLOCK)
         val hh = { c: Double -> line(tree, aspects, c, gap.toDouble()).let { it.a + it.b * w } }
         var clock = 1.6
@@ -115,9 +115,9 @@ internal object AlbumCollage {
         }
         // One picture leads and none is a stamp: about a third of the screen for the largest
         val n = aspects.size
-        val lead = if (n <= 3) 0f else abs(biggest - 0.3f) * 1.6f
+        val leads = if (n <= 3 && lead == 0.3f) 0f else abs(biggest - lead) * 1.6f
         val even = if (n <= 2) 0f else max(0f, ln(biggest / least) - 2.0f) * 0.25f
-        return Layout(tree, out.map { it!! }, clockOut[0], lead + even + abs(stretch - 1.0).toFloat() * 4f)
+        return Layout(tree, out.map { it!! }, clockOut[0], leads + even + abs(stretch - 1.0).toFloat() * 4f)
     }
 
     fun has(c: Cut, at: Int): Boolean = when (c) {
@@ -139,7 +139,7 @@ internal object AlbumCollage {
      * The best collage found of [few]..[most] of [photos] (earlier ones preferred), or null.
      * The chosen are given back with it, in the layout's own numbering.
      */
-    fun find(photos: List<Photo>, few: Int, most: Int, w: Float, h: Float, gap: Float, clock: Boolean, rnd: java.util.Random, tries: Int = 900): Pair<Layout, List<Photo>>? {
+    fun find(photos: List<Photo>, few: Int, most: Int, w: Float, h: Float, gap: Float, clock: Boolean, rnd: java.util.Random, tries: Int = 900, lead: Float = 0.3f): Pair<Layout, List<Photo>>? {
         var best: Pair<Layout, List<Photo>>? = null
         val hi = min(most, photos.size)
         if (hi < few) return null
@@ -152,7 +152,7 @@ internal object AlbumCollage {
             if (clock) leaves.add(CLOCK)
             leaves.shuffle(rnd)
             val tree = grow(leaves, n < 4 || rnd.nextInt(4) > 0, rnd)
-            val l = solve(tree, FloatArray(n) { chosen[it].aspect }, IntArray(n) { chosen[it].w }, w, h, gap) ?: continue
+            val l = solve(tree, FloatArray(n) { chosen[it].aspect }, IntArray(n) { chosen[it].w }, w, h, gap, lead = lead) ?: continue
             val late = pool.sumOf { it } / (n * 40f)
             if (best == null || l.score + late < best.first.score) best = Layout(l.tree, l.rects, l.clock, l.score + late) to chosen
         }

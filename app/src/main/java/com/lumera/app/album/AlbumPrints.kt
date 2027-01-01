@@ -48,7 +48,9 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
     /** Those taken up again, the next to be laid first. */
     private val onward = ArrayDeque<Lie>()
     // (the lower left corner is left to the clock when there is one: nobody lies under it)
-    private val places = listOf(0.17f to 0.27f, 0.62f to 0.72f, 0.85f to 0.25f, 0.38f to 0.76f, 0.50f to 0.28f, 0.12f to 0.77f, 0.88f to 0.76f, 0.33f to 0.30f, 0.70f to 0.35f)
+    private val places = (if (stage.look.many < 0) listOf(0.24f to 0.33f, 0.70f to 0.66f, 0.74f to 0.28f, 0.42f to 0.68f)
+        else if (stage.look.many > 0) listOf(0.12f to 0.20f, 0.60f to 0.80f, 0.88f to 0.20f, 0.34f to 0.80f, 0.50f to 0.20f, 0.90f to 0.80f, 0.31f to 0.24f, 0.70f to 0.24f, 0.46f to 0.52f, 0.76f to 0.56f, 0.20f to 0.52f, 0.10f to 0.80f, 0.92f to 0.50f, 0.60f to 0.46f)
+        else listOf(0.17f to 0.27f, 0.62f to 0.72f, 0.85f to 0.25f, 0.38f to 0.76f, 0.50f to 0.28f, 0.12f to 0.77f, 0.88f to 0.76f, 0.33f to 0.30f, 0.70f to 0.35f))
         .filter { !stage.look.clock || it.first > 0.15f || it.second < 0.5f }
 
     override val ready get() = prints.size >= min(places.size - 1, stage.deck.size)
@@ -66,11 +68,11 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         val place = dealt % places.size
         val (px, high) = places[place]
         // (an upright one lies whole on the table, its white edges too)
-        val py = if (p.upright) high.coerceIn(0.315f, 0.685f) else high
+        val py = if (p.upright) (if (stage.look.many < 0) 0.5f else high.coerceIn(0.315f, 0.685f)) else high
         dealt++
         val r = stage.rnd
         // (its longest side about a third of the table, and never more than its own pixels)
-        val side = (if (p.upright) 1080f else 1240f) * (0.94f + 0.12f * r.nextFloat()) * s
+        val side = (if (stage.look.many < 0) 1620f else if (stage.look.many > 0) 900f else if (p.upright) 1080f else 1240f) * (0.94f + 0.12f * r.nextFloat()) * s
         val fit = min(side / max(p.w, p.h), 1f / ZOOM)
         val lean = (r.nextFloat() - 0.5f) * 13f
         val wide = p.w * fit

@@ -39,9 +39,12 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
 
     fun covers(r: RectF) = r.left <= 0.5f && r.top <= 0.5f && r.right >= w - 0.5f && r.bottom >= h - 0.5f
 
-    private val split = Paint().apply { color = 0xFF05070C.toInt() }
-    /** The thin dark between two pictures side by side. */
-    private val gap = w * 7f / 3840f
+    /** Half of how wide two side by side go over into each other. */
+    private val seam = Math.round(w * AlbumWallpaper.SEAM / 2).toFloat()
+    private val over = Paint().apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        shader = LinearGradient(w * 0.5f - seam, 0f, w * 0.5f + seam, 0f, IntArray(9) { val u = 1f - it / 8f; Color.argb((255 * u * u * (3 - 2 * u)).roundToInt(), 0, 0, 0) }, null, Shader.TileMode.CLAMP)
+    }
 
     /** Another upright one in the left half, [m] read to the size of [r]; come [k] (0..1) of its way in from the left. */
     fun mate(c: Canvas, m: Bitmap, r: RectF, k: Float, alpha: Float = 1f) {
@@ -49,10 +52,16 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         val half = w * 0.5f
         c.save()
         c.translate(-(1f - k) * half, 0f)
-        c.drawRect(half - gap, 0f, half + gap, h.toFloat(), split)
-        c.clipRect(0f, 0f, half - gap, h.toFloat())
         paint.alpha = (alpha * 255).roundToInt()
+        c.save()
+        c.clipRect(0f, 0f, half - seam, h.toFloat())
         c.drawBitmap(m, r.left.roundToInt().toFloat(), r.top.roundToInt().toFloat(), paint)
+        c.restore()
+        // (only the strip where the one goes over into the other is a layer)
+        val strip = c.saveLayer(half - seam, 0f, half + seam, h.toFloat(), null)
+        c.drawBitmap(m, r.left.roundToInt().toFloat(), r.top.roundToInt().toFloat(), paint)
+        c.drawRect(half - seam, 0f, half + seam, h.toFloat(), over)
+        c.restoreToCount(strip)
         paint.alpha = 255
         c.restore()
     }

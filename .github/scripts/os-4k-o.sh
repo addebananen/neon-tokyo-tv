@@ -166,6 +166,12 @@ sleep 10
 key DPAD_CENTER
 sleep 4
 shot album-details
+key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER
+sleep 14
+shot album-details-many
+key DPAD_RIGHT DPAD_CENTER DPAD_CENTER
+sleep 12
+shot album-details-frames
 key BACK
 sleep 14
 shot home-own-photo

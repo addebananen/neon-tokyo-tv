@@ -27,7 +27,8 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
         val told = when {
             then.ago == 0 -> "This year"
             !week && !month -> AlbumStage.spelt(then.ago) + " ago"
-            week && then.year + then.ago != last -> "New Year, " + AlbumStage.spelt(then.ago).replaceFirstChar { it.lowercase() } + " ago"
+            // (the year stands over it: "three years ago" beside 2024 in December of 2026 was a riddle)
+            week && then.year + then.ago != last -> if (then.year + then.ago > last) "Its first days" else "Its last days"
             else -> AlbumStage.spelt(then.ago) + if (week) " ago this week" else " ago this month"
         }
         val day = days(photos)

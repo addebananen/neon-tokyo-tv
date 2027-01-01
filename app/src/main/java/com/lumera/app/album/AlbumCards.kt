@@ -13,6 +13,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.max
 
 /** The small pictures on the album's cards: each view as it really is with this album, played a moment from the small pictures and stopped. */
 internal object AlbumCards {
@@ -25,7 +26,11 @@ internal object AlbumCards {
 
     /** The pictures the card is made of: for these days in other years theirs first, so it is another card tomorrow if they are others. */
     private fun shown(view: AlbumView, photos: List<Photo>) =
-        if (view == AlbumView.Day) AlbumDeck.thisDay(photos, System.currentTimeMillis()).flatMap { it.photos.take(3) }.takeLast(40) else photos.take(40)
+        if (view == AlbumView.Day) AlbumDeck.thisDay(photos, System.currentTimeMillis()).flatMap { it.photos.take(3) }.takeLast(40)
+        // (one that fills the screen: a small one in the middle of a blue card told of a view of small pictures)
+        else if (view == AlbumView.Full) (photos.filter { AlbumWallpaper.fills(it) && !it.upright }.sortedByDescending { it.faces?.let { f -> if (f.size in 3..9) 1 else 0 } ?: 0 }.take(1)).ifEmpty { photos.take(1) }
+        // (each from a part of the album of its own, as far as it goes round: the same dinner was on five of them)
+        else if (photos.size > view.least * 2 && view != AlbumView.Rivers) (photos.size * (view.ordinal * 3 % 8) / 8).let { from -> photos.drop(from) + photos.take(from) }.take(max(14, view.least + 4)) else photos.take(40)
 
     fun ready(view: AlbumView, photos: List<Photo>): Bitmap? = cache.get(key(view, photos))
 
@@ -39,7 +44,7 @@ internal object AlbumCards {
         val k = key(view, photos)
         cache.get(k)?.let { return it }
         val folder = File(context.cacheDir, "album_cards").apply { mkdirs() }
-        val file = File(folder, "$k-6.jpg")
+        val file = File(folder, "$k-7.jpg")
         val kept = android.graphics.BitmapFactory.decodeFile(file.path)
         if (kept != null) { cache.put(k, kept); return kept }
         val medium = runCatching { ResourcesCompat.getFont(context, R.font.outfit_medium) }.getOrNull() ?: Typeface.DEFAULT

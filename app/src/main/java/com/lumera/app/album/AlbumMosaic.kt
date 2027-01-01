@@ -35,6 +35,10 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
     }
 
     private val gap = 14f * s
+    // (a few large, some, or many small: how much of the screen the largest is to have goes with it)
+    private val few = if (stage.look.many < 0) 3 else if (stage.look.many > 0) 9 else 5
+    private val most = if (stage.look.many < 0) 4 else if (stage.look.many > 0) 13 else 8
+    private val share = if (stage.look.many < 0) 0.46f else if (stage.look.many > 0) 0.18f else 0.3f
     private var now = 0.0
     private var page: Page? = null
     /** What comes next and what was there before, both read and waiting: a press is answered in the next frame. */
@@ -222,9 +226,11 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
         val must = lead
         val clock = stage.look.clock
         val rnd = java.util.Random(stage.rnd.nextLong())
+        val many = stage.look.many
         plan = stage.loader.later {
             // (with the picture handed over from the view before, if any collage of this few has room for it)
-            (if (must == null) null else (0 until 6).firstNotNullOfOrNull { AlbumCollage.find(near.take(12), 5, 8, w, h, gap, clock, rnd, 300)?.takeIf { (_, photos) -> must in photos } })
+            (if (must == null) null else (0 until 6).firstNotNullOfOrNull { AlbumCollage.find(near.take(if (many < 0) 9 else 12), few, most, w, h, gap, clock, rnd, 300, share)?.takeIf { (_, photos) -> must in photos } })
+                ?: AlbumCollage.find(near, few, most, w, h, gap, clock, rnd, if (many > 0) 1600 else 900, share)
                 ?: AlbumCollage.find(near, 5, 8, w, h, gap, clock, rnd)
                 ?: AlbumCollage.find(near, 3, 5, w, h, gap, clock, rnd)
                 ?: AlbumCollage.find(near, 2, 7, w, h, gap, false, rnd)
@@ -243,7 +249,7 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
             var least = Float.MAX_VALUE
             for (k in shown.indices) if (shown[k] != stays) for ((i, q) in near.withIndex()) {
                 val set = shown.toMutableList().also { it[k] = q }
-                val l = AlbumCollage.solve(p.tree, FloatArray(set.size) { set[it].aspect }, IntArray(set.size) { set[it].w }, w, h, gap) ?: continue
+                val l = AlbumCollage.solve(p.tree, FloatArray(set.size) { set[it].aspect }, IntArray(set.size) { set[it].w }, w, h, gap, lead = share) ?: continue
                 // the longest standing first, the next in the album first, and nobody thrown across the room
                 var shift = 0f
                 l.rects.forEachIndexed { j, r -> shift += (abs(r[0] - rects[j].left) + abs(r[1] - rects[j].top) + abs(r[2] - rects[j].right) + abs(r[3] - rects[j].bottom)) / w }
@@ -313,7 +319,7 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
         ink.textSize = 100f
         val fit = 100f * (r.width() - 2 * pad) / ink.measureText(time)
         // (about the same from collage to collage, however large its part)
-        ink.textSize = min(min(fit * 0.86f, r.height() * 0.42f), 236f * s)
+        ink.textSize = min(min(fit * 0.86f, r.height() * 0.42f), 200f * s)
         small.textSize = 100f
         small.textSize = min(100f * (r.width() - 2 * pad) / small.measureText(date), min(ink.textSize * 0.27f, 52f * s))
         // (what they have in common stands at the plate's head)

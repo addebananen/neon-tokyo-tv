@@ -132,7 +132,12 @@ internal fun AlbumPage(ui: AlbumUi) {
 private fun Follow(ui: AlbumUi) {
     // (one just taken out stays up beside the words that say so)
     val photo = if (ui.tab == AlbumUi.Tab.Photos) ui.removed ?: ui.photo else null
-    val view = if (ui.tab == AlbumUi.Tab.View) AlbumView.entries[ui.viewAt] else AlbumStore.setup.value.view
+    val view = when (ui.tab) {
+        AlbumUi.Tab.View -> AlbumView.entries[ui.viewAt]
+        // (what is set is seen as it is set, in a view it is of)
+        AlbumUi.Tab.Details -> AlbumStore.setup.value.view.let { if (ui.row == AlbumUi.Row.Cards) AlbumUi.Detail.entries[ui.detailAt].seenIn(it, ui.photos.size) else it }
+        else -> AlbumStore.setup.value.view
+    }
     LaunchedEffect(ui.tab, view, photo?.id, ui.away, ui.adding) {
         if (ui.away || ui.adding) return@LaunchedEffect
         // (and the one the next Right would ask for is read meanwhile)
@@ -485,7 +490,7 @@ private fun BoxScope.HomeOver(ui: AlbumUi) {
         BasicText(clock, style = words(46f), modifier = Modifier.offset(56.dp, 30.dp))
         BasicText(today, style = words(13f, 0.78f).copy(letterSpacing = 0.6.sp), modifier = Modifier.offset(56.dp, 86.dp))
         // (and what Home says of a picture of these very days)
-        now.first?.let { p -> AlbumDeck.yearsAgo(p.taken, System.currentTimeMillis()) }?.let { BasicText(AlbumStage.spelt(it) + " ago this week", style = words(14f, 0.92f), modifier = Modifier.align(Alignment.TopEnd).padding(end = 55.dp).offset(y = (tabs + 4f).dp)) }
+        now.first?.let { p -> AlbumDeck.memory(p.taken, System.currentTimeMillis()) }?.takeIf { AlbumStore.setup.value.dates }?.let { MemoryWords(it, null, Modifier.align(Alignment.TopEnd).padding(end = 55.dp).offset(y = (tabs + 4f).dp)) }
         listOf("Home" to 68, "All apps" to 135, "Games" to 214, "Inputs" to 288).forEach { (t, x) -> BasicText(t, style = words(13.5f, 0.85f), modifier = Modifier.offset(x.dp, (tabs + 4f).dp)) }
         Row(
             Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp).clip(RoundedCornerShape(50)).background(Color(0xD0060C1C)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(50)).padding(horizontal = 20.dp, vertical = 9.dp),
@@ -522,6 +527,8 @@ private fun Details(ui: AlbumUi, setup: AlbumSetup) {
                 AlbumUi.Detail.Clock -> Glyph.Clock
                 AlbumUi.Detail.Dates -> Glyph.Calendar
                 AlbumUi.Detail.Order -> Glyph.Layers
+                AlbumUi.Detail.Many -> Glyph.Grid
+                AlbumUi.Detail.Frames -> Glyph.Picture
                 AlbumUi.Detail.Daily -> Glyph.Sunrise
             }
             NeonGlyph(glyph, Color.White.copy(alpha = 0.75f), Modifier.align(Alignment.TopStart).padding(12.dp).size(22.dp), plain = true, lines = true)
