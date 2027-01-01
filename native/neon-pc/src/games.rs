@@ -104,9 +104,11 @@ pub fn together(all: Vec<Game>) -> Vec<Game> {
 mod tests {
     use super::*;
     fn dir(n: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("neon-pc-{n}-{}", std::process::id())); let _ = std::fs::create_dir_all(d.join("steamapps")); d }
+    // (Steam doubles each backslash in its files)
+    fn said(p: &Path) -> String { p.display().to_string().replace('\\', "\\\\") }
     #[test] fn steam_is_read_and_its_own_parts_left_out() {
         let d = dir("steam"); let e = dir("steam2"); let a = |p: &Path, id: &str, n: &str, s: u32| std::fs::write(p.join(format!("steamapps/appmanifest_{id}.acf")), format!("\"AppState\"\n{{\n\t\"appid\"\t\t\"{id}\"\n\t\"name\"\t\t\"{n}\"\n\t\"StateFlags\"\t\t\"{s}\"\n}}")).unwrap();
-        std::fs::write(d.join("steamapps/libraryfolders.vdf"), format!("\"libraryfolders\"\n{{\n \"0\" {{ \"path\" \"{}\" }}\n \"1\" {{ \"path\" \"{}\" }} }}", d.display(), e.display())).unwrap();
+        std::fs::write(d.join("steamapps/libraryfolders.vdf"), format!("\"libraryfolders\"\n{{\n \"0\" {{ \"path\" \"{}\" }}\n \"1\" {{ \"path\" \"{}\" }} }}", said(&d), said(&e))).unwrap();
         a(&d, "1245620", "ELDEN RING™", 4); a(&d, "228980", "Steamworks Common Redistributables", 4); a(&d, "10", "Half There", 1026); a(&e, "292030", "The Witcher® 3: Wild Hunt", 6);
         let g = together(steam(&d)); assert_eq!(g.iter().map(|x| x.title.as_str()).collect::<Vec<_>>(), ["ELDEN RING", "The Witcher 3: Wild Hunt"]);
         assert_eq!(g[0].start, Start::Link("steam://rungameid/1245620".into()));
