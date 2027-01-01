@@ -8,6 +8,8 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import com.lumera.app.album.AlbumRead
@@ -427,3 +429,9 @@ internal object CaptureUse {
         return intArrayOf(l, t, w - l - r, h - t - b)
     }
 }
+
+/** [pic] without the black at its sides, or as it is where there is none. Not for the main thread. */
+internal fun withoutBars(pic: ImageBitmap): ImageBitmap = runCatching {
+    val b = pic.asAndroidBitmap()
+    CaptureUse.trimmed(if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b).asImageBitmap()
+}.getOrDefault(pic)
