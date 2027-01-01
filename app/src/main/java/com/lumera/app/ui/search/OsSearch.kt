@@ -577,12 +577,16 @@ internal fun OsSearch(
                 // (games, programmes and people that fit too stand under the best match, not over it: what
                 // one looks for in the film app's search first is a film, Home+CC's critic, 31 Dec.
                 // With no best match, or a search read as a wish, they lead as before)
+                var channel by remember { mutableStateOf<com.lumera.app.launcher.ChannelAsk?>(null) }
+                channel?.let { c -> com.lumera.app.launcher.GameChannel(c, onStarted = { channel = null }, onDone = { channel = null }) }
                 val besides: @Composable () -> Unit = {
                     Column {
                         if (gameHits.isNotEmpty()) {
                             OsGameHits(gameHits) { g ->
-                                android.util.Log.i("OsSearch", "play ${g.title}")
-                                com.lumera.app.launcher.playGame(context, g)
+                                android.util.Log.i("OsSearch", "open ${g.title}")
+                                // (the game's channel, the one door to every game)
+                                if (com.lumera.app.launcher.hasChannel(g)) channel = com.lumera.app.launcher.ChannelAsk(g, listOf(g), null)
+                                else com.lumera.app.launcher.playGame(context, g)
                             }
                             Spacer(Modifier.height(10.dp))
                         }

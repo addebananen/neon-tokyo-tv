@@ -4245,7 +4245,9 @@ private fun HomeBackdrop(style: HomeStyle, picture: String?, wallpaper: NeonWall
         // (the light stays on a photo until something else has its place: it came up bright for a moment as another wallpaper was tried)
         val photo = remember { arrayOfNulls<android.net.Uri>(1) }
         if (still && media != null) photo[0] = media.uri
-        PhotoEvening.Follow(context, shown = plane.shown?.let { it == photo[0] } ?: still)
+        // (nor on a game's own screen hung lit there: its room is dark already; games visual critic 16)
+        val lit = still && remember(picture, CaptureUse.changed) { picture != null && CaptureUse.litOnHome(context, picture) }
+        PhotoEvening.Follow(context, shown = !lit && (plane.shown?.let { it == photo[0] } ?: still))
     }
     val larger by animateFloatAsState(if (still) 1f else LEAN_SCALE, tween(650), label = "homeLean")
     fun leans(): Offset = if (larger <= 1f) Offset.Zero else lean() * ((larger - 1f) / (LEAN_SCALE - 1f))
@@ -4702,12 +4704,14 @@ internal fun PictureBackdrop(path: String, shown: Boolean, alpha: () -> Float, d
                 if (image == null) image = withContext(Dispatchers.IO) { OwnPictureCache.load(path) }
             }
             val zoom = rememberBeatDrift(drift, 1.06f, 40_000)
+            val context = LocalContext.current
+            val lit = remember(path, CaptureUse.changed) { com.lumera.app.os.NeonOs.active && CaptureUse.litOnHome(context, path) }
             image?.let {
                 Image(
                     it,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    colorFilter = PhotoEvening.filter(),
+                    colorFilter = if (lit) null else PhotoEvening.filter(),
                     modifier = Modifier.fillMaxSize().graphicsLayer {
                         scaleX = zoom.value
                         scaleY = zoom.value

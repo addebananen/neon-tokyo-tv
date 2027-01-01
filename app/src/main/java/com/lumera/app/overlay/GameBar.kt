@@ -871,13 +871,28 @@ internal class GameBar(private val context: Context, private val actions: Action
                     main.post { actions.note(name, if (slot == 0) "No quick save yet · R2 saves one" else "Nothing saved in slot $slot") }
                     return@execute
                 }
-                android.util.Log.i("GameBar", "classic: LOAD_STATE_SLOT $slot")
-                com.lumera.app.os.RetroCommand.send("LOAD_STATE_SLOT $slot")
+                goBack(game, slot)
             }
             return
         }
-        retroDo("LOAD_STATE_SLOT $slot")
+        android.util.Log.i("GameBar", "classic: LOAD_STATE_SLOT $slot")
+        if (!OsGames.demo) retroLane.execute { goBack(game, slot) }
         close()
+    }
+
+    /**
+     * On RetroArch's lane: to [slot]'s save, with nothing lost by it, as from the game's channel: where the game
+     * stands is kept first, and stands among the places before from then on, with the game's own save as it was
+     * (function critic 19: the older memory in the save went over a newer one).
+     */
+    private fun goBack(game: RetroLibrary.Game?, slot: Int) {
+        val keeps = game != null && slot != com.lumera.app.os.RetroSaveFiles.AUTO && com.lumera.app.os.RootShell.possible && com.lumera.app.os.RetroPeople.mine(context, game)
+        if (keeps) keepWhereItIs()
+        com.lumera.app.os.RetroCommand.send("LOAD_STATE_SLOT $slot")
+        if (keeps) checkLane.execute {
+            Thread.sleep(200L)
+            RetroSaves.startAt(context, game!!, slot, stop = false)
+        }
     }
 
     /**
@@ -1022,6 +1037,24 @@ internal class GameBar(private val context: Context, private val actions: Action
                     android.util.Log.i("GameBar", "classic: kept where it is, then left (no menu)")
                 }
                 main.post(go)
+            }
+        }
+
+        /**
+         * The classic game that plays kept where it is while it goes on ([GameMode] asks, at a quiet
+         * moment): a power cut then costs minutes, not the evening. Best while it stands still under the menu;
+         * in play only where it has waited long ([playing]), and never with a button down ([quiet]).
+         * [then], off the main thread: whether it was kept.
+         */
+        fun keepOn(playing: Boolean, quiet: () -> Boolean, then: (Boolean) -> Unit) {
+            retroLane.execute {
+                val status = com.lumera.app.os.RetroCommand.status()
+                val may = status?.game != null && quiet() && (if (anyOpen) status.paused else playing && !status.paused)
+                if (may) {
+                    keepWhereItIs()
+                    android.util.Log.i("GameBar", "classic: kept where it is, while it plays")
+                }
+                then(may)
             }
         }
 

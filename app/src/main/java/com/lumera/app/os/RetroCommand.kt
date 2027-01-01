@@ -214,7 +214,9 @@ object RetroCommand {
         saves: String = "${GameDrop.ROOT_PATH}/$SAVES_FOLDER",
         system: String = "${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}",
         coreOptions: String? = null,
-        picture: RetroPicture.Look = RetroPicture.Look.Sharp
+        picture: RetroPicture.Look = RetroPicture.Look.Sharp,
+        /** Where the game's own memory is kept, where that is not beside the save states ([RetroStage.memory]). */
+        memory: String = saves
     ): String = buildString {
         appendLine("# Neon Tokyo OS: RetroArch as a console. Written before each game from Games;")
         appendLine("# these few first, then RetroArch's own settings for everything else.")
@@ -302,7 +304,7 @@ object RetroCommand {
         appendLine("video_scale_integer_scaling = \"2\"")
         // The saves and save states in the console's own folder, named by the game (the OS's game
         // menu shows the save states with their pictures)
-        appendLine("savefile_directory = \"$saves\"")
+        appendLine("savefile_directory = \"$memory\"")
         appendLine("savestate_directory = \"$saves\"")
         appendLine("sort_savefiles_enable = \"false\"")
         appendLine("sort_savefiles_by_content_enable = \"false\"")

@@ -102,6 +102,8 @@ internal object HomeGamesHook {
     var channelLift by mutableStateOf<Float?>(null)
     /** The game asked for never comes: what the channel does then. */
     @Volatile var channelFails = false
+    /** The PC sleeps, and takes this many seconds to wake (`--ef pcsleeps 20`). */
+    @Volatile var pcSleeps = 0f
     /** Another of the household has left this game last (`--es leftby "Super Mario World"`). */
     @Volatile var leftBy: String? = null
     /** The CI opens "Play from your PC" over the tab (`--es pcsetup 1`). */
@@ -581,7 +583,7 @@ internal fun GamesTab(
         }
 
         if (captures.isNotEmpty()) item(key = "captures") {
-            Section("Captures", across = CaptureTile.first) {
+            Section("Captures", across = CaptureTile.first, ends = captures.size > 2) {
                 // (the newest, then the way to all of them: the row held 48 cards, and what was kept a
                 // month ago was as many presses away)
                 val near = captures.take(CapturesInRow)
@@ -591,7 +593,7 @@ internal fun GamesTab(
                         scrolledTo = { rows.canScrollBackward },
                         onDeveloped = { developedOnes += c.uri; if (near.none { it.at > newSince && it.uri !in developedOnes }) seenAll() }) { android.util.Log.i("HomeCaptures", "open ${i + 1}"); viewing = i }
                 }
-                if (captures.size > 2) item(key = "wall") { WallCard(captures, (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - Side * 2 - (CaptureTile.first + Gap) * near.size).coerceAtLeast(CaptureTile.first), shape, onFocusColor, onSpot) { android.util.Log.i("HomeCaptures", "to the wall"); seenAll(); wall = true } }
+                if (captures.size > 2) item(key = "wall") { WallCard(captures, (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - Side * 2 - near.fold(0.dp) { sum, c -> sum + (CaptureTile.second * CaptureShapes.of(c).aspect).coerceIn(138.dp, CaptureTile.first) + Gap } - 1.dp).coerceAtLeast(CaptureTile.first), shape, onFocusColor, onSpot) { android.util.Log.i("HomeCaptures", "to the wall"); seenAll(); wall = true } }
             }
         }
 
@@ -675,7 +677,7 @@ private class PitchSpec(private val keyline: Float, private val pitch: Float) : 
 /** A row's name over a row of cards that glides along under the focus. */
 @OptIn(ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Section(title: String, along: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), /** How wide its cards are. */ across: androidx.compose.ui.unit.Dp = BigTile.first, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+private fun Section(title: String, along: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), /** How wide its cards are. */ across: androidx.compose.ui.unit.Dp = BigTile.first, /** Its cards end at the right keyline by themselves: nothing more to come. */ ends: Boolean = false, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     // Room round the tiles for a focused tile's glow, as on the other tabs
     val room = 12.dp
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -704,7 +706,7 @@ private fun Section(title: String, along: androidx.compose.foundation.lazy.LazyL
             val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
             val pitch = across + Gap
             val places = kotlin.math.floor((wide - Side * 2 + Gap) / pitch).toInt().coerceAtLeast(1)
-            val tail = (wide - Side - pitch * places + Gap).coerceAtLeast(Side)
+            val tail = if (ends) Side else (wide - Side - pitch * places + Gap).coerceAtLeast(Side)
             // A row left by the focus goes back to its start, so every row not in focus begins
             // with its first card at the keyline
             var held by remember { mutableStateOf(false) }

@@ -51,6 +51,9 @@ internal object RetroPeople {
 
     /** The household's first: what nobody has been noted for (a game played before this) is theirs. */
     private fun first(context: Context): Int = HomeProfiles.get(context).profiles.value.let { all -> if (all.size < 2) me(context) else numberOf(context, all.first().id) }
+    /** The one at the TV as [RetroStage.memory] knows them: null for the household's first, and where they can't be kept apart. */
+    fun apart(context: Context): Int? = if (!able(context) || first(context) == me(context)) null else me(context)
+
     /** Whether the one at the TV is the household's first (or alone in it). */
     fun isFirst(context: Context): Boolean = OsGames.demo || first(context) == me(context)
 
@@ -106,6 +109,13 @@ internal object RetroPeople {
         val me = me(context)
         val known = (1..prefs(context).getInt("persons", 0)) + (if (OsGames.demo) listOf(DEMO_OTHER) else emptyList())
         return known.filter { it != me }.map { RetroSaveFiles.by(it) }
+    }
+
+    /** The profile of the one whose place [slot] is, or null. */
+    fun profileOf(context: Context, slot: Int): com.lumera.app.launcher.HomeProfile? {
+        val n = RetroSaveFiles.personOf(slot) ?: return null
+        val p = prefs(context)
+        return HomeProfiles.get(context).profiles.value.firstOrNull { p.getInt("person:${it.id}", 0) == n }
     }
 
     /** The name of the one whose place [slot] is; null for no person's, or one who has left the household. */

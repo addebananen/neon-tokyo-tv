@@ -51,8 +51,24 @@ object RetroStage {
         "melonds_touch_mode" to "Joystick",
         "mupen64plus-43screensize" to "1280x960",
         "mupen64plus-aspect" to "4:3",
-        "gambatte_gb_colorization" to "auto"
+        "gambatte_gb_colorization" to "auto",
+        // (each game's own memory in a file by its name, or by its disc's, where RetroArch saves: theirs
+        // from the start is one for all games, a Dreamcast's among the start-up files, never copied)
+        "genesis_plus_gx_system_bram" to "per game",
+        "genesis_plus_gx_cart_bram" to "per game",
+        "reicast_per_content_vmus" to "All VMUs"
     )
+
+    /** The consoles whose players keep the games' own saves in files of their own naming, not the game's file's. */
+    private val FOLDERS = setOf("PSP", "Saturn", "Dreamcast")
+
+    /**
+     * Where [console]'s games keep their own memory in RetroArch [pkg] for [person]: beside the save states; for
+     * the players that name those files by themselves, a folder of each one's own ([person] null: the
+     * household's first, or a box that can't keep them apart).
+     */
+    fun memory(pkg: String, console: String, person: Int?): String =
+        saves(pkg, console) + if (person != null && console in FOLDERS) "/for$person" else ""
 
     /**
      * The script lines that keep a copy of the saves in [backup] (beside the games, out of
@@ -60,17 +76,34 @@ object RetroStage {
      * of its own as RetroArch has them, and, with [restore], put back from it any save RetroArch's
      * own folder lacks. Newer files win; the copy is owned and labelled as its folder. Nothing
      * where the backup folder isn't there yet.
+     *
+     * A good copy is never written over by a save a power cut left half written ([RetroVault]): as the
+     * game is next made ready that one is taken from the copy instead. And each new memory of a game is
+     * kept day by day beside the copy.
      */
     fun savesSync(pkg: String, backup: String, restore: Boolean): String = buildString {
         append("N=${quote(saves(pkg))}; B=${quote(lower(backup))}; ")
         append("if [ -d \"\$B\" ] && [ -d \"\$N\" ]; then bo=\$(stat -c %u:%g \"\$B\"); bc=\$(ls -Zd \"\$B\" | awk '{print \$1}'); ")
+        append(RetroVault.FUNCTIONS)
         if (restore) {
-            append("for f in \"\$B\"/*/*; do [ -f \"\$f\" ] || continue; case \"\$f\" in *.txt) continue;; esac; r=\"\${f#\"\$B\"/}\"; ")
-            append("mkdir -p \"\$N/\${r%/*}\"; [ -f \"\$N/\$r\" ] || cp -p \"\$f\" \"\$N/\$r\"; done; ")
+            append("for f in \"\$B\"/*/*; do [ -f \"\$f\" ] || continue; case \"\$f\" in *.txt) continue;; esac; r=\"\${f#\"\$B\"/}\"; [ -f \"\$N/\$r\" ] && continue; bad \"\$f\" && continue; ")
+            append("[ -d \"\$N/\${r%/*}\" ] || mkdir -p \"\$N/\${r%/*}\"; cp -p \"\$f\" \"\$N/\$r\"; done; ")
         }
         append("for f in \"\$N\"/*/*; do [ -f \"\$f\" ] || continue; r=\"\${f#\"\$N\"/}\"; t=\"\$B/\$r\"; d=\"\$B/\${r%/*}\"; ")
+        append("[ ! -f \"\$t\" ] || [ \"\$f\" -nt \"\$t\" ] || continue; ")
         append("[ -d \"\$d\" ] || { mkdir \"\$d\" && chown \"\$bo\" \"\$d\" && chmod 770 \"\$d\"; chcon \"\$bc\" \"\$d\" 2>/dev/null; }; ")
-        append("if [ ! -f \"\$t\" ] || [ \"\$f\" -nt \"\$t\" ]; then cp -p \"\$f\" \"\$t\" && chown \"\$bo\" \"\$t\" && chmod 660 \"\$t\"; chcon \"\$bc\" \"\$t\" 2>/dev/null; fi; done; fi; ")
+        append("if [ -s \"\$t\" ] && bad \"\$f\" && ! bad \"\$t\"; then ${if (restore) "cp -p \"\$t\" \"\$f\"; echo \"healed \$r\"; " else ""}continue; fi; ")
+        append("if mem \"\$f\"; then x=\"\${f##*/}\"; [ ! -s \"\$t\" ] || [ -d \"\$d/${RetroVault.FOLDER}/\${x%.*}\" ] || kept \"\$t\" \"\$d\" \"\${f%/*}\"; bad \"\$f\" || kept \"\$f\" \"\$d\" \"\${f%/*}\"; ")
+        // (saved in the game since where it was left was kept: the power went. That place has the older
+        // memory in it, and opening there would take the newer one back: it stands among the places
+        // before, with its own memory, and the game opens at its title with the new)
+        if (restore) append("[ -s \"\$t\" ] && ! cmp -s \"\$f\" \"\$t\" && newer \"\$f\" && echo \"newer \$r\"; ")
+        // (whole beside it first: a cut or a stop in the middle of it leaves the good copy)
+        append("fi; cp -p \"\$f\" \"\$d/.new\" && cmp -s \"\$f\" \"\$d/.new\" || { rm -f \"\$d/.new\"; continue; }; chown \"\$bo\" \"\$d/.new\"; chmod 660 \"\$d/.new\"; chcon \"\$bc\" \"\$d/.new\" 2>/dev/null; fsync \"\$d/.new\" 2>/dev/null; mv -f \"\$d/.new\" \"\$t\"; done; ")
+        // (and what a console keeps in folders of its own: a PSP's memory stick, a Saturn's memory)
+        if (restore) append("( cd \"\$B\" && find . -mindepth 3 -type f ! -path '*/${RetroVault.FOLDER}/*' ! -name .new ) | while IFS= read -r r; do [ -f \"\$N/\$r\" ] || { mkdir -p \"\$N/\${r%/*}\" && cp -p \"\$B/\$r\" \"\$N/\$r\"; }; done; ")
+        append("( cd \"\$N\" && find . -mindepth 3 -type f ) | { z=; while IFS= read -r r; do f=\"\$N/\$r\"; t=\"\$B/\$r\"; [ ! -f \"\$t\" ] || [ \"\$f\" -nt \"\$t\" ] || continue; [ -s \"\$t\" ] && [ ! -s \"\$f\" ] && continue; ")
+        append("mkdir -p \"\${t%/*}\"; cp -p \"\$f\" \"\${t%/*}/.new\" && cmp -s \"\$f\" \"\${t%/*}/.new\" && mv -f \"\${t%/*}/.new\" \"\$t\" && z=1; done; [ -z \"\$z\" ] || { chown -R \"\$bo\" \"\$B\"; chmod -R u+rwX,g+rwX \"\$B\"; chcon -R \"\$bc\" \"\$B\" 2>/dev/null; }; }; fi; ")
     }
 
     /** A console's name as a folder ("GB Color" → "GB_Color"). */
@@ -105,18 +138,18 @@ object RetroStage {
      * where the Play Store's RetroArch can't read the Download folder; function critic 5.
      * Says "set" or "failed".
      */
-    fun settingsScript(pkg: String, console: String, settingsText: String, picture: RetroPicture.Look = RetroPicture.Look.Sharp): String {
+    fun settingsScript(pkg: String, console: String, settingsText: String, picture: RetroPicture.Look = RetroPicture.Look.Sharp, memory: String = saves(pkg, console)): String {
         val data = quote("/data/data/$pkg")
         val n = quote(dir(pkg))
         val b64 = java.util.Base64.getEncoder().encodeToString(settingsText.toByteArray())
         val f = quote(settings(pkg))
-        return "u=\$(stat -c %u $data); c=\$(ls -Zd $data | awk '{print \$1}'); mkdir -p ${quote(saves(pkg, console))} $n/system; " +
+        return "u=\$(stat -c %u $data); c=\$(ls -Zd $data | awk '{print \$1}'); mkdir -p ${quote(saves(pkg, console))} ${quote(memory)} $n/system; " +
             "echo '$b64' | base64 -d > $f.neon && mv $f.neon $f; " + RetroPicture.script(dir(pkg), picture) +
             "chown -R \$u:\$u $n; chmod -R u+rwX,go-rwx $n; chcon -R \"\$c\" $n 2>/dev/null || restorecon -R $n 2>/dev/null; " +
             "if [ -f $f ]; then echo set; else echo failed; fi"
     }
 
-    fun script(pkg: String, console: String, game: String, bios: String, settingsText: String, backup: String? = null, named: Set<String> = emptySet(), picture: RetroPicture.Look = RetroPicture.Look.Sharp): String {
+    fun script(pkg: String, console: String, game: String, bios: String, settingsText: String, backup: String? = null, named: Set<String> = emptySet(), picture: RetroPicture.Look = RetroPicture.Look.Sharp, memory: String = saves(pkg, console)): String {
         val data = quote("/data/data/$pkg")
         val n = quote(dir(pkg))
         val into = quote("${dir(pkg)}/games/${folderOf(console)}")
@@ -137,7 +170,7 @@ object RetroStage {
         return buildString {
             append("u=\$(stat -c %u $data); c=\$(ls -Zd $data | awk '{print \$1}'); ")
             // (RetroArch passes over a saves' folder that isn't there as it starts)
-            append("mkdir -p $into ${quote(saves(pkg, console))} $n/system; ")
+            append("mkdir -p $into ${quote(saves(pkg, console))} ${quote(memory)} $n/system; ")
             // (copied when missing or changed in size; touched each time it plays, for the clean-up)
             append("for f in $files; do [ -f \"\$f\" ] || continue; $own t=$into/\$(basename \"\$f\"); ")
             // (or newer than the copy: a hack patched to the same size; function critic 6)

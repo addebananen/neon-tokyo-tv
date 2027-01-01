@@ -125,12 +125,17 @@ internal fun PcGameOptions(game: com.lumera.app.os.PcLibrary.Game, onPlay: () ->
  * The options of [g] for the list in its own channel ([GameChannel]), beside its screen: the same rows
  * as its sheet has, but for the start, which is the button they were opened beside.
  */
-internal fun channelRows(context: Context, g: AnyGame, tick: Int, changed: () -> Unit, onDone: () -> Unit, onFresh: () -> Unit, onPictures: () -> Unit): List<OsSetRow> = when {
+internal fun channelRows(context: Context, g: AnyGame, tick: Int, changed: () -> Unit, onDone: () -> Unit, onFresh: () -> Unit, onPictures: () -> Unit, /** How many pictures are kept of it, and the way to them. */ kept: Int = 0, onKept: () -> Unit = {}): List<OsSetRow> = when {
     g.classic != null -> classicRows(context, g.classic, {}, changed, onDone, onFresh, onPictures)
     g.pc != null -> pcRows(context, g.pc, {}, changed, onPictures)
     g.app != null -> gameRows(context, g.app, tick, changed)
     else -> emptyList()
-}.filterNot { it.key.endsWith(":play") }
+}.filterNot { it.key.endsWith(":play") }.let { rows ->
+    if (kept == 0) return@let rows
+    // (after the picture it wears: both are of its pictures)
+    val at = rows.indexOfFirst { it.key.endsWith("pictures") }.let { if (it < 0) minOf(2, rows.size) else it + 1 }
+    rows.take(at) + OsSetRow("channel:kept", "Your captures of it", "$kept", kind = RowKind.Act, glyph = Glyph.Grid, note = "The pictures and clips you have kept of this game, the latest first") { onKept() } + rows.drop(at)
+}
 
 /** A PC game's rows. */
 private fun pcRows(context: Context, game: com.lumera.app.os.PcLibrary.Game, onPlay: () -> Unit, changed: () -> Unit, onPictures: () -> Unit): List<OsSetRow> =

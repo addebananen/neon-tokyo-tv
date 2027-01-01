@@ -618,7 +618,9 @@ object RemoteActions {
     fun playGame(context: Context, key: String): String {
         val game = PhoneFind.allGames(context).firstOrNull { it.key == key } ?: return "none"
         com.lumera.app.os.WakeTv.fromPhone(context, "a game started from a phone")
-        onMain { com.lumera.app.launcher.playGame(context, game) }
+        val pc = game.pc
+        if (pc == null) onMain { com.lumera.app.launcher.playGame(context, game) }
+        else com.lumera.app.os.PcWake.first(context, pc, waits = { NeonOverlayService.sentFromPhone("Waking ${pc.pcName}") }) { onMain { com.lumera.app.launcher.playGame(context, game) } }
         Log.i("PhoneRemote", "game from the phone: ${game.title} (${game.group})")
         NeonOverlayService.sentFromPhone("Starting ${game.title}")
         return "ok"
