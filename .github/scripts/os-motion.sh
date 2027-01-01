@@ -4420,13 +4420,14 @@ walk BACK
 answers youtube "YouTube"
 # From a press to the next window: OK on Home's first two tiles, as a thumb does it (everything above
 # was opened from here, with no press to time). The app says it itself (OsWay): the new window's first
-# frame, and when it is seen where a picture was held over it
+# frame, and when it is seen where a picture was held over it. (No Back first: on Home it goes back to
+# the app it came from, and run 1121's OK was then pressed in YouTube's player)
 adb logcat -d -s NeonAnswer:I | tr -d '\r' | grep -v "^-" >> "$OUT/answers-each.txt" || true
 adb logcat -c
 for to in 0 1; do
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 6
   in_front NeonHomeActivity || continue
-  walk BACK; [ "$to" = 1 ] && walk DPAD_RIGHT; sleep 2
+  [ "$to" = 1 ] && walk DPAD_RIGHT; sleep 2
   n=$(adb logcat -d -s NeonWay:I | grep -c " > ")
   key DPAD_CENTER
   for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonWay:I | grep -c " > ")" -gt "$n" ] && break; sleep 1; done
