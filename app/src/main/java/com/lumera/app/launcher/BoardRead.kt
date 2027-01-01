@@ -450,8 +450,16 @@ private fun saidFact(said: BoardSaid): BoardFact = BoardFact(faceLight(said.to),
 
 @Composable
 private fun noteFact(item: BoardItem, room: BoardRoom): BoardFact {
-    if (item.id == BoardUi.MAIL && room.said != null) return saidFact(room.said)
     val context = LocalContext.current
+    // (what was sent stands until the tile is gone: the note under it is one's own by then, and
+    // would be read for a moment as if somebody had written it, h17)
+    val sent = remember { arrayOfNulls<BoardSaid>(1) }
+    if (room.said != null) sent[0] = room.said
+    if (item.id == BoardUi.MAIL) sent[0]?.let { said ->
+        HomeNote.version.collectAsState().value
+        if (room.said != null || !HomeNote.waits(context, room.profile.id)) return saidFact(said)
+        sent[0] = null
+    }
     val minute = rememberMinute()
     val people by HomeProfiles.get(context).profiles.collectAsState()
     val version by HomeNote.version.collectAsState()

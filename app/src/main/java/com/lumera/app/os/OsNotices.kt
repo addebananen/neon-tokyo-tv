@@ -110,20 +110,21 @@ object OsNotices {
         save(context)
     }
 
-    /** A notice just cleared comes back (Undo), in its place by its time; it stays seen. */
+    /** A notice just cleared comes back (Undo), to the place [at] it stood in; it stays seen. */
     @Synchronized
-    fun restore(context: Context, notice: Notice) {
+    fun restore(context: Context, notice: Notice, at: Int) {
         load(context)
         if (notice in list) return
-        list = (list + notice).sortedByDescending { it.at }
+        // (never by its time: headphones stand behind what was unread, and Undo moves nothing, h17)
+        list = behind(list + notice, notice, at)
         save(context)
     }
 
-    /** Neon Tokyo OS: Clear all taken back: what it took comes back, read, by its time, among any new. */
+    /** Neon Tokyo OS: Clear all taken back: what it took comes back, read, as it stood, after any new. */
     @Synchronized
     fun restoreAll(context: Context, notices: List<Notice>) {
         load(context)
-        list = (list + notices.filterNot { it in list }).sortedByDescending { it.at }.take(MAX)
+        list = (list + notices.filterNot { it in list }).take(MAX)
         save(context)
     }
 

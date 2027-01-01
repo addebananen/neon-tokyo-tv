@@ -140,8 +140,9 @@ h_shot cc-main-with-notices
 hoff
 h_open control:notices
 h_shot cc-notices-apps
-# OK on the newest (the headphones): the Sound page
+# OK on the headphones (behind the two nobody has read, since h17): the Sound page
 h_fresh
+hkey DPAD_DOWN; sleep 2; hkey DPAD_DOWN; sleep 2
 hkey DPAD_CENTER; sleep 6
 h_shot cc-notice-opened
 hoff
@@ -152,8 +153,7 @@ adb shell cmd notification list >> "$h_log" 2>&1
 
 # A notice's own buttons: Right from a notice into them; OK on Clear takes just that one away
 h_open control:notices
-hkey DPAD_DOWN
-# (run 51078391333 shot it 2 s after Down, before the 4K emulator had moved: the headphones still lit)
+# (the first is the newest one to read, "New episode")
 sleep 6
 # (an app's notice in focus: its app's name and time over the title, all its words under it)
 h_shot cc-notice-focused
@@ -379,7 +379,7 @@ h_shot board-mail-tile
 # (read and answered on its own page; "On my way" goes back to whoever wrote it)
 b_up; n=$(b_said "mail from"); key DPAD_CENTER; b_until "mail from" "$n"; sleep 24
 h_shot mail-page
-key DPAD_RIGHT; sleep 3; n=$(b_said "answered"); key DPAD_CENTER; b_until "answered" "$n"; sleep 11
+key DPAD_RIGHT; sleep 3; n=$(b_said "answered"); key DPAD_CENTER; b_until "answered" "$n"; sleep 16
 # (what was sent stands where the note was for a moment)
 h_shot mail-sent
 sleep 26

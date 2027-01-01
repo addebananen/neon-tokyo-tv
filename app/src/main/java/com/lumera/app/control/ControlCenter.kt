@@ -1267,10 +1267,10 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             }
             row.key == "notices-none" -> back()
             row.key == "notice-undo" -> {
-                model.undo?.let { (n, _) ->
+                model.undo?.let { (n, at) ->
                     Log.i(TAG, "notice restored ${n.title}")
                     model.undo = null
-                    com.lumera.app.os.OsNotices.restore(service, n)
+                    com.lumera.app.os.OsNotices.restore(service, n, at)
                 }
             }
             row.key.startsWith("notice:") -> openNotice(row.key)
