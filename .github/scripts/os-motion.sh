@@ -2677,7 +2677,9 @@ if [ ${#YTS[@]} -gt 0 ]; then
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez silent true > /dev/null 2>&1; sleep 1
   key BACK; sleep 2
   ytn=$(yt_seen)
-  key DPAD_RIGHT; sleep 1; key DPAD_CENTER
+  key DPAD_RIGHT; sleep 1; key DPAD_CENTER; sleep 1.5
+  # (while one plays, a card asks first: play now, or after it)
+  screen_has "Play or queue" && key DPAD_CENTER
   standin_wait "$((ytn + 1))" 1
   key MEDIA_NEXT; sleep 1
   yshot yt-silent-next
@@ -3464,7 +3466,7 @@ host=$(yt_log | grep -oE "party host's phone: (Sara|Erik|Moa|Lea) on" | tail -n 
 for i in 1 2 3 4 5 6; do key DPAD_DOWN; sleep 0.4; done; sleep 0.6
 yshot ytm-party-guests
 key DPAD_CENTER; sleep 1.5
-screen_has "PARTY RULES" || echo "::warning::The party's rules did not open from their line"
+screen_has "Fade between songs" || echo "::warning::The party's rules did not open from their line"
 for i in 1 2 3 4 5 6 7 8 9 10; do screen_has "Guests pick from your liked songs" && break; key DPAD_DOWN; sleep 0.8; done
 yshot ytm-party-library
 key DPAD_CENTER; sleep 1.2; key DPAD_CENTER; sleep 1.2
@@ -3492,12 +3494,12 @@ yshot ytm-party-adding
 screen_has "ADDING SONGS" || echo "::warning::The ways a party takes songs did not open"
 key BACK; sleep 1
 [ "$(yt_log | grep -c "party adding" || true)" = "$pab" ] || echo "::warning::Looking at the ways a party takes songs changed how it takes them"
-screen_has "PARTY RULES" || echo "::warning::Back from the ways a party takes songs did not come back to its rules"
+screen_has "Fade between songs" || echo "::warning::Back from the ways a party takes songs did not come back to its rules"
 # Back puts the host's sheet away (counted from here: run 387's Back was taken by the music tab's
 # rows under Now Playing, and the sheet stayed over the skip and the words)
 # (the first Back folds the rules, the second is the sheet's)
 key BACK; sleep 1.5
-screen_has "PARTY RULES" && echo "::warning::Back did not fold the party's rules"
+screen_has "Fade between songs" && echo "::warning::Back did not fold the party's rules"
 psb=$(yt_log | grep -c "party sheet: closed by Back" || true)
 key BACK; sleep 2
 psa=$(yt_log | grep -c "party sheet: closed by Back" || true)
@@ -4087,7 +4089,7 @@ yshot yt-mine-out-foot
 # (a row passed over for three evenings says once what can be done with it; a row of one's own; and
 # what leads Home chosen by hand: critic round 77)
 yta --ez rows_passed true; yta --es tab home; sleep 5
-key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8; key DPAD_DOWN; sleep 1; key DPAD_DOWN; sleep 2
+for i in $(seq 1 18); do quick DPAD_UP; done; sleep 1; key DPAD_DOWN; sleep 1; key DPAD_DOWN; sleep 2
 yshot yt-mine-hint
 yt_log | grep -q "mine: told that" || echo "::warning::A row passed over did not say it can be moved or left out"
 yta --ez rows_passed false
@@ -4101,7 +4103,8 @@ else
   echo "::warning::No card on Home could be put in a row of one's own ($(menu_marks | cut -c1-240))"
 fi
 yta --es tab subscriptions; sleep 7
-key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1
+# (the page keeps the place it was left at, the channels' last tile: back to the first)
+for i in $(seq 1 15); do quick DPAD_LEFT; done; sleep 1; key DPAD_RIGHT; sleep 1
 if card_menu "Let it lead Home" 3 DPAD_RIGHT && menu_pick "Let it lead Home"; then
   yshot yt-mine-lead-menu
   key DPAD_CENTER; sleep 1.5

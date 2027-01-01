@@ -156,7 +156,7 @@ internal fun YtShowScreen(
                 val seen = whole.items.count { it.watchedPercent >= 95 }
                 val facts = listOfNotNull(
                         channel.takeIf { it.isNotEmpty() },
-                        if (looking && whole.items.size < 2) " " else if (looking) "${whole.items.size}+ $word" else if (!YtShows.complete(show)) "The rest didn\u2019t come" else "${whole.items.size} ${if (whole.items.size == 1) word.removeSuffix("s") else word}",
+                        if (looking && whole.items.size < 2) " ".takeIf { channel.isEmpty() } else if (looking) "${whole.items.size}+ $word" else if (!YtShows.complete(show)) "The rest didn\u2019t come" else "${whole.items.size} ${if (whole.items.size == 1) word.removeSuffix("s") else word}",
                         if (seen > 0 && seen == whole.items.size && !looking) "All seen" else if (seen > 0) "$seen seen" else null
                     ).joinToString("  \u00B7  ")
                 AnimatedContent(

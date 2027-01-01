@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.lumera.app.youtube.LyricsFinder
 import com.lumera.app.youtube.YtLyrics
@@ -284,7 +285,8 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // (beside a square cover closer, so two rows of a name and two of each line stand within it)
                 val gap = if (com.lumera.app.os.NeonOs.active && !wide) 16.dp else 28.dp
-                if (os) Box {
+                // (over the pool of night the words stand in, which reached in over a white sleeve as a grey smudge at its edge)
+                if (os) Box(Modifier.zIndex(1f)) {
                     // (the record comes out from behind the sleeve once that is in its place)
                     val spun by remember { derivedStateOf { record.value > 0f } }
                     val face = remember(disc) { disc?.let { d -> DiscSide.of(d.page.songs.map { it.durationMs }, d.at) } }

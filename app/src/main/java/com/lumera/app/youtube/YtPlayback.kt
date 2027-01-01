@@ -3061,11 +3061,11 @@ object YtPlayback {
         seriesJob?.cancel()
         seriesJob = scope.launch {
             // (the details first: they may hold the next episode themselves, and the full title)
-            val s = kotlinx.coroutines.withTimeoutOrNull(12_000) { _state.first { it.video?.id != video.id || (it.channelId != null && detailsOf.value == video.id) } } ?: return@launch
+            val s = kotlinx.coroutines.withTimeoutOrNull(5_000) { _state.first { it.video?.id != video.id || (it.channelId != null && detailsOf.value == video.id) } } ?: _state.value
             if (s.video?.id != video.id || series.isNotEmpty()) return@launch
             val title = video.title.ifBlank { s.title }
             val ask = YtSeries.query(title) ?: YtSeries.query(s.title) ?: return@launch
-            val channel = s.channelId ?: return@launch
+            val channel = s.channelId ?: YtSeries.channelFor(video, video.channel.ifBlank { s.channel }, title) ?: return@launch
             val hits = kotlinx.coroutines.withTimeoutOrNull(12_000) { runCatching { YtEngine.channelSearch(channel, ask) }.getOrNull() }?.items.orEmpty()
             val now = video.copy(channelId = channel)
             var after = YtSeries.after(now, hits, title = title).ifEmpty { YtSeries.after(now, hits, title = s.title) }

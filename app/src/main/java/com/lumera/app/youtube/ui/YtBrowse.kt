@@ -850,13 +850,14 @@ fun FeedScreen(
             }
         }
     }
+    val carryTop = restTop + with(androidx.compose.ui.platform.LocalDensity.current) { (if (hero) 24.dp else 4.dp).roundToPx() }
     // (what was left out, at the page's end: the last row stands whole over its chips, never cut off half
     // way with half the page empty under them; looks critic round 77)
     val atFoot by remember { androidx.compose.runtime.derivedStateOf { focusedKey == "left-out" } }
     LaunchedEffect(atFoot) {
         if (!atFoot || rowKeys.isEmpty()) return@LaunchedEffect
         kotlinx.coroutines.delay(40)
-        runCatching { list.animateScrollToItem(beforeNow.value + keysNow.value.lastIndex, -restTop) }
+        runCatching { list.animateScrollToItem(beforeNow.value + keysNow.value.lastIndex, -carryTop) }
     }
     val first = remember { FocusRequester() }
     // (Neon Tokyo OS: a row taken up from a card's menu is carried with Up and Down, OK puts it down and
@@ -864,7 +865,6 @@ fun FeedScreen(
     val carrying = carried != null
     val aside = animateFloatAsState(if (carrying) 1f else 0f, tween(180), label = "carryAside")
     // (its name clear of the fade under the head, where the focus leaves a row: it stood half melted)
-    val carryTop = restTop + with(androidx.compose.ui.platform.LocalDensity.current) { (if (hero) 24.dp else 4.dp).roundToPx() }
     LaunchedEffect(carried?.order) {
         val c = carried ?: return@LaunchedEffect
         androidx.compose.runtime.withFrameNanos {}
