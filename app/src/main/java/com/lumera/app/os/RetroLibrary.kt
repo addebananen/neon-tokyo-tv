@@ -236,10 +236,13 @@ object RetroLibrary {
         if (readAt != 0L && at - readAt < freshMs && made == readDemo) return now
         readAt = at
         readDemo = made
+        GameSeal.load(context)
         // The games sent to the box from a phone or a computer ("Add games"), RetroArch's to play
         val sent = sentGames(context)
         if (OsGames.demo && installed(context).isEmpty()) {
             val demo = demoLibrary()
+            // (one that has just come, in its film)
+            demo.games.firstOrNull { it.name == "Mario Kart 64" }?.let { GameSeal.demo(it.path) }
             now = if (sent.isEmpty()) demo else withSent(demo, sent)
             Log.i(TAG, "demo ${now.games.size} games, ${now.consoles.size} consoles, ${sent.size} sent")
             warm(context, lastGame(context) ?: demoPlaying())
@@ -644,6 +647,8 @@ object RetroLibrary {
      */
     fun play(context: Context, game: Game) {
         val app = context.applicationContext
+        // (from anywhere but its channel too, which tears the film off itself first)
+        if (GameSeal.sealed(game.path)) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ GameSeal.opened(app, game.path) }, 3_000L)
         if (game.pkg == DEMO_PKG) {
             Log.i(TAG, "play ${game.name} (${game.console.short}, demo)")
             remember(app, game)

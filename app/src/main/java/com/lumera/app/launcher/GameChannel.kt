@@ -302,6 +302,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     val lift = remember { Animatable(0f) }
     // The start's first moment: the words, the buttons and the box step out before the picture grows
     val leave = remember { Animatable(0f) }
+    /** How far off the film of a game never started is ([shrinkWrap]). */
+    val tear = remember { Animatable(0f) }
     // The one tube's way on from the TV's edges to the game's own screen, where it stays lit
     val settle = remember { Animatable(0f) }
     val player = remember { GameThemePlayer(context, scope) { while (open.value < 1f) delay(16) } }
@@ -526,6 +528,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         Log.i(TAG, "start ${game.title}")
         // (asked for at the press; everything drawn here covers the wait)
         val c = game.classic
+        // (its first start: the film it came in goes first, along the press; the game is on its way meanwhile)
+        val isNew = c != null && com.lumera.app.os.GameSeal.sealed(c.path)
         if (turnOf != null && c != null) {
             // (the box is theirs from here, as from Profiles, and the game opens at their place. A moment
             // after the press: Home puts on their look behind, and that must not hold the light)
@@ -552,6 +556,14 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         // (and nothing that was still being looked for is heard later, over the game)
         player.hush(300)
         rise[0] = scope.launch {
+            if (isNew && !still) {
+                Log.i(TAG, "its film comes off")
+                tear.snapTo(0.02f)
+                HomeGamesHook.filmAt?.let { h -> tear.snapTo(h); delay(1500); Log.i(TAG, "film held"); delay(12_000); HomeGamesHook.filmAt = null }
+                tear.animateTo(1f, tween(900, easing = androidx.compose.animation.core.LinearEasing))
+            }
+            if (isNew) com.lumera.app.os.GameSeal.opened(context, c!!.path)
+            tear.snapTo(0f)
             HomeGamesHook.channelLift?.let { h -> leave.snapTo(1f); lift.snapTo(h); delay(1500); Log.i(TAG, "lifted"); delay(12_000); HomeGamesHook.channelLift = null }
             launch { leave.animateTo(1f, tween(if (still) 80 else 170)) }
             // (the stage back in its place first, where it had stepped aside for the list)
@@ -842,7 +854,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                         label = "Channel",
                         modifier = Modifier.fillMaxSize()
                     ) { i ->
-                        ChannelFace(games[i], onAwake = { if (i == at) awake[0] = it }, waking = i == at && waking?.sure == true, night = { if (i == at) { clock.floatValue; dusk.value * (1f - (waking?.along() ?: 0f)) } else 0f }, over = (played?.picture ?: looking?.picture ?: opening).takeIf { i == at }, film = played?.c?.takeIf { i == at && it.clip }, kept = played?.c.takeIf { i == at }, reel = { if (i == at) reeling else 0f }, first = !turned, lift = { lift.value }, leave = { leave.value }, aside = { aside }, lit = { if (turned || still) 1f else ((settle.value - 0.8f) / 0.2f).coerceIn(0f, 1f) }, clock = { clock.floatValue }, beat = { beat.floatValue })
+                        ChannelFace(games[i], onAwake = { if (i == at) awake[0] = it }, waking = i == at && waking?.sure == true, night = { if (i == at) { clock.floatValue; dusk.value * (1f - (waking?.along() ?: 0f)) } else 0f }, over = (played?.picture ?: looking?.picture ?: opening).takeIf { i == at }, film = played?.c?.takeIf { i == at && it.clip }, kept = played?.c.takeIf { i == at }, reel = { if (i == at) reeling else 0f }, first = !turned, lift = { lift.value }, leave = { leave.value }, aside = { aside }, lit = { if (turned || still) 1f else ((settle.value - 0.8f) / 0.2f).coerceIn(0f, 1f) }, clock = { clock.floatValue }, beat = { beat.floatValue }, torn = { if (i == at) tear.value else 0f })
                     }
                     ChannelControls(
                         game, games.getOrNull(at - 1), games.getOrNull(at + 1), color, player,
@@ -1004,7 +1016,7 @@ private fun DrawScope.onFloor(at: Offset, across: Float, tall: Float, of: Color)
 
 /** Everything a channel shows of its game but the buttons: its light, its picture or its screen and box, its name. */
 @Composable
-private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not. */ onAwake: (Boolean) -> Unit, /** Its PC is being woken. */ waking: Boolean, /** How dark it stands while its PC sleeps. */ night: () -> Float, over: ImageBitmap?, /** A clip of it playing on its screen. */ film: com.lumera.app.overlay.GameCapture.Capture?, /** The kept one that stands there as the room plays itself. */ kept: com.lumera.app.overlay.GameCapture.Capture?, /** How far the lights are down for it. */ reel: () -> Float, first: Boolean, lift: () -> Float, leave: () -> Float, aside: () -> Float, lit: () -> Float, clock: () -> Float, beat: () -> Float) {
+private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not. */ onAwake: (Boolean) -> Unit, /** Its PC is being woken. */ waking: Boolean, /** How dark it stands while its PC sleeps. */ night: () -> Float, over: ImageBitmap?, /** A clip of it playing on its screen. */ film: com.lumera.app.overlay.GameCapture.Capture?, /** The kept one that stands there as the room plays itself. */ kept: com.lumera.app.overlay.GameCapture.Capture?, /** How far the lights are down for it. */ reel: () -> Float, first: Boolean, lift: () -> Float, leave: () -> Float, aside: () -> Float, lit: () -> Float, clock: () -> Float, beat: () -> Float, /** How far off its film is, as its first start tears it. */ torn: () -> Float = { 0f }) {
     val color = lightOf(g)
     val steam = if (g.pc != null) rememberSteamArt(g.title) else Triple(null, null, null)
     val hero = steam.second
@@ -1127,7 +1139,9 @@ private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not
                     }
                 // (no box known anywhere: one of the OS's own, in its console's colour)
                 val context = LocalContext.current
-                (cover ?: rememberOwnBox(context, g))?.let { GameBox(it, color, angle, beat, place) }
+                val isNew = com.lumera.app.os.GameSeal.sealed(g.classic?.path)
+                val tearing by remember { androidx.compose.runtime.derivedStateOf { torn() > 0f } }
+                (cover ?: rememberOwnBox(context, g))?.let { GameBox(it, color, angle, beat, place, film = if (isNew || tearing) torn else null) }
             }
         }
         // (the room playing itself: when what is seen was kept, under it)
@@ -1436,7 +1450,7 @@ internal fun GameScreen(scene: ImageBitmap, color: Color, beat: () -> Float, lit
  * screen behind it, its reflection on the floor under it.
  */
 @Composable
-internal fun GameBox(art: ImageBitmap, color: Color, angle: () -> Float, beat: () -> Float, modifier: Modifier) {
+internal fun GameBox(art: ImageBitmap, color: Color, angle: () -> Float, beat: () -> Float, modifier: Modifier, /** How far the film it came in has gone: 0 whole round it, 1 off; null for a box without. */ film: (() -> Float)? = null) {
     val front = remember(art) { art.asAndroidBitmap() }
     // (the spine wears the front's own outermost edge in four broad fields, as a printed one has: drawn out line
     // by line it was a smear; visual critic 17)
@@ -1535,6 +1549,16 @@ internal fun GameBox(art: ImageBitmap, color: Color, angle: () -> Float, beat: (
                 n.drawPath(outline, shade)
                 shade.shader = null
             }
+        }
+        // The film a new game stands in, on its front, until its first start tears it off
+        val off = film?.invoke() ?: 1f
+        if (off < 1f && shown(face)) drawIntoCanvas { c ->
+            val n = c.nativeCanvas
+            val k = n.save()
+            turnBy.setPolyToPoly(floatArrayOf(0f, 0f, w, 0f, w, h, 0f, h), 0, face, 0, 4)
+            n.concat(turnBy)
+            shrinkWrap(w, h, off)
+            n.restoreToCount(k)
         }
         if (shown(face)) drawLine(
             lerp(color, Color.White, 0.5f).copy(alpha = 0.45f + 0.4f * beat()),

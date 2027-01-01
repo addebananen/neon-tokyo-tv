@@ -204,6 +204,7 @@ internal fun BoxOnShelf(
     val kept = boxSize(g)
     val size = remember(art, kept) { art?.let { standing(it.width / it.height.toFloat(), kept) } ?: kept }
     val corner = 5.dp
+    val isNew = com.lumera.app.os.GameSeal.sealed(g.classic?.path)
     val wayIn = g.pc?.isFrontEnd == true
     val color = if (wayIn) Color(0xFF8E7CFF) else g.color
     Standing(
@@ -216,6 +217,8 @@ internal fun BoxOnShelf(
             // (light from above along its upper edges, as on a printed box under a lamp)
             val w = 1.dp.toPx()
             drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.3f), 0.3f to Color.White.copy(alpha = 0.06f), 1f to Color.Transparent), Offset(w / 2f, w / 2f), Size(this.size.width - w, this.size.height - w), CornerRadius(corner.toPx()), style = Stroke(w))
+            // (just come, never started: in its film still)
+            if (isNew) shrinkWrap(this.size.width, this.size.height, 0f)
             if (lit() < 1f) drawRect(Night.copy(alpha = 0.2f * (1f - lit())))
             rim(lit(), corner)
         }) {
@@ -369,6 +372,56 @@ internal fun DrawScope.ownSea(c: Color, seed: Int, sun: Boolean = true) {
     }
     drawRect(Color.White.copy(alpha = 0.24f), Offset(0f, horizon), Size(w, (h * 0.003f).coerceAtLeast(1f)))
 }
+
+// ---------------------------------------------------------------------------------------------
+// The film a new game stands in
+
+/**
+ * The shrink-wrap over a box's front, [w] by [h] at the origin: the light in its folds, its seam and
+ * the strip it is opened by. [off] of the way off (0 whole): the strip runs along under the lid, then
+ * the film parts there, its lid up and away and the rest down off the box and out of the light.
+ */
+internal fun DrawScope.shrinkWrap(w: Float, h: Float, off: Float) {
+    val cut = h * 0.13f
+    val along = (off / 0.42f).coerceIn(0f, 1f)
+    val fall = ((off - 0.36f) / 0.64f).coerceIn(0f, 1f).let { it * it }
+    fun film(top: Float, foot: Float) {
+        val a = 1f - fall
+        drawRect(Color.White.copy(alpha = 0.055f * a), Offset(0f, top), Size(w, foot - top))
+        clipPath(Path().apply { addRect(Rect(0f, top, w, foot)) }) {
+            // (broad light across it, as from a shop's lamp, and the tight folds at its corners)
+            drawPath(Path().apply { moveTo(w * 0.1f, 0f); lineTo(w * 0.34f, 0f); lineTo(w * 0.02f, h * 0.62f); lineTo(0f, h * 0.62f); lineTo(0f, h * 0.2f); close() }, Brush.linearGradient(0f to Color.White.copy(alpha = 0.3f * a), 1f to Color.White.copy(alpha = 0.02f * a), start = Offset(w * 0.2f, 0f), end = Offset(0f, h * 0.6f)))
+            drawPath(Path().apply { moveTo(w, h * 0.46f); lineTo(w, h * 0.66f); lineTo(w * 0.62f, h); lineTo(w * 0.48f, h); close() }, Brush.linearGradient(0f to Color.White.copy(alpha = 0.2f * a), 1f to Color.White.copy(alpha = 0.02f * a), start = Offset(w, h * 0.5f), end = Offset(w * 0.5f, h)))
+            val fold = Color.White.copy(alpha = 0.34f * a)
+            val thin = (w * 0.006f).coerceAtLeast(1f)
+            for ((x, y, dx, dy) in Folds) drawLine(fold, Offset(w * x, h * y), Offset(w * (x + dx), h * (y + dy)), thin)
+        }
+    }
+    val lid = Path().apply { addRect(Rect(-w, -h, w * 2f, cut)) }
+    if (fall <= 0f) film(0f, h) else {
+        drawContext.canvas.save()
+        drawContext.transform.translate(w * 0.06f * fall, -h * 0.3f * fall)
+        clipPath(lid) { film(0f, cut) }
+        drawContext.canvas.restore()
+        drawContext.canvas.save()
+        drawContext.transform.translate(-w * 0.05f * fall, h * 0.9f * fall)
+        drawContext.transform.rotate(-7f * fall, Offset(0f, h))
+        film(cut, h)
+        drawContext.canvas.restore()
+    }
+    // (the strip: gold as they were, gone as far as it has been pulled, a glint where it is now)
+    if (along < 1f) {
+        val x = w * along
+        drawRect(Brush.verticalGradient(0f to Color(0xFFFFE9B0), 1f to Color(0xFFD9A441), startY = cut - h * 0.008f, endY = cut + h * 0.008f), Offset(x, cut - h * 0.007f), Size(w - x, h * 0.014f), alpha = 0.9f)
+        if (along > 0f) drawCircle(Brush.radialGradient(0f to Color.White, 0.3f to Color(0x99FFE9B0), 1f to Color(0x00FFE9B0), center = Offset(x, cut), radius = w * 0.16f), w * 0.16f, Offset(x, cut))
+    }
+}
+
+/** Where the film folds at the corners: from, and how far. */
+private val Folds = listOf(
+    floatArrayOf(0f, 0.045f, 0.12f, -0.03f), floatArrayOf(0f, 0.02f, 0.06f, 0.05f), floatArrayOf(1f, 0.03f, -0.11f, 0.02f), floatArrayOf(1f, 0.955f, -0.13f, 0.03f),
+    floatArrayOf(1f, 0.985f, -0.05f, -0.06f), floatArrayOf(0f, 0.96f, 0.1f, 0.02f), floatArrayOf(0.46f, 1f, 0.03f, -0.035f), floatArrayOf(0.6f, 0f, -0.02f, 0.03f)
+)
 
 // ---------------------------------------------------------------------------------------------
 // The glass itself
