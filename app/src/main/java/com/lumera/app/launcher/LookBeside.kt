@@ -129,8 +129,14 @@ internal fun BoxScope.LookBeside(
         // (the picker is gone by then, Home has its own look back and its rows are up)
         delay(if (tried) 1_100 else 560)
         val service = NeonOverlayService.current
-        still = if (service == null) null else withTimeoutOrNull(9_000L) {
-            suspendCancellableCoroutine { c -> ScreenStill.take(service, wide = 1920) { if (c.isActive) c.resume(it) } }
+        // (asked twice: the system refuses a still within a second of another, and a busy box may sit on the first)
+        for (i in 0..1) {
+            if (service == null || still != null) break
+            if (i > 0) delay(1_100)
+            still = withTimeoutOrNull(12_000L) {
+                suspendCancellableCoroutine { c -> ScreenStill.take(service, wide = 1920) { if (c.isActive) c.resume(it) } }
+            }
+            if (still == null) android.util.Log.w("OsThemes", "no still of Home to stand beside (${i + 1})")
         }
         if (still == null) at.snapTo(0f) else { withFrameNanos { }; withFrameNanos { } }
         tryIt()
@@ -218,7 +224,8 @@ internal fun BoxScope.LookBeside(
                     val p = measurable.measure(limits.copy(minWidth = 0, maxWidth = 250.dp.roundToPx()))
                     layout(0, 0) {
                         val x = at.value * limits.maxWidth
-                        p.place((if (left) x - 26.dp.toPx() - p.width else x + 26.dp.toPx()).toInt(), 0)
+                        // (no still to be had: the new look has the whole screen, its name in the middle of it)
+                        p.place((if (!left && still == null) (limits.maxWidth - p.width) / 2f else if (left) x - 26.dp.toPx() - p.width else x + 26.dp.toPx()).toInt(), 0)
                     }
                 }
                 .graphicsLayer {

@@ -323,7 +323,7 @@ sleep 5
 shot themes-opened-on-wake
 key BACK
 sleep 4
-adb logcat -d -s OsThemes:I > "$OUT/themes.txt" 2>&1
+adb logcat -d -s OsThemes:I ScreenStill:I > "$OUT/themes.txt" 2>&1
 for kind in look films; do
   grep -q "trying $kind:" "$OUT/themes.txt" || echo "::warning::the picker's $kind tab never tried a card"
 done
@@ -436,7 +436,7 @@ if t_photos; then
   # The welcome's look step, with a look of the person's own photo beside the three
   t_welcome_photo() { t_home --es welcome 3; sleep 8; key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; sleep 9; shot welcome-look-photo; t_home --es welcome off; sleep 3; }
   t_welcome_photo
-  adb logcat -d -s OsPhotoLooks:I PhotoEvening:I PictureStill:I OsThemes:I > "$OUT/photo-looks.txt" 2>&1
+  adb logcat -d -s OsPhotoLooks:I PhotoEvening:I PictureStill:I OsThemes:I PlaneSurface:I NeonGlass:I > "$OUT/photo-looks.txt" 2>&1
 fi
 fi
 

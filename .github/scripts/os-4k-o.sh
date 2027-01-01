@@ -252,7 +252,7 @@ sleep 15
 shot album-saver-other
 key DPAD_CENTER
 sleep 6
-adb logcat -d -s Album:I AlbumPage:I AlbumUpload:W AndroidRuntime:E > "$OUT/album-log.txt" 2>&1
+adb logcat -d -s Album:I PlaneSurface:I NeonGlass:I AlbumPage:I AlbumUpload:W AndroidRuntime:E > "$OUT/album-log.txt" 2>&1
 grep -q "FATAL" "$OUT/album-log.txt" && fail "the album crashed: $(grep -A3 FATAL "$OUT/album-log.txt" | head -n 4 | tr '\n' ' ')"
 adb forward --remove tcp:18090 > /dev/null 2>&1
 rm -rf "$photos"

@@ -336,8 +336,10 @@ internal class NeonGlassRenderer private constructor() {
         }
         // (a surface the player still holds takes the canvas and shows nothing, without a word)
         var waited = 0
-        while (framesIn == before && waited < PAINT_WAIT_MS) { Thread.sleep(20); waited += 20 }
-        framesIn != before
+        // (a chip drawn in software hears of it only when its frame is through, seconds later)
+        val most = if (softChip) PAINT_WAIT_MS * 6 else PAINT_WAIT_MS
+        while (framesIn == before && waited < most) { Thread.sleep(20); waited += 20 }
+        (framesIn != before).also { if (!it) Log.i(TAG, "the picture painted did not come in $waited ms") }
     }.getOrElse {
         Log.w(TAG, "can't paint the film's surface yet: ${it.message}")
         false
