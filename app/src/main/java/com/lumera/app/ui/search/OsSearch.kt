@@ -625,6 +625,8 @@ internal fun OsSearch(
                 // and the focus went with them, to the side menu. It goes to the keys at the first)
                 var below by remember { mutableStateOf(false) }
                 LaunchedEffect(state.query) { if (below && state.query.isNotEmpty()) runCatching { entryRequester.requestFocus() } }
+                // (Up from the first kind, which stands left of every wish, went nowhere)
+                val firstWish = remember { FocusRequester() }
                 Column(Modifier.onFocusChanged { below = it.hasFocus }) {
                 // Before a search: the evening it is, and what to look for on it, a press each
                 if (!searching && com.lumera.app.os.NeonOs.box) {
@@ -633,7 +635,7 @@ internal fun OsSearch(
                     val rest = androidx.compose.runtime.rememberCoroutineScope()
                     val rested = remember { com.lumera.app.os.OsRested(rest) }
                     LaunchedEffect(wishes) { android.util.Log.i("OsSearch", "tonight: ${OsTonight.head(evening)}: ${wishes.joinToString { it.said }}") }
-                    OsHitLine(OsTonight.head(evening), wishes, pill = { w, focused ->
+                    OsHitLine(OsTonight.head(evening), wishes, first = firstWish, pill = { w, focused ->
                         Text(
                             w.said, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1, softWrap = false,
                             modifier = Modifier.padding(start = 9.dp)
@@ -649,7 +651,7 @@ internal fun OsSearch(
                 }
                 // Before a search: the catalogs as chips, one line, no menus to open
                 if (!searching && state.availableCatalogs.size + state.availableTypes.size > 1) {
-                    OsChips(state, viewModel)
+                    OsChips(state, viewModel, over = firstWish.takeIf { com.lumera.app.os.NeonOs.box })
                     Spacer(Modifier.height(14.dp))
                 } else {
                     Spacer(Modifier.height(6.dp))
@@ -782,7 +784,7 @@ private fun OsKey(key: String, onClick: () -> Unit, modifier: Modifier, label: S
 }
 
 @Composable
-private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewModel) {
+private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewModel, over: FocusRequester? = null) {
     data class Chip(val label: String, val on: Boolean, val gap: Boolean = false, val pick: () -> Unit)
     val chips = buildList {
         if (state.availableTypes.size > 1) state.availableTypes.forEach { t ->
@@ -836,6 +838,7 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
                         else Modifier
                     )
                     .then(if (i == chips.lastIndex) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
+                    .then(if (i == 0 && over != null) Modifier.focusProperties { up = over } else Modifier)
                     .height(32.dp)
                     .clip(shape)
                     // Chosen as everywhere else in the OS: a filled grey pill, never a coloured ring
@@ -970,7 +973,7 @@ private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (co
 
 /** One line of hits over the titles: its kind in small caps, then pills that melt out at the page's margin. */
 @Composable
-private fun <T> OsHitLine(label: String, hits: List<T>, pill: @Composable (T, Boolean) -> Unit, onFocus: (T) -> Unit = {}, onOpen: (T) -> Unit) {
+private fun <T> OsHitLine(label: String, hits: List<T>, first: FocusRequester? = null, pill: @Composable (T, Boolean) -> Unit, onFocus: (T) -> Unit = {}, onOpen: (T) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
         // (every line's pills start at one x, whatever its label: "Live TV" and "On TV" set them
         // 10 px apart, whole-OS round 56)
@@ -984,6 +987,7 @@ private fun <T> OsHitLine(label: String, hits: List<T>, pill: @Composable (T, Bo
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .then(if (i == hits.lastIndex) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
+                        .then(if (i == 0 && first != null) Modifier.focusRequester(first) else Modifier)
                         .height(32.dp)
                         .clip(RoundedCornerShape(50))
                         .background(if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.1f))

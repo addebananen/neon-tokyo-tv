@@ -90,7 +90,15 @@ internal object LiveHandOver {
         main.removeCallbacks(nobodyCame)
         nobodyCame.run()
         back = url to player
-        main.postDelayed(nobodyCame, 1_500)
+        android.util.Log.i("NeonLive", "handed back to the guide")
+        // (the focus finds its way to the channel's row first: on a slow start that took over a second)
+        main.postDelayed(nobodyCame, 4_000)
+    }
+
+    /** The guide shows another channel, or is left: what was given back is let go of. */
+    fun drop() {
+        main.removeCallbacks(nobodyCame)
+        nobodyCame.run()
     }
 
     fun waits(url: String?): Boolean = url != null && back?.first == url

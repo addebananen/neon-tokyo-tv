@@ -136,18 +136,7 @@ class ProfileViewModel @Inject constructor(
                 )
                 if (updatedProfile != null) dao.updateProfile(updatedProfile)
             } else {
-                val profileId = dao.insertProfile(
-                    ProfileEntity(
-                        name = tempName,
-                        avatarRef = tempAvatarRef,
-                        themeId = tempThemeId,
-                        navPosition = "left",
-                        homeTabLayout = "cinematic",
-                        roundCorners = true,
-                        // Cast, trailers and More like this from the start, when the build has a TMDB key
-                        tmdbEnabled = com.lumera.app.BuildConfig.TMDB_API_KEY.isNotBlank()
-                    )
-                ).toInt()
+                val profileId = dao.insertProfile(newProfile(tempName, tempAvatarRef, tempThemeId)).toInt()
                 if (profileId > 0) {
                     profileConfigurationManager.markPendingSetup(profileId)
                 }
@@ -167,6 +156,56 @@ class ProfileViewModel @Inject constructor(
             pruneUnusedPhotos()
         }.invokeOnCompletion { finishing = false }
     }
+
+    /**
+     * Neon Tokyo OS: the film profile of whoever's Home is on, ready to watch, made from that Home when
+     * there is none ([OsHousehold]); null when the film app has people of its own to choose from.
+     */
+    suspend fun ofTheHousehold(): Int? = withContext(Dispatchers.IO + NonCancellable) {
+        runCatching {
+            val homes = com.lumera.app.launcher.HomeProfiles.get(context)
+            val all = homes.profiles.value
+            val on = homes.active()
+            val films = dao.getProfiles().first()
+            val ties = OsHousehold.ties(context).toMutableMap()
+            val plan = OsHousehold.plan(all.map { OsHousehold.One(it.id, it.name) }, on.id, films.associate { it.id to it.name }, ties.mapValues { it.value.film })
+            // (whose Home it is first: they are the one waiting)
+            plan.make.sortedByDescending { it == on.id }.forEach { id ->
+                val home = all.first { it.id == id }
+                val face = OsHousehold.face(context, home) ?: "avatar_1"
+                val made = dao.insertProfile(newProfile(home.name.trim().ifEmpty { "Neon" }, face, com.lumera.app.os.NeonOs.baseThemeId)).toInt()
+                if (made > 0) {
+                    profileConfigurationManager.markPendingSetup(made)
+                    OsHousehold.Tie(made, home.name, home.photo.orEmpty(), face).let { ties[id] = it; OsHousehold.tie(context, id, it) }
+                    android.util.Log.i("NeonProfiles", "the film app takes a Home's profile: $made")
+                }
+            }
+            // (a name or a picture changed on Home since goes along, where it still is the one taken from there)
+            ties.forEach { (id, t) ->
+                val home = all.firstOrNull { it.id == id } ?: return@forEach
+                if (home.name == t.name && home.photo.orEmpty() == t.photo) return@forEach
+                val film = dao.getProfileById(t.film) ?: return@forEach
+                val name = if (film.name == t.name && home.name.isNotBlank()) home.name.trim() else film.name
+                val face = if (film.avatarRef == t.avatar) OsHousehold.face(context, home) ?: film.avatarRef else film.avatarRef
+                dao.updateProfile(film.copy(name = name, avatarRef = face))
+                OsHousehold.tie(context, id, OsHousehold.Tie(t.film, home.name, home.photo.orEmpty(), if (film.avatarRef == t.avatar) face else t.avatar))
+            }
+            val who = plan.sign ?: ties[on.id]?.film?.takeIf { on.id in plan.make } ?: return@runCatching null
+            if (profileConfigurationManager.needsInitialSetup(who)) profileConfigurationManager.prepareNewProfile(who)
+            who
+        }.onFailure { android.util.Log.w("NeonProfiles", "the household's profile could not be taken", it) }.getOrNull()
+    }
+
+    private fun newProfile(name: String, avatar: String, theme: String) = ProfileEntity(
+        name = name,
+        avatarRef = avatar,
+        themeId = theme,
+        navPosition = "left",
+        homeTabLayout = "cinematic",
+        roundCorners = true,
+        // Cast, trailers and More like this from the start, when the build has a TMDB key
+        tmdbEnabled = com.lumera.app.BuildConfig.TMDB_API_KEY.isNotBlank()
+    )
 
     /** A new photo for [profile], straight from the profile screen. */
     fun setProfilePhoto(profile: ProfileEntity, avatarRef: String) {

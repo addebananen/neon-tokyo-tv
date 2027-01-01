@@ -501,8 +501,8 @@ fun LiveTvPlayer(
                 (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING) && player.playWhenReady &&
                 player.currentMediaItem?.localConfiguration?.uri?.toString() == on.url
             if (asItPlays) LiveHandOver.giveBack(on!!.url, player) else player.letGo()
-            if (com.lumera.app.os.NeonOs.box && handsBack.value && !asItPlays) android.util.Log.i(
-                "NeonLive", "not handed back: state ${player.playbackState}, behind $behindMs/$stepMs, held ${pausedSince != 0L}, replay ${fromStart != 0L || replaying || catching}, problem ${problem != null}"
+            if (com.lumera.app.os.NeonOs.box && !asItPlays) android.util.Log.i(
+                "NeonLive", "not handed back: asked ${handsBack.value}, state ${player.playbackState}, behind $behindMs/$stepMs, held ${pausedSince != 0L}, replay ${fromStart != 0L || replaying || catching}, problem ${problem != null}"
             )
         }
     }

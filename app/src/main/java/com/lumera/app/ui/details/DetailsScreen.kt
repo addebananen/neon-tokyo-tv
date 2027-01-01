@@ -1036,8 +1036,11 @@ private fun DetailsScreenBody(
                     // (the word its ticket is stamped with, on the film's own page too: what was said of it
                     // was only ever seen on the Watchlist, critic film round 70)
                     if (com.lumera.app.os.NeonOs.box) {
-                        val said = remember(currentMovie.id) { com.lumera.app.ui.watchlist.OsStamps.of(detailsContext, viewModel.osProfile, currentMovie.id) }
-                        if (said != null) com.lumera.app.ui.watchlist.OsStamp(said, lit = { 0f }, modifier = Modifier.padding(start = 10.dp))
+                        // (read off the main thread, whole-OS critic round 67's StrictMode)
+                        val said by androidx.compose.runtime.produceState<String?>(null, currentMovie.id) {
+                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.ui.watchlist.OsStamps.of(detailsContext.applicationContext, viewModel.osProfile, currentMovie.id) }
+                        }
+                        said?.let { com.lumera.app.ui.watchlist.OsStamp(it, lit = { 0f }, modifier = Modifier.padding(start = 10.dp)) }
                     }
                 }
 
@@ -3281,7 +3284,8 @@ private fun BestSourceLine(
                 Box(Modifier.size(8.dp).border(1.5.dp, textColor.copy(alpha = 0.55f), CircleShape))
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = if (still) "Still no source" else "No source yet",
+                    // (and why: the button's "Look again" gave no reason, whole-OS critic round 67)
+                    text = if (still) "Asked again just now: still no source" else "No source yet: none of your add-ons has it",
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, shadow = shade),
                     color = textColor.copy(alpha = 0.8f),
                     maxLines = 1

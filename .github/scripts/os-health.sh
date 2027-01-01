@@ -321,8 +321,9 @@ if screen_has "Create First Profile\\|Create profile"; then
   key DPAD_CENTER; sleep 4
 fi
 # (and past Who's watching?, as the motion pass does: without this press every health run until 745
-# measured the film app standing on that page, with no rows, no posters and no hero)
-key DPAD_CENTER
+# measured the film app standing on that page, with no rows, no posters and no hero. Not asked on the
+# box since the film round 71: it takes the household's own profile)
+screen_has "watching?" && key DPAD_CENTER
 if ! wait_for "Continue\\|Popular\\|Trending\\|Top\\|Search" 40; then
   adb exec-out screencap -p > "$OUT/health-films-first.png"
   fail "the film app showed no rows at its first start (health-films-first.png)"

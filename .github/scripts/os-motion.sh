@@ -350,6 +350,9 @@ if want b; then
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
 sleep 10
 shot film-start
+# (the box's own household is taken: nobody is asked who they are again)
+adb logcat -d -s NeonProfiles:I | grep "takes a Home" | tail -n 2 > "$OUT/household.txt"
+screen_has "Create First Profile\\|Create profile" && echo "::warning::the film app welcomed the household a second time"
 if screen_has "Create First Profile\\|Create profile"; then
   key DPAD_CENTER
   wait_for "call you" 15
@@ -366,7 +369,7 @@ if screen_has "Create First Profile\\|Create profile"; then
   key DPAD_CENTER; sleep 2   # avatar
   key DPAD_CENTER; sleep 4   # theme
 fi
-key DPAD_CENTER
+screen_has "watching?" && key DPAD_CENTER
 wait_for "Continue\\|Popular\\|Trending\\|Top" 60 || fail "the film app never showed catalog rows"
 sleep 8
 shot film-home
@@ -1166,7 +1169,7 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   # Back in the guide, the channel watched last plays on in the guide's window at once, with its
   # sound (a speaker beside LIVE), the focus on its row
   adb exec-out screencap -p > "$OUT/live-guide-playing-on.png"
-  adb logcat -d -s NeonLive:* | grep "preview: \|back in the guide\|not handed back" | tail -n 5 > "$OUT/live-playing-on-log.txt"
+  adb logcat -d -s NeonLive:* | grep "preview: \|back in the guide\|handed back" | tail -n 6 > "$OUT/live-playing-on-log.txt"
   adb logcat -d -s NeonLive:* | grep -c "goes on over the whole screen" | sed "s/^/handed over: /" >> "$OUT/live-playing-on-log.txt"
   grep -qE "preview: playing .* with sound|preview: goes on" "$OUT/live-playing-on-log.txt" || echo "::warning::Back in the guide, the channel watched never played on in its window"
   grep -q "preview: goes on" "$OUT/live-playing-on-log.txt" || echo "::warning::Back in the guide, its window tuned in again rather than take the player back"
@@ -1934,8 +1937,11 @@ if called || { key DPAD_UP; sleep 0.6; called; }; then
   adb exec-out screencap -p > "$OUT/search-called-found.png"
 else
   echo "::warning::the search never offered the ones called Beautiful"
+  adb exec-out screencap -p > "$OUT/search-called.png"
 fi
+adb logcat -d -s OsSearch:I | grep -E "tonight|called" | tail -n 4 > "$OUT/search-called.txt"
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab watchlist > /dev/null 2>&1; sleep 6
+key DPAD_RIGHT; sleep 1
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
 focus_seek "Tokyo Nights" DPAD_RIGHT 4 || focus_seek "Tokyo Nights" DPAD_LEFT 4
 # (a film seen once, its page never open here, with no network: on what the box keeps of it)
@@ -4265,7 +4271,7 @@ if screen_has "Create First Profile\\|Create profile"; then
   key ENTER; sleep 2; screen_has "Enter Name" && { key ENTER; sleep 2; }
   key DPAD_CENTER; sleep 2; key DPAD_CENTER; sleep 4
 fi
-key DPAD_CENTER
+screen_has "watching?" && key DPAD_CENTER
 wait_for "Continue\\|Popular\\|Trending\\|Top" 60 || fail "the film app never showed catalog rows"
 sleep 8
 asked from || true

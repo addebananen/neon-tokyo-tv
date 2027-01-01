@@ -310,6 +310,7 @@ fun LiveTvScreen(
     val due = if (osGuide && playing == null) LiveReminders.due(clock) else null
     // (whether the guide shows its hero and window now: the reminder stands in the window then)
     var guideHeroShown by remember { mutableStateOf(false) }
+    LaunchedEffect(playedOn) { if (playedOn == null && com.lumera.app.os.NeonOs.box) LiveHandOver.drop() }
     LaunchedEffect(due) { if (due != null) android.util.Log.i("NeonLive", "reminder due: ${due.title}") }
     var eatKeyUp by remember { mutableStateOf(-1) }
 
