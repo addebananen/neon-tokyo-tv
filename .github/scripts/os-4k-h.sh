@@ -345,11 +345,20 @@ b_home() { # <board>: that board (stand-ins for a family's own), the focus on th
 b_said() { adb logcat -d -s HomeBoard:I | grep -c "$1"; }
 b_until() { local _; for _ in $(seq 1 40); do [ "$(b_said "$1")" -gt "$2" ] && return 0; sleep 0.5; done; echo "::warning::the widgets never said \"$1\""; return 1; }
 b_up() { local n; n=$(b_said "up, "); key DPAD_DOWN; b_until "up, " "$n"; sleep 12; }
+# OK held on a widget: its tools. (Run 1077: the emulator stood still for 13 s and the hold came
+# through as a plain OK, which opened Tonight's page, and everything after it went wrong: then
+# that page is closed and OK held once more)
+b_hold() {
+  local n; n=$(b_said "tools for")
+  adb shell input keyevent --longpress DPAD_CENTER; b_until "tools for" "$n" && return 0
+  key BACK; sleep 12
+  adb shell input keyevent --longpress DPAD_CENTER; b_until "tools for" "$n"
+}
 b_home family
 h_shot board-family-rest
 b_up
 h_shot board-family
-n=$(b_said "tools for"); adb shell input keyevent --longpress DPAD_CENTER; b_until "tools for" "$n"; sleep 9
+b_hold; sleep 9
 h_shot board-tools
 key DPAD_CENTER; sleep 3; key DPAD_RIGHT; sleep 9
 h_shot board-moving
@@ -414,7 +423,7 @@ grep -q "call Tokyo" "$h_log" || fail "widgets: no reminder could be set on a ci
 grep -q "started anew" "$h_log" || fail "widgets: the three questions made no board"
 # (then one at a time, from the gallery: the first row's tools, Add a widget)
 b_home default; b_up
-n=$(b_said "tools for"); adb shell input keyevent --longpress DPAD_CENTER; b_until "tools for" "$n"; sleep 4
+b_hold; sleep 4
 key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 2
 n=$(b_said "gallery,"); key DPAD_CENTER; b_until "gallery," "$n"; sleep 24
 h_shot board-gallery
