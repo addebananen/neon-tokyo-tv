@@ -537,7 +537,8 @@ private fun PlaceLine(p: GuidePlace, now: Boolean, held: Boolean, onFocus: (Bool
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 BasicText(p.name, style = guideWords(15f, 0.76f + 0.24f * lit).copy(lineHeight = 19.sp), maxLines = 1)
-                if (now) BasicText(p.says, style = guideWords(13f, 0.84f).copy(lineHeight = 17.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                // (once the line has grown enough to hold it: it stood cut in half on its way, run 1155)
+                if (lit > 0.6f) BasicText(p.says, style = guideWords(13f, 0.84f).copy(lineHeight = 17.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp).graphicsLayer { alpha = ((lit - 0.6f) / 0.4f).coerceIn(0f, 1f) })
             }
         }
     }
