@@ -424,7 +424,35 @@ private fun allThemes(): List<OsTheme> =
  * wears is no one look whole: so the Control Center calls it what the picker does (round 23: the
  * picker ticked "Neon Tokyo" while the Control Center said "Deep Blue").
  */
-internal fun wornLookName(context: android.content.Context, profile: HomeProfile): String? = runCatching {
+internal fun wornLookName(context: android.content.Context, profile: HomeProfile): String? = WornNames.of(context, profile, "look") { lookNameOf(context, profile) }
+
+/**
+ * Neon Tokyo OS: the names Settings and the Control Center say of what a profile wears. Each was found
+ * by making every card of the picker again, a dozen times for one page of Settings (speed critic,
+ * round 30); kept here by everything it hangs on, so it is never out of date.
+ */
+private object WornNames {
+    private val kept = java.util.concurrent.ConcurrentHashMap<List<Any?>, String>()
+
+    inline fun of(context: Context, profile: HomeProfile, what: String, find: () -> String?): String? {
+        if (!com.lumera.app.os.NeonOs.box) return find()
+        val app = context.applicationContext
+        val key = runCatching {
+            DeepBlueTide.load(app); QuietClock.load(app); com.lumera.app.os.OsAppLooks.load(app); OsMyLooks.load(app); OsPhotoLooks.load(app); HomeMotion.load(app)
+            listOf(
+                what, profile, DeepBlueTide.hold, QuietClock.face, com.lumera.app.dream.NeonDreamStyle.get(app), HomeMotion.wake, com.lumera.app.os.OsSounds.voice,
+                com.lumera.app.os.OsAppLooks.youTube.value, com.lumera.app.os.OsAppLooks.film.value, OsDayNight.on(app), OsMyLooks.list, OsPhotoLooks.list
+            )
+        }.getOrNull() ?: return find()
+        kept[key]?.let { return it.ifEmpty { null } }
+        val found = find()
+        if (kept.size > 120) kept.clear()
+        kept[key] = found.orEmpty()
+        return found
+    }
+}
+
+private fun lookNameOf(context: android.content.Context, profile: HomeProfile): String? = runCatching {
     val app = context.applicationContext
     DeepBlueTide.load(app)
     QuietClock.load(app)
@@ -468,7 +496,9 @@ private fun inUseOn(context: Context, profile: HomeProfile, inUse: OsTheme, tab:
  * What [profile] wears on one of the picker's tabs ("Wake", "Glass"...), by the name its card in
  * the picker says, for Settings' Look & feel rows; null for a whole look not worn whole.
  */
-internal fun wornOn(context: Context, profile: HomeProfile, tab: String): String? = runCatching {
+internal fun wornOn(context: Context, profile: HomeProfile, tab: String): String? = WornNames.of(context, profile, tab) { nameOn(context, profile, tab) }
+
+private fun nameOn(context: Context, profile: HomeProfile, tab: String): String? = runCatching {
     val t = ThemeTab.entries.firstOrNull { it.name == tab } ?: return@runCatching null
     val app = context.applicationContext
     DeepBlueTide.load(app)

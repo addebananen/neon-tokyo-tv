@@ -297,8 +297,24 @@ internal fun OsScoreChip(score: OsLiveScore.Score, modifier: Modifier = Modifier
 @Composable
 internal fun OsScoresWhileMatches(titles: List<String>, now: Long) {
     if (!com.lumera.app.os.NeonOs.active) return
+    AskScores(androidx.compose.runtime.remember(titles, now / 60_000L) { titles.any { OsTeams.teamsOf(it).size == 2 } })
+}
+
+/** The same for a whole line-up, looked through off the main thread: fifteen thousand of them at every press down the list was the press's wait (speed critic, round 30). */
+@Composable
+internal fun OsScoresWhileMatches(channels: List<IptvChannel>, guide: Map<String, List<Programme>>, now: Long) {
+    if (!com.lumera.app.os.NeonOs.active) return
+    val any by androidx.compose.runtime.produceState(false, channels, guide, now / 60_000L) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            channels.any { c -> guide[c.epgId]?.firstOrNull { it.isOn(now) }?.title?.let { OsTeams.teamsOf(it).size == 2 } == true }
+        }
+    }
+    AskScores(any)
+}
+
+@Composable
+private fun AskScores(any: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val any = androidx.compose.runtime.remember(titles, now / 60_000L) { titles.any { OsTeams.teamsOf(it).size == 2 } }
     androidx.compose.runtime.LaunchedEffect(any) {
         if (!any) return@LaunchedEffect
         while (true) {

@@ -1293,28 +1293,25 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         val to = NoticeRules.goesTo(n.pkg, n.glyph, n.key)
         Log.i(TAG, "notice ${n.title} -> $to")
         when (to) {
-            NoticeRules.To.App -> {
-                closeNow()
+            NoticeRules.To.App -> leaving {
                 if (!com.lumera.app.os.OsAppNotices.open(service, n)) com.lumera.app.os.OsNote.say(service, "Couldn't open it")
                 else com.lumera.app.os.OsNotices.drop(service, n)
             }
             NoticeRules.To.Sound -> { audioFrom = CcPage.Notices; show(CcPage.Audio) }
-            NoticeRules.To.Controllers -> { closeNow(); openHomePanel("settings:remotes") }
-            NoticeRules.To.Captures -> {
-                closeNow()
+            NoticeRules.To.Controllers -> leaveTo("settings:remotes")
+            NoticeRules.To.Captures -> leaving {
                 start(
                     Intent(service, com.lumera.app.launcher.NeonHomeActivity::class.java)
                         .putExtra("tab", "games")
                         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                 )
             }
-            NoticeRules.To.Phone -> { closeNow(); openHomePanel("phone") }
+            NoticeRules.To.Phone -> leaveTo("phone")
             // (the stream that went live, in the box's own YouTube: the notice goes, as an app's
             // does once opened)
             NoticeRules.To.YouTube -> {
                 val id = NoticeRules.liveVideo(n.key) ?: return
-                closeNow()
-                val open = runCatching {
+                leaving { val open = runCatching {
                     service.startActivity(
                         Intent(service, com.lumera.app.youtube.YouTubeActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -1322,7 +1319,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                             .putExtra("title", n.detail.orEmpty())
                     )
                 }.isSuccess
-                if (open) com.lumera.app.os.OsNotices.drop(service, n) else com.lumera.app.os.OsNote.say(service, "Couldn't open it")
+                if (open) com.lumera.app.os.OsNotices.drop(service, n) else com.lumera.app.os.OsNote.say(service, "Couldn't open it") }
             }
             NoticeRules.To.Nowhere -> Unit
         }
@@ -1705,9 +1702,12 @@ class ControlCenter(private val service: AccessibilityService, private val actio
      * once, and over a film or a game what lay under it stood bare until Home was up (speed critic,
      * round 29).
      */
-    private fun leaveTo(panel: String) {
+    private fun leaveTo(panel: String) = leaving { openHomePanel(panel) }
+
+    /** What is [asked] for first, the panel out of the way as it comes (a notice's app, a stream). */
+    private fun leaving(asked: () -> Unit) {
         if (!NeonOs.box) closeNow()
-        openHomePanel(panel)
+        asked()
         if (NeonOs.box) close()
     }
 

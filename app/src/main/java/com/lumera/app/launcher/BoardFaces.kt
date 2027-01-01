@@ -116,12 +116,19 @@ internal fun BoxScope.BoardHush(glyph: Glyph, title: String, line: String?, size
 
 /** Words set along a line, each with its middle at its share of the width, never outside it; one that would touch the word before it, or the last, is left out ("Now" and "08" stood on each other, round 64). */
 @Composable
-internal fun Along(at: List<Float>, modifier: Modifier = Modifier, keepLast: Boolean = false, content: @Composable () -> Unit) {
+internal fun Along(at: List<Float>, modifier: Modifier = Modifier, keepLast: Boolean = false, content: @Composable () -> Unit) = Along({ i -> at.getOrElse(i) { 0f } }, modifier, keepLast, content)
+
+/** One word at a place that moves ([at] is read as it is placed, so nothing else is made again). */
+@Composable
+internal fun Along(at: () -> Float, modifier: Modifier = Modifier, content: @Composable () -> Unit) = Along({ _ -> at() }, modifier, false, content)
+
+@Composable
+private fun Along(at: (Int) -> Float, modifier: Modifier, keepLast: Boolean, content: @Composable () -> Unit) {
     Layout(content, modifier) { children, c ->
         val placed = children.map { it.measure(Constraints()) }
         val h = placed.maxOfOrNull { it.height } ?: 0
         layout(c.maxWidth, h) {
-            fun x(i: Int) = (c.maxWidth * at.getOrElse(i) { 0f } - placed[i].width / 2f).roundToInt().coerceIn(0, (c.maxWidth - placed[i].width).coerceAtLeast(0))
+            fun x(i: Int) = (c.maxWidth * at(i) - placed[i].width / 2f).roundToInt().coerceIn(0, (c.maxWidth - placed[i].width).coerceAtLeast(0))
             val air = 10.dp.roundToPx()
             val end = placed.lastIndex
             var free = 0

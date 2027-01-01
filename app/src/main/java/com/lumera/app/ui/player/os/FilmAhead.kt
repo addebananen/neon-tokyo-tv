@@ -13,6 +13,9 @@ import com.lumera.app.ui.player.base.PlayerRuntime
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -40,8 +43,8 @@ internal object FilmAhead {
     // (its own: in the page's, a page gone before the fifteen seconds were up took the goodbye with it)
     private val scope by lazy { CoroutineScope(SupervisorJob() + AndroidUiDispatcher.Main) }
 
-    /** On the main thread, at the press. [request] as the player's screen will ask, but for where it starts. */
-    fun begin(context: Context, id: String, settings: PlaybackSettings, request: PlayerLoadRequest) {
+    /** On the main thread, at the press. [request] as the player's screen will ask, [startAt] where the film was left. */
+    fun begin(context: Context, id: String, settings: PlaybackSettings, request: PlayerLoadRequest, startAt: suspend () -> Long = { 0L }) {
         if (!NeonOs.box || id.isBlank() || request.mediaUrl.isBlank()) return
         letGo()
         val at = SystemClock.elapsedRealtime()
@@ -51,9 +54,10 @@ internal object FilmAhead {
         begun = mine
         leave = scope.launch {
             // (the press and the first sign out are drawn before the player is made: it takes this thread a moment)
+            val from = async(Dispatchers.IO) { withTimeoutOrNull(400L) { runCatching { startAt() }.getOrDefault(0L) } ?: 0L }
             repeat(2) { withFrameNanos { } }
-            if (begun !== mine) return@launch
-            backend.begin(request, at)
+            if (begun !== mine) { from.cancel(); return@launch }
+            backend.begin(request.copy(startPositionMs = from.await().coerceAtLeast(0L)), at)
             delay(WAIT_MS)
             letGo()
         }

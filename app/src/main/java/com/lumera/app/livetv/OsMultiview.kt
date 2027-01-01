@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -318,7 +318,12 @@ internal fun OsMultiview(
                         val w by androidx.compose.animation.core.animateDpAsState(spot.w.dp, glide, label = "mvW")
                         val hh by androidx.compose.animation.core.animateDpAsState(spot.h.dp, glide, label = "mvH")
                         val t = System.currentTimeMillis()
-                        Column(Modifier.offset(x = x, y = y).width(w)) {
+                        // (read as it is laid out: every picture was made again at every frame of the glide)
+                        Column(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.roundToPx(), y.roundToPx()) }.layout { m, c ->
+                            val wide = w.roundToPx()
+                            val p = m.measure(c.copy(minWidth = wide, maxWidth = wide))
+                            layout(p.width, p.height) { p.place(0, 0) }
+                        }) {
                             // (a match on: its score after its name, as the channel list has it,
                             // critic film round 38)
                             val onNowShow = guide[channel.epgId]?.firstOrNull { it.isOn(t) }
@@ -337,7 +342,7 @@ internal fun OsMultiview(
                                 // own again, the speed critic, round 22)
                                 onAlive = { dead.remove(channel.id) },
                                 modifier = Modifier.fillMaxWidth(),
-                                ratio = if (hh.value > 1f) w.value / hh.value else 16f / 9f,
+                                ratio = { if (hh.value > 1f) w.value / hh.value else 16f / 9f },
                                 // (three or more: the letters on every tile, and the time left on
                                 // none, the line at each tile's foot shows it: one side tile said
                                 // "57 min left" and its neighbour nothing, critic film round 51)
@@ -651,7 +656,7 @@ private fun MultiviewTile(
     score: String? = null,
     share: Float? = null,
     /** The tile's width over its height: 16:9, a little wider for two stacked beside the big one. */
-    ratio: Float = 16f / 9f,
+    ratio: () -> Float = { 16f / 9f },
     /** Under the name in the foot, "33 min left · Next 19:55 · SHL Studio", where no lines stand under the tile. */
     facts: String? = null,
     /** [facts] without the next one's name, where that won't fit. */
@@ -748,7 +753,11 @@ private fun MultiviewTile(
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier
-            .aspectRatio(ratio)
+            .layout { m, c ->
+                val high = (c.maxWidth / ratio()).toInt()
+                val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth, high))
+                layout(p.width, p.height) { p.place(0, 0) }
+            }
             .graphicsLayer { alpha = 0.72f + 0.28f * lit }
             // (one light at a time: beside the strip's white plate it was a second focus, critic
             // film round 67)

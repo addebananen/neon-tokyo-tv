@@ -16,6 +16,14 @@ private const val WATCHED_THRESHOLD = 0.90 // 90% — above Trakt's 80% minimum
 private const val REWIND_AFTER_MS = 20 * 60 * 60_000L
 private const val REWIND_MS = 10_000L
 
+/** Where a title picks up again, and whether that is a little before where it was left (after hours away). */
+internal fun resumePointOf(item: com.lumera.app.data.model.WatchHistoryEntity?): Pair<Long, Boolean> {
+    if (item == null || item.watched || item.isShare) return 0L to false
+    val position = item.position.coerceAtLeast(0L)
+    val away = System.currentTimeMillis() - item.lastWatched
+    return if (position > 60_000L && away > REWIND_AFTER_MS) (position - REWIND_MS) to true else position to false
+}
+
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
     private val dao: AddonDao,
@@ -166,11 +174,7 @@ class PlayerViewModel @Inject constructor(
     suspend fun getResumePoint(id: String): Pair<Long, Boolean> {
         if (id.isBlank()) return 0L to false
         return withContext(Dispatchers.IO) {
-            val item = dao.getHistoryItem(id)
-            if (item == null || item.watched || item.isShare) return@withContext 0L to false
-            val position = item.position.coerceAtLeast(0L)
-            val away = System.currentTimeMillis() - item.lastWatched
-            if (position > 60_000L && away > REWIND_AFTER_MS) (position - REWIND_MS) to true else position to false
+            resumePointOf(dao.getHistoryItem(id))
         }
     }
 

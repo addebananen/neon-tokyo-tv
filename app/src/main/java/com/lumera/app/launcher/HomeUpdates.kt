@@ -119,11 +119,12 @@ internal fun HomeUpdatesDialog(updates: AppUpdateManager, onDismiss: () -> Unit,
                     is UpdateState.UpdateAvailable -> "Version ${s.info.versionName} is out."
                     is UpdateState.Downloading -> if (s.totalMb > 0f) "Downloading… %.0f of %.0f MB".format(s.downloadedMb, s.totalMb) else "Downloading…"
                     is UpdateState.ReadyToInstall -> if (s.waits) s.why ?: "Downloaded, and kept until you were done watching. Install it when it suits you."
+                        else if (s.ready < 1f) "Downloaded. Getting it ready, with this version kept to go back to\u2026"
                         else "Downloaded. Android asks you to confirm the install."
                     is UpdateState.Error -> s.message
                 }
                 BasicText(status, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 13.sp, color = look.text))
-                (state as? UpdateState.Downloading)?.let { d ->
+                ((state as? UpdateState.Downloading)?.progress ?: (state as? UpdateState.ReadyToInstall)?.takeIf { !it.waits && it.ready < 1f }?.ready)?.let { share ->
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -134,7 +135,7 @@ internal fun HomeUpdatesDialog(updates: AppUpdateManager, onDismiss: () -> Unit,
                             Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    scaleX = d.progress.coerceIn(0f, 1f)
+                                    scaleX = share.coerceIn(0f, 1f)
                                     transformOrigin = TransformOrigin(0f, 0.5f)
                                 }
                                 .background(look.accent, RoundedCornerShape(2.dp))
@@ -149,13 +150,16 @@ internal fun HomeUpdatesDialog(updates: AppUpdateManager, onDismiss: () -> Unit,
                             updates.downloadAndInstall(s.info.apkUrl)
                         }
                         s is UpdateState.ReadyToInstall && s.waits -> UpdateButton("Install now", Modifier.focusRequester(first)) { updates.installWaiting() }
-                        s is UpdateState.Checking || s is UpdateState.Downloading -> Unit
+                        // (the box: the first button keeps its place while it looks, so nothing moves
+                        // under the remote as the answer comes)
+                        com.lumera.app.os.NeonOs.box && (s is UpdateState.Idle || s is UpdateState.Checking) -> UpdateButton("Checking\u2026", Modifier.focusRequester(first)) {}
+                        s is UpdateState.Checking || s is UpdateState.Downloading || (s is UpdateState.ReadyToInstall && s.ready < 1f) -> Unit
                         else -> UpdateButton("Check again", Modifier.focusRequester(first)) {
                             scope.launch { updates.checkForUpdate() }
                         }
                     }
                     if (onEarlier != null && state !is UpdateState.Downloading) UpdateButton("Earlier versions", onClick = onEarlier)
-                    UpdateButton("Close", if (state is UpdateState.Checking || state is UpdateState.Downloading) Modifier.focusRequester(first) else Modifier, onClick = onDismiss)
+                    UpdateButton("Close", if ((state is UpdateState.Checking && !com.lumera.app.os.NeonOs.box) || state is UpdateState.Downloading || (state as? UpdateState.ReadyToInstall)?.let { !it.waits && it.ready < 1f } == true) Modifier.focusRequester(first) else Modifier, onClick = onDismiss)
                 }
             }
         }

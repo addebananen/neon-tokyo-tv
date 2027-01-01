@@ -167,7 +167,7 @@ private fun BoxFace(game: RetroLibrary.Game, art: ImageBitmap?, shape: RoundedCo
             // never cut to "RIO WORLD" (games critic 4)
             // (the same field as the game view's covers, [CoverFace]: a dim blurred copy read as two
             // dark bands here; visual critic 10)
-            val field = remember(art) { runCatching { coloursOf(art) }.getOrNull() }
+            val field = rememberColoursOf(art)
             if (field != null) Image(field, null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
             Image(art, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
         } else if (art != null) {

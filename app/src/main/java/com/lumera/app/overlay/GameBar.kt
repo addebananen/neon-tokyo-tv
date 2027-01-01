@@ -1332,7 +1332,7 @@ private fun GameMark(m: MenuState) {
         // (a wide box, Super Nintendo's, whole on a soft field of itself, never cut; games critic 4)
         val wide = box && icon != null && icon.width > icon.height * 1.1f
         if (wide && icon != null) {
-            val field = remember(icon) { runCatching { com.lumera.app.launcher.coloursOf(icon) }.getOrNull() }
+            val field = com.lumera.app.launcher.rememberColoursOf(icon)
             if (field != null) Image(field, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
             Image(icon, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         } else if (icon != null) Image(icon, null, Modifier.fillMaxSize(), contentScale = if (box) ContentScale.Crop else ContentScale.Fit)
@@ -1466,7 +1466,7 @@ private fun SlotCard(slot: RetroSaves.Slot, kind: GameBar.SlotsFor?, focused: Bo
                 val own = picture.width / picture.height.toFloat()
                 val shown = if (own in 1.05f..1.45f && kotlin.math.abs(own - 10f / 9f) > 0.005f) 4f / 3f else own
                 if (shown < 1.7f) {
-                    val field = remember(picture) { runCatching { com.lumera.app.launcher.coloursOf(picture, 16f / 9f) }.getOrNull() }
+                    val field = com.lumera.app.launcher.rememberColoursOf(picture, 16f / 9f)
                     if (field != null) Image(field, null, Modifier.fillMaxSize().graphicsLayer { alpha = 0.55f }, contentScale = ContentScale.FillBounds)
                 }
                 Image(picture, null, Modifier.aspectRatio(shown, matchHeightConstraintsFirst = shown < 16f / 9f), contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.None)

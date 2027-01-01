@@ -1741,6 +1741,8 @@ float moonSea(vec2 q, vec2 at, vec2 wide) {
 }
 
 vec3 moonBeam(vec2 uv) {
+    // (nothing of the moon reaches the deep, a sixth of one step of grey: a third of the screen's work)
+    if (uv.y > 0.7) return vec3(0.0);
     float dx = (uv.x - (0.515 + 0.02 * uv.y)) * uAspect;
     float w = 0.09 + 0.2 * uv.y;
     float fall = smoothstep(0.02, 0.2, uv.y) * (1.0 - smoothstep(0.34, 0.62, uv.y));

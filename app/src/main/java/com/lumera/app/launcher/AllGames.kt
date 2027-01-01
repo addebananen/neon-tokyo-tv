@@ -1282,6 +1282,21 @@ internal fun shadeOf(c: Color): Color {
     return Color(android.graphics.Color.HSVToColor(hsv)).copy(alpha = c.alpha)
 }
 
+/** The colours of [art] for a [frame] ([coloursOf]), made off the main thread, and once for each picture: null until then. */
+@Composable
+internal fun rememberColoursOf(art: ImageBitmap, frame: Float = CoverShape): ImageBitmap? {
+    val field by androidx.compose.runtime.produceState(ColoursKept.of(art, frame), art, frame) {
+        value = ColoursKept.of(art, frame) ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { coloursOf(art, frame) }.getOrNull() }?.also { ColoursKept.keep(art, frame, it) }
+    }
+    return field
+}
+
+private object ColoursKept {
+    private val kept = java.util.WeakHashMap<android.graphics.Bitmap, HashMap<Float, ImageBitmap>>()
+    fun of(art: ImageBitmap, frame: Float): ImageBitmap? = synchronized(kept) { kept[art.asAndroidBitmap()]?.get(frame) }
+    fun keep(art: ImageBitmap, frame: Float, field: ImageBitmap) = synchronized(kept) { kept.getOrPut(art.asAndroidBitmap()) { HashMap() }[frame] = field }
+}
+
 /**
  * A picture's colours without its shapes, to fill round a box of another shape: taken down to
  * 3 x 4 and drawn back up in steps, smoothly (a blur would need Android 12, and is dearer).
@@ -1390,7 +1405,7 @@ internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyp
                 // by a soft shadow; one rule for every such box (round 43: one stood on a ghost of
                 // itself, one on flat grey; round 45: a box inset in a matte read as a small
                 // picture in a frame, not as the cover)
-                val field = remember(art, frame) { runCatching { coloursOf(art, frame) }.getOrNull() }
+                val field = rememberColoursOf(art, frame)
                 if (field != null) Image(field, null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
                 else Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to lerp(shadeOf(color), Night, 0.72f), 1f to lerp(shadeOf(color), Night, 0.9f))))
                 // (the foot darkened by little: games visual critic 8 read Super Mario World's sinking to

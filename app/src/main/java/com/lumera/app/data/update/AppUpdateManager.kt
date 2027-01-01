@@ -40,9 +40,9 @@ sealed class UpdateState {
     data class Downloading(val progress: Float, val downloadedMb: Float = 0f, val totalMb: Float = 0f) : UpdateState()
     /**
      * Downloaded and handed to Android; or with [waits] kept for the owner to say when, as something
-     * was on ([why]: what keeps it still).
+     * was on ([why]: what keeps it still). [ready]: how much of it the installer has; it asks once it has it all.
      */
-    data class ReadyToInstall(val file: File, val waits: Boolean = false, val why: String? = null) : UpdateState()
+    data class ReadyToInstall(val file: File, val waits: Boolean = false, val why: String? = null, val ready: Float = 1f) : UpdateState()
     data class Error(val message: String) : UpdateState()
 }
 
@@ -174,7 +174,7 @@ class AppUpdateManager @Inject constructor(
                 com.lumera.app.os.OsNotices.add(context, com.lumera.app.launcher.Glyph.Update, "Update ready", "Downloaded. Install it from Updates on Home when it suits you")
                 return
             }
-            _state.value = UpdateState.ReadyToInstall(apkFile)
+            _state.value = UpdateState.ReadyToInstall(apkFile, ready = if (NeonOs.box) 0f else 1f)
             // (the box: this version and its data kept first, so there is a way back from the new one)
             com.lumera.app.os.OsVersions.beforeUpdate(context)?.let { why ->
                 _state.value = UpdateState.ReadyToInstall(apkFile, waits = true, why = why)
@@ -199,7 +199,7 @@ class AppUpdateManager @Inject constructor(
             _state.value = kept.copy(why = RECORDING)
             return
         }
-        _state.value = UpdateState.ReadyToInstall(file)
+        _state.value = UpdateState.ReadyToInstall(file, ready = if (NeonOs.box) 0f else 1f)
         download = scope.launch {
             try {
                 // (no room to keep this version is asked about once: the button pressed again goes on)
@@ -348,7 +348,21 @@ class AppUpdateManager @Inject constructor(
             installer.openSession(id).use { session ->
                 apkFile.inputStream().use { input ->
                     session.openWrite("neon-tokyo.apk", 0, apkFile.length()).use { out ->
-                        input.copyTo(out)
+                        if (!NeonOs.box) input.copyTo(out) else {
+                            // (its share said as it goes: the page said Android was asking for half a
+                            // minute before it did, speed critic round 30)
+                            val part = ByteArray(1 shl 18)
+                            var done = 0L
+                            var said = 0
+                            while (true) {
+                                val n = input.read(part)
+                                if (n < 0) break
+                                out.write(part, 0, n)
+                                done += n
+                                val now = (done * 50 / apkFile.length().coerceAtLeast(1L)).toInt()
+                                if (now != said) { said = now; _state.value = UpdateState.ReadyToInstall(apkFile, ready = (now / 50f).coerceAtMost(0.98f)) }
+                            }
+                        }
                         session.fsync(out)
                     }
                 }
@@ -358,6 +372,7 @@ class AppUpdateManager @Inject constructor(
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
                 )
                 session.commit(done.intentSender)
+                if (NeonOs.box) _state.value = UpdateState.ReadyToInstall(apkFile)
             }
         }.onFailure { if (made != 0) runCatching { installer.abandonSession(made) } }.isSuccess
         if (viaSession) {
@@ -366,6 +381,7 @@ class AppUpdateManager @Inject constructor(
             return
         }
 
+        if (NeonOs.box) _state.value = UpdateState.ReadyToInstall(apkFile)
         val uri: Uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",

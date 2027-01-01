@@ -31,6 +31,7 @@ internal object DojoEntry {
         )
         // (made here, on the main thread: its progress is read by a worker first, see OsStates)
         DojoProgress.ready
+        OtherPlayer.ready
         // Today's lesson beside the weather, once its player adds it (Settings, the Today row)
         TodayExtra.put(TodayExtra.Card("dojo", "Bass Dojo", width = 252.dp, byChoice = true) { m -> DojoTodayCard(m) })
     }
