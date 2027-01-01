@@ -240,14 +240,14 @@ internal fun WallCard(captures: List<GameCapture.Capture>, /** As wide as what i
 
 /** A few of them hung small in two rows, each whole in its own shape, and over their foot what it is and how many there are. */
 @Composable
-private fun Mosaic(some: List<GameCapture.Capture>, count: Int, shape: RoundedCornerShape) {
+private fun Mosaic(some: List<GameCapture.Capture>, count: Int, shape: RoundedCornerShape, /** What it is, on a band of its own at the foot. */ words: Boolean = true) {
     val gap = 3.dp
     CaptureShapes.changed
     BoxWithConstraints(Modifier.fillMaxSize().clip(shape)) {
         val w = maxWidth
         val aspects = some.map { CaptureShapes.of(it).aspect }
         // (over the band its words have to themselves: laid on the pictures, both were hard to read; visual critic 17)
-        val high = maxHeight - MosaicWords
+        val high = if (words) maxHeight - MosaicWords else maxHeight
         val rows = remember(aspects, w, high) { smallRows(aspects, w.value, high.value, gap.value) }
         // (what is over that is off the last ones' feet, never off the first ones' tops)
         Column(Modifier.fillMaxWidth().height(high).clip(androidx.compose.ui.graphics.RectangleShape).wrapContentHeight(Alignment.Top, unbounded = true), verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -258,7 +258,7 @@ private fun Mosaic(some: List<GameCapture.Capture>, count: Int, shape: RoundedCo
             }
         }
     }
-    Box(Modifier.fillMaxSize()) {
+    if (words) Box(Modifier.fillMaxSize()) {
         Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 9.dp)) {
             BasicText("Capture wall", style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White), maxLines = 1)
             BasicText("$count captures", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, color = Color.White.copy(alpha = 0.72f)), maxLines = 1)
@@ -266,27 +266,25 @@ private fun Mosaic(some: List<GameCapture.Capture>, count: Int, shape: RoundedCo
     }
 }
 
-/** The wall in the game view, on what the screens of its first shelf leave of it, as tall as they are. */
-@OptIn(ExperimentalTvMaterial3Api::class)
+/** The wall in the game view, on what the screens of its first shelf leave of it: standing on the glass as they do, its name under it as theirs. */
 @Composable
-internal fun WallCover(captures: List<GameCapture.Capture>, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    val k by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 180 else 240), label = "wallCover")
-    val shape = RoundedCornerShape(10.dp)
-    Box(Modifier.fillMaxWidth().padding(start = BoxSide, end = BoxSide, top = PlayedRoom)) {
-        Surface(
-            onClick = onClick,
-            modifier = Modifier.fillMaxWidth().height(PlayedTall).onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) },
-            shape = ClickableSurfaceDefaults.shape(shape = shape),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still) 1f else 1.03f, pressedScale = 0.98f),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = Color(0xFF0B1228), contentColor = Color.White, focusedContainerColor = Color(0xFF0B1228), focusedContentColor = Color.White,
-                pressedContainerColor = Color(0xFF0B1228), pressedContentColor = Color.White
-            )
-        ) {
-            Mosaic(remember(captures) { captures.filter { !it.clip }.take(8) }, captures.size, shape)
-            Box(Modifier.fillMaxSize().drawBehind { drawRect(WallNight.copy(alpha = 0.1f * (1f - k))) })
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = k }.border(3.dp, Color.White, shape))
+internal fun WallCover(captures: List<GameCapture.Capture>, wide: androidx.compose.ui.unit.Dp, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    val some = remember(captures) { captures.filter { !it.clip }.take(8) }
+    Standing(
+        Modifier.onFocusChanged { onFocus(it.isFocused) }, PlayedRoom + PlayedTall + PlayedTag, androidx.compose.ui.unit.DpSize(wide, PlayedTall), PlayedTag, false, {}, { onClick() }, null, null,
+        under = {},
+        over = {
+            Column(Modifier.align(Alignment.BottomStart).height(PlayedTag - ShelfUnder), verticalArrangement = Arrangement.Center) {
+                BasicText("Capture wall", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 17.sp, color = Color.White), maxLines = 1)
+                BasicText("${captures.size} captures", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, lineHeight = 15.sp, color = Color.White.copy(alpha = 0.62f)), maxLines = 1)
+            }
+        }
+    ) { lit ->
+        Box(Modifier.fillMaxSize().clip(shape).background(Color(0xFF0B1228))) {
+            Mosaic(some, captures.size, shape, words = false)
+            Box(Modifier.fillMaxSize().drawBehind { drawRect(WallNight.copy(alpha = 0.1f * (1f - lit()))) })
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = lit() }.border(3.dp, Color.White, shape))
         }
     }
 }

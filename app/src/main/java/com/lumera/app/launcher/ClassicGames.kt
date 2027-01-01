@@ -552,6 +552,8 @@ private fun BoxCard(
                 title = game.name,
                 lit = lit,
                 stands = true,
+                own = boxSize(game).let { it.width / it.height },
+                film = com.lumera.app.os.GameSeal.sealed(game.path),
                 modifier = Modifier.fillMaxSize(),
                 frame = if (wide) cellShape else CoverShape
             )

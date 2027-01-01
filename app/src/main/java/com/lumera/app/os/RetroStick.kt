@@ -196,7 +196,7 @@ internal object RetroStick {
         }
     }
 
-    private fun dir(context: Context, uuid: String): String = if (OsGames.demo) File(context.filesDir, "stick-demo/$FOLDER").path else "/mnt/media_rw/$uuid/$FOLDER"
+    private fun dir(context: Context, uuid: String): String = if (OsGames.demo) File(context.filesDir, "stick-demo").apply { mkdirs() }.resolve(FOLDER).path else "/mnt/media_rw/$uuid/$FOLDER"
 
     /** As root in the box's own mount space, where the sticks are ([GameUsb]); the CI's in the app's folder. */
     private fun shell(script: String, waitMs: Long): String? =

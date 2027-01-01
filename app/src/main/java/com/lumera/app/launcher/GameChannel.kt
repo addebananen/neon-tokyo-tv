@@ -561,8 +561,10 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
             if (isNew && !still) {
                 Log.i(TAG, "its film comes off")
                 tear.snapTo(0.02f)
-                HomeGamesHook.filmAt?.let { h -> tear.snapTo(h); delay(1500); Log.i(TAG, "film held"); delay(12_000); HomeGamesHook.filmAt = null }
-                tear.animateTo(1f, tween(900, easing = androidx.compose.animation.core.LinearEasing))
+                HomeGamesHook.filmAt?.let { h -> tear.snapTo(h); delay(1500); Log.i(TAG, "film held"); delay(24_000); HomeGamesHook.filmAt = null }
+                // (and the screen comes as the film falls: a start never waits for the whole of it)
+                launch { tear.animateTo(1f, tween(620, easing = androidx.compose.animation.core.LinearEasing)) }
+                delay(340)
             }
             HomeGamesHook.channelLift?.let { h -> leave.snapTo(1f); lift.snapTo(h); delay(1500); Log.i(TAG, "lifted"); delay(12_000); HomeGamesHook.channelLift = null }
             launch { leave.animateTo(1f, tween(if (still) 80 else 170)) }
@@ -1037,7 +1039,11 @@ private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not
                     val k = (1f - lift() / 0.43f).coerceIn(0f, 1f)
                     // (the night laid over it, as it stands on the night: cut out of the picture, it was a
                     // whole screen's layer more in every frame of its drift; speed critic round 28)
-                    if (k > 0f) intoNight(k, 0.44f, 0.62f, lean = 0.2f, over = Night)
+                    if (k > 0f) {
+                        intoNight(k, 0.34f, 0.66f, lean = 0.26f, over = Night)
+                        // (the game's own light on the room beside it: that half stood switched off; visual critic 18)
+                        drawRect(Brush.radialGradient(0f to color.copy(alpha = 0.16f * k), 0.5f to color.copy(alpha = 0.07f * k), 1f to color.copy(alpha = 0f), center = Offset(size.width * 0.5f, size.height * 0.45f), radius = size.width * 0.6f))
+                    }
                 }.graphicsLayer {
                     val s = heroGrown(clock(), lift())
                     scaleX = s; scaleY = s
@@ -1086,8 +1092,8 @@ private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not
                         // (over the night itself, not its blue: that put out a gold or an orange to grey, with a
                         // band of navy beside it; visual critic 16)
                         // (a gold goes down by way of a deep amber: straight into the night it stood brown; visual critic 17)
-                        0f to lerp(Night, color, (if (warm) 0.42f + 0.16f * b else 0.54f + 0.18f * b) * dim), 0.34f to (if (warm) lerp(Night, Color(0xFF4A250A), (0.9f + 0.1f * b) * dim) else lerp(Night, color, (0.3f + 0.1f * b) * dim)),
-                        0.7f to (if (warm) lerp(Night, Color(0xFF4A250A), 0.3f * dim) else lerp(Night, color, 0.09f * dim)), 1f to Night.copy(alpha = 0f),
+                        0f to lerp(Night, color, (if (warm) 0.42f + 0.16f * b else 0.54f + 0.18f * b) * dim), (if (warm) 0.55f else 0.34f) to (if (warm) lerp(Night, Color(0xFF5A2E08), (0.66f + 0.1f * b) * dim) else lerp(Night, color, (0.3f + 0.1f * b) * dim)),
+                        0.78f to (if (warm) lerp(Night, Color(0xFF5A2E08), 0.22f * dim) else lerp(Night, color, 0.09f * dim)), 1f to Night.copy(alpha = 0f),
                         center = from, radius = size.width * 0.62f
                     )
                 )
@@ -1411,9 +1417,9 @@ private fun ownBox(context: android.content.Context, g: AnyGame): ImageBitmap {
     c.drawText(tag, 38f, 66f, text)
     // (its edge catches the light, so it stands off the night)
     p.style = android.graphics.Paint.Style.STROKE
-    p.strokeWidth = 5f
-    p.color = lerp(color, Color.White, 0.4f).copy(alpha = 0.42f).toArgb()
-    c.drawRect(2.5f, 2.5f, w - 2.5f, h - 2.5f, p)
+    p.strokeWidth = 2f
+    p.color = lerp(color, Color.White, 0.5f).copy(alpha = 0.25f).toArgb()
+    c.drawRect(1f, 1f, w - 1f, h - 1f, p)
     return b.asImageBitmap()
 }
 
@@ -1457,9 +1463,11 @@ internal fun GameBox(art: ImageBitmap, color: Color, angle: () -> Float, beat: (
     // by line it was a smear; visual critic 17)
     val spine = remember(art) {
         runCatching {
-            val w = (front.width * 0.01f).toInt().coerceAtLeast(1)
+            val w = (front.width * 0.012f).toInt().coerceAtLeast(1)
+            // (a little in from the edge: the very edge is a printed line, and made the spine a grey slab)
+            val x = (front.width * 0.03f).toInt().coerceAtMost(front.width - w)
             val soft = if (front.config == android.graphics.Bitmap.Config.HARDWARE) front.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else front
-            val edge = IntArray(w * front.height).also { soft.getPixels(it, 0, w, 0, 0, w, front.height) }
+            val edge = IntArray(w * front.height).also { soft.getPixels(it, 0, w, x, 0, w, front.height) }
             val fields = IntArray(4) { n ->
                 var r = 0L; var g = 0L; var b = 0L
                 val a = edge.size * n / 4; val z = edge.size * (n + 1) / 4
@@ -1558,8 +1566,16 @@ internal fun GameBox(art: ImageBitmap, color: Color, angle: () -> Float, beat: (
             val k = n.save()
             turnBy.setPolyToPoly(floatArrayOf(0f, 0f, w, 0f, w, h, 0f, h), 0, face, 0, 4)
             n.concat(turnBy)
-            shrinkWrap(w, h, off)
+            // (its light goes across it as the box sways)
+            shrinkWrap(w, h, off, sheen = (0.5f - sa * 1.6f).coerceIn(0f, 1f))
             n.restoreToCount(k)
+            if (shown(left)) {
+                val j = n.save()
+                turnBy.setPolyToPoly(floatArrayOf(0f, 0f, d, 0f, d, h, 0f, h), 0, left, 0, 4)
+                n.concat(turnBy)
+                shrinkWrapSide(d, h, off)
+                n.restoreToCount(j)
+            }
         }
         if (shown(face)) drawLine(
             lerp(color, Color.White, 0.5f).copy(alpha = 0.45f + 0.4f * beat()),
@@ -2064,7 +2080,7 @@ private fun MomentPicker(g: RetroLibrary.Game, known: List<com.lumera.app.os.Ret
 }
 
 /** A list's ends melted over 18 dp where it goes on, whole where it doesn't. */
-private fun Modifier.softEnds(top: () -> Boolean, foot: () -> Boolean) = graphicsLayer {
+internal fun Modifier.softEnds(top: () -> Boolean, foot: () -> Boolean) = graphicsLayer {
     compositingStrategy = if (top() || foot()) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto
 }.drawWithContent {
     drawContent()

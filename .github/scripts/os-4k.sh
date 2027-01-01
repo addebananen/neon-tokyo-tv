@@ -751,6 +751,10 @@ key DPAD_RIGHT; sleep 3
 # (one Down: the shelf opens on its own Continue playing and Favourites now, visual critic 3)
 g0=$(gv_count); key DPAD_DOWN; gv_wait "$g0"
 shot games-all-classic
+# (and the shelf under it: boxes of every console's shape side by side)
+g0=$(gv_count); key DPAD_DOWN; gv_wait "$g0"; sleep 4
+shot games-all-shelf
+g0=$(gv_count); key DPAD_UP; gv_wait "$g0"
 # OK held on that cover: the game's own options over the view (play, what it plays in, finding
 # its cover again), its box shown whole on the left
 o0=$(adb logcat -d -s GameOptions:I | grep -c "drawn")

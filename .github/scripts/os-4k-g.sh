@@ -122,8 +122,8 @@ sleep 6; key BACK; sleep 3
 # (just come, never started: in its film, which its first start tears off; held halfway)
 g_open "Mario Kart 64" channel-n64 "--ef filmat 0.66"
 s0=$(g_said "film held"); key DPAD_CENTER; g_wait "film held" "$s0" 40 || fail "a new game's film never came off"
-sleep 5; SHOT_NOW=1 shot channel-film-off
-sleep 14; key BACK; sleep 3
+sleep 2; SHOT_NOW=1 shot channel-film-off
+sleep 26; key BACK; sleep 3
 g_open "Tobu Tobu Girl" channel-handheld; key BACK; sleep 3
 g_open "Midnight Expressway" channel-no-art; key BACK; sleep 3
 g_open "Hades II" channel-pc; key BACK; sleep 3
@@ -271,10 +271,10 @@ SHOT_NOW=1 shot channel-start-pc-said
 sleep 16
 # The game's own picture held over its player's black start, until the player draws
 s0=$(g_said "showing "); h0=$(said GameHold "held"); l0=$(said GameHold "lifted after")
-adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Super Mario World'" --ef holdfor 14 > /dev/null 2>&1
+adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Super Mario World'" --ef holdfor 24 > /dev/null 2>&1
 g_wait "showing " "$s0" 80; sleep 4; key DPAD_CENTER
 said_after GameHold "held" "$h0" 60 || fail "a game's picture never stood over its start"
-sleep 4; SHOT_NOW=1 shot game-held
+sleep 2; SHOT_NOW=1 shot game-held
 said_after GameHold "lifted after" "$l0" 60 || fail "a game's picture never left its game"
 sleep 4; key BACK; sleep 3
 # Left alone, the room plays itself: last evening's pictures on the large screen; a press brings it back
