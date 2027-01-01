@@ -76,6 +76,11 @@ object OsAnswer {
         private set
     private var window: WeakReference<View>? = null
 
+    @Volatile private var lastAt = 0L
+
+    /** How long ago the last key reached any of the OS's screens. */
+    val quietFor: Long get() = SystemClock.uptimeMillis() - lastAt
+
     fun frontIs(name: String, decor: View?) {
         front = name
         window = decor?.let { WeakReference(it) }
@@ -87,6 +92,8 @@ object OsAnswer {
      */
     fun key(e: KeyEvent, on: View? = null, where: String = front) {
         if (!NeonOs.active) return
+        lastAt = SystemClock.uptimeMillis()
+        OsWay.key(e)
         val down = e.action == KeyEvent.ACTION_DOWN
         val press = when (e.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->

@@ -1259,6 +1259,7 @@ class MainActivity : ComponentActivity() {
                 if (open.profileId == OPEN_ANY_PROFILE && currentProfile == null) {
                     // (sent before the box had a profile: shown for the first one made or chosen)
                     android.util.Log.i("HandoffOpen", "page of ${open.id} waits for a profile (none in use yet)")
+                    com.lumera.app.overlay.OpeningHold.under(this@MainActivity)
                     return@LaunchedEffect
                 }
                 if (open.profileId != OPEN_ANY_PROFILE && currentProfile?.id != open.profileId) {
@@ -1313,8 +1314,15 @@ class MainActivity : ComponentActivity() {
                 if (!wasOnDetails) previousView = "menu"
                 activeView = "details"
                 pendingOpen.value = null
-                com.lumera.app.overlay.OpeningHold.under(this@MainActivity)
+                // (one that plays by itself keeps the picture until the player stands: the page showed
+                // itself for a moment between; DetailsScreen lifts it where nothing came to play)
+                if (!open.autoPlay) com.lumera.app.overlay.OpeningHold.under(this@MainActivity)
                 android.util.Log.i("HandoffOpen", "page of ${open.id} shown (was ${if (wasOnDetails) "details" else "menu"})")
+            }
+
+            // (the player, or the question which one plays it, stands under Home's held picture)
+            LaunchedEffect(activeView == "player", playerState.showPlayerChoiceDialog) {
+                if (activeView == "player" || playerState.showPlayerChoiceDialog) com.lumera.app.overlay.OpeningHold.under(this@MainActivity)
             }
 
             LaunchedEffect(currentProfile, sessionProfileId, sessionRestoreAttemptedProfileId) {
@@ -1455,7 +1463,10 @@ class MainActivity : ComponentActivity() {
                                 if (!askWho) {
                                     com.lumera.app.ui.components.DeepBlueBackdrop()
                                     com.lumera.app.ui.profiles.OsHouseholdWait()
-                                } else ProfileScreen(
+                                } else {
+                                    // (who is watching is asked first: seen at once, not under the picture of what was asked for)
+                                    LaunchedEffect(Unit) { com.lumera.app.overlay.OpeningHold.under(this@MainActivity) }
+                                    ProfileScreen(
                                     profiles = profiles,
                                     onProfileSelected = {
                                         askWho = !com.lumera.app.os.NeonOs.box
@@ -1464,6 +1475,7 @@ class MainActivity : ComponentActivity() {
                                         mainViewModel.login(it.id)
                                     }
                                 )
+                                }
                             }
                         }
                     } else {

@@ -438,6 +438,8 @@ class NeonOverlayService : AccessibilityService() {
         val code = event.keyCode
         // Neon Tokyo OS: someone is here (music left playing asks no one asleep: YtNight)
         if (event.action == KeyEvent.ACTION_DOWN && com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtNight.boxKey()
+        // (and what opens under a held picture is seen as soon as they press on: Home, Back, an arrow)
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && OpeningHold.up) OpeningHold.key(code)
         // Neon Tokyo OS: Home going down over an app has the app's screen taken at once, for Home
         // to zoom out of (before the system acts on the key, while the app still shows)
         if (code == KeyEvent.KEYCODE_HOME && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
@@ -750,6 +752,7 @@ class NeonOverlayService : AccessibilityService() {
         if (pkg == packageName && className?.endsWith("HomeActivity") == true) homeVeil.lift()
         OpeningHold.front(pkg, className, packageName)
         inFront = pkg
+        if (pkg != packageName) com.lumera.app.os.OsWay.window(pkg)
         if (pkg != packageName) screenInFront = null
         else if (className?.endsWith("Activity") == true) screenInFront = className
         PhoneRemote.appChanged(pkg)

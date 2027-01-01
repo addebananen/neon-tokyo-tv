@@ -321,12 +321,16 @@ if ! yt_played; then
 fi
 # (from the press until YouTube has drawn, Home's picture stands over it: 4k-189 was bare night
 # under Android's own bars for more than ten seconds)
+# (and pressed again while it opens, as someone does who sees nothing new: it is one and the same)
+key MEDIA_PLAY_PAUSE
 sleep 1
 h_shot yt-shelf-held
 for _ in $(seq 1 30); do adb logcat -d -s OpeningHold:I | grep -q "lifted" && break; sleep 0.5; done
 adb logcat -d -s OpeningHold:* | grep -E "held|lifted|could not" | tail -n 4 | tee -a "$h_log"
 adb logcat -d -s OpeningHold:I | grep -q "held: " || echo "::warning::YouTube from Home's shelf opened with nothing held over it"
 adb logcat -d -s OpeningHold:I | grep -q "lifted after [0-9]* ms: YouTubeActivity drew" || echo "::warning::Home's picture was not lifted by YouTube's own first frame"
+adb logcat -d -s OpeningHold:I NeonWay:I | grep -E "pressed again|first frame|seen after" | tail -n 4 | tee -a "$h_log"
+adb logcat -d -s NeonWay:I | grep -q "YouTubeActivity: first frame" || echo "::warning::nothing said how long after the press YouTube's first frame came"
 sleep 8
 h_shot yt-shelf-play
 adb logcat -d -s TopShelf:I | grep "play " | tail -n 1 >> "$h_log"

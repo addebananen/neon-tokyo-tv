@@ -9,8 +9,11 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.Gravity
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.TextView
 import com.lumera.app.R
 import com.lumera.app.os.NeonOs
 
@@ -25,27 +28,55 @@ import com.lumera.app.os.NeonOs
  */
 internal object OpeningHold {
     private const val TAG = "OpeningHold"
-    /** However long the app takes: then whatever is under it is seen. */
-    private const val LONGEST_MS = 20_000L
+    /** However long the app takes: then whatever is under it is seen (the software emulator takes ten seconds over a first frame). */
+    private val LONGEST_MS = if (com.lumera.app.tvtune.TvTune.isEmulator) 20_000L else 8_000L
+    /** What opens says nothing of itself for this long: [say] comes up on the picture. */
+    private const val QUIET_MS = 1_400L
+    /** The same thing asked for again this soon is the same press. */
+    private const val TWICE_MS = 900L
     /** The picture fades in over this long ([R.style.Animation_NeonHold]): what opens may take its place after it. */
     private const val IN_MS = 200L
 
     private val main = Handler(Looper.getMainLooper())
-    private var view: ImageView? = null
+    @Volatile private var view: FrameLayout? = null
     private var windows: WindowManager? = null
     private var since = 0L
     private var target: String? = null
+    private var asked: String? = null
+    private var askedAt = 0L
     private val tooLong = Runnable { lift("nothing came") }
 
+    val up: Boolean get() = view != null
+
+    /**
+     * Opens [what] (its own id: the same one pressed again while it opens is the same press, and is
+     * not begun twice) with [start], under the first of [pictures] that is in memory: the ones on the
+     * screen, or that it opens on. None there, it opens as usual. [start] is told whether a picture
+     * is held, and says whether anything opened. [say]: what the picture says if it takes its time.
+     */
+    fun open(context: Context, what: String, pictures: List<String?>, activity: Class<out Activity>, say: String? = null, start: (held: Boolean) -> Boolean) {
+        val now = SystemClock.uptimeMillis()
+        if (NeonOs.box && asked == what && (now - askedAt < TWICE_MS || (view != null && target == activity.name))) {
+            Log.i(TAG, "pressed again, it is opening: $what")
+            return
+        }
+        asked = what
+        askedAt = now
+        if (!pictures.any { over(context, it, activity, say) }) { if (!start(false)) asked = null; return }
+        then { if (!start(true)) { asked = null; lift("could not open") } }
+    }
+
     /** Whether [url]'s picture (the one on the screen) is now held over the opening of [activity]; false: open as usual. */
-    fun over(context: Context, url: String?, activity: Class<out Activity>): Boolean {
+    private fun over(context: Context, url: String?, activity: Class<out Activity>, say: String?): Boolean {
         if (!NeonOs.box || url.isNullOrBlank()) return false
         val service = NeonOverlayService.current ?: return false
-        if (view != null) lift("another opens")
         val still = pictureOf(context, url) ?: return false
+        if (view != null) lift("another opens")
         val wm = service.getSystemService(WindowManager::class.java) ?: return false
         // (cropped, as Home shows it: a wide film's picture with its bars cut off stood stretched, run 1095)
-        val v = ImageView(service).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(still) }
+        val v = FrameLayout(service)
+        v.addView(ImageView(service).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(still) }, FrameLayout.LayoutParams(-1, -1))
+        if (say != null) words(v, say)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -64,8 +95,23 @@ internal object OpeningHold {
         }.isSuccess
     }
 
+    /** [say] at the foot of [on], in the OS's own letters, once it has been quiet for a while. */
+    private fun words(on: FrameLayout, say: String) {
+        val dp = on.resources.displayMetrics.density
+        val t = TextView(on.context).apply {
+            text = say
+            setTextColor(android.graphics.Color.WHITE)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15f)
+            setShadowLayer(10f * dp, 0f, 1f * dp, 0xB0000000.toInt())
+            runCatching { typeface = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.outfit_medium) }
+            alpha = 0f
+        }
+        on.addView(t, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { leftMargin = (48 * dp).toInt(); bottomMargin = (40 * dp).toInt() })
+        t.animate().alpha(0.92f).setStartDelay(QUIET_MS).setDuration(240L).start()
+    }
+
     /** The picture is on the glass: [open] what it is held over (two frames on, so it is drawn before the thread is busy). */
-    fun then(open: () -> Unit) {
+    private fun then(open: () -> Unit) {
         val c = android.view.Choreographer.getInstance()
         c.postFrameCallback { c.postFrameCallback { main.post(open) } }
     }
@@ -86,6 +132,18 @@ internal object OpeningHold {
         root.invalidate()
     }
 
+    /** A key goes down while the picture stands ([code]; any thread): whoever pressed it is done looking at it. The press that opened it, made again, is not one. */
+    fun key(code: Int) {
+        if (view == null || code in OPENS) return
+        main.post { lift("a key") }
+    }
+
+    private val OPENS = setOf(
+        android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER, android.view.KeyEvent.KEYCODE_BUTTON_A,
+        android.view.KeyEvent.KEYCODE_MEDIA_PLAY, android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+        android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent.KEYCODE_VOLUME_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_MUTE
+    )
+
     /** A window came forward: another's than the one waited for (Home again, a dialog of Android's) has nothing to be held over. */
     fun front(pkg: String, className: String?, own: String) {
         if (view == null) return
@@ -100,8 +158,10 @@ internal object OpeningHold {
         val v = view ?: return
         view = null
         target = null
+        asked = null
         val stood = SystemClock.uptimeMillis() - since
         Log.i(TAG, "lifted after $stood ms: $why")
+        com.lumera.app.os.OsWay.seen()
         val wm = windows
         windows = null
         // (never pulled away halfway in)

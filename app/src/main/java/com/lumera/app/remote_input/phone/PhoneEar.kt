@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.AudioProcessorChain
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioSink
@@ -55,13 +56,23 @@ internal class PhoneEar : BaseAudioProcessor() {
         loud = 1f
     }
 
+    /**
+     * media3's own way for the sound with the ear at its very end, after the change of speed: before
+     * it a film at 1.25x came to the phone faster than it was heard, and was cut in pieces (speed
+     * critic, round 32).
+     */
+    private class Last(private val own: AudioProcessorChain, private val ear: PhoneEar) : AudioProcessorChain by own {
+        private val all = own.audioProcessors + ear
+        override fun getAudioProcessors(): Array<AudioProcessor> = all
+    }
+
     companion object {
         /** A player's way to the TV, as media3 makes it, with an ear on it. */
         fun sink(context: Context, floats: Boolean, params: Boolean, vararg before: AudioProcessor): AudioSink =
             DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(floats)
                 .setEnableAudioTrackPlaybackParams(params)
-                .setAudioProcessors(arrayOf<AudioProcessor>(*before, PhoneEar()))
+                .setAudioProcessorChain(Last(DefaultAudioSink.DefaultAudioProcessorChain(*before), PhoneEar()))
                 .build()
     }
 }

@@ -294,7 +294,7 @@ object TvTune {
         instanceFollowRedirects = true
         setRequestProperty("Accept", "application/vnd.github+json, application/octet-stream")
         setRequestProperty("User-Agent", "NeonTokyo-TV")
-        if (responseCode !in 200..299) throw IllegalStateException("GitHub answered $responseCode")
+        if (responseCode !in 200..299) { val said = responseCode; disconnect(); throw IllegalStateException("GitHub answered $said") }
         inputStream
     }
 

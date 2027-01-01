@@ -60,8 +60,7 @@ internal object YtShelf {
     fun play(context: Context, entry: ContinueEntry) {
         val id = entry.id.removePrefix("yt:").takeIf { it.isNotBlank() && entry.id.startsWith("yt:") } ?: return
         // (Neon Tokyo OS: the picture stays on the glass until YouTube has drawn under it)
-        val held = com.lumera.app.overlay.OpeningHold.over(context, entry.background, com.lumera.app.youtube.YouTubeActivity::class.java)
-        val open = { runCatching {
+        com.lumera.app.overlay.OpeningHold.open(context, entry.id, listOf(entry.background), com.lumera.app.youtube.YouTubeActivity::class.java) { held -> runCatching {
             context.startActivity(
                 android.content.Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
                     .putExtra(com.lumera.app.youtube.YouTubeActivity.EXTRA_VIDEO, id)
@@ -75,8 +74,7 @@ internal object YtShelf {
                 if (held) android.app.ActivityOptions.makeCustomAnimation(context, 0, 0).toBundle()
                 else android.app.ActivityOptions.makeCustomAnimation(context, android.R.anim.fade_in, android.R.anim.fade_out).toBundle()
             )
-        }.onFailure { com.lumera.app.overlay.OpeningHold.lift("could not open") } }
-        if (held) com.lumera.app.overlay.OpeningHold.then { open() } else open()
+        }.isSuccess }
     }
 
     /** Reads YouTube again when the last reading is old (the tile just took the focus). */

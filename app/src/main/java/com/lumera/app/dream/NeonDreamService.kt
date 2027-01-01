@@ -26,6 +26,10 @@ class NeonDreamService : DreamService() {
 
     private var album: AlbumSurface? = null
 
+    override fun onDreamingStarted() { super.onDreamingStarted(); up = true }
+
+    override fun onDreamingStopped() { up = false; super.onDreamingStopped() }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val a = album ?: return super.dispatchKeyEvent(event)
         if (!a.key(event) && event.action == KeyEvent.ACTION_DOWN) finish()
@@ -33,6 +37,10 @@ class NeonDreamService : DreamService() {
     }
 
     companion object {
+        /** The screensaver is on the screen. */
+        @Volatile var up = false
+            private set
+
         /** The value for the TV's screensaver_components setting. */
         fun component(packageName: String) = "$packageName/${NeonDreamService::class.java.name}"
     }

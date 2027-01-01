@@ -154,7 +154,11 @@ internal fun OsGuidePreview(
     DisposableEffect(lifecycle) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_STOP -> inFront = false
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    inFront = false
+                    // (one just handed back to this window would sound on over Home for seconds: round 32)
+                    LiveHandOver.drop()
+                }
                 androidx.lifecycle.Lifecycle.Event.ON_START -> inFront = true
                 else -> Unit
             }
