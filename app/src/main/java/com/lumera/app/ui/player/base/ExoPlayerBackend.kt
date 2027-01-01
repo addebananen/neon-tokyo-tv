@@ -242,6 +242,15 @@ class ExoPlayerBackend(
     private var subtitleTextColor: Int = 0xFFFFFFFF.toInt()
     private var subtitleBackgroundColor: Int = 0x00000000
     private var lastCueGroup: androidx.media3.common.text.CueGroup? = null
+    /** Neon Tokyo OS: subtitle files that came while the film plays, shown without opening it again. */
+    private val beside = com.lumera.app.ui.player.os.SideSubtitles(
+        scope, at = { exoPlayer?.takeIf { it.playbackState != Player.STATE_IDLE }?.let { it.currentPosition - subtitleDelayUs.get() / 1000L } }
+    ) { cues ->
+        val group = androidx.media3.common.text.CueGroup(cues, 0L)
+        lastCueGroup = group
+        playerView?.subtitleView?.setCues(group.cues)
+        applyTransformedCues()
+    }
     private val audioDelayUs = AtomicLong(0L)
     private val nightAudio = NightAudio()
     private var audioSessionId: Int = C.AUDIO_SESSION_ID_UNSET
@@ -336,6 +345,8 @@ class ExoPlayerBackend(
         }
 
         override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
+            // (a file beside the film is written by its own clock: what the player clears comes back)
+            if (beside.on != null) { playerView?.post { beside.again() }; return }
             lastCueGroup = cueGroup
             applyTransformedCues()
         }
@@ -738,6 +749,7 @@ class ExoPlayerBackend(
             val normalizedRequest = request.copy(subtitles = normalizedSubtitles)
 
             loadRequest = normalizedRequest
+            beside.forget()
             externalSubtitleSources = normalizedSubtitles.associateBy { subtitle ->
                 externalSubtitleTrackId(subtitle.id)
             }
@@ -894,6 +906,25 @@ class ExoPlayerBackend(
         loadRequest = request.copy(subtitles = request.subtitles + subtitle)
         externalSubtitleSources = externalSubtitleSources + (trackId to subtitle)
         externalSubtitleLabelKeys = externalSubtitleLabelKeys + (trackId to normalizedSubtitleLabelKey(subtitle.label))
+        // (Neon Tokyo OS: words with times in a file of the box's own are read and shown beside the film,
+        // which plays on; anything else, or a file that can't be read so, opens it again as before)
+        val mime = inferSubtitleMimeType(subtitle.url)
+        val path = subtitle.url.takeIf { it.startsWith("file:") }?.let { Uri.parse(it).path }
+        if (com.lumera.app.os.NeonOs.box && path != null && mime != MimeTypes.TEXT_SSA && mime != null && _uiState.value.hasRenderedFirstFrame) {
+            val token = loadToken
+            scope.launch(Dispatchers.Main) {
+                val lines = beside.read(trackId, path, mime)
+                if (released || token != loadToken) return@launch
+                android.util.Log.i("NeonSubs", if (lines > 0) "beside the film: $lines lines, it plays on" else "not read beside the film: opened again")
+                if (lines > 0) selectSubtitleTrack(trackId) else openedWith(trackId, id, source)
+            }
+            return true
+        }
+        return openedWith(trackId, id, source)
+    }
+
+    /** The film opened again where it is, with every subtitle file it has, [trackId] on. */
+    private fun openedWith(trackId: String, id: String, source: PlayerSourceOption): Boolean {
         val audio = _uiState.value.selectedAudioTrackId
         // the same source again, from where it is, now with the file beside it (Neon Tokyo OS: the
         // picture it stopped on stays until the next one, not black and a film's first wait)
@@ -1006,6 +1037,9 @@ class ExoPlayerBackend(
 
         loadToken++
         networkCut.back()
+        // (another source is opened with the file in it: the same words go on there)
+        val words = beside.on
+        beside.forget()
         pendingAudioTrackId = null
         pendingSubtitleTrackId = null
         hasAppliedAudioLanguagePref = false
@@ -1023,6 +1057,11 @@ class ExoPlayerBackend(
             autoPlay = wasPlaying,
             pictureStays = pictureStays
         )
+        if (words != null) {
+            pendingSubtitleTrackId = words
+            forcedSubtitleTrackId = words
+            hasAppliedSubtitleLanguagePref = true
+        }
         setPlaybackSpeed(currentSpeed)
     }
 
@@ -1059,6 +1098,21 @@ class ExoPlayerBackend(
         val id = normalizeSubtitleSelectionId(trackId) ?: SUBTITLE_OFF_ID
         val builder = player.trackSelectionParameters.buildUpon()
         builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
+
+        if (beside.has(id)) {
+            // (the film's own words off, the file's on, at the film's own place)
+            forcedSubtitleTrackId = null
+            pendingSubtitleTrackId = null
+            hasAppliedSubtitleLanguagePref = true
+            builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            player.trackSelectionParameters = builder.build()
+            _uiState.update { it.copy(selectedSubtitleTrackId = id) }
+            refreshTrackOptions(player.currentTracks)
+            if (playbackSettings.assRendererEnabled) { assHandler?.clearOverlay(); playerView?.subtitleView?.visibility = android.view.View.VISIBLE }
+            beside.turnOn(id)
+            return
+        }
+        beside.turnOff()
 
         if (id == SUBTITLE_OFF_ID) {
             forcedSubtitleTrackId = null
@@ -1262,6 +1316,7 @@ class ExoPlayerBackend(
         } ?: ass?.release()
         exoPlayer = null
         _playerReady.value = null
+        beside.forget()
         playerView = null
         lastCueGroup = null
         subtitleDelayUs.set(0L)

@@ -1285,6 +1285,7 @@ class MainActivity : ComponentActivity() {
                 if (!wasOnDetails) previousView = "menu"
                 activeView = "details"
                 pendingOpen.value = null
+                com.lumera.app.overlay.OpeningHold.under(this@MainActivity)
                 android.util.Log.i("HandoffOpen", "page of ${open.id} shown (was ${if (wasOnDetails) "details" else "menu"})")
             }
 

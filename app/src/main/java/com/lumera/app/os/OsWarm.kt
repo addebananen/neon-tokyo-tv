@@ -30,6 +30,8 @@ internal object OsWarm {
         "neon_dream", "neon_os_notices", "settings", "neon_os_picture", "neon_home_bluetooth",
         // (the app switcher's list, read as the film app leaves the front: StrictMode, round 12)
         "app_switcher",
+        // (who plays what, for the Continue card: StrictMode, 1 Jan)
+        "neon_retro_people",
     )
 
     fun start(app: Context) {
@@ -53,6 +55,14 @@ internal object OsWarm {
             // forecast and a season of games were parsed in Home's first frame (speed critic, round 28)
             runCatching { com.lumera.app.launcher.HomeWeather.keptForecast(app) }
             runCatching { com.lumera.app.launcher.HomeHockey.kept(app) }
+            // (the game gone on with: whether its file is still there is asked of the disk)
+            if (NeonOs.box) runCatching { RetroLibrary.lastGame(app) }
+            // (and what the one at the TV wears, a dozen readings of it: Settings says its name as it opens)
+            if (NeonOs.box) runCatching {
+                val who = com.lumera.app.launcher.HomeProfiles.get(app).active()
+                com.lumera.app.launcher.wornLookName(app, who)
+                com.lumera.app.launcher.wornOn(app, who, "Wallpaper")
+            }
             // (and the album's list: a film's page, Look & feel and the album itself ask for it as they open)
             if (NeonOs.box) runCatching { com.lumera.app.album.AlbumStore.load(app) }
             // Then the OS's interface sounds (some twenty asset files opened), which Home otherwise
@@ -67,6 +77,8 @@ internal object OsWarm {
             runCatching { com.lumera.app.launcher.HomeLights.warm(app) }
             // Then the letters a film's start is lit in
             runCatching { com.lumera.app.ui.player.os.NeonStartFaces.warm(app) }
+            // (and the room on Settings' first page writes in)
+            if (NeonOs.box) listOf(com.lumera.app.R.font.outfit_medium, com.lumera.app.R.font.outfit_bold, com.lumera.app.R.font.neon_jp).forEach { f -> runCatching { androidx.core.content.res.ResourcesCompat.getFont(app, f) } }
         }
     }
 }

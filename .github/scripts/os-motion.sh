@@ -1654,6 +1654,8 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
     # (the player's own error when the file stopped it, CI film run 523's "failed runtime check")
     adb logcat -d | grep -E -A 12 "ExoPlayerImplInternal|Playback error|PlaybackException" | head -n 40; } > "$OUT/phone-subs-log.txt"
   grep -q "phone subtitle added: true" "$OUT/phone-subs-log.txt" || echo "::warning::a subtitle file from the phone never came on"
+  # (and the film plays on under it: it was opened again for the file; speed critic, round 31)
+  grep -q "beside the film: [1-9]" "$OUT/phone-subs-log.txt" || echo "::warning::a subtitle file from the phone opened the film again"
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent BACK; sleep 2
   # A film's credits (the hook starts the file at 5:30 of its 6:00, the end's 95 % a few seconds

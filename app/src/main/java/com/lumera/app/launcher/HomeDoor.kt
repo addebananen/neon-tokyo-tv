@@ -99,6 +99,8 @@ internal object HomeDoorKeys {
     fun key(context: Context, event: KeyEvent): Boolean {
         val code = event.keyCode
         // (a key taken on its way down is taken on its way up too: it would press what stands behind)
+        // (and a new press is never the old one's: its release went elsewhere)
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) mine = 0
         if (event.action == KeyEvent.ACTION_UP && mine == code) { mine = 0; return true }
         if (mine == code) return true
         val ring = up ?: return false
@@ -174,12 +176,14 @@ private fun Window(ring: PhoneGuests.Ring, here: Boolean, place: () -> Float, le
         launch { delay(220); steps.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) }
         // Two rings of light off its rim, as a bell would sound; then every ten seconds while it stands large
         while (isActive) {
-            rings.snapTo(0f); rings.animateTo(1f, tween(1_900, easing = LinearEasing))
+            if (!HomeDoorKeys.aside) { rings.snapTo(0f); rings.animateTo(1f, tween(1_900, easing = LinearEasing)) }
             delay(8_000)
         }
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(aside) {
+        // (stepped aside it stands still: Home was drawn again every frame for two minutes)
         if (still) return@LaunchedEffect
+        if (aside) { breath.animateTo(0f, tween(400)); return@LaunchedEffect }
         delay(1_200)
         while (isActive) { breath.animateTo(1f, tween(1_700, easing = FastOutSlowInEasing)); breath.animateTo(0f, tween(1_900, easing = FastOutSlowInEasing)); delay(400) }
     }

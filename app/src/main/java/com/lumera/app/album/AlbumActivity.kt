@@ -88,13 +88,31 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         private set
     val photo: Photo? get() = shelf.order.getOrNull(photoAt - 1)
     // (asked at every press and every drawing of the row: worked out once for a picture)
-    private var twoFor: Triple<Photo, List<Photo>, Boolean>? = null
+    private var twoFor by mutableStateOf<Triple<Photo, List<Photo>, Boolean>?>(null)
+    private var twoAsked: Pair<Photo, List<Photo>>? = null
     private fun two(): List<Act> {
         val p = photo ?: return emptyList()
         val all = photos
-        val can = twoFor?.takeIf { it.first === p && it.second === all }?.third ?: AlbumWallpaper.mates(p, all).isNotEmpty().also { twoFor = Triple(p, all, it) }
-        return if (can) listOf(Act.Pair) else emptyList()
+        twoFor?.takeIf { it.first === p && it.second === all }?.let { return if (it.third) listOf(Act.Pair) else emptyList() }
+        if (!com.lumera.app.os.NeonOs.box) return if (AlbumWallpaper.mates(p, all).isNotEmpty().also { twoFor = Triple(p, all, it) }) listOf(Act.Pair) else emptyList()
+        // (every picture of the album is asked whether it goes beside this one: off the main thread, for
+        // the picture one stays on; the button comes in its place and the focus keeps its own. It held
+        // the arrow along the shelf of a large album; speed critic, round 31)
+        if (twoAsked?.let { it.first === p && it.second === all } != true) {
+            twoAsked = p to all
+            finder.execute {
+                if (twoAsked?.first !== p) return@execute
+                val can = runCatching { AlbumWallpaper.mates(p, all).isNotEmpty() }.getOrDefault(false)
+                main.post {
+                    if (twoAsked?.first !== p) return@post
+                    if (can && row == Row.Actions && actAt >= 1 && photo === p && removed == null) actAt++
+                    twoFor = Triple(p, all, can)
+                }
+            }
+        }
+        return emptyList()
     }
+    private val finder by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "album-pairs").apply { isDaemon = true } }.also { (it as? java.util.concurrent.ThreadPoolExecutor)?.apply { setKeepAliveTime(10, java.util.concurrent.TimeUnit.SECONDS); allowCoreThreadTimeOut(true) } } }
     fun acts(): List<Act> = if (removed != null) listOf(Act.PutBack) else if (photo?.id == worn) listOf(Act.Move) + two() + listOf(Act.Down, Act.Look, Act.Remove) else listOf(Act.Home) + two() + listOf(Act.Look, Act.Remove)
 
     /** The shelf laid out for the album as it is now, the focus still on the same picture though others have come before it. */

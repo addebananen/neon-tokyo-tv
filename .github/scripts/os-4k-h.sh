@@ -300,6 +300,14 @@ if ! yt_played; then
   echo "play key: no answer in a minute, pressed again" >> "$h_log"
   key MEDIA_PLAY_PAUSE; yt_played
 fi
+# (from the press until YouTube has drawn, Home's picture stands over it: 4k-189 was bare night
+# under Android's own bars for more than ten seconds)
+sleep 1
+h_shot yt-shelf-held
+for _ in $(seq 1 30); do adb logcat -d -s OpeningHold:I | grep -q "lifted" && break; sleep 0.5; done
+adb logcat -d -s OpeningHold:* | grep -E "held|lifted|could not" | tail -n 4 | tee -a "$h_log"
+adb logcat -d -s OpeningHold:I | grep -q "held: " || echo "::warning::YouTube from Home's shelf opened with nothing held over it"
+adb logcat -d -s OpeningHold:I | grep -q "lifted after [0-9]* ms: YouTubeActivity drew" || echo "::warning::Home's picture was not lifted by YouTube's own first frame"
 sleep 8
 h_shot yt-shelf-play
 adb logcat -d -s TopShelf:I | grep "play " | tail -n 1 >> "$h_log"
