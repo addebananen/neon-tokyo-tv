@@ -1,0 +1,74 @@
+#!/bin/bash
+# Neon Remote on a test phone: paired by the link the TV's page gives, locked with a film on the TV,
+# the card's own buttons pressed from the lock screen, and the remote opened from it. The box is
+# web/test/remote-mock.py on this machine (10.0.2.2 for the emulator). $1: the API level.
+set -uo pipefail
+API=$1
+cd "$(dirname "$0")/../.."
+mkdir -p shots
+BOX=http://127.0.0.1:8231
+python3 "$([ -d phone/tmpweb ] && echo phone/tmpweb || echo web)/test/remote-mock.py" 8231 os & MOCK=$!
+trap 'kill $MOCK 2>/dev/null' EXIT
+P=com.neontokyo.remote
+bad=0
+shot() { adb exec-out screencap -p > "shots/android$API-$1.png"; }
+fail() { echo "::error::API $API: $1"; bad=1; shot "fail-$2"; }
+pressed() { curl -s $BOX/mock/pressed; }
+said() { curl -s -X POST -d "$1" $BOX/mock/card >/dev/null; }
+# the middle of what carries this name on the screen, or nothing
+spot() {
+  adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml > /tmp/w.xml
+  python3 - "$1" <<'PY'
+import re, sys
+want = sys.argv[1]
+s = open('/tmp/w.xml', encoding='utf-8', errors='ignore').read()
+for n in re.findall(r'<node [^>]*>', s):
+    if re.search(r'(text|content-desc)="%s"' % re.escape(want), n):
+        x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', n).groups())
+        if x2 > x1 and y2 > y1: print((x1 + x2) // 2, (y1 + y2) // 2); break
+PY
+}
+tap() { local at; for _ in 1 2 3 4 5 6; do at=$(spot "$1"); [ -n "$at" ] && { adb shell input tap $at; return 0; }; sleep 2; done; return 1; }
+
+adb install -r phone/android/build/outputs/apk/release/*.apk || exit 1
+[ "$API" -ge 33 ] && adb shell pm grant $P android.permission.POST_NOTIFICATIONS
+adb shell settings put secure lock_screen_show_notifications 1
+adb shell settings put secure lock_screen_allow_private_notifications 1
+adb shell settings put system screen_off_timeout 600000
+adb shell cmd uimode night yes
+adb logcat -c
+adb shell "am start -W -a android.intent.action.VIEW -d 'neonremote://join?h=10.0.2.2:8231&k=testkey' $P" | tail -3
+sleep 14; shot 1-remote
+adb shell dumpsys notification --noredact | grep -q "pkg=$P" || fail "no card after pairing" card
+adb shell input keyevent KEYCODE_SLEEP; sleep 3; adb shell input keyevent KEYCODE_WAKEUP; sleep 5
+shot 2-lock-film
+for b in "Pause" "On 10 seconds"; do tap "$b" || fail "no '$b' on the lock screen" "$(echo $b | tr ' ' -)"; sleep 2; done
+shot 3-lock-paused
+P1=$(pressed); echo "pressed: $P1"
+echo "$P1" | grep -q '"pause"' || fail "Pause on the card never reached the box" pause
+echo "$P1" | grep -q 'fwd10' || fail "10 seconds on never reached the box" fwd
+# the phone's own volume key is the TV's while the card is up
+adb shell input keyevent KEYCODE_VOLUME_UP; sleep 2
+pressed | grep -q volup && echo "the volume key steers the TV" || echo "::warning::API $API: the volume key did not reach the box (locked)"
+# a video comes on
+said '{"playing":{"title":"Midnight Pretenders","artist":"Tomoko Aran","kind":"youtube","art":"a2","on":true,"duration":265000,"position":83000,"speed":1,"seek":true,"next":true}}'
+sleep 6; shot 4-lock-video
+[ -n "$(spot 'Midnight Pretenders')" ] || fail "the card did not follow to the video" video
+# the remote, over the lock screen
+tap "Remote" || fail "no Remote button on the card" remote-button
+sleep 6; shot 5-remote-from-card
+adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "$P" || fail "the Remote button did not open the remote" remote
+# nothing plays: the card goes
+adb shell input keyevent KEYCODE_SLEEP; sleep 2
+said '{"playing":null}'; sleep 2; adb shell input keyevent KEYCODE_WAKEUP; sleep 6; shot 6-lock-rest
+# unlocked, in the shade
+said '{"playing":{"title":"Night Train to Hakodate","artist":"Neon Tokyo","kind":"film","art":"a1","on":true,"duration":6540000,"position":1523000,"speed":1,"seek":true}}'
+adb shell wm dismiss-keyguard; sleep 2; adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell cmd statusbar expand-notifications; sleep 4; shot 7-shade
+adb shell cmd statusbar collapse; sleep 1
+# and by itself after a restart of the app, as after a boot: nothing opened by hand
+adb shell am force-stop $P; sleep 2
+adb shell am start -W -n $P/.RemoteActivity >/dev/null; sleep 6; shot 8-again
+adb logcat -d > /tmp/all.log
+grep -E "NeonRemote|AndroidRuntime|$P" /tmp/all.log | tail -400 > "shots/android$API-log.txt"
+grep -A12 "FATAL EXCEPTION" /tmp/all.log | head -40 | grep . && fail "the app crashed" crash
+exit $bad
