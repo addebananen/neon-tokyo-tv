@@ -18,7 +18,9 @@ const WM_TRAY: u32 = WM_APP + 1; const WM_CHANGED: u32 = WM_APP + 2; const WM_SH
 const W: i32 = 420; const H: i32 = 452;
 
 fn w(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
-fn sv() -> bool { (unsafe { GetUserDefaultUILanguage() } & 0x3ff) == 0x1d }
+/// Swedish in the pictures even where Windows is not.
+static IN_SWEDISH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+fn sv() -> bool { IN_SWEDISH.load(Ordering::Relaxed) || (unsafe { GetUserDefaultUILanguage() } & 0x3ff) == 0x1d }
 fn t(s: &'static str, e: &'static str) -> &'static str { if sv() { s } else { e } }
 fn home() -> PathBuf { PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("NeonTokyo") }
 fn own_games() -> PathBuf { home().join(t("Egna spel", "My games")) }
@@ -116,7 +118,7 @@ pub fn mac(ip: Option<IpAddr>) -> Option<String> {
 
 struct Words { title: String, text: String, digits: Option<String>, buttons: Vec<(&'static str, bool)> }
 fn words(f: &Face, games: usize) -> Words {
-    let found = if games == 0 { t("Inga spel hittade än. Lägg en genväg i mappen Egna spel så kommer den med.", "No games found yet. Put a shortcut in the folder My games and it is listed.").to_string() } else if sv() { format!("{games} spel på den här datorn kan startas från TV:n.") } else { format!("{games} games on this PC can be started from the TV.") };
+    let found = if games == 0 { t("Inga spel hittade än. Lägg en genväg i mappen Egna spel så kommer den med.", "No games found yet. Put a shortcut in the folder My games and it is listed.").to_string() } else if sv() && games == 1 { "Ett spel på den här datorn kan startas från TV:n.".into() } else if sv() { format!("{games} spel på den här datorn kan startas från TV:n.") } else if games == 1 { "One game on this PC can be started from the TV.".into() } else { format!("{games} games on this PC can be started from the TV.") };
     match f {
         Face::Looking => Words { title: t("Letar efter din TV", "Looking for your TV").into(), text: t("Öppna Settings › Voice & calendar › Your PC på TV:n. Resten sköter vi.", "On the TV, open Settings › Voice & calendar › Your PC. We do the rest.").into(), digits: None, buttons: vec![(t("Stäng", "Close"), false)] },
         Face::Same(d) => Words { title: t("Står det samma på TV:n?", "Does the TV say the same?").into(), text: String::new(), digits: Some(format!("{} {}", &d[..3], &d[3..])), buttons: vec![(t("Nej", "No"), false), (t("Ja, samma", "Yes, the same"), true)] },
@@ -201,6 +203,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, a: WPARAM, l: LPARAM) -> LRESULT
 
 /** Every face of the window as a picture in [dir], for looking at without a PC. */
 unsafe fn shots(dir: &str) {
+    IN_SWEDISH.store(true, Ordering::Relaxed);
     for (n, f) in [("letar", Face::Looking), ("siffror", Face::Same("196210".into())), ("vantar", Face::Waits), ("ihop", Face::Linked), ("tv-av", Face::Away)] {
         picture(&f, 42, 2., if n == "siffror" { 1 } else { -1 }, |_, pw, ph, px| {
             let mut b: Vec<u8> = vec![]; let size = 54 + px.len() * 4; b.extend(b"BM"); b.extend((size as u32).to_le_bytes()); b.extend([0; 4]); b.extend(54u32.to_le_bytes()); b.extend(40u32.to_le_bytes()); b.extend(pw.to_le_bytes()); b.extend((-ph).to_le_bytes()); b.extend(1u16.to_le_bytes()); b.extend(32u16.to_le_bytes()); b.extend([0; 24]);
