@@ -345,13 +345,14 @@ b_home() { # <board>: that board (stand-ins for a family's own), the focus on th
 b_said() { adb logcat -d -s HomeBoard:I | grep -c "$1"; }
 b_until() { local _; for _ in $(seq 1 40); do [ "$(b_said "$1")" -gt "$2" ] && return 0; sleep 0.5; done; echo "::warning::the widgets never said \"$1\""; return 1; }
 b_up() { local n; n=$(b_said "up, "); key DPAD_DOWN; b_until "up, " "$n"; sleep 12; }
-# OK held on a widget: its tools. (Run 1077: the emulator stood still for 13 s and the hold came
-# through as a plain OK, which opened Tonight's page, and everything after it went wrong: then
-# that page is closed and OK held once more)
+# OK held on a widget: its tools. (Runs 1077 and 1086: the emulator answered the hold 13 and 19 s
+# late and as a plain OK, which opened Tonight's page, and everything after it went wrong: then
+# what Android did with the keys is written down, that page is closed and OK held once more)
 b_hold() {
   local n; n=$(b_said "tools for")
   adb shell input keyevent --longpress DPAD_CENTER; b_until "tools for" "$n" && return 0
-  key BACK; sleep 12
+  { echo "== a hold that came through as a press"; adb logcat -d -s InputDispatcher:V | tail -n 12; } >> "$h_log" 2>&1
+  key BACK; sleep 24
   adb shell input keyevent --longpress DPAD_CENTER; b_until "tools for" "$n"
 }
 b_home family
@@ -422,7 +423,7 @@ adb logcat -d -s HomeBoard:I | tail -n 20 >> "$h_log"
 grep -q "call Tokyo" "$h_log" || fail "widgets: no reminder could be set on a city"
 grep -q "started anew" "$h_log" || fail "widgets: the three questions made no board"
 # (then one at a time, from the gallery: the first row's tools, Add a widget)
-b_home default; b_up
+b_home default; b_up; sleep 14
 b_hold; sleep 4
 key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 2
 n=$(b_said "gallery,"); key DPAD_CENTER; b_until "gallery," "$n"; sleep 24
