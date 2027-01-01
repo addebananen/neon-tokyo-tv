@@ -93,11 +93,18 @@ internal object GameHold {
             if (came) {
                 val t = SystemClock.uptimeMillis()
                 if (from == 0L) from = t
-                if (RetroCommand.status(150)?.game != null) { main.postDelayed({ if (window === mine) lift("the game runs") }, 130L); return@thread }
+                if (RetroCommand.status(150)?.game != null) { main.postDelayed({ if (window === mine) lift("the game runs") }, firstPicture(game)); return@thread }
                 if (t - from > MUTE_MS) { main.post { if (window === mine) lift("it says nothing") }; return@thread }
             }
             Thread.sleep(70L)
         }
+    }
+
+    /** From RetroArch naming a game to its first picture: a player that draws by the graphics chip sets that up first, black till then. */
+    private fun firstPicture(of: RetroLibrary.Game?): Long = when (of?.console?.short) {
+        "N64", "PSP", "Dreamcast", "Saturn" -> 850L
+        "PlayStation", "DS", "Mega-CD", "32X", "Arcade" -> 420L
+        else -> 130L
     }
 
     /** A window came to the front ([className] null: only its app is known). */

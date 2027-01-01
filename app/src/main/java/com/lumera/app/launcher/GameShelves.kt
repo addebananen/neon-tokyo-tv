@@ -390,7 +390,7 @@ internal fun DrawScope.shrinkWrap(w: Float, h: Float, off: Float) {
         drawRect(Color.White.copy(alpha = 0.055f * a), Offset(0f, top), Size(w, foot - top))
         clipPath(Path().apply { addRect(Rect(0f, top, w, foot)) }) {
             // (broad light across it, as from a shop's lamp, and the tight folds at its corners)
-            drawPath(Path().apply { moveTo(w * 0.1f, 0f); lineTo(w * 0.34f, 0f); lineTo(w * 0.02f, h * 0.62f); lineTo(0f, h * 0.62f); lineTo(0f, h * 0.2f); close() }, Brush.linearGradient(0f to Color.White.copy(alpha = 0.3f * a), 1f to Color.White.copy(alpha = 0.02f * a), start = Offset(w * 0.2f, 0f), end = Offset(0f, h * 0.6f)))
+            drawPath(Path().apply { moveTo(w * 0.1f, 0f); lineTo(w * 0.34f, 0f); lineTo(w * 0.02f, h * 0.62f); lineTo(0f, h * 0.62f); lineTo(0f, h * 0.2f); close() }, Brush.linearGradient(0f to Color.White.copy(alpha = 0.22f * a), 1f to Color.White.copy(alpha = 0.02f * a), start = Offset(w * 0.2f, 0f), end = Offset(0f, h * 0.6f)))
             drawPath(Path().apply { moveTo(w, h * 0.46f); lineTo(w, h * 0.66f); lineTo(w * 0.62f, h); lineTo(w * 0.48f, h); close() }, Brush.linearGradient(0f to Color.White.copy(alpha = 0.2f * a), 1f to Color.White.copy(alpha = 0.02f * a), start = Offset(w, h * 0.5f), end = Offset(w * 0.5f, h)))
             val fold = Color.White.copy(alpha = 0.34f * a)
             val thin = (w * 0.006f).coerceAtLeast(1f)
