@@ -780,6 +780,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // (but for two looks side by side: LookBeside.kt)
     val rowsAway = showThemes && !BesideRows.on
     val sheetHush by animateFloatAsState(if (rowsAway) 1f else 0f, tween(if (rowsAway) 260 else 420, easing = FastOutSlowInEasing), label = "sheetHush")
+    LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow { sheetHush }.collect { BesideRows.away = it } }
     LaunchedEffect(rowsAway) {
         com.lumera.app.launcher.glass.NeonGlass.keepAbove = if (rowsAway) homeView.height * 0.22f else Float.NaN
     }

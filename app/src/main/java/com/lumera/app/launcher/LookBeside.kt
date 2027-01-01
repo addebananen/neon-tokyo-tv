@@ -103,7 +103,11 @@ internal class LookLine {
  * Home's own rows stand under the line too (the picker had them step away): a look is its glass and
  * its icons as much as its wallpaper, and there was nothing of either to compare (critic t15).
  */
-internal object BesideRows { var on by mutableStateOf(false) }
+internal object BesideRows {
+    var on by mutableStateOf(false)
+    /** How far Home's rows are still away, 0 when they stand there whole: told by Home itself. */
+    @Volatile var away = 0f
+}
 
 /**
  * Neon Tokyo OS: a look beside the one worn (Hold OK on a card of the picker). Home as it is stays at the
@@ -133,6 +137,10 @@ internal fun BoxScope.LookBeside(
         clear()
         // (the picker is gone by then, Home has its own look back and its rows are up)
         delay(if (tried) 1_100 else 560)
+        // (a busy chip is later than the clock: the still had the tiles' glass and nothing on it, run 1114.
+        // The rows say themselves when they are up, and a few frames more have it drawn in both layers)
+        withTimeoutOrNull(5_000L) { while (BesideRows.away > 0f) withFrameNanos { } }
+        repeat(6) { withFrameNanos { } }
         // (Home reads its own window and wallpaper; the system's picture of the screen only if it can't:
         // on a busy chip the system gave none at all, twice over, runs 1106 and 1110)
         if (activity != null) still = withTimeoutOrNull(8_000L) {
