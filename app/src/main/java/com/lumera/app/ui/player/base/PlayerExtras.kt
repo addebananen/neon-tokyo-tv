@@ -520,23 +520,17 @@ internal fun CinematicPauseOverlay(
                     Text(formatTime(positionMs), style = timeStyle, color = Color.White.copy(alpha = 0.86f))
                     Spacer(Modifier.weight(1f))
                 }
-                Text(
-                    // (OS: the controls' own words, "Ends at 02:06  −5:36": the pause screen said
-                    // "4 min left · Ends at 02:06" in the same place, critic film round 16)
-                    // (and in their two tones and gap, the end time quieter than the time left: all
-                    // white with one space it read as another style, critic film round 17)
-                    text = if (com.lumera.app.os.NeonOs.osPlayer) androidx.compose.ui.text.buildAnnotatedString {
-                        pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = 0.72f)))
-                        append("Ends at $endsAt")
-                        pop()
-                        append("\u2003\u2002")
-                        append("\u2212${formatTime(remaining)}")
-                    } else androidx.compose.ui.text.AnnotatedString("${durationWords(remaining)} left  ·  Ends at $endsAt"),
+                // (OS: the controls' own words, tones and gap, "Ends at 02:06  −5:36": as one line of
+                // text with spaces between, the end time stood 6 px further left here and jumped as
+                // the controls came up, critic film rounds 16, 17 and 70)
+                if (com.lumera.app.os.NeonOs.osPlayer) {
+                    Text("Ends at $endsAt", style = timeStyle, color = Color.White.copy(alpha = 0.72f))
+                    Spacer(Modifier.width(16.dp))
+                    Text("\u2212" + formatTime(remaining), style = timeStyle, color = Color.White.copy(alpha = 0.86f))
+                } else Text(
+                    text = "${durationWords(remaining)} left  \u00B7  Ends at $endsAt",
                     style = timeStyle,
-                    color = Color.White.copy(alpha = if (com.lumera.app.os.NeonOs.osPlayer) 0.86f else 0.85f),
-                    // (OS: at the line's right end, where the controls say how long is left,
-                    // critic film round 14: the two screens put the time on opposite sides)
-                    textAlign = if (com.lumera.app.os.NeonOs.osPlayer) androidx.compose.ui.text.style.TextAlign.End else null
+                    color = Color.White.copy(alpha = 0.85f)
                 )
                 }
             }

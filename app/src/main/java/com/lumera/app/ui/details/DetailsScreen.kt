@@ -160,6 +160,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.drawBehind
+import com.lumera.app.ui.motion.osNeonRim
 import androidx.compose.ui.geometry.Size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
@@ -2685,14 +2686,17 @@ private fun CastCard(
                             // (the first from its left, on the head's line: from its middle it
                             // stood 6 px past it, critic film round 35)
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (pinLeft) 0f else 0.5f, 1f)
-                        } else Modifier
+                        }
+                            // (the rim and glow of everything in focus, round as the photo is:
+                            // a bare ring here beside lit posters, critic film round 70)
+                            .osNeonRim(36.dp, thick = 2.dp) { ((scale - 1f) / 0.08f).coerceIn(0f, 1f) }
+                        else Modifier
                     )
                     .clip(CircleShape)
                     .background(Color.White.copy(0.08f))
                     .border(
-                        width = if (isFocused) 2.dp else 0.dp,
-                        // (Neon Tokyo OS: the white ring every other thing in focus wears)
-                        color = if (isFocused) (if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.motion.OsLookLight.ring else accentColor) else Color.Transparent,
+                        width = if (isFocused && !com.lumera.app.os.NeonOs.active) 2.dp else 0.dp,
+                        color = if (isFocused && !com.lumera.app.os.NeonOs.active) accentColor else Color.Transparent,
                         shape = CircleShape
                     )
             ) {
