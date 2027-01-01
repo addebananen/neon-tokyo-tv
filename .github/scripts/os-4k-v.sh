@@ -62,7 +62,7 @@ v_say assist:close; sleep 1
 # ---- The one who answers: what it does, and how it brings the next screen in (stopped on the way) ----
 for x in "LightsOut lampor-slacks" "Love alskade-filmen" "Snow snovader" "Dice tarning"; do v_say assist:face "do ${x%% *}"; sleep 3.5; v_shot "rost-maskot-${x##* }"; v_say assist:close; sleep 1.5; done
 for x in "Hana lugn" "Ren djup" "Kai varm"; do v_say assist:face "voice ${x%% *}"; sleep 1; v_say assist:face "do Nod"; sleep 2.5; v_shot "rost-maskot-${x%% *}-${x##* }"; v_say assist:close; sleep 1.5; done
-v_say assist:face "voice Mio"; sleep 1
+v_say assist:face "voice Bluey"; sleep 1
 for x in "film 0.42 drar-ner-filmen" "film 1.0 filmen-framme" "game 0.84 drar-in-spelet" "app 0.5 dyker-in-i-appen"; do
   set -- $x; v_say assist:face "trip $1 $2"; sleep 5; v_shot "rost-maskot-$3"; v_say assist:face "trip over"; sleep 2
 done

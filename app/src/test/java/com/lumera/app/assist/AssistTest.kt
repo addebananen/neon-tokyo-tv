@@ -66,6 +66,19 @@ class AssistTest {
         assertTrue(ask("flurk blarg snork").ask is Ask.Unknown)
     }
 
+    @Test fun aKindWordIsNotACommand() {
+        fun k(t: String) = (ask(t).ask as? Ask.Chat)?.about
+        mapOf(
+            "Tack!" to Ask.Chats.Thanks, "tack så mycket" to Ask.Chats.Thanks, "Thank you" to Ask.Chats.Thanks, "Hej!" to Ask.Chats.Hello, "hej på dig" to Ask.Chats.Hello,
+            "Hur mår du?" to Ask.Chats.HowAreYou, "Du är så gullig" to Ask.Chats.Sweet, "vad söt du är" to Ask.Chats.Sweet, "you're the best" to Ask.Chats.Sweet, "Jag älskar dig" to Ask.Chats.Love,
+            "Vem är du?" to Ask.Chats.Who, "dansa" to Ask.Chats.Dance, "Berätta ett skämt" to Ask.Chats.Joke, "ett skämt till" to Ask.Chats.Joke, "tell me a joke" to Ask.Chats.Joke, "Hej då" to Ask.Chats.Bye, "vi ses imorgon" to Ask.Chats.Bye,
+            "Gott nytt år!" to Ask.Chats.Party, "jag fyller år idag" to Ask.Chats.Party, "jag är så trött" to Ask.Chats.Tired, "du är dum" to Ask.Chats.Bad
+        ).forEach { (t, c) -> assertEquals(t, c, k(t)) }
+        fun named(t: String) = (Sentence.read(t, now, "Bluey").ask as? Ask.Chat)?.about
+        assertEquals(Ask.Chats.Hello, named("Hej Bluey")); assertEquals(Ask.Chats.Sweet, named("Bluey, du är bäst")); assertEquals(Ask.Chats.Thanks, named("tack Bluey!"))
+        // (and what is asked for after a hello is still asked for)
+        listOf("hej, pausa", "tack, stäng av", "dansa med mig på youtube", "bra film", "jag älskade den", "god natt", "den var bra", "Hej, vad är klockan?").forEach { assertEquals(it, null, k(it)) }
+    }
     @Test fun whatOneThoughtOfIt() {
         fun v(t: String) = (ask(t).ask as? Ask.Opinion)?.verdict
         assertEquals(Verdict.Love, v("jag älskade interstellar")); assertEquals(Verdict.NotForMe, v("filmen var inte bra")); assertEquals(Verdict.NotForMe, v("that movie was boring"))

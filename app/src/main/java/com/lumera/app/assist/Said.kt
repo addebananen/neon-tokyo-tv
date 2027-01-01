@@ -70,6 +70,9 @@ sealed class Ask {
     data object WhoPicks : Ask()
     data object Coin : Ask()
     data object Dice : Ask()
+    /** Said to it rather than asked of it: thanks, hello, a kind word. */
+    enum class Chats { Thanks, Hello, HowAreYou, Sweet, Love, Who, Dance, Joke, Bye, Party, Tired, Bad }
+    data class Chat(val about: Chats) : Ask()
     data class Profile(val name: String) : Ask()
     data object Help : Ask()
     data object Never : Ask()
@@ -206,6 +209,22 @@ object Sentence {
     private val coin = re("\\b(?:singla slant|krona eller klave|flip a coin|heads or tails|toss a coin)\\b")
     private val dice = re("\\b(?:kasta|slå|roll)(?: en| a| the)? (?:tärning|tärningen|dice|die)\\b")
     private val profile = re("^(?:byt(?: till)?(?: profil(?:en)?)?(?: till)?|switch to|change to|switch profile to|det är (?=\\p{L}+ (?:här|som tittar)$))\\b ?(.+)$")
+    /** What one says to somebody, not to a machine. All of it has to be just that: "hej, pausa" is a pause. */
+    private val chats = listOf(
+        Ask.Chats.Thanks to re("^(?:tack|tackar|tusen tack|thanks|thank you|thank you so much|cheers)(?: (?:så mycket|så hemskt mycket|snälla|ska du ha|för hjälpen|för det|for that|so much|a lot|du|kompis|buddy))*$"),
+        Ask.Chats.Hello to re("^(?:hej|hejsan|hallå|tjena|tja|tjo|tjenare|hej hej|god kväll|god middag|hi|hello|hey|hi there|hello there|good evening|what's up)(?: (?:på dig|där|du|kompis|buddy|there))*$"),
+        Ask.Chats.HowAreYou to re("^(?:hur mår du|hur är det(?: med dig)?|hur är läget|läget|hur har du det|how are you(?: doing)?|how's it going|are you ok)(?: (?:idag|ikväll|today|tonight))?$"),
+        Ask.Chats.Love to re("^(?:jag (?:älskar|gillar) dig(?: (?:så mycket|mest))?|puss|puss på dig|i love you(?: so much)?|i like you|love you)$"),
+        Ask.Chats.Sweet to re("^(?:(?:vad|så|åh|fan vad|oj vad) )*(?:du är|du var|you are|you're|är du)? ?(?:så |väldigt |sjukt |jätte|super|verkligen |so |very |really |the |a )*(?:gullig|söt|bäst|bra|duktig|snäll|fin|grym|rolig|smart|klok|underbar|härlig|cute|sweet|best|great|good|funny|clever|good boy|awesome)(?: (?:du är|är du|you are))?$"),
+        Ask.Chats.Who to re("^(?:vem är du|vad heter du|vad är du|who are you|what are you|what's your name|what is your name|presentera dig)$"),
+        Ask.Chats.Dance to re("^(?:dansa|dansa lite|dansa för (?:mig|oss)|kan du dansa|visa en dans|dance|dance for (?:me|us)|can you dance|do a dance)$"),
+        Ask.Chats.Joke to re("^(?:(?:berätta|dra|säg|kan du|kör) )*(?:ett skämt|en vits|ett roligt skämt|ett till skämt|en rolig vits|något roligt|nåt roligt)(?: till)?$|^(?:tell (?:me|us) )?(?:a joke|another joke|something funny)$|^få mig att skratta$|^make me laugh$"),
+        Ask.Chats.Bye to re("^(?:hej då|hejdå|adjö|vi ses|vi hörs|ses|ha det|ha det bra|bye|bye bye|goodbye|see you|see you later)(?: (?:imorgon|sen|senare|då|tomorrow))?$"),
+        Ask.Chats.Party to re("^(?:gott nytt(?: år)?|happy new year|happy birthday|grattis(?: på födelsedagen)?|jag fyller år(?: idag)?|it's my birthday(?: today)?|hurra|hipp hipp hurra|vi vann|we won|äntligen (?:fredag|helg)|det är fredag|god jul|merry christmas|party|fest)$"),
+        Ask.Chats.Tired to re("^(?:jag är|vi är|i'm|i am|we're)(?: (?:så|jätte|lite|väldigt|so|very|really))* (?:jätte)?(?:trött|trötta|sömnig|sömniga|tired|sleepy)$"),
+        Ask.Chats.Bad to re("^(?:du är|dumma?|you're|you are|vad du är) ?(?:så |jätte|so |helt )*(?:dum|dålig|kass|värdelös|dumma dig|stupid|bad|useless|robot|bluey)$"),
+    )
+    private fun chat(s: String): Ask? = s.takeIf { it.isNotEmpty() && it.length < 48 }?.let { x -> chats.firstOrNull { it.second.matches(x) } }?.let { Ask.Chat(it.first) }
     private val help = re("^(?:hjälp|help|vad kan (?:du|jag) (?:göra|säga|fråga)|what can (?:you|i) (?:do|say|ask)|hur funkar (?:du|det här))\\b")
     private val never = re("^(?:glöm det|strunta i det|skit i det|det var inget|inget|aldrig mind|never ?mind|forget it|cancel|avbryt|nej|låt bli|det är lugnt|inget tack)$")
     private val undo = re("^(?:ångra(?: det)?|undo(?: that)?|gör det ogjort|ta tillbaka det)\\b")
@@ -226,6 +245,7 @@ object Sentence {
         // (a "nej" is an answer before it is a way to begin)
         val whole = all.joinToString(" ").let { x -> if (name != null) x.removePrefix(name.lowercase()).trim() else x }
         if (no.matches(whole) || Repairs.off(whole)) return Said(Ask.Never, swedish)
+        chat(whole.removeSuffix(" " + name?.lowercase().orEmpty().ifEmpty { "-" }).trim())?.let { return Said(it, swedish) }
         val plain = bare(all.filterIndexed { i, x -> x !in fillers || x == "like" && (all.getOrNull(i - 1) in LIKED || i == all.lastIndex) || x == "just" && i == all.lastIndex }.joinToString(" ").replace(DEN, ""), name?.lowercase())
             .let(::doing)
         val s = Repairs.corrected(plain, { x -> doing(bare(x, null)).let { it.isNotEmpty() && ask(it, it.split(' '), it, now) !is Ask.Unknown } }) { x ->

@@ -28,6 +28,7 @@ internal object AssistDemo {
     }
 
     private val SAYS = mapOf(
+        Act.Party to ("Gott nytt år!" to ""), Act.Film to ("Filmkväll" to "Ljuset går ned"), Act.Done to ("Klart!" to ""), Act.Sorry to ("Det gick inte" to ""), Act.Rain to ("8°" to "Regn hela kvällen"), Act.Hello to ("Hej!" to "Vad hittar vi på?"), Act.Dance to ("Nu kör vi!" to ""),
         Act.LightsOut to ("Släckt i vardagsrummet" to ""), Act.LightsOn to ("Tänt i vardagsrummet" to ""), Act.Love to ("Kul att du älskade den" to "Interstellar"), Act.Snow to ("Snö, −3°" to "Kiruna i morgon"),
         Act.Dice to ("En femma" to ""), Act.Nod to ("Okej" to ""), Act.Coin to ("Krona" to ""), Act.Night to ("God natt" to ""), Act.Sun to ("Sol, 21°" to "I morgon")
     )

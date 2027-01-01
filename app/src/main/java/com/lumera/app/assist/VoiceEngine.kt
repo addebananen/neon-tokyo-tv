@@ -17,7 +17,7 @@ interface VoiceHears {
 enum class VoiceTrouble { NoMicrophone, NotAllowed, Engine }
 
 /** The ears and the mouth, in a process of their own. The Google TV app has none. */
-interface VoiceEngine {
+internal interface VoiceEngine {
     /** Gets ready, so the first word is not waited for. */
     fun warm()
     /** Listens; [hold]: until [stop], else until one goes quiet. */
@@ -28,7 +28,7 @@ interface VoiceEngine {
     fun stop()
     /** Forget it: nothing more comes. */
     fun cancel()
-    fun say(text: String, swedish: Boolean, voice: Int)
+    fun say(text: String, swedish: Boolean, voice: AssistVoice)
     /** The names to listen for changed. */
     fun names(all: Map<String, List<String>>)
     /** The memory is needed elsewhere (a game starts): gone until it is asked for again. */

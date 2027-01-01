@@ -166,7 +166,7 @@ internal object AssistDo {
             is Ask.Computer -> computer(c, a.on, sv)
 
             is Ask.Weather -> weather(c, a.day, now, sv)
-            Ask.Clock -> Reply(Glyph.Clock, AssistWords.clock(now), say = t(sv, "Klockan är ${AssistWords.clockSaid(now, true)}.", "It's ${AssistWords.clockSaid(now, false)}."), aloud = true, act = Act.Nod)
+            Ask.Clock -> Reply(Glyph.Clock, AssistWords.clock(now), say = t(sv, "Klockan är ${AssistWords.clockSaid(now, true)}.", "It's ${AssistWords.clockSaid(now, false)}."), aloud = true, act = Act.Clock)
             Ask.Today -> {
                 val l = if (sv) java.util.Locale("sv") else java.util.Locale.ENGLISH
                 val d = now.format(java.time.format.DateTimeFormatter.ofPattern(if (sv) "EEEE d MMMM" else "EEEE, MMMM d", l))
@@ -182,6 +182,7 @@ internal object AssistDo {
             }
             Ask.Coin -> if (Math.random() < .5) Reply(Glyph.Disc, t(sv, "Krona", "Heads"), say = t(sv, "Krona.", "Heads."), aloud = true, act = Act.Coin) else Reply(Glyph.Disc, t(sv, "Klave", "Tails"), say = t(sv, "Klave.", "Tails."), aloud = true, act = Act.Coin)
             Ask.Dice -> (1..6).random().let { n -> Reply(Glyph.Grid, up(AssistWords.number(n, sv)), say = AssistWords.number(n, sv) + ".", aloud = true, act = Act.Dice, n = n) }
+            is Ask.Chat -> chat(c, a.about, profile, now, sv)
             is Ask.Profile -> {
                 val p = HomeProfiles.get(c)
                 val to = p.profiles.value.firstOrNull { it.name == a.name } ?: return Reply(Glyph.Person, t(sv, "Jag hittar ingen ${up(a.name)}", "I can’t find ${up(a.name)}"))
@@ -195,6 +196,40 @@ internal object AssistDo {
             Ask.Never -> Reply(Glyph.Cross, "")
             Ask.Undo -> Reply(Glyph.Undo, "")
             is Ask.Unknown -> Reply(Glyph.Mic, t(sv, "Det där förstod jag inte", "I didn’t catch that"), act = Act.Lost, detail = a.text.takeIf { it.isNotBlank() }?.let { "”${up(it)}”" }.orEmpty())
+        }
+    }
+
+    /** What is said back to somebody who only wanted to talk: short, never the same twice in a row. */
+    private var lastLine = ""
+    private fun pick(l: List<Pair<String, String>>) = l.filter { it.first != lastLine || l.size == 1 }.random().also { lastLine = it.first }
+    private fun chat(c: Context, k: Ask.Chats, profile: String, now: ZonedDateTime, sv: Boolean): Reply {
+        val me = AssistPrefs.name(c, profile)
+        fun of(g: Glyph, act: Act, vararg l: Pair<String, String>): Reply { val (title, detail) = pick(l.toList()); return Reply(g, title, detail, say = "$title${if (title.last() in "!?.") "" else "."}${if (detail.isEmpty()) "" else " $detail"}", aloud = true, act = act) }
+        return when (k) {
+            Ask.Chats.Thanks -> if (sv) of(Glyph.Star, Act.Thanks, "Varsågod!" to "", "Alltid!" to "", "Det var så lite!" to "") else of(Glyph.Star, Act.Thanks, "You’re welcome!" to "", "Any time!" to "", "My pleasure!" to "")
+            Ask.Chats.Hello -> if (sv) of(Glyph.Person, Act.Hello, "Hej!" to "Vad hittar vi på?", "Hallå där!" to "Kul att du är här", "Hejsan!" to "Ska vi titta på något?") else of(Glyph.Person, Act.Hello, "Hi!" to "What shall we do?", "Hello there!" to "Good to see you", "Hey!" to "Shall we watch something?")
+            Ask.Chats.HowAreYou -> if (sv) of(Glyph.Sparkle, Act.Like, "Toppen!" to "Lite blöt, bara", "Jättebra!" to "Jag är på bubbligt humör", "Bara bra!" to "Hoppas du har det fint") else of(Glyph.Sparkle, Act.Like, "Great!" to "A little wet, that’s all", "Very well!" to "I’m in a bubbly mood", "All good!" to "Hope you are too")
+            Ask.Chats.Sweet -> if (sv) of(Glyph.Star, Act.Shy, "Åh, sluta" to "Jag blir alldeles varm", "Det är du med" to "", "Tack, det värmer" to "") else of(Glyph.Star, Act.Shy, "Oh, stop it" to "I’m getting all warm", "So are you" to "", "Thanks, that’s kind" to "")
+            Ask.Chats.Love -> if (sv) of(Glyph.Star, Act.Love, "Jag tycker om dig med!" to "", "Du är bäst!" to "") else of(Glyph.Star, Act.Love, "I like you too!" to "", "You’re the best!" to "")
+            Ask.Chats.Who -> if (sv) of(Glyph.Person, Act.Me, "Jag heter $me" to "Jag bor här i tv:n och hjälper dig") else of(Glyph.Person, Act.Me, "I’m $me" to "I live here in the TV, and I help")
+            Ask.Chats.Dance -> Reply(Glyph.Disc, t(sv, "Nu kör vi!", "Here we go!"), act = Act.Dance, stays = 7_900L)
+            Ask.Chats.Joke -> if (sv) of(Glyph.Sparkle, Act.Laugh, "Vad sa nollan till åttan?" to "Snyggt skärp!", "Vad är gult och kan inte simma?" to "En grävmaskin", "Vad kallas en björn utan tänder?" to "En gelébjörn", "Varför är moln så dåliga på hemligheter?" to "De läcker")
+                else of(Glyph.Sparkle, Act.Laugh, "What did zero say to eight?" to "Nice belt!", "What’s yellow and can’t swim?" to "A digger", "What do you call a bear with no teeth?" to "A gummy bear", "Why can’t clouds keep a secret?" to "They leak")
+            Ask.Chats.Bye -> if (sv) of(Glyph.Person, Act.Bye, "Hej då!" to "", "Vi ses!" to "", "Ha det så fint!" to "") else of(Glyph.Person, Act.Bye, "Bye!" to "", "See you!" to "", "Take care!" to "")
+            Ask.Chats.Party -> { val year = now.monthValue == 1 && now.dayOfMonth <= 13 || now.monthValue == 12 && now.dayOfMonth == 31; if (sv) of(Glyph.Sparkle, Act.Party, (if (year) "Gott nytt år!" else "Hurra!") to "") else of(Glyph.Sparkle, Act.Party, (if (year) "Happy New Year!" else "Hooray!") to "") }
+            Ask.Chats.Tired -> if (sv) of(Glyph.Moon, Act.Yawn, "Jag med, lite" to "Säg god natt, så släcker jag") else of(Glyph.Moon, Act.Yawn, "Me too, a little" to "Say good night and I’ll turn off the lights")
+            Ask.Chats.Bad -> if (sv) of(Glyph.Cloud, Act.Sorry, "Förlåt" to "Jag övar varje dag") else of(Glyph.Cloud, Act.Sorry, "Sorry" to "I’m practising every day")
+        }
+    }
+
+    /** What it does where the answer itself has not said: by what the answer is about. And what could not be done it is sorry for. */
+    fun fits(r: Reply): Act = when {
+        r.act == Act.Lost -> if (r.glyph == Glyph.Mic || r.title.endsWith("?")) Act.Lost else Act.Sorry
+        r.act != Act.Nod -> r.act
+        else -> when (r.glyph) {
+            Glyph.Clock, Glyph.Hourglass -> Act.Clock; Glyph.Pc -> Act.Pc; Glyph.Gamepad, Glyph.Arcade -> Act.Game; Glyph.Clapper, Glyph.Popcorn -> Act.Film; Glyph.Search -> Act.Search
+            Glyph.Pause -> Act.Pause; Glyph.Play -> Act.Play; Glyph.Next, Glyph.FastForward -> Act.Skip; Glyph.Previous, Glyph.Rewind, Glyph.Replay -> Act.Back
+            Glyph.TextSize -> Act.Read; Glyph.Power -> Act.Bye; Glyph.Check -> Act.Done; Glyph.Undo -> Act.Undo; Glyph.Person -> Act.Hello; Glyph.Sunrise -> Act.Morning; else -> Act.Nod
         }
     }
 
@@ -306,7 +341,7 @@ internal object AssistDo {
         if (!on) return if (PcLink.sleep(pc)) Reply(Glyph.Moon, t(sv, "${pc.name} går och lägger sig", "${pc.name} goes to sleep"), act = Act.Night) else Reply(Glyph.Pc, t(sv, "${pc.name} svarade inte", "${pc.name} didn’t answer"), act = Act.Lost)
         if (pc.mac == null) return Reply(Glyph.Pc, t(sv, "Jag kan inte väcka ${pc.name} än", "I can’t wake ${pc.name} yet"), t(sv, "Starta den en gång, så lär jag mig", "Turn it on once and I’ll know how"), act = Act.Lost)
         own.launch { PcLink.wake(pc) }
-        return Reply(Glyph.Pc, t(sv, "Väcker ${pc.name}", "Waking ${pc.name}"), act = Act.Sun)
+        return Reply(Glyph.Pc, t(sv, "Väcker ${pc.name}", "Waking ${pc.name}"), act = Act.Pc)
     }
 
     private suspend fun game(c: Context, g: Thing, sv: Boolean): Reply {
@@ -370,7 +405,7 @@ internal object AssistDo {
         // (Trakt's list is the one's who is signed in there: only for them)
         if (mine) own.launch { trakt.pushAdd(item) }
         AssistLibrary.forget()
-        return Reply(Glyph.Check, f.name, t(sv, "sparad på din lista", "saved to your list"), act = Act.Like, undo = if (!mine) null else ({ withContext(Dispatchers.IO) { dao.removeFromWatchlist(f.id); trakt.pushRemove(f.id, item.type) }; AssistLibrary.forget() }))
+        return Reply(Glyph.Check, f.name, t(sv, "sparad på din lista", "saved to your list"), act = Act.Save, undo = if (!mine) null else ({ withContext(Dispatchers.IO) { dao.removeFromWatchlist(f.id); trakt.pushRemove(f.id, item.type) }; AssistLibrary.forget() }))
     }
 
     /** What is on now or was seen last, if that was today. */
@@ -529,7 +564,7 @@ internal object AssistDo {
                 val first = day.firstOrNull()
                 Reply(Glyph.Sunrise, t(sv, "God morgon", "Good morning"), listOfNotNull(sky, first?.let { "${AssistWords.clock(it.from)} ${it.title}" }).joinToString("  ·  "),
                     say = t(sv, "God morgon.", "Good morning.") + (w?.let { t(sv, " Det är ${AssistWords.number(it.now.celsius, true)} grader och ${sky(it.now.kind, true)}.", " It's ${AssistWords.number(it.now.celsius, false)} degrees and ${sky(it.now.kind, false)}.") } ?: "") +
-                        (first?.let { t(sv, " Först har du ${it.title}, ${AssistWords.clockSaid(it.from, true)}.", " First up is ${it.title}, at ${AssistWords.clockSaid(it.from, false)}.") } ?: ""), aloud = true, act = Act.Sun)
+                        (first?.let { t(sv, " Först har du ${it.title}, ${AssistWords.clockSaid(it.from, true)}.", " First up is ${it.title}, at ${AssistWords.clockSaid(it.from, false)}.") } ?: ""), aloud = true, act = Act.Morning)
             }
         }
     }
@@ -605,16 +640,17 @@ internal object AssistDo {
         val f = withTimeoutOrNull(6_000) { withContext(Dispatchers.IO) { HomeWeather.forecast(c) } } ?: return Reply(Glyph.Cloud, t(sv, "Inget väder just nu", "No weather right now"), t(sv, "Välj ort i Inställningar", "Choose a place in Settings"))
         val today = now.toLocalDate()
         fun glyph(k: WeatherKind) = when (k.name) { "Clear" -> Glyph.Sun; "Rain", "Drizzle", "Showers" -> Glyph.Rain; "Snow" -> Glyph.Snow; "Storm", "Thunder" -> Glyph.Storm; "Fog" -> Glyph.Fog; else -> Glyph.Cloud }
-        fun act(k: WeatherKind) = when (glyph(k)) { Glyph.Sun -> Act.Sun; Glyph.Rain, Glyph.Storm -> Act.Rain; Glyph.Snow -> Act.Snow; else -> Act.Cloud }
+        /** (what one feels first of it: thunder, then what falls, then the cold, the heat or the wind) */
+        fun act(k: WeatherKind, deg: Int, wind: Int = 0) = when (glyph(k)) { Glyph.Storm -> Act.Storm; Glyph.Rain -> Act.Rain; Glyph.Snow -> Act.Snow; else -> if (wind >= 10) Act.Wind else if (deg <= -5) Act.Cold else if (deg >= 27) Act.Hot else if (glyph(k) == Glyph.Sun) Act.Sun else Act.Cloud }
         fun deg(n: Int) = AssistWords.number(n, sv)
         if (day == null || day == today) {
             val wet = f.hours.take(10).firstOrNull { it.wet >= 50 }?.let { java.time.Instant.ofEpochMilli(it.at).atZone(now.zone) }
             val rain = wet?.let { t(sv, "Nederbörd troligt från ${it.hour}", "Likely wet from ${it.hour}:00") } ?: t(sv, "Uppehåll de närmaste timmarna", "Dry for the next hours")
-            return Reply(glyph(f.now.kind), "${f.now.celsius}°", "${up(sky(f.now.kind, sv))}  ·  $rain", say = t(sv, "Det är ${deg(f.now.celsius)} grader och ${sky(f.now.kind, true)}. $rain.", "It's ${deg(f.now.celsius)} degrees and ${sky(f.now.kind, false)}. $rain."), aloud = true, act = act(f.now.kind))
+            return Reply(glyph(f.now.kind), "${f.now.celsius}°", "${up(sky(f.now.kind, sv))}  ·  $rain", say = t(sv, "Det är ${deg(f.now.celsius)} grader och ${sky(f.now.kind, true)}. $rain.", "It's ${deg(f.now.celsius)} degrees and ${sky(f.now.kind, false)}. $rain."), aloud = true, act = act(f.now.kind, f.now.celsius, f.wind))
         }
         val d = f.days.firstOrNull { java.time.Instant.ofEpochMilli(it.at).atZone(now.zone).toLocalDate() == day } ?: return Reply(Glyph.Cloud, t(sv, "Så långt fram ser jag inte", "I can’t see that far"))
         val w = AssistWords.day(day, today, sv)
-        return Reply(glyph(d.kind), "${d.low}° ${t(sv, "till", "to")} ${d.high}°", "${up(w)}  ·  ${sky(d.kind, sv)}", say = t(sv, "${up(w)} blir det ${sky(d.kind, true)} och upp till ${deg(d.high)} grader.", "${up(w)}: ${sky(d.kind, false)}, up to ${deg(d.high)} degrees."), aloud = true, act = act(d.kind))
+        return Reply(glyph(d.kind), "${d.low}° ${t(sv, "till", "to")} ${d.high}°", "${up(w)}  ·  ${sky(d.kind, sv)}", say = t(sv, "${up(w)} blir det ${sky(d.kind, true)} och upp till ${deg(d.high)} grader.", "${up(w)}: ${sky(d.kind, false)}, up to ${deg(d.high)} degrees."), aloud = true, act = act(d.kind, if (d.high <= 0) d.low else d.high))
     }
 
     private fun none(c: Context, profile: String, sv: Boolean) = if (Calendars.links(c, profile).isNotEmpty()) null else Reply(Glyph.Calendar, t(sv, "Ingen kalender är kopplad", "No calendar is linked"), t(sv, "Settings › Voice & calendar", "Settings › Voice & calendar"))

@@ -62,7 +62,7 @@ class VoiceService : Service() {
             STOP -> stopped = true
             TAPPED -> holding = false
             CANCEL -> { turn++; saying++ }
-            SAY -> say(m.data.getString("text").orEmpty(), m.arg1 == 1, m.arg2)
+            SAY -> say(m.data.getString("text").orEmpty(), m.arg1 == 1, m.arg2, m.data.getFloat("small", 1f))
             NAMES -> mind.execute { learn() }
         }
         true
@@ -220,7 +220,7 @@ class VoiceService : Service() {
 
     private fun fail(me: Int, why: VoiceTrouble) { Log.w(TAG, "no ears: $why"); if (turn == me) tell(FAILED, why.ordinal) }
 
-    private fun say(text: String, swedish: Boolean, who: Int) {
+    private fun say(text: String, swedish: Boolean, who: Int, small: Float) {
         val me = ++saying
         throatH.post {
             if (saying != me) return@post
@@ -230,7 +230,7 @@ class VoiceService : Service() {
             var wrote = 0
             val t = SystemClock.elapsedRealtime()
             runCatching {
-                m.say(text, who, swedish) { x ->
+                m.say(text, who, swedish, small) { x ->
                     if (saying != me) return@say false
                     val out = track ?: AudioTrack.Builder()
                         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())

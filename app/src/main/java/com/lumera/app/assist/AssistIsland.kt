@@ -1,5 +1,6 @@
 package com.lumera.app.assist
 
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.slideInHorizontally
@@ -85,7 +86,7 @@ internal object Island {
     var drops by mutableStateOf<List<Drop>>(emptyList())
     var accent by mutableStateOf(Color(0xFF6FD3FF))
     /** Whose voice it is: each has a body of its own. */
-    var voice by mutableStateOf(AssistVoice.Mio)
+    var voice by mutableStateOf(AssistVoice.Bluey)
     /** Pages open over Home whose name stands where it rests: it keeps to the right of them. */
     private val over = mutableIntStateOf(0)
     val aside get() = over.intValue > 0
@@ -107,7 +108,10 @@ internal object Island {
 }
 
 /** The one who answers, as it lives on the island: it finishes coming before it does anything, and what it does before it is itself again. */
-internal class Mate(voice: AssistVoice) {
+internal class Mate(private val voice: AssistVoice) {
+    /** Plays what it does; null where nobody is to hear it. */
+    var sings: ((AssistVoice, Act, Boolean) -> Unit)? = null
+    private fun begin(a: Act) { buddy.begin(a); sings?.invoke(voice, a, buddy.speaks) }
     val buddy = Buddy(voice.kin())
     /** Counted up for each frame drawn. */
     val frame = mutableIntStateOf(0)
@@ -120,20 +124,20 @@ internal class Mate(voice: AssistVoice) {
         private set
 
     /** [act] for [what]: asked again for the same, it goes on with what it is at. */
-    fun wants(act: Act, what: Any?) { if (what !== given || act != wish) { wish = act; given = what; since = 0f; if (out && buddy.act != Act.Enter) buddy.begin(act) } }
+    fun wants(act: Act, what: Any?) { if (what !== given || act != wish) { wish = act; given = what; since = 0f; if (out && buddy.act != Act.Enter) begin(act) } }
 
     /** It has done what its words are about. */
     fun did(act: Act) = out && buddy.act != Act.Enter && given != null && since * buddy.kin.tempo >= act.tells
 
     fun step(dt: Float, here: Boolean, level: Float, speaks: Boolean) {
         val b = buddy
-        if (here && !out) { out = true; b.begin(Act.Enter); since = 0f }
-        if (!here && out && b.act != Act.Leave) b.begin(Act.Leave)
+        if (here && !out) { out = true; begin(Act.Enter); since = 0f }
+        if (!here && out && b.act != Act.Leave) begin(Act.Leave)
         b.level = level; b.speaks = speaks
         b.step(dt)
         if (here) {
             if (b.act == Act.Leave) b.begin(Act.Enter)
-            if (b.act == Act.Enter) { since = 0f; if (b.s > 0.46f) b.begin(wish) }
+            if (b.act == Act.Enter) { since = 0f; if (b.s > 0.46f) begin(wish) }
             else { since += dt; b.act.lasts?.let { if (b.s > it) b.begin(Act.Rest) } }
         } else if (b.act == Act.Leave && b.s > 0.5f) out = false
         frame.intValue++
@@ -159,7 +163,8 @@ internal fun AssistIslandUi(shown: Boolean) {
     val drops = Island.drops
     val spoken = face !is Face.None
     val voice = Island.voice
-    val mate = remember(voice) { Mate(voice) }
+    val box = LocalContext.current.applicationContext
+    val mate = remember(voice) { Mate(voice).also { m -> m.sings = { v, a, s -> BuddySounds.play(box, v, a, s) }; BuddySounds.warm(v = voice) } }
     DisposableEffect(mate) { Island.mate = mate; onDispose { if (Island.mate === mate) { Island.mate = null; Island.at = null } } }
     val still = OsAccess.still
     val reply = (face as? Face.Answer)?.reply
@@ -194,6 +199,8 @@ internal fun AssistIslandUi(shown: Boolean) {
         }
     }
     val speaks = Assist.speaking
+    LaunchedEffect(speaks) { BuddySounds.under(speaks) }
+    LaunchedEffect(face is Face.Listening) { if (face is Face.Listening) BuddySounds.hush() }
     LaunchedEffect(here, mate, speaks) {
         // (it costs frames only while it is there)
         var last = withFrameNanos { it }

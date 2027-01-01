@@ -76,6 +76,8 @@ internal object Assist : VoiceHears {
         private set
     @Volatile var listens = false
         private set
+    /** The microphone is open: nothing of its own may sound. */
+    val hears get() = face is Face.Listening
     /** What it has made out so far; what was said, once it answers. */
     var words by mutableStateOf("")
         private set
@@ -323,8 +325,9 @@ internal object Assist : VoiceHears {
     }
 
     /** Shows [r], says it where it should be heard, and goes when it has been read. */
-    fun show(r: Reply, by: AssistVoice? = null) {
+    fun show(said: Reply, by: AssistVoice? = null) {
         val c = box ?: return
+        val r = AssistDo.fits(said).let { if (it == said.act) said else said.copy(act = it) }
         main.removeCallbacks(goes)
         if (r.title.isEmpty()) { face = Face.None; return }
         // (it brought what was asked for itself: that is the answer)
@@ -339,7 +342,7 @@ internal object Assist : VoiceHears {
             lower(true)
             // (a coin is not told before it has come down)
             val wait = if (r.act == Act.Coin || r.act == Act.Dice) (r.act.tells * 1000).toLong() else 0L
-            main.postDelayed({ if ((face as? Face.Answer)?.reply === r && speaking) engine?.say(r.say!!, AssistPrefs.swedishBefore(c), (by ?: AssistPrefs.voice(c, profile)).speaker) }, wait)
+            main.postDelayed({ if ((face as? Face.Answer)?.reply === r && speaking) engine?.say(r.say!!, AssistPrefs.swedishBefore(c), by ?: AssistPrefs.voice(c, profile)) }, wait)
             // (should the voice never say that it is done)
             main.postDelayed({ if (speaking && (face as? Face.Answer)?.reply === r) spoke() }, 20_000L)
         } else if (r.ask != null) main.postDelayed({ if ((face as? Face.Answer)?.reply === r) listen() }, 900L)
@@ -459,7 +462,7 @@ internal object Assist : VoiceHears {
             lower(true)
             bell = AssistBell().also { it.start(rising = t.kind == AssistTimers.Kind.Alarm) }
             delay(3_600L)
-            if (AssistPrefs.talk(c, profile) != AssistTalk.Never && VoiceLink.here(c)) engine?.say(title, t.swedish, AssistPrefs.voice(c, profile).speaker)
+            if (AssistPrefs.talk(c, profile) != AssistTalk.Never && VoiceLink.here(c)) engine?.say(title, t.swedish, AssistPrefs.voice(c, profile))
             delay(if (t.kind == AssistTimers.Kind.Alarm) 5 * 60_000L else 75_000L)
             com.lumera.app.os.OsNotices.add(c, Glyph.Timer, title, null)
             // (from outside itself: what ends the ringing ends this)

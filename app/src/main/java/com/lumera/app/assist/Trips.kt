@@ -79,6 +79,7 @@ internal object Trips {
         w = OverlayWindow(service, OverlayWindow.FULL, exitMs = 60L, fullScreen = true, align = Alignment.TopStart) { TripUi(t, from) { if (window === w) end() } }
         if (!w.show()) return false
         window = w; trip = t
+        BuddySounds.play(c, Island.voice, kind)
         Assist.sets()
         Log.i(TAG, "brings it in: ${kind.name}")
         scope.launch {
@@ -145,7 +146,7 @@ internal object Trips {
     internal fun pretend(c: Context, kind: TripKind, at: Float, cloth: suspend () -> Cloth?) { stands = at; main.postDelayed({ main.removeCallbacks(tooLong) }, 3_000L); scope.launch { go(c, kind, Color(0xFF3A5BA0), cloth = cloth) } }
     internal fun pretendOver() { stands = null; drop(); trip?.left = BuddyTrip.GONE }
 
-    val RADIUS = 25.dp
+    val RADIUS = 27.dp
 
     // ── what it brings ──
 

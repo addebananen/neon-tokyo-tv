@@ -4,13 +4,22 @@ import android.content.Context
 import com.lumera.app.os.prefsOf
 
 /** One of the voices: who it is when nobody has named it, and its number in the mouth's own list. */
-internal enum class AssistVoice(val title: String, val says: String, val speaker: Int) {
-    Mio("Mio", "Her, bright and quick", 1),
-    Hana("Hana", "Her, soft and calm", 4),
-    Ren("Ren", "Him, deep and steady", 6),
-    Kai("Kai", "Him, warm and light", 8);
+/**
+ * The ones who can answer: Bluey, and Bluey's three friends. [small]: how many times smaller than the
+ * person who lent it a voice ([speaker]) each is; [hum]: how high it hums beside Bluey.
+ */
+internal enum class AssistVoice(val title: String, val says: String, val speaker: Int, val small: Float, val hum: Float) {
+    Bluey("Bluey", "A small boy, curious and glad", 5, 1.40f, 1f),
+    /** The same Bluey, with the other voice that was liked. */
+    Bubbly("Bluey", "The smallest voice, high and bubbly", 0, 1.27f, 1.06f),
+    Hana("Hana", "A small girl, soft and calm", 4, 1.15f, 1.10f),
+    Ren("Ren", "The big one, slow and kind", 6, 1.28f, 0.78f),
+    Kai("Kai", "A thoughtful one, light and easy", 8, 1.30f, 0.90f);
 
-    companion object { fun of(key: String?) = entries.firstOrNull { it.name == key } ?: Mio }
+    /** What it is called in a list, where Bluey stands twice. */
+    val listed get() = if (this == Bubbly) "Bluey, bubblier" else title
+
+    companion object { fun of(key: String?) = entries.firstOrNull { it.name == key } ?: Bluey }
 }
 
 /** When it answers aloud; the island always says it too. */
@@ -22,8 +31,11 @@ internal object AssistPrefs {
     fun voice(c: Context, profile: String) = AssistVoice.of(p(c).getString("voice|$profile", null))
     fun setVoice(c: Context, profile: String, v: AssistVoice) = p(c).edit().putString("voice|$profile", v.name).apply()
     /** What it is called: its voice's own name until it is given another. */
-    fun name(c: Context, profile: String) = p(c).getString("name|$profile", null)?.takeIf { it.isNotBlank() } ?: voice(c, profile).name
+    fun name(c: Context, profile: String) = p(c).getString("name|$profile", null)?.takeIf { it.isNotBlank() } ?: voice(c, profile).title
     fun setName(c: Context, profile: String, n: String) = p(c).edit().putString("name|$profile", n.trim().take(20)).apply()
+    /** What it does is heard too. */
+    fun sounds(c: Context) = p(c).getBoolean("sounds", true)
+    fun setSounds(c: Context, on: Boolean) = p(c).edit().putBoolean("sounds", on).apply()
     fun talk(c: Context, profile: String) = AssistTalk.entries.firstOrNull { it.name == p(c).getString("talk|$profile", null) } ?: AssistTalk.Asked
     fun setTalk(c: Context, profile: String, t: AssistTalk) = p(c).edit().putString("talk|$profile", t.name).apply()
     /** The remote's own button for it, learned by pressing it once; 0: only the ones Android calls Assist. */

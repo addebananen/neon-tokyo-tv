@@ -40,9 +40,27 @@ internal class Mouth(dir: File, threads: Int) : AutoCloseable {
         return "<$l>$s</$l>"
     }
 
-    /** [text] said by [voice] (0-4 women, 5-9 men), 44.1 kHz, a part at a time to [heard]; false from it stops. */
-    fun say(text: String, voice: Int, swedish: Boolean, speed: Float = 1.05f, steps: Int = 5, heard: (FloatArray) -> Boolean) {
-        for (part in parts(text)) if (!heard(make(part, voice.coerceIn(0, 9), swedish, speed, steps))) return
+    /**
+     * [text] said by [voice] (0-4 women, 5-9 men), 44.1 kHz, a part at a time to [heard]; false from it stops.
+     * [small]: by somebody that many times smaller: said so much slower, and then played so much faster,
+     * which lifts its voice and its mouth alike and leaves the pace as it was.
+     */
+    fun say(text: String, voice: Int, swedish: Boolean, small: Float = 1f, speed: Float = 1.05f, steps: Int = 5, heard: (FloatArray) -> Boolean) {
+        for (part in parts(text)) if (!heard(smaller(make(part, voice.coerceIn(0, 9), swedish, speed / small, steps), small))) return
+    }
+
+    /** [x] played [k] times as fast, with what would fold back over the top taken off first. */
+    private fun smaller(x: FloatArray, k: Float): FloatArray {
+        if (k < 1.01f) return x
+        val half = (12 * k).toInt(); val cut = 0.94f / k
+        return FloatArray((x.size / k).toInt()) { i ->
+            val at = i * k.toDouble(); val from = at.toInt(); var s = 0.0; var w = 0.0
+            for (j in from - half + 1..from + half) {
+                val d = at - j; val g = (if (kotlin.math.abs(d) < 1e-6) 1.0 else kotlin.math.sin(Math.PI * d * cut) / (Math.PI * d * cut)) * (0.5 + 0.5 * kotlin.math.cos(Math.PI * d / (half + 1)))
+                w += g; if (j in x.indices) s += g * x[j]
+            }
+            (s / w).toFloat()
+        }
     }
 
     private fun parts(text: String): List<String> = text.split(Regex("(?<=[.!?])\\s+")).map { it.trim() }.filter { it.isNotEmpty() }

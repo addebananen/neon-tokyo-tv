@@ -56,14 +56,18 @@ internal class BuddyTrip(val kind: TripKind, val buddy: Buddy, private val first
         when (kind) {
             TripKind.Film -> {
                 g.lookY = if (s < 0.14f) 0.7f else if (!done) 0.9f else -0.05f; g.tall = if (s < 0.12f) 0.80f else if (s < 0.55f) 1.42f else if (s < 0.70f) 0.76f else 1f
-                g.happy = if (s > kind.covers + 0.02f) 1f else 0f; g.wide = 0.5f
+                g.happy = if (s > kind.covers + 0.02f) 1f else 0f; g.wide = 0.5f; g.smile = 1f; g.mouth = if (!done) 0.25f else 0.5f * bump(kind.covers, kind.covers + 0.5f, s)
+                // (both hands in the cloth over its head; then up in the air: there it is!)
+                val up = if (!done) -1.02f else -0.45f; g.handL = 1f; g.handR = 1f; g.lx = -0.60f; g.rx = 0.60f; g.ly = up; g.ry = up; if (done) { g.lx = -1f; g.rx = 1f }
             }
             TripKind.Game -> {
                 val pulls = s in 0.24f..0.46f || s in 0.56f..0.96f
                 g.lookX = if (s < 0.22f) 0.9f else if (!done) -0.8f else 0f; g.lean = if (pulls) -1.15f else if (s in 0.46f..0.56f) -0.3f else 0f
                 g.tall = if (pulls) 0.90f else 1f; g.open = if (pulls) 0.16f else 1f; g.stir = if (pulls) 0.5f else 0f; g.happy = if (s > kind.covers) 1f else 0f
+                // (it holds the cloth behind it, teeth clenched; and wipes its brow when the game is in)
+                g.smile = if (done) 1f else if (pulls) -0.5f else 0.3f; g.blush = if (pulls) 1f else 0.7f; g.handL = if (s > 0.2f && !done) 1f else 0f; g.handR = if (s > 0.2f) 1f else 0f; g.lx = 0.72f; g.ly = 0.34f; g.rx = if (done) 0.62f else 1.02f; g.ry = if (done) -0.58f else -0.08f; g.mouth = if (done) 0.35f else 0f
             }
-            TripKind.App -> { g.lookY = if (s < 0.12f) 0.6f else 0.2f; g.tall = if (s < 0.10f) 0.78f else if (s < 0.17f) 1.25f else 0.86f; g.size = 1f; g.wide = 0.6f }
+            TripKind.App -> { g.lookY = if (s < 0.12f) 0.6f else 0.2f; g.tall = if (s < 0.10f) 0.78f else if (s < 0.17f) 1.25f else 0.86f; g.size = 1f; g.wide = 0.6f; g.smile = 1f; g.mouth = 0.7f * smooth(0.10f, 0.3f, s); g.handL = 1f; g.handR = 1f; g.lx = -0.98f; g.rx = 0.98f; g.ly = -0.4f; g.ry = -0.4f }
         }
     }
 
@@ -136,18 +140,18 @@ internal class BuddyTrip(val kind: TripKind, val buddy: Buddy, private val first
         if (g > 0f) {
             // it is the way in itself: its own body opens, from a drop to the whole of the glass
             val rx = r * buddy.kin.wide + (w * 0.60f - r) * g; val ry = r * buddy.kin.high + (h * 0.60f - r) * g; val pw = 2f + 7f * g * g; val soft = 1f - g
-            fun on(a: Float, k: Float = 1f): Offset { val ca = cos(a); val sa = sin(a); val q = (abs(ca).pow(pw) + abs(sa).pow(pw)).pow(-1f / pw) * (1f + soft * (buddy.kin.tip * 0.34f * max(0f, -sa).pow(5) + 0.03f * sin(2 * a + s * 13f) + 0.02f * sin(3 * a - s * 17f))); return c + Offset(rx * q * ca * k, ry * q * sa * k) }
+            fun on(a: Float, k: Float = 1f): Offset { val ca = cos(a); val sa = sin(a); val q = (abs(ca).pow(pw) + abs(sa).pow(pw)).pow(-1f / pw) * (1f + soft * (0.15f * max(0f, -sa).pow(5) + 0.03f * sin(2 * a + s * 13f) + 0.02f * sin(3 * a - s * 17f))); return c + Offset(rx * q * ca * k, ry * q * sa * k) }
             val edge = Path().apply { val n = 72; for (i in 0..n) { val o = on(2 * PI.toFloat() * i / n); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }; close() }
             far = -1
             cloth(this, edge, fade, Offset.Zero, c, r)
-            // (its colour clears as it opens, the room's light stays on its shoulder, and its eyes part to let one through)
+            // (its colour clears as it opens, the room's light stays on its shoulder, and its face, glad, comes up close and is gone as one goes through)
             val own = 1f - smooth(0.02f, 0.55f, g); val deep = buddy.kin.deep; val light = buddy.kin.light
-            clipPath(edge) { drawRect(Brush.verticalGradient(listOf(lerp(deep, Color.Black, 0.3f), deep, lerp(deep, light, 0.5f)), c.y - ry, c.y + ry), alpha = own * fade)
+            clipPath(edge) { drawRect(Brush.verticalGradient(listOf(lerp(deep, light, 0.04f), lerp(deep, light, 0.34f), lerp(light, Color.White, 0.10f)), c.y - ry, c.y + ry), alpha = own * fade)
                 drawCircle(Brush.radialGradient(listOf(lerp(light, Color.White, 0.3f).copy(alpha = 0.7f * own * fade), Color.Transparent), c + Offset(rx * 0.3f, ry * 0.6f), ry * 1.3f), ry * 1.3f, c + Offset(rx * 0.3f, ry * 0.6f)) }
             val shine = (1f - smooth(0.25f, 0.8f, g)) * fade
             if (shine > 0.01f) { val p = Path().apply { for (i in 0..16) { val o = on(3.42f + 0.92f * i / 16f, 0.90f); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) } }; val thick = r * (0.18f + 0.5f * g); drawPath(p, Color.White.copy(alpha = 0.10f * shine), style = Stroke(thick * 1.9f, cap = StrokeCap.Round)); drawPath(p, Color.White.copy(alpha = 0.60f * shine), style = Stroke(thick, cap = StrokeCap.Round)) }
             val look = (1f - smooth(0.10f, 0.46f, g)) * fade
-            if (look > 0.01f) for (side in intArrayOf(-1, 1)) { val grow = 1f + 3.2f * g; val o = c + Offset(side * (r * 0.30f + rx * 0.62f * g), 0f); val eh = r * 0.17f * buddy.kin.eye * grow; drawLine(Color.White.copy(alpha = look), o - Offset(0f, eh), o + Offset(0f, eh), r * 0.215f * grow, StrokeCap.Round) }
+            if (look > 0.01f) buddy.faceAlone(this, c, r * (1f + 6.5f * g), look)
         } else buddy.draw(this, at, r, fade = fade)
     }
 
