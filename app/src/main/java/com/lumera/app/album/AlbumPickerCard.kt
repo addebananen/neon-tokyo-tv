@@ -44,8 +44,9 @@ import kotlinx.coroutines.withContext
 internal fun AlbumDreamCard() {
     val app = LocalContext.current.applicationContext
     val photos by AlbumStore.photos.collectAsState()
-    val view = AlbumStore.setup.collectAsState().value.view
-    FromFile(photos to view, AlbumCards.ready(view, photos)) { withContext(Dispatchers.Default) { AlbumCards.card(app, AlbumStore.setup.value.view, AlbumStore.load(app)) } }
+    val setup = AlbumStore.setup.collectAsState().value
+    val view = setup.view
+    FromFile(listOf(photos, view, setup.many, setup.frames), AlbumCards.ready(view, photos)) { withContext(Dispatchers.Default) { AlbumCards.card(app, AlbumStore.setup.value.view, AlbumStore.load(app)) } }
 }
 
 /**
@@ -56,10 +57,11 @@ internal fun AlbumDreamCard() {
 internal fun AlbumDreamViews() {
     val app = LocalContext.current.applicationContext
     val photos by AlbumStore.photos.collectAsState()
-    val worn = AlbumStore.setup.collectAsState().value.view
+    val setup = AlbumStore.setup.collectAsState().value
+    val worn = setup.view
     // (the card itself until the first is drawn: nothing is ever blank)
     var now by remember { mutableStateOf(AlbumCards.ready(worn, photos)?.let { worn to it.asImageBitmap() }) }
-    LaunchedEffect(photos, worn) {
+    LaunchedEffect(photos, worn, setup.many, setup.frames) {
         withContext(Dispatchers.IO) { AlbumStore.load(app) }
         val all = AlbumStore.photos.value
         val round = (listOf(worn) + AlbumView.entries.filter { it != worn && it != AlbumView.Mix }).filter { it.of(all.size) == it }

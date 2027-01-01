@@ -365,7 +365,7 @@ internal class AlbumStage(
 
     fun wordsFor(p: Photo): String? {
         if (!look.dates || p.taken <= 0L) return null
-        return AlbumDeck.memory(p.taken, now()) ?: "Taken in ${dateWords(p.taken)}"
+        return AlbumDeck.memory(p.taken, now()) ?: dateWords(p.taken).let { if (p.shot) "Taken in $it" else it }
     }
 
     /** The thread of the view being drawn, and how much of its words is there (0..1). */

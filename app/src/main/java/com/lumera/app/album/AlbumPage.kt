@@ -233,7 +233,7 @@ private fun said(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup): Said = wh
             (if (short) listOf("From ${v.least} pictures") else v.tags) + (if (used) listOf("Screensaver now") else emptyList()),
             if (v == AlbumView.Day && !short && dayless(photos)) "These pictures carry no dates. Until some of them do, each is shown whole, one at a time."
             else if (short) "It takes ${v.least} pictures to fill this one. Until then each is shown whole, one at a time." else v.blurb,
-            listOf("OK" to (if (used) "Watch it" else "Use as the screensaver"), "Hold OK" to "Play it full screen", "Back" to "Close").let { if (used) it - it[1] else it }
+            listOf("OK" to (if (used) "Watch it" else "Use as the screensaver"), "Hold OK" to "Watch it", "Back" to "Close").let { if (used) it - it[1] else it }
         )
     }
     AlbumUi.Tab.Photos -> {
@@ -251,6 +251,7 @@ private fun said(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup): Said = wh
                         AlbumUi.Act.Home -> "See it behind Home first. It stands where Home hides the least of it, and the arrows move it."
                         AlbumUi.Act.Pair -> "Home filled by two upright pictures, this one and one from about the same time. The arrows find another."
                         AlbumUi.Act.Move -> "Where it stands behind Home, and how near."
+                        AlbumUi.Act.Daily -> "Another picture from the album behind Home every morning, these very days in earlier years first."
                         AlbumUi.Act.Down -> "Home gets its own wallpaper back. The picture stays in the album."
                         AlbumUi.Act.Look -> "The whole box in the colours of this picture: Home, its icons, its clock and its light. Your other looks stay in Themes."
                         AlbumUi.Act.Remove -> "Gone from the album and the screensaver. The copy on your phone isn\u2019t touched."
@@ -265,8 +266,14 @@ private fun said(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup): Said = wh
     }
     AlbumUi.Tab.Details -> {
         val d = AlbumUi.Detail.entries[ui.detailAt]
-        d.choices(setup).let { (all, on) -> Said(d.title, all, d.blurb, listOf("OK" to "Change it", "Play" to "Watch the album", "Back" to "Close"), on) }
+        d.choices(setup).let { (all, on) -> Said(d.title, all, if (d == AlbumUi.Detail.Mix) mixed(setup) else d.blurb, listOf("OK" to "Change it", "Play" to "Watch it", "Back" to "Close"), on) }
     }
+}
+
+/** What the mix goes through as it is set, by name. */
+private fun mixed(setup: AlbumSetup): String {
+    val of = AlbumView.round.filter { it in setup.mix }
+    return if (of.size == AlbumView.round.size) "A Little of Each goes through every view there is." else "A Little of Each goes through " + of.dropLast(1).joinToString { it.title } + " and " + of.last().title + "."
 }
 
 @Composable
@@ -352,7 +359,8 @@ private fun Views(ui: AlbumUi, photos: List<Photo>) {
     val app = LocalContext.current.applicationContext
     CardRow(ui.viewAt, AlbumView.entries.size, { AlbumView.entries[it].key }) { i ->
         val v = AlbumView.entries[i]
-        val picture by produceState(AlbumCards.ready(v, photos)?.asImageBitmap(), photos) {
+        val set by AlbumStore.setup.collectAsState()
+        val picture by produceState(AlbumCards.ready(v, photos)?.asImageBitmap(), photos, set.many, set.frames) {
             // (not while pictures are still landing: one drawing for the album as it ends up)
             if (value != null) delay(400)
             value = withContext(Dispatchers.Default) { AlbumCards.card(app, v, photos) }?.asImageBitmap() ?: value
@@ -488,7 +496,7 @@ private fun BoxScope.HomeOver(ui: AlbumUi) {
             pane(49f, tabs + 66f, 170f, 108f, 17f)
             for (i in 1..4) pane(56f + 173f * i, tabs + 70f, 157f, 100f, 15f)
             pane(55f, tabs, 63f, 26f, 13f)
-            if (tabs < 262f) { pane(55f, tabs + 205f, 417f, 84f, 15f); pane(488f, tabs + 205f, 201f, 84f, 15f) }
+            if (tabs < 262f) { pane(55f, tabs + 205f, 417f, 84f, 15f); pane(488f, tabs + 205f, 201f, 84f, 15f); pane(704f, tabs + 205f, 201f, 84f, 15f) }
             pane(741f, 36f, 32f, 32f, 16f)
             for (i in 0..2) pane(781f + 44f * i, 36f, 36f, 32f, 16f)
         }
@@ -503,10 +511,12 @@ private fun BoxScope.HomeOver(ui: AlbumUi) {
             horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically
         ) {
             val (photo, place) = now
-            val sizes = photo?.let { AlbumWallpaper.sizes(it) }.orEmpty()
-            BasicText(if (photo != null && place != null) (place.beside?.let { AlbumWallpaper.together(photo, it) } ?: sizeOf(photo, place.k, sizes)) else "", style = words(13f))
+            // (each size is looked for over all of Home: once for a picture and what is known of it, not at every step of a held arrow)
+            val sizes = remember(photo, photo?.finder) { photo?.let { AlbumWallpaper.sizes(it) }.orEmpty() }
+            val own = remember(photo, photo?.finder) { photo?.let { AlbumWallpaper.placed(it) } }
+            BasicText(if (photo != null && place != null) (place.beside?.let { AlbumWallpaper.together(photo, it) } ?: sizeOf(photo, place.k, sizes, own)) else "", style = words(13f))
             if (place?.beside != null) { if (ui.mates.size > 1) SheetHint("Left, right", "Another beside it"); SheetHint("Up, down", "Move it") }
-            else if (photo != null && AlbumWallpaper.moves(photo)) SheetHint("Arrows", "Move it")
+            else if (photo != null && remember(photo, photo.finder) { AlbumWallpaper.moves(photo) }) SheetHint("Arrows", "Move it")
             if (place?.beside != null) SheetHint("Hold OK", "This one alone") else if (sizes.size > 1) SheetHint("Hold OK", "Size")
             SheetHint("OK", "Put it there")
             SheetHint("Back", "Cancel")
@@ -515,10 +525,10 @@ private fun BoxScope.HomeOver(ui: AlbumUi) {
 }
 
 /** The size it stands in, in words. */
-private fun sizeOf(p: Photo, k: Float, sizes: List<Float>): String = when {
+private fun sizeOf(p: Photo, k: Float, sizes: List<Float>, own: AlbumWallpaper.Place?): String = when {
     k > 0.995f -> "Every pixel its own"
     k <= sizes.first() * 1.01f -> "The whole picture"
-    k == AlbumWallpaper.placed(p).k -> if (AlbumWallpaper.fills(p) && p.w * k >= AlbumWallpaper.W * 0.99f && p.h * k >= AlbumWallpaper.H * 0.99f) "Fills the screen" else "Everyone in sight".takeIf { p.heads != null && AlbumWallpaper.clear(p, AlbumWallpaper.placed(p)) } ?: "Shows the most of it"
+    own != null && k == own.k -> if (AlbumWallpaper.fills(p) && p.w * k >= AlbumWallpaper.W * 0.99f && p.h * k >= AlbumWallpaper.H * 0.99f) "Fills the screen" else "Everyone in sight".takeIf { p.heads != null && AlbumWallpaper.clear(p, own) } ?: "Shows the most of it"
     else -> "Nearer"
 }
 
@@ -607,7 +617,7 @@ private fun ActButton(act: AlbumUi.Act, lit: Boolean) {
             .background(lerp(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.94f), k)).padding(start = 16.dp, end = 20.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        NeonGlyph(when (act) { AlbumUi.Act.Home -> Glyph.Picture; AlbumUi.Act.Pair -> Glyph.Layers; AlbumUi.Act.Move -> Glyph.Expand; AlbumUi.Act.Down, AlbumUi.Act.PutBack -> Glyph.Undo; AlbumUi.Act.Look -> Glyph.Palette; AlbumUi.Act.Remove -> Glyph.Bin }, ink, Modifier.size(19.dp), plain = true, lines = true)
+        NeonGlyph(when (act) { AlbumUi.Act.Home -> Glyph.Picture; AlbumUi.Act.Pair -> Glyph.Layers; AlbumUi.Act.Move -> Glyph.Expand; AlbumUi.Act.Daily -> Glyph.Sunrise; AlbumUi.Act.Down, AlbumUi.Act.PutBack -> Glyph.Undo; AlbumUi.Act.Look -> Glyph.Palette; AlbumUi.Act.Remove -> Glyph.Bin }, ink, Modifier.size(19.dp), plain = true, lines = true)
         Spacer(Modifier.width(10.dp))
         BasicText(act.title, style = words(14f).copy(color = ink))
     }

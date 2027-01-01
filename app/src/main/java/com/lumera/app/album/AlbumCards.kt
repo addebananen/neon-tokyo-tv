@@ -25,7 +25,10 @@ internal object AlbumCards {
     private val cache = object : LruCache<String, Bitmap>(24 * 1024) { override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024 }
 
     /** What of the album a card shows: with another picture in it, it is another card. */
-    private fun key(view: AlbumView, photos: List<Photo>) = "${view.key}-${photos.size}-${Integer.toHexString(shown(view, photos).fold(7) { a, p -> a * 31 + p.id.hashCode() })}"
+    private fun key(view: AlbumView, photos: List<Photo>) = "${view.key}-${photos.size}-${Integer.toHexString(shown(view, photos).fold(7) { a, p -> a * 31 + p.id.hashCode() })}" + AlbumStore.setup.value.let { s -> (if (view in COLLAGES) "-${s.many.key}" else "") + (if (view == AlbumView.Gallery) "-${s.frames.key}" else "") }
+
+    /** What "How many at once" is seen in. */
+    val COLLAGES = setOf(AlbumView.Mosaic, AlbumView.Gallery, AlbumView.Prints, AlbumView.Rivers, AlbumView.Lanterns)
 
     /** The pictures the card is made of: for these days in other years theirs first, so it is another card tomorrow if they are others. */
     private fun shown(view: AlbumView, photos: List<Photo>) =
@@ -56,7 +59,7 @@ internal object AlbumCards {
         val made = runCatching {
             // (the album in small: each picture with as many of the card's pixels as it has of the screen's)
             val small = shown(view, photos).ifEmpty { photos.take(40) }.map { if (large) it.kept(it.file, LARGE / 3840f) else it.kept(AlbumStore.thumb(context, it), W / 3840f) }
-            draw(view, small, medium, regular, osClock(context) to osDate(System.currentTimeMillis()), if (large) LARGE else W) { month.format(Date(it)) }
+            draw(view, small, medium, regular, osClock(context) to osDate(System.currentTimeMillis()), if (large) LARGE else W, AlbumStore.setup.value.let { AlbumLook(clock = false, dates = false, many = it.many.k, frames = it.frames) }) { month.format(Date(it)) }
         }.onFailure { android.util.Log.w("Album", "no card for ${view.key}", it) }.getOrNull() ?: return null
         folder.listFiles { f -> f.name.startsWith(if (large) "large-${view.key}-" else "${view.key}-") }?.forEach { it.delete() }
         runCatching { file.outputStream().use { made.compress(Bitmap.CompressFormat.JPEG, 92, it) } }
@@ -64,7 +67,7 @@ internal object AlbumCards {
         return made
     }
 
-    fun draw(view: AlbumView, small: List<Photo>, medium: Typeface, regular: Typeface, clock: Pair<String, String>, w: Int = W, month: (Long) -> String): Bitmap {
+    fun draw(view: AlbumView, small: List<Photo>, medium: Typeface, regular: Typeface, clock: Pair<String, String>, w: Int = W, look: AlbumLook = AlbumLook(clock = false, dates = false), month: (Long) -> String): Bitmap {
         val h = (w * 9f / 16f + 0.5f).toInt()
         val s = w / 656f
         if (view == AlbumView.Mix) {
@@ -102,7 +105,7 @@ internal object AlbumCards {
         val stage = AlbumStage(
             w, h, AlbumDeck(small, AlbumOrder.Moments, System.currentTimeMillis(), rnd), AlbumLoader({ it.run() }) { p, pw, ph -> AlbumRead.picture(p, pw, ph, shown = false) },
             // (no clock: the card is kept for days and would tell the hour it was made)
-            AlbumLook(clock = false, dates = false), medium, regular, rnd, { clock }, month
+            look, medium, regular, rnd, { clock }, month
         )
         val show = AlbumShow(stage, view)
         var t = 0f

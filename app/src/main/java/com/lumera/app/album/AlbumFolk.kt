@@ -249,13 +249,13 @@ internal class AlbumFolk {
          * The heads of those of [all] whose face is not among [faces], as [Photo.others] keeps them: where,
          * how large (as the distance between two eyes would be, a part of the width) and the kind. [aspect]: the picture's.
          */
-        fun heads(all: List<Body>, faces: FloatArray?, aspect: Float): FloatArray? = all.filter { b ->
+        fun heads(all: List<Body>, faces: FloatArray?, aspect: Float, /** Where in a body its head is, of what [head] across would be there ([Look.head]). */ look: Look? = null): FloatArray? = all.filter { b ->
             fun has(b: Body) = (0 until (faces?.size ?: 0) / 3).any { i ->
                 val x = faces!![i * 3]; val y = faces[i * 3 + 1]
                 x > b.x0 - b.wide * 0.1f && x < b.x1 + b.wide * 0.1f && y > b.y0 - b.tall * 0.1f && y < b.y0 + b.tall * (if (b.kind == 0) 0.6f else 1f)
             }
             // (a passer-by at the end of the street is no one to make room for; nor are the hands of somebody already seen)
-            b.wide * b.tall >= 0.018f && !has(b) && all.none { c -> c !== b && within(b, c) > 0.5f && has(c) }
+            b.wide * b.tall >= 0.018f && !has(b) && all.none { c -> c !== b && has(c) && within(b, c) > (if (b.y0 > c.y0 + 0.3f * c.tall) 0.28f else 0.5f) }
         }.flatMap { b ->
             // (all in parts of the picture's width)
             val w = b.wide
@@ -266,7 +266,83 @@ internal class AlbumFolk {
                 h > w -> min(0.9f * w, 0.55f * h)
                 else -> min(w, 0.9f * h)
             }
-            listOf((b.x0 + b.x1) / 2, b.y0 + head / 2 * aspect, head / 2.1f, b.kind.toFloat())
+            val at = look?.head(b, head) ?: ((b.x0 + b.x1) / 2 to b.y0 + head / 2 * aspect)
+            listOf(at.first, at.second, head / 2.1f, b.kind.toFloat())
         }.takeIf { it.isNotEmpty() }?.toFloatArray()
+
+        /**
+         * [faces] without those that are an animal's: a cat's own face was taken for somebody's, and the cat was
+         * then neither among the animals nor a cat. One in somebody's box too is theirs, with the cat in their arms.
+         */
+        fun people(all: List<Body>, faces: FloatArray?): FloatArray? {
+            val beasts = all.filter { it.kind > 0 && it.sure >= 0.55f }
+            if (faces == null || beasts.isEmpty()) return faces
+            fun Body.has(i: Int) = faces[i * 3] in x0..x1 && faces[i * 3 + 1] in y0..y1
+            val kept = (0 until faces.size / 3).filter { i -> beasts.none { it.has(i) } || all.any { it.kind == 0 && it.has(i) } }
+            return if (kept.size == faces.size / 3) faces else kept.flatMap { i -> List(3) { faces[i * 3 + it] } }.takeIf { it.isNotEmpty() }?.toFloatArray()
+        }
+    }
+
+    /**
+     * Where the head of somebody is in [px], the picture of [w] x [h] they were found in. The middle of the
+     * box round them was an arm held up, or the sill beside the cat (critic 6): it is there, at the top of the
+     * box, where as much as a head would take up is least like what is beside them.
+     */
+    class Look(private val px: IntArray, private val w: Int, private val h: Int) {
+        fun head(b: Body, head: Float): Pair<Float, Float>? {
+            val x0 = (b.x0 * w).toInt().coerceIn(0, w - 1)
+            val x1 = (b.x1 * w).toInt().coerceIn(x0 + 1, w)
+            val y0 = (b.y0 * h).toInt().coerceIn(0, h - 1)
+            // (the face itself, a good half of what is kept clear round it)
+            val side = (head * w * 0.62f).toInt().coerceIn(3, x1 - x0)
+            // (an animal's may be a good way down: it lies, or looks out from under something)
+            val y1 = (y0 + side * (if (b.kind == 0) 2f else 2.2f)).toInt().coerceAtMost((b.y1 * h).toInt()).coerceIn(y0 + 1, h)
+            val wide = x1 - x0
+            val out = max(2, wide / 7)
+            // How unlike: each point from what lies beside the body on its own row, from the one side over to the other
+            val far = Array(y1 - y0) { r ->
+                fun mean(from: Int, to: Int): FloatArray? {
+                    val a = from.coerceIn(0, w); val z = to.coerceIn(0, w)
+                    if (z - a < 2) return null
+                    val m = FloatArray(3)
+                    for (x in a until z) { val c = px[(y0 + r) * w + x]; for (k in 0..2) m[k] += (c shr (8 * k) and 255).toFloat() }
+                    for (k in 0..2) m[k] /= (z - a).toFloat()
+                    return m
+                }
+                val left = mean(x0 - out, x0)
+                val right = mean(x1, x1 + out)
+                val from = left ?: right ?: return null
+                val to = right ?: from
+                FloatArray(wide) { i ->
+                    val u = i / wide.toFloat()
+                    val c = px[(y0 + r) * w + x0 + i]
+                    var d = 0f
+                    for (k in 0..2) { val v = (c shr (8 * k) and 255) - (from[k] + (to[k] - from[k]) * u); d += v * v }
+                    min(1f, kotlin.math.sqrt(d) / 110f)
+                }
+            }
+            val high = min(side, far.size)
+            // (the best there is in each row of places, from the top down)
+            val rows = (0..far.size - high step max(1, high / 8)).map { r ->
+            var best = -1f
+            var full = 0f
+            var at = 0
+            for (i in 0..wide - side step max(1, side / 12)) {
+                var sum = 0f
+                // (round, as heads are)
+                for (y in 0 until high step 2) { val v = (y + 0.5f) / high * 2 - 1; for (x in 0 until side step 2) { val u = (x + 0.5f) / side * 2 - 1; if (u * u + v * v <= 1f) sum += far[r + y][i + x] } }
+                val mean = sum / (high * side * 0.785f / 4f)
+                val off = kotlin.math.abs(i + side / 2f - wide / 2f) / wide
+                val worth = mean - 0.22f * off
+                if (worth > best) { best = worth; at = i; full = mean }
+            }
+            Triple(r, at, full)
+            }
+            // (the head is the first of it that is as much of somebody as most of them is: under it is only more)
+            val most = rows.maxOf { it.third }
+            val (r, i) = rows.first { it.third >= most * 0.74f }
+            // (a guess still: some of the way back to the middle of them)
+            return (x0 + AlbumStage.lerp(wide / 2f, i + side / 2f, 0.7f)) / w to (y0 + r + high / 2f) / h
+        }
     }
 }

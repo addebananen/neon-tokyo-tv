@@ -105,7 +105,9 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
     // (one even side of night from the left edge, with no shape of its own anywhere: two pools of it were smudges on a pale sky, critic 4)
     private val calmPaint = Paint(Paint.DITHER_FLAG).apply {
         val n = 9
-        shader = LinearGradient(0f, 0f, w * 0.46f, 0f, IntArray(n) { val u = 1f - it / (n - 1f); Color.argb((255 * CALM * u * u * (3 - 2 * u)).roundToInt(), 3, 7, 18) }, null, Shader.TileMode.CLAMP)
+        // (as much as its own brightness there asks for: a dinner by candlelight is dark enough, and went to murk, critic 6)
+        val calm = CALM * (0.3f + 1.6f * (photo.corners[4] + photo.corners[6]) / 2).coerceIn(0.35f, 1f)
+        shader = LinearGradient(0f, 0f, w * 0.46f, 0f, IntArray(n) { val u = 1f - it / (n - 1f); Color.argb((255 * calm * u * u * (3 - 2 * u)).roundToInt(), 3, 7, 18) }, null, Shader.TileMode.CLAMP)
     }
 
     /** Laid once, over all there is. */
@@ -137,9 +139,14 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         var px = IntArray(sw * sh) { own[(it / sw - oy).coerceIn(0, th - 1) * tw + (it % sw - ox).coerceIn(0, tw - 1)] }
         repeat(3) { px = spread(px, sw, sh, 3) }
         // (so much mixed goes grey: the colours it had are brought back, and it is darker to the left and the foot)
+        // (one with night along its edges has a light all the same: that of what is lit in it)
+        val mean = px.sumOf { Color.red(it) * 0.3 + Color.green(it) * 0.59 + Color.blue(it) * 0.11 }.toFloat() / px.size
+        val gain = (62f / mean.coerceAtLeast(1f)).coerceIn(1f, 2.6f)
+        val warm = (gain - 1f) / 1.6f
         for (i in px.indices) {
             val c0 = px[i]
-            val r0 = Color.red(c0); val g0 = Color.green(c0); val b0 = Color.blue(c0)
+            fun up(v: Int, tone: Int) = AlbumStage.lerp(v * gain, tone * 0.34f, warm * 0.5f).roundToInt().coerceIn(0, 255)
+            val r0 = up(Color.red(c0), Color.red(photo.tone)); val g0 = up(Color.green(c0), Color.green(photo.tone)); val b0 = up(Color.blue(c0), Color.blue(photo.tone))
             val l = (r0 * 0.3f + g0 * 0.59f + b0 * 0.11f)
             val k = if (even != null) even * (1f - 0.3f * (i / sw) / sh) else 0.40f + 0.42f * (i % sw) / sw - 0.26f * (i / sw) / sh
             fun one(v: Int, tone: Int) = ((l + (v - l) * 1.5f) * 0.72f + tone * 0.28f * (l / 255f + 0.25f)).let { it * k }.roundToInt().coerceIn(0, 255)

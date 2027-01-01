@@ -222,7 +222,8 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
     }
 
     private fun ask() {
-        val near = nextUp(18, 9)
+        // (those of its thread alone while there are enough of them for a collage: one from elsewhere and the thread is not told)
+        val near = nextUp(18, few + 1)
         val must = lead
         val clock = stage.look.clock
         val rnd = java.util.Random(stage.rnd.nextLong())

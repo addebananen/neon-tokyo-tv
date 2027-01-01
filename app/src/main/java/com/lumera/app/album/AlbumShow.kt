@@ -124,8 +124,9 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
 
     // ---- What the mix's views are made of ----
     private var threadsOf: AlbumDeck? = null
+    private var lookedAt = 0
     private var threads: List<AlbumThread> = emptyList()
-        get() { if (threadsOf !== stage.deck) { threadsOf = stage.deck; field = AlbumThreads.of(stage.deck.all()) }; return field }
+        get() { if (threadsOf !== stage.deck || lookedAt != AlbumThreads.looked) { threadsOf = stage.deck; lookedAt = AlbumThreads.looked; field = AlbumThreads.of(stage.deck.all()) }; return field }
     /** Those told already this evening, the latest last. */
     private val lately = ArrayDeque<String>()
     private fun thread(v: AlbumView, through: Photo?): AlbumThread? =
@@ -232,7 +233,12 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
     }
 
     /** Another choice of what the mix goes through: one that is not of it gives way. */
-    fun mixed() { if (view == AlbumView.Mix && pinned == null && placing == null && sceneView !in stage.look.mix) ask(deal()) }
+    fun mixed() {
+        if (view != AlbumView.Mix || pinned != null || placing != null) return
+        if (sceneView !in stage.look.mix) ask(deal())
+        // (the one waiting for its turn is not of it any more: another is asked for in its stead)
+        else if (next != null && melt < 0f && nextView !in stage.look.mix) { next?.leave(); next = null; hero = null; scene?.keep = null; scene?.closing = false; pace = 1f; waited = 0f }
+    }
 
     /** The album has changed: the view opens again on what is in it now. */
     fun again() = ask(if (pinned != null || placing != null) AlbumView.Full else if (view == AlbumView.Mix) (if (sceneView.least <= stage.deck.size && sceneView in stage.look.mix) sceneView else deal()) else view)

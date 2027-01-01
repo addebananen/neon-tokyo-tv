@@ -19,6 +19,8 @@ internal class AlbumThread(
 
 /** The threads that run through an album, found once for as long as it is the same. */
 internal object AlbumThreads {
+    /** One more each time the album has been looked through for who is in it: what runs through it may be more now. */
+    @Volatile var looked = 0
     /** Fewer than this have nothing in common worth telling. */
     const val LEAST = 6
     /** So much of a picture is of one colour before it is one of the blue ones. */

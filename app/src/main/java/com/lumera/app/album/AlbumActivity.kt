@@ -32,7 +32,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     enum class Tab(val title: String) { View("View"), Photos("Pictures"), Details("Details") }
     enum class Row { Tabs, Cards, Actions }
     /** What can be done with the picture in focus. */
-    enum class Act(val title: String) { Home("Put on Home"), Pair("Side by side"), Move("Move it"), Down("Take down"), Look("Make a look of it"), Remove("Remove from album"), PutBack("Put it back") }
+    enum class Act(val title: String) { Home("Put on Home"), Pair("Side by side"), Move("Move it"), Daily("A new one each morning"), Down("Take down"), Look("Make a look of it"), Remove("Remove from album"), PutBack("Put it back") }
 
     private var dressing = false
     var tab by mutableStateOf(Tab.View)
@@ -115,7 +115,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         return emptyList()
     }
     private val finder by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "album-pairs").apply { isDaemon = true } }.also { (it as? java.util.concurrent.ThreadPoolExecutor)?.apply { setKeepAliveTime(10, java.util.concurrent.TimeUnit.SECONDS); allowCoreThreadTimeOut(true) } } }
-    fun acts(): List<Act> = if (removed != null) listOf(Act.PutBack) else if (photo?.id == worn) listOf(Act.Move) + two() + listOf(Act.Down, Act.Look, Act.Remove) else listOf(Act.Home) + two() + listOf(Act.Look, Act.Remove)
+    fun acts(): List<Act> = if (removed != null) listOf(Act.PutBack) else if (photo?.id == worn) listOf(Act.Move) + two() + (if (AlbumStore.setup.value.daily) emptyList() else listOf(Act.Daily)) + listOf(Act.Down, Act.Look, Act.Remove) else listOf(Act.Home) + two() + listOf(Act.Look, Act.Remove)
 
     /** The shelf laid out for the album as it is now, the focus still on the same picture though others have come before it. */
     fun settle() {
@@ -302,9 +302,19 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         mates = AlbumWallpaper.mates(p, photos)
         placing = p
         place = at
+        moved = false
         surface.place(p, at)
         Log.i(TAG, "placing")
+        // (one that just landed, who is in it not known yet: it goes where they are seen as soon as it is, unless it has been moved)
+        if (p.finder < AlbumFaces.FINDER) finder.execute {
+            AlbumStore.know(p)
+            val better = AlbumWallpaper.placeOf(context, p)
+            val beside = AlbumWallpaper.mates(p, photos)
+            main.post { if (placing === p && !moved) { mates = beside; if (better != place) { place = better; surface.place(p, better) } } }
+        }
     }
+    /** Somebody has had a hand in where it stands: only then is that remembered as its own place. */
+    private var moved = false
 
     /** An arrow moves the picture that way; held, it glides. */
     private fun move(p: Photo, code: Int, repeat: Int): OsSounds.Kind? {
@@ -332,16 +342,17 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
 
     private fun size(p: Photo) { place?.let { at -> stand(p, AlbumWallpaper.sized(p, at)) } }
 
-    private fun stand(p: Photo, to: AlbumWallpaper.Place) { place = to; surface.place(p, to) }
+    private fun stand(p: Photo, to: AlbumWallpaper.Place) { moved = true; place = to; surface.place(p, to) }
 
     /** Put on Home as it stands: there at once as far as the page goes, the picture is made in its full size behind it. */
     private fun wear(p: Photo, at: AlbumWallpaper.Place?) {
         val before = worn
+        val byHand = moved
         plain()
         worn = p.id
         row = Row.Cards
         AlbumWallpaper.making {
-            val done = AlbumWallpaper.wear(context, p, at)
+            val done = AlbumWallpaper.wear(context, p, at, keep = byHand)
             main.post { if (!done && worn == p.id) worn = before; OsNote.say(context, if (done) "On Home now" else "That picture couldn\u2019t be put on Home") }
         }
     }
@@ -451,6 +462,8 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         when (what) {
             Act.Home, Act.Move -> place(p)
             Act.Pair -> { place(p); mates.firstOrNull()?.takeIf { place?.beside == null }?.let { stand(p, AlbumWallpaper.paired(p, it)); Log.i(TAG, "side by side") } }
+            // (back among the pictures: where the button was there is another one now)
+            Act.Daily -> { AlbumStore.set(context) { it.copy(daily = true) }; row = Row.Cards; OsNote.say(context, "Home has another picture every morning now") }
             Act.Down -> { worn = null; row = Row.Cards; AlbumWallpaper.takeDown(context); OsNote.say(context, "Home has its own wallpaper again") }
             Act.Look -> {
                 // (said at the press: reading its light and dressing the box in it takes a second or two)
@@ -485,14 +498,14 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
 
     /** The things about the show that can be set, each a card that steps through its choices. */
     enum class Detail(val title: String, val blurb: String) {
-        Pace("Pace", "How long each picture stays, and how quickly the views drift."),
-        Clock("Clock", "The time and the date, in the quietest corner of the picture."),
-        Dates("When it was taken", "When a picture was taken, under the clock or on its frame, or how many years ago when it was these very days."),
-        Order("Order", "By moment keeps pictures taken together side by side. By date goes from the oldest to the newest."),
+        Daily("New on Home each day", "Another picture from the album behind Home every morning, these very days in earlier years first."),
         Mix("In the mix", "Which views A Little of Each goes through."),
         Many("How many at once", "How many pictures stand together in Mosaic, Prints, Rivers and the others."),
         Frames("Frames", "What the pictures on the Gallery Wall are framed in."),
-        Daily("New on Home each day", "Another picture from the album behind Home every morning, these very days in earlier years first.");
+        Pace("Pace", "How long each picture stays, and how quickly the views drift."),
+        Clock("Clock", "The time and the date, in the quietest corner of the picture."),
+        Dates("When it was taken", "When a picture was taken, under the clock or on its frame, or how many years ago when it was these very days."),
+        Order("Order", "By moment keeps pictures taken together side by side. By date goes from the oldest to the newest.");
 
         /** The view what is set here is seen in: the one worn when it is of those, else one that is. */
         fun seenIn(view: AlbumView, count: Int): AlbumView = when (this) {
@@ -560,7 +573,7 @@ class AlbumActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (!NeonOs.box) { finish(); return }
         NeonOs.fullScreen(this)
-        AlbumStore.load(this)
+        AlbumStore.settled(this)
         surface = AlbumSurface(this)
         surface.home = "Album"
         surface.keeps = false

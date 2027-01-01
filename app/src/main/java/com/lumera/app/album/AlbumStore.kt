@@ -57,7 +57,7 @@ internal object AlbumStore {
                 val a = JSONArray(index(context).readText())
                 (0 until a.length()).mapNotNull { Photo.of(a.getJSONObject(it), folder) }.filter { it.file.length() > 0L }
             }.getOrDefault(emptyList())
-            _look.value = AlbumSetup.read(prefs(context))
+            _look.value = AlbumSetup.read(prefs(context), AlbumWallpaper.changesDaily(context))
             _photos.value = list
             loaded = true
             // (what was taken out last time is gone for good now, and half of a picture never finished)
@@ -82,8 +82,6 @@ internal object AlbumStore {
             runCatching {
                 // (what opened the album goes first, and those still on their way from the phone)
                 Thread.sleep(4_000)
-                // (the one on Home stands again where nobody in it is hidden, unless it was put there by hand)
-                val home = AlbumWallpaper.standing(context)
                 val sound = context.getSystemService(android.media.AudioManager::class.java)
                 val folk = AlbumFolk()
                 while (true) {
@@ -96,7 +94,9 @@ internal object AlbumStore {
                     Thread.sleep(60)
                 }
                 write(context)
-                home?.invoke()
+                AlbumThreads.looked++
+                // (the one on Home, were it put there meanwhile, stands again where nobody in it is hidden, unless it was put there by hand)
+                AlbumWallpaper.standAgain(context)
                 android.util.Log.i(TAG, "looked through $n again, ${_photos.value.count { it.faces != null }} with faces, ${_photos.value.count { it.others != null }} with others")
             }.onFailure { android.util.Log.w(TAG, "looking again stopped: ${it.message}") }
             synchronized(again) { looking = false }
@@ -121,12 +121,17 @@ internal object AlbumStore {
 
     fun set(context: Context, change: (AlbumSetup) -> AlbumSetup) {
         load(context)
-        val next = change(_look.value)
+        val now = AlbumWallpaper.changesDaily(context)
+        val next = change(_look.value.copy(daily = now))
+        if (next.daily != now) AlbumWallpaper.changeDaily(context, next.daily)
         if (next == _look.value) return
         _look.value = next
         next.write(prefs(context))
         android.util.Log.i(TAG, "setup $next")
     }
+
+    /** What is one profile's own among what is set is that of the one there now. */
+    fun settled(context: Context) { load(context); _look.value = _look.value.copy(daily = AlbumWallpaper.changesDaily(context)) }
 
     /** Where a picture lands while it arrives. */
     fun partial(context: Context): File = File.createTempFile("incoming", ".part", dir(context))
@@ -142,12 +147,12 @@ internal object AlbumStore {
     }
 
     /** [file], just arrived whole, put in the album; [file] itself is moved or deleted. Not for the main thread. */
-    fun add(context: Context, file: File, name: String = ""): Added {
+    fun add(context: Context, file: File, name: String = "", /** When the phone says it was saved, for one that doesn't say itself. */ saved: Long = 0L): Added {
         load(context)
         val id = md5(file)
         _photos.value.firstOrNull { it.id == id }?.let { file.delete(); return Added.Twice(it) }
         if (_photos.value.size >= MOST) { file.delete(); return Added.Full }
-        val looked = AlbumRead.look(id, file, System.currentTimeMillis())
+        val looked = AlbumRead.look(id, file, System.currentTimeMillis(), saved)
         if (looked == null) { file.delete(); android.util.Log.w(TAG, "not a picture: $name"); return Added.NotAPicture }
         val ext = name.substringAfterLast('.', "jpg").lowercase().filter { it.isLetterOrDigit() }.take(5).ifEmpty { "jpg" }
         val kept = File(dir(context), "$id.$ext")
@@ -242,7 +247,7 @@ internal data class AlbumSetup(
     val clock: Boolean = true,
     val dates: Boolean = true,
     val order: AlbumOrder = AlbumOrder.Moments,
-    /** Home takes another picture of the album each day. */
+    /** Home takes another picture of the album each day: for the profile there now ([AlbumWallpaper.changesDaily]). */
     val daily: Boolean = false,
     /** How many pictures stand together in a collage. */
     val many: AlbumMany = AlbumMany.Some,
@@ -252,12 +257,12 @@ internal data class AlbumSetup(
     fun look(still: Boolean) = AlbumLook(clock, dates, pace.k, still, many.k, frames, mix)
 
     fun write(p: android.content.SharedPreferences) = p.edit().putString("view", view.key).putString("pace", pace.key).putBoolean("clock", clock)
-        .putBoolean("dates", dates).putString("order", order.key).putBoolean("daily", daily).putString("many", many.key).putString("frames", frames.key).putString("mix", mix.key).apply()
+        .putBoolean("dates", dates).putString("order", order.key).putString("many", many.key).putString("frames", frames.key).putString("mix", mix.key).apply()
 
     companion object {
-        fun read(p: android.content.SharedPreferences) = AlbumSetup(
+        fun read(p: android.content.SharedPreferences, daily: Boolean) = AlbumSetup(
             AlbumView.of(p.getString("view", null)), AlbumPace.of(p.getString("pace", null)), p.getBoolean("clock", true),
-            p.getBoolean("dates", true), AlbumOrder.of(p.getString("order", null)), p.getBoolean("daily", false),
+            p.getBoolean("dates", true), AlbumOrder.of(p.getString("order", null)), daily,
             AlbumMany.entries.firstOrNull { it.key == p.getString("many", null) } ?: AlbumMany.Some,
             AlbumFrames.entries.firstOrNull { it.key == p.getString("frames", null) } ?: AlbumFrames.Mixed,
             AlbumMix.entries.firstOrNull { it.key == p.getString("mix", null) } ?: AlbumMix.All

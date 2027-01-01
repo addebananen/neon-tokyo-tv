@@ -409,6 +409,14 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
         // The side one sees of it: it is a box, and all its lines run to the one point far off over the water
         val vx = w / 2 - cx
         val vy = horizon - foot
+        // (the raft it stands on first, seen from a little above: the side wall stood out over the water, critic 6)
+        val deck = half + t.board * 1.9f
+        if (vy < 0) {
+            side.rewind(); side.moveTo(-deck, 0f); side.lineTo(deck, 0f)
+            side.lineTo(AlbumStage.lerp(deck, vx, BACK), AlbumStage.lerp(0f, vy, BACK)); side.lineTo(AlbumStage.lerp(-deck, vx, BACK), AlbumStage.lerp(0f, vy, BACK)); side.close()
+            wood.color = AlbumStage.mix(hue, 0xFF7A4A26.toInt(), 0.45f * clear); wood.alpha = a
+            c.drawPath(side, wood)
+        }
         val edge = if (vx > 0) half else -half
         val bx = AlbumStage.lerp(edge, vx, BACK)
         if ((bx - edge) * vx > 0 && kotlin.math.abs(bx - edge) > 1.5f) {
@@ -525,6 +533,7 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
         override val settled get() = frames.all { it.pic.settled }
     }
 
+    private val DAY = java.text.SimpleDateFormat("d MMMM", java.util.Locale.ENGLISH)
     private val wall = Strand(w, w * 0.5f, { _ -> hang() }, { t: Hanging -> t.frames.forEach { drop(it.pic) } })
     private val middle = h * 0.455f
     private var hung = 0
@@ -536,7 +545,8 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
         val pw = p.w * fit
         val ph = p.h * fit
         val mat = (0.085f * min(pw, ph)).coerceIn(44f * s, 120f * s)
-        val caption = stage.wordsFor(p)
+        // (on a wall of one month or one summer the plates say the day, and on one day's nothing: the same month stood there four times, critic 6)
+        val caption = stage.wordsFor(p)?.let { if (AlbumDeck.isMemory(it) || thread?.dated != true || p !in thread!!) it else if (thread!!.key.startsWith("d")) null else DAY.format(java.util.Date(p.taken)) }
         val wood = hung++
         return Framed(want(p, pw, ph), x, y(ph + 2 * (mat + bar)), pw, ph, wood, mat, caption)
     }

@@ -191,7 +191,7 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
         x.pics?.forEachIndexed { i, pic ->
             r.set(x.rects[i])
             val u = (off * (1f + 0.22f * i)).coerceIn(0f, 1f)
-            if (u > 0f) r.offset(side * u * w * 0.42f, 0f)
+            if (u > 0f) r.offset(side * u * w * (if (leaves) 0.06f else 0.22f), 0f)
             // (gone before the ones that come are really there: two pictures half seen through each other are neither)
             val alpha = (1f - u * if (leaves) 2.7f else 1.6f).coerceIn(0f, 1f)
             if (alpha <= 0f) return@forEachIndexed
@@ -225,10 +225,10 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
             val cell = AlbumStage.lerp(wide[under.toInt() % 10], wide[(under.toInt() + 1) % 10], at - under) + 6f * s
             for (n in 0..1) {
                 val off = under + n - at
-                val alpha = (1f - abs(off) * 1.45f).coerceIn(0f, 1f)
+                val alpha = (1f - abs(off) * 1.7f).coerceIn(0f, 1f)
                 if (alpha <= 0f) continue
                 ink.alpha = (alpha * 245 * stage.saidBy).roundToInt()
-                c.drawText(DIGITS[(under.toInt() + n) % 10], pen + cell / 2, base + off * 400f * s, ink)
+                c.drawText(DIGITS[(under.toInt() + n) % 10], pen + cell / 2, base + off * 210f * s, ink)
             }
             pen += cell
         }
@@ -244,7 +244,7 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
             small.alpha = (alpha * 200 * stage.fine * stage.saidBy).roundToInt()
             c.drawText(x.day, LEFT * s, base + 208f * s, small)
         }
-        if (a.told == b.told && a.day == b.day) told(b, 1f) else { told(a, if (k < 1f) (1f - k * 2.4f).coerceIn(0f, 1f) else 0f); told(b, (k * 7f - 6f).coerceIn(0f, 1f)) }
+        if (a.told == b.told && a.day == b.day) told(b, 1f) else { told(a, if (k < 1f) (1f - k * 7f).coerceIn(0f, 1f) else 0f); told(b, (k * 7f - 6f).coerceIn(0f, 1f)) }
 
         // The line: every year from the first there is to this one, lit where there is something, and where it is now
         val y = h * 0.915f

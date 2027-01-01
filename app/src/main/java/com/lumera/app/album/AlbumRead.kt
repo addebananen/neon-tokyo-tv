@@ -52,14 +52,16 @@ internal object AlbumRead {
     }
 
     /** What there is to know of a file just landed, or null when it isn't a picture that can be shown. */
-    fun look(id: String, file: File, now: Long): Photo? {
+    fun look(id: String, file: File, now: Long, saved: Long = 0L): Photo? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val turned = turnOf(file).let { it == 90 || it == 270 }
         val w = if (turned) bounds.outHeight else bounds.outWidth
         val h = if (turned) bounds.outWidth else bounds.outHeight
-        val plain = Photo(id, file, w, h, takenOf(file), now, shot = shotAt(file))
+        // (what a chat has passed on says nothing of when it was taken: the day the phone had it from is close to it, and
+        // one made this very moment is only the copy it sends)
+        val plain = Photo(id, file, w, h, takenOf(file).let { if (it > 0L) it else saved.takeIf { s -> s in 631_152_000_000L..now - 600_000L } ?: 0L }, now, shot = shotAt(file))
         val k = min(1f, 480f / max(w, h))
         val sw = (w * k).roundToInt().coerceAtLeast(2)
         val sh = (h * k).roundToInt().coerceAtLeast(2)
@@ -198,7 +200,9 @@ internal object AlbumRead {
         val b = picture(p, (p.w * k).roundToInt().coerceAtLeast(32), (p.h * k).roundToInt().coerceAtLeast(32), shown = false)
         if (b != null) {
             val px = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
-            val found = AlbumFolk.heads(folk.find(px, b.width, b.height), p.faces, p.aspect)
+            val all = folk.find(px, b.width, b.height)
+            p.faces = AlbumFolk.people(all, p.faces)
+            val found = AlbumFolk.heads(all, p.faces, p.aspect, AlbumFolk.Look(px, b.width, b.height))
             b.recycle()
             if (found != null) {
                 p.others = found

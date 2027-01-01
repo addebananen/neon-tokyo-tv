@@ -163,11 +163,8 @@ sleep 6
 shot album-picture-back
 o_page --es tab details
 sleep 10
-key DPAD_CENTER
-sleep 4
-shot album-details
-# (what A Little of Each goes through, then how many at once)
-key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER
+# (every day's own first, then what the mix goes through, how many at once, the frames, the pace)
+key DPAD_RIGHT DPAD_CENTER
 sleep 5
 shot album-details-mix
 key DPAD_CENTER DPAD_CENTER DPAD_RIGHT DPAD_CENTER
@@ -176,6 +173,9 @@ shot album-details-many
 key DPAD_RIGHT DPAD_CENTER DPAD_CENTER
 sleep 12
 shot album-details-frames
+key DPAD_RIGHT DPAD_CENTER
+sleep 4
+shot album-details
 key BACK
 sleep 14
 shot home-own-photo
