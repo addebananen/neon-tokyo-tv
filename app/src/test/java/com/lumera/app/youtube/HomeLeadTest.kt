@@ -35,6 +35,22 @@ class HomeLeadTest {
     }
 
     @Test
+    fun whatOneLetLeadComesFirstWhileThereIsSomethingNew() {
+        val rows = listOf(row("Recommended", v("a"), v("b")))
+        val card = YtVideo.bare("UCharbour").copy(title = "Harbour Days", channelId = "UCharbour", kind = YtVideo.Kind.Channel)
+        val x = HomeExtras(resume = row("Continue watching", v("r", 50, min = 28)), chosen = card to v("n"))
+        val l = lead(rows, x)!!
+        assertEquals(id("n"), l.video.id)
+        assertEquals("Harbour Days", l.why)
+        // (it takes its place at once, and gives it back at once, though a key was pressed since)
+        val own = lead(rows, x.copy(chosen = null))!!
+        assertEquals(l, HomeLead.keep(own, 1_000, l, rows, touched = true, now = 6_000) { 0L })
+        assertEquals(own, HomeLead.keep(l, 1_000, own, rows, touched = true, now = 6_000) { 0L })
+        // (begun or seen: Home chooses, and what was begun leads as it always does)
+        assertEquals(id("r"), lead(rows, x, seen = setOf(id("n"), id("r")))!!.video.id)
+    }
+
+    @Test
     fun aChannelIsNamedOnceWithoutItsHandle() {
         // (the marks YouTube sets round a handle, unseen on the screen)
         val line = "Ola Berg \u2022 \u2068@olaberg\u2069"

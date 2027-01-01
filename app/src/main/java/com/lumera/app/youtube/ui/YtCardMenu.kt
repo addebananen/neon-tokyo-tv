@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.FilterFrames
 import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material.icons.rounded.SwapVert
@@ -150,6 +151,9 @@ object YtCardMenu {
     /** Neon Tokyo OS: where a menu that just closed was asked from (Now Playing puts its focus back by it). */
     val closedFrom = kotlinx.coroutines.flow.MutableSharedFlow<Place>(extraBufferCapacity = 1)
 
+    /** Whether [v] is what Home leads with because one let its channel, show or list lead. */
+    internal var ledBy: (YtVideo) -> Boolean = { false }
+
     /** When a menu last closed ([android.os.SystemClock.uptimeMillis]). */
     var closedAt = 0L
         private set
@@ -254,6 +258,8 @@ enum class CardAction {
     CarryRow, LeaveRowOut, BringRows,
     /** Neon Tokyo OS: a channel, a show, a record or a list kept by the door, or away from there. */
     Door,
+    /** Neon Tokyo OS: the card in a row of one's own on Home, or out of it; what one lets lead Home, or Home itself again ([com.lumera.app.youtube.YtMine]). */
+    OwnRow, LeadHome,
     /** Neon Tokyo OS: the sleeve hung on one's own wall for good, or taken down. */
     Hang,
     /** Neon Tokyo OS: the card's picture is what its list on this TV wears, or the list's first again. */
@@ -282,7 +288,11 @@ private fun withOwn(video: YtVideo, place: YtCardMenu.Place, actions: List<Pair<
             else -> mine.doorGives()?.let { "Keep by the door, in place of ${nameCut(com.lumera.app.youtube.YtLists.nameOf(it))}" } ?: "Keep by the door"
         })
         if (mine.doorFits(video) && !video.id.startsWith(com.lumera.app.youtube.YtShows.CARD) && com.lumera.app.youtube.YtLocalLists.keyOfCard(video.id) == null && actions.none { it.first == CardAction.RenameList })
-            add(CardAction.OwnName to if (mine.calls(mine.idOf(video)) != null) "Its own name again" else "Call it something of your own")
+            add(CardAction.OwnName to "Your own name and colour")
+        // (the channel, show or list, and the video it leads with)
+        if (mine.leadFits(video)) add(CardAction.LeadHome to if (mine.leadsHome()?.id == video.id) "Let Home choose what leads" else "Let it lead Home")
+        else if (YtCardMenu.ledBy(video)) add(CardAction.LeadHome to "Let Home choose what leads")
+        if (mine.rowFits(video)) add(CardAction.OwnRow to if (mine.inRow(video.id)) "Take out of your row" else "Put in your row")
         if (mine.hangs(video.id)) add(CardAction.Hang to "Take it down from your wall") else if (mine.sleeve(video) != null) add(CardAction.Hang to "Hang on your wall")
         YtCardMenu.row?.let { r ->
             if (r.name.isNotEmpty()) {
@@ -295,16 +305,17 @@ private fun withOwn(video: YtVideo, place: YtCardMenu.Place, actions: List<Pair<
 }
 
 /** What is one's own about a card, at its menu's head as marks: the row it stands in, the door, the wall ([withOwn]). */
-private val MARKS = listOf(CardAction.CarryRow, CardAction.Door, CardAction.Hang)
+private val MARKS = listOf(CardAction.CarryRow, CardAction.Door, CardAction.OwnRow, CardAction.Hang)
 
 /**
  * One of them: lit while it is so, its name said under the card's own while it has the focus. They were
  * the last rows of the menu, below its foot (critic round 76: what he can shape was not found).
  */
 @Composable
-private fun OwnMark(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, lit: Boolean, modifier: Modifier, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
+private fun OwnMark(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, /** said under it, always: a mark alone said nothing until one stood on it (whole-OS round 66) */ short: String, lit: Boolean, modifier: Modifier, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val on by androidx.compose.animation.core.animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 90 else 120), label = "mark")
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
     Box(
         modifier.size(40.dp)
             .graphicsLayer { val z = 1f + 0.06f * on; scaleX = z; scaleY = z }
@@ -317,6 +328,8 @@ private fun OwnMark(icon: androidx.compose.ui.graphics.vector.ImageVector, label
         contentAlignment = Alignment.Center
     ) {
         androidx.compose.material3.Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) Yt.Red else Yt.Text, Yt.Night, on), modifier = Modifier.size(20.dp))
+    }
+    Text(short, style = Yt.body(11.sp, if (focused) Yt.Text else Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 3.dp))
     }
 }
 
@@ -939,8 +952,9 @@ fun CardMenuSheet(
                     if (!sharing) marks.forEachIndexed { i, (action, label) ->
                         Spacer(Modifier.width(if (i == 0) 12.dp else 8.dp))
                         OwnMark(
-                            when (action) { CardAction.CarryRow -> Icons.Rounded.SwapVert; CardAction.Door -> Icons.Rounded.MeetingRoom; else -> Icons.Rounded.FilterFrames },
-                            label, lit = when (action) { CardAction.Door -> com.lumera.app.youtube.YtMine.byDoor(v.id); CardAction.Hang -> com.lumera.app.youtube.YtMine.hangs(v.id); else -> false },
+                            when (action) { CardAction.CarryRow -> Icons.Rounded.SwapVert; CardAction.Door -> Icons.Rounded.MeetingRoom; CardAction.OwnRow -> Icons.Rounded.BookmarkAdd; else -> Icons.Rounded.FilterFrames },
+                            label, when (action) { CardAction.CarryRow -> "Move"; CardAction.Door -> "Door"; CardAction.OwnRow -> "Your row"; else -> "Wall" },
+                            lit = when (action) { CardAction.Door -> com.lumera.app.youtube.YtMine.byDoor(v.id); CardAction.OwnRow -> com.lumera.app.youtube.YtMine.inRow(v.id); CardAction.Hang -> com.lumera.app.youtube.YtMine.hangs(v.id); else -> false },
                             modifier = (if (i == 0) Modifier.focusRequester(firstMark) else Modifier).focusProperties {
                                 up = FocusRequester.Cancel; down = first
                                 if (i == 0) left = FocusRequester.Cancel

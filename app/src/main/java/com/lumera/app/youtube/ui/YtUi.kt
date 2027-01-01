@@ -192,11 +192,11 @@ object YtType {
         TextStyle(fontFamily = Yt.Body, fontSize = size, fontWeight = if (com.lumera.app.os.NeonOs.active) FontWeight.SemiBold else FontWeight.Bold, color = Yt.Text, letterSpacing = (-0.2).sp)
 
     fun rowTitle(size: TextUnit = 16.sp) =
-        TextStyle(fontFamily = Yt.Body, fontSize = size, fontWeight = FontWeight.Medium, color = Yt.Text)
+        TextStyle(fontFamily = Yt.Body, fontSize = size, fontWeight = if (com.lumera.app.os.NeonOs.active) YtLooks.current.rows else FontWeight.Medium, color = Yt.Text)
 
     fun eyebrow(size: TextUnit = 11.sp, color: Color = Yt.Muted) =
         TextStyle(
-            fontFamily = Yt.Body, fontSize = size, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp,
+            fontFamily = Yt.Body, fontSize = size, fontWeight = FontWeight.Medium, letterSpacing = (if (com.lumera.app.os.NeonOs.active) YtLooks.current.spaced else 1.2f).sp,
             // (white where it stands on a red mark: LIVE over a chat read grey on red; looks critic round 46)
             color = if (color == Yt.Red) Yt.Red else if (color == Color.White && com.lumera.app.os.NeonOs.active) Color.White else Yt.Muted
         )
@@ -217,6 +217,8 @@ fun Modifier.ytFocusRing(@Suppress("UNUSED_PARAMETER") color: Color, corner: Dp,
         val stroke = Stroke(width)
         val halo = Stroke(2.5.dp.toPx() * 2.6f)
         val haloWide = Stroke(2.5.dp.toPx() * 5.2f)
+        val twoTone = look?.rimTop?.let { Brush.verticalGradient(0f to it, 0.5f to Color.White, 1f to look.glow, startY = -gap, endY = size.height + gap) }
+        val wetLight = Brush.verticalGradient(listOf(Yt.Glow.copy(alpha = 0.7f), Color.Transparent), startY = size.height + gap, endY = size.height + gap + 26.dp.toPx())
         onDrawWithContent {
             drawContent()
             val a = lit().coerceIn(0f, 1f)
@@ -238,11 +240,16 @@ fun Modifier.ytFocusRing(@Suppress("UNUSED_PARAMETER") color: Color, corner: Dp,
                         )
                         spread *= 1.8f
                     }
+                } else if (look?.wet == true) {
+                    // (a sign over a wet street: no light round it, its own colour long and soft under it)
+                    val foot = size.height + gap
+                    drawRect(wetLight, Offset(size.width * 0.06f, foot), Size(size.width * 0.88f, 26.dp.toPx()), alpha = 0.5f * a)
                 } else if (spill > 0f) {
                     drawRoundRect(Yt.Glow, at, box, radius, style = haloWide, alpha = (0.10f * spill * a).coerceAtMost(1f))
                     drawRoundRect(Yt.Glow, at, box, radius, style = halo, alpha = (0.30f * spill * a).coerceAtMost(1f))
                 }
-                drawRoundRect(Yt.GlowCore, at, box, radius, style = stroke, alpha = a)
+                if (twoTone != null) drawRoundRect(twoTone, at, box, radius, style = stroke, alpha = a)
+                else drawRoundRect(Yt.GlowCore, at, box, radius, style = stroke, alpha = a)
             }
         }
     }
@@ -272,12 +279,13 @@ fun YtBackground(modifier: Modifier = Modifier) {
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(Yt.Top, Yt.Night, Yt.Deep)))
             .drawWithCache {
+                val lights = if (com.lumera.app.os.NeonOs.active) YtLooks.current.light else 1f
                 val spill = Brush.radialGradient(
-                    listOf(Yt.GlowDeep.copy(alpha = 0.08f), Yt.GlowDeep.copy(alpha = 0.025f), Color.Transparent),
+                    listOf(Yt.GlowDeep.copy(alpha = 0.08f * lights), Yt.GlowDeep.copy(alpha = 0.025f * lights), Color.Transparent),
                     center = Offset(size.width * 0.02f, size.height * 0.04f), radius = size.width * 0.42f
                 )
                 val far = Brush.radialGradient(
-                    listOf(Yt.Glow.copy(alpha = 0.03f), Color.Transparent),
+                    listOf(Yt.Glow.copy(alpha = if (lights == 0f) 0f else 0.03f), Color.Transparent),
                     center = Offset(size.width * 0.98f, size.height * 1.02f), radius = size.width * 0.5f
                 )
                 val scene = if (com.lumera.app.os.NeonOs.active) YtLooks.current.scene else YtScene.None
@@ -460,7 +468,9 @@ fun YtCard(
     val lift by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "lift")
     // (Neon Tokyo OS: the ring is there and gone faster than the card grows: the row had moved on and a
     // sliver of it stood at the row's start with nothing lit; looks critic round 74)
-    val ringed by animateFloatAsState(if (focused) 1f else 0f, if (com.lumera.app.os.NeonOs.active) tween(if (focused) 70 else 50) else Yt.focusSpring, label = "ring")
+    val ringed by animateFloatAsState(if (focused) 1f else 0f, if (com.lumera.app.os.NeonOs.active) androidx.compose.animation.core.snap() else Yt.focusSpring, label = "ring")
+    // (a colour of one's own for its channel, its show or its list, in the line under it; critic round 77)
+    val tint = if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtMine.news.collectAsState().value.let { n -> remember(video.id, video.channelId, n) { com.lumera.app.youtube.YtMine.tintOf(video)?.let { Color(it) } } } else null
     val asksNow = com.lumera.app.os.NeonOs.active && square && video.kind == YtVideo.Kind.Playlist && YtCardMenu.working.collectAsState().value == video.id
     val voice = LocalYtVoice.current
     val channel = video.kind == YtVideo.Kind.Channel
@@ -541,7 +551,7 @@ fun YtCard(
                     scaleX = s; scaleY = s
                 }
                 .ytFocusRing(Color.White, if (channel) width / 2 else Yt.CardCorner) { ringed }
-                .then(if (!square && !vertical && !channel && video.kind == YtVideo.Kind.Video) Modifier.ytThread { lift } else Modifier)
+                .then(if (tint != null || (!(com.lumera.app.os.NeonOs.active && !YtLooks.current.thread) && !square && !vertical && !channel && video.kind == YtVideo.Kind.Video)) Modifier.ytThread(tint ?: LitRed) { lift } else Modifier)
                 // (Play from its menu: the record's songs are on their way, and its card says so; critic round 74)
                 .then(if (asksNow) Modifier.ytThread { 1f } else Modifier)
                 .clip(cardShape)

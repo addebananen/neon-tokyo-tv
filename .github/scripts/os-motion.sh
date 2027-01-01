@@ -2739,6 +2739,21 @@ if [ ${#YTS[@]} -gt 0 ]; then
   standin_wait "$((ytn + 1))" 4
   yshot yt-reel-next
   yt_log | grep -q "reel held at" || echo "::warning::Next on a video did not run the reel ($(yt_log | grep -E "reel|video |next" | tail -n 3 | tr '\n' ' ' | cut -c1-200))"
+  # (a night YouTube answers a search and nothing else: Next goes on to what this TV knows of, at the
+  # press; run 1056 had it dead for half a minute, critic round 77)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez silent true > /dev/null 2>&1; sleep 1
+  key BACK; sleep 2
+  ytn=$(yt_seen)
+  key DPAD_RIGHT; sleep 1; key DPAD_CENTER; sleep 1.5
+  # (while one plays, a card asks first: play now, or after it)
+  screen_has "Play or queue" && key DPAD_CENTER
+  standin_wait "$((ytn + 1))" 1
+  key MEDIA_NEXT; sleep 1
+  yshot yt-silent-next
+  standin_wait "$((ytn + 2))" 3 || echo "::warning::With YouTube silent, Next went nowhere ($(yt_log | grep -E "up next: |reel|video " | tail -n 3 | tr '\n' ' ' | cut -c1-240))"
+  yshot yt-silent-there
+  yt_log | grep "up next: " | tail -n 6 > "$OUT/yt-silent.txt" 2>&1 || true
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez silent false > /dev/null 2>&1
 fi
 fi
 
@@ -3518,7 +3533,7 @@ host=$(yt_log | grep -oE "party host's phone: (Sara|Erik|Moa|Lea) on" | tail -n 
 for i in 1 2 3 4 5 6; do key DPAD_DOWN; sleep 0.4; done; sleep 0.6
 yshot ytm-party-guests
 key DPAD_CENTER; sleep 1.5
-screen_has "PARTY RULES" || echo "::warning::The party's rules did not open from their line"
+screen_has "Fade between songs" || echo "::warning::The party's rules did not open from their line"
 for i in 1 2 3 4 5 6 7 8 9 10; do screen_has "Guests pick from your liked songs" && break; key DPAD_DOWN; sleep 0.8; done
 yshot ytm-party-library
 key DPAD_CENTER; sleep 1.2; key DPAD_CENTER; sleep 1.2
@@ -3546,12 +3561,12 @@ yshot ytm-party-adding
 screen_has "ADDING SONGS" || echo "::warning::The ways a party takes songs did not open"
 key BACK; sleep 1
 [ "$(yt_log | grep -c "party adding" || true)" = "$pab" ] || echo "::warning::Looking at the ways a party takes songs changed how it takes them"
-screen_has "PARTY RULES" || echo "::warning::Back from the ways a party takes songs did not come back to its rules"
+screen_has "Fade between songs" || echo "::warning::Back from the ways a party takes songs did not come back to its rules"
 # Back puts the host's sheet away (counted from here: run 387's Back was taken by the music tab's
 # rows under Now Playing, and the sheet stayed over the skip and the words)
 # (the first Back folds the rules, the second is the sheet's)
 key BACK; sleep 1.5
-screen_has "PARTY RULES" && echo "::warning::Back did not fold the party's rules"
+screen_has "Fade between songs" && echo "::warning::Back did not fold the party's rules"
 psb=$(yt_log | grep -c "party sheet: closed by Back" || true)
 key BACK; sleep 2
 psa=$(yt_log | grep -c "party sheet: closed by Back" || true)
@@ -3966,6 +3981,25 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
     echo "::warning::The row of the account's channels did not end in all of them"
     screen_has "Your channels" || { key BACK; sleep 1; }
   fi
+  # (a channel let lead Home by hand, here where there are channels: signed out the tab has none; then
+  # Home chooses again, from the card that leads it, so the steps after see Home as ever; critic round 77)
+  yta --es tab subscriptions; sleep 5
+  for i in $(seq 1 15); do quick DPAD_LEFT; done; sleep 1; key DPAD_RIGHT; sleep 1.5
+  yshot yt-mine-lead-from
+  if card_menu "Let it lead Home" 3 DPAD_RIGHT && menu_pick "Let it lead Home"; then
+    yshot yt-mine-lead-menu
+    key DPAD_CENTER; sleep 1.5
+    yta --es tab home; sleep 8; for i in $(seq 1 12); do quick DPAD_UP; done; sleep 1.5
+    yshot yt-mine-leads
+    yt_log | grep -E "was let lead|home leads with" | tail -n 4
+    yt_log | grep "home leads with" | tail -n 1 | grep "leads with New" | grep -qv "from your channels" || echo "::warning::A channel could not be let lead Home ($(yt_log | grep -E "home leads with|chooses what leads" | tail -n 2 | tr '\n' ' ' | cut -c1-240))"
+    yta --es tab subscriptions; sleep 5
+    for i in $(seq 1 15); do quick DPAD_LEFT; done; sleep 1; key DPAD_RIGHT; sleep 1
+    if card_menu "Let Home choose" 3 DPAD_RIGHT && menu_pick "Let Home choose"; then key DPAD_CENTER; sleep 1; else
+      echo "::warning::Home could not be given back what leads it"; fi
+  else
+    echo "::warning::No channel in the subscriptions could be let lead Home ($(menu_rows | cut -c1-240))"
+  fi
   yta --es tab library; sleep 7
   key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 2
   yshot yt-in-library
@@ -4138,6 +4172,26 @@ else
 fi
 for i in $(seq 1 16); do quick DPAD_DOWN; done; sleep 1.5
 yshot yt-mine-out-foot
+# (a row passed over for three evenings says once what can be done with it; a row of one's own; and
+# what leads Home chosen by hand: critic round 77)
+yta --es tab home; sleep 5
+# (up at the page's head before the rows count as passed: each row gone by on the way said it, and it is said once)
+for i in $(seq 1 18); do quick DPAD_UP; done; sleep 1.5
+yta --ez rows_passed true; key DPAD_DOWN; sleep 2
+# (it is said once, on the first such row one comes to)
+yshot yt-mine-hint
+key DPAD_DOWN; sleep 1
+yt_log | grep -q "mine: told that" || echo "::warning::A row passed over did not say it can be moved or left out"
+yta --ez rows_passed false
+if card_menu "Put in your row" 4 && mark_pick "Put in your row"; then
+  key DPAD_CENTER; sleep 1.2
+  yshot yt-mine-row-in
+  yt_log | grep -q "mine: .* in your row" || echo "::warning::Nothing was put in a row of one's own"
+  for i in 1 2 3 4 5 6; do quick DPAD_UP; done; key DPAD_DOWN; sleep 1.5
+  yshot yt-mine-row
+else
+  echo "::warning::No card on Home could be put in a row of one's own ($(menu_marks | cut -c1-240))"
+fi
 yta --es tab music; sleep 7
 key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8; key DPAD_DOWN; sleep 1; key DPAD_DOWN; sleep 1
 if card_menu "Hang on your wall" 6 && mark_pick "Hang on your wall"; then
@@ -4166,9 +4220,14 @@ fi
 # (one's own name for a list)
 yta --es tab music; sleep 5
 key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8; key DPAD_DOWN; sleep 1; key DPAD_DOWN; sleep 1
-if card_menu "Call it something" 6 && menu_pick "Call it something"; then
+if card_menu "Your own name" 6 && menu_pick "Your own name"; then
   key DPAD_CENTER; sleep 1.5
   yshot ytm-mine-name
+  # (its colour first, over the keys: OK on one is enough)
+  key DPAD_UP; sleep 0.5; key DPAD_RIGHT; key DPAD_CENTER; sleep 1
+  yshot ytm-mine-colour
+  yt_log | grep -q "mine: .* has a colour of one's own" || echo "::warning::A list could not be given a colour of one's own"
+  key DPAD_DOWN; sleep 0.5
   for i in $(seq 1 60); do echo DEL; done | xargs adb shell input keyevent
   adb shell input text "Slow%sSundays"; sleep 0.6; adb shell input keyevent ENTER; sleep 1.5
   yshot ytm-mine-named

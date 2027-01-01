@@ -178,7 +178,9 @@ internal fun ChannelHeader(
         val tone by androidx.compose.runtime.produceState<Color?>(null, avatar) {
             value = avatar?.let { a -> runCatching { com.lumera.app.ui.details.PosterColor.of(context.applicationContext, a) }.getOrNull()?.let { Color(it) } }
         }
-        val glow = tone?.let { com.lumera.app.os.glowOf(it, Yt.GlowDeep) }
+        // (the page lit in the colour one gave it; critic round 77)
+        val mineTone = if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtMine.news.collectAsState().value.let { n -> androidx.compose.runtime.remember(screen.channelId, n) { com.lumera.app.youtube.YtMine.tint(screen.channelId)?.let { Color(it) } } } else null
+        val glow = (mineTone ?: tone)?.let { com.lumera.app.os.glowOf(it, Yt.GlowDeep) }
         if (glow != null) Box(
             Modifier.matchParentSize().drawBehind {
                 val centre = androidx.compose.ui.geometry.Offset(108.dp.toPx(), 92.dp.toPx())

@@ -271,7 +271,7 @@ object YtShows {
 
     private suspend fun look(s: Show) {
         val first = s.on ?: s.known.firstOrNull() ?: return
-        val channel = s.channelId ?: runCatching { YtEngine.metadata(first) }.getOrNull()?.channelId ?: return
+        val channel = s.channelId ?: YtSeries.channelFor(first, first.channel.ifBlank { s.channel }) ?: return
         val mine = s.known.mapNotNull { YtSeries.of(it.title) }
         // (what an earlier look found stays: the page never loses an episode while it looks again)
         val got = LinkedHashMap<String, YtVideo>()

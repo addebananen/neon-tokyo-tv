@@ -347,7 +347,7 @@ private const val WALL_MOST = 90
  * changed for another now and then.
  */
 @Composable
-internal fun RestWall(covers: List<String>, /** the one playing: large in the middle, so nowhere else */ playing: String?, light: androidx.compose.ui.graphics.ColorFilter?, left: Dp, top: Dp, side: Dp, shown: () -> Float, place: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit) {
+internal fun RestWall(covers: List<String>, /** the one playing: large in the middle, so nowhere else */ playing: String?, light: androidx.compose.ui.graphics.ColorFilter?, left: Dp, top: Dp, side: Dp, shown: () -> Float, /** how clear its lowest row is */ foot: () -> Float = { 1f }, place: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit) {
     if (covers.isEmpty()) return
     val gap = 8.dp
     val tile = (side - gap * 2) / 3
@@ -373,7 +373,7 @@ internal fun RestWall(covers: List<String>, /** the one playing: large in the mi
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown(); place() }) {
         spots.forEachIndexed { i, (col, row) ->
             val near = if (col <= 2) 0.62f else 0.17f
-            Box(Modifier.offset(left + (tile + gap) * col, top + (tile + gap) * row).size(tile).graphicsLayer { alpha = near; shape = RoundedCornerShape(8.dp); clip = true }.background(Yt.Raised)) {
+            Box(Modifier.offset(left + (tile + gap) * col, top + (tile + gap) * row).size(tile).graphicsLayer { alpha = if (row == 3) near * foot() else near; shape = RoundedCornerShape(8.dp); clip = true }.background(Yt.Raised)) {
                 // (its place taken by one that hangs nowhere, so no song's turn moves the whole wall)
                 val here = covers[hung[i].coerceIn(covers.indices)]
                 val shows = if (playing == null || coverOf(here) != playing) here else covers.indices.firstOrNull { it !in hung && coverOf(covers[it]) != playing }?.let { covers[it] }

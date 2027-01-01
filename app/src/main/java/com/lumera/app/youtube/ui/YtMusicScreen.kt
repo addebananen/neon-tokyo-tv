@@ -1750,7 +1750,7 @@ private fun RelatedRow(v: YtVideo, onOpen: (YtVideo) -> Unit) {
             .onFocusChanged { focused = it.isFocused }
             // (Neon Tokyo OS: OK held opens the song's menu, as on every card: Play next, Add to
             // queue, Start radio, Go to the artist; function critic round 7 found Related with none)
-            .then(if (NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(v) }.ytFocusSpot(focused).paneRow(focused) else Modifier)
+            .then(if (NeonOs.active) Modifier.holdForMenu(onPress = { if (v.playable) YtPlayback.warm(v) else com.lumera.app.youtube.YtPagesKept.warm(v) }) { YtCardMenu.ask(v) }.ytFocusSpot(focused).paneRow(focused) else Modifier)
             .clickable(remember { MutableInteractionSource() }, indication = null) { onOpen(v) }
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -2465,7 +2465,7 @@ private fun QueueRow(
             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             // Neon Tokyo OS: OK held on a song: play it now, move it, take it out, a radio from it
-            .then(if (NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(v, place) }.then(if (place == YtCardMenu.Place.Card) Modifier.ytFocusSpot(focused) else Modifier).paneRow(focused) else Modifier)
+            .then(if (NeonOs.active) Modifier.holdForMenu(onPress = { if (v.playable) YtPlayback.warm(v) }) { YtCardMenu.ask(v, place) }.then(if (place == YtCardMenu.Place.Card) Modifier.ytFocusSpot(focused) else Modifier).paneRow(focused) else Modifier)
             .clickable(remember { MutableInteractionSource() }, indication = null) { onPick(v) }
             .padding(horizontal = 8.dp, vertical = if (nr > 0) 4.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically

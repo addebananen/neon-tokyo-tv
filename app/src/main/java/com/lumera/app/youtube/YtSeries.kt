@@ -194,10 +194,32 @@ internal object YtSeries {
             .minByOrNull { it.first.order }?.second
     }
 
+    private val channels = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * The channel of [video], by its details, or when YouTube keeps those to itself by a search for it
+     * by name: an episode opened from a link had no next one, and its show no page, as long as the
+     * details were refused (runs 1056 and 1072; critic round 77).
+     */
+    suspend fun channelFor(video: YtVideo, name: String = video.channel, title: String = video.title): String? {
+        video.channelId?.let { return it }
+        channels[video.id]?.let { return it }
+        val told = kotlinx.coroutines.withTimeoutOrNull(4_000) { runCatching { YtEngine.metadata(video) }.getOrNull() }?.channelId
+        val id = told ?: kotlinx.coroutines.withTimeoutOrNull(8_000) {
+            if (title.isBlank()) return@withTimeoutOrNull null
+            val hits = runCatching { YtEngine.searchQuietly("$title $name".trim().take(120)) }.getOrNull().orEmpty().flatMap { it.items }
+            val whose = name.trim()
+            hits.firstOrNull { it.id == video.id && it.channelId != null }?.channelId
+                ?: hits.firstOrNull { it.channelId != null && whose.isNotEmpty() && it.channel.trim().equals(whose, ignoreCase = true) }?.channelId
+        }?.also { Log.i("NeonYouTube", "series: the channel of ${video.id} found by its name, its details not come") }
+        if (id != null) { if (channels.size > 60) channels.clear(); channels[video.id] = id }
+        return id
+    }
+
     /** The first episode of what [video] is one of, looked for on its channel (null: not found, or no answer). */
     suspend fun findFirst(video: YtVideo, title: String = video.title): YtVideo? {
         val ask = firstQuery(title) ?: return null
-        val channel = video.channelId ?: runCatching { YtEngine.metadata(video) }.getOrNull()?.channelId ?: return null
+        val channel = channelFor(video, title = title) ?: return null
         val hits = kotlinx.coroutines.withTimeoutOrNull(12_000) { runCatching { YtEngine.channelSearch(channel, ask) }.getOrNull() }?.items.orEmpty()
         val found = first(video.copy(channelId = channel), hits, title)
         Log.i("NeonYouTube", "series: the first of ${video.id} is ${found?.id ?: "not"} among ${hits.size} of its channel's for \"${ask.take(60)}\"")

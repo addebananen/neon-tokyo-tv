@@ -311,6 +311,7 @@ object YtEngine {
     // against the channel's own browse, the very call that had not answered, and timed out with
     // it; function critic round 11)
     suspend fun channelUploads(channelId: String, /** its Shorts too, marked as such */ shorts: Boolean = false): YtRow? = io {
+        if (silentForTest) { kotlinx.coroutines.delay(20_000); return@io null }
         runCatching {
             val c = java.net.URL("https://www.youtube.com/feeds/videos.xml?channel_id=" + java.net.URLEncoder.encode(channelId, "UTF-8")).openConnection() as java.net.HttpURLConnection
             c.connectTimeout = 8_000; c.readTimeout = 8_000
@@ -507,7 +508,11 @@ object YtEngine {
     /** How long another kind of client is kept once one was refused: two hours. */
     private const val CLIENT_KEPT_MS = 2 * 3_600_000L
 
+    /** CI hook: a night as run 1056 had: a video's details and a channel's videos never come, the search does. */
+    @Volatile var silentForTest = false
+
     suspend fun metadata(video: YtVideo): MediaItemMetadata? = io {
+        if (silentForTest) { kotlinx.coroutines.delay(20_000); return@io null }
         runCatching {
             if (video.playlistId != null) {
                 items.getMetadataObserve(video.id, video.playlistId, video.playlistIndex, video.raw?.params).off(METADATA_S).awaitFirstOrNull()

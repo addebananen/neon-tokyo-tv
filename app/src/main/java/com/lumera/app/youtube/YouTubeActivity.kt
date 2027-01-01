@@ -93,6 +93,9 @@ class YouTubeActivity : ComponentActivity() {
         YtNewMusic.init(this)
         YtMarks.init(this)
         YtMine.init(this)
+        // (what Home itself has, for a video with nothing said to come after it; critic round 77)
+        if (NeonOs.active) com.lumera.app.youtube.ui.YtCardMenu.ledBy = { v -> model.homeExtras.value.chosen?.second?.id == v.id }
+        if (NeonOs.active) YtPlayback.atHand = { model.homeLaid().filterNot { HomeRows.isShorts(it) }.take(6).flatMap { it.items } }
         YtReminders.init(this)
         YtLocalLists.init(this)
         LocalResume.init(this)
@@ -564,7 +567,8 @@ class YouTubeActivity : ComponentActivity() {
                     QueueToast(
                         toast,
                         // (where every note of the OS stands: [OsNote.TOP]; from the themes thread, 31 Dec)
-                        if (upper) Modifier.align(Alignment.TopCenter).padding(top = com.lumera.app.os.OsNote.TOP.dp)
+                        // (at the right of that line, its end where the page's ends: in the middle it touched the tabs; whole-OS round 66)
+                        if (upper) Modifier.align(Alignment.TopEnd).padding(top = 36.dp, end = 55.dp)
                         else Modifier.align(Alignment.TopCenter).padding(top = if (overFilm) 112.dp else if (NeonOs.active) com.lumera.app.os.OsNote.TOP.dp else 28.dp, end = if (overSong) 340.dp else 0.dp)
                     )
                 }
@@ -767,10 +771,17 @@ class YouTubeActivity : ComponentActivity() {
                 val n = YtMine.hang(video, !there)
                 model.toast(if (there) "$name is down from your wall" else if (n == 1) "On your wall, which shows while your music plays" else "On your wall, $n hang there now")
             }
-            com.lumera.app.youtube.ui.CardAction.OwnName -> {
-                val id = YtMine.idOf(video)
-                if (YtMine.calls(id) != null) { YtMine.call(id, null); model.toast("It goes by its own name again") }
-                else { model.renamingMine = true; model.renaming.value = video }
+            com.lumera.app.youtube.ui.CardAction.OwnName -> { model.renamingMine = true; model.renaming.value = video }
+            com.lumera.app.youtube.ui.CardAction.OwnRow -> {
+                val there = YtMine.inRow(video.id)
+                YtMine.toRow(video, !there)
+                model.toast(if (there) "Out of your row" else "In your row, on Home")
+            }
+            com.lumera.app.youtube.ui.CardAction.LeadHome -> {
+                val lets = YtMine.leadsHome()?.id != video.id && YtMine.leadFits(video)
+                YtMine.letLead(video.takeIf { lets })
+                model.chosenNow()
+                model.toast(if (lets) "$name leads Home when there is something new" else "Home chooses what leads again")
             }
             com.lumera.app.youtube.ui.CardAction.ListCover -> menu.listKey?.let { key ->
                 val worn = YtMine.coverOf(key) == video.id
@@ -804,7 +815,7 @@ class YouTubeActivity : ComponentActivity() {
         if (NeonOs.active && action == com.lumera.app.youtube.ui.CardAction.Forget && video.id.startsWith(YtShows.CARD)) { YtShows.letGo(video.id); model.showsChanged(video.id) }
         // (a new name typed over the page: the field takes the focus, the card has it back after)
         // (nor is the card of a row left out there to have it: the line in the row's place takes it)
-        if (action == com.lumera.app.youtube.ui.CardAction.RenameList || (action == com.lumera.app.youtube.ui.CardAction.OwnName && YtMine.calls(YtMine.idOf(video)) == null) || action == com.lumera.app.youtube.ui.CardAction.LeaveRowOut) com.lumera.app.youtube.ui.YtCardMenu.close() else closeCardMenu()
+        if (action == com.lumera.app.youtube.ui.CardAction.RenameList || action == com.lumera.app.youtube.ui.CardAction.OwnName || action == com.lumera.app.youtube.ui.CardAction.LeaveRowOut) com.lumera.app.youtube.ui.YtCardMenu.close() else closeCardMenu()
         // Neon Tokyo OS: how the page is arranged, whatever the card is ([YtMine])
         if (NeonOs.active && ownMove(video, action)) return
         // (Neon Tokyo OS: a show followed here, from its card in Your series)
@@ -1187,7 +1198,8 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.CardAction.ClearAccount -> com.lumera.app.youtube.ui.YtCardMenu.account?.let { clearWatched(it) }
             // (done already, in [ownMove])
             com.lumera.app.youtube.ui.CardAction.CarryRow, com.lumera.app.youtube.ui.CardAction.LeaveRowOut, com.lumera.app.youtube.ui.CardAction.BringRows,
-            com.lumera.app.youtube.ui.CardAction.Door, com.lumera.app.youtube.ui.CardAction.Hang, com.lumera.app.youtube.ui.CardAction.ListCover, com.lumera.app.youtube.ui.CardAction.OwnName -> Unit
+            com.lumera.app.youtube.ui.CardAction.Door, com.lumera.app.youtube.ui.CardAction.Hang, com.lumera.app.youtube.ui.CardAction.ListCover, com.lumera.app.youtube.ui.CardAction.OwnName,
+            com.lumera.app.youtube.ui.CardAction.OwnRow, com.lumera.app.youtube.ui.CardAction.LeadHome -> Unit
             com.lumera.app.youtube.ui.CardAction.FromFirst -> {
                 model.toast("Finding the first one\u2026")
                 pageAsk("first ${video.id}") { was ->
@@ -1922,6 +1934,8 @@ class YouTubeActivity : ComponentActivity() {
         // (the rest of a record or a playlist, one chose: a row of picks or of hits is not)
         val whole = NeonOs.active && asMusic && row != null && (row.type == YtRow.WHOLE || fromList || model.stack.value.lastOrNull() is YtScreen.MusicPage)
         if (whole && row?.type == YtRow.WHOLE) YtPlayback.shuffleOff()
+        // (the cards after it in its row, then those before: what comes next until YouTube says; critic round 77)
+        if (NeonOs.active && !asMusic && row != null) row.items.indexOfFirst { it.key == video.key }.let { i -> YtPlayback.around = if (i < 0) row.items.take(20) else row.items.drop(i + 1).take(20) + row.items.take(i).takeLast(10).asReversed() }
         YtPlayback.play(this, video, (own + episodes + queue).distinctBy { it.id }, asMusic, own = own.size, whole = whole)
         // (one of an artist's best known goes on into all of theirs, as Play on their page does: it ended with the fifth)
         if (of?.type == YtMusicParse.Type.Artist) YtPlayback.goOnWith(of.songs) { YtMusicApi.allSongs(of) }
@@ -2021,6 +2035,11 @@ class YouTubeActivity : ComponentActivity() {
             // (the videos' reel is held by the same word)
             com.lumera.app.youtube.ui.ShortsBand.holdAt = intent.getIntExtra("band_hold", 100).coerceIn(1, 100) / 100f
             intent.removeExtra("band_hold")
+        }
+        // Neon Tokyo OS test hook: YouTube answers a search and nothing else (`--ez silent true`; critic round 77)
+        if (intent?.hasExtra("silent") == true && ciBox) {
+            YtEngine.silentForTest = intent.getBooleanExtra("silent", false)
+            intent.removeExtra("silent")
         }
         if (intent?.hasExtra("warm_test") == true && ciBox) {
             YtPlayback.warmForTest = intent.getBooleanExtra("warm_test", false)
@@ -2132,6 +2151,8 @@ class YouTubeActivity : ComponentActivity() {
         if (intent?.hasExtra("song_fade") == true && ciBox) { YtPlayback.songFadeForTest(this, intent.getIntExtra("song_fade", 0)); intent.removeExtra("song_fade") }
         // Neon Tokyo OS test hook: evenings of so many minutes, as if watched here ([YtUsual]); 0: none
         if (intent?.hasExtra("usual") == true && ciBox) { model.usualForTest = intent.getIntExtra("usual", 0).takeIf { it > 0 }?.let { YtUsual.Evening("Thursday", it) }; model.stepTime(YtWhen.Time.Any); intent.removeExtra("usual") }
+        // Neon Tokyo OS test hook: every row counts as passed over for three evenings ([YtPassed.rowAsks])
+        if (intent?.hasExtra("rows_passed") == true && ciBox) { YtPassed.rowForTest = intent.getBooleanExtra("rows_passed", false); intent.removeExtra("rows_passed") }
         // Neon Tokyo OS test hook: the player's More, "Start from the first episode"
         if (intent?.getBooleanExtra("from_first", false) == true && ciBox) { intent.removeExtra("from_first"); YtPlayback.fromFirst(this) }
         // Neon Tokyo OS test hook: the page of all the episodes of what is playing, and Your series
@@ -2413,6 +2434,7 @@ class YouTubeActivity : ComponentActivity() {
                 if (NeonOs.active) {
                     model.keyNow = it.keyCode
                     model.keyHeld = model.held
+                    model.keyRepeat = it.repeatCount
                     keyDone.postAtFrontOfQueue { model.keyNow = 0 }
                 }
             }
@@ -2761,6 +2783,8 @@ class YouTubeActivity : ComponentActivity() {
         // (over the music itself its time line says it, for as long as it lasts: the toast lay on the
         // cover for two seconds, then nothing did; looks critic round 44, m-166)
         if (model.stack.value.lastOrNull() == YtScreen.NowPlaying) return
+        // (a tab says it already, beside its name and on what leads it: said there three times; whole-OS round 66)
+        if (NeonOs.active && model.stack.value.isEmpty() && model.tab.value.let { it == YtTab.Home || it == YtTab.Music }) return
         model.toast(when (n) { 0 -> "No connection. This song plays on"; 1 -> "No connection. One more song is on this TV"; else -> "No connection. $n more songs are on this TV, and play on" })
     }
 
