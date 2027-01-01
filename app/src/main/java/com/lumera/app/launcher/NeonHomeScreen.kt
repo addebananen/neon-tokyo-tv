@@ -1177,7 +1177,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             // (and of their tools, when one is being changed)
             val riseTo = if (board == null || !board.up || tab != HomeTab.Home) 0f else with(density) {
                 val end = maxHeight - BoardFoot - (if (board.edit != null) BoardToolsRoom else 0.dp)
-                (rowsTop.toPx() + dropTo + homeRowsHeight + 11.dp.toPx() + boardHeight(board.rows).toPx() - end.toPx()).coerceAtLeast(0f)
+                (rowsTop.toPx() + dropTo + homeRowsHeight + 11.dp.toPx() + board.tall.toPx() - end.toPx()).coerceAtLeast(0f)
             }
             LaunchedEffect(riseTo) {
                 if (com.lumera.app.os.OsAccess.still) rise.snapTo(riseTo) else rise.animateTo(riseTo, spring(dampingRatio = 0.92f, stiffness = 300f))
@@ -1589,6 +1589,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
 
                 if (board != null) {
                     BoardMapHint(board, on = waits && tab == HomeTab.Home && !board.up, lit = { shown() * (1f - maxOf(ccHush, switchBack)) }, Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp))
+                    BoardPageGoes(board)
                     BoardTools(board, Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp))
                 }
 

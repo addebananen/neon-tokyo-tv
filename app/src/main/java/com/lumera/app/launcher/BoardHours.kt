@@ -261,7 +261,7 @@ internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Long
     LaunchedEffect(Unit) { drawn.animateTo(1f, tween(560, delayMillis = 60, easing = FastOutSlowInEasing)) }
     val mine = remember(plan) { DaySky.of(plan, plan.here, plan.lat, plan.lon, 11L) }
     val theirs = remember(plan) { DaySky.of(plan, plan.city.timeZone, plan.city.lat, plan.city.lon, 29L) }
-    BoardWords(if (who != null) "When to call $who" else "When to call ${plan.city.title}", 15f, Modifier.align(Alignment.TopCenter).padding(top = 34.dp), alpha = 0.7f)
+    BoardTitle(if (who != null) "When to call $who" else "When to call ${plan.city.title}")
     // (on their own, so the hand on its way draws nothing of them again)
     Canvas(Modifier.fillMaxSize().graphicsLayer { }) {
         mine.draw(this, HoursSide.toPx(), SkyOne.toPx(), HoursWide.toPx(), SkyTall.toPx(), drawn.value)

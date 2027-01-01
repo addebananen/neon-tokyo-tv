@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,7 +41,7 @@ import kotlin.math.roundToInt
  * the box: the photos sent to it, the people who live there.
  */
 
-internal enum class StartEvenings(val title: String) { Films("Films and series"), Both("Films and music"), Music("Mostly music") }
+internal enum class StartEvenings(val title: String) { Films("Films and series"), Both("Films and music"), Music("Mostly music"), /** What the last weeks went to, once they say enough. */ Lived("What my week says") }
 
 /** A day to wait for: the next one everybody waits for ([feast]), one of them by name, or a day of one's own ([own]). */
 internal data class StartDay(val title: String, val opts: Map<String, String>, val own: Boolean = false)
@@ -55,7 +56,8 @@ internal object BoardStart {
      * The board the answers make. Its first row is always full, so nothing at rest looks missing;
      * under it what the box has to show: photos, a note and everyone's last where more than one lives here.
      */
-    fun of(evenings: StartEvenings, city: BoardCity?, day: StartDay?, photos: Boolean, people: Int): List<BoardItem> {
+    fun of(evenings: StartEvenings, city: BoardCity?, day: StartDay?, photos: Boolean, people: Int, week: List<WeekBit>? = null): List<BoardItem> {
+        if (evenings == StartEvenings.Lived) return WeekRules.board(week.orEmpty(), photos, people, lights = false, day = day?.opts.orEmpty(), city = city)
         val out = ArrayList<BoardItem>()
         fun add(kind: BoardKind, size: BoardSize = kind.first, opts: Map<String, String> = emptyMap()) {
             val item = HomeBoard.fresh(out, kind, opts).copy(size = size)
@@ -79,23 +81,27 @@ private const val SCALE = 0.72f
 private const val SCALE_TWO = 0.86f
 
 @Composable
-internal fun StartPage(room: BoardRoom, photos: Boolean, people: Int, onDone: (List<BoardItem>, own: Boolean) -> Unit, onOne: () -> Unit, onClose: () -> Unit) {
+internal fun StartPage(room: BoardRoom, photos: Boolean, people: Int, week: List<WeekBit>? = null, onDone: (List<BoardItem>, own: Boolean, far: Boolean) -> Unit, onOne: () -> Unit, onClose: () -> Unit) {
     val days = remember { BoardStart.days(dayOf(System.currentTimeMillis())) }
+    // (what the week says first, once it says something)
+    val ways = remember(week != null) { if (week == null) StartEvenings.entries - StartEvenings.Lived else listOf(StartEvenings.Lived) + (StartEvenings.entries - StartEvenings.Lived) }
     var evenings by remember { mutableIntStateOf(0) }
+    // (a city turned to means somebody there: who it is is asked next)
+    var far by remember { mutableStateOf(false) }
     // (nobody last, so the first thing seen is a city and not a gap; the same for the day)
     var city by remember { mutableIntStateOf(0) }
     var day by remember { mutableIntStateOf(0) }
     var at by remember { mutableIntStateOf(0) }
     val cities = remember { BoardCity.entries.toList<BoardCity?>() + null }
     val waits = remember(days) { days.toList<StartDay?>() + null }
-    val made = remember(evenings, city, day, photos, people) { BoardStart.of(StartEvenings.entries[evenings], cities[city], waits[day], photos, people) }
+    val made = remember(evenings, city, day, photos, people) { BoardStart.of(ways[evenings], cities[city], waits[day], photos, people, week) }
     val sample = remember(room) { BoardRoom(room.profile, room.watching, room.sea, room.hockey, sample = true) }
     val armed = remember { booleanArrayOf(false) }
     LaunchedEffect(Unit) { Log.i("HomeBoard", "start, ${made.joinToString { it.id }}") }
     fun turn(step: Int) {
         when (at) {
-            0 -> evenings = Math.floorMod(evenings + step, StartEvenings.entries.size)
-            1 -> city = Math.floorMod(city + step, cities.size)
+            0 -> evenings = Math.floorMod(evenings + step, ways.size)
+            1 -> { city = Math.floorMod(city + step, cities.size); far = true }
             2 -> day = Math.floorMod(day + step, waits.size)
             else -> { OsSounds.play(OsSounds.Kind.Edge); return }
         }
@@ -118,14 +124,14 @@ internal fun StartPage(room: BoardRoom, photos: Boolean, people: Int, onDone: (L
                     armed[0] = false
                     OsSounds.play(OsSounds.Kind.Select)
                     // (an answer given: on to the next question)
-                    if (at < 3) at += 1 else if (at == 4) onOne() else onDone(made, waits[day]?.own == true)
+                    if (at < 3) at += 1 else if (at == 4) onOne() else onDone(made, waits[day]?.own == true, far && cities[city] != null)
                 }
                 true
             }
             else -> false
         }
     }) {
-        BoardWords("Make Home yours", 15f, Modifier.align(Alignment.TopCenter).padding(top = 34.dp), alpha = 0.7f)
+        BoardTitle("Make Home yours")
         val places = remember(made) { BoardRules.lay(made).orEmpty() }
         val (wide, tall) = (BoardCell * 4 + BoardGap * 3) to boardHeight(BoardRules.ROWS)
         val rows = places.maxOfOrNull { it.row + it.size.rows } ?: 0
@@ -153,7 +159,7 @@ internal fun StartPage(room: BoardRoom, photos: Boolean, people: Int, onDone: (L
             }
         }
         Row(Modifier.align(Alignment.TopCenter).padding(top = 322.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PageDial("Evenings are for", StartEvenings.entries[evenings].title, at == 0, turns = true, all = StartEvenings.entries.map { it.title }, tight = true)
+            PageDial("Evenings are for", ways[evenings].title, at == 0, turns = true, all = ways.map { it.title }, tight = true)
             PageDial("Someone far away", cities[city]?.title ?: "Nobody", at == 1, turns = true, all = cities.map { it?.title ?: "Nobody" }, tight = true)
             PageDial("Waiting for", waits[day]?.title ?: "Nothing", at == 2, turns = true, all = waits.map { it?.title ?: "Nothing" }, tight = true)
             PageDial(null, "Use this Home", at == 3, tight = true)

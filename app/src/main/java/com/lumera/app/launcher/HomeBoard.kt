@@ -28,6 +28,7 @@ enum class BoardKind(val title: String, val says: String, val first: BoardSize, 
     Countdown("Countdown", "The days left to something you look forward to", BoardSize.Small, many = true),
     Photo("Photo", "A picture of your own from the album, another one every day", BoardSize.Large, many = true),
     Household("Everyone", "What each person here watched last", BoardSize.Wide),
+    Week("This week", "A window lit for every half hour you spent here, in the light of what was on", BoardSize.Wide),
     Note("Note", "A few words for whoever sits down next", BoardSize.Wide),
     City("City", "The time and the light in another city right now", BoardSize.Small, many = true),
     Music("Now playing", "What plays. OK pauses it and starts it again", BoardSize.Wide),
@@ -166,7 +167,7 @@ internal object HomeBoard {
     }
 
     fun reset(context: Context, profileId: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(profileId).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(profileId).remove("lived:$profileId").apply()
         _version.update { it + 1 }
     }
 
@@ -193,7 +194,31 @@ internal object HomeBoard {
      * what it had chosen as Today cards before there was a board, which then stay in sight.
      */
     private fun started(context: Context, profileId: String): BoardSetup =
-        starting(HomeToday.chosen(context, profileId), HomeToday.added(context, profileId), morning = asMorning ?: morning(System.currentTimeMillis()))
+        lived(context, profileId) ?: starting(HomeToday.chosen(context, profileId), HomeToday.added(context, profileId), morning = asMorning ?: morning(System.currentTimeMillis()))
+
+    /** The board a person's own first weeks made ([settle]), or null before that. */
+    private fun lived(context: Context, profileId: String): BoardSetup? =
+        context.prefsOf(PREFS).getString("lived:$profileId", null)?.let { runCatching { read(it) }.getOrNull() }
+
+    /**
+     * Once [profileId]'s weeks say enough, a board nobody has touched is put together from them
+     * ([WeekRules.board]): one time, kept as it is until somebody changes it, and seen the next time
+     * Home comes up, never as one looks at it.
+     */
+    fun settle(context: Context, profileId: String) {
+        if (!untouched(context, profileId) || context.prefsOf(PREFS).contains("lived:$profileId") || HomeToday.chosen(context, profileId) != null) return
+        val bits = HomeWeek.get(context, profileId)
+        if (!WeekRules.known(bits)) return
+        val made = BoardSetup(ofWeek(context, bits), inSight = true)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("lived:$profileId", write(made)).apply()
+        android.util.Log.i("HomeBoard", "lived in: ${made.items.joinToString { it.id }}")
+    }
+
+    /** What [bits] make of a board, with what is on the box now: its pictures, its people, its lamps. */
+    fun ofWeek(context: Context, bits: List<WeekBit>, day: Map<String, String> = emptyMap(), city: BoardCity? = null): List<BoardItem> = WeekRules.board(
+        bits, photos = com.lumera.app.album.AlbumStore.photos.value.isNotEmpty(), people = HomeProfiles.get(context).profiles.value.size,
+        lights = TodayCache.allLights.isNotEmpty(), day = day, city = city
+    )
 
     /** The hour of a new board for the emulator's shots, whatever its clock says. */
     @Volatile var asMorning: Boolean? = null
@@ -259,6 +284,10 @@ internal object HomeBoard {
             ), inSight = true)
             "evening" -> BoardSetup(listOf(
                 i(BoardKind.Tonight, BoardSize.Large), i(BoardKind.City, BoardSize.Large, "city" to "newyork"), i(BoardKind.Lights, BoardSize.Wide), i(BoardKind.Music, BoardSize.Wide)
+            ))
+            "week" -> BoardSetup(listOf(
+                i(BoardKind.Week, BoardSize.Large), i(BoardKind.Music, BoardSize.Wide), i(BoardKind.City, BoardSize.Small, "city" to "sydney", "who" to "Mum"),
+                i(BoardKind.Countdown, BoardSize.Small, "day" to day, "name" to "S\u00e4len"), i(BoardKind.Tonight, BoardSize.Wide), i(BoardKind.Household, BoardSize.Wide)
             ))
             "days" -> BoardSetup(listOf(
                 i(BoardKind.Weather, BoardSize.Large), i(BoardKind.Hockey, BoardSize.Large), i(BoardKind.Sky, BoardSize.Wide), i(BoardKind.Countdown, BoardSize.Wide, "day" to day, "name" to "S\u00e4len")

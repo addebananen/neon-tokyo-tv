@@ -476,6 +476,31 @@ internal fun BoxScope.NoteFace(note: BoardNote?, ink: Color, now: Long, size: Bo
 
 // ---- City: another city's hour ----
 
+/** An answer on its way: whom to, what it says, and a tick drawn as it goes. */
+@Composable
+internal fun BoxScope.SaidFace(said: BoardSaid, face: @Composable (HomeProfile, Dp) -> Unit) {
+    val tick = remember { Animatable(if (com.lumera.app.os.OsAccess.still) 1f else 0f) }
+    LaunchedEffect(Unit) { tick.animateTo(1f, tween(320, delayMillis = 120)) }
+    Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        face(said.to, 42.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            BoardWords("Sent to ${said.to.name}", 19f, bold = true)
+            BoardWords(said.words, 14f, Modifier.padding(top = 2.dp), alpha = 0.78f)
+        }
+        Canvas(Modifier.size(26.dp)) {
+            val a = Offset(size.width * 0.16f, size.height * 0.54f)
+            val b = Offset(size.width * 0.42f, size.height * 0.78f)
+            val c = Offset(size.width * 0.86f, size.height * 0.26f)
+            val k = tick.value
+            val one = (k / 0.35f).coerceIn(0f, 1f)
+            val two = ((k - 0.35f) / 0.65f).coerceIn(0f, 1f)
+            if (one > 0f) drawLine(Color.White, a, a + (b - a) * one, 2.6.dp.toPx(), StrokeCap.Round)
+            if (two > 0f) drawLine(Color.White, b, b + (c - b) * two, 2.6.dp.toPx(), StrokeCap.Round)
+        }
+    }
+}
+
 @Composable
 internal fun BoxScope.CityFace(c: CityNow, size: BoardSize, who: String? = null, call: String? = null) {
     val gap = listOfNotNull(c.gapWords, c.dayWords).joinToString(", ")

@@ -100,7 +100,7 @@ internal fun MailPage(note: BoardNote, now: Long, face: @Composable (HomeProfile
 
 @Composable
 internal fun BoxScope.MailView(note: BoardNote, now: Long, answers: List<NoteAnswer>, at: Int, gone: () -> Float, face: @Composable (HomeProfile, Dp) -> Unit) {
-    BoardWords("A note for you", 15f, Modifier.align(Alignment.TopCenter).padding(top = 34.dp), alpha = 0.7f)
+    BoardTitle("A note for you")
     val shape = RoundedCornerShape(22.dp)
     val ink = note.who?.let { faceLight(it) } ?: Color(0xFF8FD0FF)
     Row(

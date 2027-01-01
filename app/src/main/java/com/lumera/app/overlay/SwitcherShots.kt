@@ -59,6 +59,8 @@ internal class SwitcherShots(private val service: AccessibilityService) {
      */
     fun foreground(pkg: String, className: String? = null) {
         val key = keyOf(pkg, className)
+        // (each person's week on Home's board: what the evenings go to)
+        if (NeonOs.active && (if (pkg == service.packageName) className?.endsWith("Activity") == true else !passing(pkg))) com.lumera.app.launcher.HomeWeek.front(service, pkg, className)
         if (key == null && NeonOs.active && pkg == service.packageName && className != HOME) return
         // Neon Tokyo OS: the system's own windows over an app (a toast, the volume, a keyboard)
         // leave the app in front: had they cleared it, Home pressed then had nothing to zoom out of

@@ -3,6 +3,7 @@ package com.lumera.app.launcher
 import android.util.Log
 import android.view.KeyEvent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -26,8 +27,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,11 +43,19 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -70,7 +81,7 @@ import kotlin.math.abs
 private const val TAG = "HomeBoard"
 
 @Composable
-internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, keep: (List<BoardItem>) -> Unit) {
+internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, keep: (List<BoardItem>) -> Unit) = CompositionLocalProvider(LocalPageFrom provides ui.from) {
     val context = LocalContext.current
     // A page gone gives the focus back to the widget it came from, or to the one it made
     val over = ui.gallery || ui.setUp != null || ui.panel != null
@@ -79,12 +90,24 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
         if (over) { was[0] = true; return@LaunchedEffect }
         if (!was[0]) return@LaunchedEffect
         was[0] = false
+        ui.goes = ui.from
         // (what it stood on may be gone: a note answered, a board made anew)
         val id = ui.focused?.takeIf { f -> f == BoardRules.PLUS || ui.shown.any { it.id == f } } ?: ui.places.firstOrNull()?.id ?: BoardRules.PLUS
         for (n in 0 until 20) {
             withFrameNanos { }
             if (runCatching { ui.requester(id).requestFocus() }.isSuccess && ui.open) break
         }
+    }
+    /** Another board in the place of this one, which Undo brings back for a while. */
+    fun anew(made: List<BoardItem>) {
+        Log.i(TAG, "started anew, ${made.joinToString { "${it.id} ${it.size}" }}")
+        ui.before = items
+        ui.anew = true
+        // (an hour set for a city that is no longer there is not told of another one)
+        items.filter { was -> was.kind == BoardKind.City && made.none { it.id == was.id && it.opts["city"] == was.opts["city"] } }
+            .forEach { HomeCalls.drop(context, HomeCalls.keyOf(room.profile.id, it.id)) }
+        keep(made)
+        ui.focused = made.firstOrNull()?.id
     }
     if (ui.gallery) BoardGallery(room, items, onAdd = { made ->
         // (a countdown is nothing until it has a day: on to its dials, and onto the board from there)
@@ -123,21 +146,30 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
             maxLength = HomeNote.MOST, extra = HomeNote.SIGNS, mark = Glyph.Pencil, night = true, words = true,
             onDone = { HomeNote.write(context, it, room.profile); ui.panel = null }, onClose = { ui.panel = null }
         )
+        BoardPanel.Week -> {
+            val days = rememberWeek(room)
+            val bits = days.flatMap { it.bits }
+            WeekPage(
+                days, onMake = if (!WeekRules.known(bits)) null else ({
+                    // (the day waited for and the city of somebody stay as they were told)
+                    val day = items.firstOrNull { it.kind == BoardKind.Countdown }?.opts.orEmpty()
+                    val home = items.firstOrNull { it.kind == BoardKind.City && it.opts["who"] != null }
+                    anew(HomeBoard.ofWeek(context, bits, day, home?.let { BoardCity.of(it.opts["city"]) }).map { if (home != null && it.kind == BoardKind.City) it.copy(id = home.id, opts = home.opts) else it })
+                    ui.panel = null
+                }),
+                onForget = { HomeWeek.forget(context, room.profile.id); ui.panel = null }, onClose = { ui.panel = null }
+            )
+        }
         BoardPanel.Evening -> EveningPage(room, onClose = { ui.panel = null })
         BoardPanel.Start -> StartPage(
             room, photos = rememberPhotos().isNotEmpty(), people = HomeProfiles.get(context).profiles.value.size,
-            onDone = { made, own ->
-                Log.i(TAG, "started anew, ${made.joinToString { "${it.id} ${it.size}" }}")
-                ui.before = items
-                ui.anew = true
-                // (an hour set for a city that is no longer there is not told of another one)
-                items.filter { was -> was.kind == BoardKind.City && made.none { it.id == was.id && it.opts["city"] == was.opts["city"] } }
-                    .forEach { HomeCalls.drop(context, HomeCalls.keyOf(room.profile.id, it.id)) }
-                keep(made)
-                ui.focused = made.firstOrNull()?.id
+            week = rememberWeek(room).flatMap { it.bits }.takeIf { WeekRules.known(it) },
+            onDone = { made, own, far ->
+                anew(made)
                 ui.panel = null
-                // (a day of one's own is said next)
-                if (own) made.firstOrNull { it.kind == BoardKind.Countdown }?.let { ui.focused = it.id; ui.setUp = it.id }
+                // (a day of one's own is said next, or who it is that lives far away)
+                if (own) made.firstOrNull { it.kind == BoardKind.Countdown }?.let { ui.focused = it.id; ui.from = null; ui.setUp = it.id }
+                else if (far) made.firstOrNull { it.kind == BoardKind.City }?.let { ui.focused = it.id; ui.from = null; ui.panel = BoardPanel.Who(it.id) }
             },
             onOne = { ui.panel = null; ui.gallery = true }, onClose = { ui.panel = null }
         )
@@ -148,16 +180,18 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
             val note = remember { HomeNote.mail(context, people, room.profile, minute) }
             var writing by remember { mutableStateOf(false) }
             fun away() { ui.mail = false; ui.panel = null }
+            // (where the note was, Home says where the answer went: round 66 found nothing said at all)
+            fun tell(words: String) { note?.who?.let { ui.said = BoardSaid(it, words) } }
             if (note == null) LaunchedEffect(Unit) { ui.panel = null }
             else if (writing) OsNameSheet(
                 title = "To ${note.who?.name}", initial = "", face = null, maxLength = HomeNote.MOST, extra = HomeNote.SIGNS, mark = Glyph.Pencil, night = true, words = true,
-                onDone = { said -> if (said.isBlank()) writing = false else { HomeNote.answer(context, note, said, room.profile); away() } }, onClose = { writing = false }
+                onDone = { said -> if (said.isBlank()) writing = false else { HomeNote.answer(context, note, said, room.profile); tell(said); away() } }, onClose = { writing = false }
             )
             else MailPage(
                 note, maxOf(minute, note.at), face = { who, d -> BoardPerson(who, d) },
                 onAnswer = { a ->
                     Log.i(TAG, "answered $a")
-                    if (a == NoteAnswer.Read) HomeNote.read(context) else HomeNote.answer(context, note, a.words, room.profile)
+                    if (a == NoteAnswer.Read) HomeNote.read(context) else { HomeNote.answer(context, note, a.words, room.profile); tell(a.words) }
                     away()
                 }, onWrite = { writing = true }, onClose = { ui.panel = null }
             )
@@ -178,21 +212,55 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
     }
 }
 
+/** Where on the screen the widget stands that the page comes out of, in shares of it; null: it comes up in the middle. */
+internal val LocalPageFrom = compositionLocalOf<Rect?> { null }
+
+/** Quick off the press and soft where it lands. */
+internal val PageEase = CubicBezierEasing(0.22f, 0.8f, 0.24f, 1f)
+
+/**
+ * A pane of night glass [g] of the way from the widget at [from] to the whole screen: there at the
+ * press where the widget stands, gone as it has filled the screen and the page's own words stand on it.
+ */
+internal fun DrawScope.growing(from: Rect, g: Float, corner: Float, light: Float) {
+    if (light <= 0.004f) return
+    fun at(a: Float, b: Float) = a + (b - a) * g
+    val l = at(from.left, 0f) * size.width
+    val t = at(from.top, 0f) * size.height
+    val s = Size(at(from.width, 1f) * size.width, at(from.height, 1f) * size.height)
+    val r = CornerRadius(corner * (1f - 0.6f * g))
+    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF4A6AA6), Color(0xFF22376A)), t, t + s.height), Offset(l, t), s, r, alpha = light)
+    drawRoundRect(Color.White, Offset(l, t), s, r, alpha = 0.34f * light, style = Stroke(1.dp.toPx()))
+}
+
+/** What a page is called, over its foot of things to choose. */
+@Composable
+internal fun BoxScope.BoardTitle(words: String) = BoardWords(words, 21f, Modifier.align(Alignment.TopCenter).padding(top = 28.dp), alpha = 0.94f, bold = true)
+
 /** A full page over Home blurred to light, its keys all taken by [onKey] (down and up, true when used). */
 @Composable
 internal fun BoardPage(label: String, onClose: () -> Unit, covered: Boolean = false, onKey: (KeyEvent, Boolean) -> Boolean, content: @Composable BoxScope.() -> Unit) {
     VeilsHome()
+    val from0 = LocalPageFrom.current
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
         val view = LocalView.current
         DisposableEffect(view) {
             (view.parent as? DialogWindowProvider)?.window?.let { w ->
                 w.setDimAmount(0f)
+                // (the page's own way in is the only one)
+                w.setWindowAnimations(0)
                 w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
                 androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
                 androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             }
             onDispose { }
         }
+        // (the page comes out of the widget that was pressed: its pane is there in the first frame
+        // and grows to the whole screen; round 66: Home only dimmed while the tile stayed)
+        val from = remember { from0 }
+        val corner = LocalHomeLook.current.corner
+        val grow = remember { Animatable(if (OsAccess.still) 1f else 0f) }
+        LaunchedEffect(Unit) { grow.animateTo(1f, tween(300, easing = PageEase)) }
         val rise = remember { Animatable(0f) }
         LaunchedEffect(Unit) {
             // (its words once Home's own have stepped back, about a tenth of a second: never two texts in one place)
@@ -207,8 +275,15 @@ internal fun BoardPage(label: String, onClose: () -> Unit, covered: Boolean = fa
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color(0xFF050B1E).copy(alpha = if (OsAccess.contrast) 0.66f else 0.5f))
-                .graphicsLayer { alpha = rise.value * out; if (!OsAccess.still) { scaleX = 0.96f + 0.04f * rise.value; scaleY = scaleX } }
+                .drawBehind {
+                    drawRect(Color(0xFF050B1E), alpha = (if (OsAccess.contrast) 0.66f else 0.5f) * (if (from == null) 1f else grow.value))
+                    from?.let { growing(it, grow.value, corner.toPx(), 0.8f * (1f - grow.value)) }
+                }
+                .graphicsLayer {
+                    alpha = rise.value * out
+                    if (!OsAccess.still) { scaleX = 0.94f + 0.06f * rise.value; scaleY = scaleX }
+                    from?.let { transformOrigin = TransformOrigin(it.center.x, it.center.y) }
+                }
                 .onPreviewKeyEvent { onKey(it.nativeKeyEvent, it.type == KeyEventType.KeyDown) }
                 .focusRequester(first)
                 .onFocusChanged { landed = it.isFocused }
@@ -251,9 +326,10 @@ internal fun titleOf(item: BoardItem): String = if (item.kind == BoardKind.Extra
 /** The sign each kind goes by in the gallery's line. */
 internal fun glyphOf(kind: BoardKind): Glyph = when (kind) {
     BoardKind.Tonight -> Glyph.Moon
-    BoardKind.Countdown -> Glyph.Calendar
+    BoardKind.Countdown -> Glyph.Timer
     BoardKind.Photo -> Glyph.Picture
     BoardKind.Household -> Glyph.Person
+    BoardKind.Week -> Glyph.Calendar
     BoardKind.Note -> Glyph.Pencil
     BoardKind.City -> Glyph.Globe
     BoardKind.Music -> Glyph.Note
@@ -318,7 +394,7 @@ private fun BoardGallery(room: BoardRoom, items: List<BoardItem>, onAdd: (BoardI
             else -> false
         }
     }) {
-        BoardWords("Add a widget", 15f, Modifier.align(Alignment.TopCenter).padding(top = 34.dp), alpha = 0.7f)
+        BoardTitle("Add a widget")
         Box(Modifier.align(Alignment.TopCenter).padding(top = 72.dp).fillMaxWidth().height(238.dp), contentAlignment = Alignment.Center) {
             offers.forEachIndexed { i, o ->
                 if (abs(i - shownAt) > 1.7f) return@forEachIndexed
@@ -473,7 +549,7 @@ private fun CountdownSetUp(was: BoardItem, room: BoardRoom, fresh: Boolean, onDo
             else -> false
         }
     }) {
-        BoardWords("What are you waiting for?", 15f, Modifier.align(Alignment.TopCenter).padding(top = 34.dp), alpha = 0.7f)
+        BoardTitle("What are you waiting for?")
         Box(Modifier.align(Alignment.TopCenter).padding(top = 72.dp).fillMaxWidth().height(238.dp), contentAlignment = Alignment.Center) {
             BoardStand(ready, room, Modifier.graphicsLayer { scaleX = 1.24f; scaleY = 1.24f })
         }
