@@ -653,6 +653,16 @@ private const val TAG = "AllGames"
 
 /** Starts [g] where it plays: on its PC through Moonlight, in RetroArch, or the app itself. */
 /** Plays [g] wherever it plays (the OS search's games line). */
+/** [g]'s own picture, the widest there is of it: a PC game's hero, an old game's own moment, else its box; an app's banner. */
+internal suspend fun gamePicture(context: android.content.Context, g: AnyGame): ImageBitmap? = withContext(Dispatchers.IO) {
+    when {
+        g.pc != null -> steamFace(context, g.title)?.let { it.hero ?: it.cover }
+        g.classic != null -> com.lumera.app.os.RetroLeft.known(g.classic)?.picture ?: runCatching { com.lumera.app.os.RetroLeft.fromBox(context, g.classic) }.getOrNull()?.picture ?: RetroLibrary.art(context, g.classic)
+        g.app != null -> appArt(context, g.app.packageName)
+        else -> null
+    }
+}
+
 internal fun playGame(context: android.content.Context, g: AnyGame) = play(context, g)
 
 /** [g]'s cover for a small mark (the OS search's games line): the PC game's, the classic box, the app's art. */
@@ -867,23 +877,27 @@ private fun decode(f: java.io.File): ImageBitmap? =
 private fun rememberMoonlightArt(g: PcLibrary.Game): ImageBitmap? =
     produceState<ImageBitmap?>(null, g.key) { value = withContext(Dispatchers.IO) { g.boxArt?.let(::decode) } }.value
 
+/** An app's banner, or its icon. Not on the main thread. */
+internal fun appArt(context: android.content.Context, pkg: String): ImageBitmap? =
+    runCatching {
+        val pm = context.packageManager
+        val d = pm.getApplicationBanner(pkg) ?: pm.getApplicationIcon(pkg)
+        val w = d.intrinsicWidth.takeIf { it > 0 } ?: 320
+        val h = d.intrinsicHeight.takeIf { it > 0 } ?: 180
+        val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b)
+        d.setBounds(0, 0, w, h)
+        d.draw(c)
+        b.asImageBitmap()
+    }.getOrNull()
+
 /** An app's own banner (else its icon), for a game on the box. */
 @Composable
 private fun rememberAppArt(pkg: String): ImageBitmap? {
     val context = LocalContext.current
     return produceState<ImageBitmap?>(null, pkg) {
         value = withContext(Dispatchers.IO) {
-            runCatching {
-                val pm = context.packageManager
-                val d = pm.getApplicationBanner(pkg) ?: pm.getApplicationIcon(pkg)
-                val w = d.intrinsicWidth.takeIf { it > 0 } ?: 320
-                val h = d.intrinsicHeight.takeIf { it > 0 } ?: 180
-                val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
-                val c = android.graphics.Canvas(b)
-                d.setBounds(0, 0, w, h)
-                d.draw(c)
-                b.asImageBitmap()
-            }.getOrNull()
+            appArt(context, pkg)
         }
     }.value
 }

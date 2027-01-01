@@ -118,6 +118,7 @@ internal enum class OsSetPage(val title: String, val glyph: Glyph, val blurb: St
     Video("Video & audio", Glyph.TvScreen, "Resolution, frame rate and where the sound goes"),
     Network("Network", Glyph.Wifi, osTv("How the box is connected, and to which network")),
     Phone("Phone & sharing", Glyph.Phone, osTv("Share a phone’s screen, the phone remote, links sent to the box")),
+    Voice("Voice & calendar", Glyph.Mic, "Talk to the box: whose voice, what it is called, and the calendars it knows"),
     Remotes("Remotes & controllers", Glyph.Gamepad, "Pair, test and look after your controllers"),
     Games("Games", Glyph.Arcade, "Game mode and what the Guide button does"),
     Access("Accessibility", Glyph.Access, osTv("Motion, contrast, captions and sounds, box-wide")),
@@ -145,7 +146,7 @@ internal enum class OsSetPage(val title: String, val glyph: Glyph, val blurb: St
         fun of(name: String?): OsSetPage? = entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
 
         /** Pages only the SK3 box has (its controllers and games); the TCL edition leaves them out. */
-        val boxOnly = setOf(Remotes, Games)
+        val boxOnly = setOf(Remotes, Games, Voice)
     }
 }
 
@@ -344,6 +345,7 @@ internal fun OsSettingsSheet(
     // The box's own name being typed (General › Name)
     var namingBox by remember { mutableStateOf(false) }
     var namingCat by remember { mutableStateOf(false) }
+    var namingVoice by remember { mutableStateOf(false) }
     remember { OsCat.load(context) }
     var namingLook by remember { mutableStateOf(false) }
     // Find a setting: the words typed, and the keys to type them on
@@ -562,7 +564,8 @@ internal fun OsSettingsSheet(
                             nameBox = { namingBox = true },
                             saveLook = { namingLook = true },
                             find = { finding = true },
-                            nameCat = { namingCat = true }
+                            nameCat = { namingCat = true },
+                            nameVoice = { namingVoice = true }
                         ) }
                         val pageRows = rowsFor(p).map { r ->
                             // A row with values to choose from opens their list
@@ -755,6 +758,7 @@ internal fun OsSettingsSheet(
         onDone = { n -> nameBoxAs(context, n); namingBox = false; tick++ },
         onClose = { namingBox = false }
     )
+    if (namingVoice) AssistNameSheet((profileList.firstOrNull { it.id == activeProfile } ?: profileList.first()).id) { namingVoice = false; tick++ }
     if (namingCat) CatNameSheet { namingCat = false; tick++ }
     // Find a setting: a word typed, then every row that has it (an idea from round t3)
     if (finding) OsNameSheet(
@@ -869,7 +873,8 @@ private fun rowsOf(
     nameBox: () -> Unit,
     saveLook: () -> Unit,
     find: () -> Unit = {},
-    nameCat: () -> Unit = {}
+    nameCat: () -> Unit = {},
+    nameVoice: () -> Unit = {}
 ): List<OsSetRow> {
     // (read so that a change made here is shown at once)
     @Suppress("UNUSED_VARIABLE") val t = tick
@@ -945,6 +950,7 @@ private fun rowsOf(
                 OsSetPage.Network -> if (link.link != BoxLink.None && !link.online) "$linkName · no internet" else linkName
                 OsSetPage.Phone -> if (com.lumera.app.os.NeonOs.lite) (if (com.lumera.app.remote_input.phone.PhoneRemote.isOn(context)) "Phone remote on" else "Phone remote off")
                     else if (com.lumera.app.os.share.ScreenShare.isOn(context)) "Screen sharing on" else "Screen sharing off"
+                OsSetPage.Voice -> active?.let { com.lumera.app.assist.AssistPrefs.name(context, it.id) }
                 OsSetPage.Remotes -> when (pads.size) { 0 -> "None connected"; 1 -> "1 controller"; else -> "${pads.size} controllers" }
                 OsSetPage.Games -> if (gameMode == OsGames.Mode.Auto) "Game mode on · low latency" else "Game mode off"
                 OsSetPage.Access -> when {
@@ -1332,6 +1338,7 @@ private fun rowsOf(
             // the box's own receivers are the SK3's alone)
             ).filter { com.lumera.app.os.NeonOs.box || it.key !in PhoneBoxRows }
         }
+        OsSetPage.Voice -> if (active == null) emptyList() else voiceRows(context, active, tick, changed, nameVoice)
         OsSetPage.Remotes -> pads.map { pad ->
             OsSetRow(
                 "pad:${pad.id}", OsGames.shortName(pad),

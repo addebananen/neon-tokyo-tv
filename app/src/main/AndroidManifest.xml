@@ -190,6 +190,13 @@
                 android:resource="@xml/neon_overlay" />
         </service>
 
+        <!-- Neon Tokyo OS: the assistant's ears and voice, in a process that goes when nobody talks -->
+        <service
+            android:name="com.lumera.app.assist.VoiceService"
+            android:enabled="@bool/nt_os_jam"
+            android:exported="false"
+            android:process=":voice" />
+
         <!-- Lets the music widget see what plays in other apps. It is off until it is allowed over
              ADB (cmd notification allow_listener) and reads no notifications -->
         <service

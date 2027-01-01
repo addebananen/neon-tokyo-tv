@@ -541,6 +541,8 @@ dependencies {
     if ((project.findProperty("ntEdition") as String?) == "os") implementation(project(":airplay"))
     // Neon Tokyo OS: today's emoji in its own font (the box's Android 11 draws newer ones as boxes)
     if ((project.findProperty("ntEdition") as String?) == "os") implementation("androidx.emoji2:emoji2-bundled:1.5.0")
+    // Neon Tokyo OS: what the assistant hears and speaks with (its models are fetched on the box)
+    if ((project.findProperty("ntEdition") as String?) == "os") implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     implementation(files("../playbackcore/libs/lib-decoder-av1-release.aar"))
     implementation(files("../playbackcore/libs/lib-decoder-ffmpeg-release.aar"))
     implementation(files("../playbackcore/libs/lib-decoder-iamf-release.aar"))

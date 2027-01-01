@@ -210,6 +210,11 @@ class NeonOverlayService : AccessibilityService() {
                     val focus = intent.getStringExtra("focus")?.let { f -> com.lumera.app.control.CcItem.entries.firstOrNull { it.name.equals(f, ignoreCase = true) } }
                     control?.open(page, devices, intent.getStringExtra("nowplaying"), focus)
                 }
+                // Neon Tokyo OS: a sentence to the assistant as text, and its faces, for the CI
+                "assist:say" -> com.lumera.app.assist.Assist.told(intent.getStringExtra("text").orEmpty())
+                "assist:press" -> com.lumera.app.assist.Assist.begin()
+                "assist:close" -> com.lumera.app.assist.Assist.close()
+                "assist:face" -> com.lumera.app.assist.AssistDemo.show(this@NeonOverlayService, intent.getStringExtra("text").orEmpty())
                 "report" -> resultData = Dumps.readings(build(layer = null, audioMs = AudioLatency.recent()))
                 // Neon Tokyo OS, the CI's Home press (keys from adb never reach this filter): as the
                 // remote's does, the app's screen is asked for first, then the system goes Home;
@@ -406,6 +411,8 @@ class NeonOverlayService : AccessibilityService() {
             handler.removeCallbacks(callTick)
             handler.postDelayed(callTick, 4_000L)
         }
+        // The assistant and its island: timers, what the calendar has next, and the voice
+        if (com.lumera.app.assist.Assist.can) { island?.stop(); island = com.lumera.app.assist.IslandKeeper(this, handler, scope).also { it.start() } }
         // The phone remote's page runs as long as this does, and steers the TV through it
         PhoneRemote.ensureRunning()
         if (PhoneRemote.phones.value > 0) watchFieldsNow(true)
@@ -427,6 +434,8 @@ class NeonOverlayService : AccessibilityService() {
         if (com.lumera.app.os.OsGames.inFront == null && gameBar?.isOpen != true) return e
         return KeyEvent(e.downTime, e.eventTime, e.action, KeyEvent.KEYCODE_BUTTON_MODE, e.repeatCount, e.metaState, e.deviceId, e.scanCode, e.flags, e.source)
     }
+
+    @Volatile private var island: com.lumera.app.assist.IslandKeeper? = null
 
     override fun onKeyEvent(raw: KeyEvent): Boolean {
         val event = padGuide(raw)
@@ -480,6 +489,8 @@ class NeonOverlayService : AccessibilityService() {
                 return true
             }
         }
+        // Neon Tokyo OS: the button one talks with, and a timer that rings
+        if (island?.key(event) == true) return true
         // Neon Tokyo OS: an open panel of another part of the OS takes the remote first (the bass &
         // guitar mode's, see keyFirst)
         if (com.lumera.app.os.NeonOs.active) keyFirst?.invoke(event)?.let { return it }
@@ -751,11 +762,13 @@ class NeonOverlayService : AccessibilityService() {
         // over the game, and its own longest wait ends it if Home never comes; speed critic, round 31)
         if (pkg == packageName && className?.endsWith("HomeActivity") == true) homeVeil.lift()
         OpeningHold.front(pkg, className, packageName)
+        com.lumera.app.assist.Trips.front(pkg, className)
         inFront = pkg
         if (pkg != packageName) com.lumera.app.os.OsWay.window(pkg)
         if (pkg != packageName) screenInFront = null
         else if (className?.endsWith("Activity") == true) screenInFront = className
         PhoneRemote.appChanged(pkg)
+        island?.moved()
         // Game mode follows what is in front: a game takes it, Home or any other app lets it go
         // (our own screens count only as whole screens, not the overlay's panels over a game)
         if (pkg != packageName) gameMode?.front(pkg)
@@ -889,6 +902,8 @@ class NeonOverlayService : AccessibilityService() {
         com.lumera.app.livetv.LiveReminders.onSet = null
         com.lumera.app.launcher.HomeCalls.onChange = null
         handler.removeCallbacks(callTick)
+        island?.stop()
+        island = null
         if (instance === this) {
             instance = null
             // (nobody hears what comes to the front any more)

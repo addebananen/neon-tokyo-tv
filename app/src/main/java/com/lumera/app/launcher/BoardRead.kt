@@ -66,6 +66,8 @@ internal sealed class BoardPanel {
     data object Weather : BoardPanel()
     data object Sky : BoardPanel()
     data object Hockey : BoardPanel()
+    /** The week ahead, out of every calendar linked ([AgendaPage]). */
+    data object Agenda : BoardPanel()
     data object Listen : BoardPanel()
     data object Note : BoardPanel()
     /** What the last seven days held ([WeekPage]). */
@@ -124,6 +126,7 @@ internal fun boardFact(item: BoardItem, room: BoardRoom): BoardFact = when (item
     BoardKind.Sky -> skyFact(room)
     BoardKind.Weather -> weatherFact(room)
     BoardKind.Hockey -> hockeyFact(room)
+    BoardKind.Agenda -> agendaFact(room)
     // (a guest draws itself, see BoardRow)
     BoardKind.Extra -> BoardFact(Color.White, item.opts["key"].orEmpty(), {}) { size, _ ->
         BoardHush(Glyph.Note, TodayExtra.cards.firstOrNull { it.key == item.opts["key"] }?.title ?: "Widget", null, size)

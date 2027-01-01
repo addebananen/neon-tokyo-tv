@@ -15,3 +15,6 @@
 -keepclasseswithmembers class com.lumera.app.** { public static void main(java.lang.String[]); }
 # Constructors as written (Gson and Room build objects through them)
 -keepclassmembers class com.lumera.app.** { <init>(...); }
+
+# The assistant: ONNX Runtime's Java side is called from its native library by name
+-keep class ai.onnxruntime.** { *; }

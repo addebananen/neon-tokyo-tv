@@ -277,6 +277,17 @@ object RemoteActions {
         // Neon Tokyo OS: a link pasted or shared from the phone opens where it belongs, whatever
         // search was chosen: a YouTube video in the OS's own player, a YouTube Music song in its
         // Now Playing, a Spotify link in Spotify
+        // (a calendar's own link is linked, never opened or searched for; what it is stays off the log)
+        if (com.lumera.app.os.NeonOs.box && com.lumera.app.assist.Calendars.looksLike(q)) {
+            val profile = com.lumera.app.launcher.HomeProfiles.get(context).active()
+            val did = when (com.lumera.app.assist.Calendars.add(context, profile.id, q)) {
+                com.lumera.app.assist.Calendars.Added.Ok -> "${profile.name}\u2019s calendar is linked"
+                com.lumera.app.assist.Calendars.Added.NoCalendar -> "That link has no calendar in it. Copy the ICS one"
+                else -> "The calendar didn\u2019t answer. Is the link whole?"
+            }
+            NeonOverlayService.sentFromPhone(did)
+            return out.apply { addProperty("result", "ok"); addProperty("did", did) }
+        }
         if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.SentLink.of(q)?.let { link ->
             // (said at once: the web is asked for a name first, a second or three)
             // (one picked on the phone is known already: its name and picture stand at the press)
