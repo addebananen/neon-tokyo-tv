@@ -182,7 +182,7 @@ internal fun SyncScreen(t: DojoSync) {
     val now = clockMs()
     Box(Modifier.fillMaxSize()) {
         DojoBackdrop(accent, place = { 0f })
-        Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().padding(horizontal = SIDE, vertical = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Box(Modifier.size(44.dp).drawBehind { drawCircle(accent.copy(alpha = 0.14f)); skillMark("sync", accent) })
                 Spacer(Modifier.width(12.dp))

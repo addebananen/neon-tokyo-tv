@@ -178,6 +178,8 @@ struct Page: UIViewRepresentable {
         (() => { let on = \(Box.shared.card); const say = (m) => webkit.messageHandlers.neon.postMessage(m);
           window.neonApp = { paste: () => say({ do: 'paste' }), copy: (text) => say({ do: 'copy', text }), card: () => on, setCard: (v) => { on = !!v; say({ do: 'card', on }); }, auto: () => say({ do: 'auto' }) }; })();
         """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // (drawn as its words are there, not when the last of its pictures has come)
+        c.userContentController.addUserScript(WKUserScript(source: "setTimeout(() => webkit.messageHandlers.neon.postMessage({ do: 'drawn' }), 40)", injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         let w = WKWebView(frame: .zero, configuration: c)
         w.isOpaque = false
         w.backgroundColor = UIColor(red: 0.02, green: 0.043, blue: 0.118, alpha: 1)
@@ -212,6 +214,7 @@ struct Page: UIViewRepresentable {
             case "paste": reply(String((UIPasteboard.general.string ?? "").prefix(500)), nil)
             case "copy": UIPasteboard.general.string = (b["text"] as? String).map { String($0.prefix(2000)) }; reply(true, nil)
             case "card": Box.shared.card = b["on"] as? Bool ?? true; if Box.shared.card { Keeper.shared.follow() } else { Keeper.shared.stop() }; reply(true, nil)
+            case "drawn": screen.drawn = true; reply(true, nil)
             case "auto": screen.howTo = true; reply(true, nil)
             default: reply(nil, "no")
             }
@@ -226,7 +229,6 @@ struct Page: UIViewRepresentable {
         }
 
         func webView(_ w: WKWebView, didStartProvisionalNavigation n: WKNavigation!) { screen.drawn = false }
-        func webView(_ w: WKWebView, didFinish n: WKNavigation!) { screen.drawn = true }
 
         func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) {
             if (e as NSError).code == NSURLErrorCancelled { return }

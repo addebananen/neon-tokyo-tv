@@ -36,7 +36,7 @@ internal object OsStates {
         // came up, and any of them could be the next. OsStatesTest says which is missing)
         val more = listOf<Any>(
             com.lumera.app.control.CcShown,
-            com.lumera.app.dojo.DojoProgress, com.lumera.app.dojo.LetRing,
+            com.lumera.app.dojo.DojoProgress, com.lumera.app.dojo.DojoSongs, com.lumera.app.dojo.LetRing,
             com.lumera.app.jam.Jam, com.lumera.app.jam.JamEcho, com.lumera.app.jam.JamRoots, com.lumera.app.jam.JamSongHud, com.lumera.app.jam.MyAxe,
             com.lumera.app.launcher.HomeAmbient, com.lumera.app.launcher.HomeBackTo, com.lumera.app.launcher.BesideRows, com.lumera.app.launcher.HomeDoorKeys, com.lumera.app.launcher.HomeEdge, com.lumera.app.launcher.HomeMotion, com.lumera.app.launcher.HomeSheets, com.lumera.app.launcher.HomePanelAsk, com.lumera.app.launcher.OsSetUndo, com.lumera.app.launcher.OsSetFind, com.lumera.app.launcher.OsThemePreview, com.lumera.app.launcher.OsDayNight, com.lumera.app.launcher.OsWelcome, com.lumera.app.launcher.WelcomeLookShown, com.lumera.app.launcher.SubSheet, com.lumera.app.launcher.PadTestGuide, com.lumera.app.launcher.PhotoArrival, com.lumera.app.launcher.PhotoTable, com.lumera.app.launcher.HourShow, com.lumera.app.launcher.TideVeil,
             com.lumera.app.launcher.glass.GlassWeather, com.lumera.app.launcher.glass.NeonGlass,
@@ -54,6 +54,6 @@ internal object OsStates {
             com.lumera.app.overlay.GameBar,
         )
         OsGames.states()
-        return all.size + more.size + listOf<Any>(com.lumera.app.jam.JamSong, com.lumera.app.launcher.glass.DeepBlueTide, OsVersions, GameFaces, RetroLeft, com.lumera.app.launcher.CaptureUse, com.lumera.app.launcher.LastKept, com.lumera.app.launcher.CaptureShapes).size
+        return all.size + more.size + listOf<Any>(com.lumera.app.jam.JamSong, com.lumera.app.jam.JamSongs, com.lumera.app.jam.JamKnock, com.lumera.app.launcher.glass.DeepBlueTide, OsVersions, GameFaces, RetroLeft, com.lumera.app.launcher.CaptureUse, com.lumera.app.launcher.LastKept, com.lumera.app.launcher.CaptureShapes).size
     }
 }

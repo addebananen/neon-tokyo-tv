@@ -1936,6 +1936,21 @@ b=io.BytesIO();i.crop((x,0,x+n,n)).resize((192,192)).save(b,'JPEG',quality=55);p
     for _ in $(seq 1 90); do [ "$(adb logcat -d -s NeonStart:I | grep -c "done")" -gt "$n0" ] && break; sleep 1; done
     sleep 6
     st=$(curl -s -m 8 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/state"); echo "a film plays: $st" >> "$pc"
+    # what the phone's lock screen is told of it: the film, where it is, and its picture; a pause from there
+    # is heard, and nobody without a key is told (phone/, PhoneCard)
+    card_() { curl -s -N -m 4 -H "X-Neon-Key: $1" "http://127.0.0.1:18765/api/card" | grep -m1 '^data: '; }
+    cd_=$(card_ "$rkey"); echo "the phone's card: $cd_" >> "$pc"
+    echo "$cd_" | grep -q '"kind":"film"' || fail "the phone's lock screen card says nothing of the film: $cd_"
+    aid=$(echo "$cd_" | sed -n 's/.*"art":"\([0-9a-f]*\)".*/\1/p')
+    if [ -n "$aid" ]; then
+      curl -s -m 20 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/art?id=$aid" > /tmp/card-art.jpg
+      echo "its picture: $(file -b /tmp/card-art.jpg | cut -c1-120), $(stat -c %s /tmp/card-art.jpg) bytes" >> "$pc"
+      file -b /tmp/card-art.jpg | grep -q JPEG || echo "::warning::the card's picture is no JPEG"
+    else echo "::warning::the phone's card has no picture (the film's own had not come)"; fi
+    card_ "nobody" | grep -q '"title"' && fail "a phone without a key was told what plays"
+    curl -s -m 8 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"key":"pause"}' "http://127.0.0.1:18765/api/key" >/dev/null; sleep 3
+    card_ "$rkey" | tee -a "$pc" | grep -q '"on":false' || fail "pause on the phone's card did not pause the film"
+    curl -s -m 8 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"key":"play"}' "http://127.0.0.1:18765/api/key" >/dev/null; sleep 2
     echo "$st" | grep -q '"sound":true' || fail "the sound can't go along while a film plays"
     (curl -s -N -m 55 "http://127.0.0.1:18765/api/sound?k=$rkey&who=phoneadrian&name=Adrian&quiet=1" > "$sp/took.aac" 2>/dev/null &)
     # (the state first: run 1105's picture took so long that the phone had hung up before the TV was asked)
