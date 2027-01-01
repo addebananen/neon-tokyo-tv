@@ -21,7 +21,11 @@ class TvRoute : MediaRoute2ProviderService() {
     override fun onCreate() { super.onCreate(); up = this; tell() }
     override fun onDestroy() { up = null; super.onDestroy() }
 
-    internal fun tell() = runCatching { notifyRoutes(listOf(route())) }.onFailure { Log.w(TAG, "no route: ${it.message}") }
+    internal fun tell() {
+        runCatching { notifyRoutes(listOf(route())) }.onFailure { Log.w(TAG, "no route: ${it.message}") }
+        // (Android 11 reads the card's corner from the joined session, newer ones from the route)
+        runCatching { if (getSessionInfo(SESSION) != null) notifySessionUpdated(session(packageName)) }
+    }
 
     private fun route() = MediaRoute2Info.Builder(ROUTE, TvRoutes.name).addFeature(TvRoutes.FEATURE)
         .setVolumeHandling(MediaRoute2Info.PLAYBACK_VOLUME_VARIABLE).setVolumeMax(TvRoutes.max).setVolume(TvRoutes.level.coerceIn(0, TvRoutes.max)).build()

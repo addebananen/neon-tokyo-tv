@@ -60,7 +60,7 @@ lock
 shot 2-lock-film
 # the phone's own volume key is the TV's while something plays there
 adb shell input keyevent KEYCODE_VOLUME_UP; sleep 2
-adb shell dumpsys media_session | grep -E "volumeType=REMOTE"; [ "$API" -lt 33 ] || { [ -n "$(spot "Living room")" ] && echo "the card names the TV" || echo "::warning::API $API: the card does not say the TV's name: $(grep -oE '(text|content-desc)="[^"]+"' /tmp/w.xml | tr '\n' ' ' | cut -c1-500)"; }
+adb shell dumpsys media_session | grep -E "volumeType=REMOTE"; { [ -n "$(spot "Living room")" ] && echo "the card names the TV" || echo "::warning::API $API: the card does not say the TV's name: $(grep -oE '(text|content-desc)="[^"]+"' /tmp/w.xml | tr '\n' ' ' | cut -c1-500)"; }
 pressed | grep -q volup && echo "the volume key steers the TV" || fail "the volume key did not reach the box" volume
 # (Android's own volume panel stands beside the card a while, and takes the first tap outside it for its goodbye)
 sleep 6
@@ -100,7 +100,7 @@ inside() { adb shell dumpsys activity activities | grep -E "ResumedActivity" | g
 opened=; [ -n "$REMOTE" ] && for n in 1 2 3 4; do
   adb shell input tap $REMOTE; sleep 7; shot 5-remote-from-card
   inside && { opened=1; echo "the remote opened over the lock, tap $n"; break; }
-  if [ -n "$(spot "Enter your PIN")" ]; then
+  if [ -n "$(spot "Enter your PIN")$(spot "Emergency")$(spot "EMERGENCY")" ]; then
     adb shell input text 1234; adb shell input keyevent KEYCODE_ENTER
     for _ in 1 2 3 4 5 6 7 8; do sleep 2; inside && { opened=1; break; }; done
     sleep 5; shot 5b-remote-after-code; echo "the phone's code first, tap $n"; break
