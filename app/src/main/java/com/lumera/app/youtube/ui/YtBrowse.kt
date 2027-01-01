@@ -2485,7 +2485,7 @@ internal fun RenameOver(model: YtModel, onDone: () -> Unit) {
         val named = remember(card) { com.lumera.app.youtube.YtMine.calls(id) }
         if (id == com.lumera.app.youtube.YtMine.ROW_ID) {
             // (the row of one's own has a name alone)
-            RenameSheet(named ?: card.title, "YOUR NAME FOR THE ROW", "Its name", ideas = if (named != null) listOf(card.title) else listOf("Friday night", "For dinner", "The kids are asleep")) { name ->
+            RenameSheet(named ?: card.title, "YOUR NAME FOR THE ROW", "Its name", ideas = if (named != null) listOf(card.title) else listOf("Friday night", "For dinner", "Kids asleep")) { name ->
                 model.renaming.value = null
                 if (name != null && name != (named ?: card.title)) com.lumera.app.youtube.YtMine.call(id, name.takeIf { it != card.title })
                 onDone()

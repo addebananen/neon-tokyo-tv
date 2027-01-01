@@ -2803,7 +2803,13 @@ class YouTubeActivity : ComponentActivity() {
     private val atHand: () -> List<YtVideo> = { model.homeLaid().filterNot { HomeRows.isShorts(it) }.take(6).flatMap { it.items } }
 
     override fun onDestroy() = timed("onDestroy") {
-        netWatch?.let { cb -> runCatching { applicationContext.getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
+        netWatch?.let { cb ->
+            val app = applicationContext
+            val off = { runCatching { app.getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
+            // (asked of the system on a worker: with the network service busy the main thread stood there for six
+            // seconds as YouTube closed; the health pass, run 1113)
+            if (NeonOs.active) kotlin.concurrent.thread(name = "yt-net-off", isDaemon = true) { off() } else off()
+        }
         netWatch = null
         // (a screen opened since has put its own there; what Home last had stays for a song that plays on)
         if (com.lumera.app.youtube.ui.YtCardMenu.ledBy === ledBy) com.lumera.app.youtube.ui.YtCardMenu.ledBy = { false }
