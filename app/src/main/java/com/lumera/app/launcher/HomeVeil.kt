@@ -77,6 +77,19 @@ internal object HomeSheets {
     var drawn = 0
         internal set
 
+    /**
+     * An arrow came to Home since a sheet was told to leave ([Leaving]): the focus is where that took it, and
+     * is not put back on what opened the sheet (Back and Left at once: the panel, gone a moment later, took the
+     * focus back to its own card, and OK opened the same one again; run 1131).
+     */
+    var walked = false
+        internal set
+
+    /** A key on its way to Home. */
+    fun key(event: android.view.KeyEvent) {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_RIGHT) walked = true
+    }
+
     /** Home's own words have stepped half back or more: a sheet's can come without the two being read at once. */
     var hushed by mutableStateOf(false)
         internal set
@@ -125,9 +138,17 @@ internal class Leaving {
     fun go() {
         if (on) return
         on = true
+        HomeSheets.walked = false
         runCatching { window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) }
     }
 }
+
+/** The way out of the panel one stands in, for its own buttons. */
+internal val LocalLeave = androidx.compose.runtime.staticCompositionLocalOf<Leaving?> { null }
+
+/** What "Done" does: the same way out as Back, where the panel has one. */
+@Composable
+internal fun leaveOr(close: () -> Unit): () -> Unit = LocalLeave.current?.let { l -> { l.go() } } ?: close
 
 /** Veils Home while it is composed, and calls [gone] once a [Leaving] sheet has been seen off. */
 @Composable

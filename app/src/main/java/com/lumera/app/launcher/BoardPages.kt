@@ -88,10 +88,12 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
     val over = ui.gallery || ui.setUp != null || ui.panel != null
     val was = remember { booleanArrayOf(false) }
     LaunchedEffect(over) {
-        if (over) { was[0] = true; return@LaunchedEffect }
+        if (over) { was[0] = true; HomeSheets.walked = false; return@LaunchedEffect }
         if (!was[0]) return@LaunchedEffect
         was[0] = false
         ui.goes = ui.from
+        // (an arrow pressed as the page left has taken the focus on)
+        if (HomeSheets.walked) return@LaunchedEffect
         // (what it stood on may be gone: a note answered, a board made anew)
         val id = ui.focused?.takeIf { f -> f == BoardRules.PLUS || ui.shown.any { it.id == f } } ?: ui.places.firstOrNull()?.id ?: BoardRules.PLUS
         for (n in 0 until 20) {
