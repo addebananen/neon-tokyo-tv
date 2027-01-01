@@ -246,6 +246,15 @@ object PhoneRemote {
         phonesChanged(0)
     }
 
+    /** The phones whose lock screens follow what plays ([PhoneCard]): none of them has the remote open. */
+    @Volatile private var cards = 0
+
+    internal fun cardsChanged(count: Int) {
+        if (cards == count) return
+        cards = count
+        if (com.lumera.app.os.NeonOs.active) worker.post { watchPlaying(_phones.value > 0) }
+    }
+
     internal fun phonesChanged(count: Int) {
         if (_phones.value == count) return
         _phones.value = count
@@ -263,17 +272,26 @@ object PhoneRemote {
     /** The track a phone is shown, as the Control Center's Now Playing knows it. */
     val nowPlaying: com.lumera.app.launcher.Track? get() = playing?.track?.value
 
+    private val loudness = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: android.content.Intent) = fieldChanged()
+    }
+
     private fun watchPlaying(on: Boolean) {
-        if (on && playing == null) {
+        // (a lock screen's card wants only what plays and how loud; the rest is for a remote that is open)
+        val song = on || cards > 0
+        if (song && playing == null) {
             val np = com.lumera.app.launcher.NowPlaying(app).also { it.start() }
             playing = np
+            // (the TV's own remote turns it up: every phone's line follows)
+            runCatching { androidx.core.content.ContextCompat.registerReceiver(app, loudness, android.content.IntentFilter("android.media.VOLUME_CHANGED_ACTION"), androidx.core.content.ContextCompat.RECEIVER_EXPORTED) }
             playingWatch = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
                 // (a new song, play or pause, a jump: the position running on as it should says nothing)
                 np.track.collect { fieldChanged() }
             }
-        } else if (!on && playing != null) {
+        } else if (!song && playing != null) {
             playingWatch?.cancel(); playingWatch = null
             playing?.stop(); playing = null
+            runCatching { app.unregisterReceiver(loudness) }
         }
         watchSharing(on)
         PhoneLook.watch(app, on) { fieldChanged() }
@@ -316,6 +334,14 @@ object PhoneRemote {
         return true
     }
 
+    /** To [ms] in what plays (a lock screen's own time line). */
+    fun seekTo(ms: Long): Boolean {
+        val np = playing ?: return false
+        if (np.track.value == null) return false
+        np.seekTo(ms)
+        return true
+    }
+
     // ── What the phone is told ──
 
     /** A text field on the TV, as the overlay service saw it. */
@@ -333,7 +359,7 @@ object PhoneRemote {
 
     /** Something the phone shows changed: it hears, from the remote's own thread. */
     fun fieldChanged() {
-        if (server == null || _phones.value == 0) return
+        if (server == null || _phones.value == 0 && cards == 0) return
         worker.removeCallbacks(tell)
         worker.post(tell)
     }
@@ -350,7 +376,17 @@ object PhoneRemote {
     /** A guest's key is no good any more: their page is let go of, and hears why as it asks again. */
     internal fun guestLeft(key: String) { server?.drop(key) }
 
-    private val tell = Runnable { server?.broadcast("state", state()) }
+    private val tell = Runnable {
+        if (_phones.value > 0) server?.broadcast("state", state())
+        if (cards > 0) server?.tellCard(card())
+    }
+
+    /** What a phone's lock screen shows: what plays, where it is, and how loud the TV is. */
+    internal fun card(): JsonObject = JsonObject().apply {
+        addProperty("name", name(app))
+        nowPlaying?.takeIf(PhoneCard::shows)?.let { add("playing", playingOf(it)) }
+        RemoteActions.volume(app)?.let { add("volume", it) }
+    }
 
     @Volatile
     private var appInFront: String? = null
@@ -422,19 +458,23 @@ object PhoneRemote {
             if (PhoneSound.quiet) addProperty("quiet", true)
         }
         // What plays (OS): its name, where it is, and whether it can be moved
-        if (com.lumera.app.os.NeonOs.active) nowPlaying?.let { t ->
-            add("playing", JsonObject().apply {
-                addProperty("title", t.title)
-                t.artist?.takeIf { it.isNotBlank() }?.let { addProperty("artist", it) }
-                appLabel(t.packageName)?.let { addProperty("app", it) }
-                addProperty("on", t.playing)
-                if (t.packageName == app.packageName && com.lumera.app.os.NeonOs.box && PhoneSound.can) addProperty("here", true)
-                addProperty("duration", t.duration)
-                addProperty("position", t.positionNow())
-                addProperty("speed", if (t.playing) t.speed else 0f)
-                addProperty("seek", t.duration > 0 && (t.actions == 0L || t.actions and android.media.session.PlaybackState.ACTION_SEEK_TO != 0L))
-            })
-        }
+        if (com.lumera.app.os.NeonOs.active) nowPlaying?.let { add("playing", playingOf(it)) }
+    }
+
+    private fun playingOf(t: com.lumera.app.launcher.Track) = JsonObject().apply {
+        addProperty("title", t.title)
+        t.artist?.takeIf { it.isNotBlank() }?.let { addProperty("artist", it) }
+        appLabel(t.packageName)?.let { addProperty("app", it) }
+        addProperty("kind", PhoneCard.kind(t, app.packageName))
+        // (the word for its picture: /api/art?id= has it)
+        PhoneCard.artId(t)?.let { addProperty("art", it) }
+        if (t.upNext != null || t.queue.isNotEmpty()) addProperty("next", true)
+        addProperty("on", t.playing)
+        if (t.packageName == app.packageName && com.lumera.app.os.NeonOs.box && PhoneSound.can) addProperty("here", true)
+        addProperty("duration", t.duration)
+        addProperty("position", t.positionNow())
+        addProperty("speed", if (t.playing) t.speed else 0f)
+        addProperty("seek", t.duration > 0 && (t.actions == 0L || t.actions and android.media.session.PlaybackState.ACTION_SEEK_TO != 0L))
     }
 
     private val labels = HashMap<String, String>()

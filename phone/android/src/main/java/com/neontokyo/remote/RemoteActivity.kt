@@ -63,7 +63,18 @@ open class RemoteActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); take(intent) }
 
-    override fun onResume() { super.onResume(); web?.onResume(); CardService.follow(this) }
+    override fun onResume() { super.onResume(); web?.onResume(); CardService.follow(this); if (this !is CardRemote) stayAwake() }
+
+    /** Once, when the phone is paired: may the card be there also when the phone has slept for hours? Android asks it in its own words. */
+    private fun stayAwake() {
+        if (!box.paired || !box.card || box.askedBattery) return
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(NOTIFY) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        box.askedBattery = true
+        if (getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) return
+        @SuppressLint("BatteryLife")
+        val ask = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+        frame.postDelayed({ if (!isDestroyed && hasWindowFocus()) runCatching { startActivity(ask) } else box.askedBattery = false }, 4_000)
+    }
     override fun onPause() { web?.onPause(); super.onPause() }
     override fun onDestroy() { web?.destroy(); web = null; work.shutdown(); super.onDestroy() }
 

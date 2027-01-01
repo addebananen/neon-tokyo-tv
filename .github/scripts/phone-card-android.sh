@@ -7,7 +7,7 @@ API=$1
 cd "$(dirname "$0")/../.."
 mkdir -p shots
 BOX=http://127.0.0.1:8231
-python3 "$([ -d phone/tmpweb ] && echo phone/tmpweb || echo web)/test/remote-mock.py" 8231 os & MOCK=$!
+python3 web/test/remote-mock.py 8231 os & MOCK=$!
 trap 'kill $MOCK 2>/dev/null' EXIT
 P=com.neontokyo.remote
 bad=0
@@ -49,6 +49,8 @@ adb shell dumpsys wifi | grep -m1 -oE 'mWifiInfo SSID: [^,]*'
 adb logcat -c
 adb shell "am start -W -a android.intent.action.VIEW -d 'neonremote://join?h=10.0.2.2:8231&k=testkey' $P" | tail -3
 sleep 20; shot 1-remote
+# (Android's own question, asked once: may it run in the background; answered as people at home would)
+A=$(spot "Allow"); [ -n "$A" ] && { shot 1b-battery; adb shell input tap $A; sleep 2; }
 adb shell dumpsys notification --noredact | grep -q "pkg=$P" || fail "no card after pairing" card
 lock
 shot 2-lock-film
@@ -66,11 +68,18 @@ said '{"playing":{"title":"Midnight Pretenders","artist":"Tomoko Aran","kind":"y
 sleep 6; shot 4-lock-video
 adb shell dumpsys media_session | grep -q "Midnight Pretenders" || fail "the card did not follow to the video" video
 # the remote, over the lock screen
+# (Android 11 shows three buttons on the lock screen; there the card itself opens the remote)
+[ -z "$REMOTE" ] && [ "$API" -lt 33 ] && REMOTE=$(spot "Midnight Pretenders")
 [ -n "$REMOTE" ] && adb shell input tap $REMOTE || fail "no Remote button on the card" remote-button
 sleep 9; shot 5-remote-from-card
 adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "$P" || fail "the Remote button did not open the remote" remote
 # nothing plays: the card goes
 said '{"playing":null}'; lock; shot 6-lock-rest
+# the phone runs out of memory and lets the app go: the card comes back by itself
+said '{"playing":{"title":"After The Rain","artist":"Neon Tokyo","kind":"film","art":"a1","on":true,"duration":6540000,"position":1523000,"speed":1,"seek":true}}'; sleep 4
+PID=$(adb shell pidof $P); adb shell run-as $P true 2>/dev/null; adb root >/dev/null 2>&1; sleep 4; adb shell kill -9 $PID; 
+for n in $(seq 1 20); do sleep 2; adb shell dumpsys media_session | grep -q "After The Rain" && { echo "back $((n * 2)) s after the phone let it go"; break; }; done
+adb shell dumpsys media_session | grep -q "After The Rain" || fail "the card did not come back after the app was let go" back
 # unlocked, in the shade
 said '{"playing":{"title":"Night Train to Hakodate","artist":"Neon Tokyo","kind":"film","art":"a1","on":true,"duration":6540000,"position":1523000,"speed":1,"seek":true}}'
 adb shell wm dismiss-keyguard; sleep 3; adb shell input text 1234; adb shell input keyevent KEYCODE_ENTER; sleep 3; adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell cmd statusbar expand-notifications; sleep 4; shot 7-shade

@@ -43,6 +43,10 @@ class Box(context: Context) {
         get() = prefs.getBoolean("card", true)
         set(v) = prefs.edit().putBoolean("card", v).apply()
 
+    var askedBattery: Boolean
+        get() = prefs.getBoolean("battery", false)
+        set(v) = prefs.edit().putBoolean("battery", v).apply()
+
     val paired get() = key.isNotEmpty()
 
     fun page(open: String? = null): String = "http://$at/#k=$key&app=android" + (open?.let { "&open=$it" } ?: "")

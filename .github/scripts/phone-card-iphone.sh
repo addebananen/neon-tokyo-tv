@@ -3,7 +3,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 mkdir -p shots /tmp/neon-shots
-python3 "$([ -d phone/tmpweb ] && echo phone/tmpweb || echo web)/test/remote-mock.py" 8231 os & MOCK=$!
+python3 web/test/remote-mock.py 8231 os & MOCK=$!
 trap 'kill $MOCK 2>/dev/null' EXIT
 UDID=$(xcrun simctl list devices available -j | python3 -c "
 import json,sys

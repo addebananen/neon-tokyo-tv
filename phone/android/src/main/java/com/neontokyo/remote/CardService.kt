@@ -1,5 +1,7 @@
 package com.neontokyo.remote
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -15,11 +17,13 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import java.net.HttpURLConnection
 import java.util.concurrent.Executors
@@ -56,7 +60,7 @@ class CardService : Service() {
     override fun onCreate() {
         super.onCreate()
         box = Box(this)
-        stand()
+        if (!stand()) { gone = true; again(); stopSelf(); return }
         session = MediaSession(this, "NeonRemote").apply {
             setSessionActivity(Notes.open(this@CardService, "remote", 2))
             setCallback(object : MediaSession.Callback() {
@@ -77,7 +81,7 @@ class CardService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        stand()
+        if (!stand()) return START_NOT_STICKY
         when (val what = intent?.action) {
             null, FOLLOW -> if (!box.paired || !box.card) { stopSelf(); return START_NOT_STICKY } else poke()
             AWAY -> { putAway = playing?.let(::word); show() }
@@ -88,6 +92,7 @@ class CardService : Service() {
 
     override fun onDestroy() {
         gone = true
+        if (!::session.isInitialized) { super.onDestroy(); return }
         poke(); drop()
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(wifi) }
         runCatching { unregisterReceiver(screen) }
@@ -214,10 +219,23 @@ class CardService : Service() {
     private fun loud() { volume = VolumeProviderOf(loudest, level) }
 
     private var stood = false
-    private fun stand() {
-        if (stood) return
-        stood = true
-        startForeground(Notes.ID, Notes.quiet(this, box.name, home))
+    private fun stand(): Boolean {
+        if (stood) return true
+        // (Android 12 and on: when the phone ran out of memory, let the service go and starts it again
+        // by itself, it may not come forward; asked for anew by an alarm, it may)
+        stood = runCatching { startForeground(Notes.ID, Notes.quiet(this, box.name, home)) }.onFailure { Log.w(TAG, "not now: ${it.message}") }.isSuccess
+        return stood
+    }
+
+    private fun again() {
+        val alarms = getSystemService(AlarmManager::class.java)
+        if (Build.VERSION.SDK_INT >= 31 && !alarms.canScheduleExactAlarms()) return
+        val last = lastRefused; lastRefused = SystemClock.elapsedRealtime()
+        val wait = if (last == 0L || lastRefused - last > 10 * 60_000L) 3_000L else 15 * 60_000L
+        runCatching {
+            alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + wait,
+                PendingIntent.getForegroundService(this, 20, Intent(this, CardService::class.java).setAction(FOLLOW), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        }.onFailure { Log.w(TAG, "no alarm: ${it.message}") }
     }
 
     private fun show() {
@@ -261,7 +279,7 @@ class CardService : Service() {
 
     private fun seek(to: Long) {
         val before = playing ?: return
-        playing = before.copy(position = to, at = android.os.SystemClock.elapsedRealtime()); show()
+        playing = before.copy(position = to, at = SystemClock.elapsedRealtime()); show()
         regretTo = before; main.removeCallbacks(regret); main.postDelayed(regret, 6_000)
         presses.execute { box.seek(to) }
     }
@@ -273,6 +291,7 @@ class CardService : Service() {
         private const val TAG = "NeonRemote"
         const val FOLLOW = "follow"
         const val AWAY = "put-away"
+        @Volatile private var lastRefused = 0L
         private const val DARK_MS = 120_000L
         private const val STALE_MS = 60 * 60_000L
         private val KEYS = setOf("play", "pause", "next", "back10", "fwd10", "volup", "voldown")
