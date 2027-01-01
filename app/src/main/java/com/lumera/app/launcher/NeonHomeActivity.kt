@@ -243,7 +243,10 @@ class NeonHomeActivity : ComponentActivity() {
         val greeting = com.lumera.app.os.OsGreeting.say(com.lumera.app.os.OsProfilesWake.nameFor(this)).uppercase()
         // The tide's quieter second line: the weather outside, when the Today card knows it from the last few hours
         // (a day waited for on Home's board goes first, the last week of it)
-        val outside = if (!tide) null else OwnDays.next(this, 7)?.let { OwnDays.says(it).uppercase() } ?: wakeWeatherLine(this)
+        val outside = if (!tide) null else OwnDays.next(this, 7)
+            // (a day the greeting itself is for is not said twice: "Happy New Year", "New Year is today")
+            ?.takeUnless { it.days == 0 && greeting.contains(it.name, ignoreCase = true) }
+            ?.let { OwnDays.says(it).uppercase().replace(" ", "  ") } ?: wakeWeatherLine(this)
         view.setContent {
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 androidx.compose.runtime.withFrameNanos { }

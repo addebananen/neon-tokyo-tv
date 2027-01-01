@@ -74,9 +74,13 @@ internal object PictureLightRules {
         val g = dark.sumOf { it shr 8 and 255 } / dark.size.toFloat()
         val b = dark.sumOf { it and 255 } / dark.size.toFloat()
         val top = maxOf(r, g, b).coerceAtLeast(1f)
+        // (a golden sky dimmed goes redder, as a real one does; its own yellow taken down was mustard, round 67)
+        val lit = points.sortedByDescending { light(it) }.take((points.size + 2) / 3)
+        fun of(by: Int) = lit.sumOf { it shr by and 255 } / lit.size.toFloat()
+        val gold = ((of(16) - of(0) - 40f) / 110f).coerceIn(0f, 1f) * if (of(16) >= of(8)) 1f else 0f
         // (never more colour than a night has: the least of the three stays above a third of the most)
-        fun deep(v: Float) = (34f * (0.34f + 0.66f * (v / top))).toInt().coerceIn(0, 255)
-        return (deep(r) shl 16) or (deep(g) shl 8) or deep(b)
+        fun deep(v: Float, by: Float = 1f) = (34f * by * (0.34f + 0.66f * (v / top))).toInt().coerceIn(0, 255)
+        return (deep(r, 1f + 0.3f * gold) shl 16) or (deep(g, 1f - 0.3f * gold) shl 8) or deep(b)
     }
 
     const val WIDE = 96

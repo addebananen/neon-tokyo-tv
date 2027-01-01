@@ -521,7 +521,8 @@ private fun BoxScope.StackedFace(time: String, date: String, line: String?, laye
                 val l = -size.width * 0.75f; val t = -size.height * 0.5f
                 drawRect(
                     Brush.horizontalGradient(0f to Color.Transparent, 0.4f to Night.copy(alpha = 0.2f), 0.7f to Night.copy(alpha = 0.42f), 1f to Night.copy(alpha = 0.5f), startX = l, endX = size.width + Side.toPx()),
-                    topLeft = Offset(l, t - size.height), size = androidx.compose.ui.geometry.Size(size.width + Side.toPx() - l, size.height * 3f)
+                    // (and past it: the clock drifts a few points each minute, and a bright seam stood at the edge)
+                    topLeft = Offset(l, t - size.height), size = androidx.compose.ui.geometry.Size(size.width + Side.toPx() + 32.dp.toPx() - l, size.height * 3f)
                 )
             },
         horizontalAlignment = Alignment.End

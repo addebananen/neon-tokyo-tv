@@ -122,7 +122,7 @@ internal fun BoxScope.HourSchool(time: String, shown: () -> Float) {
     }
     Canvas(Modifier.fillMaxSize()) {
         val a = shown()
-        if (a > 0f) drawIntoCanvas { school.draw(it.nativeCanvas, size.width, size.height, q.floatValue, now, kind, 0.525f, 0.44f, 0.5f, a) }
+        if (a > 0f) drawIntoCanvas { school.draw(it.nativeCanvas, size.width, size.height, q.floatValue, now, kind, 0.525f, if (says != null) 0.395f else 0.44f, 0.5f, a) }
     }
     says?.let { words ->
         androidx.compose.foundation.text.BasicText(
@@ -132,8 +132,9 @@ internal fun BoxScope.HourSchool(time: String, shown: () -> Float) {
                 shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC030A26), blurRadius = 18f)
             ),
             maxLines = 1,
-            // (under the figure's middle, a touch right of the screen's as the figure stands)
-            modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).offset(x = 24.dp).padding(top = 392.dp)
+            // (under the figure's middle, a touch right of the screen's as the figure stands, and over where
+            // every clock face at the film's foot begins: it lay across the flip clock's last tile, round 67)
+            modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).offset(x = 24.dp).padding(top = 352.dp)
                 .graphicsLayer { alpha = shown() * HourShow.amount.floatValue; translationY = (1f - HourShow.amount.floatValue) * 8.dp.toPx() }
         )
     }

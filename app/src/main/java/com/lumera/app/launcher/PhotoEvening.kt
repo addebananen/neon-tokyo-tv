@@ -72,7 +72,25 @@ internal object PhotoEvening {
         return Light(maxOf(evening, morning).toFloat(), (dark * (0.5 + 0.5 * late)).toFloat())
     }
 
+    /** An evening shown before its hour ("See the evening come"), in place of the sky's own. */
+    private var shown by mutableStateOf<Light?>(null)
+
+    /** The day over the photo at once, or its evening: the sun going down in it, then the first of the night. */
+    suspend fun play(evening: Boolean) {
+        if (!on) return
+        if (!evening) { shown = Day; return }
+        val n = if (com.lumera.app.os.OsAccess.still) 1 else 44
+        for (i in 1..n) {
+            val t = i / n.toFloat()
+            shown = Light(gold = (step(0.0, 0.5, t.toDouble()) * (1 - 0.6 * step(0.6, 1.0, t.toDouble()))).toFloat() * 0.95f, night = (step(0.45, 1.0, t.toDouble()) * 0.62).toFloat())
+            delay(80)
+        }
+    }
+
+    fun played() { shown = null }
+
     private fun now(): Light {
+        shown?.let { return it }
         if (!on) return Day
         val ms = DeepBlueTide.clock()
         val cal = Calendar.getInstance().apply { timeInMillis = ms }
@@ -101,7 +119,7 @@ internal object PhotoEvening {
             }
             turn()
             android.util.Log.i("PhotoEvening", "gold ${"%.2f".format(light.gold)} night ${"%.2f".format(light.night)}")
-            launch { snapshotFlow { DeepBlueTide.passed.longValue }.collect { turn() } }
+            launch { snapshotFlow { DeepBlueTide.passed.longValue to shown }.collect { turn() } }
             // (minutes for a step one can see: nothing runs behind an app)
             life.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { turn(); delay(if (DeepBlueTide.test.isNotEmpty()) 1_000 else 20_000) } }
         }
@@ -133,8 +151,8 @@ internal object PhotoEvening {
     // lavender (run 1070): green leans on blue here, so what is lit yellow goes amber as it darkens,
     // while white, blue and grass keep their hue
     private val NIGHT = floatArrayOf(
-        0.57f, 0.00f, 0.00f,
-        0.02f, 0.38f, 0.11f,
-        0.02f, 0.03f, 0.40f
+        0.56f, 0.00f, 0.00f,
+        0.00f, 0.44f, 0.06f,
+        0.03f, 0.04f, 0.42f
     )
 }

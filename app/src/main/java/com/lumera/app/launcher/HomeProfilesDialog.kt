@@ -881,12 +881,6 @@ internal fun PanelButton(text: String, look: HomeLook, primary: Boolean = false,
  * A menu's button in the look's glass: a quiet pane at rest, white with dark writing in focus (or
  * brighter glass for liquid glass), and a dot in the accent before the choice that is made.
  */
-/** Whether the buttons here are a size larger: the accessibility panel's own (round 63: its chips were small). */
-internal val LocalPanelLarge = androidx.compose.runtime.compositionLocalOf { false }
-
-/** Whether the buttons here stand in a row that is held for now (Reduce motion over the Motion panel's rows). */
-internal val LocalPanelPaused = androidx.compose.runtime.compositionLocalOf { false }
-
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier: Modifier, waiting: Boolean, sheet: Boolean, onClick: () -> Unit) {
@@ -894,14 +888,10 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
     var focused by remember { mutableStateOf(false) }
     // ([waiting]: the button the focus is on its way to, drawn lit before the panel's window has
     // the focus to give it: round 33's Motion panel stood with nothing lit on a slow box)
-    // (in a paused row nothing is lit: the focus leaves a chip that is no longer to be had without a word,
-    // and "Subtle" stood white under Reduce motion, critic t13)
-    val paused = LocalPanelPaused.current
-    val lit by animateFloatAsState(if ((focused && !paused) || waiting) 1f else 0f, tween(if (focused) 180 else 260), label = "ButtonLit")
+    val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused) 180 else 260), label = "ButtonLit")
     // Neon Tokyo OS: the choice in use is a clear white pill with its tick, at rest (round 33:
     // a tick in an unfilled pill read as less chosen than the pill beside it)
     val chosenOs = primary && com.lumera.app.os.NeonOs.active && text != "Done"
-    val large = LocalPanelLarge.current
     // Neon Tokyo OS: a panel's Done is the one size every sheet's Done is (36 dp, 13 sp), never a
     // choice chip's (round 47: Done 32, 35 and 50 px tall across the panels and sheets)
     val sheetDone = com.lumera.app.os.NeonOs.active && (sheet || text == "Done")
@@ -949,7 +939,7 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
                         }
                     }
                 )
-                .then(if (sheetDone) Modifier.height(36.dp).padding(horizontal = 20.dp) else if (large) Modifier.padding(horizontal = 14.dp, vertical = 7.5.dp) else Modifier.padding(horizontal = 11.dp, vertical = 6.dp))
+                .then(if (sheetDone) Modifier.height(36.dp).padding(horizontal = 20.dp) else Modifier.padding(horizontal = 11.dp, vertical = 6.dp))
         ) {
             // (Neon Tokyo OS: a lone Done closes, it chooses nothing, so it has no dot: round 21
             // found one panel's Done with it and the next one's without)
@@ -974,7 +964,7 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
             BasicText(
                 text,
                 // (a sheet's Done says itself by a firmer word, not by a frame of its own: round t6)
-                style = TextStyle(fontFamily = look.font, fontWeight = if (sheetDone) FontWeight.SemiBold else look.weight, fontSize = if (sheetDone || large) 13.sp else 11.sp),
+                style = TextStyle(fontFamily = look.font, fontWeight = if (sheetDone) FontWeight.SemiBold else look.weight, fontSize = if (sheetDone) 13.sp else 11.sp),
                 color = { if (turnsWhite) lerp(look.text, GlassInk, lit) else look.text },
                 maxLines = 1
             )

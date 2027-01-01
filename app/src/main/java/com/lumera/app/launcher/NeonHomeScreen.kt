@@ -777,9 +777,12 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // Neon Tokyo OS: under the theme picker the rows step away, so the theme being tried shows
     // clean behind it; the clock and the top buttons stay (they show the glass being tried), and
     // so does the glass of those buttons alone
-    val sheetHush by animateFloatAsState(if (showThemes) 1f else 0f, tween(if (showThemes) 260 else 420, easing = FastOutSlowInEasing), label = "sheetHush")
-    LaunchedEffect(showThemes) {
-        com.lumera.app.launcher.glass.NeonGlass.keepAbove = if (showThemes) homeView.height * 0.22f else Float.NaN
+    // (but for two looks side by side: LookBeside.kt)
+    val rowsAway = showThemes && !BesideRows.on
+    val sheetHush by animateFloatAsState(if (rowsAway) 1f else 0f, tween(if (rowsAway) 260 else 420, easing = FastOutSlowInEasing), label = "sheetHush")
+    LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow { sheetHush }.collect { BesideRows.away = it } }
+    LaunchedEffect(rowsAway) {
+        com.lumera.app.launcher.glass.NeonGlass.keepAbove = if (rowsAway) homeView.height * 0.22f else Float.NaN
     }
     DisposableEffect(Unit) { onDispose { com.lumera.app.launcher.glass.NeonGlass.keepAbove = Float.NaN } }
     // The theme picker's pictures, read ahead a while after Home first shows
@@ -927,9 +930,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             if (panel != "themes") showThemes = false
             if (panel != "inputs") showInputs = false
             if (panel != "bluetooth") showBluetooth = false
-            if (panel != "motion") showMotion = false
+            showMotion = false
             if (panel != "updates") showUpdates = false
-            if (!panel.startsWith("settings")) showSettings = false
+            if (!panel.startsWith("settings") && panel != "motion") showSettings = false
             showToday = false
             showProfiles = false
             if (panel != "watch") showWatch = false
@@ -948,7 +951,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             "profiles" -> if (com.lumera.app.os.NeonOs.active) showProfiles = true
             "inputs" -> showInputs = true
             "bluetooth" -> showBluetooth = true
-            "motion" -> showMotion = true
+            // (the OS has it as a page of its own Settings, round 67; the classic Home keeps its panel)
+            "motion" -> if (com.lumera.app.os.NeonOs.active) { settingsReturning = false; settingsAt = OsSetPage.Motion; showSettings = true } else showMotion = true
             "updates" -> showUpdates = true
             // "settings", or "settings:video" for a page of it
             else -> if (com.lumera.app.os.NeonOs.active && panel.startsWith("settings")) {
@@ -1256,7 +1260,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                                 drawRect(contrast)
                             }
                             drawRect(breath)
-                            nightLeft(0.66f * litSide, 0.6f, ownNight ?: NightFrame.Night)
+                            // (a picture of one's own is dimmed where the words are and no further: round 67 found
+                            // its sky mustard to the middle of the screen)
+                            nightLeft(0.66f * litSide, if (ownNight != null) 0.46f else 0.6f, ownNight ?: NightFrame.Night)
                         }
                     })
                     // The remote's volume as the water's own level, behind all that stands on Home
@@ -1846,7 +1852,6 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     showSettings = false
                     when (which) {
                         "themes" -> showThemes = true
-                        "motion" -> showMotion = true
                         "bluetooth" -> showBluetooth = true
                         "updates" -> showUpdates = true
                         "today" -> showToday = true
@@ -2871,7 +2876,7 @@ internal fun NeonTile(
                             from[0] = if (last.isNaN() || last == x) 0f else if (x > last) 1f else -1f
                             GlassFocus.lastX = x
                             // Neon Tokyo OS: Deep Blue's water rings out from the tile (only its relit film draws it)
-                            if (com.lumera.app.os.NeonOs.active) com.lumera.app.launcher.glass.NeonGlass.ripple(at.x, at.y)
+                            if (com.lumera.app.os.NeonOs.active) com.lumera.app.launcher.glass.NeonGlass.ripple(at.x, at.y, if (glass && caption != null && width <= 200.dp) placed[0]?.size?.width?.toFloat() ?: 0f else 0f)
                         }
                         onFocus()
                         tellWhere(always = true)
@@ -4273,9 +4278,11 @@ private fun HomeBackdrop(style: HomeStyle, picture: String?, wallpaper: NeonWall
     val context = LocalContext.current
     val plane = remember { Plane() }
     // A picture from a phone is made into a still for the video chip the first time it shows
-    LaunchedEffect(picture) { if (picture != null && !isVideo(picture)) PictureStill.make(context, picture) }
+    // (Neon Tokyo OS: on its glass the picture goes as it is)
+    val onGlass = remember { com.lumera.app.os.NeonOs.active && com.lumera.app.launcher.glass.NeonGlass.wanted(context) }
+    LaunchedEffect(picture) { if (picture != null && !isVideo(picture) && !onGlass) PictureStill.make(context, picture) }
     val made = PictureStill.made
-    val media = remember(style, picture, made) { planeMedia(context, style, picture) }
+    val media = remember(style, picture, made) { planeMedia(context, style, picture, onGlass) }
     // NeonGlass (Neon Tokyo OS only) leans and enlarges the film itself, on the graphics chip: its
     // surface must stay put under the panes, whose places it is given in screen pixels
     val glass = remember { com.lumera.app.launcher.glass.NeonGlass.wanted(context) }
@@ -4330,7 +4337,7 @@ private fun HomeBackdrop(style: HomeStyle, picture: String?, wallpaper: NeonWall
     ) {
         if (!glass) PlaneSurface(plane, media)
         Crossfade(targetState = picture to style, animationSpec = tween(650), label = "HomeBackdrop") { (shownPicture, shown) ->
-            val mine = remember(shown, shownPicture, made) { planeMedia(context, shown, shownPicture) }
+            val mine = remember(shown, shownPicture, made) { planeMedia(context, shown, shownPicture, onGlass) }
             StyleCover(plane, mine, shown, shownPicture, wallpaper)
         }
     }

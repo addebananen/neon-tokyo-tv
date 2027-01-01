@@ -23,6 +23,9 @@ import java.util.concurrent.atomic.AtomicReference
 /** How often a frame that stays is drawn again in the hour's light (ms). */
 private const val STILL_REDRAW_MS = 100L
 
+/** How long a painted picture may take to reach the glass before it is painted again (ms). */
+private const val PAINT_WAIT_MS = 1_500
+
 /**
  * NeonGlass: the home screen's film and its glass drawn in one place, on the graphics chip.
  *
@@ -188,6 +191,10 @@ internal class NeonGlassRenderer private constructor() {
             if (com.lumera.app.os.NeonOs.active && !newFrame && !dirty && now - activeAt > IDLE_MS) {
                 ticking = false
                 handler.removeCallbacks(stillWake)
+                // (over a photo or a film nothing else draws the weather's last of it again: run 1088's
+                // photo had none of its drops)
+                val comes = if (GlassWeather.kind != 0 && hasFrame && !covered && rippleAt != 0L && drawnAt - rippleAt < GlassWeather.COMES_MS) rippleAt + GlassWeather.COMES_MS + 1L - now else -1L
+                if (comes >= 0L && !(tideWanted && hasFrame && !covered)) handler.postDelayed(stillWake, comes + 1L)
                 if (tideWanted && hasFrame && !covered) {
                     val since = now - maxOf(drawnAt, checkedAt)
                     handler.postDelayed(stillWake, (stillEvery - since + 1).coerceIn(1L, stillEvery + 1))
@@ -277,7 +284,7 @@ internal class NeonGlassRenderer private constructor() {
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         texture = SurfaceTexture(oesTex)
-        texture.setOnFrameAvailableListener({ newFrame = true; wake() }, handler)
+        texture.setOnFrameAvailableListener({ framesIn++; newFrame = true; wake() }, handler)
         input = Surface(texture)
 
         progOes = program(VS_FILM, FS_OES) ?: return false
@@ -293,20 +300,46 @@ internal class NeonGlassRenderer private constructor() {
         return true
     }
 
+    /** How many frames have reached the film's surface ([paint] waits for its own). */
+    @Volatile private var framesIn = 0
+
+    /** Which photo of one's own its surface holds ([HomePlane]); null as soon as a film has it. */
+    @Volatile var painting: String? = null
+
     /**
      * Puts [bitmap] on the film's own surface as its one frame, relit and under the panes as the
      * film would be: a film the box's decoder can't play shows its painting this way. False while
      * the player still holds the surface (or it can't be drawn on).
      */
-    fun paint(bitmap: android.graphics.Bitmap): Boolean = runCatching {
-        texture.setDefaultBufferSize(bitmap.width, bitmap.height)
-        val canvas = input.lockHardwareCanvas()
+    fun paint(bitmap: android.graphics.Bitmap, /** Cut to this shape round its middle, as Home draws it; 0 leaves it whole. */ across: Float = 0f): Boolean = runCatching {
+        var w = bitmap.width
+        var h = bitmap.height
+        if (across > 0f) { if (w > h * across) w = (h * across).toInt() else h = (w / across).toInt() }
+        val from = android.graphics.Rect((bitmap.width - w) / 2, (bitmap.height - h) / 2, (bitmap.width + w) / 2, (bitmap.height + h) / 2)
+        // (never more than the panel has)
+        val k = if (across > 0f) minOf(1f, 3840f / w) else 1f
+        val to = android.graphics.Rect(0, 0, (w * k).toInt(), (h * k).toInt())
+        texture.setDefaultBufferSize(to.width(), to.height())
+        // (a surface of its own on the same texture, let go of at once: painted through [input], the
+        // canvas would stay its producer and the next film could not have it)
+        val before = framesIn
+        val mine = Surface(texture)
         try {
-            canvas.drawBitmap(bitmap, null, android.graphics.Rect(0, 0, bitmap.width, bitmap.height), null)
+            val canvas = mine.lockHardwareCanvas()
+            try {
+                canvas.drawBitmap(bitmap, from, to, if (k < 1f) android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG) else null)
+            } finally {
+                mine.unlockCanvasAndPost(canvas)
+            }
         } finally {
-            input.unlockCanvasAndPost(canvas)
+            mine.release()
         }
-        true
+        // (a surface the player still holds takes the canvas and shows nothing, without a word)
+        var waited = 0
+        // (a chip drawn in software hears of it only when its frame is through, seconds later)
+        val most = if (softChip) PAINT_WAIT_MS * 6 else PAINT_WAIT_MS
+        while (framesIn == before && waited < most) { Thread.sleep(20); waited += 20 }
+        (framesIn != before).also { if (!it) Log.i(TAG, "the picture painted did not come in $waited ms") }
     }.getOrElse {
         Log.w(TAG, "can't paint the film's surface yet: ${it.message}")
         false
@@ -399,20 +432,25 @@ internal class NeonGlassRenderer private constructor() {
     @Volatile private var wayX = 1f
     @Volatile private var wayY = 0f
     @Volatile private var wetLeft = 0f
+    @Volatile private var rippleWide = 0f
+    @Volatile private var leftWide = 0f
     @Volatile private var leftX = -1f
     @Volatile private var leftY = -1f
+
+    /** Whether a pane [w] wide is the tile of [wide] that took the focus (it grows a little there). */
+    private fun sameWide(w: Float, wide: Float) = wide > 0f && w / wide in 0.9f..1.25f
 
     /**
      * Deep Blue answers the focus: a ring spreads through the water from (x, y) px, where a tile
      * has just taken the focus, bending the film as it passes and catching the light on its crest.
      */
-    fun ripple(x: Float, y: Float) {
+    fun ripple(x: Float, y: Float, wide: Float = 0f) {
         val now = SystemClock.elapsedRealtime()
         val dx = x - rippleX; val dy = y - rippleY
         val far = kotlin.math.hypot(dx, dy)
         // (what had come on the pane left behind goes off from where it had got to)
-        if (far > 1f) { wayX = dx / far; wayY = dy / far; leftX = rippleX; leftY = rippleY; wetLeft = if (rippleAt == 0L) 0f else GlassWeather.grown(now - rippleAt) }
-        rippleX = x; rippleY = y; rippleAt = now
+        if (far > 1f) { wayX = dx / far; wayY = dy / far; leftX = rippleX; leftY = rippleY; leftWide = rippleWide; wetLeft = if (rippleAt == 0L) 0f else GlassWeather.grown(now - rippleAt) }
+        rippleX = x; rippleY = y; rippleWide = wide; rippleAt = now
         handler.post { dirty = true; wake() }
     }
 
@@ -941,8 +979,10 @@ internal class NeonGlassRenderer private constructor() {
                     // (the weather lies on liquid glass in focus alone: it comes while the focus
                     // rests there, and the next press wipes it off the way it went)
                     if (wetKind == 0 || lift < 0.02f || p[i + 5] > 0.5f) GLES20.glUniform4f(uWet, 0f, 0f, 0f, 0f)
-                    else if (rippleX in x..(x + w) && rippleY in y..(y + h)) GLES20.glUniform4f(uWet, wetKind.toFloat(), GlassWeather.grown(wetNow), if (lift < 0.5f) 1f - lift * 2f else 0f, 0f)
-                    else if (leftX in x..(x + w) && leftY in y..(y + h)) GLES20.glUniform4f(uWet, wetKind.toFloat(), wetLeft, (1f - lift).coerceIn(0.001f, 1f), 0f)
+                    // (rain only on the very tile that took the focus, never on a card that came to stand there)
+                    else if (wetKind == 1 && !(if (rippleX in x..(x + w) && rippleY in y..(y + h)) sameWide(w, rippleWide) else sameWide(w, leftWide))) GLES20.glUniform4f(uWet, 0f, 0f, 0f, 0f)
+                    else if (rippleX in x..(x + w) && rippleY in y..(y + h)) GLES20.glUniform4f(uWet, wetKind.toFloat(), GlassWeather.grown(wetNow), if (lift < 0.5f) 1f - lift * 2f else 0f, ((rippleX + rippleY * 3f) % 89f).toInt().toFloat())
+                    else if (leftX in x..(x + w) && leftY in y..(y + h)) GLES20.glUniform4f(uWet, wetKind.toFloat(), wetLeft, (1f - lift).coerceIn(0.001f, 1f), ((leftX + leftY * 3f) % 89f).toInt().toFloat())
                     else GLES20.glUniform4f(uWet, 0f, 0f, 0f, 0f)
                     // (a pane fading by itself, as its words do: a widget out of sight, a tile stepped back)
                     GLES20.glUniform1f(uFade, paneFade * p[i + 23])
@@ -1559,9 +1599,12 @@ vec3 evening(vec3 c) {
     vec3 gold = c * vec3(1.05, 0.92, 0.74) + (1.0 - l) * (1.0 - l) * vec3(0.012, 0.008, 0.045);
     c = mix(c, gold, uEve.x);
     l = dot(c, vec3(0.30, 0.59, 0.11));
-    float warm = smoothstep(0.03, 0.22, c.r - c.b);
+    // (grass is greener than it is red: it only darkens, or a hillside goes to mud, round 67)
+    // (a sun is nearly white: with the sky round it gone amber it was left a grey hole, critic t15)
+    float hot = smoothstep(0.80, 0.96, l);
+    float warm = smoothstep(0.03 - 0.03 * hot, 0.22 - 0.16 * hot, c.r - c.b) * smoothstep(-0.06, 0.04, c.r - c.g);
     float lit = smoothstep(0.30, 0.70, max(c.r, max(c.g, c.b)));
-    vec3 tone = mix(mix(vec3(0.86, 1.0, 1.34), vec3(1.0), lit), mix(vec3(1.0, 0.97, 0.95), vec3(1.10, 0.90, 0.78), lit), warm);
+    vec3 tone = mix(mix(vec3(0.92, 1.0, 1.18), vec3(1.0), lit), mix(vec3(1.0, 0.97, 0.95), vec3(1.10, 0.90, 0.78), lit), warm);
     vec3 dark = mix(vec3(l), c, 0.94) * tone * (0.53 + 0.17 * smoothstep(0.80, 1.0, l));
     return clamp(mix(c, dark, uEve.y), 0.0, 1.0);
 }"""
@@ -2246,30 +2289,41 @@ float noise(vec2 p) {
     vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash4(i).x, hash4(i + vec2(1.0, 0.0)).x, f.x), mix(hash4(i + vec2(0.0, 1.0)).x, hash4(i + vec2(1.0, 1.0)).x, f.x), f.y);
 }
-vec3 drops(vec3 col, vec2 at, vec2 off, vec2 px, vec2 hp, float c, float few, float grown) {
-    vec2 id = floor(at / c);
-    vec4 h = hash4(id + few * 91.0);
-    if (h.w < few) return col;
-    float g = smoothstep(h.z, h.z + 0.22, grown * 1.22);
-    float rad = (0.14 + 0.16 * h.y * h.y) * g;
-    if (rad < 0.02) return col;
-    vec2 v = fract(at / c) - 0.5 - (h.xy - 0.5) * 0.3;
+// Rain: a dozen drops to a tile, each large enough to be seen as one (round 67 read two layers of
+// small ones as brown dust): a lens that gathers the light above it into its foot
+vec3 drops(vec3 col, vec2 at, vec2 px, vec2 hp, float c, float grown) {
+    vec2 q = at + 900.0;
+    vec2 id = floor(q / c);
+    // (no two tiles wet alike)
+    vec4 h = hash4(id + 17.0 + uWet.w);
+    if (h.w < 0.08) return col;
+    float g = smoothstep(h.z * 0.8, h.z * 0.8 + 0.3, grown * 1.12);
+    float rad = (0.062 + 0.085 * h.y * h.y) * (0.35 + 0.65 * g);
+    if (g < 0.02) return col;
+    vec2 v = fract(q / c) - 0.5 - (h.xy - 0.5) * 0.56;
     // (none cut by the rim: a drop there would have run into it)
-    vec2 mid = abs(at - v * c - off);
-    if (mid.x > hp.x - rad * c * 1.35 || mid.y > hp.y - rad * c * 1.35) return col;
+    vec2 mid = abs(at - v * c);
+    if (mid.x > hp.x - rad * c * 1.7 || mid.y > hp.y - rad * c * 1.7) return col;
     // a drop hangs: its foot rounder than its head, no two quite alike
-    v.x *= 1.0 + 0.5 * clamp(-v.y / rad, -0.3, 1.0) * h.x;
-    v.y *= 0.86;
+    v.x *= 1.0 + 0.42 * clamp(-v.y / rad, -0.25, 1.0) * (0.35 + 0.65 * h.x);
+    v.y *= 0.88;
     vec2 n = v / rad;
     float l = length(n);
-    float aa = 1.6 / (rad * c);
-    float in1 = 1.0 - smoothstep(1.0 - aa, 1.0, l);
-    // what is behind stands upside down in it, brighter toward its foot
-    vec3 lens = sharp(px - n * c * 1.5) * (0.95 + 0.4 * n.y) + 0.05 + 0.16 * smoothstep(0.1, 1.0, n.y) * l;
-    lens *= 1.0 - 0.45 * smoothstep(0.62, 1.0, l) * (0.6 - 0.4 * n.y);
-    lens += 0.62 * (1.0 - smoothstep(0.08, 0.3, length(n - vec2(-0.36, -0.42))));
-    // and its shade falls on the glass under it
-    col *= 1.0 - 0.22 * g * (1.0 - smoothstep(0.7, 1.22, length(n - vec2(0.06, 0.2))));
+    float aa = 1.5 / (rad * c);
+    // its shade on the glass under it, soft and the picture's own colour
+    col *= 1.0 - 0.20 * g * (1.0 - smoothstep(0.75, 1.5, length(n - vec2(0.0, 0.24))));
+    float in1 = (1.0 - smoothstep(1.0 - aa, 1.0 + aa, l)) * smoothstep(0.0, 0.25, g);
+    if (in1 <= 0.0) return col;
+    // what is behind, upside down and from wider about than the drop itself
+    vec3 lens = mix(sharp(px - n * rad * c * 5.0), col, 0.35);
+    float bulk = l * l;
+    // the light gathered at the foot, a crescent just inside its edge; the head a little darker
+    float foot = smoothstep(0.15, 0.95, n.y) * smoothstep(0.35, 0.86, l) * (1.0 - smoothstep(0.9, 1.02, l));
+    float head = smoothstep(0.1, 1.0, -n.y) * bulk;
+    vec3 sky = mix(vec3(0.78, 0.90, 1.0), normalize(lens + 0.02) * 1.4, 0.35);
+    lens = lens * (1.04 - 0.34 * head) + sky * (0.05 + 0.10 * (0.5 + 0.5 * n.y));
+    lens += sky * 0.62 * foot;
+    lens += 0.85 * (1.0 - smoothstep(0.06, 0.20, length((n - vec2(-0.34, -0.46)) * vec2(1.0, 1.35))));
     return mix(col, lens, in1);
 }
 vec3 weather(vec3 col, vec2 at, vec2 px, vec2 hp, float d) {
@@ -2278,8 +2332,7 @@ vec3 weather(vec3 col, vec2 at, vec2 px, vec2 hp, float d) {
         // Wiped off the way the focus went: a line over the pane, the drops behind it gone
         float u = dot(at / hp, uWay);
         if (uWet.z > 0.0 && u < mix(-1.45, 1.45, uWet.z) + 0.1 * (noise(at / (14.0 * o)) - 0.5)) return col;
-        col = drops(col, at + 700.0, vec2(700.0), px, hp, 15.0 * o, 0.76, uWet.y);
-        return drops(col, at + 900.0, vec2(900.0), px, hp, 33.0 * o, 0.55, uWet.y * uWet.y);
+        return drops(col, at, px, hp, 74.0 * o, uWet.y);
     }
     // Frost: ice in from the rim, furthest in at the corners, grown in feathers along their way in
     float e = -d / min(hp.x, hp.y);

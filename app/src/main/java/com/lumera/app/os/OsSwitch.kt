@@ -57,7 +57,7 @@ fun OsSwitch(on: Boolean, lit: () -> Float, modifier: Modifier = Modifier) {
         val l = lit()
         val r = CornerRadius(size.height / 2f)
         val full = tail.coerceIn(0f, 1f)
-        val off = lerp(Color.White.copy(alpha = if (marks) 0.3f else 0.2f), Color(0xFF0A1222).copy(alpha = if (marks) 0.42f else 0.2f), l)
+        val off = lerp(Color.White.copy(alpha = if (marks) 0.3f else 0.2f), Color(0xFF0A1222).copy(alpha = if (marks) 0.5f else 0.34f), l)
         if (full < 1f) drawRoundRect(off, cornerRadius = r, alpha = 1f - full)
         if (full > 0f) {
             drawRoundRect(Brush.horizontalGradient(listOf(OsOn.from, OsOn.to)), cornerRadius = r, alpha = full)
