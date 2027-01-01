@@ -71,6 +71,8 @@ jobs:
 
   iphone:
     needs: swift
+    # ([android] in the commit's message: only the Android app is tried)
+    if: "!contains(github.event.head_commit.message, '[android]')"
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -102,20 +104,27 @@ jobs:
         if: always()
         with: { name: phone-shots-iphone, path: shots }
 
-  screens:
-    needs: [android, iphone]
+  # The pictures, each phone's as soon as it is done: branches phone-screens-android, phone-screens-iphone
+  screens-android:
+    needs: android
     if: always()
     runs-on: ubuntu-latest
-    steps:
+    steps: &publish
       - uses: actions/download-artifact@v4
-        with: { pattern: phone-shots-*, merge-multiple: true, path: shots }
-      - name: Publish to the phone-screens branch
+        with: { pattern: "phone-shots-${{ github.job == 'screens-android' && 'android' || 'iphone' }}*", merge-multiple: true, path: shots }
+      - name: Publish the pictures
         run: |
           cd shots && ls
+          B=phone-${{ github.job }}
           printf 'Neon Remote on test phones, %s, run %s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > README.md
-          git init -q -b phone-screens && git add -A
+          git init -q -b "$B" && git add -A
           git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Phone card screenshots"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" phone-screens
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$B"
+  screens-iphone:
+    needs: iphone
+    if: always() && needs.iphone.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps: *publish
 
   # Both files to download: a pre-release, never the repository's "latest" (that one is the TVs')
   publish:

@@ -56,10 +56,18 @@ lock
 shot 2-lock-film
 # the phone's own volume key is the TV's while something plays there
 adb shell input keyevent KEYCODE_VOLUME_UP; sleep 2
+shot 2b-volume; adb shell dumpsys media_session | grep -E "state=|active=|volumeType|Volume key|package=" | head -12
 pressed | grep -q volup && echo "the volume key steers the TV" || fail "the volume key did not reach the box" volume
-for b in "Pause" "On 10 seconds"; do tap "$b" || fail "no '$b' on the lock screen" "$(echo $b | tr ' ' -)"; sleep 2; done
+for b in "Pause" "On 10 seconds"; do tap "$b" || fail "no '$b' on the lock screen" "$(echo $b | tr ' ' -)"; shot "3-$(echo $b | tr ' ' -)"; sleep 2; echo "after $b: $(pressed)"; done
 shot 3-lock-paused
 P1=$(pressed); echo "pressed: $P1"
+if ! echo "$P1" | grep -q '"pause"'; then
+  # where the app stands: its threads, and whether the presses come late
+  adb root > /dev/null 2>&1; sleep 4; adb shell kill -3 $(adb shell pidof $P); sleep 4
+  adb shell 'cat $(ls -t /data/anr/trace_* | head -1)' > "shots/android$API-threads.txt"
+  grep -A22 -E '^"(pool-|tv-line|main)' "shots/android$API-threads.txt" | cut -c1-150 | head -90
+  for i in 1 2 3 4 5 6; do sleep 5; echo "$((i * 5)) s later: $(pressed)"; done
+fi
 echo "$P1" | grep -q '"pause"' || fail "Pause on the card never reached the box" pause
 echo "$P1" | grep -q 'fwd10' || fail "10 seconds on never reached the box" fwd
 REMOTE=$(spot "Remote"); echo "Remote at $REMOTE"
@@ -88,7 +96,7 @@ adb shell cmd statusbar collapse; sleep 1
 adb shell am force-stop $P; sleep 2
 adb shell am start -W -n $P/.RemoteActivity >/dev/null; sleep 15; shot 8-again
 adb logcat -d > /tmp/all.log
-grep -E "NeonRemote|AndroidRuntime|$P" /tmp/all.log | tail -400 > "shots/android$API-log.txt"
+grep -E "NeonRemote|AndroidRuntime|$P" /tmp/all.log | tail -900 > "shots/android$API-log.txt"
 grep -A12 "FATAL EXCEPTION" /tmp/all.log | head -40 | grep . && fail "the app crashed" crash
 grep -E "NeonRemote" /tmp/all.log | grep -v MediaSessionStack | tail -15 | cut -c1-200
 exit $bad
