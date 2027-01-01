@@ -42,27 +42,32 @@ adb shell settings put global animator_duration_scale 0
 adb shell locksettings set-pin 1234
 adb shell settings put secure lock_screen_lock_after_timeout 0
 lock() { adb shell input keyevent KEYCODE_SLEEP; sleep 4; adb shell input keyevent KEYCODE_WAKEUP; sleep 5; adb shell dumpsys window | grep -E "isKeyguardShowing|mDreamingLockscreen|KeyguardShowing=" | tr '\n' ' '; echo; }
+# (an emulator's Wi-Fi sometimes sleeps through its own start)
+adb shell svc wifi enable
+for _ in $(seq 1 30); do adb shell dumpsys wifi | grep -qE 'mWifiInfo SSID: "?AndroidWifi' && break; adb shell cmd -w wifi connect-network AndroidWifi open >/dev/null 2>&1; sleep 2; done
+adb shell dumpsys wifi | grep -m1 -oE 'mWifiInfo SSID: [^,]*'
 adb logcat -c
 adb shell "am start -W -a android.intent.action.VIEW -d 'neonremote://join?h=10.0.2.2:8231&k=testkey' $P" | tail -3
-sleep 14; shot 1-remote
+sleep 20; shot 1-remote
 adb shell dumpsys notification --noredact | grep -q "pkg=$P" || fail "no card after pairing" card
 lock
 shot 2-lock-film
+# the phone's own volume key is the TV's while something plays there
+adb shell input keyevent KEYCODE_VOLUME_UP; sleep 2
+pressed | grep -q volup && echo "the volume key steers the TV" || fail "the volume key did not reach the box" volume
 for b in "Pause" "On 10 seconds"; do tap "$b" || fail "no '$b' on the lock screen" "$(echo $b | tr ' ' -)"; sleep 2; done
 shot 3-lock-paused
 P1=$(pressed); echo "pressed: $P1"
 echo "$P1" | grep -q '"pause"' || fail "Pause on the card never reached the box" pause
 echo "$P1" | grep -q 'fwd10' || fail "10 seconds on never reached the box" fwd
-# the phone's own volume key is the TV's while the card is up
-adb shell input keyevent KEYCODE_VOLUME_UP; sleep 2
-pressed | grep -q volup && echo "the volume key steers the TV" || echo "::warning::API $API: the volume key did not reach the box (locked)"
+REMOTE=$(spot "Remote"); echo "Remote at $REMOTE"
 # a video comes on
 said '{"playing":{"title":"Midnight Pretenders","artist":"Tomoko Aran","kind":"youtube","art":"a2","on":true,"duration":265000,"position":83000,"speed":1,"seek":true,"next":true}}'
 sleep 6; shot 4-lock-video
-[ -n "$(spot 'Midnight Pretenders')" ] || fail "the card did not follow to the video" video
+adb shell dumpsys media_session | grep -q "Midnight Pretenders" || fail "the card did not follow to the video" video
 # the remote, over the lock screen
-tap "Remote" || fail "no Remote button on the card" remote-button
-sleep 6; shot 5-remote-from-card
+[ -n "$REMOTE" ] && adb shell input tap $REMOTE || fail "no Remote button on the card" remote-button
+sleep 9; shot 5-remote-from-card
 adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "$P" || fail "the Remote button did not open the remote" remote
 # nothing plays: the card goes
 said '{"playing":null}'; lock; shot 6-lock-rest

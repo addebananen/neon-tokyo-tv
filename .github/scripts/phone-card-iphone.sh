@@ -19,8 +19,8 @@ rc=$?
 cd ../..
 cp /tmp/neon-shots/*.png shots/ 2>/dev/null
 xcrun simctl spawn "$UDID" log show --info --debug --last 8m --predicate 'subsystem == "com.neontokyo.remote"' --style compact > shots/iphone-app.log 2>/dev/null
-grep -E "error:|Assertion|failed|passed|Test Case" shots/iphone-test.log | sort -u | head -40
-tail -60 shots/iphone-app.log
+grep -E "TIMED|error:|Assertion|failed|passed|Test Case" shots/iphone-test.log | sort -u | head -40
+tail -60 shots/iphone-app.log | cut -c1-200
 tail -c 200000 shots/iphone-test.log > shots/t && mv shots/t shots/iphone-test.log
 for f in shots/iphone-*.png; do sips -Z 1700 "$f" >/dev/null 2>&1; done
 exit $rc

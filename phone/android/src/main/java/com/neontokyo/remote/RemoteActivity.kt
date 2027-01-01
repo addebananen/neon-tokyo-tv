@@ -118,6 +118,7 @@ open class RemoteActivity : Activity() {
         shownAt = Uri.parse(url).let { "${it.host}:${it.port}" }
         val w = web ?: WebView(this).also { v ->
             v.setBackgroundColor(NIGHT)
+            v.alpha = 0f
             v.settings.javaScriptEnabled = true
             v.settings.domStorageEnabled = true
             v.settings.mediaPlaybackRequiresUserGesture = false
@@ -159,6 +160,8 @@ open class RemoteActivity : Activity() {
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, again: Boolean) { keep(url) }
         override fun onPageFinished(view: WebView, url: String) { keep(url) }
+        // (its first picture is the page, never the empty grey before it)
+        override fun onPageCommitVisible(view: WebView, url: String) { if (url != "about:blank") view.animate().alpha(1f).setDuration(180).start() }
 
         override fun onReceivedError(view: WebView, r: WebResourceRequest, e: WebResourceError) {
             if (r.isForMainFrame && r.url.host == shownAt.substringBefore(':')) { shownAt = ""; away() }

@@ -255,14 +255,14 @@ class CardService : Service() {
         if (what !in KEYS) return
         // (seen on the card at once; what the TV says next is the truth, and if it says nothing it is as it was)
         val before = playing
-        before?.after(what)?.takeIf { it != before }?.let { playing = it; show(); regretTo = before; main.removeCallbacks(regret); main.postDelayed(regret, 3_000) }
+        before?.after(what)?.takeIf { it != before }?.let { playing = it; show(); regretTo = before; main.removeCallbacks(regret); main.postDelayed(regret, 6_000) }
         presses.execute { if (!box.press(what)) main.post { main.removeCallbacks(regret); regret.run(); poke() } }
     }
 
     private fun seek(to: Long) {
         val before = playing ?: return
         playing = before.copy(position = to, at = android.os.SystemClock.elapsedRealtime()); show()
-        regretTo = before; main.removeCallbacks(regret); main.postDelayed(regret, 3_000)
+        regretTo = before; main.removeCallbacks(regret); main.postDelayed(regret, 6_000)
         presses.execute { box.seek(to) }
     }
 

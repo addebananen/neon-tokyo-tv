@@ -2,6 +2,7 @@ import ActivityKit
 import AppIntents
 import SwiftUI
 import WidgetKit
+import os
 
 @main
 struct NeonCardBundle: WidgetBundle {
@@ -13,6 +14,7 @@ struct NeonCardBundle: WidgetBundle {
 struct CardWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: CardAttributes.self) { context in
+            let _ = Logger(subsystem: "com.neontokyo.remote", category: "drawn").notice("\(context.state.title, privacy: .public) \(context.state.on ? "on" : "off", privacy: .public)")
             LockCard(tv: context.attributes.tv, s: context.state)
                 .activityBackgroundTint(Color(red: 0.02, green: 0.043, blue: 0.118))
                 .activitySystemActionForegroundColor(.white)

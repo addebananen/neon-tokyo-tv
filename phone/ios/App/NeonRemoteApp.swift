@@ -28,6 +28,8 @@ final class Screen: ObservableObject {
     enum Shows: Equatable { case looking, asking, page(URL), away }
     @Published var shows: Shows = .looking
     @Published var howTo = false
+    /// The page is drawn: until then a small light turns, never an empty screen.
+    @Published var drawn = false
     @Published var change: (at: String, key: String)?
     weak var web: WKWebView?
     private let box = Box.shared
@@ -108,7 +110,9 @@ struct Root: View {
         ZStack {
             night.ignoresSafeArea()
             switch screen.shows {
-            case .page(let url): Page(url: url, screen: screen).ignoresSafeArea()
+            case .page(let url):
+                Page(url: url, screen: screen).ignoresSafeArea().opacity(screen.drawn ? 1 : 0).animation(.easeOut(duration: 0.18), value: screen.drawn)
+                if !screen.drawn { ProgressView().tint(.white.opacity(0.7)) }
             case .looking where Box.shared.paired: ProgressView().tint(.white.opacity(0.7))
             case .looking: words("Looking for your TV", "The iPhone and the TV need the same Wi-Fi. The first time, iOS asks about devices on your network: allow it.") { ProgressView().tint(.white) }
             case .asking: words("Where is the TV?", "On the TV: Settings, Phone. Scan the code there with the Camera and choose “Open in the app”, or type the address it shows.") {
@@ -220,6 +224,9 @@ struct Page: UIViewRepresentable {
             if u.scheme == "http" || u.scheme == "https" { UIApplication.shared.open(u) }
             decisionHandler(.cancel)
         }
+
+        func webView(_ w: WKWebView, didStartProvisionalNavigation n: WKNavigation!) { screen.drawn = false }
+        func webView(_ w: WKWebView, didFinish n: WKNavigation!) { screen.drawn = true }
 
         func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) {
             if (e as NSError).code == NSURLErrorCancelled { return }

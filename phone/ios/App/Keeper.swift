@@ -192,7 +192,7 @@ final class Keeper {
         if state != before {
             put(force: false)
             regret?.cancel()
-            regret = Task { [weak self] in try? await Task.sleep(for: .seconds(3)); guard !Task.isCancelled, let self else { return }; self.state = before; self.put(force: false) }
+            regret = Task { [weak self] in try? await Task.sleep(for: .seconds(6)); guard !Task.isCancelled, let self else { return }; self.state = before; self.put(force: false) }
         }
         if line == nil { follow() }
         var ok = await box.press(key)
