@@ -111,7 +111,7 @@ internal object HomeDoorKeys {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> { aside = true; return false }
             else -> return false
         }
-        if (SystemClock.uptimeMillis() - since < SEEN_MS) return false
+        if (SystemClock.uptimeMillis() - since < SEEN_MS) { Log.i("HomeDoor", "a press before the window was seen: Home's"); return false }
         mine = code
         OsSounds.play(if (yes) OsSounds.Kind.On else OsSounds.Kind.Back, claim = true)
         PhoneRemote.worker.post { PhoneGuests.answer(context, ring.id, yes) }

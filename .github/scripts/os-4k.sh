@@ -1875,7 +1875,12 @@ print(a[0] if a else sys.argv[2])" "$pd" "$(dirname "$0")/photo-fixture.jpg"); [
     sleep 4; SHOT_NOW=1 shot phone-door-window
     adb shell input keyevent 23
     SHOT_NOW=1 shot phone-door-in
-    door_log "light is at Home" 1 || fail "the door: OK didn't let the guest in"
+    # (on the slow emulator the press can land in the window that is just leaving: said again once,
+    # with what was in front written down; a door that won't open at all still fails)
+    door_log "light is at Home" 1 || {
+      echo "the door, OK not taken: $(adb shell dumpsys window 2>/dev/null | grep -m 1 mCurrentFocus | tr -d '\r')" >> "$pc"; adb logcat -d -s HomeDoor:I PhoneGuests:I | tail -n 5 >> "$pc"
+      echo "::warning::the door: the first OK wasn't taken (see phone-connect.txt)"
+      adb shell input keyevent 23; door_log "light is at Home" 1 || fail "the door: OK didn't let the guest in"; }
     sleep 2; SHOT_NOW=1 shot phone-door-light
     wait "$askp"; gk=$(sed -n 's/.*"k":"\([^"]*\)".*/\1/p' /tmp/door.txt)
     [ -n "$gk" ] || fail "the door: the guest never got a key ($(cat /tmp/door.txt))"
