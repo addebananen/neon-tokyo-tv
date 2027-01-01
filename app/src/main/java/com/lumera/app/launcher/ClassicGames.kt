@@ -145,55 +145,18 @@ internal fun cartridgeTag(console: RetroLibrary.Console): String {
 }
 
 /**
- * A game's box, small (a card's slot): its art where there is some, else a box drawn in its
- * console's colour with the console's mark in the middle. The library's grid draws [CoverFace].
+ * A game's box, small (a card's slot), in the shape it had, as on the game view's shelves ([BoxOnShelf]): a wide
+ * one in a tall slot stood between two smeared bands. With no picture, its own sun over the sea ([PlainBox]).
  */
 @Composable
 private fun BoxFace(game: RetroLibrary.Game, art: ImageBitmap?, shape: RoundedCornerShape, modifier: Modifier = Modifier) {
-    val console = game.console
-    Box(
-        modifier
-            .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    0f to lerp(console.color, Color(0xFF0A1430), 0.35f),
-                    0.62f to lerp(console.color, Color(0xFF050A1A), 0.72f),
-                    1f to Color(0xFF050A1A)
-                )
-            )
-    ) {
-        if (art != null && art.width > art.height * 1.1f) {
-            // A wide box (Super Nintendo's) whole in the upright slot, on a soft field of itself,
-            // never cut to "RIO WORLD" (games critic 4)
-            // (the same field as the game view's covers, [CoverFace]: a dim blurred copy read as two
-            // dark bands here; visual critic 10)
-            val field = rememberColoursOf(art)
-            if (field != null) Image(field, null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
-            Image(art, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-        } else if (art != null) {
-            Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        } else {
-            // (in a card's small slot: the console's mark small at the top, one line, and the
-            // glyph of what it is, as the game view's and the library's plain covers draw it;
-            // games visual critic 9 read lettered tiles here beside the glyph covers there)
-            Box(Modifier.fillMaxWidth().height(3.dp).background(console.color.copy(alpha = 0.9f)))
-            BasicText(
-                cartridgeTag(console),
-                style = TextStyle(
-                    fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 9.sp, letterSpacing = 0.5.sp,
-                    color = Color.White.copy(alpha = 0.86f), textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                ),
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp)
-            )
-            NeonGlyph(
-                consoleGlyph(console),
-                lerp(console.color, Color.White, 0.55f).copy(alpha = 0.7f),
-                Modifier.align(Alignment.Center).padding(top = 10.dp).size(24.dp),
-                plain = true, lines = true
-            )
-        }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        if (art != null) Image(
+            art, null, contentScale = ContentScale.Fit,
+            modifier = Modifier.aspectRatio(art.width / art.height.toFloat(), matchHeightConstraintsFirst = art.width < art.height).clip(RoundedCornerShape(4.dp))
+                .drawWithContent { drawContent(); drawRoundRect(Color.White.copy(alpha = 0.16f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx())) }
+        )
+        else PlainBox(game.console.color, "", "", null, Modifier.fillMaxSize().clip(shape), of = game.name)
     }
 }
 

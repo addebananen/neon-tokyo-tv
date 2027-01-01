@@ -273,7 +273,7 @@ internal fun WallCover(captures: List<GameCapture.Capture>, onFocus: (Boolean) -
     var focused by remember { mutableStateOf(false) }
     val k by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 180 else 240), label = "wallCover")
     val shape = RoundedCornerShape(10.dp)
-    Box(Modifier.fillMaxWidth().padding(horizontal = BoxSide)) {
+    Box(Modifier.fillMaxWidth().padding(start = BoxSide, end = BoxSide, top = PlayedRoom)) {
         Surface(
             onClick = onClick,
             modifier = Modifier.fillMaxWidth().height(PlayedTall).onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) },

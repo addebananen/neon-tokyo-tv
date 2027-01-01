@@ -501,7 +501,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                                         val k = i.key as? String ?: continue
                                         if (k.startsWith("head:") || i.offset.y == last) continue
                                         last = i.offset.y
-                                        val tall = if (k.startsWith("lately:") || k == "wall") PlayedTall else ShelfTall
+                                        val tall = if (k.startsWith("lately:") || k == "wall") PlayedRoom + PlayedTall else ShelfTall
                                         val lit = if (inCovers && !wallOn) info.visibleItemsInfo.firstOrNull { it.key == at && it.offset.y == i.offset.y } else null
                                         glassShelf(
                                             (i.offset.y - info.viewportStartOffset).toFloat() + tall.toPx(), Side.toPx() - BoxSide.toPx(), size.width - Side.toPx() + BoxSide.toPx(),

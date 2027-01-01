@@ -88,6 +88,8 @@ internal val ShelfUnder = 14.dp
 internal val BoxSide = 8.dp
 /** The screens of the first shelf, and their tags under it. */
 internal val PlayedTall = 136.dp
+/** What the one in focus grows into over it: cut flat there without. */
+internal val PlayedRoom = 9.dp
 internal val PlayedTag = 48.dp
 
 private val Night = Color(0xFF050A1A)
@@ -179,21 +181,31 @@ private fun DrawScope.rim(lit: Float, corner: Dp) {
     drawRoundRect(Night.copy(alpha = 0.5f * lit), Offset(i, i), Size(size.width - i * 2f, size.height - i * 2f), CornerRadius((corner.toPx() - i).coerceAtLeast(1f)), style = Stroke(1.2.dp.toPx()))
 }
 
-/** Where it touches the glass, and what the glass gives back of its foot. */
+/**
+ * Where it touches the glass, and what the glass gives back of its foot: fainter with every step down and
+ * gone within the glass's depth (a night laid over it ended in a dark slab under each box).
+ */
 private fun DrawScope.onGlass(art: ImageBitmap?, color: Color, lit: Float) {
-    val d = ShelfUnder.toPx()
+    val d = ShelfUnder.toPx() * 0.86f
+    val k = 0.3f + 0.24f * lit
     if (art != null) {
-        // (a thin slice of its own foot, turned over and gone within the glass's depth)
-        val slice = (art.height * 0.09f).toInt().coerceAtLeast(1)
-        drawContext.transform.let { t ->
-            drawContext.canvas.save()
-            t.translate(0f, size.height * 2f)
-            t.scale(1f, -1f, Offset.Zero)
-            drawImage(art, IntOffset(0, art.height - slice), IntSize(art.width, slice), IntOffset(0, (size.height - d).toInt()), IntSize(size.width.toInt(), d.toInt() + 1), alpha = 0.2f + 0.16f * lit)
-            drawContext.canvas.restore()
+        val steps = 8
+        val slice = (art.height * 0.09f).toInt().coerceAtLeast(steps)
+        drawContext.canvas.save()
+        drawContext.transform.translate(0f, size.height * 2f)
+        drawContext.transform.scale(1f, -1f, Offset.Zero)
+        for (i in 0 until steps) {
+            val from = slice * i / steps
+            val to = slice * (i + 1) / steps
+            val y0 = (d * i / steps).toInt()
+            val y1 = (d * (i + 1) / steps).toInt()
+            val left = 1f - (i + 0.5f) / steps
+            drawImage(art, IntOffset(0, art.height - to), IntSize(art.width, (to - from).coerceAtLeast(1)), IntOffset(0, size.height.toInt() - y1), IntSize(size.width.toInt(), (y1 - y0).coerceAtLeast(1)), alpha = k * left * left)
         }
-    } else drawRect(color.copy(alpha = 0.16f + 0.12f * lit), Offset(0f, size.height), Size(size.width, d))
-    drawRect(Brush.verticalGradient(0f to Night.copy(alpha = 0.2f), 1f to Night, startY = size.height, endY = size.height + d), Offset(0f, size.height), Size(size.width, d + 1f))
+        drawContext.canvas.restore()
+    } else drawRect(Brush.verticalGradient(0f to color.copy(alpha = k * 0.8f), 1f to color.copy(alpha = 0f), startY = size.height, endY = size.height + d), Offset(0f, size.height), Size(size.width, d))
+    // (its own weight: a breath of shade right under it)
+    drawRect(Brush.verticalGradient(0f to Night.copy(alpha = 0.55f), 1f to Night.copy(alpha = 0f), startY = size.height, endY = size.height + 4.dp.toPx()), Offset(0f, size.height), Size(size.width, 4.dp.toPx()))
 }
 
 /** A game's box on its shelf: in its own shape, whole, standing on the glass. */
@@ -248,7 +260,7 @@ internal fun PlayedScreen(
     val who = remember(g.key, RetroPeople.now) { whoLeft(context, g) }
     val at = remember(g.key) { playedWords(playedAt(context, g))?.removePrefix("Played ") }
     Standing(
-        modifier, PlayedTall + PlayedTag, size, PlayedTag, waiting, onFocus, onPlay, onHold, placed,
+        modifier, PlayedRoom + PlayedTall + PlayedTag, size, PlayedTag, waiting, onFocus, onPlay, onHold, placed,
         under = { lit -> onGlass(pic, g.color, lit) },
         over = { lit ->
             Row(Modifier.align(Alignment.BottomStart).padding(start = BoxSide, end = BoxSide).fillMaxWidth().height(PlayedTag - ShelfUnder), verticalAlignment = Alignment.CenterVertically) {
@@ -274,7 +286,7 @@ internal fun PlayedScreen(
             else {
                 // (no screen and no wide picture: its box, whole, in its own colour's light)
                 val box = rememberCover(g)
-                if (box == null) PlainBox(g.color, "", "", null, Modifier.fillMaxSize())
+                if (box == null) PlainBox(g.color, "", "", null, Modifier.fillMaxSize(), of = g.title)
                 else {
                     Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(0f to lerp(g.color, Night, 0.3f), 1f to lerp(g.color, Night, 0.86f), center = Offset(this.size.width / 2f, this.size.height * 0.45f), radius = this.size.width * 0.62f)) })
                     Image(box, null, contentScale = ContentScale.Fit, modifier = Modifier.align(Alignment.Center).padding(vertical = 9.dp).fillMaxHeight().clip(RoundedCornerShape(4.dp)))
@@ -335,8 +347,8 @@ private fun rememberPlayedPicture(g: AnyGame): ImageBitmap? {
  * picture that hadn't come.) With a [glyph] it is a way in, not a game.
  */
 @Composable
-internal fun PlainBox(color: Color, title: String, console: String, glyph: Glyph?, modifier: Modifier) {
-    val seed = remember(title, console) { (title + console).fold(7) { h, c -> h * 31 + c.code } and 0x7fffffff }
+internal fun PlainBox(color: Color, title: String, console: String, glyph: Glyph?, modifier: Modifier, /** Whose sun it is, where its name isn't written on it. */ of: String = title) {
+    val seed = remember(of) { seaOf(of) }
     val c = remember(color) { shadeOf(color) }
     Box(modifier.drawBehind { ownSea(c, seed, sun = glyph == null) }) {
         if (console.isNotEmpty()) BasicText(
@@ -351,6 +363,9 @@ internal fun PlainBox(color: Color, title: String, console: String, glyph: Glyph
         )
     }
 }
+
+/** The same sun for the same game wherever it stands. */
+internal fun seaOf(title: String): Int = title.fold(7) { h, c -> h * 31 + c.code } and 0x7fffffff
 
 /** [PlainBox]'s picture: the sky going from night to [c], the sun cut by its bands, and its light lying on the sea. */
 internal fun DrawScope.ownSea(c: Color, seed: Int, sun: Boolean = true) {

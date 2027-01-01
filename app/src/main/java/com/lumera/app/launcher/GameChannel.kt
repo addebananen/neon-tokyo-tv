@@ -1398,7 +1398,7 @@ private fun ownBox(context: android.content.Context, g: AnyGame): ImageBitmap {
     val color = shadeOf(g.color)
     // (the very picture it wears on the shelf: the low sun over the sea, its own for each game)
     val name = g.classic?.console?.name ?: if (g.pc != null) "PC" else "Game"
-    val seed = (g.title + name).fold(7) { n, ch -> n * 31 + ch.code } and 0x7fffffff
+    val seed = seaOf(g.title)
     androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
         androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(c), androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat())
     ) { ownSea(color, seed) }

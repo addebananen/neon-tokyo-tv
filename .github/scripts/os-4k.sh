@@ -777,7 +777,7 @@ s0=$(adb logcat -d -s GameSearch:I | grep -c "drawn")
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es allgames search:Mar > /dev/null 2>&1
 for _ in $(seq 1 60); do [ "$(adb logcat -d -s GameSearch:I | grep -c "drawn")" -gt "$s0" ] && break; sleep 0.5; done
 adb logcat -d -s GameSearch:I | grep -q " found" || echo "::warning::the game view's search found nothing for its typed name"
-sleep 5
+sleep 14
 shot games-search
 key BACK; sleep 3; key BACK; sleep 3
 # A console's player fetched by the box from libretro's own server and unpacked (the CI's one real
