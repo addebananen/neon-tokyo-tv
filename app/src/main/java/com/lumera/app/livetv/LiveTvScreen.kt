@@ -284,9 +284,10 @@ fun LiveTvScreen(
         replayNext = 0L
     }
     /** Plays the channel at [at] in [among], asked for from outside; one that is on already stays on. */
-    fun playAsked(among: List<IptvChannel>, at: Int) {
+    fun playAsked(among: List<IptvChannel>, at: Int, from: Long = 0L) {
         clearPanels()
-        if (playing != null && lastPlayed == among.getOrNull(at)?.id) return
+        if (from == 0L && playing != null && lastPlayed == among.getOrNull(at)?.id) return
+        replayNext = from
         ask++
         playing = among to at
     }
@@ -558,7 +559,7 @@ fun LiveTvScreen(
                 val among = favouriteChannels.takeIf { channel in it }
                     ?: channels.takeIf { osGuide && channel in it }
                     ?: listOf(channel)
-                playAsked(among, among.indexOf(channel))
+                playAsked(among, among.indexOf(channel), from = LiveTv.wantedFrom())
                 LiveTv.want(null)
             }
             LaunchedEffect(focusList) {
@@ -1055,7 +1056,9 @@ fun LiveTvScreen(
                 now = System.currentTimeMillis()
             },
             startOver = startOverNext,
-            replayFrom = replayNext
+            replayFrom = replayNext,
+            handBack = guideHeroShown,
+            profileId = profileId
         )
     } }
 

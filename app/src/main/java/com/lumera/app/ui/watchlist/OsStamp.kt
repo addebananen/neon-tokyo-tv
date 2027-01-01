@@ -74,6 +74,10 @@ internal object OsStamps {
     fun of(context: Context, profile: Int?, title: String): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key(profile, title), null)
 
+    /** Every title this profile has a word on. */
+    fun all(context: Context, profile: Int?): Map<String, String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all.mapNotNull { (k, v) -> (v as? String)?.takeIf { k.startsWith("${profile ?: 0}|") }?.let { k.substringAfter('|') to it } }.toMap()
+
     fun set(context: Context, profile: Int?, title: String, word: String?) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .apply { if (word == null) remove(key(profile, title)) else putString(key(profile, title), word) }.apply()

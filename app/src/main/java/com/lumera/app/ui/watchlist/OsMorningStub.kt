@@ -196,7 +196,7 @@ private fun StubCard(s: OsMorningStub.Stub, modifier: Modifier) {
                 !s.with.isNullOrBlank() -> "${s.admit.trim()} and ${s.with.trim()}"
                 else -> s.admit.trim()
             }
-            BoardWords(listOfNotNull(OsTickets.episode(s.row.id), "Admitted $who").joinToString("  \u00B7  "), 12.5f, alpha = 0.74f)
+            BoardWords(listOfNotNull(OsTickets.episode(s.row.id), "Admit $who").joinToString("  \u00B7  "), 12.5f, alpha = 0.74f)
         }
         // (the stub: its own piece of the paper, torn along the same edge)
         Box(

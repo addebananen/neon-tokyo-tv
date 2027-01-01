@@ -93,6 +93,8 @@ class TitleAhead @Inject constructor(
             picture?.let { url ->
                 DetailsHint.put(key, url, poster?.ifBlank { null } ?: meta?.poster, name ?: meta?.name)
                 backdropRequest(context, url, null)?.let { coil.Coil.imageLoader(context).enqueue(it.request) }
+                // (and whether somebody's face stands where the words will)
+                OsFaceRoom.look(context, url)
             }
             Log.i("NeonAhead", "$key read ahead in ${android.os.SystemClock.elapsedRealtime() - began} ms")
         }
@@ -162,8 +164,9 @@ internal fun overlaid(meta: com.lumera.app.data.model.stremio.MetaItem, enrichme
     genres = enrichment.genres.ifEmpty { meta.genres },
     // Release info
     releaseInfo = enrichment.releaseInfo ?: meta.releaseInfo,
-    // Rating from TMDB
-    imdbRating = enrichment.rating?.let {
+    // Rating from TMDB (never in the OS: it stands beside IMDb's badge there, and is another
+    // crowd's score: Elf said 6.7 on its page and 7.1 in the watch room, whole-OS critic round 66)
+    imdbRating = if (NeonOs.active) meta.imdbRating else enrichment.rating?.let {
         String.format(java.util.Locale.US, "%.1f", it)
     } ?: meta.imdbRating,
     // Runtime

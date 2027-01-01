@@ -82,7 +82,16 @@ fun WatchlistScreen(
     val savedMovies by viewModel.movieItems.collectAsState()
     val savedSeries by viewModel.seriesItems.collectAsState()
     // Neon Tokyo OS: what was watched lately, under what is saved (Netflix's viewing history)
-    val watchedLately by viewModel.watchedLately.collectAsState()
+    val watchedTitles by viewModel.watchedLately.collectAsState()
+    // (and the matches of the household's team, among them by when they were seen)
+    val matches = if (com.lumera.app.os.NeonOs.box) com.lumera.app.livetv.OsMatchTickets.list else emptyList()
+    if (com.lumera.app.os.NeonOs.box) LaunchedEffect(currentProfile?.id) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.livetv.OsMatchTickets.load(context, currentProfile?.id ?: 0) }
+    }
+    val hiddenScores = com.lumera.app.livetv.OsLiveScore.hidden
+    val watchedLately = remember(watchedTitles, matches, hiddenScores) {
+        if (matches.isEmpty()) watchedTitles else (watchedTitles + matches.map { osMatchWatched(it, hiddenScores) }).sortedByDescending { it.at }
+    }
     val showWatched = com.lumera.app.os.NeonOs.active && watchedLately.isNotEmpty()
     var order by remember { mutableStateOf(WatchlistOrder.fromSaved(context)) }
     // Neon Tokyo OS: a short list stands on one row, films and series together: two titles filled two
@@ -570,7 +579,15 @@ fun WatchlistScreen(
                         // first, and the rail stays shut, critic film round 37)
                         upRequester = if (upcoming.isNotEmpty()) comingUpFirst else if (movies.isNotEmpty() || series.isNotEmpty() || starting) entryRequester else null,
                         onOpen = onMovieClick,
-                        onForget = { viewModel.forget(it) },
+                        onForget = { w ->
+                            val m = matches.firstOrNull { it.id == w.item.id }
+                            if (m == null) viewModel.forget(w) else {
+                                val whose = currentProfile?.id ?: 0
+                                com.lumera.app.livetv.OsMatchTickets.forget(context, whose, m.id)
+                                viewModel.forgotten.value = OsForgotten(m.id, m.name, emptyList()) { com.lumera.app.livetv.OsMatchTickets.putBack(context, whose, m) }
+                            }
+                        },
+                        matches = matches,
                         // (after Undo the focus to the title put back, critic film round 47)
                         focusId = restoredId,
                         onFocusedId = { viewModel.restored.value = null },
@@ -603,6 +620,21 @@ fun WatchlistScreen(
         }
     }
     } // CompositionLocalProvider
+}
+
+/**
+ * A match among what was watched: its score on the ticket as it was seen. Left midway the score stands
+ * on the stub, over "SO FAR"; with scores hidden neither says it.
+ */
+internal fun osMatchWatched(m: com.lumera.app.livetv.OsMatchSeen, hidden: Boolean): OsWatched {
+    val score = m.score?.takeIf { !hidden }
+    return OsWatched(
+        item = MetaItem(id = m.id, type = "match", name = m.name, poster = null),
+        at = m.at, ids = emptyList(), done = m.done,
+        left = if (m.done) null else score?.let { it.words to "SO FAR" }
+            ?: (com.lumera.app.ui.player.base.durationWords(m.seenMs.coerceAtLeast(60_000L)) to "SEEN"),
+        episode = if (!m.done) m.league else listOfNotNull(score?.let { it.words + (it.extra?.let { x -> " $x" } ?: "") }, m.league).joinToString("  \u00B7  ").ifEmpty { null }
+    )
 }
 
 /** The empty list's headline, and as titles are saved out of its row. */
@@ -685,7 +717,9 @@ private fun OsWatchedRow(
     focusId: String? = null,
     onFocusedId: () -> Unit = {},
     /** No hold hint while the Undo notice stands: OK then only undoes. */
-    holdsOff: Boolean = false
+    holdsOff: Boolean = false,
+    /** The matches among [list], by their ids. */
+    matches: List<com.lumera.app.livetv.OsMatchSeen> = emptyList()
 ) {
     val now = remember { System.currentTimeMillis() }
     val yearFirst = year != null && remember { osYearLeads(now) }
@@ -715,13 +749,28 @@ private fun OsWatchedRow(
     }
     // (the one word said about each, stamped on its ticket)
     val stamped = remember(list, profileId, said) { list.associate { it.item.id to OsStamps.of(context, profileId, it.item.id) } }
+    val matchOf = remember(matches) { matches.associateBy { it.id } }
+    // (how one left midway ended, for its ticket's menu: the season's list, as Home's hockey has it)
+    var games by remember { mutableStateOf(com.lumera.app.livetv.OsLiveScore.seen) }
+    if (matches.isNotEmpty()) LaunchedEffect(matches.size) { com.lumera.app.livetv.OsLiveScore.games(context)?.let { games = it } }
+    @Composable
+    fun Ticket(w: OsWatched, onClick: () -> Unit, modifier: Modifier = Modifier, first: Boolean = false, word: String? = null, stamp: (@Composable () -> Unit)? = null, held: Boolean = false, onHold: (() -> Unit)? = null) {
+        val m = matchOf[w.item.id]
+        val hide = com.lumera.app.livetv.OsLiveScore.hidden
+        OsTicket(
+            w, admit = admit, whenLine = osTicketWhen(w.at, now), onClick = onClick, modifier = modifier, first = first,
+            with = with[w.item.id], colours = if (m == null) colours[w.item.id] else null, word = word, stamp = stamp, held = held, onHold = onHold,
+            art = if (m == null) null else { { com.lumera.app.livetv.OsMatchArt(m.first, m.second) } },
+            foot = if (m == null) null else remember(m, hide) { com.lumera.app.livetv.OsMatchTickets.foot(m, hide) }
+        )
+    }
     var wording by remember { mutableStateOf<OsWatched?>(null) }
     wording?.let { w ->
         OsStampPicker(
             title = w.item.name,
             now = remember(w) { stamped[w.item.id] },
             ticket = { stamp ->
-                OsTicket(w, admit = admit, whenLine = osTicketWhen(w.at, now), onClick = {}, with = with[w.item.id], colours = colours[w.item.id], stamp = stamp, held = true)
+                Ticket(w, onClick = {}, stamp = stamp, held = true)
             },
             onSay = { word -> OsStamps.set(context, profileId, w.item.id, word); said++ },
             onClose = { wording = null }
@@ -739,6 +788,14 @@ private fun OsWatchedRow(
             title = w.item.name,
             subtitle = "Watched " + osTicketWhen(w.at, now).let { it.replaceFirstChar { c -> if (it.startsWith("Today") || it.startsWith("Yesterday") || it.startsWith("Last") || it.startsWith("Earlier")) c.lowercaseChar() else c } },
             choices = buildList<Pair<String, () -> Unit>> {
+                // (a match: seen again off the channel's archive while it keeps it, and how it ended only when asked)
+                matchOf[w.item.id]?.let { m ->
+                    val c = (com.lumera.app.livetv.LiveTv.state.value as? com.lumera.app.livetv.LiveTv.State.Ready)?.index?.byId?.get(m.channel)
+                    if (c != null && com.lumera.app.livetv.Catchup.canReplay(c, com.lumera.app.livetv.Programme(m.start, m.stop, m.title), System.currentTimeMillis()))
+                        add("Watch it again" to { com.lumera.app.livetv.LiveTv.wantAgain(m.channel, m.start) })
+                    if (!m.done && !m.told && com.lumera.app.livetv.OsMatchTickets.ended(m, games, System.currentTimeMillis()) != null)
+                        add("Tell me how it ended" to { com.lumera.app.livetv.OsMatchTickets.tell(context, profileId ?: 0, m, games); android.util.Log.i("NeonWatched", "match: told how it ended") })
+                }
                 add((if (stamped[w.item.id] == null) "Stamp it with a word" else "Another word for it") to { wording = w })
                 others.take(5).forEach { name ->
                     if (now0 == name) add("Not with $name" to { say(null) }) else add("Watched with $name" to { say(name) })
@@ -799,22 +856,19 @@ private fun OsWatchedRow(
                 )
             }
             itemsIndexed(list, key = { _, w -> w.item.id }) { i, w ->
-                OsTicket(
+                Ticket(
                     w,
-                    admit = admit,
-                    whenLine = osTicketWhen(w.at, now),
                     first = i == 0 && !yearFirst,
-                    with = with[w.item.id],
-                    colours = colours[w.item.id],
                     word = stamped[w.item.id],
-                    onClick = { onOpen(w.item) },
+                    // (a match has no page: its own menu is what OK opens)
+                    onClick = { if (w.item.id in matchOf) menu = i to w else onOpen(w.item) },
                     onHold = { menu = i to w },
                     modifier = Modifier
                             .focusRequester(requesters[i])
                             .then(if (i == 0 && !yearFirst && entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
                             .then(if (i == 0 && !yearFirst) Modifier.focusProperties { left = drawerRequester } else Modifier)
                             .onFocusChanged { f -> if (f.isFocused) focusedAt = i else if (focusedAt == i) focusedAt = -1 }
-                            .osAhead { this.title(w.item.type, w.item.id, w.item.addonBaseUrl, w.item.name, w.item.background, w.item.poster, card = w.item) }
+                            .osAhead { if (w.item.type != "match") this.title(w.item.type, w.item.id, w.item.addonBaseUrl, w.item.name, w.item.background, w.item.poster, card = w.item) }
                 )
             }
             if (year != null && !yearFirst) item(key = "year") { OsYearCard(year, profileId, onYear, Modifier.focusRequester(yearCard)) }

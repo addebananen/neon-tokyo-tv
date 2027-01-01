@@ -568,12 +568,14 @@ private fun DetailsScreenBody(
         if (hint != null && (!contentReady || contentAlpha < 1f)) {
             val ctx = LocalContext.current
             val early = remember(hint) { backdropRequest(ctx, hint.first, hint.second) }
+            val room = if (com.lumera.app.os.NeonOs.box) rememberFaceRoom(hint.first.takeIf { early?.wash == false }) else null
             AsyncImage(
                 model = early?.request,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(if (room != null) Modifier.osFaceRoom(room, bg) else Modifier)
                     .graphicsLayer { scaleX = backdropScale; scaleY = backdropScale }
                     .alpha(if (early?.wash == true) 0.5f else 0.84f)
             )
@@ -613,6 +615,7 @@ private fun DetailsScreenBody(
             val backdrop = remember(currentMovie.background, currentMovie.poster, osStill) {
                 backdropRequest(detailsContext, if (osStill != null) osStill else currentMovie.background, currentMovie.poster)
             }
+            val faceRoom = if (com.lumera.app.os.NeonOs.box) rememberFaceRoom((osStill ?: currentMovie.background)?.takeIf { backdrop?.wash == false }) else null
             Box(modifier = Modifier.graphicsLayer { alpha = contentAlpha }.onPreviewKeyEvent { e ->
                 if (e.type == KeyEventType.KeyDown) osHeroKeys.intValue++
                 false
@@ -624,6 +627,8 @@ private fun DetailsScreenBody(
                 // The artwork in its own colours on the right, where nothing is written over it
                 modifier = Modifier
                     .fillMaxSize()
+                    // (somebody's face in it keeps clear of the words)
+                    .then(if (faceRoom != null) Modifier.osFaceRoom(faceRoom, bg) else Modifier)
                     .graphicsLayer { scaleX = backdropScale; scaleY = backdropScale }
                     // Neon Tokyo OS: the shot keeps drifting closer and a neon light leak crosses it once
                     .kenBurns()
@@ -1503,7 +1508,8 @@ private fun DetailsScreenBody(
                             none = state.sourcesNone && !state.lookingAgain && !osNotOut,
                             still = state.lookedAgain,
                             likely = state.likelySource,
-                            airing = airing
+                            airing = airing,
+                            short = state.left?.id == resumePlaybackId && resumePlaybackId != null
                         )
                         }
                     }
@@ -3201,7 +3207,9 @@ private fun BestSourceLine(
     /** OS: what the best source most likely is, from the last visit or the last title of its kind */
     likely: List<String> = emptyList(),
     /** OS: the On TV button has the focus: its channel and times, in place of Play's source */
-    airing: String? = null
+    airing: String? = null,
+    /** OS: where Resume picks up stands before it: no add-on's name then, six facts were too many for one line (whole-OS round 66) */
+    short: Boolean = false
 ) {
     val shade = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 8f)
     if (airing != null) {
@@ -3254,6 +3262,14 @@ private fun BestSourceLine(
                     color = textColor.copy(alpha = 0.6f),
                     maxLines = 1
                 )
+                // (what Play does meanwhile: it shone over a line that said there was nothing yet,
+                // whole-OS critic round 66)
+                if (com.lumera.app.os.NeonOs.active) Text(
+                    text = "  \u00B7  Play starts it once found",
+                    style = MaterialTheme.typography.bodyMedium.copy(shadow = shade),
+                    color = textColor.copy(alpha = 0.6f),
+                    maxLines = 1
+                )
             } else if (none) {
                 // (OS: said, not left blank: an empty line read as still looking, and Play then
                 // opened an empty list; the ring is the dot of a best source, hollow, critic film
@@ -3296,7 +3312,7 @@ private fun BestSourceLine(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
-            best.addon?.let {
+            best.addon?.takeIf { !short }?.let {
                 Text(
                     text = "  ·  $it",
                     style = MaterialTheme.typography.bodyMedium.copy(shadow = shade),
@@ -3309,7 +3325,7 @@ private fun BestSourceLine(
                 who.isEmpty() -> null
                 // (every hold hint in one form, "Hold to …" in sentence case: "Hold for all 5 sources" and
                 // "Hold for Record or Remind" stood beside "Hold to show stories", critic film round 50)
-                who == OS_HOLD_SOURCES -> if (best.count > 1) "Hold to see all ${best.count} sources" else null
+                who == OS_HOLD_SOURCES -> if (best.count > 1) (if (short) "Hold for all ${best.count}" else "Hold to see all ${best.count} sources") else null
                 else -> who
             }
             if (com.lumera.app.os.NeonOs.active && osHoldWords != null) OsHoldWords(osHoldWords, textColor, shade)

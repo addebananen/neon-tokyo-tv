@@ -123,7 +123,11 @@ fun LiveTvPlayer(
     /** OS: play what is on the first channel from its start, off the provider's archive. */
     startOver: Boolean = false,
     /** OS: the start of a programme the first channel showed earlier, played off its archive (0: none). */
-    replayFrom: Long = 0L
+    replayFrom: Long = 0L,
+    /** OS: closed onto a guide whose window goes on with the channel as it plays ([LiveHandOver]). */
+    handBack: Boolean = false,
+    /** OS: whose evening it is: a match of the household's team leaves this profile a ticket ([OsMatchTickets]). */
+    profileId: Int = 0
 ) {
     if (channels.isEmpty()) {
         LaunchedEffect(Unit) { onClose() }
@@ -131,6 +135,7 @@ fun LiveTvPlayer(
     }
     LiveOnScreen.Counted()
     val context = LocalContext.current
+    val lifecycleNow = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     var index by remember { mutableIntStateOf(startIndex.coerceIn(0, (channels.size - 1).coerceAtLeast(0))) }
     var banner by remember { mutableStateOf(true) }
     var poke by remember { mutableLongStateOf(0L) }
@@ -256,6 +261,18 @@ fun LiveTvPlayer(
         matchOn?.let { OsLiveScore.of(it.title, hockey, System.currentTimeMillis(), it.start, it.stop) }
     }
     val score = scoreNow?.takeIf { liveHere }
+    val scoreSeen = androidx.compose.runtime.rememberUpdatedState(score)
+    val plays = androidx.compose.runtime.rememberUpdatedState(pausedSince == 0L && !buffering && problem == null)
+    if (com.lumera.app.os.NeonOs.box && matchOn != null) LaunchedEffect(matchOn.title, matchOn.start, channel.id) {
+        val mine = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { OsMyTeam.mine(context) }
+        if (!mine.plays(matchOn.title)) return@LaunchedEffect
+        val every = if (OsLiveScore.fake != null) 1_000L else 20_000L
+        while (true) {
+            delay(every)
+            if (plays.value && lifecycleNow.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { OsMatchTickets.seen(context, profileId, matchOn, channel, every, scoreSeen.value) }
+        }
+    }
     // (the score last seen, and of which match: another channel's match is no goal)
     var scoreWas by remember { mutableStateOf<Pair<String, OsLiveScore.Score>?>(null) }
     // (who scored the goal just seen: the banner's chip says it for 8 s)
@@ -314,7 +331,9 @@ fun LiveTvPlayer(
     // ([at]: the start of a programme over already, from "Earlier on" in the guide's menu)
     fun playFromStart(target: IptvChannel, at: Long = 0L): Boolean {
         val t = System.currentTimeMillis()
-        val on = if (at != 0L) guide[target.epgId]?.firstOrNull { it.start == at }?.takeIf { Catchup.canReplay(target, it, t) }
+        // (a match off its ticket may be older than the guide reaches back)
+        val kept = { OsMatchTickets.list.firstOrNull { it.start == at && it.channel == target.id }?.let { Programme(it.start, it.stop, it.title) } }
+        val on = if (at != 0L) (guide[target.epgId]?.firstOrNull { it.start == at } ?: kept())?.takeIf { Catchup.canReplay(target, it, t) }
             else guide[target.epgId]?.firstOrNull { it.isOn(t) }?.takeIf { Catchup.canStartOver(target, it, t) }
         if (on == null) return false
         val url = Catchup.url(target, on, t) ?: return false
@@ -393,6 +412,7 @@ fun LiveTvPlayer(
     fun aheadOf(steps: Int): Programme? =
         if (steps <= 0) null else guide[channel.epgId].orEmpty().filter { it.start > now }.sortedBy { it.start }.getOrNull(steps - 1)
 
+    val handsBack = androidx.compose.runtime.rememberUpdatedState(handBack)
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
@@ -475,7 +495,12 @@ fun LiveTvPlayer(
         if (com.lumera.app.os.NeonOs.box && player.playbackState == Player.STATE_ENDED) ended++
         onDispose {
             player.removeListener(listener)
-            player.letGo()
+            val on = channels.getOrNull(index)
+            val asItPlays = com.lumera.app.os.NeonOs.box && handsBack.value && on != null && problem == null &&
+                fromStart == 0L && !replaying && !catching && pausedSince == 0L && behindMs == 0L && stepMs == 0L &&
+                player.playbackState == Player.STATE_READY && player.playWhenReady &&
+                player.currentMediaItem?.localConfiguration?.uri?.toString() == on.url
+            if (asItPlays) LiveHandOver.giveBack(on!!.url, player) else player.letGo()
         }
     }
 

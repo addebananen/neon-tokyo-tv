@@ -1168,7 +1168,8 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb exec-out screencap -p > "$OUT/live-guide-playing-on.png"
   adb logcat -d -s NeonLive:* | grep "preview: \|back in the guide" | tail -n 4 > "$OUT/live-playing-on-log.txt"
   adb logcat -d -s NeonLive:* | grep -c "goes on over the whole screen" | sed "s/^/handed over: /" >> "$OUT/live-playing-on-log.txt"
-  grep -q "preview: playing .* with sound" "$OUT/live-playing-on-log.txt" || echo "::warning::Back in the guide, the channel watched never played on in its window"
+  grep -qE "preview: playing .* with sound|preview: goes on" "$OUT/live-playing-on-log.txt" || echo "::warning::Back in the guide, the channel watched never played on in its window"
+  grep -q "preview: goes on" "$OUT/live-playing-on-log.txt" || echo "::warning::Back in the guide, its window tuned in again rather than take the player back"
   # Back in the guide: the top row, the hockey channel (your team leads); OK held opens its menu, where
   # "Earlier on Hockey Live" (under "Watch from the start") lists what it showed before off its
   # archive; OK plays the latest of them from its start (logged, no shot), Back leaves it
@@ -1472,6 +1473,16 @@ sleep 1.5
 adb exec-out screencap -p > "$OUT/page-offline.png"
 adb shell svc wifi enable; adb shell svc data enable
 sleep 8; key BACK; sleep 1
+# The match of your team watched above has its ticket in Watched lately (a bare cap)
+if [ -z "$LITE" ]; then
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab watchlist > /dev/null 2>&1
+  sleep 7
+  key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
+  focus_seek "Lule" DPAD_RIGHT 4 || focus_seek "Lule" DPAD_LEFT 4 || echo "::warning::the match watched on Live TV got no ticket"
+  sleep 1; adb exec-out screencap -p > "$OUT/live-match-ticket.png"
+  adb logcat -d -s NeonLive:I | grep "match ticket" | tail -n 3 > "$OUT/match-ticket.txt"
+  key BACK; sleep 1
+fi
 
 fi
 
@@ -1901,6 +1912,29 @@ shot watchlist-ticket-stub
 key DPAD_CENTER; sleep 9
 adb exec-out screencap -p > "$OUT/page-resume-colours.png"
 key BACK; sleep 2
+# (the match left midway: its two teams' colours, the score as it stood, and what OK asks)
+if focus_seek "Lule" DPAD_RIGHT 5 || focus_seek "Lule" DPAD_LEFT 5; then
+  sleep 1; adb exec-out screencap -p > "$OUT/ticket-match.png"
+  key DPAD_CENTER; sleep 2
+  adb exec-out screencap -p > "$OUT/ticket-match-ask.png"
+  key BACK; sleep 1.5
+else
+  echo "::warning::the match left midway had no ticket"
+fi
+# (three titles called Beautiful: the search offers them, in one's own word)
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search dune > /dev/null 2>&1; sleep 6
+for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.4; done; sleep 5
+key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; key DPAD_UP; sleep 0.5
+if focus_seek "Beautiful" DPAD_RIGHT 4 || focus_seek "Beautiful" DPAD_LEFT 5; then
+  adb exec-out screencap -p > "$OUT/search-called.png"
+  key DPAD_CENTER; sleep 4
+  adb exec-out screencap -p > "$OUT/search-called-found.png"
+else
+  echo "::warning::the search never offered the ones called Beautiful"
+fi
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab watchlist > /dev/null 2>&1; sleep 6
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
+focus_seek "Tokyo Nights" DPAD_RIGHT 4 || focus_seek "Tokyo Nights" DPAD_LEFT 4
 # (a film seen once, its page never open here, with no network: on what the box keeps of it)
 adb shell svc wifi disable; adb shell svc data disable; sleep 4
 open_title movie tt0099785 "Home Alone"

@@ -6,6 +6,20 @@ import java.time.ZonedDateTime
 /** One wish the search has ready before a letter is typed: how it is said, and the search it is. */
 internal data class OsTonightWish(val said: String, val query: String)
 
+/** Neon Tokyo OS: a search by one's own word for a film: "the ones I called beautiful" ([com.lumera.app.ui.watchlist.OsStamps]). */
+internal object OsCalled {
+    private val SAID = Regex("^\\s*(?:show me |find )?(?:the |all )?(?:ones|films|movies|series|everything|what) (?:that )?(?:i|we|you) (?:called|said was|said were|stamped)\\s+(.+?)\\s*$", RegexOption.IGNORE_CASE)
+
+    fun query(word: String): String = "the ones I called ${word.lowercase()}"
+
+    /** The stamp's word [query] asks for, null when it asks for something else. */
+    fun of(query: String): String? = SAID.find(query)?.groupValues?.get(1)?.let { w -> com.lumera.app.ui.watchlist.OsStamps.WORDS.firstOrNull { it.equals(w, ignoreCase = true) } }
+
+    /** Of [stamps] (the word on each title) the one to offer: on three titles or more, and a good one. */
+    fun offered(stamps: Collection<String>): String? =
+        stamps.filter { it in com.lumera.app.ui.watchlist.OsStamps.WORDS.take(6) }.groupingBy { it }.eachCount().filter { it.value >= 3 }.maxByOrNull { it.value }?.key
+}
+
 /**
  * Neon Tokyo OS: the search opens on the evening it is and on who sits there: "Thursday night", then
  * a film that is over by bedtime, what this profile watches most, something the day asks for and a
@@ -35,8 +49,11 @@ internal object OsTonight {
     }
 
     /** [favourites]: the genres the profile watches most, as [com.lumera.app.domain.SmartHome] names them. */
-    fun wishes(now: ZonedDateTime, favourites: List<String>): List<OsTonightWish> = buildList {
+    // ([called]: the word most often stamped on this profile's tickets, once it is on three: what one
+    // has said oneself comes back as a wish, critic film round 70)
+    fun wishes(now: ZonedDateTime, favourites: List<String>, called: String? = null): List<OsTonightWish> = buildList {
         overBy(now)?.let { add(it) }
+        called?.let { add(OsTonightWish("The ones you called $it", OsCalled.query(it))) }
         val taken = HashSet<String>()
         favourites.firstNotNullOfOrNull { g -> SAID[g]?.let { g to it } }?.let { (g, w) ->
             taken += g

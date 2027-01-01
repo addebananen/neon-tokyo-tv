@@ -146,9 +146,12 @@ internal fun OsTicket(
     /** White as in focus, whoever has it: the ticket the picker holds up. */
     held: Boolean = false,
     /** OK held on it: what to do about it. */
-    onHold: (() -> Unit)? = null
+    onHold: (() -> Unit)? = null,
+    /** Another art than a poster, and another foot than a film's colours: a match's ticket. */
+    art: (@Composable () -> Unit)? = null,
+    foot: androidx.compose.ui.graphics.ImageBitmap? = null
 ) {
-    val band = remember(colours) { colours?.let { com.lumera.app.ui.player.os.OsFilmColours.picture(it) } }
+    val band = foot ?: remember(colours) { colours?.let { com.lumera.app.ui.player.os.OsFilmColours.picture(it) } }
     var focused by remember { mutableStateOf(false) }
     val litNow = animateFloatAsState(if (focused || held) 1f else 0f, tween(if (focused) 180 else 150), label = "ticketLit")
     val anchor = remember { PosterFlight.Anchor() }
@@ -227,7 +230,7 @@ internal fun OsTicket(
     ) {
         Box(Modifier.width(OsTickets.POSTER).fillMaxHeight().onPlaced { anchor.coordinates = it }) {
             // (a title with no poster, or one still coming: its first letter as the ticket's art)
-            Box(
+            if (art != null) art() else Box(
                 Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF274B78), Color(0xFF0B1530)))),
                 contentAlignment = Alignment.Center
             ) {

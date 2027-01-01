@@ -629,7 +629,7 @@ internal fun OsSearch(
                 // Before a search: the evening it is, and what to look for on it, a press each
                 if (!searching && com.lumera.app.os.NeonOs.box) {
                     val evening = remember(state.query.isEmpty()) { java.time.ZonedDateTime.now() }
-                    val wishes = remember(evening) { OsTonight.wishes(evening, viewModel.favourites()) }
+                    val wishes = remember(evening) { OsTonight.wishes(evening, viewModel.favourites(), viewModel.calledMost()) }
                     val rest = androidx.compose.runtime.rememberCoroutineScope()
                     val rested = remember { com.lumera.app.os.OsRested(rest) }
                     LaunchedEffect(wishes) { android.util.Log.i("OsSearch", "tonight: ${OsTonight.head(evening)}: ${wishes.joinToString { it.said }}") }

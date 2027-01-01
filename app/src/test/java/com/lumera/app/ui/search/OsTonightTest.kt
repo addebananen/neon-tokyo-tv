@@ -43,4 +43,15 @@ class OsTonightTest {
         assertTrue(OsTonight.wishes(at(30, 18, 0), emptyList()).none { it.said.startsWith("Over by") })
         assertEquals("Over by 01:00", OsTonight.wishes(at(25, 23, 0), emptyList()).first().said)
     }
+
+    @Test fun onesOwnWordComesBackAsAWish() {
+        assertEquals(null, OsCalled.offered(listOf("Funny", "Funny", "Beautiful")))
+        assertEquals("Beautiful", OsCalled.offered(listOf("Beautiful", "Funny", "Beautiful", "Beautiful")))
+        assertEquals(null, OsCalled.offered(List(4) { "Fell asleep" }))
+        assertEquals("Beautiful", OsCalled.of(OsCalled.query("Beautiful")))
+        assertEquals("Too long", OsCalled.of("films I called too long"))
+        assertEquals(null, OsCalled.of("the ones who walk away"))
+        val all = OsTonight.wishes(at(30, 21, 25), emptyList(), "Beautiful")
+        assertEquals(OsTonightWish("The ones you called Beautiful", "the ones I called beautiful"), all[1])
+    }
 }
