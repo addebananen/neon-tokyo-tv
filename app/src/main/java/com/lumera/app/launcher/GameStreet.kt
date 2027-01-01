@@ -144,7 +144,7 @@ internal fun NeonSign(s: GameSign, last: com.lumera.app.overlay.GameCapture.Capt
                         drawContent()
                         val words = (wordsEnd.toPx() / size.width).coerceIn(0.3f, 0.86f)
                         val night = Color(0xFF050A1A)
-                        drawRect(Brush.horizontalGradient(0f to night.copy(alpha = 0.86f), words * 0.7f to night.copy(alpha = 0.76f), (words + 0.14f).coerceAtMost(0.96f) to night.copy(alpha = 0.24f), 1f to night.copy(alpha = 0.1f)))
+                        drawRect(Brush.horizontalGradient(0f to night.copy(alpha = 0.86f), words * 0.9f to night.copy(alpha = 0.78f), (words + 0.16f).coerceAtMost(0.97f) to night.copy(alpha = 0.24f), 1f to night.copy(alpha = 0.1f)))
                     }
                 )
                 Box(Modifier.fillMaxSize().drawBehind {

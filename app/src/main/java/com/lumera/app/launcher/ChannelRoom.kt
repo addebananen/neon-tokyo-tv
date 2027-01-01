@@ -45,6 +45,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface
@@ -102,7 +103,8 @@ internal fun SeatScreen(seat: Seat, picture: ImageBitmap?, color: Color, modifie
             Box(Modifier.fillMaxSize().border((1f + 1.5f * lit).dp, lerp(Color.White.copy(alpha = 0.26f), Color.White, lit), shape))
         }
     }
-    SeatFace(seat, Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp).graphicsLayer { translationX = (grown - 1f) * SeatSize.width.toPx() / 2f; translationY = (grown - 1f) * SeatSize.height.toPx() / 2f })
+    // (over the screen also in focus: it comes up over what stands beside it)
+    SeatFace(seat, Modifier.align(Alignment.BottomEnd).zIndex(4f).offset(x = 6.dp, y = 6.dp).graphicsLayer { translationX = (grown - 1f) * SeatSize.width.toPx() / 2f; translationY = (grown - 1f) * SeatSize.height.toPx() / 2f })
     }
 }
 
@@ -140,7 +142,12 @@ internal fun TurnFace(seat: Seat, start: () -> Float) {
         scaleX = s; scaleY = s
         translationX = 150.dp.toPx() * (1f - go); translationY = 176.dp.toPx() * (1f - go)
     }, contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // (in a pool of night: the name was lost over a bright picture)
+        Column(Modifier.drawBehind {
+            val night = Color(0xFF050A1A)
+            val r = 230.dp.toPx()
+            drawCircle(Brush.radialGradient(0f to night.copy(alpha = 0.86f), 0.45f to night.copy(alpha = 0.66f), 0.75f to night.copy(alpha = 0.22f), 1f to Color.Transparent, center = center, radius = r), r, center)
+        }, horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(100.dp).background(Color(0xFF050A1A), CircleShape), contentAlignment = Alignment.Center) { FaceOf(seat, 92.dp, 40.sp) }
             Spacer(Modifier.height(16.dp))
             BasicText("${seat.name}\u2019s turn", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 24.sp, color = Color.White, shadow = Shadow(Color(0xE0000000), blurRadius = 24f)), maxLines = 1)
