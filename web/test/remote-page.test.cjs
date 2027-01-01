@@ -15,6 +15,13 @@ const failures = [];
 const fail = (what) => { failures.push(what); console.log('FAIL ' + what); };
 const ok = (what) => console.log('ok   ' + what);
 
+// An Android 11 phone as it came has Chromium 83: one newer sign anywhere stops the whole page there
+{
+  const js = require('fs').readFileSync(path.join(__dirname, '../remote/remote.js'), 'utf8');
+  const at = js.split('\n').findIndex((l) => /(\?\?|\|\||&&)=[^=]|\.replaceAll\(|\.at\(-/.test(l));
+  if (at >= 0) fail(`remote.js:${at + 1} uses what an older phone's browser can't read`); else ok('remote.js is readable by an older phone');
+}
+
 async function serve(port, kind, env = {}) {
   const p = spawn('python3', [MOCK, String(port), kind], { stdio: 'ignore', env: { ...process.env, ...env } });
   for (let i = 0; i < 50; i++) {

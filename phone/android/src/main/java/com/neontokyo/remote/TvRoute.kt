@@ -70,7 +70,9 @@ object TvRoutes {
         if (Build.VERSION.SDK_INT < 30) return
         val other = tv != name || (loudest > 0 && loudest != max)
         name = tv.ifEmpty { "TV" }; if (loudest > 0) max = loudest; level = now
-        if (joined != null) { if (other) Routes.tell(); return }
+        // (Android may have had the route up before its TV was known by name)
+        if (other) Routes.tell()
+        if (joined != null) return
         joined = runCatching { Routes.join(context.applicationContext) { id = it; then() } }.onFailure { Log.w(TvRoute.TAG, "no router: ${it.message}") }.getOrNull()
     }
 

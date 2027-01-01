@@ -108,6 +108,11 @@ opened=; [ -n "$REMOTE" ] && for n in 1 2 3 4; do
   echo "tap $n on Remote was not counted"
 done
 [ -n "$opened" ] || fail "the Remote button did not open the remote" remote
+# (and its page is drawn, not only its window)
+if [ -n "$opened" ]; then
+  page=; for n in $(seq 1 12); do [ -n "$(spot "Talk")$(spot "Home")" ] && { page=1; echo "the remote's page is drawn, look $n"; break; }; sleep 4; done; sleep 2; shot 5c-remote-page
+  [ -n "$page" ] || fail "the remote's page was never drawn" remote-page
+fi
 adb shell input keyevent KEYCODE_HOME; sleep 8
 # nothing plays: the card goes
 said '{"playing":null}'; lock; shot 6-lock-rest
