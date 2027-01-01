@@ -228,12 +228,12 @@ internal fun BoxScope.TonightFace(e: Evening, size: BoardSize, focused: Boolean)
     val any = pick != null && pick.entry == null && pick.title in Evening.ANY
     val title = if (any) "Time for ${pick!!.title.replaceFirstChar { it.lowercase() }}" else pick?.title ?: match!!.second
     val at = pick?.let { e.end(it) } ?: match!!.first
-    val said = if (any) "until" else if (pick != null) "ends" else "starts"
+    val said = if (pick != null) "ends" else "starts"
     val time = pick?.let { e.endWords(it) } ?: boardClock(match!!.first)
     when (size) {
         BoardSize.Small -> Column(Modifier.fillMaxSize().padding(start = Pad, end = Pad, top = 11.dp, bottom = 9.dp)) {
             BoardWords(title, 16f, bold = true)
-            BoardWords(if (any) "until $time" else if (pick != null) "Start now, $said $time" else "$said $time", 13.5f, Modifier.padding(top = 1.dp), alpha = 0.8f)
+            BoardWords(if (pick != null) "Start now, $said $time" else "$said $time", 13.5f, Modifier.padding(top = 1.dp), alpha = 0.8f)
             Spacer(Modifier.weight(1f))
             EveningLine(e, e.share(at), Modifier.fillMaxWidth().height(12.dp), 4f, glint)
         }

@@ -1276,7 +1276,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     LaunchedEffect(ytShelf) { if (ytShelf) YtShelf.refresh(appContext) }
                     TopShelf(ytEntries, ytShelf && tab == HomeTab.Home, tabsTop, YtShelf.RED, ignite = { shown() }, video = true, lineOf = YtShelf::lineOf, now = ytNow)
                     // The focused app's own light on the water under it (the skyline has its floor)
-                    if (tab == HomeTab.Home && !(style == HomeStyle.Neon && ownPicture == null)) NeonWaterLight({ spot }, { spotOn }, lower = { drop.value - spotDrop[0] }) {
+                    if (tab == HomeTab.Home && !(style == HomeStyle.Neon && ownPicture == null)) NeonWaterLight({ spot }, { spotOn }, lower = { drop.value - spotDrop[0] }, open = { (drop.value / with(density) { 40.dp.toPx() }).coerceIn(0f, 1f) }) {
                         // (quieter where Today's cards lie right under the row)
                         shown() * (1f - maxOf(ccHush, switchBack)) * (if (drop.value > 1f) 1f else 0.5f) * (1f - (rise.value / with(density) { 60.dp.toPx() }).coerceIn(0f, 1f))
                     }

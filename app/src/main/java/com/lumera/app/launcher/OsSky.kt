@@ -166,8 +166,12 @@ internal fun SkyArc(sky: SkyDay, modifier: Modifier, marks: Boolean = false) {
                 strokeWidth = 1f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f * density, 3f * density))
             )
         } else {
-            // Night: the day's arc as a faint dotted memory, a few stars, and the moon
-            drawPath(arc(0f, 1f), Color.White, alpha = 0.16f, style = Stroke(line, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.5f * density, 3.5f * density))))
+            // Night: the day's arc as a faint thread that fades where it meets the ground, a few stars, and the
+            // moon (dotted, it was the only thing on the card that caught the eye, and it says nothing now: t15)
+            drawPath(
+                arc(0f, 1f), Brush.horizontalGradient(0f to Color.Transparent, 0.3f to Color.White, 0.7f to Color.White, 1f to Color.Transparent, startX = x0, endX = x1),
+                alpha = 0.15f, style = Stroke(1f * density, cap = StrokeCap.Round)
+            )
             val stars = listOf(0.12f to 0.22f, 0.3f to 0.1f, 0.48f to 0.3f, 0.64f to 0.08f, 0.9f to 0.36f, 0.22f to 0.5f)
             stars.forEachIndexed { i, (sx, sy) ->
                 drawCircle(Color.White.copy(alpha = 0.35f + 0.1f * (i % 3)), radius = (0.8f + 0.3f * (i % 2)) * density, center = Offset(w * sx, h * sy))

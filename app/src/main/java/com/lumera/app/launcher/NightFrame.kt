@@ -112,7 +112,7 @@ internal object NeonWater {
 }
 
 @Composable
-internal fun NeonWaterLight(spot: () -> Spot?, spotOn: () -> Boolean, lower: () -> Float = { 0f }, ignite: () -> Float) {
+internal fun NeonWaterLight(spot: () -> Spot?, spotOn: () -> Boolean, lower: () -> Float = { 0f }, /** How much open water lies under the tile: none where cards stand, and the light is a glow alone there. */ open: () -> Float = { 1f }, ignite: () -> Float) {
     // (read here, so a move of the focus redraws this alone and not all of Home)
     val target = spot() ?: return
     // (another window over Home has the focus: its tiles are not lit either)
@@ -141,13 +141,19 @@ internal fun NeonWaterLight(spot: () -> Spot?, spotOn: () -> Boolean, lower: () 
             }
             val bright = lerp(colour, Color.White, 0.22f)
             val thick = depth / NeonWater.strokes.size * 0.42f
-            NeonWater.strokes.forEachIndexed { i, s ->
+            // (over the cards under the row the strokes lay as striped bars, and a stroke with an edge is a
+            // bar on the water too: each is a soft, flat pool of light now, t15)
+            val clear = open()
+            if (clear > 0.01f) NeonWater.strokes.forEachIndexed { i, s ->
                 val sw = w * s.wide
-                val x = foot.x + w * (s.aside + NeonWater.sway(i, foot.x / w)) - sw / 2f
-                drawRoundRect(
-                    Brush.horizontalGradient(listOf(Color.Transparent, bright.copy(alpha = 0.34f * s.light), Color.Transparent), startX = x, endX = x + sw),
-                    topLeft = Offset(x, top + depth * s.y - thick / 2f), size = Size(sw, thick), cornerRadius = CornerRadius(thick / 2f), alpha = a
-                )
+                val x = foot.x + w * (s.aside + NeonWater.sway(i, foot.x / w)) 
+                val mid = Offset(x, top + depth * s.y)
+                scale(scaleX = 1f, scaleY = thick * 1.9f / sw, pivot = mid) {
+                    drawCircle(
+                        Brush.radialGradient(0f to bright.copy(alpha = 0.34f * s.light), 0.45f to bright.copy(alpha = 0.17f * s.light), 1f to Color.Transparent, center = mid, radius = sw / 2f),
+                        radius = sw / 2f, center = mid, alpha = a * clear
+                    )
+                }
             }
         }
     )
