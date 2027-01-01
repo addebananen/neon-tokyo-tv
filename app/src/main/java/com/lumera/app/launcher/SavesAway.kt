@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +35,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -91,6 +93,8 @@ internal fun SavesSheet(onClose: () -> Unit) {
     var stickAt by remember { mutableStateOf<String?>(null) }
     var wished by remember { mutableStateOf<Boolean?>(null) }
     var differ by remember { mutableIntStateOf(0) }
+    /** The days on the stick, to put one back from. */
+    var picking by remember { mutableStateOf(false) }
     var changed by remember { mutableStateOf(false) }
     LaunchedEffect(stickTick) {
         // (and one put in while the sheet is up)
@@ -116,8 +120,12 @@ internal fun SavesSheet(onClose: () -> Unit) {
     val waits = com.lumera.app.os.rememberOsWait(!read || busy)
 
     VeilsHome()
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false)) {
+    Dialog(onDismissRequest = { if (picking) picking = false else onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false)) {
         val doneButton = remember { FocusRequester() }
+        // (the days gone again: the focus back where they were asked for)
+        val daysButton = remember { FocusRequester() }
+        var hadDays by remember { mutableStateOf(false) }
+        LaunchedEffect(picking) { if (picking) hadDays = true else if (hadDays) { hadDays = false; com.lumera.app.os.OsFocus.whenThere(daysButton) } }
         var inFocus by remember { mutableStateOf(false) }
         FocusOnceShown(doneButton) { inFocus }
         val view = androidx.compose.ui.platform.LocalView.current
@@ -151,7 +159,16 @@ internal fun SavesSheet(onClose: () -> Unit) {
                         }
                     }
                     Spacer(Modifier.width(52.dp))
-                    Column(Modifier.weight(1f).padding(top = 4.dp)) {
+                    if (picking) CopyDays(stick, { picking = false }, Modifier.weight(1f)) { copy ->
+                        val app = context.applicationContext
+                        picking = false
+                        atStick("Putting back from ${dayOf(copy)}") {
+                            val r = RetroStick.putBack(app, copy)
+                            differ = r.plan?.left?.count { it.puts.isNotEmpty() } ?: 0
+                            changed = false
+                            listOfNotNull(r.plan?.let(RetroBags::words), r.problem).joinToString(" \u00B7 ")
+                        }
+                    } else Column(Modifier.weight(1f).padding(top = 4.dp)) {
                         BasicText("ON THE BOX NOW", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
                         Spacer(Modifier.height(8.dp))
                         val s = state
@@ -200,7 +217,7 @@ internal fun SavesSheet(onClose: () -> Unit) {
                                 RetroStick.choose(app, to)
                                 val why = RetroStick.now(app)
                                 // (a stick that can't be written to is no place for them: as it was)
-                                if (why != null && why != "There are no saves yet") { RetroStick.choose(app, null); why } else why ?: "A copy is on ${to.label}. New ones come by themselves after you play"
+                                if (why != null && why != RetroStick.NONE_YET) { RetroStick.choose(app, null); why } else why ?: "A copy is on ${to.label}. New ones come by themselves after you play"
                             }
                         }
                     }
@@ -208,21 +225,71 @@ internal fun SavesSheet(onClose: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.focusRequester(doneButton).onFocusChanged { inFocus = it.hasFocus }) { SheetButton("Done", primary = true) { onClose() } }
-                    val from = stick?.stick?.takeIf { (stick?.newest ?: 0L) > 0L }
-                    if (from != null) SheetButton("Put back from ${from.label}") {
-                        val app = context.applicationContext
-                        atStick("Putting back from ${from.label}") {
-                            val r = RetroStick.putBack(app)
-                            differ = r.plan?.left?.count { it.puts.isNotEmpty() } ?: 0
-                            changed = false
-                            listOfNotNull(r.plan?.let(RetroBags::words), r.problem).joinToString(" \u00B7 ")
-                        }
-                    }
+                    val from = stick?.stick?.takeIf { stick?.copies?.isNotEmpty() == true }
+                    if (from != null) Box(Modifier.focusRequester(daysButton)) { SheetButton("Put back from ${from.label}") { if (stickAt == null) picking = !picking } }
                     // (what the box had another of stayed: the file's instead, and back again)
                     if (differ > 0) SheetButton(if (changed) "The box\u2019s own again" else if (differ == 1) "Use the copy\u2019s for that one" else "Use the copy\u2019s for those $differ") {
                         val app = context.applicationContext
                         val undo = changed
                         atStick(if (undo) "Changing back" else "Changing") { val (ok, words) = RetroBags.change(app, undo); if (ok) changed = !undo; words }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The day [copy] is of, as it is said: "Tonight", "Yesterday", "Tuesday", "28 December". */
+private fun dayOf(copy: com.lumera.app.os.RetroBag.Copy): String {
+    val day = runCatching { java.time.LocalDate.parse(copy.day) }.getOrNull() ?: return copy.day
+    val today = java.time.LocalDate.now()
+    val ago = java.time.temporal.ChronoUnit.DAYS.between(day, today)
+    return when {
+        ago == 0L -> "today"
+        ago == 1L -> "yesterday"
+        ago in 2..6 -> day.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)
+        else -> "${day.dayOfMonth} ${day.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)}"
+    }
+}
+
+private fun gamesSaid(n: Int) = if (n == 1) "1 game" else "$n games"
+
+/** The days there are copies of on the stick, the newest first: OK puts that day's saves back among the box's own. */
+@OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun CopyDays(s: RetroStick.State?, onGone: () -> Unit, modifier: Modifier, onPick: (com.lumera.app.os.RetroBag.Copy) -> Unit) {
+    val copies = s?.copies.orEmpty()
+    // (the stick pulled out meanwhile: there is nothing to choose between)
+    LaunchedEffect(copies.isEmpty()) { if (copies.isEmpty()) onGone() }
+    val first = remember { FocusRequester() }
+    var has by remember { mutableStateOf(false) }
+    FocusOnceShown(first) { has }
+    val come = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { come.animateTo(1f, tween(200)); android.util.Log.i("RetroStick", "days: ${copies.size}") }
+    Column(modifier.padding(top = 4.dp).graphicsLayer { alpha = come.value }.onFocusChanged { if (it.hasFocus) has = true }) {
+        BasicText("FROM WHICH DAY", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
+        Spacer(Modifier.height(6.dp))
+        BasicText("What the box lacks comes back, and nothing here is written over.", style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft))
+        Spacer(Modifier.height(16.dp))
+        Column(Modifier.weight(1f).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            copies.forEachIndexed { i, c ->
+                androidx.compose.runtime.key(c.name) {
+                    androidx.tv.material3.Surface(
+                        onClick = { onPick(c) }, modifier = Modifier.fillMaxWidth().height(46.dp).then(if (i == 0) Modifier.focusRequester(first) else Modifier),
+                        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)), scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 0.985f),
+                        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+                            containerColor = Color.White.copy(alpha = 0.06f), contentColor = Color.White, focusedContainerColor = Color.White, focusedContentColor = Color(0xFF0A1022),
+                            pressedContainerColor = Color.White, pressedContentColor = Color(0xFF0A1022)
+                        )
+                    ) {
+                        val ink = androidx.tv.material3.LocalContentColor.current
+                        Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            BasicText(dayOf(c).replaceFirstChar { it.uppercase() }, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = ink), maxLines = 1, modifier = Modifier.weight(1f))
+                            BasicText(
+                                listOfNotNull(if (c.box != s?.box) "another box" else null, gamesSaid(c.games), sizeSaid(c.bytes)).joinToString(" \u00B7 "),
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = ink.copy(alpha = 0.68f)), maxLines = 1
+                            )
+                        }
                     }
                 }
             }
@@ -265,6 +332,7 @@ private fun StickRow(s: RetroStick.State?, on: Boolean, at: String?, onClick: ()
                             on && s.newest > 0L -> "Last one ${momentSaid(s.newest)} \u00B7 the last ${RetroStick.MOST} days are kept"
                             on -> "After you have played"
                             s.newest > 0L -> "There is one from ${momentSaid(s.newest)} on it"
+                            s.copies.isNotEmpty() -> "${gamesSaid(s.copies.first().games)} from another box on it. They stay there"
                             else -> "After you have played, the last ${RetroStick.MOST} days kept"
                         },
                         style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = ink.copy(alpha = 0.68f)), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis

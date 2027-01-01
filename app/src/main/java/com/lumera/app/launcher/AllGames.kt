@@ -445,16 +445,18 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                 }
                 val wallThere = wallWide > 0.dp && captures.size > 2
                 // (another game turned to in the channel: its own cover takes the focus behind it)
-                val turnedKey = turned?.let { t -> shown.firstOrNull { it.own == t.own }?.key }
+                val turnedKey = turned?.let { t -> groups.values.firstNotNullOfOrNull { l -> l.firstOrNull { it.own == t.own } }?.key }
                 LaunchedEffect(turnedKey) {
                     if (turnedKey == null) return@LaunchedEffect
                     var at = 0
+                    var found = false
                     for ((_, list) in groups) {
                         val i = list.indexOfFirst { it.key == turnedKey }
-                        if (i >= 0) { at += 1 + i; break }
+                        if (i >= 0) { at += 1 + i; found = true; break }
                         // (the group's name, its covers, and the wall where a short first row has it)
                         at += 1 + list.size + (if (at == 0 && wallThere) 1 else 0)
                     }
+                    if (!found) return@LaunchedEffect
                     if (grid.layoutInfo.visibleItemsInfo.none { it.index == at }) grid.scrollToItem(at)
                     com.lumera.app.os.OsFocus.whenThere(landing)
                 }
@@ -618,6 +620,15 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                             SheetHint("Hold OK", "Options")
                         }
                         SheetHint("Back", "Close")
+                    }
+                    // How the saves' copies go, where they are made by themselves: known without looking for it
+                    val copied by androidx.compose.runtime.produceState<String?>(null) { value = withContext(Dispatchers.IO) { com.lumera.app.os.RetroStick.line(context) } }
+                    if (shelf != Shelf.Pc) copied?.let { w ->
+                        Row(Modifier.align(Alignment.BottomEnd).padding(end = Side, bottom = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                            NeonGlyph(Glyph.Stick, Color.White.copy(alpha = 0.62f), Modifier.size(15.dp), plain = true)
+                            Spacer(Modifier.width(8.dp))
+                            BasicText(w, style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.62f)), maxLines = 1)
+                        }
                     }
                 }
             }

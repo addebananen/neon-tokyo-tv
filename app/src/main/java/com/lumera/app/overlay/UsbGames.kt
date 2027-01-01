@@ -59,6 +59,9 @@ internal class UsbGames(
         if (!RootShell.possible) return
         // (a stick's files can be read a moment after it says it is in)
         Thread.sleep(2_500L)
+        // (a copy of the saves that waited for it, and one from a box before this)
+        com.lumera.app.os.RetroStick.again(context, 60_000L)
+        runCatching { com.lumera.app.os.RetroStick.met(context) }
         val found = runCatching { GameUsb.scanAsRoot() }.getOrNull() ?: return
         val have = runCatching { GameDrop.list(context).map { it.name to it.bytes }.toSet() }.getOrDefault(emptySet())
         val fresh = found.filter { (GameDrop.safeName(it.name) to it.bytes) !in have }

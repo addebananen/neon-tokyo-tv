@@ -1039,10 +1039,11 @@ internal class GameBar(private val context: Context, private val actions: Action
                         com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE")
                         heldIn = pkg
                         heldAway = false
-                        heldAt = SystemClock.uptimeMillis()
+                        val mine = SystemClock.uptimeMillis()
+                        heldAt = mine
                         // (Home never came: it goes on by itself)
                         main.postDelayed({
-                            if (heldIn == pkg && !heldAway && OsGames.inFront == pkg && !anyOpen) {
+                            if (heldIn == pkg && heldAt == mine && !heldAway && OsGames.inFront == pkg && !anyOpen) {
                                 heldIn = null
                                 android.util.Log.w("GameBar", "Home never came: the game goes on")
                                 retroLane.execute { if (com.lumera.app.os.RetroCommand.status()?.paused == true) com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE") }

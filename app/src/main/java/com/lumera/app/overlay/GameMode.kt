@@ -121,6 +121,8 @@ internal class GameMode(private val context: Context, private val banner: (Banne
         GameBar.wentAway()
         // (a classic game left: its saves copied out of RetroArch's own data, beside the games)
         game?.takeIf { OsGames.serviceOf(it)?.name == "RetroArch" }?.let { com.lumera.app.os.RetroLibrary.backupSaves(context, it); com.lumera.app.os.RetroLeft.left() }
+        // (Dolphin writes its own where the copies take them from; and after any other, what was owed)
+        game?.let { if (OsGames.serviceOf(it)?.name == "Dolphin") com.lumera.app.os.RetroStick.soon(context) else com.lumera.app.os.RetroStick.again(context) }
         hear(false)
         clock.removeCallbacks(ask)
         clock.removeCallbacks(keep)

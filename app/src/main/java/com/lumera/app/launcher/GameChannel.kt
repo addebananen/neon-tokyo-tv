@@ -441,6 +441,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         looking = null
         scope.launch {
             launch { lift.animateTo(0f, tween(260)) }
+            // (a start called off: its film closes over it again; [com.lumera.app.os.GameSeal] opens only with the game)
+            if (tear.value > 0f) launch { if (still || !com.lumera.app.os.GameSeal.sealed(shown.classic?.path)) tear.snapTo(0f) else tear.animateTo(0f, tween(240)) }
             leave.animateTo(0f, tween(220))
             Log.i(TAG, "stands again")
         }
@@ -562,8 +564,6 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                 HomeGamesHook.filmAt?.let { h -> tear.snapTo(h); delay(1500); Log.i(TAG, "film held"); delay(12_000); HomeGamesHook.filmAt = null }
                 tear.animateTo(1f, tween(900, easing = androidx.compose.animation.core.LinearEasing))
             }
-            if (isNew) com.lumera.app.os.GameSeal.opened(context, c!!.path)
-            tear.snapTo(0f)
             HomeGamesHook.channelLift?.let { h -> leave.snapTo(1f); lift.snapTo(h); delay(1500); Log.i(TAG, "lifted"); delay(12_000); HomeGamesHook.channelLift = null }
             launch { leave.animateTo(1f, tween(if (still) 80 else 170)) }
             // (the stage back in its place first, where it had stepped aside for the list)
@@ -645,6 +645,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         upright = up
         turned = true
         at = to
+        if (tear.value > 0f) scope.launch { tear.snapTo(0f) }
         Log.i(TAG, "turn to ${games[to].title}")
         return true
     }

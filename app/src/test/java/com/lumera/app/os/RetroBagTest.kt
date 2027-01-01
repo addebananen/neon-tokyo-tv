@@ -144,23 +144,48 @@ class RetroBagTest {
 
     /** What the stick's scripts do, run as they are: a copy a day, the last ones kept, a cut-off one never counted. */
     @Test
-    fun theStickKeepsTheLastDaysAndGivesTheNewestBack() {
-        val stick = File(box.parentFile, "It's a stick/Neon Tokyo saves")
+    fun theStickKeepsTheLastDaysAndGivesAnyOfThemBack() {
+        val stick = File(box.parentFile, "It's a stick/Neon Tokyo saves").apply { parentFile!!.mkdirs() }
         val zip = File(box.parentFile, "stick.zip")
-        for (d in 1..5) {
-            zip.writeText("day $d")
-            assertEquals("kept", sh(RetroBag.stickKeep(zip.path, stick.path, "Saves 2027-01-0$d.zip", 3)).trim())
+        fun there() = RetroBag.copiesOf(sh(RetroBag.stickList(stick.path)))
+        fun keep(day: Int, games: Int, what: String, from: String = "a3f1", root: String? = null, mounts: String = "/proc/mounts"): String {
+            zip.writeText(what)
+            val (drop, spare) = RetroBag.stickPlan(there(), from, "2027-01-0$day", games, 3)
+            return sh(RetroBag.stickKeep(zip.path, stick.path, RetroBag.copyName("2027-01-0$day", from, games), drop, spare, root, mounts)).trim()
         }
-        assertEquals(listOf("Saves 2027-01-03.zip", "Saves 2027-01-04.zip", "Saves 2027-01-05.zip"), stick.list()!!.sorted())
-        zip.writeText("the same day again")
-        assertEquals("kept", sh(RetroBag.stickKeep(zip.path, stick.path, "Saves 2027-01-05.zip", 3)).trim())
-        assertEquals(3, stick.list()!!.size)
+        for (d in 1..5) assertEquals("kept", keep(d, 40 + d, "day $d"))
+        assertEquals(listOf(5, 4, 3), there().map { it.day.takeLast(1).toInt() })
+        assertEquals("kept", keep(5, 46, "the same day again"))
+        assertEquals(listOf(46, 44, 43), there().map { it.games })
+        // (a box started over, and the same one with its saves gone: what was there stands)
+        assertEquals("kept", keep(6, 1, "new box", from = "bbbb")); assertEquals("kept", keep(6, 2, "all gone"))
+        assertEquals(listOf(46, 44, 43), there().filter { it.games > 2 }.map { it.games })
         File(stick, ".new").writeText("half")
         File(stick, "holiday.zip").writeText("somebody's own")
         val back = File(box.parentFile, "back.zip")
-        assertEquals("fetched", sh(RetroBag.stickFetch(stick.path, back.path, box.path)).trim().lines().last())
+        assertEquals("fetched", sh(RetroBag.stickFetch(stick.path, there().first { it.games == 46 }.name, back.path, box.path)).trim().lines().last())
         assertEquals("the same day again", back.readText())
-        assertTrue(RetroBag.stickNewest(sh(RetroBag.stickList(stick.path))) > 0L)
-        assertEquals("not", sh(RetroBag.stickFetch(box.path, back.path, box.path)).trim())
+        assertEquals("not", sh(RetroBag.stickFetch(box.path, "Saves.zip", back.path, box.path)).trim())
+        // (no room, and none to be made: nothing is lost for a copy that can't come)
+        val full = "df() { echo 'a b'; echo '/dev/x 9 9 5 99% /'; }; " + RetroBag.stickKeep(zip.path, stick.path, "Saves 2027-01-07 (box a3f1, 47 games).zip", emptyList(), there().map { it.name }, null)
+        val before = there().size
+        assertEquals("full", sh(full).trim()); assertEquals(before, there().size)
+        // (pulled out: nothing is written where it stood)
+        val mounts = File(app, "mounts").apply { writeText("/dev/x /mnt/other vfat rw 0 0\n") }
+        val was = stick.list()!!.toSet() - ".new"
+        assertEquals("gone", keep(7, 50, "nowhere", root = "/mnt/media_rw/AB-12", mounts = mounts.path)); assertEquals(was, stick.list()!!.toSet() - ".new")
+        mounts.appendText("/dev/y /mnt/media_rw/AB-12 vfat rw 0 0\n")
+        assertEquals("kept", keep(7, 50, "there", root = "/mnt/media_rw/AB-12", mounts = mounts.path))
+    }
+
+    /** A game starts while a console is being copied: no more of it is, and nothing half is left. */
+    @Test
+    fun aCopyMakesWayForAGame() {
+        put("PSP/PSP/SAVEDATA/U1/D.BIN", "long"); put("PSP/A game.state", "s")
+        val out = File(app, "out"); val stop = File(app, "stop")
+        assertTrue(sh(RetroBag.outScript(box.path, null, "PSP", out.path, app.path, stop.path)).trim().endsWith("bagged"))
+        assertEquals("long", File(out, "PSP/PSP/SAVEDATA/U1/D.BIN").readText()); assertEquals("s", File(out, "PSP/A game.state").readText()); assertTrue(!File(out, ".list").exists())
+        stop.writeText("")
+        assertEquals("stopped", sh(RetroBag.outScript(box.path, null, "PSP", out.path, app.path, stop.path)).trim()); assertTrue(!out.exists())
     }
 }

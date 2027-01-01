@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -270,7 +271,15 @@ internal fun PlayedScreen(
             rim(lit(), corner)
         }) {
             if (pic != null) Image(pic, null, contentScale = ContentScale.Crop, filterQuality = pixelsOf(pic), modifier = Modifier.fillMaxSize())
-            else if (g.pc == null || rememberCover(g) == null) PlainBox(g.color, "", "", null, Modifier.fillMaxSize())
+            else {
+                // (no screen and no wide picture: its box, whole, in its own colour's light)
+                val box = rememberCover(g)
+                if (box == null) PlainBox(g.color, "", "", null, Modifier.fillMaxSize())
+                else {
+                    Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(0f to lerp(g.color, Night, 0.3f), 1f to lerp(g.color, Night, 0.86f), center = Offset(this.size.width / 2f, this.size.height * 0.45f), radius = this.size.width * 0.62f)) })
+                    Image(box, null, contentScale = ContentScale.Fit, modifier = Modifier.align(Alignment.Center).padding(vertical = 9.dp).fillMaxHeight().clip(RoundedCornerShape(4.dp)))
+                }
+            }
         }
     }
 }
@@ -278,7 +287,7 @@ internal fun PlayedScreen(
 /** When [g] was played last from here (ms), 0 where nobody knows. */
 internal fun playedAt(context: android.content.Context, g: AnyGame): Long = when {
     g.pc != null -> PcLibrary.playedAt(context, g.pc)
-    g.classic != null -> if (RetroLibrary.lastGame(context)?.path == g.classic.path) RetroLibrary.lastAt(context) else 0L
+    g.classic != null -> RetroLibrary.playedAt(context, g.classic.path).takeIf { it > 0L } ?: if (RetroLibrary.lastGame(context)?.path == g.classic.path) RetroLibrary.lastAt(context) else 0L
     g.app != null -> OsGames.playedAt(context, g.app.packageName)
     else -> 0L
 }
@@ -293,13 +302,19 @@ private fun whoLeft(context: android.content.Context, g: AnyGame): Seat? {
     return Seat(slot, profile?.name ?: RetroPeople.nameOf(context, slot) ?: return null, 0L, profile)
 }
 
+/** The screens of games played lately, as they were read: scrolled back to, they stand there at once. */
+private val screens = object : android.util.LruCache<String, Pair<Int, ImageBitmap>>(16 * 1024) {
+    override fun sizeOf(key: String, value: Pair<Int, ImageBitmap>) = value.second.width * value.second.height / 256 + 1
+}.let(com.lumera.app.os.OsMemory::keep)
+
 /** What [g] showed last: an old game's own screen as it was left, the last one kept from a PC's or an app's, else its wide picture. */
 @Composable
 private fun rememberPlayedPicture(g: AnyGame): ImageBitmap? {
     if (g.classic != null) return rememberGameScene(g.classic)
     val context = LocalContext.current
     val again = LastKept.changed
-    val last = produceState<Pair<Boolean, ImageBitmap?>>(false to null, g.key, again) {
+    val last = produceState<Pair<Boolean, ImageBitmap?>>(screens.get(g.title)?.takeIf { it.first == again }?.let { true to it.second } ?: (false to null), g.key, again) {
+        if (value.first && screens.get(g.title)?.first == again) return@produceState
         value = withContext(Dispatchers.IO) { true to LastKept.file(context, g.title)?.let { f -> runCatching { android.graphics.BitmapFactory.decodeFile(f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 })?.asImageBitmap() }.getOrNull() } }
     }.value
     return when {
