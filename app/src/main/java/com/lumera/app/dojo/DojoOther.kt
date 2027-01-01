@@ -29,7 +29,7 @@ internal class TakeNote(val beat: Float, val midi: Int)
  * Eight bars somebody played: what, how fast, on which day, and how many have been kept before it.
  * [axe] and [wear]: the bass they were played on as it was that day, so it can stand there again.
  */
-internal class Take(val day: LocalDate, val bpm: Float, val notes: List<TakeNote>, val number: Int, val axe: String? = null, val wear: String? = null) {
+internal class Take(val day: LocalDate, val bpm: Float, val notes: List<TakeNote>, val number: Int, val axe: String? = null, val wear: String? = null, val shine: Float = 0.5f) {
     /** Their silences of about a beat and more, where an answer fits: from beat to beat. */
     val gaps: List<ClosedFloatingPointRange<Float>> by lazy {
         val out = ArrayList<ClosedFloatingPointRange<Float>>()
@@ -40,9 +40,11 @@ internal class Take(val day: LocalDate, val bpm: Float, val notes: List<TakeNote
     }
 
     /** What fits in gap [g]: up to three of the notes played just before it, low to high, by name. */
+    // (their sound stays where it was played: on a bass tuned since, its letters are as much higher or lower)
     fun fits(g: ClosedFloatingPointRange<Float>): List<String> =
         // (before the first note of all, what the last bar ends on)
-        notes.filter { it.beat < g.start }.ifEmpty { notes }.asReversed().distinctBy { Theory.pc(it.midi) }.take(3).sortedBy { it.midi }.map { Theory.pcName(it.midi) }
+        notes.filter { it.beat < g.start }.ifEmpty { notes }.asReversed().distinctBy { Theory.pc(it.midi) }.take(3).sortedBy { it.midi }.map { Theory.pcName(it.midi - then + MyAxe.down(false)) }
+    private val then: Int get() = if (axe == null) 0 else MyAxe.bassOf(axe).tune.down
 }
 
 /**
@@ -76,7 +78,7 @@ internal object OtherPlayer {
     private fun parse(s: String): Take {
         val o = JSONObject(s)
         val n = o.getJSONArray("notes")
-        return Take(LocalDate.parse(o.getString("day")), o.getDouble("bpm").toFloat(), (0 until n.length()).map { i -> n.getJSONArray(i).let { TakeNote(it.getDouble(0).toFloat(), it.getInt(1)) } }, o.optInt("number", 1), o.optString("axe").ifEmpty { null }, o.optString("wear").ifEmpty { null })
+        return Take(LocalDate.parse(o.getString("day")), o.getDouble("bpm").toFloat(), (0 until n.length()).map { i -> n.getJSONArray(i).let { TakeNote(it.getDouble(0).toFloat(), it.getInt(1)) } }, o.optInt("number", 1), o.optString("axe").ifEmpty { null }, o.optString("wear").ifEmpty { null }, o.optDouble("shine", 0.5).toFloat())
     }
 
     /** Keeps [t] with its sound: written beside the old one first, so a pulled plug leaves one of them whole. Off the main thread. */
@@ -89,7 +91,7 @@ internal object OtherPlayer {
             f.setLength(0); f.write(b.array()); f.fd.sync()
         } else snd.delete()
         val words = File(d, "other.json.new")
-        words.writeText(JSONObject().put("day", t.day.toString()).put("bpm", t.bpm.toDouble()).put("number", t.number).put("axe", t.axe ?: "").put("wear", t.wear ?: "")
+        words.writeText(JSONObject().put("day", t.day.toString()).put("bpm", t.bpm.toDouble()).put("number", t.number).put("axe", t.axe ?: "").put("wear", t.wear ?: "").put("shine", t.shine.toDouble())
             .put("notes", JSONArray(t.notes.map { JSONArray(listOf(it.beat.toDouble(), it.midi)) })).toString())
         val to = File(d, "other.pcm")
         if (snd.exists()) snd.renameTo(to) else to.delete()
@@ -283,7 +285,7 @@ internal class Duet(val demo: Boolean) {
             if (sounds) Jam.tapePlay(out - pre, if (kind == Kind.Listen) 1f else 0.85f)
             if (kind != Kind.Listen) Jam.tapeRecord(backIn - pre, (pre + OtherPlayer.BEATS * period + TAIL * sr).toInt())
             if (demo && kind != Kind.Listen) for (n in if (kind == Kind.First) OtherPlayer.demoTake().notes else OtherPlayer.demoAnswer())
-                Jam.testNote(n.midi.toFloat(), (backIn + (n.beat + JITTER[(n.beat * 2).toInt() % JITTER.size]) * period).toLong())
+                Jam.testNote(Theory.sounding(n.midi).toFloat(), (backIn + (n.beat + JITTER[(n.beat * 2).toInt() % JITTER.size]) * period).toLong())
         }
         beat = b - lead
         val bar = kotlin.math.floor(beat / 4f).toInt() + 1
@@ -330,7 +332,7 @@ internal class Duet(val demo: Boolean) {
         keeping = true
         // (shown as kept at the press; the disk behind it)
         phase = Phase.Kept
-        val t = Take(LocalDate.now(), bpm, mine.sortedBy { it.beat }, (other?.number ?: 0) + 1, MyAxe.line(MyAxe.bass), MyAxe.wearLine())
+        val t = Take(LocalDate.now(), bpm, mine.sortedBy { it.beat }, (other?.number ?: 0) + 1, MyAxe.line(MyAxe.bass), MyAxe.wearLine(), MyAxe.shine(false))
         DojoProgress.drilled(3, keep = true)
         work.execute {
             val ok = runCatching { OtherPlayer.keep(c, t, own, ownRate) }.onFailure { Log.w("BassDojo", "not kept: ${it.message}") }.isSuccess

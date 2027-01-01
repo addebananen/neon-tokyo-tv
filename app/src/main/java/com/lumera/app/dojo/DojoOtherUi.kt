@@ -236,7 +236,7 @@ private fun DuetBass(
             // (dimmed in its own colour, not as a layer: a layer that is see-through is cut at its edges,
             // and the light stood in a box)
             Spacer(Modifier.fillMaxSize().drawBehind { axeLight(plan, 0.8f * bright()) })
-            StillAxe(plan, worn, belt, Modifier.fillMaxSize()) { bright() * if (count) 0.32f else 1f }
+            StillAxe(plan, worn, belt, Modifier.fillMaxSize(), if (first) OtherPlayer.take?.shine ?: 0.5f else MyAxe.shine(false)) { bright() * if (count) 0.32f else 1f }
             Spacer(Modifier.fillMaxSize().graphicsLayer().drawBehind {
                 val b = if (d.phase == Duet.Phase.Play && !d.beat.isNaN()) d.beat else return@drawBehind
                 // what sounds now (their note is known to the beat; the player's as it was heard)

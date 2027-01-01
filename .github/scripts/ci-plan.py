@@ -39,7 +39,7 @@ RULES = [
     # (Back's one step: a film's page after the film)
     ([J + "os/OneBack*"], "m:b1"),
     # the bass mode and Bass Dojo
-    (["native/neon-jam/*", J + "jam/*", J + "dojo/*"], "k:j"),
+    (["native/neon-jam/*", J + "jam/*"], "k:j"), ([J + "dojo/*"], "k:j2"),
     # YouTube Music and the party, then YouTube
     ([J + "youtube/ui/YtMusic*", J + "youtube/YtMusic*", J + "youtube/*Party*", J + "youtube/ui/YtParty*",
       J + "youtube/Music*", J + "youtube/YtLyrics*", J + "youtube/YtRecord*", J + "youtube/YtNewMusic*",
@@ -122,13 +122,13 @@ RULES = [
       "app/libs/*", "third_party/*"], "k:a1 m:b1"),
     (["native/siri-remote/*"], ""),
     # the walks' own scripts: the part whose lines changed (see walk_parts), these where that can't be told
-    ([".github/scripts/os-4k-h.sh"], "k:h"), ([".github/scripts/os-4k-j.sh"], "k:j"),
+    ([".github/scripts/os-4k-h.sh"], "k:h"),
     ([".github/scripts/os-4k-g.sh"], "k:g"),
     ([".github/scripts/os-4k-u.sh"], "k:u"), ([".github/scripts/yt-standin.sh", ".github/scripts/yt-serve.py"], "m:c1"),
 ]
-WALKS = {".github/scripts/os-4k.sh": ("k", "a1"), ".github/scripts/os-4k-t.sh": ("k", "t1"), ".github/scripts/os-4k-h.sh": ("k", "h"), ".github/scripts/os-motion.sh": ("m", "a")}
+WALKS = {".github/scripts/os-4k.sh": ("k", "a1"), ".github/scripts/os-4k-t.sh": ("k", "t1"), ".github/scripts/os-4k-h.sh": ("k", "h"), ".github/scripts/os-4k-j.sh": ("k", "j"), ".github/scripts/os-motion.sh": ("m", "a")}
 # A letter alone means all of its pieces
-PIECES = {"k": {"a": ["a1", "a2", "a3"], "b": ["b1", "b2"], "c": ["c1", "c2"], "t": ["t1", "t2", "t3", "t4"], "h": ["h1", "h2"]},
+PIECES = {"k": {"a": ["a1", "a2", "a3"], "b": ["b1", "b2"], "c": ["c1", "c2"], "t": ["t1", "t2", "t3", "t4"], "h": ["h1", "h2"], "j": ["j1", "j2"]},
           "m": {"b": ["b1", "b2", "b3", "b4"], "c": ["c1", "c2", "c3"], "m": ["m1", "m2"]}}
 # (b1 walks what t2 and u walk on the SK3, so the OS's full set leaves it out)
 # (l times every press on every screen: with the blocks each button is made of, and in the full set)
@@ -138,7 +138,7 @@ FULL = {"os": {"k": "a,b2,c,g,t,u,h,j,o", "m": "a,b,c,l,m"}, "tv": {"k": "a,b,c"
 TV_PARTS = {"k": {"a1", "a2", "a3", "b1", "b2", "c1", "c2"}, "m": {"a", "b1", "b2", "b3", "b4", "c1", "c2", "c3", "l"}}
 TV_FOR = {"k": {"t1": "a2", "t2": "b1", "t3": "a2", "t4": "a2", "u": "b1", "h1": "c1", "h2": "c1"}, "m": {"m1": "c2", "m2": "c3"}}
 APK_PATHS = ["app", "native", "third_party", "web/remote", "gradle", "gradle.properties", "build.gradle.kts", "settings.gradle.kts"]
-BUILT_BY = "1"  # raise when a workflow builds the APK another way, so that no earlier one is taken
+BUILT_BY = "2"  # raise when a workflow builds the APK another way, so that no earlier one is taken
 
 
 def git(*a):

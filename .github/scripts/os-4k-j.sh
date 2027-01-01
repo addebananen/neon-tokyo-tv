@@ -75,6 +75,9 @@ for _ in $(seq 1 20); do adb logcat -d -s NeonJam:* | grep -q . && break; sleep 
 adb logcat -d -s NeonJam:* | head -n 20 >> "$j_log"
 grep -q "no engine" "$j_log" && fail "bass mode: the engine's library didn't load: $(grep "no engine" "$j_log" | head -1)"
 
+# (in two since run 1096, where a slow machine ran out of its hour in the middle of the Dojo: j1 the
+# mode, its panel and the first question, j2 Bass Dojo)
+if piece j1; then
 # Plays (the demo bass): a banner says so (the mode, briefly), Home's Today row gets the bass card
 b_drawn() { adb logcat -d -s OsBanner:I | grep -c "drawn"; }
 # (a banner is shot once the OS says it is drawn all the way in)
@@ -192,7 +195,13 @@ j_page Axe --es page axe --ei focus 0
 j_shot jam-axe
 jam --es axe "'bass:sunburst,0,rosewood,5'"; sleep 6; glass_caught_up 20 > /dev/null || true
 j_shot jam-axe-five
-jam --es axe "'bass:neon,0,ebony,4'"; sleep 2
+# tuned down a whole step with old strings on it, then OK held: a new set is wound on
+jam --es axe "'bass:sunburst,0,rosewood,4,whole'" --ei strung 46
+j_page Axe --es page axe --ei focus 4
+j_shot jam-axe-tuned
+jam --es keydown DPAD_CENTER; sleep 4; jam --es keyup DPAD_CENTER; sleep 6; glass_caught_up 30 > /dev/null || true
+j_shot jam-axe-strung
+jam --es axe "'bass:neon,0,ebony,4,std'" --ei strung 12; sleep 2
 # A warning: the guard caught a loop (the panel says what it did, in the tuner's place)
 j_page Main --es page main --ei focus 2 --es problem feedback
 j_shot jam-panel-feedback
@@ -253,14 +262,21 @@ sleep 9
 j_shot jam-allow
 adb shell input keyevent 4; sleep 3
 
+fi
+if piece j2; then
+# (the bass as j1 leaves it)
+if [ "$PART" = j2 ]; then step=229; jam --es mode bass:2; jam --es axe "'bass:neon,0,ebony,4,std'" --ei strung 12; sleep 2; fi
 # Bass Dojo: its own app on Home's row, then the app itself, every lesson kind played by the demo
 # bass (no sound card here: the engine's own clock, the test source playing the notes asked)
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 8
+# (alone, this part meets a Home that has never been drawn: its first frames take half a minute, and
+# the presses waited behind them; run 1099 shot YT Music in focus and the Dojo never opened)
+[ "$PART" = j2 ] && sleep 35
 # (its tile is the row's last, after the four favourites: the focus walks to it, a press or two
 # more stay on it; slow enough that the tiles passed have settled back, and the focus lands)
-for _ in 1 2 3 4 5 6 7; do adb shell input keyevent 22; sleep 2; done
-sleep 9
+for _ in 1 2 3 4 5 6 7; do adb shell input keyevent 22; sleep 2.5; done
+sleep 16
 j_shot dojo-home-tile
 # (OK: it grows out of its tile, in its own night from the first frame. The bass was left on a D
 # yesterday: the day's first sight of it gives the note back)
@@ -282,8 +298,11 @@ adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/nul
 sleep 8
 j_shot dojo-today
 # (the last note played dies away on the card and on the Dojo's tile once the Dojo is left)
-jam --es echo 38; sleep 0.5
+# (the row first stands still: the card was caught halfway through its change, run 1068)
+glass_caught_up 30 > /dev/null || true; sleep 6
+jam --es echo 38:on; sleep 18
 j_now dojo-today-echo
+jam --es echo 38:off
 jam --es dojocard off
 # (it opens on Continue: the next lesson, one press away)
 dojo --es open home --ei focus -1
@@ -483,6 +502,9 @@ else
   echo "::warning::the groove to leave never came to its first bar"
 fi
 
+fi
+if piece j1; then
+[ "$PART" = j1 ] && step=274
 adb logcat -d -s NeonJam:* JamPanel:* JamWidgets:* JamDebug:* | tail -n 60 >> "$j_log"
 tail -n 24 "$OUT/jam-song.txt" >> "$j_log"
 grep -q "JamPanel.*open" "$j_log" || fail "bass mode: the panel never opened"
@@ -525,6 +547,7 @@ if j_focus | grep -qi "permission"; then
   [ "$(p_open)" -gt "$o0" ] || fail "bass mode: the panel never came back after the question about the cable input"
 else
   echo "::warning::the question about the cable input never showed: $(j_focus)"
+fi
 fi
 cat "$OUT/answers-j.md" 2>/dev/null
 cat "$j_log" | tail -n 30

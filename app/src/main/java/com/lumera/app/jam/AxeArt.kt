@@ -149,7 +149,7 @@ internal class AxePlan(val guitar: Boolean, val axe: Axe) {
 }
 
 /** The instrument, still, over the whole of the scope (1000 to 320), with its own light under it. */
-internal fun DrawScope.axe(p: AxePlan, glow: Float = 1f, belt: Color? = null, wornAt: (Int, Int) -> Float = { _, _ -> 0f }) {
+internal fun DrawScope.axe(p: AxePlan, glow: Float = 1f, belt: Color? = null, shine: Float = 0.5f, wornAt: (Int, Int) -> Float = { _, _ -> 0f }) {
     val k = size.width / AxePlan.WIDE
     val f = p.axe.finish
     val board = p.axe.board
@@ -311,14 +311,25 @@ internal fun DrawScope.axe(p: AxePlan, glow: Float = 1f, belt: Color? = null, wo
     }
     drawRect(Color(0xFFF5F0E2), at(p.nut - 3.5f, mid - p.boardHalf(p.nut)), Size(5f * k, p.boardHalf(p.nut) * 2f * k))
     // ---- the strings, from their posts over the nut to the bridge
+    // (new ones shine like a mirror; played for weeks they go dull and a little brown, as the metal does)
+    val metal = if (shine > 0.5f) lerp(Color(0xFFD3DAE6), Color(0xFFE6EBF3), (shine - 0.5f) * 2f) else lerp(Color(0xFF958D7C), Color(0xFFD3DAE6), shine * 2f)
     for (s in 0 until p.n) {
         val w = stringWide(p, s) * k
         val post = p.posts[s]
         val a = at(p.nut, p.stringY(s, p.nut))
         val b = at(bx + 4f, p.stringY(s, bx + 4f))
         drawLine(Color.Black.copy(alpha = 0.30f), a + Offset(0f, 2.4f * k), b + Offset(0f, 2.4f * k), w)
-        drawLine(Color(0xFFCBD4E2), at(post.first, post.second), a, w * 0.9f)
-        drawLine(Color(0xFFDDE4EF), a, b, w)
+        drawLine(lerp(metal, Color(0xFF8A94A6), 0.18f), at(post.first, post.second), a, w * 0.9f)
+        drawLine(metal, a, b, w)
+        // (round, not a white tube: its lower edge darker, and on a new one a thin light along the top)
+        drawLine(lerp(metal, Color(0xFF3A3F4A), 0.55f).copy(alpha = 0.7f), a + Offset(0f, w * 0.34f), b + Offset(0f, w * 0.34f), w * 0.3f)
+        if (shine > 0.2f) drawLine(Color.White.copy(alpha = ((shine - 0.2f) * 1.25f).coerceAtMost(1f)), a - Offset(0f, w * 0.26f), b - Offset(0f, w * 0.26f), w * 0.26f)
+        // (the low ones are wound: seen where it is drawn large)
+        if (s < 2 && w > 4f) {
+            val step = w * 0.55f
+            var x = a.x
+            while (x < b.x) { val y = a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x); drawLine(Color.Black.copy(alpha = 0.16f), Offset(x, y - w * 0.45f), Offset(x + w * 0.16f, y + w * 0.45f), (w * 0.12f).coerceAtLeast(0.7f)); x += step }
+        }
     }
     for ((x, y, _) in p.posts) {
         drawCircle(Color(0xFF4A5362), 5.4f * k, at(x, y))
@@ -384,7 +395,7 @@ private fun stringWide(p: AxePlan, s: Int): Float = if (p.guitar) 2.3f - 0.28f *
  * where the finger is, and as it changes ([moved]) the room's light runs once over it.
  */
 @Composable
-internal fun LiveAxe(guitar: Boolean, modifier: Modifier = Modifier, moved: Int = 0, glow: Float = 1f, tell: Boolean = false) {
+internal fun LiveAxe(guitar: Boolean, modifier: Modifier = Modifier, moved: Int = 0, glow: Float = 1f, tell: Boolean = false, editor: AxeEditor? = null) {
     val axe = MyAxe.of(guitar)
     val plan = remember(guitar, axe) { AxePlan(guitar, axe) }
     val still = OsAccess.still
@@ -405,8 +416,9 @@ internal fun LiveAxe(guitar: Boolean, modifier: Modifier = Modifier, moved: Int 
         // a string swung over them)
         // (the picture a little larger than the instrument, or its light ended in a straight cut)
         val wear = remember(guitar, worn) { { s: Int, f: Int -> MyAxe.wornAt(guitar, s, f) } }
-        StillAxe(plan, wear, belt, Modifier.fillMaxSize()) { 1f }
+        StillAxe(plan, wear, belt, Modifier.fillMaxSize(), MyAxe.shine(guitar)) { 1f }
         PlayedStrings(plan, Modifier.fillMaxSize())
+        if (editor != null) NewStrings(editor, plan, guitar)
         // ([tell]: the place it is worn most lights once as its page comes, the place the words name)
         val place = if (tell) MyAxe.wornPlace(guitar) else null
         if (place != null && !still) {
@@ -434,6 +446,52 @@ internal fun LiveAxe(guitar: Boolean, modifier: Modifier = Modifier, moved: Int 
             }
         })
     }
+}
+
+/** OK held: a new set goes on, every string drawn bright from its post to the bridge, a light at its end. */
+@Composable
+private fun NewStrings(editor: AxeEditor, p: AxePlan, guitar: Boolean) {
+    var wind by remember { mutableFloatStateOf(0f) }
+    var stays by remember { mutableFloatStateOf(0f) }
+    val held = editor.heldAt
+    suspend fun fades() {
+        if (stays <= 0f) return
+        var last = withFrameNanos { it }
+        while (stays > 0f) withFrameNanos { stays = (stays - (it - last) / 1.1e9f).coerceAtLeast(0f); last = it }
+    }
+    LaunchedEffect(held) {
+        if (held == 0L) {
+            // (let go too soon: they run back)
+            while (wind > 0f) { withFrameNanos { }; wind = (wind - 0.09f).coerceAtLeast(0f) }
+            // (let go while their light still stood: it goes as it would have)
+            fades()
+            return@LaunchedEffect
+        }
+        while (true) { withFrameNanos { }; val w = editor.winding(guitar); wind = w; if (w >= 1f) break }
+        // (on: their light stays a moment, then they lie there as new ones do)
+        stays = 1f; wind = 0f
+        fades()
+    }
+    if (wind <= 0f && stays <= 0f) return
+    val lit = if (wind > 0f) 1f else stays
+    Spacer(Modifier.fillMaxSize().drawBehind {
+        val k = size.width / AxePlan.WIDE
+        val c = p.axe.finish.glow
+        for (s in 0 until p.n) {
+            // (one after the other, the low string first, as they are put on)
+            val u = ((if (wind > 0f) wind else 1f) * (1f + 0.12f * (p.n - 1)) - 0.12f * s).coerceIn(0f, 1f)
+            if (u <= 0f) continue
+            val post = p.posts[s]
+            val nut = Offset(p.nut * k, p.stringY(s, p.nut) * k)
+            val x = p.nut + (p.bridge - p.nut) * u
+            val end = Offset(x * k, p.stringY(s, x) * k)
+            val w = stringWide(p, s) * k
+            drawLine(Color.White.copy(alpha = lit), Offset(post.first * k, post.second * k), nut, w, StrokeCap.Round)
+            drawLine(c.copy(alpha = 0.45f * lit), nut, end, w * 3f, StrokeCap.Round)
+            drawLine(Color.White.copy(alpha = lit), nut, end, w * 1.15f, StrokeCap.Round)
+            if (u < 1f) { drawCircle(c.copy(alpha = 0.5f), 9f * k, end); drawCircle(Color.White, 4f * k, end) }
+        }
+    })
 }
 
 /** The strings as they are played, over the still drawing (nothing asked for while they rest). */
@@ -502,14 +560,14 @@ internal fun DrawScope.sounding(p: AxePlan, s: Int, fret: Int, a: Float, phase: 
 
 /** An instrument that only stands there, in a picture of its own (moved, dimmed and lit without being drawn again). */
 @Composable
-internal fun StillAxe(plan: AxePlan, wornAt: (Int, Int) -> Float, belt: Color?, modifier: Modifier, alpha: () -> Float) {
+internal fun StillAxe(plan: AxePlan, wornAt: (Int, Int) -> Float, belt: Color?, modifier: Modifier, shine: Float = 0.5f, alpha: () -> Float) {
     Spacer(modifier.layout { m, c ->
         val pad = (c.maxWidth * 0.03f).roundToInt()
         val p = m.measure(Constraints.fixed(c.maxWidth + 2 * pad, c.maxHeight + 2 * pad))
         layout(c.maxWidth, c.maxHeight) { p.place(-pad, -pad) }
     }.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; this.alpha = alpha() }.drawWithCache {
         val pad = (size.width / 1.06f * 0.03f).roundToInt().toFloat()
-        onDrawBehind { inset(pad) { axe(plan, 0f, belt, wornAt) } }
+        onDrawBehind { inset(pad) { axe(plan, 0f, belt, shine, wornAt) } }
     })
 }
 

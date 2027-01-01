@@ -50,7 +50,7 @@ internal object DojoNav {
     const val BASS = -2
     /** The other player, beside it. */
     const val OTHER = -3
-    val axe = com.lumera.app.jam.AxeEditor { OsSounds.play(it, claim = true) }
+    val axe = com.lumera.app.jam.AxeEditor(strung = { DojoSound.strum() }) { OsSounds.play(it, claim = true) }
     var levelFocus by mutableIntStateOf(0)
     var resultFocus by mutableIntStateOf(0)
 
@@ -170,7 +170,7 @@ class DojoActivity : ComponentActivity() {
             com.lumera.app.jam.JamEcho.ring(false, l.first)
             // (not into music that plays, nor over the bass itself)
             val music = (getSystemService(AUDIO_SERVICE) as? android.media.AudioManager)?.isMusicActive == true
-            if (!music && com.lumera.app.jam.MyAxe.lastWithin(false, 2_000L) < 0) DojoSound.note("bass", l.first, 0.45f)
+            if (!music && com.lumera.app.jam.MyAxe.lastWithin(false, 2_000L) < 0) DojoSound.note("bass", Theory.written(l.first), 0.45f)
             Log.i(TAG, "left on ${l.first} ${l.second} days ago")
             main.postDelayed({ DojoNav.left = null }, 6_500L)
         }
@@ -262,6 +262,8 @@ class DojoActivity : ComponentActivity() {
         Log.i(TAG, "sync")
     }
 
+    private fun bassDone() { com.lumera.app.jam.MyAxe.keepSet(); DojoNav.homeFocus = DojoNav.BASS; DojoNav.screen = DojoNav.Screen.Home }
+
     /** The other player's page. */
     fun other() {
         (DojoNav.screen as? DojoNav.Screen.Other)?.duet?.stop()
@@ -288,7 +290,11 @@ class DojoActivity : ComponentActivity() {
         com.lumera.app.os.OneBack.begins(this, event)
         com.lumera.app.os.OsAnswer.key(event)
         val ok = event.keyCode in oks
-        if (ok && event.action == KeyEvent.ACTION_UP) DojoNav.give.release()
+        if (ok && event.action == KeyEvent.ACTION_UP) {
+            DojoNav.give.release()
+            // (a press of OK is done with the bass; held, a new set of strings goes on it)
+            if (DojoNav.screen is DojoNav.Screen.Bass && DojoNav.axe.okUp(false)) { bassDone(); snd(OsSounds.Kind.Select) }
+        }
         if (event.action == KeyEvent.ACTION_DOWN) {
             val from = DojoNav.screen
             DojoNav.keyAt = android.os.SystemClock.uptimeMillis()
@@ -400,8 +406,8 @@ class DojoActivity : ComponentActivity() {
                     KeyEvent.KEYCODE_DPAD_LEFT -> DojoNav.axe.move(-1, 0, false)
                     KeyEvent.KEYCODE_DPAD_RIGHT -> DojoNav.axe.move(1, 0, false)
                     // (what is tried on is worn already: OK and Back both leave with it)
-                    KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { DojoNav.homeFocus = DojoNav.BASS; DojoNav.screen = DojoNav.Screen.Home; snd(OsSounds.Kind.Back) }
-                    else -> { if (!ok) return false; if (repeat == 0) { DojoNav.homeFocus = DojoNav.BASS; DojoNav.screen = DojoNav.Screen.Home; snd(OsSounds.Kind.Select) } }
+                    KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { bassDone(); snd(OsSounds.Kind.Back) }
+                    else -> { if (!ok) return false; if (repeat == 0) DojoNav.axe.okDown() }
                 }
                 return true
             }

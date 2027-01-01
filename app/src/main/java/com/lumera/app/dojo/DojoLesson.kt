@@ -457,9 +457,9 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean, drill: Drill?
         val tg = target ?: return
         val slip = q == 2 && t == 0 && drill == null
         val gap = if ((question?.targets?.size ?: 1) > 1) 520f else 1_100f
-        if (slip) Jam.testNote((tg.midi + 2).toFloat(), framesIn(gap))
+        if (slip) Jam.testNote(Theory.sounding(tg.midi + 2).toFloat(), framesIn(gap))
         // (after the slip, a moment to see what a wrong note does before the right one comes)
-        Jam.testNote(tg.midi.toFloat(), framesIn(if (slip) gap + (wrongMs - 200L).toFloat() else gap))
+        Jam.testNote(Theory.sounding(tg.midi).toFloat(), framesIn(if (slip) gap + (wrongMs - 200L).toFloat() else gap))
     }
 
     override fun key(code: Int): Boolean {
@@ -730,7 +730,7 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean, drill: Dril
             val f = DojoClick.frameOf(h.beat) ?: return@forEachIndexed
             val jitter = when (i % 7) { 3 -> 34f; 5 -> -18f; else -> (r.nextFloat() - 0.5f) * 16f }
             val midi = h.pc?.let { 28 + Math.floorMod(it - 28, 12) } ?: 33
-            Jam.testNote(midi.toFloat(), f + (jitter * Jam.sampleRate() / 1000f).toLong())
+            Jam.testNote(Theory.sounding(midi).toFloat(), f + (jitter * Jam.sampleRate() / 1000f).toLong())
         }
     }
 
@@ -746,9 +746,11 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean, drill: Dril
 internal class Tuner(val demo: Boolean) {
     /** The first string's number on the neck: -1 with a low B. */
     val low = Neck.low
-    val strings = IntArray(Neck.count) { Theory.openOf(low + it) }
+    val strings: IntArray = com.lumera.app.jam.MyAxe.open(false)
     val tuned = mutableStateListOf(*Array(strings.size) { false })
-    fun name(i: Int) = Theory.stringOf(low + i)
+    /** (the tuner says what sounds: E♭ on a bass half a step down) */
+    private val names = com.lumera.app.jam.MyAxe.names(false)
+    fun name(i: Int) = names[i]
     var string by mutableIntStateOf(-1)
         private set
     var cents by mutableFloatStateOf(0f)
@@ -772,6 +774,10 @@ internal class Tuner(val demo: Boolean) {
     private var lastAt = 0L
     private var slipSince = 0L
     private var queued = false
+    private var pluck = -1L
+
+    /** A string as it is said: in Drop D two of them are a D. */
+    fun said(i: Int) = if (i == -low && Theory.drop > 0) "low ${name(i)}" else name(i)
 
     fun tick() {
         if (demo && !queued) {
@@ -803,6 +809,10 @@ internal class Tuner(val demo: Boolean) {
             m = folded
             i = strings.indices.minByOrNull { abs(strings[it] - m) } ?: return
         }
+        // (a low D dying away is read an octave up at times, and in Drop D that is another open string:
+        // without a new pluck it is still the one that was plucked)
+        if (i != string && string >= 0 && recent && Jam.lastPluck == pluck && Math.floorMod(strings[i] - strings[string], 12) == 0) { m -= strings[i] - strings[string]; i = string }
+        pluck = Jam.lastPluck
         val raw = (m - strings[i]) * 100f
         heard = true
         heardAt = now
@@ -817,7 +827,7 @@ internal class Tuner(val demo: Boolean) {
         if (held >= 600L && !tuned[i]) {
             tuned[i] = true
             DojoSound.play(DojoSound.Fx.Tuned)
-            android.util.Log.i("BassDojo", "tuned ${Theory.stringOf(low + i)}")
+            android.util.Log.i("BassDojo", "tuned ${name(i)}")
             if (tuned.all { it }) { allAt = now; DojoSound.play(DojoSound.Fx.Complete); android.util.Log.i("BassDojo", "all in tune") }
         }
     }

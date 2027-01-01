@@ -454,13 +454,15 @@ internal fun LevelsScreen(s: Skill) {
                 }
                 lv?.tip?.let { Say(it, 13.sp, color = Soft, lines = 3) }
                 Spacer(Modifier.weight(1f))
+                // (the pegs say E♭ and the lessons say E: that both are meant, said once where a lesson is chosen)
+                if (com.lumera.app.jam.MyAxe.down(false) > 0) { Say("Written as E A D G, sounds ${com.lumera.app.jam.MyAxe.bass.tune.label.lowercase().removeSuffix(" down")} lower", 13.sp, color = Soft); Spacer(Modifier.height(8.dp)) }
                 DojoKeys("OK" to "Play", "Back" to "Skills")
             }
             Spacer(Modifier.width(30.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // (a long list scrolls by keeping the focused row in view: eight rows fit)
                 val first = (DojoNav.levelFocus - 6).coerceAtLeast(0)
-                s.levels.forEachIndexed { i, lv -> if (i >= first && i < first + 8) LevelRow(s, i, lv, DojoNav.levelFocus == i) }
+                s.levels.forEachIndexed { i, lv -> if (i >= first && i < first + 8) LevelRow(s, i, lv, DojoNav.levelFocus == i, if (s.levels.size > 7) 50.dp else 54.dp) }
                 // (a short list leaves the lower half free: the focused level's preview there, what
                 // it asks of the hands, drawn)
                 val lv = s.levels.getOrNull(DojoNav.levelFocus)
@@ -546,7 +548,7 @@ private fun LevelPreview(s: Skill, i: Int, lv: Level) {
                 }
             }) {
                 Column(Modifier.height(if (Neck.count > 4) 80.dp else 70.dp).padding(vertical = 2.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                    for (st in Neck.all.reversed()) Say(Theory.stringOf(st), if (Neck.low < 0) 9.5.sp else 11.sp, color = if (st in strings) Color.White else Faint, font = Heavy)
+                    for (st in Neck.all.reversed()) Say(Theory.letterOf(st), if (Neck.low < 0) 9.5.sp else 11.sp, color = if (st in strings) Color.White else Faint, font = Heavy)
                 }
             }
             // the fret numbers under it, the level's own range brighter
@@ -613,7 +615,7 @@ private fun NeckKey(color: Color) {
 }
 
 @Composable
-private fun LevelRow(s: Skill, i: Int, lv: Level, focused: Boolean) {
+private fun LevelRow(s: Skill, i: Int, lv: Level, focused: Boolean, tall: androidx.compose.ui.unit.Dp = 54.dp) {
     val open = DojoProgress.levelOpen(s, i)
     val stars = DojoProgress.stars(s.id, i)
     val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 1f, stiffness = 700f), label = "DojoLevel")
@@ -621,7 +623,7 @@ private fun LevelRow(s: Skill, i: Int, lv: Level, focused: Boolean) {
     Row(
         Modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(tall)
             .gives(DojoNav.give, focused)
             .graphicsLayer {
                 val k = 1f + 0.025f * lit; scaleX = k; scaleY = k; alpha = if (open) 1f else 0.66f + 0.2f * lit

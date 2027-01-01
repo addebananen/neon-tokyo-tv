@@ -44,11 +44,15 @@ internal object JamEcho {
         at = SystemClock.uptimeMillis()
     }
 
+    /** For pictures: it swings on and on (the 4K emulator draws a frame in ten seconds, the note was gone). */
+    var posed by mutableFloatStateOf(0f)
+
     /** Which pluck this is (0 none yet): what waits for the next one watches it. */
     val pluck: Long get() = at
 
     /** How strongly it rings now, 1 as it is plucked, 0 once it lies still. */
     fun level(guitar: Boolean? = null): Float {
+        if (posed > 0f) return posed
         val since = SystemClock.uptimeMillis() - at
         if (at == 0L || since !in 0L..LASTS_MS || (guitar != null && guitar != this.guitar)) return 0f
         return exp(-since / FALL_MS)

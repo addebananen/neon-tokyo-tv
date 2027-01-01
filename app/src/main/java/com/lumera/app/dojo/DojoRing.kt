@@ -41,7 +41,8 @@ import kotlin.math.roundToInt
 internal object LetRing {
     /** How long a string rings before it has chosen. */
     const val HOLD_MS = 1_150L
-    private const val FIRST = 28
+    /** The strings of the choices, by their number on the neck (in Drop D the third is the G: one D is enough to tell apart). */
+    private fun of(i: Int) = if (i == 2 && Theory.drop > 0) 3 else i
 
     /** The choice whose string rings now, -1 none, and how far it has come. */
     var at by mutableIntStateOf(-1)
@@ -54,10 +55,10 @@ internal object LetRing {
     val on: Boolean get() = Jam.live && (!Jam.simulated || shown)
 
     /** The string of choice [i], or null where it has none. */
-    fun string(i: Int): String? = if (on && i in 0..2) "EAD"[i].toString() else null
+    fun string(i: Int): String? = if (on && i in 0..2) Theory.letterOf(of(i)) else null
 
     /** The choice [midi] rings for, among [n]; -1 for any other note. */
-    fun choice(midi: Int, n: Int): Int = (0 until n.coerceAtMost(3)).firstOrNull { midi == FIRST + 5 * it } ?: -1
+    fun choice(midi: Int, n: Int): Int = (0 until n.coerceAtMost(3)).firstOrNull { midi == Theory.openOf(of(it)) } ?: -1
 
     /** (the choice let go runs back where it stood, not under the next one's name) */
     private var was = -1
@@ -118,7 +119,7 @@ internal fun LetRingLoop(key: Any?, n: Int, focus: (Int) -> Unit, pick: (Int) ->
                 if (LetRing.at >= 0) {
                     // (a fading low string is read an octave up at times: still it)
                     val now = Jam.note
-                    val sounds = now != null && Math.floorMod(now.midi.roundToInt() - midi, 12) == 0
+                    val sounds = now != null && Math.floorMod(Theory.written(now.midi.roundToInt()) - midi, 12) == 0
                     // (a hand on the string: it stands where it came to, and a moment later runs back)
                     if (sounds) gone = 0L else { gone += dt.coerceAtMost(60L); from += dt }
                     if (gone > 90L) LetRing.at = -1

@@ -72,11 +72,14 @@ internal fun TunerHead(t: Tuner, ask: Int, now: () -> Long, modifier: Modifier) 
             drawRect(Brush.horizontalGradient(0f to Night, 0.7f to Night.copy(alpha = 0.9f), 1f to Night.copy(alpha = 0f), startX = from, endX = g.end), Offset(from, y0), Size(g.end - from, y1 - y0))
         })
         // (the head itself, still, its neck running out into the dark)
+        val shine = MyAxe.shine(false)
         Spacer(Modifier.fillMaxSize().graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithCache {
             val g = HeadPlace(plan, size.width, size.height, density)
             onDrawBehind {
-                clipRect(right = g.end) { inset(g.x, g.y, size.width - g.x - AxePlan.WIDE * g.k, size.height - g.y - AxePlan.HIGH * g.k) { axe(plan, 0f) } }
+                clipRect(right = g.end) { inset(g.x, g.y, size.width - g.x - AxePlan.WIDE * g.k, size.height - g.y - AxePlan.HIGH * g.k) { axe(plan, 0f, shine = shine) } }
                 drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), g.nut + 60.dp.toPx(), g.end), Offset(g.nut + 60.dp.toPx(), 0f), Size(size.width, size.height), blendMode = BlendMode.DstIn)
+                // (a neon body's light ended in a straight cut at the top of its room)
+                drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), 0f, 16.dp.toPx()), Offset.Zero, Size(size.width, 16.dp.toPx()), blendMode = BlendMode.DstIn)
             }
         })
         val glow = mine.finish.glow
@@ -124,8 +127,14 @@ internal fun TunerHead(t: Tuner, ask: Int, now: () -> Long, modifier: Modifier) 
                     drawCircle(lerp(glow, Color.White, 0.35f), rr, c, style = Stroke(2.5.dp.toPx()))
                 } else drawCircle(if (here) (if (inTune) Mint else lerp(glow, Color.White, 0.35f)) else lerp(Color.White.copy(alpha = 0.45f), Mint, done.coerceIn(0f, 1f)), rr, c, style = Stroke((if (here) 2.6f else 1.6f).dp.toPx()))
                 if (here && hold > 0f && done < 0.5f) drawArc(Mint, -90f, 360f * hold, false, c - Offset(rr, rr), Size(rr * 2f, rr * 2f), style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round))
-                val tl = say(t.name(i), if (r < 17.dp.toPx()) 16f else 20f, if (done > 0.5f || here) Ink else Color.White)
-                drawText(tl, topLeft = Offset(c.x - tl.size.width / 2f, c.y - tl.size.height / 2f))
+                // (the flat in the OS's own hand: the font's is a hairline, E♭ read as E from the sofa)
+                val nm = t.name(i)
+                val sp = if (r < 17.dp.toPx()) 16f else 20f
+                val ink = if (done > 0.5f || here) Ink else Color.White
+                val tl = say(nm.take(1), sp, ink)
+                val flat = if (nm.length > 1) sp.sp.toPx() * 0.36f else 0f
+                drawText(tl, topLeft = Offset(c.x - (tl.size.width + flat) / 2f, c.y - tl.size.height / 2f))
+                if (flat > 0f) flatSign(Offset(c.x + (tl.size.width - flat) / 2f + sp.sp.toPx() * 0.07f, c.y + sp.sp.toPx() * 0.34f), sp.sp.toPx() * 0.72f, ink)
             }
         }
     }

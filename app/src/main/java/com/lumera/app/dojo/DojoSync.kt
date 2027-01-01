@@ -189,7 +189,7 @@ internal fun SyncScreen(t: DojoSync) {
                 Column(Modifier.weight(1f)) {
                     Say("PLAY IN SYNC", 11.sp, color = accent, font = Heavy, spacing = 2.sp)
                     // (the heading follows: it still asked for plucks over the finished figure, round 16)
-                    Say(if (t.doneAt == 0L) "Pluck the open E on every click" else if (t.resultMs != null) "Delay measured" else "Not measured", 22.sp, font = Heavy)
+                    Say(if (t.doneAt == 0L) "Pluck the open ${Theory.stringOf(0)} on every click" else if (t.resultMs != null) "Delay measured" else "Not measured", 22.sp, font = Heavy)
                 }
                 if (t.demo) Box(Modifier.drawBehind { drawRoundRect(Amber.copy(alpha = 0.18f), cornerRadius = CornerRadius(size.height / 2)) }.padding(horizontal = 12.dp, vertical = 5.dp)) {
                     Say("DEMO · it plays itself", 11.sp, color = Amber, font = Heavy)

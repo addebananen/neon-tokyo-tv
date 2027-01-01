@@ -155,7 +155,8 @@ jobs:
             app/src/os/jniLibs
             siri-x86_64
             jam-x86_64
-          key: rust-os-${{ hashFiles('native/**') }}-1
+            jam-x86
+          key: rust-os-${{ hashFiles('native/**') }}-2
       # What Gradle made on this branch last time, so Kotlin compiles only what changed since. Not on
       # the OS branch, whose builds go to the box: those start from nothing
       - name: The last build's classes (kept)
@@ -198,13 +199,16 @@ jobs:
       - name: Build the bass engine
         if: steps.kept.outputs.kept != 'yes' && steps.rust.outputs.cache-hit != 'true'
         run: |
-          rustup target add x86_64-linux-android
+          rustup target add x86_64-linux-android i686-linux-android
           cd native/neon-jam
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t arm64-v8a -t armeabi-v7a --platform 26 \
             -o ../../app/src/os/jniLibs build --release
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t x86_64 --platform 26 \
             -o ../../jam-x86_64 build --release
-          ls -la ../../app/src/os/jniLibs/* ../../jam-x86_64/*
+          # (and for the motion pass's TV emulator, 32-bit: the roots under a resting record, run 1096)
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t x86 --platform 26 \
+            -o ../../jam-x86 build --release
+          ls -la ../../app/src/os/jniLibs/* ../../jam-x86_64/* ../../jam-x86/*
       - name: Write local.properties
         if: steps.kept.outputs.kept != 'yes'
         run: |
@@ -289,6 +293,8 @@ jobs:
           cp siri-x86_64/x86_64/libneon_siri.so airplay-x86_64/
           # (the bass engine's emulator build rides along with it)
           cp jam-x86_64/x86_64/libneon_jam.so airplay-x86_64/
+          # (the 32-bit one under a name of its own, for the motion pass alone)
+          cp jam-x86/x86/libneon_jam.so airplay-x86_64/libneon_jam_x86.so
           ls -la airplay-x86_64
       - uses: actions/upload-artifact@v4
         with:
@@ -753,6 +759,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: neon-tokyo-os-apk
+      # (the bass engine for this 32-bit emulator, where a part plays the bass under YouTube's music)
+      - uses: actions/download-artifact@v4
+        if: matrix.part == 'm1'
+        continue-on-error: true
+        with:
+          name: airplay-x86_64
+          path: airplay-x86_64
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -768,6 +781,9 @@ jobs:
           curl -sfL -o j2v8.aar https://repo1.maven.org/maven2/com/eclipsesource/j2v8/j2v8/6.2.1/j2v8-6.2.1.aar \
             && unzip -q -o j2v8.aar 'jni/x86/libj2v8.so' -d j2v8 && mkdir -p lib/x86 && cp j2v8/jni/x86/libj2v8.so lib/x86/ \
             && zip -q -0 stripped.apk lib/x86/libj2v8.so || echo "no x86 V8"
+          if [ -f airplay-x86_64/libneon_jam_x86.so ]; then
+            mkdir -p lib/x86 && cp airplay-x86_64/libneon_jam_x86.so lib/x86/libneon_jam.so && zip -q -0 stripped.apk lib/x86/libneon_jam.so
+          fi
           "$BT/zipalign" -f 4 stripped.apk aligned.apk
           keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
             -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo OS Test"

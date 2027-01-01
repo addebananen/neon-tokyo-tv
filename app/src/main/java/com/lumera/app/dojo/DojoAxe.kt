@@ -48,19 +48,20 @@ internal fun AxeScreen() {
                     Say(ownerOf(false), 28.sp, font = Display)
                     Spacer(Modifier.height(2.dp))
                     Say(MyAxe.wornMost(false) ?: "Left and right try one on · every page wears it", 13.sp, color = Soft)
+                    MyAxe.setLine(false)?.let { Spacer(Modifier.height(3.dp)); Say(it, 13.sp, color = Soft) }
                     DojoProgress.beltMark()?.let { c -> Spacer(Modifier.height(4.dp)); Say("${DojoProgress.belt().name} at the 12th fret", 13.sp, color = c, font = Heavy) }
                 }
                 Column(Modifier.align(Alignment.TopEnd).padding(top = 10.dp), horizontalAlignment = Alignment.End) {
-                    Say(if (axe.strings == 5) "B E A D G" else "E A D G", 14.sp, color = Soft, font = Heavy, spacing = 3.sp)
+                    Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(9.dp)) { for (n in MyAxe.names(false)) NoteName(n, 15.sp, color = Soft, font = Heavy) }
                     MyAxe.story(false)?.let { Spacer(Modifier.height(5.dp)); Say(it, 13.sp, color = Soft) }
                 }
                 // (its head under the first letter of its name, the choices under its head: one line down the page)
-                LiveAxe(false, Modifier.padding(top = 40.dp).offset(x = (-6).dp).width(800.dp).aspectRatio(AxePlan.WIDE / AxePlan.HIGH), DojoNav.axe.moved, tell = true)
+                LiveAxe(false, Modifier.padding(top = 38.dp).offset(x = (-6).dp).width(776.dp).aspectRatio(AxePlan.WIDE / AxePlan.HIGH), DojoNav.axe.moved, tell = true, editor = DojoNav.axe)
             }
             Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.Bottom) {
                 AxeRows(DojoNav.axe, false, big = true, modifier = Modifier.weight(1f))
-                DojoKeys("OK" to "Done")
+                DojoKeys("Hold OK" to if (MyAxe.changedSet) "Old strings" else "New strings", "OK" to "Done")
             }
         }
     }

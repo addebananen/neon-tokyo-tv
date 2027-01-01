@@ -15,6 +15,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -157,6 +160,31 @@ internal fun DojoKeys(vararg keys: Pair<String, String>, modifier: Modifier = Mo
                 com.lumera.app.os.OsKeyHint(key, what, small = true)
             }
         }
+    }
+}
+
+/** A flat in the OS's own hand, its foot at [at]: as heavy as the letter beside it. */
+internal fun DrawScope.flatSign(at: Offset, h: Float, color: Color) {
+    val p = androidx.compose.ui.graphics.Path().apply {
+        moveTo(at.x, at.y - h); lineTo(at.x, at.y)
+        cubicTo(at.x + 0.30f * h, at.y - 0.14f * h, at.x + 0.50f * h, at.y - 0.34f * h, at.x + 0.36f * h, at.y - 0.47f * h)
+        cubicTo(at.x + 0.26f * h, at.y - 0.55f * h, at.x + 0.10f * h, at.y - 0.46f * h, at.x, at.y - 0.34f * h)
+    }
+    drawPath(p, color, style = Stroke(0.145f * h, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+}
+
+/** A note by its name, large or small: "low D" with its word small before it, a flat drawn as heavy as the letter. */
+@Composable
+internal fun NoteName(name: String, size: TextUnit, color: Color = Color.White, glow: Color? = null, font: FontFamily = Display) {
+    val low = name.startsWith("low ")
+    val n = name.removePrefix("low ")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (low) Say("low ", size * 0.38f, color = color, font = font)
+        Say(n.replace("♭", ""), size, font = font, color = color, glow = glow)
+        if ("♭" in n) Spacer(Modifier.padding(start = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.08f).toDp() }).size(with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.40f).toDp() }, with(androidx.compose.ui.platform.LocalDensity.current) { (size * 1.2f).toDp() }).drawBehind {
+            val h = size.toPx() * 0.72f
+            flatSign(Offset(h * 0.07f, this.size.height / 2f + size.toPx() * 0.34f), h, color)
+        })
     }
 }
 

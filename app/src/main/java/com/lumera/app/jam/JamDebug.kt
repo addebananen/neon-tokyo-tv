@@ -51,13 +51,16 @@ internal object JamDebug {
                 v.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 2) ?: was.shape,
                 AxeBoard.values().firstOrNull { it.id == v.getOrNull(2) } ?: was.board,
                 v.getOrNull(3)?.toIntOrNull()?.takeIf { it in MyAxe.counts(g) } ?: was.strings,
+                AxeTune.values().firstOrNull { it.id == v.getOrNull(4) } ?: was.tune,
             ))
         }
         intent.getIntExtra("played", -1).takeIf { it >= 0 }?.let { MyAxe.debugPlayed(false, it.toLong(), System.currentTimeMillis() - 23L * 86_400_000L); if (it > 0) MyAxe.debugWorn(false) }
+        // the strings on the bass: `--ei strung 30` played that many hours (0: a new set)
+        intent.getIntExtra("strung", -1).takeIf { it >= 0 }?.let { MyAxe.debugSet(false, it) }
         // the note the bass was left on: `--es left 38:1` (MIDI note, days ago; 0 days: just now)
         intent.getStringExtra("left")?.split(':')?.let { v -> MyAxe.debugLeft(false, v[0].toIntOrNull() ?: 38, v.getOrNull(1)?.toIntOrNull() ?: 1) }
-        // that note dying away on Home now: `--es echo 38`
-        intent.getStringExtra("echo")?.toIntOrNull()?.let { JamEcho.ring(false, it) }
+        // that note dying away on Home now: `--es echo 38`; `38:on` swings on until `38:off`
+        intent.getStringExtra("echo")?.let { v -> JamEcho.posed = if (v.endsWith(":on")) 0.7f else 0f; v.substringBefore(':').toIntOrNull()?.let { JamEcho.ring(false, it) } }
         // an open string chooses: `--es ring on` (also from the demo bass), `--es ring 0:0.6` held on its way
         intent.getStringExtra("ring")?.let { v ->
             val r = com.lumera.app.dojo.LetRing
@@ -106,6 +109,8 @@ internal object JamDebug {
             // (the emulator plays no video: the corner card is shot over YouTube's pages)
             "pages" -> JamSongHud.overPages = true
         }
+        // the roots under the resting record: `--es roots play`, the demo bass (`--es jam notes`) plays each one
+        intent.getStringExtra("roots")?.let { JamRoots.selfPlay = it == "play" }
         when (intent.getStringExtra("chords")) {
             "on" -> JamSong.setChords(true)
             "off" -> JamSong.setChords(false)
