@@ -72,7 +72,7 @@ internal class PlacingScene(stage: AlbumStage, val photo: Photo, private var to:
         if (light == null && lightFor != to && wall.turn >= 1f) {
             lightFor = to
             val stands = AlbumWallpaper.rect(photo, to, stage.w, stage.h)
-            light = stage.loader.later { wall.light(stands) }
+            light = stage.loader.later { wall.carried(stands) }
         }
         if (wall.turn < 1f) wall.turn = (wall.turn + dt / 0.3f).coerceAtMost(1f)
     }

@@ -137,6 +137,10 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
         shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(0x99020409.toInt(), 0x00020409, 0x00020409, 0x99020409.toInt()), floatArrayOf(0f, 0.11f, 0.89f, 1f), Shader.TileMode.CLAMP)
     }
 
+    private val under = Paint(Paint.DITHER_FLAG).apply {
+        shader = LinearGradient(0f, h * 0.40f, 0f, h * 0.65f, IntArray(9) { val u = it / 8f; Color.argb((247 * u * u * (3 - 2 * u)).roundToInt(), 3, 5, 10) }, null, Shader.TileMode.CLAMP)
+    }
+
     override fun draw(c: Canvas, now: Double) {
         c.drawColor(0xFF03050A.toInt())
         val calm = 1f - AlbumStage.ease(rush)
@@ -157,13 +161,15 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
             }
         }
         c.drawRect(0f, 0f, w, h, ends)
+        // (the time stands still and the pictures don't: the first river runs out into the dark before it gets there)
+        if (stage.look.clock) rivers.minByOrNull { it.left }?.let { v -> c.drawRect(0f, h * 0.40f, v.left + v.wide, h, under) }
         // (within the first column: its words crossed over to the next, critic round 64)
         c.save()
         // (close to the side, where the column is narrow, but as far up from the foot as in any other view)
         c.translate(0f, (if (rivers.size == 3) -22f else -96f) * s)
-        if (rivers.size == 3) stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0.72f, margin = 150f * s)
-        else if (rivers.size == 5) stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0.72f, margin = 76f * s, narrow = true)
-        else { c.save(); c.scale(0.92f, 0.92f, 0f, h); stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0.72f, margin = 72f * s, narrow = true); c.restore() }
+        if (rivers.size == 3) stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0f, margin = 150f * s)
+        else if (rivers.size == 5) stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0f, margin = 76f * s, narrow = true)
+        else { c.save(); c.scale(0.92f, 0.92f, 0f, h); stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0f, margin = 72f * s, narrow = true); c.restore() }
         c.restore()
     }
 
@@ -244,7 +250,7 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
 
     private var begun = false
     override fun step(now: Double, dt: Float) {
-        waters.forEachIndexed { i, v -> v.strand.step(v.speed * stage.drift, dt, start = if (i == 2) -w * 0.10f else -w * (0.05f + 0.11f * i)) }
+        waters.forEachIndexed { i, v -> v.strand.step(v.speed * stage.drift, dt, start = if (i == 2) w * 0.04f else -w * (0.05f + 0.11f * i)) }
         if (!begun && ready) { begun = true; waters.forEach { it.strand.lightAll() } }
     }
 
@@ -535,7 +541,7 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
 
     private val DAY = java.text.SimpleDateFormat("d MMMM", java.util.Locale.ENGLISH)
     private val wall = Strand(w, w * 0.5f, { _ -> hang() }, { t: Hanging -> t.frames.forEach { drop(it.pic) } })
-    private val middle = h * 0.455f
+    private val middle = h * 0.44f
     private var hung = 0
     private val bar = 24f * s
 
@@ -653,8 +659,8 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
             ink.textSize = 46f * s
             val half = ink.measureText(it) / 2 + 34f * s
             val x0 = r.centerX()
-            // (gone before it comes over the clock in the corner)
-            val a = if (stage.look.clock) ((x0 - half - 696f * s) / (260f * s)).coerceIn(0f, 1f) else 1f
+            // (gone before it comes over the clock in the corner, where it hangs low enough to)
+            val a = if (stage.look.clock && r.bottom + 120f * s > h - (if (thread != null) 412f else 344f) * s) ((x0 - half - 696f * s) / (260f * s)).coerceIn(0f, 1f) else 1f
             if (a > 0f) {
                 val top = r.bottom + 34f * s
                 q.set(x0 - half, top, x0 + half, top + 72f * s)

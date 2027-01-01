@@ -110,7 +110,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
             // (an evening opens on what it was these very days, if there is anything of them)
             // (and only every other time round: the same few years twice in an evening were a loop)
             rounds++
-            bag.addAll(round.filter { it != AlbumView.Day || rounds % 2 == 1 || round.size < 4 }.shuffled(stage.rnd).let { l -> if (scene == null && AlbumView.Day in l) listOf(AlbumView.Day) + (l - AlbumView.Day) else l })
+            bag.addAll(round.filter { it != AlbumView.Day || rounds % 2 == 1 || round.size < 4 }.shuffled(stage.rnd).let { l -> if (scene == null && stage.opensOnDay && AlbumView.Day in l) listOf(AlbumView.Day) + (l - AlbumView.Day) else l })
             if (bag.size > 1 && bag.first() == sceneView && scene != null) bag.addLast(bag.removeFirst())
         }
         return bag.removeFirstOrNull() ?: AlbumView.Full
@@ -318,7 +318,8 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         else {
             // (the next beneath, whole; what goes fades from over it)
             val turn = inTurn && !quick
-            val left = 1f - AlbumStage.ease(if (flies) melt * 1.25f else melt)
+            // (quickly through the middle: faces of the one over faces of the other for a second were ghosts, critic 7)
+            val left = 1f - AlbumStage.ease(if (flies) (melt - 0.10f) / 0.50f else (melt - 0.12f) / 0.64f)
             // (two clocks half seen in two places are none: the new one comes once the old is all but gone)
             stage.clockBy = if (n.clockAt == null || n.clockAt == s.clockAt) 1f else AlbumStage.ease((melt - 0.62f) / 0.38f)
             stage.saidBy = if (turn) AlbumStage.ease((melt - 0.55f) / 0.45f) else 1f
