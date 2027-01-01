@@ -16,7 +16,9 @@ internal object HomeLead {
     data class Lead(
         val kind: Kind, val video: YtVideo, val why: String, val facts: String, val row: YtRow?,
         /** The music as it was left, a button beside a mix that leads before it. */
-        val also: YtVideo? = null
+        val also: YtVideo? = null,
+        /** Chosen to lead by hand ([YtMine.leadsHome]). */
+        val hand: Boolean = false
     )
 
     private val FRESH = Regex("\\b(\\d+)\\s*(second|minute|min|hour|hr|h)s?\\b\\s*(ago)?|\\b(just now|today)\\b", RegexOption.IGNORE_CASE)
@@ -36,7 +38,7 @@ internal object HomeLead {
     fun pick(rows: List<YtRow>, extras: HomeExtras, now: Long, seenAt: (String) -> Long, seen: (String) -> Boolean, next: (YtVideo) -> Boolean, led: (String) -> Boolean = { false }, /** an evening like this one: what fits in it leads before what doesn't */ usual: YtUsual.Evening? = null): Lead? {
         fun ok(v: YtVideo) = v.playable && v.kind == YtVideo.Kind.Video && !v.isShorts && !v.isUpcoming && v.title.isNotBlank() && v.id.length == 11
         // (what one let lead Home, as long as it has something not begun here; critic round 77)
-        extras.chosen?.let { (card, v) -> if (ok(v) && !seen(v.id)) return Lead(Kind.New, v, YtLists.nameOf(card), facts(v), null) }
+        extras.chosen?.let { (card, v) -> if (ok(v) && !seen(v.id)) return Lead(Kind.New, v, YtLists.nameOf(card), facts(v), null, hand = true) }
         extras.resume?.let { r ->
             // (the first that leads, not the row's first alone: one nearly over, or left days ago,
             // stood in the way of the episode after it; function critic round 45)
@@ -230,7 +232,8 @@ internal object HomeLead {
      * until it has been watched ([seenAt]), is gone from [rows], or has led a good while.
      */
     fun keep(old: Lead?, since: Long, fresh: Lead?, rows: List<YtRow>, touched: Boolean, now: Long, seenAt: (String) -> Long): Lead? {
-        if (old == null || fresh == null || !touched || fresh.video.id == old.video.id) return fresh
+        // (let lead, or let go again, by hand: that is what one came back to Home to see; it waited twenty minutes)
+        if (old == null || fresh == null || !touched || fresh.video.id == old.video.id || fresh.hand || old.hand) return fresh
         return if (now - since < HOLD_MS && seenAt(old.video.id) <= since && rows.any { r -> r.items.any { it.id == old.video.id } }) old else fresh
     }
 

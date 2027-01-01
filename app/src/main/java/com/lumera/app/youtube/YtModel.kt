@@ -666,6 +666,8 @@ class YtModel(private val scope: CoroutineScope) {
                     ?: if (card.kind != YtVideo.Kind.Channel) null else (YtPagesKept.channel(id)?.page as? YtPagesKept.Channel)?.let { c -> of(c.uploads?.items.orEmpty() + c.rows.flatMap { it.items }) }
                         .also { if (it != null) homeExtras.update { x -> x.copy(chosen = card to it) } }
                         .let { old -> runCatching { YtEngine.channelUploads(id) }.getOrNull()?.let { r -> of(r.items) } ?: old }
+                        // (its feed refused, and no page of it kept: what the subscriptions have of it)
+                        ?: of(subscriptions.value.rows.flatMap { it.items }.filter { it.channelId == id })
             }
             Log.i("NeonYouTube", "home: ${card.id} was let lead, ${v?.id ?: "nothing new of it"}")
             homeExtras.update { it.copy(chosen = v?.let { n -> card to n.copy(channel = n.channel.ifBlank { card.title }, channelId = n.channelId ?: card.channelId) }) }

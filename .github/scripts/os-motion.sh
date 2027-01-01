@@ -3924,7 +3924,8 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
     key DPAD_CENTER; sleep 1.5
     yta --es tab home; sleep 8; for i in $(seq 1 12); do quick DPAD_UP; done; sleep 1.5
     yshot yt-mine-leads
-    yt_log | grep -q "home: .* was let lead" || echo "::warning::A channel could not be let lead Home ($(yt_log | grep -E "home leads with|chooses what leads" | tail -n 2 | tr '\n' ' ' | cut -c1-240))"
+    yt_log | grep -E "was let lead|home leads with" | tail -n 4
+    yt_log | grep "home leads with" | tail -n 1 | grep "leads with New" | grep -qv "from your channels" || echo "::warning::A channel could not be let lead Home ($(yt_log | grep -E "home leads with|chooses what leads" | tail -n 2 | tr '\n' ' ' | cut -c1-240))"
     yta --es tab subscriptions; sleep 5
     for i in $(seq 1 15); do quick DPAD_LEFT; done; sleep 1; key DPAD_RIGHT; sleep 1
     if card_menu "Let Home choose" 3 DPAD_RIGHT && menu_pick "Let Home choose"; then key DPAD_CENTER; sleep 1; else
@@ -4106,8 +4107,10 @@ for i in $(seq 1 16); do quick DPAD_DOWN; done; sleep 1.5
 yshot yt-mine-out-foot
 # (a row passed over for three evenings says once what can be done with it; a row of one's own; and
 # what leads Home chosen by hand: critic round 77)
-yta --ez rows_passed true; yta --es tab home; sleep 5
-for i in $(seq 1 18); do quick DPAD_UP; done; sleep 1; key DPAD_DOWN; sleep 2
+yta --es tab home; sleep 5
+# (up at the page's head before the rows count as passed: each row gone by on the way said it, and it is said once)
+for i in $(seq 1 18); do quick DPAD_UP; done; sleep 1.5
+yta --ez rows_passed true; key DPAD_DOWN; sleep 2
 # (it is said once, on the first such row one comes to)
 yshot yt-mine-hint
 key DPAD_DOWN; sleep 1

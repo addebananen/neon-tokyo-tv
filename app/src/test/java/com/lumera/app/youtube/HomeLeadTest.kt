@@ -42,6 +42,10 @@ class HomeLeadTest {
         val l = lead(rows, x)!!
         assertEquals(id("n"), l.video.id)
         assertEquals("Harbour Days", l.why)
+        // (it takes its place at once, and gives it back at once, though a key was pressed since)
+        val own = lead(rows, x.copy(chosen = null))!!
+        assertEquals(l, HomeLead.keep(own, 1_000, l, rows, touched = true, now = 6_000) { 0L })
+        assertEquals(own, HomeLead.keep(l, 1_000, own, rows, touched = true, now = 6_000) { 0L })
         // (begun or seen: Home chooses, and what was begun leads as it always does)
         assertEquals(id("r"), lead(rows, x, seen = setOf(id("n"), id("r")))!!.video.id)
     }
