@@ -1888,6 +1888,42 @@ b=io.BytesIO();i.crop((x,0,x+n,n)).resize((192,192)).save(b,'JPEG',quality=55);p
     kill "$evp" 2> /dev/null; adb logcat -d -s HomeDoor:I PhoneGuests:I | tail -n 12 >> "$pc"
     sleep 5; key DPAD_UP
   fi
+  # The sound goes along: a film plays in the film app, a phone takes its sound with the living room
+  # quiet (a stream without an end, AAC), the TV says whose it is, and volume up brings it back
+  sp=/tmp/soundfilm; mkdir -p "$sp"
+  command -v ffmpeg > /dev/null || timeout 200 sudo apt-get install -y -qq ffmpeg > /dev/null 2>&1 || { timeout 100 sudo apt-get update -qq > /dev/null 2>&1; timeout 200 sudo apt-get install -y -qq ffmpeg > /dev/null 2>&1; }
+  ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=s=960x540:r=24:d=240" -f lavfi -i "sine=f=660:r=44100:d=240" -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -ac 2 -movflags +faststart "$sp/kitchen.mp4" 2>> "$pc"
+  if [ -s "$sp/kitchen.mp4" ]; then
+    (cd "$sp" && exec python3 -m http.server 8094 --bind 127.0.0.1) > /dev/null 2>&1 & ksrv=$!
+    adb reverse tcp:8094 tcp:8094 > /dev/null
+    n0=$(adb logcat -d -s NeonStart:I | grep -c "done")
+    adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "http://localhost:8094/kitchen.mp4" > /dev/null 2>&1
+    for _ in $(seq 1 90); do [ "$(adb logcat -d -s NeonStart:I | grep -c "done")" -gt "$n0" ] && break; sleep 1; done
+    sleep 6
+    st=$(curl -s -m 8 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/state"); echo "a film plays: $st" >> "$pc"
+    echo "$st" | grep -q '"sound":true' || fail "the sound can't go along while a film plays"
+    (curl -s -N -m 26 "http://127.0.0.1:18765/api/sound?k=$rkey&who=phoneadrian&name=Adrian&quiet=1" > "$sp/took.aac" 2>/dev/null &)
+    for _ in $(seq 1 60); do adb logcat -d -s OsBanner:I | grep -q "drawn The sound went" && break; sleep 0.25; done
+    SHOT_NOW=1 shot phone-sound-along
+    curl -s -m 8 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/state" | grep -q '"quiet":true' || fail "the living room isn't quiet while the sound is out"
+    sleep 6; adb shell input keyevent 24; sleep 2
+    curl -s -m 8 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/state" | grep -q '"quiet":true' && echo "::warning::volume up didn't bring the TV's sound back (a key from adb passes the overlay by: the phone's is tried)"
+    ask key '{"key":"volup"}' "$rkey" > /dev/null; sleep 1
+    curl -s -m 8 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/state" | grep -q '"quiet":true' && fail "volume up on the phone didn't bring the TV's sound back"
+    for _ in $(seq 1 30); do adb logcat -d -s PhoneSound:I | grep -q "the sound is back from" && break; sleep 1; done
+    adb logcat -d -s PhoneSound:I | tail -n 8 >> "$pc"
+    adb logcat -d -s PhoneSound:I | grep -q "the sound is back from" || fail "a phone that hung up still has the sound"
+    # (what came is a sound, the film's own tone, as long as it was listened to)
+    said=$(ffmpeg -hide_banner -i "$sp/took.aac" -af "highpass=f=560,lowpass=f=760,astats=metadata=0" -f null - 2>&1)
+    long=$(echo "$said" | sed -n 's/.*time=00:00:\([0-9]*\).*/\1/p' | tail -1); loud=$(echo "$said" | sed -n 's/.*RMS level dB: \([-0-9a-z.]*\).*/\1/p' | tail -1)
+    echo "the sound that went along: $(stat -c %s "$sp/took.aac") bytes, ${long:-0} s, the tone at ${loud:-none} dB" >> "$pc"
+    [ "$((10#${long:-0}))" -ge 15 ] || fail "the sound that went along is ${long:-0} s of 26"
+    awk -v d="${loud:--inf}" 'BEGIN { exit !(d + 0 > -40 && d !~ /inf/) }' || fail "the film's tone isn't in the sound that went along (${loud:-none} dB)"
+    kill "$ksrv" 2> /dev/null; adb reverse --remove tcp:8094 > /dev/null 2>&1
+    key BACK BACK; adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 10
+  else
+    echo "::warning::no test film for the sound that goes along"
+  fi
   # Three phones send at once: each one's prints slide in from its own side of the TV, in its own
   # colour, and once nobody has sent for a while they find their places over the whole screen
   lay() { # who, picture

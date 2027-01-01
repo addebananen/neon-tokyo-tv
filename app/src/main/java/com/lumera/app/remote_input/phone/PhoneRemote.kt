@@ -413,6 +413,12 @@ object PhoneRemote {
         if (com.lumera.app.os.NeonOs.active && com.lumera.app.os.WatchMatchServer.address != null) addProperty("room", true)
         // Everyone's pictures lie on the TV (OS): one more goes there first
         if (com.lumera.app.os.NeonOs.active && com.lumera.app.launcher.PhotoTable.stands) addProperty("table", true)
+        // What plays can be heard on a phone too (OS), or goes past to the soundbar still packed
+        if (com.lumera.app.os.NeonOs.box) {
+            if (PhoneSound.can) addProperty("sound", true) else if (PhoneSound.packed) addProperty("sound", false)
+            if (PhoneSound.phones > 0) addProperty("along", PhoneSound.phones)
+            if (PhoneSound.quiet) addProperty("quiet", true)
+        }
         // What plays (OS): its name, where it is, and whether it can be moved
         if (com.lumera.app.os.NeonOs.active) nowPlaying?.let { t ->
             add("playing", JsonObject().apply {
@@ -420,6 +426,7 @@ object PhoneRemote {
                 t.artist?.takeIf { it.isNotBlank() }?.let { addProperty("artist", it) }
                 appLabel(t.packageName)?.let { addProperty("app", it) }
                 addProperty("on", t.playing)
+                if (t.packageName == app.packageName && com.lumera.app.os.NeonOs.box && PhoneSound.can) addProperty("here", true)
                 addProperty("duration", t.duration)
                 addProperty("position", t.positionNow())
                 addProperty("speed", if (t.playing) t.speed else 0f)

@@ -105,6 +105,8 @@
     cast: '<path d="M3.5 8V6.5a2 2 0 012-2h13a2 2 0 012 2v11a2 2 0 01-2 2H13"/><path d="M3.5 12.5a7 7 0 017 7M3.5 16a3.5 3.5 0 013.5 3.5"/><circle cx="3.9" cy="19.2" r="1" fill="currentColor" stroke="none"/>',
     // (two phones, the back one tucked behind: "Another phone")
     phones: '<rect x="9.5" y="3" width="9" height="16" rx="2.4"/><path d="M7 6.2H6.6A2.1 2.1 0 004.5 8.3v10.6A2.1 2.1 0 006.6 21h6.2a2.1 2.1 0 002-1.6"/><path d="M13 16h2"/>',
+    // (headphones: the TV's sound along on this phone)
+    along: '<path d="M4 14.5v-2a8 8 0 0116 0v2"/><rect x="3" y="13.5" width="4.6" height="7" rx="2.1"/><rect x="16.4" y="13.5" width="4.6" height="7" rx="2.1"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[name] || ''}</svg>`;
@@ -492,6 +494,7 @@
             <button class="room-note" id="room-note" hidden>${svg('popcorn')}<span class="words"><b>What should we watch?</b></span><b class="pill">Join</b></button>
             <div class="np" id="np" hidden>
               <div class="np-words"><b id="np-title"></b><small id="np-sub"></small></div>
+              ${hello.sound ? `<button class="round np-along" id="np-along" aria-label="Take the sound with you" hidden>${svg('along')}</button>` : ''}
               <div class="np-line"><i id="np-at"></i></div>
               <div class="np-keys">
                 <button class="nk" data-key="previous" aria-label="Previous">${svg('prev')}</button>
@@ -575,6 +578,16 @@
           <div class="field"><input id="kb-in" type="text" enterkeyhint="go" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button class="eye" id="kb-eye" hidden aria-label="Show the password">${svg('eye')}</button><button class="go" id="kb-go" aria-label="Send">${svg('send')}</button></div>
           <div class="note" id="kb-note"></div>
         </div>
+        ${hello.sound ? `<div class="sheet along" id="along" role="dialog" aria-label="Where the sound is">
+          <i class="grab"></i>
+          <div class="head"><h2 id="al-title">Where the sound is</h2><button class="round" id="al-close" aria-label="Close">${svg('close')}</button></div>
+          <div class="al-stage">
+            <button class="al-lamp" id="al-room"${guest ? ' disabled' : ''}><i>${svg('tv')}</i><b>${guest ? 'The TV' : 'Living room'}</b><small></small></button>
+            <div class="al-way"><i></i><i></i><i></i></div>
+            <button class="al-lamp mine" id="al-me"><i>${svg('along')}</i><b>This phone</b><small></small></button>
+          </div>
+          <div class="note" id="al-note" aria-live="polite"></div>
+        </div>` : ''}
         <div class="sheet voice" id="voice" role="dialog" aria-label="Listening">
           <div class="orb" id="orb"><i>${svg('mic')}</i></div>
           <div class="heard dim" id="heard">Listening…</div>
@@ -746,6 +759,87 @@
         if (p.on && p.duration > 0) npTimer = setInterval(npDraw, 1000);
       }
 
+      // ---------- The sound goes along (Neon Tokyo OS) ----------
+      // What the box plays is heard here too: a plain sound stream, which goes on with the screen
+      // locked as the radio does. Two lamps are where the sound is: a tap lights or puts out either.
+      const along = { on: false, here: false, quiet: false, gone: 0, audio: null };
+      const alongName = () => (told.playing?.here && told.playing.title) || 'What the TV plays';
+      const alongUrl = () => `/api/sound?k=${encodeURIComponent(key)}&who=${who}&name=${encodeURIComponent(store.get('nt.name', ''))}&quiet=${along.quiet ? 1 : 0}&t=${Date.now()}`;
+      function alongCard() {
+        // (what the lock screen shows, and its play button, which is the TV's)
+        const m = navigator.mediaSession;
+        if (!m || !along.on) return;
+        try {
+          if (window.MediaMetadata && along.said !== alongName()) { along.said = alongName(); m.metadata = new MediaMetadata({ title: along.said, artist: told.playing?.artist || '', album: state.name || 'Neon Tokyo' }); }
+          m.playbackState = told.playing && !told.playing.on ? 'paused' : 'playing';
+          const on = (what, f) => { try { m.setActionHandler(what, f); } catch { /* not on this phone */ } };
+          on('play', () => { if (along.audio?.paused) hearAlong(); if (told.playing && !told.playing.on) press('playpause'); });
+          on('pause', () => { if (told.playing?.on) press('playpause'); });
+          on('nexttrack', () => press('next')); on('previoustrack', () => press('previous'));
+        } catch { /* not on this phone */ }
+      }
+      function alongDraw() {
+        if (!hello.sound) return;
+        const can = told.sound === true, b = $('#np-along'), row = $('#along-open');
+        b.hidden = !(along.on || (can && told.playing?.here));
+        b.classList.toggle('on', along.on);
+        b.parentElement.classList.toggle('has-along', !b.hidden);
+        if (row) {
+          row.classList.toggle('lit', along.on);
+          row.classList.toggle('asleep', !along.on && !can);
+          row.querySelector('.sub').textContent = along.on ? 'It is with you now' : can ? 'To the kitchen, or in your headphones'
+            : told.sound === false ? 'Not this film: its sound goes straight to the soundbar' : 'When the TV plays a film, a channel or music';
+        }
+        const room = $('#al-room'), me = $('#al-me');
+        room.classList.toggle('lit', !along.quiet || !along.on);
+        room.querySelector('small').textContent = along.on && along.quiet ? 'Quiet' : 'On';
+        room.setAttribute('aria-pressed', String(!(along.on && along.quiet)));
+        me.classList.toggle('lit', along.on); me.classList.toggle('coming', along.on && !along.here);
+        me.querySelector('small').textContent = !along.on ? 'Off' : along.here ? 'On' : 'Coming…';
+        me.setAttribute('aria-pressed', String(along.on));
+        $('#along').classList.toggle('flows', along.on && along.here && told.playing?.on !== false);
+        $('#al-note').textContent = along.held ? 'Your phone stopped it. Tap This phone to hear it again.'
+          : !along.on ? (can ? 'Tap This phone, and take it with you.' : 'Nothing on the TV to take along right now.')
+          : along.quiet ? 'The TV is quiet until you are back. Lock the phone, it goes on.'
+          : 'Lock the phone, it goes on. It is a moment behind the TV.';
+        alongCard();
+      }
+      function hearAlong() {
+        const a = along.audio || (along.audio = new Audio());
+        along.on = true; along.here = false; along.held = false; along.asked = Date.now();
+        a.onplaying = () => { along.here = true; along.again = 0; alongDraw(); };
+        a.onwaiting = () => { along.here = false; alongDraw(); };
+        // (a call, or another app's sound: said here, and the TV has its own back)
+        a.onpause = () => { if (along.on && !a.ended && a.getAttribute('src')) { dropAlong(); along.held = true; alongDraw(); } };
+        a.onended = a.onerror = () => { if (!along.on || !a.getAttribute('src')) return; if (told.sound !== true) { dropAlong(); return; } if ((along.again = (along.again || 0) + 1) > 3) { dropAlong(); toast('The sound couldn’t come along', true); } else setTimeout(() => { if (along.on) hearAlong(); }, 600 * along.again); };
+        a.src = alongUrl();
+        a.play()?.catch((e) => { if (e.name === 'NotAllowedError') { dropAlong(); along.held = true; alongDraw(); } });
+        alongDraw();
+      }
+      function dropAlong() {
+        along.on = along.here = along.held = false; along.said = ''; along.again = 0;
+        const a = along.audio;
+        if (a) { a.removeAttribute('src'); a.load(); }
+        try { navigator.mediaSession.playbackState = 'none'; } catch { /* not on this phone */ }
+        alongDraw();
+      }
+      const alongSheet = {
+        show() { alongDraw(); $('#along').classList.add('on'); $('#scrim').classList.add('on'); haptic(); },
+        hide() { if (!$('#along')?.classList.contains('on')) return; $('#along').classList.remove('on'); $('#scrim').classList.remove('on'); },
+      };
+      if (hello.sound) {
+        $('#np-along').addEventListener('click', () => { if (!along.on) hearAlong(); alongSheet.show(); });
+        $('#al-me').addEventListener('click', () => { haptic(true); if (along.on) dropAlong(); else if (told.sound === true) hearAlong(); else toast('Nothing on the TV to take along', true); });
+        $('#al-room').addEventListener('click', async () => {
+          haptic(true);
+          if (!along.on) { toast('The TV can be quiet while the sound is with you'); return; }
+          const was = along.quiet; along.quiet = !was; along.asked = Date.now(); alongDraw();
+          const r = await api('quiet', { who, on: along.quiet }).catch(() => ({}));
+          if (r.result !== 'ok') { along.quiet = was; alongDraw(); toast('The TV didn’t answer', true); }
+        });
+        $('#al-close').addEventListener('click', () => alongSheet.hide());
+      }
+
       // The box's screen sharing as it is now, on the Share tab, with Stop while a phone shares
       const SHARE_SAYS = {
         off: ['Screen sharing is off', 'Share my screen turns it on'],
@@ -785,6 +879,9 @@
         state = s;
         if (s.playing) s.playing.got = Date.now();
         told = s;
+        // (somebody at the TV turned it up: it is quiet there no more)
+        if (along.on && along.here && along.quiet && !s.quiet && Date.now() - along.asked > 2500) along.quiet = false;
+        alongDraw();
         if (hello.os) wears(s.look);
         settle(s);
         paint(seen());
@@ -971,7 +1068,7 @@
         eye.setAttribute('aria-label', shown ? 'Hide the password' : 'Show the password');
         kb.input.focus();
       });
-      scrim.addEventListener('click', () => { kb.hide(); voice.stop(); });
+      scrim.addEventListener('click', () => { kb.hide(); voice.stop(); alongSheet.hide(); });
       $('#kbd').addEventListener('click', () => { haptic(); kb.show(state.field || null, false); });
 
       // ---------- Search ----------
@@ -1083,6 +1180,14 @@
           if (r?.result !== 'ok') g?.no();
           if (r?.result === 'ok') toast(r.how || 'Stopped'); else toast('The TV didn’t stop it', true);
         });
+        if (hello.sound) {
+          const row = document.createElement('button');
+          row.className = 'row'; row.id = 'along-open';
+          row.innerHTML = `${svg('along')}<span class="two">Take the sound with you<em class="sub"></em></span>${svg('send')}`;
+          $('#share-rows').append(row);
+          row.addEventListener('click', () => { if (!along.on && told.sound === true) hearAlong(); alongSheet.show(); });
+          alongDraw();
+        }
         if (hello.photos) picture();
         // (the room, then sending from other apps; Share my screen goes on top as it is made)
         ['#watch', '.share-steps'].forEach((sel) => { const el = $(sel); if (el) $('#share-rows').append(el); });

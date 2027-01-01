@@ -181,7 +181,12 @@ fun LiveTvPlayer(
             buffering = false
             return@remember p
         }
-        val renderers = DefaultRenderersFactory(context)
+        val renderers = object : DefaultRenderersFactory(context) {
+            // (Neon Tokyo OS: a channel's sound can go along with a phone, PhoneSound)
+            override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink? =
+                if (com.lumera.app.os.NeonOs.box) com.lumera.app.remote_input.phone.PhoneEar.sink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
+                else super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
+        }
             // Broadcast audio (MP2, AC-3) plays through FFmpeg where the TV has no decoder for it
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)

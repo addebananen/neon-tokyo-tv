@@ -30,6 +30,8 @@ object OsSounds {
         Key("ui_key", 0.6f),
         Delete("ui_delete", 0.6f),
         Edge("ui_edge", 0.5f),
+        /** A guest at the door: two low round notes (tools/sounds/make_door_sound.py). */
+        Door("ui_door", 0.6f),
     }
 
     /**

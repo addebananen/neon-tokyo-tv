@@ -267,6 +267,40 @@ async function answers(browser, port, phone) {
 
 // Typing journeys on an OS box (fc4): a sign-in's password field after Go on the email, and Talk
 // over an app's letter grid (Netflix) with no speech in the browser
+/** The TV's sound along on the phone: a tap and it plays, the living room quiet, and back again. */
+async function goesAlong(browser, port, phone) {
+  const name = `os box, ${phone}`;
+  const context = await browser.newContext({ ...devices[phone] });
+  const page = await context.newPage();
+  try {
+    await page.goto(`http://127.0.0.1:${port}/#k=test`);
+    const asked = () => page.evaluate(() => fetch('/mock/sound').then((r) => r.json()));
+    const shot = async (n) => { if (process.env.ALONG_SHOTS) { await page.waitForTimeout(900); await page.screenshot({ path: `${process.env.ALONG_SHOTS}/${n}-${phone.replace(/\W+/g, '').toLowerCase()}.png` }); } };
+    const button = await page.waitForSelector('#np-along', { timeout: 8000 }).catch(() => null);
+    if (!button) return fail(`${name}: what plays can't be taken along`);
+    const room = await page.evaluate(() => { const b = document.querySelector('#np-along').getBoundingClientRect(); return [...document.querySelectorAll('.np-words, .np-keys .nk')].some((e) => { const r = e.getBoundingClientRect(); return r.width && r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1 && !(e.matches('.np-words') && parseFloat(getComputedStyle(e).paddingRight) > 40); }); });
+    if (room) fail(`${name}: the headphones lie over what stands beside them`);
+    await shot('along-card');
+    await button.click();
+    const coming = await page.$eval('#al-me', (e) => e.classList.contains('lit'));
+    const here = await page.waitForFunction(() => document.querySelector('#al-me small').textContent === 'On', null, { timeout: 9000 }).then(() => true, () => false);
+    const url = (await asked()).filter((x) => x.startsWith('/api/sound')).pop() || '';
+    if (!coming || !here || !/who=[a-z0-9]{16}/.test(url) || !/quiet=0/.test(url)) return fail(`${name}: the sound never came along (${coming}, ${here}, ${url})`);
+    ok(`${name}: the sound comes along at a tap`);
+    await shot('along-both');
+    await page.click('#al-room');
+    const still = await page.waitForFunction(() => fetch('/mock/sound').then((r) => r.json()).then((x) => x.at(-1) === 'quiet'), null, { timeout: 4000 }).then(() => true, () => false);
+    if (!still || await page.textContent('#al-room small') !== 'Quiet') fail(`${name}: the living room isn't quiet (${await asked()})`); else ok(`${name}: the living room goes quiet`);
+    await shot('along-quiet');
+    await page.click('#al-me');
+    const gone = await page.waitForFunction(() => fetch('/mock/sound').then((r) => r.json()).then((x) => x.at(-1) === 'gone'), null, { timeout: 9000 }).then(() => true, () => false);
+    if (!gone || await page.textContent('#al-me small') !== 'Off') fail(`${name}: the sound never went back (${await asked()})`); else ok(`${name}: and back to the TV`);
+    await page.click('#al-close');
+    await page.click('.tab[data-page="share"]');
+    await shot('along-row');
+  } finally { await context.close(); }
+}
+
 async function typing(browser, port, kind, phone) {
   const name = `${kind} box, ${phone}`;
   const context = await browser.newContext({ ...devices[phone] });
@@ -330,7 +364,7 @@ async function typing(browser, port, kind, phone) {
     const box = await serve(++port, kind);
     try {
       for (const phone of PHONES) await visit(browser, port, kind, phone);
-      if (kind === 'os') for (const phone of PHONES) await answers(browser, port, phone);
+      if (kind === 'os') for (const phone of PHONES) { await answers(browser, port, phone); await goesAlong(browser, port, phone); }
     } finally {
       box.kill();
     }

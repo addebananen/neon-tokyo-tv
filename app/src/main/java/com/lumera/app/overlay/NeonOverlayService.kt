@@ -480,6 +480,8 @@ class NeonOverlayService : AccessibilityService() {
         // Neon Tokyo OS: an open panel of another part of the OS takes the remote first (the bass &
         // guitar mode's, see keyFirst)
         if (com.lumera.app.os.NeonOs.active) keyFirst?.invoke(event)?.let { return it }
+        // Neon Tokyo OS: the living room was quiet while its sound was out with a phone: volume up, and it is back
+        if (code == KeyEvent.KEYCODE_VOLUME_UP && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) com.lumera.app.remote_input.phone.PhoneSound.loud()
         // Neon Tokyo OS: on Home the volume is the water's level, not the system's bar over the picture
         if (com.lumera.app.os.NeonOs.box && gameBar?.isOpen != true && control?.engaged != true && com.lumera.app.launcher.WaterLine.key(this, event)) return true
         // Neon Tokyo OS: a controller's Guide button (the Xbox button, the PS button) is the remote's
@@ -1529,6 +1531,13 @@ class NeonOverlayService : AccessibilityService() {
             if (!com.lumera.app.os.NeonOs.active) return
             val service = instance ?: return
             service.handler.post { service.showBanner(BannerNote(com.lumera.app.launcher.Glyph.YouTube, "YouTube on your phone", what), PHONE_BANNER_MS) }
+        }
+
+        /** Neon Tokyo OS: the box's sound went along with a phone, or is back. */
+        fun soundSays(glyph: com.lumera.app.launcher.Glyph, title: String, detail: String) {
+            if (!com.lumera.app.os.NeonOs.active) return
+            val service = instance ?: return
+            service.handler.post { service.showBanner(BannerNote(glyph, title, detail), PHONE_BANNER_MS, notice = false) }
         }
 
         /** The phone remote opened or closed on a phone. */

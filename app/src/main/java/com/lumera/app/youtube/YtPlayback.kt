@@ -426,11 +426,8 @@ object YtPlayback {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink? {
                 // (on the box the sound passes the bass mode's chord ear on its way out: JamSong; a tee
                 // that takes the samples only while the chords are wanted, the sound going on unchanged)
-                val tv = if (com.lumera.app.os.NeonOs.box) androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(androidx.media3.exoplayer.audio.TeeAudioProcessor(com.lumera.app.jam.JamSong.sink)))
-                    .build()
+                val tv = if (com.lumera.app.os.NeonOs.box) com.lumera.app.remote_input.phone.PhoneEar.sink(context, enableFloatOutput, enableAudioTrackPlaybackParams,
+                    androidx.media3.exoplayer.audio.TeeAudioProcessor(com.lumera.app.jam.JamSong.sink))
                 else super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams) ?: return null
                 return if (com.lumera.app.os.NeonOs.active) YtSink(tv).also { sink = it } else tv
             }

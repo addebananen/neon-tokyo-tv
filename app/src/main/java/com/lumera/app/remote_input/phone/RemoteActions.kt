@@ -168,6 +168,7 @@ object RemoteActions {
 
     private fun volume(context: Context, direction: Int): String {
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return "none"
+        if (direction == AudioManager.ADJUST_RAISE) PhoneSound.loud()
         // (Neon Tokyo OS: over Home the phone raises the same water as the remote)
         if (com.lumera.app.launcher.WaterLine.turn(context, direction)) { PhoneRemote.fieldChanged(); return "ok" }
         audio.adjustSuggestedStreamVolume(direction, AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI)

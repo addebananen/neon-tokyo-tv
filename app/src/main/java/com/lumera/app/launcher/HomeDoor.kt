@@ -171,6 +171,7 @@ private fun Window(ring: PhoneGuests.Ring, here: Boolean, place: () -> Float, le
     LaunchedEffect(Unit) {
         HomeDoorKeys.shows(ring)
         Log.i("HomeDoor", "the window is up")
+        com.lumera.app.os.OsSounds.play(com.lumera.app.os.OsSounds.Kind.Door)
         if (still) { open.snapTo(1f); steps.snapTo(1f); return@LaunchedEffect }
         launch { open.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 170f)) }
         launch { delay(220); steps.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) }

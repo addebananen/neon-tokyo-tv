@@ -29,6 +29,7 @@ DOOR=dict(ring=None,answer="wait",guests=[])
 DOOR_LOCK=threading.Condition()
 def door_says():
     return ("event: door\ndata: "+json.dumps(dict(guests=DOOR["guests"],**(dict(ring=DOOR["ring"]) if DOOR["ring"] else {})))+"\n\n").encode()
+SOUND=[]   # who took the sound along, and when they let go
 DOWN=[1 if KIND=="down" else 0]
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self,*a): pass
@@ -50,7 +51,7 @@ class H(http.server.BaseHTTPRequestHandler):
                     self.wfile.write(door_says()); self.wfile.flush()
                     with DOOR_LOCK: DOOR_LOCK.wait(timeout=20)
             except Exception: return
-        if p=="/api/hello": return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=True,pairing=False,version="x",links=True,watch=True,share=True,os=True,find=True,photos=True,me="#ff6ad5",invite=True,**(dict(local=f"neontokyo.local:{os.environ.get('NAME_PORT') or PORT}") if KIND=="os" else {})) if KIND!="tv" else dict(name="Living room TV",paired=True,pairing=False,version="x")).encode())
+        if p=="/api/hello": return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=True,pairing=False,version="x",links=True,watch=True,share=True,os=True,find=True,photos=True,sound=True,me="#ff6ad5",invite=True,**(dict(local=f"neontokyo.local:{os.environ.get('NAME_PORT') or PORT}") if KIND=="os" else {})) if KIND!="tv" else dict(name="Living room TV",paired=True,pairing=False,version="x")).encode())
         if p=="/api/invite":
             # (a real code, made by QrSvg for a made-up address, so a test can read it back)
             qr=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"invite-qr.svg")).read()
@@ -68,7 +69,20 @@ class H(http.server.BaseHTTPRequestHandler):
                     for st in new: self.wfile.write(("event: state\ndata: "+json.dumps(st)+"\n\n").encode()); self.wfile.flush()
             except Exception: return
         if p=="/api/events":
-            self.send_response(200); self.send_header("Content-Type","text/event-stream"); self.end_headers(); self.wfile.write(b'event: state\ndata: {"name":"Neon Tokyo","room":true,"appLabel":"YouTube","volume":{"level":9,"max":15,"muted":false},"playing":{"title":"Midnight Pretenders","artist":"Tomoko Aran","app":"YouTube Music","on":true,"duration":265000,"position":83000,"speed":1,"seek":true},"share":{"state":"'+os.environ.get("SHARE_STATE","mirroring").encode()+b'","on":true}}\n\n'); self.wfile.flush(); threading.Event().wait(60); return
+            self.send_response(200); self.send_header("Content-Type","text/event-stream"); self.end_headers(); self.wfile.write(b'event: state\ndata: {"name":"Neon Tokyo","room":true,"appLabel":"YouTube","volume":{"level":9,"max":15,"muted":false},"playing":{"title":"Midnight Pretenders","artist":"Tomoko Aran","app":"YouTube Music","on":true,"duration":265000,"position":83000,"speed":1,"seek":true,"here":true},"sound":true,"share":{"state":"'+os.environ.get("SHARE_STATE","mirroring").encode()+b'","on":true}}\n\n'); self.wfile.flush(); threading.Event().wait(60); return
+        if p=="/api/sound":
+            # (what the TV plays, as a stream without an end: here a quiet tone as WAV, which every test browser knows)
+            import math, struct
+            SOUND.append(self.path)
+            self.send_response(200); self.send_header("Content-Type","audio/wav"); self.end_headers()
+            try:
+                self.wfile.write(b"RIFF\xff\xff\xff\x7fWAVEfmt "+struct.pack("<IHHIIHH",16,1,1,16000,32000,2,16)+b"data\xff\xff\xff\x7f")
+                n=0
+                while True:
+                    self.wfile.write(b"".join(struct.pack("<h",int(900*math.sin(2*math.pi*220*(n+i)/16000))) for i in range(3200))); self.wfile.flush(); n+=3200
+                    if n>16000: time.sleep(.2)
+            except Exception: SOUND.append("gone"); return
+        if p=="/mock/sound": return self.send(200,"application/json",json.dumps(SOUND).encode())
         if p=="/api/apps": return self.send(200,"application/json",json.dumps(dict(apps=[dict(pkg=p,label=l) for p,l in [("com.neontokyo.youtube","YouTube"),("com.spotify.tv.android","Spotify"),("com.google.android.youtube.tvmusic","YT Music"),("com.lumera.app","Neon Tokyo"),("com.limelight","Moonlight"),("com.retroarch","RetroArch"),("com.android.vending","Play Store"),("com.plexapp.android","Plex")]])).encode())
         if p=="/api/find":
             T=[("tt1160419","movie","Dune","2021","#c8873e"),("tt15239678","movie","Dune: Part Two","2024","#b5652d"),("tt0087182","movie","Dune","1984","#6b4a8f"),("tt0142032","series","Frank Herbert's Dune","2000–","#2f6f8f"),("tt10466872","series","Dune: Prophecy","2024–","#3c3f7a")]
@@ -117,6 +131,9 @@ class H(http.server.BaseHTTPRequestHandler):
                 else: out=dict(result="none")
                 DOOR_LOCK.notify_all()
             return self.send(200,"application/json",json.dumps(out).encode())
+        if self.path=="/api/quiet":
+            b=json.loads(self.rfile.read(int(self.headers.get("Content-Length",0) or 0)) or b"{}"); SOUND.append("quiet" if b.get("on") else "loud")
+            return self.send(200,"application/json",b'{"result":"ok"}')
         if self.path=="/mock/look":
             push(dict(HOME,look=json.loads(self.rfile.read(int(self.headers.get("Content-Length",0) or 0)) or b"{}")))
             return self.send(200,"application/json",b"{}")

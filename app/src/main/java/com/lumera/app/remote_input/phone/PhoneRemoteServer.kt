@@ -30,6 +30,7 @@ import java.util.concurrent.atomic.AtomicReference
  *  POST /api/photo         Neon Tokyo OS: a picture for the album, the file itself, its name in X-Name
  *                          (X-Table: 1, laid on the TV's table too; X-Who, the phone's own word: its colour; X-Owner, a name for the print)
  *  POST /api/wall          {"id": …} that picture on Home, or {"off": true}, Home as it was
+ *  GET  /api/sound?who=    Neon Tokyo OS: what the box plays, as a sound stream (see [PhoneSound])
  *  GET  /api/find?q=     Neon Tokyo OS: apps, films and series, YouTube videos for the words
  *
  * Everything under /api but hello and pair wants the key, in the X-Neon-Key header or as k=.
@@ -77,6 +78,8 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 addProperty("invite", com.lumera.app.os.NeonOs.active && guest == null)
                 // Neon Tokyo OS: a picture off the phone, for the TV's wall or its album
                 addProperty("photos", com.lumera.app.os.NeonOs.active)
+                // Neon Tokyo OS: what the box plays can be heard on this phone (PhoneSound)
+                if (com.lumera.app.os.NeonOs.box) addProperty("sound", true)
                 // Neon Tokyo OS: this phone's own colour, on what it sends and where that lands
                 if (com.lumera.app.os.NeonOs.active && (guest != null || PhoneRemote.tokenMatches(context, key(session))))
                     com.lumera.app.launcher.PhoneSeats.of(context, session.headers["x-who"])?.let { addProperty("me", com.lumera.app.launcher.PhoneSeats.css(it)) }
@@ -121,6 +124,23 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 val id = b.get("id")?.asStringOrNull()
                 if (out == null && id == null) return bad()
                 result(if (if (out != null) PhoneGuests.leave(context, out) else PhoneGuests.answer(context, id!!, b.get("yes")?.asBooleanOrNull() == true)) "ok" else "none")
+            }
+            // Neon Tokyo OS: what the box plays, as a sound stream without an end (AAC): the sound
+            // goes along to the kitchen. quiet=1, and the TV is silent meanwhile (a guest may not)
+            "sound" -> {
+                if (!com.lumera.app.os.NeonOs.box || session.method != Method.GET || !PhoneSound.can) return notFound()
+                val who = session.parameters["who"]?.firstOrNull()
+                val stream = PhoneSound.take(context, who, session.parameters["name"]?.firstOrNull(), com.lumera.app.launcher.PhoneSeats.of(context, who),
+                    guest == null && session.parameters["quiet"]?.firstOrNull() == "1")
+                newChunkedResponse(Response.Status.OK, "audio/aac", stream).apply {
+                    addHeader("Cache-Control", "no-store")
+                    addHeader("Accept-Ranges", "none")
+                }
+            }
+            "quiet" -> {
+                if (!com.lumera.app.os.NeonOs.box || session.method != Method.POST) return notFound()
+                val b = body(session) ?: return bad()
+                result(if (PhoneSound.still(b.get("who")?.asStringOrNull(), b.get("on")?.asBooleanOrNull() == true)) "ok" else "none")
             }
             "state" -> json(Response.Status.OK, PhoneRemote.state())
             "key" -> {
@@ -510,7 +530,7 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
         /** (the house's phones and its guests' at once) */
         private const val MAX_STREAMS_OS = 12
         /** What only the house's own phones may ask. */
-        private val HOUSE = setOf("invite", "door", "wall")
+        private val HOUSE = setOf("invite", "door", "wall", "quiet")
         private val PING = ": ping\n\n".toByteArray()
         private val SAFE_PATH = Regex("[A-Za-z0-9._/-]{1,80}")
         private val PKG = Regex("[A-Za-z0-9._]{1,120}")

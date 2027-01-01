@@ -81,7 +81,9 @@ internal class NeonRenderersFactory(
         enableFloatOutput: Boolean,
         enableAudioTrackPlaybackParams: Boolean
     ): AudioSink? {
-        val sink = super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams) ?: return null
+        // (Neon Tokyo OS: the film's sound can go along with a phone, PhoneSound)
+        val sink = (if (com.lumera.app.os.NeonOs.box) com.lumera.app.remote_input.phone.PhoneEar.sink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
+        else super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)) ?: return null
         return SyncedAudioSink(sink, audioDelayUsProvider)
     }
 }
