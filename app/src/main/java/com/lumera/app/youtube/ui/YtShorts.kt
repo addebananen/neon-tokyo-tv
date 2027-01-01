@@ -318,9 +318,11 @@ internal fun ShortsInfo(
             } else {
                 if (channel.isNotBlank() || !now.channelAvatar.isNullOrBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!now.channelAvatar.isNullOrBlank()) {
+                        // (no empty disc before the face is here; its place is kept: looks critic round 79)
+                        var face by remember(now.channelAvatar) { mutableStateOf(false) }
                         AsyncImage(
-                            now.channelAvatar, null, contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f))
+                            now.channelAvatar, null, contentScale = ContentScale.Crop, onSuccess = { face = true },
+                            modifier = Modifier.size(36.dp).clip(CircleShape).then(if (face || !com.lumera.app.os.NeonOs.active) Modifier.background(Color.White.copy(alpha = 0.1f)) else Modifier)
                         )
                         Spacer(Modifier.width(10.dp))
                     }

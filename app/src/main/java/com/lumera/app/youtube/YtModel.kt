@@ -461,6 +461,8 @@ sealed interface YtScreen {
     data object MoveIn : YtScreen
     /** Neon Tokyo OS: "Play something" with three of what it dealt to choose from ([YtModel.hand]). */
     data object Hand : YtScreen
+    /** Neon Tokyo OS: the frames kept out of videos, hung together ([YtFrames]). */
+    data object Frames : YtScreen
     /** Neon Tokyo OS: a search in one channel's videos, from its page, or in the history ([OwnSearch.IN_HISTORY]). */
     data class ChannelSearch(val channelId: String, val title: String) : YtScreen
     /** Neon Tokyo OS: a YouTube Music page: an album, a playlist or an artist ([YtMusicApi]). */
@@ -629,6 +631,8 @@ class YtModel(private val scope: CoroutineScope) {
     internal fun leads(): HomeLead.Lead? = lead
 
     /** Neon Tokyo OS: what Home leads with over [rows], its rows as they are laid out ([HomeLead]). */
+    /** What leads Home as it stands: its picture is kept small beside the page ([YtSmall]). */
+    @Volatile internal var leads: YtVideo? = null
     internal fun leadNow(rows: List<YtRow>): HomeLead.Lead? {
         if (!com.lumera.app.os.NeonOs.active || rows.isEmpty()) return null
         val now = System.currentTimeMillis()
@@ -884,7 +888,7 @@ class YtModel(private val scope: CoroutineScope) {
                 return KeptPages.Page(p.at, rows.map { ownNow(it) }, p.extras, p.moods)
             }
             val page = KeptPages.takeAhead(tab)?.let(::dressed)
-                ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { KeptPages.read(tab)?.let(::dressed) } ?: return@launch
+                ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { KeptPages.read(tab)?.let(::dressed)?.also { if (tab == "home") KeptPages.readPictures() } } ?: return@launch
             Kept.diskWho = KeptPages.lastWho()
             also(page)
             f.update { if (it.rows.isEmpty()) it.copy(rows = page.rows, from = page.at) else it }
@@ -921,6 +925,12 @@ class YtModel(private val scope: CoroutineScope) {
                 val moods = if (tab == "music") Kept.musicMoods.value else emptyList()
                 val who = HomeRows.accountKey()
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { KeptPages.write(tab, who, KeptPages.Page(v.loadedAt, v.rows, extras, moods)) }
+                // (and what its cards look like, once they have had time to come; critic round 79)
+                if (tab == "home" && com.lumera.app.os.NeonOs.box) {
+                    delay(4_000)
+                    val leads = leads
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { KeptPages.keepPictures(KeptPages.Page(v.loadedAt, v.rows, extras, moods), leads) }
+                }
             }
         }
         keep("home", home, kotlinx.coroutines.flow.combine(home, homeExtras) { a, _ -> a })

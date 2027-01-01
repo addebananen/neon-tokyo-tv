@@ -400,10 +400,14 @@ object YtMusicApi {
         if (com.lumera.app.os.NeonOs.active && type == YtMusicParse.Type.Playlist && songs.size >= 90) {
             var key = YtMusicParse.songsContinuation(root)
             var parts = 0
+            var tries = 0
             while (key != null && parts < 4) {
                 val k: String = key
                 val part = post("browse?ctoken=$k&continuation=$k&type=next", null)?.takeIf { YtMusicParse.continuationSongs(it).isNotEmpty() }
                     ?: post("browse", "\"continuation\":${quote(k)}")
+                // (a part that didn't come is asked for again, twice, from where the list had got to: the whole of it
+                // was read anew from its first song, up to twelve times; critics round 77 to 79)
+                if (part == null && tries < 2) { tries++; kotlinx.coroutines.delay(1_500L * tries); continue }
                 // (no answer is not the end of the list: critic round 75)
                 if (part == null) { cut = true; break }
                 val got = YtMusicParse.continuationSongs(part)
@@ -628,7 +632,11 @@ object YtMusicApi {
     private val shelvesRead = java.util.concurrent.ConcurrentHashMap<String, Shelf>()
     private val reading by lazy { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO) }
     // (albums and singles may be one page asked for in two ways: Singles showed the albums again; critic round 76)
-    private fun shelfOf(browseId: String, params: String?): Shelf = shelvesRead.getOrPut("$browseId|$params") { Shelf() }
+    private fun shelfOf(browseId: String, params: String?): Shelf = shelvesRead.getOrPut("$browseId|$params") {
+        // (the newest two dozen of them: they were kept for as long as the box was on)
+        if (shelvesRead.size >= 24) shelvesRead.entries.filter { it.value.job?.isActive != true }.sortedBy { it.value.at }.take(8).forEach { shelvesRead.remove(it.key) }
+        Shelf()
+    }
     fun discographyGrows(browseId: String, params: String?): kotlinx.coroutines.flow.Flow<*> = shelfOf(browseId, params).row
 
     suspend fun discographySoFar(title: String, browseId: String, params: String?): YtRow? {

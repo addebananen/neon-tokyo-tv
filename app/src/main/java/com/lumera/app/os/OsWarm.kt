@@ -76,6 +76,9 @@ internal object OsWarm {
                 if (NeonOs.box) runCatching { android.graphics.Typeface.createFromAsset(app.assets, "fonts/tiltneon.ttf") }
                 // (YouTube's own, which Home may be asked for at once)
                 if (NeonOs.box) YOUTUBE.forEach { n -> runCatching { app.getSharedPreferences(n, Context.MODE_PRIVATE).all } }
+                // (and its Home as it was kept, pictures and all: behind eighty other files it came after
+                // YouTube's own first frame whenever YouTube was what started the box's app; critic round 79)
+                if (NeonOs.box) runCatching { com.lumera.app.youtube.KeptPages.ahead(app) }
                 // ...then the rest, one after another on this thread (round 7's every file at
                 // once started up to 80 threads beside Home's first frame, the speed critic, round 8)
                 File(app.dataDir, "shared_prefs").listFiles().orEmpty()
@@ -99,8 +102,6 @@ internal object OsWarm {
             }
             // (and the album's list: a film's page, Look & feel and the album itself ask for it as they open)
             if (NeonOs.box) runCatching { com.lumera.app.album.AlbumStore.load(app) }
-            // (and YouTube's Home as it was kept: its first frame has its rows)
-            if (NeonOs.box) runCatching { com.lumera.app.youtube.KeptPages.ahead(app) }
             // Then the OS's interface sounds (some twenty asset files opened), which Home otherwise
             // opened on its main thread just after its first frame
             runCatching { OsSounds.init(app) }

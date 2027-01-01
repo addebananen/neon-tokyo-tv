@@ -60,6 +60,7 @@ internal fun placeKey(screen: YtScreen?): String? = when (screen) {
     is YtScreen.MusicPage -> "music|${screen.id}"
     // (a show's page goes by the episode to go on with, which is another one after watching)
     is YtScreen.Show -> if (com.lumera.app.os.NeonOs.active) "show|${screen.show.id}" else null
+    is YtScreen.Frames -> "frames"
     is YtScreen.ChannelSearch -> "in|${screen.channelId}"
     else -> null
 }

@@ -121,7 +121,10 @@ fun YtMusicPageScreen(
     // (Neon Tokyo OS: until it comes, the page as its card knew it: the cover, the name, whose it is,
     // in their places, the songs still shapes)
     val stub = remember(screen) { if (os) stubOf(screen) else null }
-    val page = came ?: stub.takeIf { loading }
+    // (it didn't come: the page stays as its card knew it, with Play's wish kept, and says why under it; the page
+    // was torn down after Play had said "Starting"; critic round 79)
+    val failed = os && !loading && came == null && stub != null
+    val page = came ?: stub.takeIf { loading || failed }
     val first = remember { FocusRequester() }
     // (Neon Tokyo OS: its buttons stand from the first frame, so the first of them has the focus then)
     LaunchedEffect(came != null, stub != null && loading) { if (came != null || (stub != null && loading && place?.back != true)) place.settle(first) }
@@ -167,14 +170,14 @@ fun YtMusicPageScreen(
                 if (com.lumera.app.os.NeonOs.active) RetryNote("YouTube Music didn't open this page") { attempt++ }
                 else EmptyNote("YouTube Music didn't open this page. Try again in a moment")
             }
-            artist -> ArtistPage(model, page, first, open, onPlay, onRadio, onRadioList, waiting = came == null)
+            artist -> ArtistPage(model, page, first, open, onPlay, onRadio, onRadioList, waiting = came == null, failed = if (failed) ({ attempt++ }) else null)
             // (an album or playlist played from its page is kept for Listen again: function critic round 14)
             // (the rest goes behind a song picked once that plays, not into what played before it: critic round 75)
             else -> AlbumPage(model, page, first, { v, r, music -> if (r?.items === page.songs) com.lumera.app.youtube.YtPlayback.restOf = if (page.comes || page.cut) page.songs to restOf(page) else null; open(v, r, music) }, { songs, shuffle ->
                 if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.MusicListens.addPage(page)
                 onPlay(songs, shuffle)
                 goOn(page)
-            }, onRadio, onRadioList, waiting = came == null)
+            }, onRadio, onRadioList, waiting = came == null, failed = if (failed) ({ attempt++ }) else null)
         }
         }
     }
@@ -227,6 +230,24 @@ private fun stubOf(screen: YtScreen.MusicPage): YtMusicApi.MusicPage {
         thumb = card?.thumb, description = "", songsTitle = "", songs = emptyList(), shelves = emptyList(),
         banner = if (type == YtMusicParse.Type.Artist) com.lumera.app.youtube.ArtistPictures.known(screen.id) else null
     )
+}
+
+/** Neon Tokyo OS: a page whose songs didn't come, under the head its card knew: why, and the way to ask again. */
+@Composable
+private fun PageMissing(again: () -> Unit) {
+    val away = com.lumera.app.youtube.YtPlayback.offline.collectAsState().value || !com.lumera.app.youtube.YtPlayback.onlineNow()
+    RetryNote(if (away) "No network. The songs come by themselves when it is back" else "YouTube Music didn\u2019t open this page", take = false) { again() }
+}
+
+/**
+ * Neon Tokyo OS: a record's songs on their way: nothing under its sleeve for a moment, its buttons are there
+ * to press; then it is said, once. Six grey bars stood there (looks critics round 78 and 79).
+ */
+@Composable
+internal fun SongsComing(modifier: Modifier = Modifier) {
+    val late = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { delay(1_500); late.animateTo(1f, tween(200)) }
+    Text("Getting the songs", style = Yt.body(14.sp, Yt.Muted), maxLines = 1, modifier = modifier.padding(vertical = 8.dp).graphicsLayer { alpha = late.value })
 }
 
 /** Neon Tokyo OS: a list of songs still on its way: their covers and words as breathing shapes, where they will stand. */
@@ -309,7 +330,9 @@ private fun AlbumPage(
     onRadio: (YtVideo) -> Unit = {},
     onRadioList: (List<YtVideo>) -> Unit = {},
     /** Neon Tokyo OS: only what its card knew is here yet */
-    waiting: Boolean = false
+    waiting: Boolean = false,
+    /** ... and didn't come: what asks for it again */
+    failed: (() -> Unit)? = null
 ) {
     val songsRow = remember(page) { YtRow(page.title, page.songs, null, 0) }
     val (playsId, playsNow) = playsHere()
@@ -560,7 +583,8 @@ private fun AlbumPage(
                     }
                 }
             }
-            if (waiting) item(key = "waiting") { WaitingTracks(if (page.type == YtMusicParse.Type.Playlist) 5 else 7, covers = page.type == YtMusicParse.Type.Playlist) }
+            if (waiting && failed != null) item(key = "waiting") { PageMissing(failed) }
+            else if (waiting) item(key = "waiting") { SongsComing(Modifier.padding(start = LocalYtGutter.current)) }
             else if (page.songs.isEmpty()) item(key = "none") { EmptyNote("No songs here that play on YouTube Music") }
             // (an album's songs carry their place on it; a playlist's are counted as they come)
             itemsIndexed(page.songs, key = { i, v -> "song:${v.id}#$i" }) { i, v ->
@@ -680,7 +704,9 @@ private fun ArtistPage(
     onRadio: (YtVideo) -> Unit,
     onRadioList: (List<YtVideo>) -> Unit,
     /** Neon Tokyo OS: only what their card knew is here yet */
-    waiting: Boolean = false
+    waiting: Boolean = false,
+    /** ... and didn't come: what asks for it again */
+    failed: (() -> Unit)? = null
 ) {
     // Neon Tokyo OS: with the focus on the page's own buttons the page stands at its top, its cover
     // and name in sight (critic round 4: the pivot scrolled them off when Play or Shuffle took the focus)
@@ -856,7 +882,8 @@ private fun ArtistPage(
             // (Neon Tokyo OS: the top songs as YouTube Music lists them, a numbered list with each
             // song's cover and length, not a row of cards; function critic round 12)
             val songList = com.lumera.app.os.NeonOs.active && page.songs.isNotEmpty()
-            if (waiting) item(key = "waiting") {
+            if (waiting && failed != null) item(key = "waiting") { PageMissing(failed) }
+            else if (waiting) item(key = "waiting") {
                 Column {
                     Text("Top songs", style = YtType.rowTitle(16.sp).copy(color = Yt.Text), modifier = Modifier.padding(start = LocalYtGutter.current, bottom = 6.dp))
                     WaitingTracks(3, covers = true, columns = 2)

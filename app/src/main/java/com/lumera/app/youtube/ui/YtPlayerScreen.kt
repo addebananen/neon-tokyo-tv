@@ -74,6 +74,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -175,6 +176,8 @@ private const val MORE_FROM_FIRST = 110
 /** Neon Tokyo OS: the page of the show the video is an episode of ([com.lumera.app.youtube.YtShows]). */
 private const val MORE_SHOW = 120
 private const val MORE_SHORTS_FLOW = 111
+/** Neon Tokyo OS: the frame that stands on the screen, kept ([com.lumera.app.youtube.YtFrames]). */
+private const val MORE_KEEP_FRAME = 112
 /** Neon Tokyo OS: the settings' Autoplay switch (a key past the menus', as the More sheet's switches are). */
 private const val SET_AUTOPLAY = 103
 /** Neon Tokyo OS: the settings' sleep timer row, OK stepping through its times (function critic round 15). */
@@ -468,6 +471,13 @@ fun YtPlayerScreen(
 
     // (Neon Tokyo OS: a panel opened with OK held down: that press's repeats and its lift are not for its rows)
     val okHeld = remember { booleanArrayOf(false) }
+    // (Neon Tokyo OS: the frame that stands there, kept: OK held on Play; critic round 79)
+    val keeper = remember { FrameKeeper() }
+    val keeping = androidx.compose.runtime.rememberCoroutineScope()
+    val keepFrame: () -> Unit = {
+        val s = YtPlayback.state.value
+        s.video?.let { v -> keeping.launch { keeper.press(v, s.title, s.channel, player.currentPosition) } }
+    }
     // (the remote's own subtitle key does as the deck's button: a press turns them on or off, held
     // it opens the list; function critic round 46)
     val ccDown = remember { booleanArrayOf(false) }
@@ -1268,6 +1278,7 @@ fun YtPlayerScreen(
             way = { band.way }
         )
         if (os && now.shorts) ShortsBandLayer(band)
+        if (os) FrameKept(keeper)
 
         // Neon Tokyo OS: the stats sit at the top left while the controls are away (the title is there with them)
         AnimatedVisibility(
@@ -1313,6 +1324,7 @@ fun YtPlayerScreen(
                     else if (player.isPlaying) player.pause() else player.play()
                     poke.longValue = System.currentTimeMillis()
                 },
+                onKeep = if (os && !now.music && com.lumera.app.youtube.YtFrames.fits(now.video)) ({ okHeld[0] = true; keepFrame() }) else null,
                 onSeek = { seekBy(it) },
                 onListen = onListen,
                 onChannel = { now.channelId?.let { id -> onChannel(id, now.channel) } },
@@ -1353,6 +1365,7 @@ fun YtPlayerScreen(
         SidePanel(menu == Menu.More, swaps) {
             MoreSheet(now, active = menu == Menu.More, current = settingsRow) { key ->
                 when (key) {
+                    MORE_KEEP_FRAME -> { closeMenu(); keepFrame() }
                     MORE_DISLIKE -> YtPlayback.toggleDislike()
                     MORE_WATCH_LATER -> YtPlayback.toggleWatchLater()
                     // (a switch: on or off, and back to the video, as the stats are)
@@ -1555,8 +1568,8 @@ private fun BoxScope.SidePanel(visible: Boolean, swaps: Boolean = false, content
     if (os) {
         AnimatedVisibility(
             visible,
-            enter = if (swaps) androidx.compose.animation.expandVertically(tween(220), Alignment.Bottom) { panelTall[0].coerceIn(1, it.coerceAtLeast(1)) } else fadeIn(tween(160)) + slideInHorizontally(tween(260)) { it / 6 },
-            exit = if (swaps) fadeOut(tween(1)) else fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { it / 8 },
+            enter = if (swaps) androidx.compose.animation.expandVertically(tween(220), Alignment.Bottom) { panelTall[0].coerceIn(1, it.coerceAtLeast(1)) } else fadeIn(tween(120)) + slideInHorizontally(tween(220, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f))) { it / 12 },
+            exit = if (swaps) fadeOut(tween(1)) else fadeOut(tween(120)) + slideOutHorizontally(tween(120)) { it / 16 },
             modifier = Modifier.align(Alignment.BottomEnd)
         ) {
             // (the new plate whole from the first frame, the old one gone at once: two half-clear plates let
@@ -1789,6 +1802,8 @@ private fun ControlDeck(
     gearButton: FocusRequester,
     buffering: Boolean = false,
     onPlayPause: () -> Unit,
+    /** Neon Tokyo OS: OK held on Play: the frame that stands there is kept ([com.lumera.app.youtube.YtFrames]) */
+    onKeep: (() -> Unit)? = null,
     onSeek: (Long) -> Unit,
     onListen: () -> Unit,
     onChannel: () -> Unit,
@@ -1950,7 +1965,22 @@ private fun ControlDeck(
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (osDeck) 24.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     val onNext = remember { mutableStateOf(false) }
                     DeckButton(Icons.Rounded.SkipPrevious, osEn("Föregående", "Previous")) { YtPlayback.previousOnScreen(context) }
-                    DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) osEn("Pausa", "Pause") else osEn("Spela", "Play"), big = true, requester = playButton, busy = buffering && osDeck, onClick = onPlayPause)
+                    // (stood paused a while, which is when one looks at the picture: what holding it does, the first times)
+                    val settings = remember { com.lumera.app.youtube.YtSettings.get(context) }
+                    var telling by remember { mutableStateOf(false) }
+                    var onPlay by remember { mutableStateOf(false) }
+                    if (onKeep != null) LaunchedEffect(playing, onPlay) {
+                        telling = false
+                        if (playing || !onPlay || settings.frameHints >= FrameKeeper.TOLD || com.lumera.app.youtube.YtFrames.now().isNotEmpty()) return@LaunchedEffect
+                        delay(1_500)
+                        telling = true
+                        settings.frameHints++
+                    }
+                    DeckButton(
+                        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        if (playing) osEn("Pausa", "Pause") else if (telling) "Play  \u00B7  hold to keep this frame" else osEn("Spela", "Play"), big = true, requester = playButton, busy = buffering && osDeck,
+                        onHold = onKeep, onLit = if (onKeep != null) ({ onPlay = it }) else null, onClick = onPlayPause
+                    )
                     // (rested on, its streams are asked for: a press on it mid-video began from nothing; critic round 77)
                     DeckButton(Icons.Rounded.SkipNext, osEn("Nästa", "Next"), onLit = { onNext.value = it }) { YtPlayback.nextOnScreen(context) }
                     val nextId = now.upNext.firstOrNull()
@@ -2217,8 +2247,24 @@ private fun SeekBar(
     // (Neon Tokyo OS: the time under the bar follows it too)
     LaunchedEffect(previewAt) { if (com.lumera.app.os.NeonOs.active) scrubTarget.longValue = previewAt }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { scrubTarget.longValue = -1L } }
-    val previewing = previewAt >= 0
+    // (the buttons give way to the picture once there is one: they went at the press, and for five frames
+    // nothing at all stood over the line; looks critic round 79)
+    var pictured by remember { mutableStateOf(!com.lumera.app.os.NeonOs.active) }
+    if (previewAt < 0 && com.lumera.app.os.NeonOs.active) SideEffect { pictured = false }
+    val previewing = previewAt >= 0 && (pictured || storyboard == null)
     LaunchedEffect(previewing) { onPreview(previewing) }
+    // (and the pictures round where it is are fetched as the line gets the focus)
+    if (com.lumera.app.os.NeonOs.active && storyboard != null) {
+        val ahead = androidx.compose.ui.platform.LocalContext.current
+        LaunchedEffect(focused, storyboard) {
+            if (!focused) return@LaunchedEffect
+            delay(120)
+            val here = clock().pos
+            listOf(here + 10_000L, here + 90_000L, here - 60_000L).filter { it >= 0 }.mapNotNull { storyboard.at(it)?.url }.distinct().take(2).forEach { u ->
+                coil.Coil.imageLoader(ahead).enqueue(coil.request.ImageRequest.Builder(ahead).data(u).allowHardware(false).build())
+            }
+        }
+    }
     fun scrub(by: Long) {
         onSeek(by)
         if (storyboard == null) {
@@ -2240,7 +2286,7 @@ private fun SeekBar(
         val pw = with(density) { ScrubW.roundToPx() }
         val x = ((barWidth * (at.toFloat() / dur)).toInt() - pw / 2).coerceIn(0, (barWidth - pw).coerceAtLeast(0))
         // (laid out at no size of its own: the bar never moves when it comes)
-        ScrubPreview(storyboard, at, Modifier.layout { m, _ ->
+        ScrubPreview(storyboard, at, onPicture = { pictured = true }, modifier = Modifier.layout { m, _ ->
             val p = m.measure(androidx.compose.ui.unit.Constraints())
             layout(0, 0) { p.place(x, -p.height - 14.dp.roundToPx()) }
         })
@@ -2436,7 +2482,7 @@ private val ScrubH = 144.dp
  * YouTube's own seek bar shows it. A sheet still on its way keeps the last picture up.
  */
 @Composable
-private fun ScrubPreview(board: com.lumera.app.youtube.YtStoryboard, atMs: Long, modifier: Modifier) {
+private fun ScrubPreview(board: com.lumera.app.youtube.YtStoryboard, atMs: Long, modifier: Modifier, onPicture: () -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val spot = remember(atMs) { board.at(atMs) }
     var sheet by remember { mutableStateOf<Pair<String, androidx.compose.ui.graphics.ImageBitmap>?>(null) }
@@ -2455,6 +2501,7 @@ private fun ScrubPreview(board: com.lumera.app.youtube.YtStoryboard, atMs: Long,
     val pic = if (spot != null && s != null && s.first == spot.url && spot.x + spot.w <= s.second.width && spot.y + spot.h <= s.second.height) {
         (s.second to spot).also { last[0] = it }
     } else last[0]
+    LaunchedEffect(pic != null) { if (pic != null) onPicture() }
     Column(modifier.width(ScrubW), horizontalAlignment = Alignment.CenterHorizontally) {
         // (Neon Tokyo OS: no frame before there is a picture for it: a black box lay over the buttons.
         // It grows up from the line then, in a quiet rim, white being the focus's; looks critic round 72)
@@ -2962,6 +3009,7 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
         if (com.lumera.app.os.NeonOs.active && now.chatKey != null && chatShown(now)) add(PickItem(MORE_CHAT_PLACE, "Chat\u2019s place", if (chatBesideOn.value) "Beside the picture" else "Over the picture", toggle = true))
         // (the link as a QR for a phone, as YouTube's own Share)
         if (now.video != null) add(PickItem(Menu.Share.ordinal, "Share"))
+        if (com.lumera.app.os.NeonOs.active && !now.music && com.lumera.app.youtube.YtFrames.fits(now.video)) add(PickItem(MORE_KEEP_FRAME, "Keep this frame", "Or hold Play", toggle = true))
         if (signedIn) add(PickItem(Menu.Playlists.ordinal, "Save to playlist"))
         // (Neon Tokyo OS: signed out, this TV's own playlists: function critic round 19)
         else if (com.lumera.app.os.NeonOs.active && now.video?.isLive != true) add(PickItem(Menu.Playlists.ordinal, "Save to a playlist on this TV"))
@@ -3135,7 +3183,7 @@ internal fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modif
     val had = remember { booleanArrayOf(false) }
     if (com.lumera.app.os.NeonOs.active && lead) LaunchedEffect(Unit) { delay(300); if (!had[0]) focused = false }
     // (white at once, and gone in a moment: on springs two rows stood half white at every step; looks critic round 77)
-    val f by animateFloatAsState(if (focused) 1f else 0f, if (!com.lumera.app.os.NeonOs.active) Yt.focusSpring else if (focused) androidx.compose.animation.core.snap() else tween(60), label = "pick")
+    val f by animateFloatAsState(if (focused) 1f else 0f, if (!com.lumera.app.os.NeonOs.active) Yt.focusSpring else /* (and gone as fast: two rows of a held run were white at once; looks critic round 79) */ androidx.compose.animation.core.snap(), label = "pick")
     Row(
         modifier
             .fillMaxWidth()

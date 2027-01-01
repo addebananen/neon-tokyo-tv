@@ -287,9 +287,32 @@ private fun BoxScope.Hero(v: YtVideo, dim: Boolean, shown: () -> Float, words: (
     // (a frame out of the film first, whose middle has no lettering for the page's own to lie over; where there
     // is none the card's picture begins clear of the words; looks critic round 78)
     val frame = frameFor(v.id, large = true)
-    if (frame == null) return
-    val lettered = frame.isEmpty()
-    val stills = remember(v.id, frame) { listOfNotNull(frame.takeIf { it.isNotEmpty() }) + listOf("https://i.ytimg.com/vi/${v.id}/maxresdefault.jpg", "https://i.ytimg.com/vi/${v.id}/hq720.jpg", "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg") }
+    // (none found, or not yet: the colours of its card's picture, and the picture itself small and whole, with
+    // an edge of its own. Cut by the page's fades it was a poster with half its lettering gone; looks critic round 79)
+    if (frame.isNullOrEmpty()) {
+        Box(Modifier.align(Alignment.TopEnd).width(660.dp).height(372.dp)
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; alpha = if (dim) 0.62f else 1f }
+            .drawWithContent {
+                drawContent()
+                drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.5f to Color.Black), blendMode = BlendMode.DstIn)
+                drawRect(Brush.verticalGradient(0.4f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+            }) { YtWash(v.thumb?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg", 0.5f) }
+        if (frame != null) {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            var at by remember(v.id) { mutableIntStateOf(0) }
+            val pictures = remember(v.id) { listOf("https://i.ytimg.com/vi/${v.id}/maxresdefault.jpg", "https://i.ytimg.com/vi/${v.id}/hq720.jpg", "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg") }
+            AsyncImage(
+                remember(v.id, at) { coil.request.ImageRequest.Builder(ctx).data(pictures[at]).noBars().apply { v.thumb?.takeIf { it.isNotBlank() }?.let { placeholderMemoryCacheKey(it) } }.crossfade(200).build() },
+                null, contentScale = ContentScale.Crop,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 84.dp, end = 55.dp).width(320.dp).height(180.dp)
+                    .graphicsLayer { alpha = (if (dim) 0.62f else 1f) * shown(); val s = 1.03f - 0.03f * shown(); scaleX = s; scaleY = s }.clip(RoundedCornerShape(12.dp)),
+                onError = { if (at < pictures.lastIndex) at++ },
+                onSuccess = { s -> if (s.result.drawable.intrinsicWidth == 120 && at < pictures.lastIndex) at++ }
+            )
+        }
+        return
+    }
+    val stills = remember(v.id, frame) { listOf(frame) + listOf("https://i.ytimg.com/vi/${v.id}/maxresdefault.jpg", "https://i.ytimg.com/vi/${v.id}/hq720.jpg", "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg") }
     var tried by remember(v.id, frame) { mutableIntStateOf(0) }
     val context = androidx.compose.ui.platform.LocalContext.current
     Box(
@@ -302,18 +325,13 @@ private fun BoxScope.Hero(v: YtVideo, dim: Boolean, shown: () -> Float, words: (
                 drawContent()
                 // (the page is 960 dp wide and this stands at its right: the words' end in its own width)
                 val from = ((words(density) - 300f * density) / size.width).coerceIn(0.1f, 0.42f)
-                if (lettered) {
-                    val clear = ((words(density) - 252f * density) / size.width).coerceIn(0.1f, 0.6f)
-                    drawRect(Brush.horizontalGradient(0f to Color.Transparent, clear to Color.Transparent, clear + 0.22f to Color.Black.copy(alpha = 0.9f), clear + 0.34f to Color.Black), blendMode = BlendMode.DstIn)
-                } else drawRect(Brush.horizontalGradient(0f to Color.Transparent, from to Color.Black.copy(alpha = 0.08f), from + 0.26f to Color.Black.copy(alpha = 0.86f), from + 0.4f to Color.Black), blendMode = BlendMode.DstIn)
+                drawRect(Brush.horizontalGradient(0f to Color.Transparent, from to Color.Black.copy(alpha = 0.08f), from + 0.26f to Color.Black.copy(alpha = 0.86f), from + 0.4f to Color.Black), blendMode = BlendMode.DstIn)
                 drawRect(Brush.verticalGradient(0.62f to Color.Black, 0.86f to Color.Black.copy(alpha = 0.34f), 1f to Color.Transparent), blendMode = BlendMode.DstIn)
             }
     ) {
         AsyncImage(
-            // (its card's small still at once where it is in memory, the large one over it)
             remember(v.id, tried, frame) {
-                coil.request.ImageRequest.Builder(context).data(stills[tried]).noBars()
-                    .apply { v.thumb?.takeIf { it.isNotBlank() && lettered }?.let { placeholderMemoryCacheKey(it) } }.crossfade(260).build()
+                coil.request.ImageRequest.Builder(context).data(stills[tried]).noBars().crossfade(260).build()
             },
             null, contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().graphicsLayer { val s = 1.05f - 0.05f * shown(); scaleX = s; scaleY = s },
