@@ -281,6 +281,8 @@ internal object JamPanel {
             main.post {
                 com.lumera.app.os.OsAnswer.key(e, window?.root, "Bass")
                 if (code in okKeys) board.up()
+                // (a press is done with the instrument; held, a new set of strings goes on it)
+                if (code in okKeys && page == JamPage.Axe && axe.okUp()) back()
                 if (code in okKeys || digitOf(code) >= 0) give.release()
             }
             return if (held.remove(code)) true else null
@@ -330,7 +332,7 @@ internal object JamPanel {
             in okKeys -> if (repeat == 0) {
                 val from = page
                 give.press()
-                when (page) { JamPage.Main -> mainOk(); JamPage.Board -> board.down(); JamPage.Axe -> back(); else -> listOk() }
+                when (page) { JamPage.Main -> mainOk(); JamPage.Board -> board.down(); JamPage.Axe -> axe.okDown(); else -> listOk() }
                 if (page != from) give.drop()
             }
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> if (page == JamPage.Main) go(JamPage.Amp)
@@ -339,6 +341,7 @@ internal object JamPanel {
 
     private fun back() {
         val from = page
+        if (from == JamPage.Axe) MyAxe.keepSet()
         board.leave()
         page = JamPage.Main
         row = when (from) { JamPage.Board -> JamRow.Board; JamPage.Axe -> JamRow.Instrument; else -> JamRow.Bottom }

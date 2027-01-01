@@ -94,8 +94,20 @@ internal object Theory {
     val STRING_NAMES = arrayOf("E", "A", "D", "G")
     val STRING_MIDI = intArrayOf(28, 33, 38, 43)
     const val FRETS = 12
-    fun openOf(s: Int) = if (s < 0) 23 else STRING_MIDI[s]
-    fun stringOf(s: Int) = if (s < 0) "B" else STRING_NAMES[s]
+    /**
+     * The open string as the Dojo writes it. A bass tuned down a half or a whole step keeps its names
+     * and its shapes, as its players do: what is written sounds that much lower ([sounding], [written]).
+     * Drop D is another neck: its low string is a D.
+     */
+    fun openOf(s: Int) = if (s < 0) 23 else if (s == 0) STRING_MIDI[0] - drop else STRING_MIDI[s]
+    /** A string's letter. */
+    fun letterOf(s: Int) = if (s < 0) "B" else if (s == 0 && drop > 0) "D" else STRING_NAMES[s]
+    /** A string as it is said: two are called D in Drop D. */
+    fun stringOf(s: Int) = if (s == 0 && drop > 0) "low D" else letterOf(s)
+    val drop: Int get() = com.lumera.app.jam.MyAxe.bass.tune.low
+    private val down: Int get() = com.lumera.app.jam.MyAxe.bass.tune.down
+    fun sounding(midi: Int) = midi - down
+    fun written(midi: Int) = midi + down
     fun fretMidi(s: Int, f: Int) = openOf(s) + f
 
     data class Spot(val s: Int, val f: Int) {
@@ -113,11 +125,11 @@ internal object Theory {
     fun patternSpots(root: Spot, targets: List<Int>): List<Spot?> = targets.map { m ->
         var found: Spot? = null
         for (st in root.s until 4) {
-            val fr = m - STRING_MIDI[st]
+            val fr = m - openOf(st)
             if (fr >= maxOf(0, root.f - 1) && fr <= root.f + 3) { found = Spot(st, fr); break }
         }
         if (found == null) for (st in 3 downTo 0) {
-            val fr = m - STRING_MIDI[st]
+            val fr = m - openOf(st)
             if (fr in 0..FRETS) { found = Spot(st, fr); break }
         }
         found
@@ -224,8 +236,8 @@ internal object Theory {
         if (nth != null) rootPc = keys[nth % keys.size]
         else do { rootPc = keys.random(r) } while (lastRoot != null && keys.size > 1 && rootPc == pc(lastRoot))
         // its lowest place on the E or A string between frets 1 and 7 (every note has one)
-        val s = if (Math.floorMod(rootPc - pc(STRING_MIDI[0]), 12) in 1..7) 0 else 1
-        val f = Math.floorMod(rootPc - pc(STRING_MIDI[s]), 12)
+        val s = if (Math.floorMod(rootPc - pc(openOf(0)), 12) in 1..7) 0 else 1
+        val f = Math.floorMod(rootPc - pc(openOf(s)), 12)
         val root = fretMidi(s, f)
         val scale = scales?.let { SCALES.getValue(id) }
         val ivs = scale?.steps ?: (CHORDS.getValue(id).tones + "8")
@@ -306,8 +318,7 @@ internal object Theory {
         val start = 2.5f
         val play = listOf(Play(0f, chord, 1.6f, "keys", 0.5f), Play(0f, listOf(rr), 1.6f, "bass", 0.9f)) +
             targets.mapIndexed { k, m -> Play(start + k, listOf(m), 0.9f, "bass", 1f) }
-        val f = rr - STRING_MIDI[0]
-        val map = patternSpots(if (f >= 6) Spot(1, f - 5) else Spot(0, f), targets)
+        val map = patternSpots(if (rr > openOf(1)) Spot(1, rr - openOf(1)) else Spot(0, rr - openOf(0)), targets)
         val used = map.filterNotNull().map { it.f }
         val lo = maxOf(0, (used.minOrNull() ?: 0) - 1)
         return Question(

@@ -237,7 +237,8 @@ internal fun ChordTones(chord: SongChord, accent: Color, ink: Color, modifier: M
                             drawCircle(accent.copy(alpha = 0.3f), r - 1.25.dp.toPx())
                             drawCircle(accent, r - 1.25.dp.toPx(), style = Stroke(2.5.dp.toPx()))
                         }
-                        else drawCircle(ink.copy(alpha = 0.7f), r - 0.8.dp.toPx(), style = Stroke(1.6.dp.toPx()))
+                        // (the instrument's colour, faint: a white ring is the remote's)
+                        else drawCircle(accent.copy(alpha = 0.5f), r - 0.8.dp.toPx(), style = Stroke(1.6.dp.toPx()))
                         // (played: filled with the instrument's own colour and a touch larger; a white
                         // ring is the remote's focus everywhere else, round 21)
                         if (lit > 0f) drawCircle(accent.copy(alpha = lit), r)
@@ -332,7 +333,8 @@ private fun HudCard(shown: Boolean) {
         if (shown) spring(dampingRatio = 0.85f, stiffness = 420f) else tween(180),
         label = "SongHud"
     )
-    val away = JamSongHud.covered || (JamSongHud.browsing && !JamSongHud.overPages)
+    // (nor over the roots that lie under the resting record: they say the chord themselves)
+    val away = JamRoots.shown || JamSongHud.covered || (JamSongHud.browsing && !JamSongHud.overPages)
     val aside by animateFloatAsState(if (away) 1f else 0f, tween(if (away) 160 else 320), label = "SongHudAside")
     // (the tuner runs while it is seen, a note of the chord played lights its places; faded aside,
     // over an evening in YouTube's pages, it searched for a pitch 30 times a second for no one)

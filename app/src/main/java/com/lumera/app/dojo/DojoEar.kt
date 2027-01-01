@@ -4,7 +4,7 @@ import com.lumera.app.jam.Jam
 import com.lumera.app.jam.JamP
 import kotlin.math.roundToInt
 
-/** A note heard from the cable: its pitch, and the engine frame it started at. */
+/** A note heard from the cable: its pitch as the Dojo writes it ([Theory.written]), and the engine frame it started at. */
 internal data class Heard(val midi: Int, val cents: Float, val frame: Long, val db: Float)
 
 /** A note start heard (for timing): the engine frame it started at and how loud it was. */
@@ -60,7 +60,7 @@ internal class DojoEar(private val slides: Boolean = true) {
         lastMidi = -1
         readings = 0
         started = true
-        val low = if (Neck.low < 0) LOW_FIVE else LOW_FOUR
+        val low = if (Neck.low < 0) LOW_FIVE * (if (Theory.sounding(0) < 0) 0.89f else 1f) else LOW_FOUR
         Thread({ listen(my, cursor, low) }, "NeonDojoEar").apply { isDaemon = true; start() }
     }
 
@@ -89,7 +89,7 @@ internal class DojoEar(private val slides: Boolean = true) {
                     // (-1: a muted or ghost note, no clear pitch: it still counted for timing)
                     if (status != 1 || run.get() != my) continue
                     val m = out[2].roundToInt()
-                    heard.add(Heard(m, (out[2] - m) * 100f, p.frame, p.db))
+                    heard.add(Heard(Theory.written(m), (out[2] - m) * 100f, p.frame, p.db))
                 }
                 waiting = plucks.size
             }
@@ -117,7 +117,7 @@ internal class DojoEar(private val slides: Boolean = true) {
         if (version == lastVersion) return
         lastVersion = version
         val note = Jam.note
-        val midi = note?.midi?.roundToInt() ?: -1
+        val midi = note?.midi?.roundToInt()?.let { Theory.written(it) } ?: -1
         // no pluck: a new pitch held for three readings is a hammer-on or a slide
         // (the same note an octave off is the tuner's flip on a fading string, not a new note)
         if (midi < 0 || (lastMidi >= 0 && Math.floorMod(midi - lastMidi, 12) == 0)) { candidate = -1; readings = 0; return }

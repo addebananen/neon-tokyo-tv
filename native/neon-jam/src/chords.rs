@@ -243,7 +243,15 @@ pub struct SongLook {
     /// The chords before this one, oldest first: (root, quality), the first `recent_n`.
     pub recent: [(u8, Quality); 3],
     pub recent_n: u8,
+    /// How far the music has come, in seconds of the music itself, as it was fed.
+    pub at_s: f32,
+    /// Where in the music the chord now began ([CHORD_LATE] taken out).
+    pub began_s: f32,
 }
+
+/// How long after a chord has begun in the music the ear says so: about a second of memory and two
+/// looks that agree (measured on the demo song, `the_ear_knows_when_a_chord_began`).
+const CHORD_LATE: f32 = 0.90;
 
 /// A chord kept in the chords before only once it held this many looks (0.66 s): the ear between
 /// two chords, a passing note, is not one of them.
@@ -298,6 +306,8 @@ pub struct SongEar {
     last: SongLook,
     /// The music's samples fed in all (at the look rate): how far the music has come.
     pub fed: u64,
+    /// [fed] as the chord now was first heard.
+    began: u64,
 }
 
 impl SongEar {
@@ -343,6 +353,7 @@ impl SongEar {
             since: 0,
             last: SongLook::default(),
             fed: 0,
+            began: 0,
         };
         e.set_rate(48_000.0);
         e
@@ -521,6 +532,7 @@ impl SongEar {
             self.cand = None;
             return self.said();
         }
+        let was = self.chord.map(|c| (c.root, c.q));
         if let Some(ch) = live_chord(&self.tpl, &self.chroma, &self.bass, self.key) {
             // a new chord once it holds for two looks (no flicker)
             let same = |x: &Option<Chord>| x.map_or(false, |x| x.root == ch.root && x.q == ch.q);
@@ -542,6 +554,9 @@ impl SongEar {
                     self.chord = Some(ch);
                 }
             }
+        }
+        if self.chord.map(|c| (c.root, c.q)) != was {
+            self.began = self.fed;
         }
         self.remember();
         let mut l = self.said();
@@ -590,6 +605,8 @@ impl SongEar {
             alive: self.quiet_looks < 7,
             recent: self.recent,
             recent_n: self.recent_n,
+            at_s: self.fed as f32 / self.look_rate(),
+            began_s: (self.began as f32 / self.look_rate() - CHORD_LATE).max(0.0),
         }
     }
 }
@@ -747,6 +764,36 @@ mod tests {
         // C, Am (a flash of C between) then F: C · Am before F
         assert_eq!(ear.recent_n, 2);
         assert_eq!(&ear.recent[..2], &[(0, Quality::Major), (9, Quality::Minor)]);
+    }
+
+    #[test]
+    fn the_ear_knows_when_a_chord_began() {
+        // (the line under the record lights the next root on the song's own beat: a chord's start
+        // is found again within a fifth of a second, whatever the song's tempo)
+        let sr = 48_000.0;
+        let mut demo = SongDemo::new(sr);
+        let mut ear = SongEar::new();
+        let mut buf = vec![0f32; 480];
+        let (mut t, mut next, mut was, mut off) = (0.0f32, 0.22f32, None, Vec::new());
+        while t < 60.0 {
+            demo.fill(&mut buf);
+            ear.feed_f32(sr, 1, &buf);
+            t += 0.01;
+            if t < next {
+                continue;
+            }
+            next += 0.22;
+            let l = ear.look();
+            let now = l.chord.map(|c| (c.root, c.q));
+            if now != was && t > 6.0 {
+                off.push(l.began_s - (l.began_s / 2.0).round() * 2.0);
+                assert!((l.at_s - t).abs() < 0.02, "the music's clock {} at {t}", l.at_s);
+            }
+            was = now;
+        }
+        let mean = off.iter().sum::<f32>() / off.len() as f32;
+        eprintln!("{} changes, off by {mean:.3} s on the mean: {off:.2?}", off.len());
+        assert!(off.len() > 20 && mean.abs() < 0.08 && off.iter().all(|o| o.abs() < 0.24), "{mean} {off:?}");
     }
 
     #[test]

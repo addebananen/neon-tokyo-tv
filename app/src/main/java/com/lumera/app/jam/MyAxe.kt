@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import kotlin.math.pow
 
 /**
  * A finish, as a builder would list it: the body's colour lit from above, its own, and at its edge;
@@ -41,8 +42,16 @@ internal enum class AxeBoard(
     Maple("maple", "Maple", Color(0xFF5B4329), Color(0xFF3B2A18), Color(0xFFDDAF6E), Color(0xFF1B130B), Color(0xFF6F4E2C), rub = 1f),
 }
 
+/** How it is tuned: every string [down] half steps from standard, and the lowest one [low] more. */
+internal enum class AxeTune(val id: String, val label: String, val down: Int = 0, val low: Int = 0, val short: String = label) {
+    Standard("std", "Standard"),
+    DropD("dropd", "Drop D", low = 2),
+    Half("half", "Half step down", down = 1, short = "Half"),
+    Whole("whole", "Whole step down", down = 2, short = "Whole"),
+}
+
 /** The player's own bass or guitar, as they have made it: every place it is drawn follows. */
-internal data class Axe(val finish: AxeFinish, val shape: Int, val board: AxeBoard, val strings: Int)
+internal data class Axe(val finish: AxeFinish, val shape: Int, val board: AxeBoard, val strings: Int, val tune: AxeTune = AxeTune.Standard)
 
 /**
  * The bass and the guitar that stand in this room (the box's own, not a profile's: the instrument
@@ -65,6 +74,10 @@ internal object MyAxe {
     fun counts(guitar: Boolean) = if (guitar) listOf(6) else listOf(4, 5)
     /** The player has made it theirs (the words that offer it step back). */
     fun own(guitar: Boolean) = of(guitar) != if (guitar) GUITAR else BASS
+    /** How it can be tuned (a five-string has its low notes on the B: no Drop D). */
+    fun tunes(guitar: Boolean) = AxeTune.values().filter { it.low == 0 || guitar || bass.strings == 4 }
+    /** Half steps the whole instrument is under standard: what Bass Dojo writes is played that much lower. */
+    fun down(guitar: Boolean) = of(guitar).tune.down
 
     fun init(sp: SharedPreferences) {
         kept = sp
@@ -72,6 +85,8 @@ internal object MyAxe {
         guitar = read(sp, "g", GUITAR, counts(true))
         ms[0] = sp.getLong("axe_ms_b", 0L); ms[1] = sp.getLong("axe_ms_g", 0L)
         since[0] = sp.getLong("axe_since_b", 0L); since[1] = sp.getLong("axe_since_g", 0L)
+        // (the strings it came with are as old as what is known of it)
+        for ((i, k) in listOf("b", "g").withIndex()) { setMs[i] = sp.getLong("axe_set_ms_$k", ms[i]); setDay[i] = sp.getLong("axe_set_day_$k", 0L) }
         for ((i, k) in listOf("axe_wear_b", "axe_wear_g").withIndex()) {
             wear[i].fill(0)
             sp.getString(k, null)?.split(',')?.forEachIndexed { at, v -> if (at < wear[i].size) wear[i][at] = v.toIntOrNull() ?: 0 }
@@ -87,7 +102,7 @@ internal object MyAxe {
     }
 
     /** An instrument in one line, as it is kept: "sunburst,0,rosewood,4". */
-    fun line(axe: Axe) = "${axe.finish.id},${axe.shape},${axe.board.id},${axe.strings}"
+    fun line(axe: Axe) = "${axe.finish.id},${axe.shape},${axe.board.id},${axe.strings},${axe.tune.id}"
 
     /** The bass such a line says (what it doesn't, as the player's own is now). */
     fun bassOf(line: String?): Axe = if (line.isNullOrEmpty()) bass else parse(line, bass, counts(false))
@@ -99,6 +114,7 @@ internal object MyAxe {
             v.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 2) ?: own.shape,
             AxeBoard.values().firstOrNull { it.id == v.getOrNull(2) } ?: own.board,
             v.getOrNull(3)?.toIntOrNull()?.takeIf { it in counts } ?: own.strings,
+            AxeTune.values().firstOrNull { it.id == v.getOrNull(4) } ?: AxeTune.Standard,
         )
     }
 
@@ -113,6 +129,7 @@ internal object MyAxe {
         val i = if (guitar) 1 else 0
         if (since[i] == 0L) since[i] = System.currentTimeMillis()
         ms[i] += more
+        setMs[i] += more
         unsaved += more
         if (unsaved >= 30_000L) keepPlayed()
     }
@@ -122,9 +139,50 @@ internal object MyAxe {
         unsaved = 0L
         kept?.edit()?.putLong("axe_ms_b", ms[0])?.putLong("axe_ms_g", ms[1])?.putLong("axe_since_b", since[0])?.putLong("axe_since_g", since[1])
             ?.putString("axe_wear_b", wear[0].joinToString(","))?.putString("axe_wear_g", wear[1].joinToString(","))
+            ?.putLong("axe_set_ms_b", setMs[0])?.putLong("axe_set_ms_g", setMs[1])
             ?.putString("axe_last_b", "${last[0]},${lastDay[0]}")?.putString("axe_last_g", "${last[1]},${lastDay[1]}")?.apply()
         worn++
     }
+
+    // ---------------------------------------------------------------- the strings on it
+
+    /** How long the strings that are on it have been played, and the day they were put on (0: before the box knew it). */
+    private val setMs = longArrayOf(0L, 0L)
+    private val setDay = longArrayOf(0L, 0L)
+    private var old: Pair<Long, Long>? = null
+
+    /** How new they shine, 1 as they come out of their bag; half of it is gone after six hours, as on a real set. */
+    fun shine(guitar: Boolean): Float { worn; return kotlin.math.exp(-setMs[if (guitar) 1 else 0] / (8.7f * 3_600_000f)) }
+
+    /** "New strings today", "12 h on these strings", or null while nothing is known. */
+    fun setLine(guitar: Boolean): String? {
+        worn
+        val i = if (guitar) 1 else 0
+        val min = setMs[i] / 60_000L
+        val long = if (min < 60L) "$min min" else "${min / 60L} h"
+        return when {
+            setDay[i] == today() && min < 60L -> "New strings today"
+            min < 5L -> null
+            min >= 40 * 60L -> "$long on these strings · they sound dull by now"
+            else -> "$long on these strings"
+        }
+    }
+
+    /** A new set goes on; the one it had is kept aside until the page is left ([oldSet]). */
+    fun newSet(guitar: Boolean) {
+        val i = if (guitar) 1 else 0
+        val had = old
+        if (had != null) { setMs[i] = had.first; setDay[i] = had.second; old = null }
+        else { old = setMs[i] to setDay[i]; setMs[i] = 0L; setDay[i] = today() }
+        val k = if (guitar) "g" else "b"
+        kept?.edit()?.putLong("axe_set_ms_$k", setMs[i])?.putLong("axe_set_day_$k", setDay[i])?.apply()
+        worn++
+    }
+    /** The old set can still go back on. */
+    val changedSet: Boolean get() { worn; return old != null }
+    fun keepSet() { if (old != null) { old = null; worn++ } }
+    /** For the CI's pictures alone. */
+    fun debugSet(guitar: Boolean, hours: Int) { val i = if (guitar) 1 else 0; setMs[i] = hours * 3_600_000L; setDay[i] = today() - hours / 2; worn++ }
 
     // ---------------------------------------------------------------- where it has been played
 
@@ -263,20 +321,35 @@ internal object MyAxe {
     private val FOUR = BASS_MIDI.copyOfRange(1, 5)
     private val FOUR_NAMES = BASS_NAMES.copyOfRange(1, 5)
 
-    /** The open strings' pitches, low to high. */
-    fun open(guitar: Boolean): IntArray = if (guitar) GUITAR_MIDI else if (bass.strings == 5) BASS_MIDI else FOUR
-    fun names(guitar: Boolean): Array<String> = if (guitar) GUITAR_NAMES else if (bass.strings == 5) BASS_NAMES else FOUR_NAMES
+    private fun standard(guitar: Boolean): IntArray = if (guitar) GUITAR_MIDI else if (bass.strings == 5) BASS_MIDI else FOUR
+    /** Each tuning's strings, made once: they are asked for on every frame of a string's swing. */
+    private val tuned = HashMap<Triple<Boolean, Int, AxeTune>, Pair<IntArray, Array<String>>>()
+    private fun tunedOf(guitar: Boolean): Pair<IntArray, Array<String>> {
+        val a = of(guitar)
+        return tuned.getOrPut(Triple(guitar, a.strings, a.tune)) {
+            val open = IntArray(a.strings) { standard(guitar)[it] - a.tune.down - if (it == 0) a.tune.low else 0 }
+            open to if (a.tune == AxeTune.Standard) (if (guitar) GUITAR_NAMES else if (a.strings == 5) BASS_NAMES else FOUR_NAMES)
+            else Array(a.strings) { NOTES[open[it] % 12].let { n -> if (guitar && it == 5) n.lowercase() else n } }
+        }
+    }
+    private val NOTES = arrayOf("C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B")
+
+    /** The open strings' pitches as it is tuned, low to high, and their names. */
+    fun open(guitar: Boolean): IntArray = tunedOf(guitar).first
+    fun names(guitar: Boolean): Array<String> = tunedOf(guitar).second
+    /** The lowest pitch to listen for, Hz: the lowest string with room under it. */
+    fun lowHz(guitar: Boolean): Float = if (guitar) 70f * 2f.pow(-maxOf(of(true).tune.down, of(true).tune.low) / 12f) else if (bass.strings == 5) 28f * 2f.pow(-bass.tune.down / 12f) else 28f
 }
 
 /** The rows of the instrument's own page, the same in the panel and in Bass Dojo. */
-internal enum class AxeRow(val label: String) { Finish("Colour"), Shape("Body"), Board("Neck"), Strings("Strings") }
+internal enum class AxeRow(val label: String) { Finish("Colour"), Shape("Body"), Board("Neck"), Strings("Strings"), Tune("Tuning") }
 
 /**
  * The remote on that page: up and down the rows, left and right try the next one on at once (the
  * instrument above wears it in the same frame), and Back puts it down. [moved]: when it last
  * changed, for the light that runs over it.
  */
-internal class AxeEditor(private val snd: (com.lumera.app.os.OsSounds.Kind) -> Unit) {
+internal class AxeEditor(private val strung: () -> Unit = {}, private val snd: (com.lumera.app.os.OsSounds.Kind) -> Unit) {
     var row by mutableStateOf(AxeRow.Finish)
         private set
     var moved by mutableStateOf(0)
@@ -284,7 +357,32 @@ internal class AxeEditor(private val snd: (com.lumera.app.os.OsSounds.Kind) -> U
 
     fun rows(guitar: Boolean) = AxeRow.values().filter { it != AxeRow.Strings || MyAxe.counts(guitar).size > 1 }
 
-    fun begin() { row = AxeRow.Finish }
+    fun begin() { row = AxeRow.Finish; heldAt = 0L; wound = false; MyAxe.keepSet() }
+
+    // ---- OK held: a new set of strings goes on, wound from the head to the bridge
+
+    /** When OK went down (0: it is up), and whether this press has wound them on. */
+    var heldAt by mutableStateOf(0L)
+        private set
+    private var wound = false
+
+    fun okDown() { heldAt = android.os.SystemClock.uptimeMillis(); wound = false }
+
+    /** How far the new set is on, 0..1; at the end of it the strings are changed. */
+    fun winding(guitar: Boolean): Float {
+        if (heldAt == 0L || wound) return 0f
+        val w = ((android.os.SystemClock.uptimeMillis() - heldAt - HOLD_FROM) / HOLD_MS).coerceIn(0f, 1f)
+        if (w >= 1f) { wound = true; MyAxe.newSet(guitar); moved++; snd(com.lumera.app.os.OsSounds.Kind.Select); strung() }
+        return w
+    }
+
+    /** OK is let go: true when it was only pressed (the page is done with). */
+    fun okUp(): Boolean { val short = heldAt > 0L && android.os.SystemClock.uptimeMillis() - heldAt < HOLD_FROM + 120L && !wound; heldAt = 0L; return short }
+
+    /** OK is held: they are being wound on (the page's line says so). */
+    val windsOn: Boolean get() = heldAt > 0L && !wound
+
+    private companion object { const val HOLD_FROM = 260L; const val HOLD_MS = 1_100f }
 
     /** What stands in [row], and which of them the instrument wears. */
     fun choices(row: AxeRow, guitar: Boolean): Pair<List<String>, Int> {
@@ -293,6 +391,7 @@ internal class AxeEditor(private val snd: (com.lumera.app.os.OsSounds.Kind) -> U
             AxeRow.Finish -> AxeFinish.values().map { it.label } to a.finish.ordinal
             AxeRow.Shape -> MyAxe.shapes(guitar) to a.shape
             AxeRow.Board -> AxeBoard.values().map { it.label } to a.board.ordinal
+            AxeRow.Tune -> MyAxe.tunes(guitar).map { it.label } to MyAxe.tunes(guitar).indexOf(a.tune).coerceAtLeast(0)
             AxeRow.Strings -> MyAxe.counts(guitar).map { "$it" } to MyAxe.counts(guitar).indexOf(a.strings).coerceAtLeast(0)
         }
     }
@@ -316,7 +415,9 @@ internal class AxeEditor(private val snd: (com.lumera.app.os.OsSounds.Kind) -> U
                 AxeRow.Finish -> a.copy(finish = AxeFinish.values()[to])
                 AxeRow.Shape -> a.copy(shape = to)
                 AxeRow.Board -> a.copy(board = AxeBoard.values()[to])
-                AxeRow.Strings -> a.copy(strings = MyAxe.counts(guitar)[to])
+                // (a five-string has no Drop D: it goes back to standard)
+                AxeRow.Strings -> a.copy(strings = MyAxe.counts(guitar)[to]).let { if (it.strings == 5 && it.tune.low > 0) it.copy(tune = AxeTune.Standard) else it }
+                AxeRow.Tune -> a.copy(tune = MyAxe.tunes(guitar)[to])
             }
         )
         moved++

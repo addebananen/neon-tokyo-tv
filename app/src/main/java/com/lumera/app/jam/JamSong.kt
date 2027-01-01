@@ -41,6 +41,8 @@ internal data class SongKey(val root: Int, val minor: Boolean, val name: String)
 internal object JamSong {
     private const val TAG = "JamSong"
     private const val LOOK_MS = 220L
+    /** How many numbers a look is (the engine's nativeSongLook). */
+    private const val LOOKED = 16
     private val main = Handler(Looper.getMainLooper())
 
     /** The switch: the chords shown or not (kept). */
@@ -131,6 +133,10 @@ internal object JamSong {
         next = null
         heard.clear()
         loop = null
+        keepRound()
+        song = null
+        round.clear()
+        clock.clear()
         if (had) JamWidgets.publish()
         JamSongHud.update()
     }
@@ -182,14 +188,64 @@ internal object JamSong {
         return null
     }
 
-    private val lookOut = FloatArray(14)
+    /** The round the song goes in and its clock ([RootsUnder] plays by them). */
+    private val round = SongRound()
+    private val clock = SongClock()
+    /**
+     * How far ahead of the speakers the ear hears: YouTube's samples are caught on their way into the
+     * sound buffer, which holds about this much (Media3's own default); the demo song has no speaker.
+     */
+    private val ahead get() = if (demo) 0.0 else 0.35
+
+    /** How far the song has come as it is heard in the room, in its own seconds. */
+    fun songAt(up: Long): Double = clock.now(up / 1000.0) - ahead
+
+    /** The chord the room hears now and the one to come (null: nothing heard, or a quiet bar). */
+    fun here(up: Long): SongRound.Here? = posed ?: if (held == null) null else round.at(songAt(up))
+
+    /** For pictures: where the song stands. */
+    var posed: SongRound.Here? = null
+
+    /** The song whose chords these are, and what its round was the last time it was played. */
+    private var song: String? = null
+
+    private fun songOf(id: String?) {
+        if (id == song) return
+        keepRound()
+        song = id
+        // (the last song's round says nothing of this one)
+        round.clear(); clock.clear(); heard.clear(); loop = null; astray = 0; next = null
+        val c = app ?: return
+        if (id != null && id != "demo") Jam.onEngine {
+            val k = rounds(c).getString(id, null)?.split(',')?.mapNotNull { v -> v.split(':').takeIf { it.size == 3 }?.let { Triple(it[0].toIntOrNull() ?: return@mapNotNull null, it[1].toIntOrNull() ?: 0, it[2].toDoubleOrNull() ?: return@mapNotNull null) } }
+            if (k != null) main.post { if (song == id) { round.remember(SongRound.Kept(k.map { it.first to it.second }, k.map { it.third })); Log.i(TAG, "knows this song's round: ${k.size} chords") } }
+        }
+    }
+
+    /** What a song goes round in is kept with it (the box's own): played again, its roots are known from the second chord. */
+    private fun keepRound() {
+        val id = song?.takeIf { it != "demo" } ?: return
+        val k = round.kept() ?: return
+        val c = app ?: return
+        val line = k.chords.indices.joinToString(",") { "${k.chords[it].first}:${k.chords[it].second}:${"%.2f".format(java.util.Locale.ROOT, k.secs[it])}" }
+        Jam.onEngine {
+            val sp = rounds(c)
+            val ed = sp.edit().putString(id, line)
+            if (sp.all.size > 600) sp.all.keys.take(100).forEach { ed.remove(it) }
+            ed.apply()
+        }
+    }
+
+    private fun rounds(c: Context) = c.getSharedPreferences("neon_os_rounds", Context.MODE_PRIVATE)
+
+    private val lookOut = FloatArray(LOOKED)
 
     private val look: Runnable = object : Runnable {
         override fun run() {
             if (!looking) return
             // (the ear looks by itself as the music comes in: this only reads its latest, cheap
             // enough for the main thread, and never late however busy the screen is)
-            val out = FloatArray(14)
+            val out = FloatArray(LOOKED)
             runCatching { JamNative.nativeSongLook(handle, out) }.onSuccess { took(out) }
             main.postDelayed(this, LOOK_MS)
         }
@@ -198,6 +254,8 @@ internal object JamSong {
     private fun took(out: FloatArray) {
         if (!listening) return
         out.copyInto(lookOut)
+        songOf(if (demo) "demo" else com.lumera.app.youtube.YtPlayback.state.value.video?.id)
+        clock.read(android.os.SystemClock.uptimeMillis() / 1000.0, out[15].toDouble())
         val kr = out[2].toInt()
         val k = if (kr in 0..11) SongKey(kr, out[3] > 0.5f, keyName(kr, out[3] > 0.5f)) else null
         val r = out[0].toInt()
@@ -214,6 +272,7 @@ internal object JamSong {
             if (c != null) {
                 held = c
                 heard(c)
+                round.heard(c.root, c.q, out[14].toDouble())
             }
             changedAt = android.os.SystemClock.uptimeMillis()
             JamWidgets.publish()
@@ -246,6 +305,8 @@ internal object JamSong {
         val k = SongKey(root, minor, "")
         return "${noteName(root, k)} ${if (minor) "minor" else "major"}"
     }
+
+    fun nameOf(root: Int, q: Int, k: SongKey?): String = chordName(root, q, k)
 
     private fun chordName(root: Int, q: Int, k: SongKey?): String =
         noteName(root, k) + when (q) { 1 -> "m"; 2 -> "+"; 3 -> "(♭5)"; else -> "" }

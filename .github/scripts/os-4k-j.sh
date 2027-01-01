@@ -192,7 +192,13 @@ j_page Axe --es page axe --ei focus 0
 j_shot jam-axe
 jam --es axe "'bass:sunburst,0,rosewood,5'"; sleep 6; glass_caught_up 20 > /dev/null || true
 j_shot jam-axe-five
-jam --es axe "'bass:neon,0,ebony,4'"; sleep 2
+# tuned down a whole step with old strings on it, then OK held: a new set is wound on
+jam --es axe "'bass:sunburst,0,rosewood,4,whole'" --ei strung 46
+j_page Axe --es page axe --ei focus 4
+j_shot jam-axe-tuned
+jam --es keydown DPAD_CENTER; sleep 4; jam --es keyup DPAD_CENTER; sleep 4; glass_caught_up 20 > /dev/null || true
+j_shot jam-axe-strung
+jam --es axe "'bass:neon,0,ebony,4,std'" --ei strung 12; sleep 2
 # A warning: the guard caught a loop (the panel says what it did, in the tuner's place)
 j_page Main --es page main --ei focus 2 --es problem feedback
 j_shot jam-panel-feedback
@@ -282,7 +288,9 @@ adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/nul
 sleep 8
 j_shot dojo-today
 # (the last note played dies away on the card and on the Dojo's tile once the Dojo is left)
-jam --es echo 38; sleep 0.5
+# (the row first stands still: the card was caught halfway through its change, run 1068)
+glass_caught_up 30 > /dev/null || true; sleep 6
+jam --es echo 38; sleep 0.4
 j_now dojo-today-echo
 jam --es dojocard off
 # (it opens on Continue: the next lesson, one press away)

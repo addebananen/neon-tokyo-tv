@@ -635,7 +635,7 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
                 drawLine(Color.White.copy(alpha = if (on) 0.55f else 0.2f), Offset(left - 4.dp.toPx(), y(s)), Offset(right, y(s)), thick)
             }
             // its name at the head, as on the corner card: which line is the E
-            val nm = Theory.stringOf(s)
+            val nm = Theory.letterOf(s)
             val tl = laid.getOrPut("s$nm$on") { words.measure(nm, TextStyle(color = if (on) Color.White else Faint, fontSize = 14.sp, fontFamily = Heavy)) }
             drawText(tl, topLeft = Offset(left - 14.dp.toPx() - tl.size.width, y(s) - tl.size.height / 2f))
         }
@@ -658,7 +658,8 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
             // (the root its own shape, as chord charts have it: a thicker ring was hardly seen, round 63)
             place(root, under, nr, c)
             place(root, accent.copy(alpha = if (doneHere) (if (lastDone) 0.9f else 0.4f) else if (root) 0.34f else 0.16f), nr, c)
-            place(root, accent.copy(alpha = if (doneHere && !lastDone) 0.5f else 1f), nr, c, Stroke((if (root) 2.6f else 2f).dp.toPx()))
+            // (one note alone is what is asked for: a broken ring, as the root under a record has)
+            place(root, accent.copy(alpha = if (doneHere && !lastDone) 0.5f else 1f), nr, c, if (q.targets.size == 1) Stroke(2.2.dp.toPx(), pathEffect = dashes(nr)) else Stroke((if (root) 2.6f else 2f).dp.toPx()))
             val name = q.targets.getOrNull(i)?.name ?: sp.name
             val tl = laid.getOrPut(name) { words.measure(name, TextStyle(color = Color.White, fontSize = 13.sp, fontFamily = Heavy)) }
             drawText(tl, topLeft = Offset(c.x - tl.size.width / 2f, c.y - tl.size.height / 2f), color = if (lastDone) Ink else Color.White, alpha = if (doneHere && !lastDone) 0.6f else 1f)
@@ -1001,7 +1002,7 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
                         val pc = h.pc
                         val sp = if (pc != null) Theory.spotsOf(pc, 0..7, listOf(0, 1)).minByOrNull { it.f } else null
                         if (sp != null) {
-                            val tag = "${Theory.stringOf(sp.s)} · ${sp.f}"
+                            val tag = "${Theory.letterOf(sp.s)} · ${sp.f}"
                             // (larger and white: grey at 12 sp it was hard to read, round 13; the
                             // footer says once what it means)
                             val tt = laid.getOrPut("tag$tag") { words.measure(tag, TextStyle(color = Color.White.copy(alpha = 0.92f), fontSize = 15.sp, fontFamily = Heavy)) }
@@ -1109,7 +1110,7 @@ private fun RootNeck(l: GrooveLesson, accent: Color, now: () -> Long, modifier: 
         drawLine(Color.White.copy(alpha = 0.45f), Offset(left, yA), Offset(size.width, yA), 2.2.dp.toPx())
         drawLine(Color.White.copy(alpha = 0.45f), Offset(left, yE), Offset(size.width, yE), 2.8.dp.toPx())
         word("A", 13, Color.White, left - 13.dp.toPx(), yA)
-        word("E", 13, Color.White, left - 13.dp.toPx(), yE)
+        word(Theory.letterOf(0), 13, Color.White, left - 13.dp.toPx(), yE)
         for (f in intArrayOf(0, 3, 5, 7)) word("$f", 11, Soft, left + (f + 0.5f) * fw, yE + 25.dp.toPx())
         val next = l.hits.indexOfFirst { it.judge == null && it.beat > b - 0.25f }
         val done = if (next < 0) l.hits.lastIndex else next - 1
@@ -1156,7 +1157,8 @@ private fun RootNeck(l: GrooveLesson, accent: Color, now: () -> Long, modifier: 
             // the ring closes on the place as the beat comes
             drawCircle(Color(0xFF101829), r, to)
             drawCircle(accent.copy(alpha = 0.22f + 0.4f * u), r, to)
-            drawCircle(accent, r, to, style = Stroke(2.5.dp.toPx()))
+            // (asked for: a broken ring, here as everywhere)
+            drawCircle(accent, r, to, style = Stroke(2.5.dp.toPx(), pathEffect = dashes(r)))
             drawCircle(accent.copy(alpha = 0.6f * u), r + 12.dp.toPx() * (1f - u), to, style = Stroke(1.5.dp.toPx()))
             h.label?.takeIf { it.isNotEmpty() }?.let { word(it, 13, Color.White, to.x, to.y) }
         }
@@ -1557,7 +1559,7 @@ internal fun TunerScreen(t: Tuner) {
                 Box(Modifier.size(44.dp).drawBehind { drawCircle(accent.copy(alpha = 0.14f)); skillMark("tune", accent) })
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Say("TUNE UP", 11.sp, color = accent, font = Heavy, spacing = 2.sp)
+                    Say("TUNE UP" + com.lumera.app.jam.MyAxe.bass.tune.let { if (it == com.lumera.app.jam.AxeTune.Standard) "" else " · ${it.label.uppercase()}" }, 11.sp, color = accent, font = Heavy, spacing = 2.sp)
                     // (the heading follows: it still asked for the strings once they were all in tune, round 16)
                     Say(if (t.allAt > 0) "Ready to play" else "Play each open string", 22.sp, font = Heavy)
                 }
@@ -1596,8 +1598,8 @@ internal fun TunerScreen(t: Tuner) {
                     val restTuned = fading && t.tuned[last]
                     // (nothing heard yet: the string to pluck, faint; a lone dash looked like a fault, round 17)
                     if (all) Box(Modifier.height(92.dp), contentAlignment = Alignment.Center) { Say("All in tune", 46.sp, font = Display, color = Mint, glow = Mint) }
-                    else Say(
-                        if (s >= 0) t.name(s) else if (fading) t.name(last) else (n?.name ?: t.name(first.coerceAtLeast(0))), 72.sp, font = Display,
+                    else NoteName(
+                        if (s >= 0) t.said(s) else if (fading) t.said(last) else (n?.name ?: t.said(first.coerceAtLeast(0))), 72.sp,
                         color = if (inTune) Mint else if (restTuned) Mint.copy(alpha = 0.55f) else if (s < 0) Faint else Color.White,
                         glow = if (inTune) Mint else null
                     )
@@ -1605,20 +1607,20 @@ internal fun TunerScreen(t: Tuner) {
                     // what OK does once they are all in tune: the lesson Continue would play
                     val go = if (t.allAt > 0) remember { DojoProgress.continueAt() } else null
                     if (all && go != null) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.graphicsLayer { alpha = ((now() - t.allAt) / 900f).coerceIn(0f, 1f) }) {
-                        if (LetRing.on) { StringTag("E", LetRing.fillOf(0)); Spacer(Modifier.width(16.dp)) }
+                        if (LetRing.on) { StringTag(t.name(-t.low), LetRing.fillOf(0)); Spacer(Modifier.width(16.dp)) }
                         DojoKeys("OK" to "")
                         // (the skill named with it: "Play All four strings" right after tuning them asked for a strum, round 18)
                         Say("Continue · ${go.first.name}, level ${go.second + 1}", 16.sp, font = Heavy)
                     } else Say(
                         when {
                             // (the string still to tune by name: "now the next string" pointed nowhere, round 15)
-                            restTuned || all -> if (t.tuned.all { it }) "" else "In tune · now the ${t.name(t.tuned.indexOfFirst { !it })} string"
+                            restTuned || all -> if (t.tuned.all { it }) "" else "In tune · now the ${t.said(t.tuned.indexOfFirst { !it })} string"
                             // (what was heard, said as heard: a big grey "E" over "Not an open string"
                             // read as a contradiction, round 11; an E an octave off is said so)
                             s < 0 -> if (n == null || fading) {
                                 // (the string to pluck, by name: the one just heard, or the first still to tune, round 16)
                                 val to = if (fading) last else t.tuned.indexOfFirst { !it }
-                                if (to >= 0) "Pluck the open ${t.name(to)}" else "Pluck a string"
+                                if (to >= 0) "Pluck the open ${t.said(to)}" else "Pluck a string"
                             } else {
                                 val m = n.midi.roundToInt()
                                 val near = t.strings.indexOfFirst { (m - it) % 12 == 0 }

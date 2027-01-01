@@ -237,13 +237,16 @@ pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeSongLook(env: JNI
     let (root, q, margin) = l.chord.map_or((-1.0, 0.0, 0.0), |c| (c.root as f32, c.q as i32 as f32, c.margin));
     let (kr, km) = l.key.map_or((-1.0, 0.0), |k| (k.root as f32, if k.minor { 1.0 } else { 0.0 }));
     // (then the chords before: how many, and each one's root and quality, oldest first)
-    let mut v = [0f32; 14];
+    // (last: when the chord now began, and how far the music has come, in its own seconds)
+    let mut v = [0f32; 16];
     v[..7].copy_from_slice(&[root, q, kr, km, margin, l.energy, if l.alive { 1.0 } else { 0.0 }]);
     v[7] = l.recent_n as f32;
     for (i, (r, rq)) in l.recent.iter().take(l.recent_n as usize).enumerate() {
         v[8 + 2 * i] = *r as f32;
         v[9 + 2 * i] = *rq as i32 as f32;
     }
+    v[14] = l.began_s;
+    v[15] = l.at_s;
     let _ = env.set_float_array_region(&out, 0, &v);
 }
 

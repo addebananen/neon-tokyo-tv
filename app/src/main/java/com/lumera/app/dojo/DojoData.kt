@@ -26,9 +26,24 @@ internal sealed class Game {
     data class Roots(val key: String, val degs: List<String>, val bpm: Float, val perBar: List<String> = listOf("1"), val hits: List<Float> = listOf(0f)) : Game()
 }
 
-internal class Level(private val said: String, val goal: String, val game: Game, val tip: String? = null) {
-    /** (a five-string's player tunes and learns five) */
-    val name: String get() = if (Neck.low < 0) said.replace("four strings", "five strings") else said
+internal class Level(private val said: String, private val aim: String, val game: Game, private val hint: String? = null) {
+    /** (a five-string's player tunes and learns five; in Drop D the lowest string is a D) */
+    val name: String get() = if (Neck.low < 0) said.replace("four strings", "five strings") else dropped(said) ?: said
+    val goal: String get() = dropped(aim) ?: aim
+    val tip: String? get() = hint?.let { dropped(it) ?: it }
+
+    private fun dropped(s: String): String? = if (Theory.drop == 0) null else when (s) {
+        "E string" -> "Low D string"
+        "E and A" -> "Low D and A"
+        "E and A, every note" -> "Low D and A, every note"
+        "E F G A, frets 0 to 5" -> "D E F G, frets 0 to 5"
+        "E F G A B C D on the lowest string" -> "D E F G A B C on the lowest string"
+        "Landmarks: F at 1, G at 3, A at 5, B at 7, C at 8, D at 10." -> "Landmarks: E at 2, F at 3, G at 5, A at 7, B at 9, C at 10."
+        "The same gaps as the E string, moved over." -> "Landmarks: B at 2, C at 3, D at 5, E at 7, F at 8, G at 10."
+        "Octave shape: the same note two strings up and two frets up." -> "Octave shape: the same note two strings up and two frets up. From the low D: two strings up, same fret."
+        "The same note is five frets lower on the next string up." -> "The same note is five frets lower on the next string up, seven from the low D."
+        else -> null
+    }
 }
 
 /** The strings of the player's own bass, low to high: a five-string's B is -1. */
@@ -206,13 +221,26 @@ internal object DojoProgress {
 
     private fun prefs() = app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun stars(skill: String, level: Int): Int { version; return prefs()?.getInt("s_${skill}_$level", 0) ?: 0 }
+    fun stars(skill: String, level: Int): Int { version; return prefs()?.getInt("s_${own(skill, level)}", 0) ?: 0 }
+
+    /**
+     * What a level is kept under. In Drop D the low string is another neck: the levels on it have their
+     * own stars and best runs, and what is known of its places is its own too.
+     */
+    private fun own(skill: String, level: Int): String {
+        if (Theory.drop == 0) return "${skill}_$level"
+        val on = when (val g = DojoData.SKILLS.firstOrNull { it.id == skill }?.levels?.getOrNull(level)?.game) { is Game.Fret -> g.strings; is Game.Neck -> g.strings.takeIf { !g.across }; else -> null }
+        return if (on != null && 0 in on && on.size < 4) "${skill}_${level}_d" else "${skill}_$level"
+    }
+    /** A star in either tuning opens what comes after. */
+    private fun cleared(skill: String, level: Int) = stars(skill, level) > 0 || Theory.drop > 0 && (prefs()?.getInt("s_${skill}_$level", 0) ?: 0) > 0
+    private fun at(s: Int, f: Int) = if (s == 0 && Theory.drop > 0) "n_0d_$f" else "n_${s}_$f"
 
     fun starsOf(skill: Skill): Int = skill.levels.indices.sumOf { stars(skill.id, it) }
 
-    fun open(skill: Skill): Boolean = skill.needs.all { (id, lvl) -> stars(id, lvl) > 0 }
+    fun open(skill: Skill): Boolean = skill.needs.all { (id, lvl) -> cleared(id, lvl) }
 
-    fun levelOpen(skill: Skill, i: Int): Boolean = open(skill) && (i == 0 || stars(skill.id, i - 1) > 0)
+    fun levelOpen(skill: Skill, i: Int): Boolean = open(skill) && (i == 0 || cleared(skill.id, i - 1))
 
     /** The first level without three stars that is open: where OK takes the player. */
     fun next(skill: Skill): Int {
@@ -234,8 +262,8 @@ internal object DojoProgress {
     }
 
     // the neck, place by place ("n_string_fret": found, quickly, missed)
-    private fun place(s: Int, f: Int): List<Int> = prefs()?.getString("n_${s}_$f", null)?.split(',')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 3 } ?: listOf(0, 0, 0)
-    private fun keep(s: Int, f: Int, v: List<Int>) { prefs()?.edit()?.putString("n_${s}_$f", v.joinToString(","))?.apply() }
+    private fun place(s: Int, f: Int): List<Int> = prefs()?.getString(at(s, f), null)?.split(',')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 3 } ?: listOf(0, 0, 0)
+    private fun keep(s: Int, f: Int, v: List<Int>) { prefs()?.edit()?.putString(at(s, f), v.joinToString(","))?.apply() }
     fun foundOnNeck(s: Int, f: Int, fast: Boolean) { val p = place(s, f); keep(s, f, listOf(p[0] + 1, p[1] + if (fast) 1 else 0, p[2])) }
     fun missedOnNeck(s: Int, f: Int) { val p = place(s, f); keep(s, f, listOf(p[0], p[1], p[2] + 1)) }
 
@@ -317,13 +345,13 @@ internal object DojoProgress {
     }
 
     fun best(skill: String, level: Int): Best? {
-        val v = prefs()?.getString("run_${skill}_$level", null)?.split('|') ?: return null
+        val v = prefs()?.getString("run_${own(skill, level)}", null)?.split('|') ?: return null
         fun list(i: Int) = v.getOrNull(i).orEmpty().split(',').mapNotNull { it.toIntOrNull() }.toIntArray()
         return Best(v[0].toFloatOrNull() ?: return null, list(1).takeIf { it.isNotEmpty() } ?: return null, list(2))
     }
 
     fun keepRun(skill: String, level: Int, b: Best) {
-        prefs()?.edit()?.putString("run_${skill}_$level", "${b.acc}|${b.steps.joinToString(",")}|${b.errs.joinToString(",")}")?.apply()
+        prefs()?.edit()?.putString("run_${own(skill, level)}", "${b.acc}|${b.steps.joinToString(",")}|${b.errs.joinToString(",")}")?.apply()
     }
 
     /** The CI's pictures keep demo results (set by its debug broadcast only). */
@@ -331,7 +359,7 @@ internal object DojoProgress {
 
     /** What a run would earn, kept nowhere (a demo: the Dojo playing itself). */
     fun preview(skill: String, level: Int, stars: Int, bestCombo: Int): Result {
-        val before = prefs()?.getInt("s_${skill}_$level", 0) ?: 0
+        val before = prefs()?.getInt("s_${own(skill, level)}", 0) ?: 0
         val first = before == 0 && stars > 0
         return Result(stars, gainOf(stars, before, first, bestCombo), first, false, stars > before, was = before, xpFrom = xp)
     }
@@ -392,7 +420,7 @@ internal object DojoProgress {
 
     fun finish(skill: String, level: Int, stars: Int, accuracy: Float, bestCombo: Int): Result {
         val sp = prefs() ?: return Result(stars, 0, false, false, false)
-        val before = sp.getInt("s_${skill}_$level", 0)
+        val before = sp.getInt("s_${own(skill, level)}", 0)
         val first = before == 0 && stars > 0
         val gained = gainOf(stars, before, first, bestCombo)
         val beltBefore = beltIndex()
@@ -406,7 +434,7 @@ internal object DojoProgress {
         }
         today++
         sp.edit()
-            .putInt("s_${skill}_$level", maxOf(before, stars))
+            .putInt("s_${own(skill, level)}", maxOf(before, stars))
             .putInt("xp", xp)
             .putInt("streak", streak)
             .putInt("today", today)

@@ -321,6 +321,7 @@ private fun Cable(modifier: Modifier, thick: Dp, colors: List<Color>, plate: Flo
     LaunchedEffect(Unit) { sig.run() }
     // (read here: a draw-only read in the panel's window did not always reach the screen)
     val tick = sig.tick
+    val card = (Jam.route?.outKind ?: Jam.outPick ?: OutKind.Card) == OutKind.Card
     val kept = remember { arrayOfNulls<Any>(2) }
     val sheet = remember { Paint() }
     Spacer(modifier.graphicsLayer().drawBehind {
@@ -331,7 +332,7 @@ private fun Cable(modifier: Modifier, thick: Dp, colors: List<Color>, plate: Flo
         drawContext.canvas.saveLayer(Rect(-room, -room, size.width + room, size.height + room), sheet)
         cable(kept[1] as Way, colors, sig, still, thick.toPx(), plate, kick, gone())
         drawContext.canvas.restore()
-        // where it goes out: the TV, on the sheet's edge
+        // where it goes out, on the sheet's edge: the sound card's own jack, headphones or the TV
         if (end) (kept[1] as Way).pts.last().let { e ->
             val d = density
             val c = Offset(e.x - 1f * d, e.y)
@@ -339,8 +340,13 @@ private fun Cable(modifier: Modifier, thick: Dp, colors: List<Color>, plate: Flo
             drawRoundRect(Color(0xFF101A33), c - Offset(11f * d, 12f * d), Size(22f * d, 24f * d), CornerRadius(7f * d))
             drawRoundRect(lerp(Color.White, w, 0.5f).copy(alpha = 0.5f), c - Offset(11f * d, 12f * d), Size(22f * d, 24f * d), CornerRadius(7f * d), style = Stroke(1.2f * d))
             val ink = Color.White.copy(alpha = 0.9f)
-            drawRoundRect(ink, c - Offset(6.5f * d, 5.5f * d), Size(13f * d, 8.5f * d), CornerRadius(1.8f * d), style = Stroke(1.4f * d))
-            drawLine(ink, c + Offset(-3f * d, 5.8f * d), c + Offset(3f * d, 5.8f * d), 1.4f * d, StrokeCap.Round)
+            if (card) {
+                drawCircle(ink, 5.6f * d, c, style = Stroke(1.5f * d))
+                drawCircle(ink, 2.1f * d, c)
+            } else {
+                drawRoundRect(ink, c - Offset(6.5f * d, 5.5f * d), Size(13f * d, 8.5f * d), CornerRadius(1.8f * d), style = Stroke(1.4f * d))
+                drawLine(ink, c + Offset(-3f * d, 5.8f * d), c + Offset(3f * d, 5.8f * d), 1.4f * d, StrokeCap.Round)
+            }
         }
     })
 }

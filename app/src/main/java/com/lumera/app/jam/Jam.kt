@@ -664,7 +664,7 @@ internal object Jam {
     private fun tuneLater() {
         if (!tuning.compareAndSet(false, true)) return
         val h = handle
-        val lo = if (guitar) 70f else 28f
+        val lo = MyAxe.lowHz(guitar)
         val hi = if (guitar) 1400f else 450f
         work.execute {
             val out = FloatArray(4)
@@ -693,7 +693,7 @@ internal object Jam {
     /** The tuner now (also fills [note]); between the instrument's lowest and highest. */
     fun tune(): JamNote? {
         if (handle == 0L || !live) return null
-        val lo = if (guitar) 70f else 28f
+        val lo = MyAxe.lowHz(guitar)
         val hi = if (guitar) 1400f else 450f
         JamNative.nativeTuner(handle, lo, hi, tunerOut)
         val hz = tunerOut[0]
@@ -724,6 +724,8 @@ internal object Jam {
     @Volatile var watching = 0
     /** When a note was last heard (or the playing began), and how many there were. */
     private var playedAt = 0L
+    /** When the last string was plucked (uptime). */
+    val lastPluck: Long get() = playedAt
     private var seenOnsets = -1L
     private var wearDue = false
     private const val REST_AFTER_MS = 30 * 60_000L

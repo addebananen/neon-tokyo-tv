@@ -99,8 +99,10 @@ internal object DojoSound {
         if (perfect) play(Fx.Perfect, 0.8f)
     }
 
-    /** One note of the piano or the bass ("keys" or "bass"), [vel] 0..1. */
-    fun note(inst: String, midi: Int, vel: Float) {
+    /** One note of the piano or the bass ("keys" or "bass") as the Dojo writes it, [vel] 0..1. */
+    fun note(inst: String, written: Int, vel: Float) {
+        // (a bass tuned down hears its questions as low as it plays them)
+        val midi = Theory.sounding(written)
         val set = if (inst == "bass") BASS else PIANO
         val clips = if (inst == "bass") bass else piano
         val near = set.minByOrNull { kotlin.math.abs(it - midi) } ?: return
@@ -134,6 +136,11 @@ internal object DojoSound {
     fun stop() {
         main.removeCallbacksAndMessages(TOKEN)
         DojoMixer.silence()
+    }
+
+    /** The bass's own open strings, one after the other: a new set is on. */
+    fun strum() {
+        for (i in 0 until Neck.count) main.postAtTime({ note("bass", Theory.openOf(Neck.low + i), 0.55f) }, TOKEN, SystemClock.uptimeMillis() + 90L * i)
     }
 
     /** How long [plays] take at [bpm], ms. */

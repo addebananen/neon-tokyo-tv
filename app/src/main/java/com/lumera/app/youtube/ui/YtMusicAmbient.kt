@@ -266,11 +266,13 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                 }
                 }
             }
+            // (Neon Tokyo OS: the bass is in: the song's roots lie along the foot, on its own two low strings)
+            if (os && partyNow == null) com.lumera.app.jam.RootsUnder(shown && !choosing, Modifier.align(Alignment.BottomStart).padding(bottom = 6.dp).graphicsLayer { alpha = night.value; translationX = driftX(t).toPx(); translationY = driftY(t).toPx() * 0.5f })
             // (Neon Tokyo OS: a party's night at rest is the room's jukebox: who picked this one, what
             // comes next and the way in, all to be read from across the room; party critic, 26 Dec)
             val party = partyNow
             if (party != null) PartyWall(party, now, words, { night.value }, pos, dur, sleeve) { translationX = driftX(t).toPx(); translationY = driftY(t).toPx() }
-            else Box(Modifier.fillMaxSize().graphicsLayer { translationY = -lift.toPx() }.padding(horizontal = 96.dp).then(if (look == RestLook.Artist) Modifier.padding(bottom = if (choosing) 124.dp else 64.dp) else Modifier), contentAlignment = if (look == RestLook.Artist) Alignment.BottomStart else Alignment.CenterStart) {
+            else Box(Modifier.fillMaxSize().graphicsLayer { translationY = -lift.toPx() }.padding(horizontal = 96.dp).then(if (look == RestLook.Artist) Modifier.padding(bottom = if (choosing) 124.dp else if (os && com.lumera.app.jam.JamRoots.shown) 128.dp else 64.dp) else Modifier), contentAlignment = if (look == RestLook.Artist) Alignment.BottomStart else Alignment.CenterStart) {
             // (the album it is heard from, where one is: its songs on the sleeve's back, its sides on the record)
             val albumNews by com.lumera.app.youtube.YtMusicApi.albumNews.collectAsState()
             val disc by produceState<com.lumera.app.youtube.YtRecord.Of?>(null, video?.id, now.upNext.firstOrNull()?.id, albumNews) {
@@ -423,7 +425,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     )
                 }
             }
-            if (com.lumera.app.os.NeonOs.active && !choosing && look != RestLook.Artist) NextForetold(now, told, pos, dur, Modifier.align(Alignment.BottomStart).padding(start = if (look == RestLook.Record) 256.dp + RECORD_OUT + 36.dp else (if (wide) 400.dp else 320.dp) + 56.dp, bottom = 36.dp)) { alpha = ((night.value - 0.5f) * 2f).coerceIn(0f, 1f); translationX = driftX(t).toPx(); translationY = driftY(t).toPx() }
+            if (com.lumera.app.os.NeonOs.active && !choosing && look != RestLook.Artist) NextForetold(now, told, pos, dur, Modifier.align(Alignment.BottomStart).padding(start = if (look == RestLook.Record) 256.dp + RECORD_OUT + 36.dp else (if (wide) 400.dp else 320.dp) + 56.dp, bottom = if (com.lumera.app.jam.JamRoots.shown) 112.dp else 36.dp)) { alpha = ((night.value - 0.5f) * 2f).coerceIn(0f, 1f); translationX = driftX(t).toPx(); translationY = driftY(t).toPx() }
             }
             // (Neon Tokyo OS: the time, small, on the sleeve's side of the screen's top: at rest it is
             // the room's picture for hours, and what one looks up for at night; critic of an evening

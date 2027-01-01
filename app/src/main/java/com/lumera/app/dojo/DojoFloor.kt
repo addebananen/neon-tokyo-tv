@@ -84,7 +84,7 @@ internal class FloorWaves {
     /** Across the floor, -1 to 1: the lowest fret the note can be played at. */
     private fun placeOf(): Float {
         place()?.let { return it }
-        val m = Jam.note?.midi?.roundToInt() ?: return waves.lastOrNull()?.at ?: 0f
+        val m = Jam.note?.midi?.roundToInt()?.let { Theory.written(it) } ?: return waves.lastOrNull()?.at ?: 0f
         val s = Neck.all.lastOrNull { Theory.openOf(it) <= m } ?: -2
         val fret = if (s < -1) 0 else (m - Theory.openOf(s)).coerceIn(0, 12)
         // (the open strings spread a little by themselves: four plucks in one spot said nothing)

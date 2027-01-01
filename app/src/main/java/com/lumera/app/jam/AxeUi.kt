@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,15 +51,29 @@ internal fun AxePage(editor: AxeEditor, width: Dp, height: Dp?) {
     val guitar = Jam.guitar
     Column(Modifier.width(width).then(if (height != null) Modifier.height(height) else Modifier)) {
         val a = MyAxe.of(guitar)
-        PageHead(ownerOf(guitar), "${a.finish.label} · ${a.board.label.lowercase()} neck · ${a.strings} strings")
+        PageHead(ownerOf(guitar), "${a.finish.label} · ${a.board.label.lowercase()} neck · ${if (a.tune == AxeTune.Standard) "${a.strings} strings" else "${a.strings} strings, ${a.tune.label.replaceFirstChar { if (a.tune == AxeTune.DropD) it else it.lowercaseChar() }}"}")
         Spacer(Modifier.height(4.dp))
         // (its own light round it, so it runs a little past the page's words at both ends)
-        LiveAxe(guitar, Modifier.fillMaxWidth().aspectRatio(AxePlan.WIDE / AxePlan.HIGH), editor.moved, glow = 0.8f)
-        Spacer(Modifier.height(10.dp))
-        // (three rows or four: they share the room, the sheet keeps its size)
-        AxeRows(editor, guitar, big = false, modifier = if (height != null) Modifier.weight(1f).padding(bottom = 10.dp) else Modifier)
-        PanelWords(if (guitar) "Left and right try one on · the whole mode takes its colour" else "Left and right try one on · Bass Dojo takes its colour too", 11.sp, Color.White.copy(alpha = 0.6f), Modifier.padding(start = 4.dp))
+        LiveAxe(guitar, Modifier.fillMaxWidth().aspectRatio(AxePlan.WIDE / AxePlan.HIGH), editor.moved, glow = 0.8f, editor = editor)
+        Spacer(Modifier.height(4.dp))
+        // (four rows or five: they share the room, the sheet keeps its size)
+        AxeRows(editor, guitar, big = false, modifier = if (height != null) Modifier.weight(1f) else Modifier)
+        // (the strings' own line: how long they have been on, and how new ones go on)
+        val long = MyAxe.setLine(guitar)
+        Spacer(Modifier.height(8.dp))
+        PanelWords(
+            if (editor.windsOn && heldLong(editor.heldAt)) "Winding new strings on" else listOfNotNull(long, if (MyAxe.changedSet) "hold OK for the old ones" else if (long == null) "Hold OK for new strings" else "hold OK for new ones").joinToString(" · "),
+            11.sp, Color.White.copy(alpha = 0.7f), Modifier.padding(bottom = 2.dp)
+        )
     }
+}
+
+/** OK has been down long enough to be a hold (the words change with the first string, not with every press). */
+@Composable
+private fun heldLong(at: Long): Boolean {
+    var long by remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(at) { long = false; if (at > 0L) { kotlinx.coroutines.delay(260); long = true } }
+    return long && at > 0L
 }
 
 /**
@@ -69,18 +84,18 @@ internal fun AxePage(editor: AxeEditor, width: Dp, height: Dp?) {
 @Composable
 internal fun AxeRows(editor: AxeEditor, guitar: Boolean, big: Boolean, modifier: Modifier = Modifier) {
     val glow = accentOf(guitar)
-    Column(modifier, verticalArrangement = if (big) Arrangement.spacedBy(9.dp) else Arrangement.SpaceEvenly) {
+    Column(modifier, verticalArrangement = if (big) Arrangement.spacedBy(5.dp) else Arrangement.SpaceEvenly) {
         for (row in editor.rows(guitar)) {
             val here = editor.row == row
             val lit by animateFloatAsState(if (here) 1f else 0f, spring(dampingRatio = 1f, stiffness = 900f), label = "AxeRow")
             val (all, now) = editor.choices(row, guitar)
-            Row(Modifier.fillMaxWidth().height(if (big) 38.dp else 31.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(if (big) 36.dp else 28.dp), verticalAlignment = Alignment.CenterVertically) {
                 PanelWords(row.label, if (big) 15.sp else 12.sp, Color.White.copy(alpha = 0.62f + 0.38f * lit), Modifier.width(if (big) 92.dp else 54.dp))
                 if (row == AxeRow.Finish) {
                     AxeFinish.values().forEachIndexed { i, f ->
                         val on = chosen(i == now)
                         Box(
-                            Modifier.width(if (big) 44.dp else 22.5.dp).height(if (big) 38.dp else 28.dp).drawBehind {
+                            Modifier.width(if (big) 44.dp else 22.5.dp).height(if (big) 36.dp else 28.dp).drawBehind {
                                 val r = (if (big) 13f else 8f).dp.toPx() * (1f + 0.12f * on * lit)
                                 if (on > 0.01f) {
                                     // (the plate round the one worn: white where the focus is, its own light elsewhere)
@@ -107,9 +122,9 @@ internal fun AxeRows(editor: AxeEditor, guitar: Boolean, big: Boolean, modifier:
                                 drawRoundRect(lerp(glow.copy(alpha = 0.22f), Color.White, lit).let { it.copy(alpha = it.alpha * on) }, cornerRadius = r)
                                 drawRoundRect(glow.copy(alpha = 0.8f * on * (1f - lit)), cornerRadius = r, style = Stroke(1.5.dp.toPx()))
                             }
-                        }.padding(horizontal = if (big) 18.dp else 11.dp),
+                        }.padding(horizontal = if (big) 18.dp else if (row == AxeRow.Tune) 9.dp else 11.dp),
                         contentAlignment = Alignment.Center
-                    ) { PanelWords(label, if (big) 14.sp else 11.5.sp, if (plate > 0.5f) Ink else Color.White.copy(alpha = if (i == now) 1f else 0.75f), shade = plate < 0.5f) }
+                    ) { PanelWords(if (row == AxeRow.Tune && !big) MyAxe.tunes(guitar)[i].short else label, if (big) 14.sp else 11.5.sp, if (plate > 0.5f) Ink else Color.White.copy(alpha = if (i == now) 1f else 0.75f), shade = plate < 0.5f) }
                     Spacer(Modifier.width(if (big) 10.dp else 6.dp))
                 }
             }
