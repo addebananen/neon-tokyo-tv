@@ -1485,7 +1485,12 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         .fillMaxSize()
                         // Rising by layout rather than by layer, so the light under the focused tile rises with it
                         .offset { IntOffset(0, ((1f - shown()) * 26.dp.toPx() + drop.value - rise.value).roundToInt()) }
-                        .graphicsLayer { alpha = shown() * (1f - maxOf(0.72f * ccHush, SwitchHush * switchBack)) }
+                        .graphicsLayer {
+                            alpha = shown() * (1f - maxOf(0.72f * ccHush, SwitchHush * switchBack))
+                            // (a faded layer ends at its own box, and with the rows risen for the widgets that is
+                            // in the middle of the screen: the lowest ones were cut off straight as Home came back, h18)
+                            if (com.lumera.app.os.NeonOs.box) compositingStrategy = CompositingStrategy.ModulateAlpha
+                        }
                 ) { shown ->
                     // The glass of a tab on its way out is gone at once: only the tab asked for has
                     // panes of glass (run 50471662946: Home's tiles and Today stood as empty panes
@@ -3244,7 +3249,7 @@ private fun RoundButton(
                 .then(
                     // (no glass while the Control Center hangs over the buttons: NeonGlass would still
                     // draw their panes under it after the buttons themselves faded out)
-                    if (look.glassy && com.lumera.app.os.NeonOs.active && com.lumera.app.control.CcShown.on) Modifier
+                    if (look.glassy && com.lumera.app.os.NeonOs.active && (com.lumera.app.control.CcShown.on || com.lumera.app.overlay.OsBanners.over)) Modifier
                     else if (look.glassy) Modifier.glassPane(look.glassMode, shape, lit = { lit.value }, white = turnsWhite)
                     else Modifier.flairPane(look.pill, look.accent, look.accent2, shape, lit = { lit.value })
                 )
@@ -5151,13 +5156,14 @@ private fun startAirPlay(context: Context) {
 /**
  * Neon Tokyo OS: the OS's own search (films and series, the keys and the mic), opened on what was
  * searched last, as tvOS keeps it; never a way out to another company's search.
+ * With [words] it opens on those (a film named on the week's page).
  * Elsewhere: Google's search where the TV has it, otherwise the assistant.
  */
-private fun openSearch(context: Context) {
+internal fun openSearch(context: Context, words: String? = null) {
     if (com.lumera.app.os.NeonOs.active) {
         val search = com.lumera.app.remote_input.phone.RemoteSearch
         search.standAlone()
-        search.want(search.query)
+        search.want(words ?: search.query)
         android.util.Log.i("NeonHome", "search: OS search")
         if (HomeApps.start(context, Intent(context, com.lumera.app.MainActivity::class.java))) return
     }

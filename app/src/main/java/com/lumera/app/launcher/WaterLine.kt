@@ -60,7 +60,7 @@ import kotlin.math.sin
  * is gone again a moment after the last one. Only the line travels: the number stands among Home's top
  * buttons, clear of everything (it rode at the line's end and lay over the tiles there, round 68).
  *
- * With the sleep timer set the tide goes out: a still, pale line that sinks a little every minute and
+ * With the sleep timer set the tide goes out: a still, pale sea with the moon on it that sinks a little every minute and
  * lies on the floor as the box turns off, with the time left beside the top buttons.
  */
 
@@ -136,17 +136,22 @@ internal object SleepTide {
     var ends by mutableLongStateOf(0L)
         private set
     private var whole = 1L
+    /** Where it stands as the timer is set. */
+    const val HIGH = 0.78f
 
     fun set(minutes: Int) {
         whole = minutes.coerceAtLeast(1) * 60_000L
         ends = if (minutes <= 0) 0L else SystemClock.elapsedRealtime() + whole
     }
 
+    /** The box's own walk: the timer now set was [minutes] long when it began, so the tide has sunk already. */
+    fun began(minutes: Int) { whole = minutes.coerceAtLeast(1) * 60_000L }
+
     /** What is left at [now], in minutes as they are said: the last one is a minute until it is over. */
     fun minutes(ends: Long, now: Long): Int = ((ends - now + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
 
     /** Where the tide stands with [left] of [whole] to go: above the tiles at first, on the floor at the end. */
-    fun level(left: Long, whole: Long): Float = 0.78f * (left.toFloat() / whole.coerceAtLeast(1L)).coerceIn(0f, 1f)
+    fun level(left: Long, whole: Long): Float = HIGH * (left.toFloat() / whole.coerceAtLeast(1L)).coerceIn(0f, 1f)
 
     fun level(now: Long): Float = level(ends - now, whole)
 }
@@ -160,7 +165,7 @@ internal class WaterState {
     var at by mutableFloatStateOf(0f)
     var shown by mutableStateOf<WaterLevel?>(null)
     /** The sleep timer's tide: where it stands, how much of it shows, and the minutes left (0: no timer). */
-    val tide = Animatable(0.78f)
+    val tide = Animatable(SleepTide.HIGH)
     val tideSeen = Animatable(0f)
     var minutes by mutableIntStateOf(0)
 }
@@ -229,13 +234,26 @@ internal fun WaterUnder(w: WaterState, lit: () -> Float) {
         // (the tide steps aside while the volume's own line is there)
         val out = w.tideSeen.value * lit() * (1f - w.seen.value)
         if (out > 0.004f) {
+            // (nothing like the volume's line: a soft edge and no line at all, the moon on it far to the
+            // right, clear of every word at the left, and a wet mark where it stood when it began: h18)
             val y = size.height * WaterRules.height(w.tide.value)
             val moon = Color(0xFFDCE6FF)
-            drawRect(Brush.verticalGradient(0f to moon.copy(alpha = 0.17f), 0.4f to moon.copy(alpha = 0.09f), 1f to moon.copy(alpha = 0.05f), startY = y, endY = y + 190.dp.toPx()), Offset(0f, y), androidx.compose.ui.geometry.Size(size.width, size.height - y), alpha = out)
-            // (brightest in the middle, and let out at both sides of the room)
-            val line = Brush.horizontalGradient(0f to moon.copy(alpha = 0.12f), 0.5f to moon.copy(alpha = 0.72f), 1f to moon.copy(alpha = 0.12f))
-            drawLine(line, Offset(0f, y), Offset(size.width, y), 5.dp.toPx(), alpha = 0.16f * out)
-            drawLine(line, Offset(0f, y), Offset(size.width, y), 1.2.dp.toPx(), alpha = out)
+            val edge = 16.dp.toPx()
+            drawRect(Brush.verticalGradient(0f to Color.Transparent, edge / (edge + 200.dp.toPx()) to moon.copy(alpha = 0.2f), 0.5f to moon.copy(alpha = 0.1f), 1f to moon.copy(alpha = 0.06f), startY = y - edge, endY = y + 200.dp.toPx()), Offset(0f, y - edge), androidx.compose.ui.geometry.Size(size.width, size.height - y + edge), alpha = out)
+            val from = size.width * 0.62f
+            val wide = size.width * 0.3f
+            for (k in 0..3) {
+                // (the moon's path: four short strokes, each lower and narrower than the last)
+                val s = wide * (1f - 0.24f * k)
+                val x = from + (wide - s) / 2
+                val at = y + k * 5.dp.toPx()
+                drawLine(Brush.horizontalGradient(0f to Color.Transparent, 0.5f to moon.copy(alpha = 0.5f - 0.11f * k), 1f to Color.Transparent, startX = x, endX = x + s), Offset(x, at), Offset(x + s, at), 1.3.dp.toPx(), StrokeCap.Round, alpha = out)
+            }
+            val mark = size.height * WaterRules.height(SleepTide.HIGH)
+            if (y - mark > 8.dp.toPx()) {
+                val x = size.width - 20.dp.toPx()
+                drawLine(moon, Offset(x - 12.dp.toPx(), mark), Offset(x, mark), 1.6.dp.toPx(), StrokeCap.Round, alpha = 0.6f * out)
+            }
         }
         val a = w.seen.value * lit()
         if (a <= 0.004f) return@Canvas

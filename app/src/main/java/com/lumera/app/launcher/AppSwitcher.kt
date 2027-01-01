@@ -1141,10 +1141,10 @@ private const val STAND_AT = 0.66f
 private fun StandInSays(pkg: String, side: () -> Float) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
-    val at = remember(pkg) { RecentApps.list(context).value?.firstOrNull { it.packageName == pkg }?.at } ?: return
-    val ago = remember(at) { boardAgo(at, System.currentTimeMillis()) }
+    val at = remember(pkg) { RecentApps.list(context).value?.firstOrNull { it.packageName == pkg }?.at }
+    val ago = remember(at) { at?.let { boardAgo(it, System.currentTimeMillis()) } }
     Box(Modifier.fillMaxSize().padding(bottom = 30.dp).graphicsLayer { alpha = (1f - abs(side()) * 2.4f).coerceIn(0f, 1f) }, contentAlignment = Alignment.BottomCenter) {
-        BasicText(if (ago == "just now") "Open a moment ago" else "Last open $ago", style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Color.White.copy(alpha = 0.86f), shadow = androidx.compose.ui.graphics.Shadow(Color(0xB3000000), Offset(0f, 1f), blurRadius = 8f)))
+        BasicText(if (ago == null) "Not open lately" else if (ago == "just now") "Open a moment ago" else "Last open $ago", style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Color.White.copy(alpha = 0.86f), shadow = androidx.compose.ui.graphics.Shadow(Color(0xB3000000), Offset(0f, 1f), blurRadius = 8f)))
     }
 }
 

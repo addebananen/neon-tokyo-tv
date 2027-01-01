@@ -90,6 +90,8 @@ internal fun OsNameSheet(
     onClose: () -> Unit
 ) {
     var name by remember { mutableStateOf(initial) }
+    // (one of the names that lie ready, while it has the focus: what stands on the TV says it already)
+    var near by remember { mutableStateOf<String?>(null) }
     fun type(c: Char) { name = if (words) written(name, c, maxLength) else typed(name, c, maxLength) }
     fun space() { name = spaced(name, maxLength) }
     fun delete() { if (name.isNotEmpty()) name = name.dropLast(1) }
@@ -140,7 +142,7 @@ internal fun OsNameSheet(
                 // Round 62: the room gave way to a flat disc here)
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     RoomFront(if (face != null) faceLight(face) else tvLight, if (OsAccess.still) 0 else name.length / 3) {
-                        if (onTv != null) onTv(name) else if (face != null) PersonOnTv(face.copy(name = name)) else WordsOnTv(mark, name)
+                        if (onTv != null) onTv(name.ifEmpty { near.orEmpty() }) else if (face != null) PersonOnTv(face.copy(name = name)) else WordsOnTv(mark, name)
                     }
                     Spacer(Modifier.height(78.dp))
                 }
@@ -156,10 +158,10 @@ internal fun OsNameSheet(
                 Spacer(Modifier.height(18.dp))
                 // (as wide as the keys under it, round t2: the line ran on past the grid)
                 Box(Modifier.padding(start = 18.dp).width(KeysWide)) {
-                    NameLine(if (words && name.length > 26) "\u2026" + name.takeLast(25) else name, Modifier)
+                    NameLine(if (words && name.length > 26) "\u2026" + name.takeLast(25) else name, Modifier, caret = near == null)
                     if (name.isEmpty() && initial.isEmpty() && likely.isNotEmpty()) Row(Modifier.padding(start = 14.dp, top = 5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         likely.forEachIndexed { i, n ->
-                            Key(n, Modifier.height(34.dp).then(if (i == 0) Modifier.focusRequester(first) else Modifier), onFocus = { landed = true }, side = 11.dp) {
+                            Key(n, Modifier.height(34.dp).then(if (i == 0) Modifier.focusRequester(first) else Modifier), onFocus = { landed = true; near = n }, side = 11.dp) {
                                 Log.i("OsName", "done $n")
                                 onDone(n)
                             }
@@ -170,7 +172,7 @@ internal fun OsNameSheet(
                 Keys(
                     keys = Letters + extra.toList(),
                     first = if (likely.isEmpty() || initial.isNotEmpty()) first else keysFirst,
-                    onLanded = { landed = true },
+                    onLanded = { landed = true; near = null },
                     onKey = { type(it) },
                     onSpace = { space() },
                     onDelete = { delete() },
@@ -218,7 +220,7 @@ internal fun Modifier.typesNames(extra: String, onKey: (Char) -> Unit, onSpace: 
 
 /** The name as it stands, large on one line over a fine rule, the caret blinking after it. */
 @Composable
-internal fun NameLine(name: String, modifier: Modifier, centred: Boolean = false) {
+internal fun NameLine(name: String, modifier: Modifier, centred: Boolean = false, /** Nothing is being written: no caret. */ caret: Boolean = true) {
     val blink = rememberInfiniteTransition(label = "caret")
     // (never quite gone between blinks: round t2's still caught it off and read no caret)
     val on by blink.animateFloat(1f, 0.3f, infiniteRepeatable(tween(560), RepeatMode.Reverse), label = "caretOn")
@@ -237,7 +239,7 @@ internal fun NameLine(name: String, modifier: Modifier, centred: Boolean = false
                 Modifier
                     .padding(start = 3.dp)
                     .size(2.dp, 30.dp)
-                    .graphicsLayer { alpha = if (OsAccess.still) 1f else on }
+                    .graphicsLayer { alpha = if (!caret) 0f else if (OsAccess.still) 1f else on }
                     .background(Color.White)
             )
         }

@@ -479,7 +479,8 @@ h_shot week-page
 # (up to one day's own house: what it went to, name by name)
 n=$(b_said "week, day"); key DPAD_LEFT; sleep 3; key DPAD_CENTER; b_until "week, day" "$n"; sleep 14
 h_shot week-day
-key DPAD_LEFT; sleep 12
+# (and down among its names: the windows one of them lit shine alone)
+key DPAD_LEFT; sleep 5; key DPAD_DOWN; sleep 9
 h_shot week-day-before
 key BACK; sleep 8
 key DPAD_LEFT; sleep 4; key DPAD_DOWN; sleep 5
@@ -508,7 +509,8 @@ h_shot home-volume-muted
 vol mute; sleep 4
 # (the sleep timer as the tide on Home: high with all of it left, low near its end)
 tide() { adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es os_sleep "$1" > /dev/null 2>&1; }
-tide 45; sleep 14
+# (half of it gone, and a press first, or Home has gone over to its quiet clock)
+key DPAD_RIGHT; sleep 1; tide 45/90; sleep 6; key DPAD_LEFT; sleep 5
 h_shot home-sleep-tide
 adb logcat -d -s OsCiHooks:I | grep "sleep in" | tail -n 2 >> "$h_log"
 grep -q "sleep in 45: true" "$h_log" || fail "Home: the sleep timer could not be set"

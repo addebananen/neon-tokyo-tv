@@ -72,6 +72,11 @@ internal object HomeSheets {
     var veiled by mutableStateOf(false)
         internal set
 
+    /** How many frames Home has drawn on its way out of a sheet's light: a sheet waits for the first (written as it draws, read by [Leaving]). */
+    @Volatile
+    var drawn = 0
+        internal set
+
     /** Home's own words have stepped half back or more: a sheet's can come without the two being read at once. */
     var hushed by mutableStateOf(false)
         internal set
@@ -101,6 +106,43 @@ internal fun VeilsHome() {
         android.util.Log.i("HomeVeil", "sheets open: ${HomeSheets.open}")
         onDispose { HomeSheets.open -= 1 }
     }
+}
+
+/**
+ * A sheet of Home's own on its way out. It is seen off over a Home that is there: the light is told
+ * to go at once and the keys are Home's again, but the sheet's window stays, fading, until Home has
+ * drawn itself (taken away first, the frame between held nothing but the blur, round 68 and h18).
+ */
+@androidx.compose.runtime.Stable
+internal class Leaving {
+    var on by mutableStateOf(false)
+        private set
+    internal val fade = androidx.compose.animation.core.Animatable(1f)
+    /** How much of the sheet is still there. Read it where it is drawn. */
+    val left: Float get() = fade.value
+    internal var window: android.view.Window? = null
+
+    fun go() {
+        if (on) return
+        on = true
+        runCatching { window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) }
+    }
+}
+
+/** Veils Home while it is composed, and calls [gone] once a [Leaving] sheet has been seen off. */
+@Composable
+internal fun rememberLeaving(gone: () -> Unit): Leaving {
+    val l = remember { Leaving() }
+    val done by androidx.compose.runtime.rememberUpdatedState(gone)
+    if (!l.on) VeilsHome()
+    LaunchedEffect(l.on) {
+        if (!l.on) return@LaunchedEffect
+        val from = HomeSheets.drawn
+        withTimeoutOrNull(700L) { while (HomeSheets.drawn == from) androidx.compose.runtime.withFrameNanos { } }
+        l.fade.animateTo(0f, androidx.compose.animation.core.tween(130))
+        done()
+    }
+    return l
 }
 
 /** Stills said in the log so far (the first few only). */
@@ -383,7 +425,7 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
         }
         // Home whole, and its light over it: the cross never shows the film through a thinned Home,
         // and no layer as large as the screen has to be faded
-        if (v < 1f) drawLayer(sharp)
+        if (v < 1f) { HomeSheets.drawn += 1; drawLayer(sharp) }
         light.alpha = v
         scale(w / sw, h / sh, pivot = Offset.Zero) { drawLayer(light) }
     }

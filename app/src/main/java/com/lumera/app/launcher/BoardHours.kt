@@ -326,6 +326,15 @@ internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Home
     val tallest = if (one) SkyAlone else SkyTall
     val lowest = if (one) SkyOne + 24.dp else SkyTwo
     val highest = if (one) SkyOne + 24.dp else SkyOne
+    // (the good hours' words: once on each stretch that has the room, and out of the hand's way)
+    val wideOnes = remember(plan) { plan.stretches.filter { it.endInclusive - it.start >= GoodWide }.map { (it.start + it.endInclusive) / 2 } }
+    val rung = call?.at?.takeIf { it > plan.now && it <= plan.now + TwoDays.SPAN }
+    val said = wideOnes.map { c ->
+        androidx.compose.runtime.key(c) {
+            val off = kotlin.math.abs(plan.share(moment) - c) > 0.062f && (rung == null || kotlin.math.abs(plan.share(rung) - c) > 0.062f)
+            animateFloatAsState(if (off) 1f else 0f, tween(140), label = "GoodWords")
+        }
+    }
     // (on their own, so the hand on its way draws nothing of them again)
     Canvas(Modifier.fillMaxSize().graphicsLayer { }) {
         mine.draw(this, HoursSide.toPx(), highest.toPx(), HoursWide.toPx(), tallest.toPx(), drawn.value)
@@ -361,16 +370,17 @@ internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Home
             if (s.endInclusive - s.start >= GoodWide) {
                 line.moveTo(from, mid); line.lineTo(minOf(words - half, to), mid)
                 if (to > words + half) { line.moveTo(words + half, mid); line.lineTo(to, mid) }
+                // (and whole while its words step aside for the hand)
+                val a0 = maxOf(words - half, from)
+                val b0 = minOf(words + half, to)
+                val quiet = 1f - (said.getOrNull(wideOnes.indexOf((s.start + s.endInclusive) / 2))?.value ?: 1f)
+                if (quiet > 0.01f && b0 > a0) drawLine(BoardWarm, Offset(a0, mid), Offset(b0, mid), 2.dp.toPx(), StrokeCap.Round, alpha = quiet)
             } else { line.moveTo(from, mid); line.lineTo(to, mid) }
             drawPath(line, BoardWarm, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
         }
     }
-    // (said once on each that has the room, and out of the hand's way)
-    val wideOnes = remember(plan) { plan.stretches.filter { it.endInclusive - it.start >= GoodWide }.map { (it.start + it.endInclusive) / 2 } }
-    wideOnes.forEach { c ->
-        val off = kotlin.math.abs(plan.share(moment) - c) > 0.062f && call?.at?.let { it > plan.now && it <= plan.now + TwoDays.SPAN && kotlin.math.abs(plan.share(it) - c) < 0.062f } != true
-        val there by animateFloatAsState(if (off) 1f else 0f, tween(140), label = "GoodWords")
-        Box(Modifier.padding(start = HoursSide, top = if (one) highest + tallest + 5.dp else highest + tallest + 15.dp).width(HoursWide).graphicsLayer { alpha = there * drawn.value }) {
+    wideOnes.forEachIndexed { n, c ->
+        Box(Modifier.padding(start = HoursSide, top = if (one) highest + tallest + 5.dp else highest + tallest + 15.dp).width(HoursWide).graphicsLayer { alpha = said[n].value * drawn.value }) {
             Along({ c }, Modifier.fillMaxWidth()) { BoardWords("Good to call", 13.5f, color = BoardWarm, bold = true) }
         }
     }

@@ -41,18 +41,16 @@ internal data class WeekName(val day: Long, val kind: WeekKind, val name: String
 
 /** One day of it: how long each thing took, and its windows in the order they were lit. */
 internal data class WeekDay(val day: Long, val bits: List<WeekBit>) {
-    val seconds: Int get() = bits.sumOf { it.seconds }
+    val seconds: Int = bits.sumOf { it.seconds }
     /** A window for every half hour, the first lit first; a quarter of an hour is enough for one. */
-    val windows: List<WeekKind>
-        get() {
-            val n = ((seconds + WINDOW / 2) / WINDOW).coerceAtMost(MOST)
-            if (n == 0) return emptyList()
-            val each = seconds / n.toFloat()
-            return (0 until n).map { i ->
-                var at = (i + 0.5f) * each
-                bits.firstOrNull { b -> at -= b.seconds; at < 0f }?.kind ?: bits.last().kind
-            }
+    val windows: List<WeekKind> by lazy(LazyThreadSafetyMode.NONE) {
+        val n = ((seconds + WINDOW / 2) / WINDOW).coerceAtMost(MOST)
+        val each = seconds / n.coerceAtLeast(1).toFloat()
+        (0 until n).map { i ->
+            var at = (i + 0.5f) * each
+            bits.firstOrNull { b -> at -= b.seconds; at < 0f }?.kind ?: bits.last().kind
         }
+    }
     /** What took how long, the longest first. */
     val parts: List<Pair<WeekKind, Int>> get() = bits.groupBy { it.kind }.map { (k, b) -> k to b.sumOf { it.seconds } }.filter { it.second >= 300 }.sortedByDescending { it.second }
 
@@ -104,6 +102,13 @@ internal object WeekRules {
     /** What a day's page says of [kind]: those with five minutes or more, the longest first, [most] of them. */
     fun named(names: List<WeekName>, day: Long, kind: WeekKind, most: Int): List<WeekName> =
         names.filter { it.day == day && it.kind == kind && it.seconds >= 300 }.sortedByDescending { it.seconds }.take(most)
+
+    /** All that day's page names, under the lights they belong to: as many of each as there is room for. */
+    fun held(names: List<WeekName>, day: WeekDay): List<WeekName> {
+        val parts = day.parts.take(5)
+        val most = when { parts.size <= 2 -> 4; parts.size == 3 -> 3; parts.size == 4 -> 2; else -> 1 }
+        return parts.flatMap { (kind, _) -> named(names, day.day, kind, most) }
+    }
 
     fun writeNames(names: List<WeekName>): String = names.joinToString("\n") { "${it.day}|${it.kind.name}|${it.seconds}|${it.name}" }
 

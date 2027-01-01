@@ -514,7 +514,7 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
             {
                 (listOfNotNull(track.artist, track.album?.takeIf { !wide }).distinct().ifEmpty { listOf(app) } +
                     (if (track.duration < NowRules.LONG_MS || track.position < 0) emptyList()
-                    else listOf(if (!track.playing) "Paused" else "Ends at " + com.lumera.app.os.osClock(context, System.currentTimeMillis() + (track.duration - pos.longValue).coerceAtLeast(0L)))))
+                    else listOf(if (!track.playing) "Paused" else "ends " + com.lumera.app.os.osClock(context, System.currentTimeMillis() + (track.duration - pos.longValue).coerceAtLeast(0L)))))
                     .joinToString(" \u00b7 ")
             },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
@@ -579,7 +579,8 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
                 })
             }
         } else Spacer(Modifier.height(10.dp))
-        Spacer(Modifier.height(12.dp))
+        // (a video's line takes the focus: the time under its knob is clear of the play button, h18)
+        Spacer(Modifier.height(if (wide) 20.dp else 12.dp))
         // The transport: the middle button larger, as Apple's play button is
         // (the app's own buttons at the ends, smaller: the row stays inside the page)
         Row(horizontalArrangement = Arrangement.spacedBy(if (track.extras.size >= 2) 14.dp else if (track.extras.isNotEmpty()) 18.dp else 22.dp), verticalAlignment = Alignment.CenterVertically) {

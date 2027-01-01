@@ -248,12 +248,11 @@ private fun MainPage(model: CcModel) {
     Column(Modifier.width(PANEL_W.dp)) {
         Header(model, Modifier)
         Spacer(Modifier.height(10.dp))
-        // Neon Tokyo OS: the name under a round button in focus needs room. Under the lowest row of
-        // round buttons the notices then step down out of its way (critic round 31: the notices sat
-        // 33 px under the round buttons at rest, against 10-14 between every other pair of tiles)
+        // Neon Tokyo OS: the name under a round button in focus needs room, and under the lowest row of
+        // them it is always kept: given only while one had the focus, the whole panel grew under the
+        // hand each time one came to that row (h18)
         val roundRow = if (Os) CcLayout.CELLS.filter { round(it.item) && it.w == 1f }.maxOfOrNull { it.y } else null
-        val roundFocused = Os && model.page == CcPage.Main && round(model.focus) && CcLayout.cell(model.focus).y == roundRow
-        val room by animateFloatAsState(if (roundFocused) 18f else 0f, spring(dampingRatio = 1f, stiffness = 520f), label = "CcRoom")
+        val room = if (roundRow != null) 18f else 0f
         val under = roundRow != null && CcLayout.CELLS.any { it.y > roundRow }
         // (as tall as the lowest button's foot)
         val tall = CcLayout.CELLS.filter { it.y >= 0f }.maxOf { it.y * (UNIT_H + GAP) + it.h * UNIT_H + (it.h - 1f) * GAP } + if (under) room else 0f
@@ -281,8 +280,7 @@ private fun MainPage(model: CcModel) {
                 }
             } }
         }
-        // Room for the name under a round button in focus at the panel's foot (Neon Tokyo OS: only
-        // while one has it, so the panel ends close under the buttons at rest)
+        // Room for the name under a round button in focus at the panel's foot
         if (Os) Spacer(Modifier.height(if (under) 4.dp else (4f + room * 14f / 18f).dp))
         else Spacer(Modifier.height(18.dp))
     }
@@ -398,7 +396,7 @@ private fun Button(model: CcModel, item: CcItem) {
                 val warm = Os && item == CcItem.Lamps && CcRounds.lampsOn == true
                 NeonGlyph(glyphOf(item), { lerp(if (warm) Color(0xFFFFC66E) else Color.White, if (warm) Color(0xFFB36A00) else Ink, lit) }, Modifier.size(19.dp), plain = true)
             }
-            if (inHand) InHand(CcRoundRules.stays(item))
+            if (inHand) InHand(CcRoundRules.stays(item), back = CcRoundRules.move(CcRounds.items, item, -1) != null, on = CcRoundRules.move(CcRounds.items, item, 1) != null)
             // The name of a round button shows under it while it has the focus
             BasicText(
                 labelOf(item),
@@ -480,7 +478,7 @@ private fun Button(model: CcModel, item: CcItem) {
 
 /** A round button in the hand: a white line round it, and the four ways it can go. */
 @Composable
-private fun InHand(stays: Boolean) {
+private fun InHand(stays: Boolean, back: Boolean, on: Boolean) {
     val come = remember { Animatable(0f) }
     LaunchedEffect(Unit) { come.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow)) }
     Box(Modifier.size(UNIT_H.dp).drawBehind {
@@ -499,7 +497,9 @@ private fun InHand(stays: Boolean) {
             }
             drawPath(p, Color.White, alpha = k.coerceIn(0f, 1f))
         }
-        way(-1f, 0f); way(1f, 0f)
+        // (no way that leads nowhere)
+        if (back) way(-1f, 0f)
+        if (on) way(1f, 0f)
         // (the settings can only move)
         // (up over down, as every dial in the OS says that it turns)
         if (!stays) { way(0f, -1f); way(0f, 1f) }
@@ -513,16 +513,16 @@ private fun RoundHints(model: CcModel, modifier: Modifier) {
     val says = when {
         edit == null -> listOf("Hold OK" to "to move or change it")
         CcRoundRules.stays(edit) -> listOf("\u25C0 \u25B6" to "Move", "OK" to "Done", "Back" to "Undo")
-        else -> listOf("\u25C0 \u25B6" to "Move", "\u25B2 \u25BC" to "Change", "OK" to "Done", "Back" to "Undo")
+        else -> listOf("\u25C0 \u25B6" to "Move", "\u25B2 \u25BC" to "Turn", "OK" to "Done", "Back" to "Undo")
     }
-    Row(modifier, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(11.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(if (says.size > 3) 9.dp else 11.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
         says.forEach { (key, what) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.height(16.dp).drawBehind { drawRoundRect(Color.White.copy(alpha = 0.2f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx())) }.padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
-                    BasicText(key, maxLines = 1, style = TextStyle(fontFamily = Body, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White))
+                Box(Modifier.height(16.dp).drawBehind { drawRoundRect(Color.White.copy(alpha = 0.2f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx())) }.padding(horizontal = if (says.size > 3) 4.dp else 5.dp), contentAlignment = Alignment.Center) {
+                    BasicText(key, maxLines = 1, style = TextStyle(fontFamily = Body, fontSize = if (says.size > 3) 9.sp else 9.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White))
                 }
-                Spacer(Modifier.width(5.dp))
-                BasicText(what, maxLines = 1, style = TextStyle(fontFamily = Body, fontSize = 11.sp, color = Color.White.copy(alpha = 0.9f), shadow = shade(0f)))
+                Spacer(Modifier.width(if (says.size > 3) 4.dp else 5.dp))
+                BasicText(what, maxLines = 1, style = TextStyle(fontFamily = Body, fontSize = if (says.size > 3) 10.5.sp else 11.sp, color = Color.White.copy(alpha = 0.9f), shadow = shade(0f)))
             }
         }
     }
@@ -661,7 +661,7 @@ private fun detailOf(model: CcModel, item: CcItem): String? = when (item) {
         // (h11: "Notifications / 3 new notifications" said it twice)
         // (h12: the count is on the bell already: the line says the newest, its time at the far end)
         if (Os) n.title
-        else if (new > 0) "$new new \u00b7 " + n.title else n.title + " \u00b7 " + com.lumera.app.os.OsNotices.ago(n.at)
+        else if (new > 0) "$new new \u00b7 " + n.title else n.title + " \u00b7 " + com.lumera.app.os.OsNotices.ago(n.at).let { if (it == "Just now") "now" else it }
     } ?: "Nothing new"
     CcItem.Extra -> CcExtra.status
     else -> null

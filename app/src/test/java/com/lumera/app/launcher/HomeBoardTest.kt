@@ -500,6 +500,10 @@ class HomeBoardTest {
         names = WeekRules.addName(names, 10, WeekKind.Music, "Anri", 100)
         assertEquals(names, WeekRules.readNames(WeekRules.writeNames(names)))
         assertEquals(listOf("Slow Horses" to 900, "Dune Part Two" to 400), WeekRules.named(names, 10, WeekKind.Films, 4).map { it.name to it.seconds })
+        // its page walks them light by light, the longest light first, and only those with a light
+        val day = WeekDay(10, listOf(WeekBit(10, 19, WeekKind.Clips, 600), WeekBit(10, 20, WeekKind.Films, 3600)))
+        val both = WeekRules.addName(names, 10, WeekKind.Clips, "Abroad in Japan", 600)
+        assertEquals(listOf("Slow Horses", "Dune Part Two", "Abroad in Japan"), WeekRules.held(both, day).map { it.name })
         // a song half heard is not what the day went to
         assertTrue(WeekRules.named(names, 10, WeekKind.Music, 4).isEmpty())
         assertTrue(WeekRules.addName(names, 10, WeekKind.Films, "  ", 300) == names)

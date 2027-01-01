@@ -1901,15 +1901,16 @@ private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, gap: Dp = 16.
 internal fun HomePanelDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     // Neon Tokyo OS: Home blurs into light behind the panel, as behind Settings (round 26: a
     // panel over Home dimmed to near black read as a different, heavier way of opening something)
-    if (com.lumera.app.os.NeonOs.active) VeilsHome()
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    val leaving = if (com.lumera.app.os.NeonOs.active) rememberLeaving(onDismiss) else null
+    Dialog(onDismissRequest = { leaving?.go() ?: onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = leaving?.left ?: 1f }, contentAlignment = Alignment.Center) {
             // Neon Tokyo OS: a dialog is a window of its own, which NeonGlass doesn't draw under,
             // so it brings its own night: the blurred home behind steps back and the panel is dark smoked glass
             if (com.lumera.app.os.NeonOs.active) {
                 val view = androidx.compose.ui.platform.LocalView.current
                 androidx.compose.runtime.DisposableEffect(view) {
                     (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { window ->
+                        leaving?.window = window
                         window.setDimAmount(0f)
                         // The whole screen, so the panel stands in its middle with the night all
                         // round it (round 28: the window took the top half, and the hockey panel
