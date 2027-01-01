@@ -453,7 +453,7 @@ internal fun HomeBoardRow(
 
     val spots = remember { BoardSpots() }
     // (an answer given is said where the note was, and then the widgets close up)
-    LaunchedEffect(ui.said) { if (ui.said != null) { delay(3_600); ui.said = null } }
+    LaunchedEffect(ui.said) { if (ui.said != null) { delay(if (HomeBoard.demo) 24_000 else 3_600); ui.said = null } }
     // What has just gone, still where it stood while it fades
     val was = remember { arrayOf(shown.zip(places)) }
     // (one that goes to another row is out of the way before the others slide to where it stood)

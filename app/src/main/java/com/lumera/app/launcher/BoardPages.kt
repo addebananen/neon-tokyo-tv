@@ -202,11 +202,17 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
         is BoardPanel.Who -> {
             val item = items.firstOrNull { it.id == p.id }
             if (item == null) LaunchedEffect(p) { ui.panel = null }
-            else OsNameSheet(
-                title = "Who lives in ${BoardCity.of(item.opts["city"]).title}?", initial = item.opts["who"].orEmpty(), face = null, maxLength = 12, mark = Glyph.Person, night = true, blank = true,
-                onDone = { name -> keep(items.map { if (it.id == p.id) it.with("who", name.ifBlank { null }) else it }); ui.panel = null },
-                onClose = { ui.panel = null }
-            )
+            else {
+                // (Home blurred to light under it as under every page, and its words gone before these come)
+                VeilsHome()
+                var hushed by remember { mutableStateOf(HomeSheets.hushed) }
+                LaunchedEffect(Unit) { if (!hushed) { withTimeoutOrNull(400L) { snapshotFlow { HomeSheets.hushed }.first { it } }; hushed = true } }
+                if (hushed) OsNameSheet(
+                    title = "Who lives in ${BoardCity.of(item.opts["city"]).title}?", initial = item.opts["who"].orEmpty(), face = null, maxLength = 12, mark = Glyph.Person, night = true, blank = true,
+                    onDone = { name -> keep(items.map { if (it.id == p.id) it.with("who", name.ifBlank { null }) else it }); ui.panel = null },
+                    onClose = { ui.panel = null }
+                )
+            }
         }
         null -> Unit
     }

@@ -64,7 +64,7 @@ internal fun DrawScope.houses(days: List<WeekDay>, area: Rect, lit: Float, at: F
     val gap = area.width * 0.022f
     val w = (area.width - gap * (days.size - 1)) / days.size
     val most = days.maxOf { storeys(it) }.coerceAtLeast(5)
-    val storey = minOf(area.height / (most + 0.35f), w * 0.46f)
+    val storey = minOf(area.height / (most + 0.35f), w * 0.58f)
     days.forEachIndexed { d, day ->
         val near = if (at < 0f) 1f else (1f - kotlin.math.abs(d - at)).coerceIn(0f, 1f)
         val back = if (at < 0f) 1f else 0.5f + 0.5f * near

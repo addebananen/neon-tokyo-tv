@@ -57,7 +57,7 @@ internal object BoardStart {
      * under it what the box has to show: photos, a note and everyone's last where more than one lives here.
      */
     fun of(evenings: StartEvenings, city: BoardCity?, day: StartDay?, photos: Boolean, people: Int, week: List<WeekBit>? = null): List<BoardItem> {
-        if (evenings == StartEvenings.Lived) return WeekRules.board(week.orEmpty(), photos, people, lights = false, day = day?.opts.orEmpty(), city = city)
+        if (evenings == StartEvenings.Lived) return WeekRules.board(week.orEmpty(), photos, people, lights = false, day = day?.opts, city = city)
         val out = ArrayList<BoardItem>()
         fun add(kind: BoardKind, size: BoardSize = kind.first, opts: Map<String, String> = emptyMap()) {
             val item = HomeBoard.fresh(out, kind, opts).copy(size = size)

@@ -163,7 +163,8 @@ internal fun rememberWater(): WaterState {
             val s = (t - first) / 1e9f
             w.at = from + s
             w.swing = if (OsAccess.still) 0f else high * exp(-s / 0.6f)
-            if (s > 1.5f) break
+            // (the software emulator draws a frame in seconds)
+            if (s > if (HomeBoard.demo) 14f else 1.5f) break
         }
         w.seen.animateTo(0f, tween(420, easing = FastOutSlowInEasing))
         w.swing = 0f

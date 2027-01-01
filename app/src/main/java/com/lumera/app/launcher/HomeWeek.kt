@@ -106,9 +106,9 @@ internal object WeekRules {
 
     /**
      * The board two weeks of it make: what the evenings mostly go to stands first, the week itself
-     * beside it, and under them what else is used and lived with here. Nothing on it is a guess.
+     * beside it, and under them what else is used and lived with here. Nothing on it is a guess. [day] null: nothing is waited for.
      */
-    fun board(bits: List<WeekBit>, photos: Boolean, people: Int, lights: Boolean, day: Map<String, String> = emptyMap(), city: BoardCity? = null): List<BoardItem> {
+    fun board(bits: List<WeekBit>, photos: Boolean, people: Int, lights: Boolean, day: Map<String, String>? = emptyMap(), city: BoardCity? = null): List<BoardItem> {
         val share = WeekKind.entries.associateWith { k -> bits.filter { it.kind == k }.sumOf { it.seconds } }
         val all = share.values.sum().coerceAtLeast(1)
         val out = ArrayList<BoardItem>()
@@ -119,15 +119,15 @@ internal object WeekRules {
         val films = share.getValue(WeekKind.Films)
         val music = share.getValue(WeekKind.Music)
         if (music > films) add(BoardKind.Music) else add(BoardKind.Tonight)
-        add(BoardKind.Week, BoardSize.Small)
-        if (city != null) add(BoardKind.City, BoardSize.Small, mapOf("city" to city.key)) else add(BoardKind.Countdown, BoardSize.Small, day)
+        add(BoardKind.Week, if (city == null && day == null) BoardSize.Wide else BoardSize.Small)
+        if (city != null) add(BoardKind.City, BoardSize.Small, mapOf("city" to city.key)) else if (day != null) add(BoardKind.Countdown, BoardSize.Small, day)
         // (the one of the two that is not the first has its place too, where it is more than now and then)
         if (music > films && films * 8 > all) add(BoardKind.Tonight)
         if (music <= films && music * 8 > all) add(BoardKind.Music)
         if (people > 1) add(BoardKind.Household)
-        if (lights) add(BoardKind.Lights)
         if (photos) { add(BoardKind.Photo); if (out.none { it.kind == BoardKind.Photo }) add(BoardKind.Photo, BoardSize.Wide) }
-        if (city != null) add(BoardKind.Countdown, BoardSize.Small, day)
+        if (city != null && day != null) add(BoardKind.Countdown, BoardSize.Small, day)
+        if (lights) add(BoardKind.Lights)
         if (people > 1) add(BoardKind.Note)
         return out
     }
