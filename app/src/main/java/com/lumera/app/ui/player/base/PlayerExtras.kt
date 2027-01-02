@@ -356,7 +356,7 @@ internal fun CinematicPauseOverlay(
         )
         if (interval) com.lumera.app.ui.player.os.OsIntervalLine(
             // (before the clock, on its line: under it lies the print)
-            Modifier.align(Alignment.TopEnd).padding(top = 41.dp, end = PlayerEdge + 78.dp)
+            Modifier.align(Alignment.TopEnd).padding(top = 39.dp, end = PlayerEdge + 78.dp)
         )
         Column(
             modifier = Modifier

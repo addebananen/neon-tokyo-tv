@@ -163,7 +163,7 @@ private fun OsCurtain(flight: PosterFlight.Flight) {
     LaunchedEffect(flight.id) { ms.animateTo(GONE_MS, tween(GONE_MS.toInt(), easing = androidx.compose.animation.core.LinearEasing)) }
     val light = remember(flight.url) { PosterFlight.lightRequest(context, flight.url) }
     // (a little fuller than printed: a poster's middle tones alone make a grey room)
-    val fuller = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.45f) }) }
+    val fuller = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.25f) }) }
     AsyncImage(
         model = light,
         contentDescription = null,
@@ -174,7 +174,9 @@ private fun OsCurtain(flight: PosterFlight.Flight) {
             .fillMaxSize()
             // (its own layer only while it stands: some twenty-five frames)
             .graphicsLayer {
-                alpha = 0.92f * osCurtainAt(ms.value).second
+                // (a wash, not a wall: at nine tenths the page went orange from edge to edge between two dark
+                // pictures, critic film round 73)
+                alpha = 0.5f * osCurtainAt(ms.value).second
                 compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
             }
             .drawWithContent {

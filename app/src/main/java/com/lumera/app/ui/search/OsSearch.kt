@@ -1,5 +1,6 @@
 package com.lumera.app.ui.search
 
+import androidx.compose.material.icons.rounded.Check
 import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -1553,7 +1554,8 @@ private fun OsPosterCell(
             title = m.name,
             posterUrl = m.poster,
             onClick = { onClick(m) },
-            isWatched = m.id in watchedIds, foldId = m.id,
+            // (watched says its tick before the caption: on the poster it lay over the title, critic film round 73)
+            foldId = m.id,
             // (one not out at home says so at its top, as the title page's rows do: "In cinemas")
             badge = (OsSearchAirs.chips[m.id] ?: com.lumera.app.os.OsComingSoon.searchChips[m.id]?.takeIf { it.isNotEmpty() })?.let { com.lumera.app.os.OsComingSoon.TOP + it },
             modifier = Modifier
@@ -1625,6 +1627,12 @@ private fun OsPosterCell(
             },
             modifier = Modifier.padding(horizontal = 2.dp)
         )
+        val seen = m.id in watchedIds || OsCalled.days[m.id] != null
+        Row(Modifier.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (seen) Icon(
+            Icons.Rounded.Check, contentDescription = "Watched", tint = com.lumera.app.os.OsOn.lit,
+            modifier = Modifier.padding(end = 3.dp).size(12.dp)
+        )
         Text(
             // (kind first, then year, as the top result and every facts line say it, round 6)
             // (in a person's row, their part in it, "Rue · 2019", as their page captions it)
@@ -1638,9 +1646,9 @@ private fun OsPosterCell(
             overflow = TextOverflow.Ellipsis,
             fontFamily = GlassFamily, fontSize = 11.sp, lineHeight = 14.sp,
             color = Color.White.copy(alpha = if (focused) 0.7f else 0.48f),
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 2.dp)
+            maxLines = 1
         )
+        }
     }
 }
 

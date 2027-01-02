@@ -791,7 +791,11 @@ private fun OsWatchedRow(
             ticket = { stamp ->
                 Ticket(w, onClick = {}, stamp = stamp, held = true)
             },
-            onSay = { word -> OsStamps.set(context, profileId, w.item.id, word); said++ },
+            onSay = { word ->
+                OsStamps.set(context, profileId, w.item.id, word); said++
+                // (folded for them by someone at home: the word goes back)
+                com.lumera.app.ui.home.OsFolds.answered(context, w.item.id, profileId, admit.trim(), word)
+            },
             onClose = { wording = null }
         )
     }

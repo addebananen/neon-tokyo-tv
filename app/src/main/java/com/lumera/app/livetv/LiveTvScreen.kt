@@ -2,6 +2,7 @@
 
 package com.lumera.app.livetv
 
+import androidx.compose.material.icons.rounded.SportsHockey
 import com.lumera.app.os.osPress
 import com.lumera.app.os.osLabelSpaced
 import com.lumera.app.os.osPageHead
@@ -2519,6 +2520,9 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
         label == "Tell me how it ended" -> Icons.Rounded.Flip
         label == "Watch it again" -> Icons.Rounded.Replay
         label.startsWith("Play on from ") -> Icons.Rounded.PlayArrow
+        // (the goals so far in a match)
+        label.contains("\u2019s goal  \u00B7  ") || label.startsWith("A goal  \u00B7  ") -> Icons.Rounded.SportsHockey
+        label == "Back to live" -> Icons.Rounded.SkipNext
         // (a recording's lines, OS on the box)
         // (every airing: a dot in its ring, one airing the dot alone: the two read the same,
         // critic film round 25)

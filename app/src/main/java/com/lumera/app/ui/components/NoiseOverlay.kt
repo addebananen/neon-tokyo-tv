@@ -30,7 +30,7 @@ private val noiseBitmap: Bitmap by lazy {
     bitmap
 }
 
-private val noiseBrush by lazy {
+internal val noiseBrush by lazy {
     androidx.compose.ui.graphics.ShaderBrush(
         androidx.compose.ui.graphics.ImageShader(
             noiseBitmap.asImageBitmap(),

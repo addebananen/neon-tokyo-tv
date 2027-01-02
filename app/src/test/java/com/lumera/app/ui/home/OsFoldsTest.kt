@@ -32,6 +32,19 @@ class OsFoldsTest {
         assertEquals("Folded for you", OsFolds.head(listOf(fold(1, "Sara"), fold(3, "Nils"))))
     }
 
+    @Test fun theWordGoesBackToWhoeverFolded() {
+        val all = listOf(fold(1, "Sara", opened = setOf(2)))
+        // (only from one who has looked, and never from the folder)
+        assertEquals(all, OsFolds.answeredIn(all, "tt1", 3, "Nils", "Sad", now))
+        assertEquals(all, OsFolds.answeredIn(all, "tt1", 1, "Sara", "Sad", now))
+        val told = OsFolds.answeredIn(all, "tt1", 2, "Nils", "Beautiful", now)
+        assertEquals("Nils called it beautiful", told.single().answer?.words)
+        assertEquals("Nils fell asleep", OsFoldAnswer(2, "Nils", "Fell asleep", now).words)
+        assertEquals(told, OsFolds.read(OsFolds.words(told)))
+        assertEquals(fold(2, "x").colour, told.single().colour)
+        assertEquals(all, OsFolds.answeredIn(told, "tt1", 2, "Nils", null, now))
+    }
+
     @Test fun whenItWasFolded() {
         assertEquals("today", osFoldedWhen(now - 3_600_000L, now, utc))
         assertEquals("yesterday", osFoldedWhen(now - day, now, utc))

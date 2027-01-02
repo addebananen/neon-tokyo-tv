@@ -1156,6 +1156,17 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb logcat -d -s NeonLive:* | grep "replay" | tail -n 4 > "$OUT/live-goal-stop-log.txt"
   grep -q "stops before" "$OUT/live-goal-stop-log.txt" || echo "::warning::Rewind in the match never stopped at the goal"
   key DPAD_RIGHT; sleep 2.5
+  # OK held in the match: the goals so far, its start and now; OK on the first goes to just before it
+  adb shell input keyevent --longpress DPAD_CENTER; sleep 1.6
+  adb exec-out screencap -p > "$OUT/live-goals.png"
+  adb logcat -d -s NeonLive:* | grep "goals so far" | tail -n 2 > "$OUT/live-goals-log.txt"
+  if grep -q "goals so far" "$OUT/live-goals-log.txt"; then
+    key DPAD_CENTER; sleep 3
+    adb exec-out screencap -p > "$OUT/live-goals-on.png"
+    adb logcat -d -s NeonLive:* | grep "goals so far" | tail -n 3 > "$OUT/live-goals-log.txt"
+    grep -q "goals so far: on from" "$OUT/live-goals-log.txt" || echo "::warning::OK on a goal went nowhere"
+  else echo "::warning::holding OK in the match never listed its goals"; fi
+  key DPAD_RIGHT; sleep 2.5
   # Up zaps to the channel before it (Nordic Sport, the other one that plays); Play/Pause holds it
   # where it is (the pause mark and how long), Right goes back to live
   key DPAD_UP; sleep 3.5
@@ -1996,6 +2007,11 @@ else
   echo "::warning::the film home had no row of folded corners"
 fi
 adb logcat -d -s TitleMenu:* | grep -E "fold|corner" | tail -n 6 > "$OUT/fold-log.txt"
+# (one of this profile's own that Sara has answered: the corner in her colour, her word on its page)
+open_title movie tt0816692 "Interstellar"
+page_ready 20 || true
+sleep 2.5; adb exec-out screencap -p > "$OUT/fold-answer.png"
+key BACK; sleep 2
 grep -q "page corner: another" "$OUT/fold-log.txt" || echo "::warning::the folded title's page never showed its corner"
 grep -q "folded: " "$OUT/fold-log.txt" || echo "::warning::holding OK never folded a corner"
 # (three titles called Beautiful: the search offers them, in one's own word)

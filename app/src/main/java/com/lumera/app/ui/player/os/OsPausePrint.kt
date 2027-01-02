@@ -94,8 +94,10 @@ internal class OsPausePrint {
         if (sv.width < 2 || sv.height < 2) return
         val k = (1920f / sv.width).coerceAtMost(1f)
         val w = (sv.width * k).roundToInt(); val h = (sv.height * k).roundToInt()
-        val loc = IntArray(2).also { sv.getLocationInWindow(it) }
         val rw = root.rootView.width.coerceAtLeast(1).toFloat(); val rh = root.rootView.height.coerceAtLeast(1).toFloat()
+        // (the picture stands in the middle of the screen. Asked of the view, its place was where the paused
+        // frame has shrunk to, and the print began that much to the right and down, critic film round 73)
+        val loc = intArrayOf(((rw - sv.width) / 2f).roundToInt(), ((rh - sv.height) / 2f).roundToInt())
         val whole = withContext(Dispatchers.Default) { runCatching { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }.getOrNull() } ?: return
         val ok = runCatching {
             suspendCancellableCoroutine { cont ->
@@ -244,10 +246,10 @@ internal fun OsPausePrintLayer(print: OsPausePrint, onWay: (Float) -> Unit = {},
                 shadow(paper, go)
                 // (round as the inset film it leaves, then the paper's own corners: the picture's square
                 // ones poked out of the frame on the way, critic film round 69)
-                val round = 3.dp.toPx() + 21.dp.toPx() * (1f - go)
+                val round = 3.dp.toPx() + 25.dp.toPx() * (1f - go)
                 drawRoundRect(PAPER, topLeft = paper.topLeft, size = paper.size, cornerRadius = CornerRadius(round), alpha = if (t > 0f) 1f else 0f)
                 shape.rewind()
-                shape.addRoundRect(androidx.compose.ui.geometry.RoundRect(r, CornerRadius(round * (1f - go) + 1f)))
+                shape.addRoundRect(androidx.compose.ui.geometry.RoundRect(r, CornerRadius(if (go <= 0f) round else round * (1f - go) + 1f)))
                 clipPath(shape) {
                     drawImage(
                         picture,
@@ -292,7 +294,7 @@ internal fun OsPausePrintLayer(print: OsPausePrint, onWay: (Float) -> Unit = {},
         androidx.compose.foundation.layout.Row(
             Modifier
                 .align(androidx.compose.ui.Alignment.TopEnd)
-                .padding(top = PRINT_TOP + highOf(picture.width.toFloat() / picture.height) + 40.dp + 14.dp, end = edge + 6.dp)
+                .padding(top = PRINT_TOP + highOf(picture.width.toFloat() / picture.height) + 40.dp + 9.dp, end = edge + 6.dp)
                 .graphicsLayer { alpha = ((fly.value - 0.8f) / 0.2f).coerceIn(0f, 1f) },
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {

@@ -174,6 +174,9 @@ object OsLiveScore {
             names.any { it.length >= 3 && n.length >= 3 && (it.startsWith("$n ") || n.startsWith("$it ")) }
     }
 
+    /** [team] as [title] spells it ("Lule\u00E5" where the league's list says "Lulea"), else by its short name. */
+    fun spelt(team: HockeyTeam, title: String): String = OsTeams.teamsOf(title).firstOrNull { named(team, it) } ?: team.short
+
     /** Lower case, without the marks on å, ä, ö, é: "Luleå" and "Lulea" read the same. */
     internal fun plain(s: String): String =
         Normalizer.normalize(s.trim().lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").replace(Regex("\\s+"), " ")

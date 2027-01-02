@@ -51,18 +51,27 @@ internal data class OsFold(
     val by: Int, val byName: String,
     val at: Long,
     /** The profiles that have opened its page since: for them the corner is smooth again. */
-    val opened: Set<Int> = emptySet()
+    val opened: Set<Int> = emptySet(),
+    /** What one of them said of it once it was seen: the word they stamped on its ticket. */
+    val answer: OsFoldAnswer? = null
 ) {
-    val colour: Color get() = SeatColours[((by % SeatColours.size) + SeatColours.size) % SeatColours.size]
+    /** The folder's own colour; once it is answered, the one's who answered: the corner has turned. */
+    val colour: Color get() = (answer?.by ?: by).let { SeatColours[((it % SeatColours.size) + SeatColours.size) % SeatColours.size] }
     /** Whether [profile] sees the corner: the one who folded it, and each of the others until they have looked. */
     fun shownTo(profile: Int?): Boolean = profile != null && (by == profile || profile !in opened)
+}
+
+internal data class OsFoldAnswer(val by: Int, val byName: String, val word: String, val at: Long) {
+    /** "Sara called it beautiful", "Sara fell asleep". */
+    val words: String get() = if (word == "Fell asleep") "$byName fell asleep" else "$byName called it ${word.lowercase()}"
 }
 
 /**
  * Neon Tokyo OS: a film for someone else at home, told as one tells it in a magazine left on the table:
  * its corner folded. Hold OK on a poster folds it, in one's own colour; the others find the corner on the
  * poster wherever it stands, in a row of its own on the film home, and whose hand it was on its page. No
- * message, nothing to answer; once they have opened it the corner is smooth again for them.
+ * message; once they have opened it the corner is smooth again for them. The word they stamp on its ticket
+ * goes back the same way: the corner turns to their colour, and its page says what they called it, once.
  */
 internal object OsFolds {
     private const val PREFS = "os_folds"
@@ -107,16 +116,37 @@ internal object OsFolds {
     fun made(context: Context, now: Long = System.currentTimeMillis()) {
         fun one(id: String, type: String, name: String, year: String, days: Int) =
             OsFold(id, type, name, "https://images.metahub.space/poster/medium/$id/img", year, SARA, "Sara", now - days * 86_400_000L)
-        keep(context, listOf(one("tt2543164", "movie", "Arrival", "2016", 1), one("tt14452776", "series", "The Bear", "2022", 3)))
+        // (and one of this profile's own, which she has answered)
+        val mine = me?.let { m -> one("tt0816692", "movie", "Interstellar", "2014", 6).copy(by = m, byName = "You", opened = setOf(SARA), answer = OsFoldAnswer(SARA, "Sara", "Beautiful", now - 3_600_000L)) }
+        keep(context, listOfNotNull(mine) + listOf(one("tt2543164", "movie", "Arrival", "2016", 1), one("tt14452776", "series", "The Bear", "2022", 3)))
     }
-    private const val SARA = 1_000_003
+    // (a colour of her own, another than the test's one profile has)
+    private const val SARA = 1_000_005
 
     fun unfold(context: Context, id: String, by: Int?) {
         keep(context, list.filterNot { it.id == id && it.by == by })
         Log.i("TitleMenu", "unfolded $id")
     }
 
+    /** [profile] stamped [word] on a title someone folded for them: it goes back to whoever did. */
+    fun answered(context: Context, id: String, profile: Int?, name: String, word: String?, now: Long = System.currentTimeMillis()) {
+        if (profile == null) return
+        val all = answeredIn(list, id, profile, name, word, now)
+        if (all != list) { keep(context, all); Log.i("TitleMenu", "fold answered: ${word ?: "taken back"}") }
+    }
+
+    internal fun answeredIn(all: List<OsFold>, id: String, profile: Int, name: String, word: String?, now: Long): List<OsFold> = all.map { f ->
+        when {
+            f.id != id || f.by == profile -> f
+            word != null && profile in f.opened -> f.copy(answer = OsFoldAnswer(profile, name, word, now))
+            word == null && f.answer?.by == profile -> f.copy(answer = null)
+            else -> f
+        }
+    }
+
     fun opened(context: Context, id: String, profile: Int) {
+        // (the answer read by the one who folded it: the corner is done)
+        if (list.any { it.id == id && it.by == profile && it.answer != null }) return unfold(context, id, profile)
         if (list.none { it.id == id && it.by != profile && profile !in it.opened }) return
         keep(context, list.map { if (it.id == id && it.by != profile) it.copy(opened = it.opened + profile) else it })
     }
@@ -134,7 +164,8 @@ internal object OsFolds {
     internal fun words(all: List<OsFold>): String = JSONArray().apply {
         all.forEach { f ->
             put(JSONObject().put("id", f.id).put("t", f.type).put("n", f.name).put("p", f.poster ?: "").put("y", f.year ?: "")
-                .put("by", f.by).put("who", f.byName).put("at", f.at).put("o", JSONArray(f.opened.toList())))
+                .put("by", f.by).put("who", f.byName).put("at", f.at).put("o", JSONArray(f.opened.toList()))
+                .apply { f.answer?.let { a -> put("a", JSONObject().put("by", a.by).put("who", a.byName).put("w", a.word).put("at", a.at)) } })
         }
     }.toString()
 
@@ -144,7 +175,8 @@ internal object OsFolds {
             val seen = o.optJSONArray("o") ?: JSONArray()
             OsFold(
                 o.getString("id"), o.getString("t"), o.getString("n"), o.optString("p").ifBlank { null }, o.optString("y").ifBlank { null },
-                o.getInt("by"), o.getString("who"), o.getLong("at"), List(seen.length()) { seen.getInt(it) }.toSet()
+                o.getInt("by"), o.getString("who"), o.getLong("at"), List(seen.length()) { seen.getInt(it) }.toSet(),
+                o.optJSONObject("a")?.let { a -> OsFoldAnswer(a.getInt("by"), a.getString("who"), a.getString("w"), a.getLong("at")) }
             )
         }
     }.getOrDefault(emptyList())
@@ -167,7 +199,7 @@ internal fun osFoldedWhen(at: Long, now: Long, zone: java.time.ZoneId = java.tim
  * [open] 0 is a smooth corner, 1 folded.
  */
 @Composable
-internal fun OsFoldedCorner(colour: Color, size: Dp, modifier: Modifier = Modifier, open: () -> Float = { 1f }) {
+internal fun OsFoldedCorner(colour: Color, size: Dp, modifier: Modifier = Modifier, /** How dark it is where the corner was: a page lets its own light through. */ night: Float = 1f, open: () -> Float = { 1f }) {
     Spacer(
         modifier.size(size * 1.25f).drawWithCache {
             val full = size.toPx()
@@ -187,10 +219,13 @@ internal fun OsFoldedCorner(colour: Color, size: Dp, modifier: Modifier = Modifi
                 flap.moveTo(x, 0f); flap.lineTo(x, s - r)
                 flap.quadraticBezierTo(x, s, x + r, s)
                 flap.lineTo(w, s); flap.close()
-                val d = s * 0.14f
-                shade.reset(); shade.moveTo(x - d, 0f); shade.lineTo(x - d, s + d * 0.4f); shade.quadraticBezierTo(x - d, s + d, x + d, s + d); shade.lineTo(w, s + d); shade.close()
-                drawPath(shade, Color.Black.copy(alpha = 0.34f))
-                drawPath(gone, Color(0xFF060C18))
+                // (soft, thinner the further out: one dark edge was a hard L, critic film round 73)
+                for (i in 1..6) {
+                    val d = s * 0.035f * i
+                    shade.reset(); shade.moveTo(x - d, 0f); shade.lineTo(x - d, s - r); shade.quadraticBezierTo(x - d, s + d, x + r, s + d); shade.lineTo(w, s + d); shade.close()
+                    drawPath(shade, Color.Black.copy(alpha = 0.075f))
+                }
+                drawPath(gone, Color(0xFF060C18).copy(alpha = night))
                 drawPath(flap, Brush.linearGradient(
                     0f to lerp(back, Color.Black, 0.34f), 0.55f to back, 0.9f to lerp(back, Color.White, 0.35f), 1f to lerp(back, Color.White, 0.6f),
                     start = Offset(x, s), end = Offset(x + s / 2f, s / 2f)
@@ -225,7 +260,8 @@ internal fun OsPageFold(profile: Int?, id: String?, ready: Boolean, away: Boolea
     val there by androidx.compose.animation.core.animateFloatAsState(if (away) 0f else 1f, tween(200), label = "pageFold")
     Box(modifier.fillMaxSize().graphicsLayer { alpha = there }) {
         Text(
-            (if (f.by == profile) "You" else f.byName) + " folded this corner  \u00B7  " + remember(f) { osFoldedWhen(f.at, System.currentTimeMillis()) },
+            (f.answer?.takeIf { f.by == profile }?.words ?: ((if (f.by == profile) "You" else f.byName) + " folded this corner")) +
+                "  \u00B7  " + remember(f) { osFoldedWhen(f.answer?.takeIf { f.by == profile }?.at ?: f.at, System.currentTimeMillis()) },
             style = TextStyle(
                 fontFamily = GlassFamily, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium,
                 shadow = Shadow(Color.Black.copy(alpha = 0.75f), blurRadius = 14f)
@@ -234,6 +270,6 @@ internal fun OsPageFold(profile: Int?, id: String?, ready: Boolean, away: Boolea
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 32.dp, end = 104.dp).widthIn(max = 420.dp)
                 .graphicsLayer { val k = ((come.value - 0.5f) * 2f).coerceIn(0f, 1f); alpha = k; translationX = (1f - k) * 14.dp.toPx() }
         )
-        OsFoldedCorner(f.colour, 76.dp, Modifier.align(Alignment.TopEnd)) { come.value }
+        OsFoldedCorner(f.colour, 76.dp, Modifier.align(Alignment.TopEnd), night = 0.62f) { come.value }
     }
 }

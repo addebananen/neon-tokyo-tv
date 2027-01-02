@@ -200,7 +200,8 @@ internal fun OsTitleMenuSheet(
         ) {
             Box(
                 Modifier
-                    .width(204.dp)
+                    // (two to three against a menu of five lines: narrower its name was cut, critic film round 73)
+                    .width(if (actions.size >= 5) 240.dp else 204.dp)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color.White.copy(alpha = 0.06f))

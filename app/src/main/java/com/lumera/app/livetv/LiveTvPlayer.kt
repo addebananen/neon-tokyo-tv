@@ -437,6 +437,13 @@ fun LiveTvPlayer(
     // (OS: looking ahead, OK held opens Record or Remind for that programme, as the title page's
     // On TV button does: recording the next programme meant opening the guide, critic film round 49)
     var aheadMenu by remember { mutableStateOf<Programme?>(null) }
+    // OS: the goals of the match on now that the box has seen, for OK held: joined late, one goes to them
+    // (none while scores are hidden, nor on a channel that keeps no past)
+    var goalsMenu by remember { mutableStateOf(false) }
+    val goalsHere = remember(matchOn, channel, OsLiveScore.goals, OsLiveScore.hidden) {
+        if (!com.lumera.app.os.NeonOs.active || channel.catchup.isNullOrBlank() || channel.archiveDays <= 0) emptyList()
+        else matchOn?.let { OsLiveScore.marks(it.title, it.start, it.stop) }.orEmpty()
+    }
     // The programme [ahead] steps along to, from the same "now" the banner shows
     fun aheadOf(steps: Int): Programme? =
         if (steps <= 0) null else guide[channel.epgId].orEmpty().filter { it.start > now }.sortedBy { it.start }.getOrNull(steps - 1)
@@ -632,8 +639,8 @@ fun LiveTvPlayer(
     }
     // (OS: nor does it go while the picture is still on its way: a screen with a line and no words)
     val unseen = com.lumera.app.os.NeonOs.active && buffering
-    LaunchedEffect(banner, poke, aheadMenu, unseen) {
-        if (!banner || aheadMenu != null || unseen) return@LaunchedEffect
+    LaunchedEffect(banner, poke, aheadMenu, goalsMenu, unseen) {
+        if (!banner || aheadMenu != null || goalsMenu || unseen) return@LaunchedEffect
         // (a little longer while looking ahead: a later programme's name, day, time and story
         // are read, not glanced at)
         delay(if (ahead > 0) BANNER_MS + 3_000L else BANNER_MS)
@@ -915,6 +922,14 @@ fun LiveTvPlayer(
                             poke = System.currentTimeMillis()
                             return@hold
                         }
+                        // (OS: a match with goals in it: the goals so far, its start, and now)
+                        if (goalsHere.isNotEmpty()) {
+                            val t = System.currentTimeMillis()
+                            seenTo[0] = maxOf(seenTo[0], t - behindMs - if (pausedSince != 0L) (t - pausedSince).coerceAtLeast(0L) else 0L)
+                            Log.i("NeonLive", "goals so far: ${goalsHere.size} on ${channel.name}")
+                            goalsMenu = true
+                            return@hold
+                        }
                         val on = onToggleFavourite(channel)
                         toast = if (on) "★  Added to favourites" else "Removed from favourites"
                         banner = true
@@ -965,7 +980,7 @@ fun LiveTvPlayer(
                     exit = fadeOut(androidx.compose.animation.core.tween(150)),
                     modifier = Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp)
                 ) {
-                    OsLiveBehind(paused = pausedSince != 0L, behindMs = behind, key = !banner, catching = catching, goal = stepGoal)
+                    OsLiveBehind(paused = pausedSince != 0L, behindMs = behind, key = !banner, catching = catching, goal = stepGoal, match = matchOn?.title.orEmpty())
                 }
             }
             if (os && typed.isNotEmpty()) {
@@ -985,6 +1000,38 @@ fun LiveTvPlayer(
                 due, clock, canWatch = channels.any { it.id == due.channelId },
                 Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp)
             )
+            if (goalsMenu) {
+                val t = remember { System.currentTimeMillis() }
+                val shown = remember { goalsHere.filter { it.at <= seenTo[0] }.sortedByDescending { it.at }.take(5) }
+                val match = matchOn?.title.orEmpty()
+                fun goTo(at: Long, goal: OsLiveScore.Goal?) {
+                    val now0 = System.currentTimeMillis()
+                    val held = behindMs + if (pausedSince != 0L) (now0 - pausedSince).coerceAtLeast(0L) else 0L
+                    if (stepBy(channel, now0 - at - held)) { stepGoal = goal; Log.i("NeonLive", "goals so far: on from ${hhmm(at)}") }
+                    else toast = "This channel keeps no past to go back to"
+                }
+                ChoiceDialog(
+                    title = match,
+                    subtitle = if (shown.isEmpty()) null else if (shown.size == 1) "One goal so far" else "The goals so far, the last one first",
+                    logo = channel.logo,
+                    logoName = channel.name,
+                    choices = buildList<Pair<String, () -> Unit>> {
+                        shown.forEach { g ->
+                            add(((g.by?.let { "${OsLiveScore.spelt(it, match)}\u2019s goal" } ?: "A goal") + "  \u00B7  ${hhmm(g.at)}") to { goTo(g.at - OsLiveScore.goalLeadMs, g) })
+                        }
+                        if (startOverHere || fromStart != 0L) add("Play from the start" to { if (!playFromStart(channel)) toast = "This programme can't be played from the start" })
+                        if (behindMs > 0L || pausedSince != 0L) add("Back to live" to { tune(channel, triedHls[0]) })
+                        add((if (isFavourite(channel)) "Remove from favourites" else "Add to favourites") to {
+                            toast = if (onToggleFavourite(channel)) "★  Added to favourites" else "Removed from favourites"
+                        })
+                    },
+                    onDismiss = {
+                        goalsMenu = false
+                        banner = true
+                        poke = System.currentTimeMillis()
+                    }
+                )
+            }
             aheadMenu?.let { p ->
                 val recSet = LiveRecordings.has(channel.id, p.start)
                 val reminded = LiveReminders.has(channel.id, p.start)
@@ -992,7 +1039,7 @@ fun LiveTvPlayer(
                 // Live": without the day the two menus read as two forms, critic film round 50)
                 val time = osAiringWhen(p.start, System.currentTimeMillis())
                 val evening = java.util.Calendar.getInstance().apply { timeInMillis = p.start }.get(java.util.Calendar.HOUR_OF_DAY) >= 17
-                val whenWords = if (time.firstOrNull()?.isDigit() == true) "${if (evening) "Tonight" else "Today"} $time" else time
+                val whenWords = if (time.firstOrNull()?.isDigit() == true) "${if (evening) "Tonight" else osTodayWord(p.start, now)} $time" else time
                 ChoiceDialog(
                     title = p.title,
                     subtitle = "$whenWords \u2013 ${hhmm(p.stop)}  \u00B7  ${channel.name}" + (osStartsInHalf(p.start, now)?.let { "  \u00B7  $it" } ?: ""),
@@ -1076,7 +1123,7 @@ fun LiveTvPlayer(
                     ahead = ahead, reminded = { p -> LiveReminders.has(channel.id, p.start) },
                     score = score,
                     scoreHeld = scoreNow != null && !liveHere,
-                    goalBy = goalBy,
+                    goalBy = goalBy, before = stepGoal, goalsSeen = goalsHere.isNotEmpty(),
                     behindMs = if (fromStart != 0L) behindMs + (if (pausedSince != 0L) (System.currentTimeMillis() - pausedSince).coerceAtLeast(0L) else 0L) else 0L
                 )
                 else Banner(channel, guide[channel.epgId], now, isFavourite(channel), problem, index + 1, channels.size)

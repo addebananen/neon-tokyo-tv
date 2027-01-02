@@ -103,4 +103,11 @@ class OsLiveScoreTest {
         assertNull(OsLiveScore.goalOnTheWay(goals, 130_000L, 100_000L, now, now - 300_000L, lead = 20_000L))
         assertEquals(110_000L, OsLiveScore.goalOnTheWay(goals, 130_000L, 100_000L, now, now, lead = 20_000L)!!.second)
     }
+
+    @Test fun aSideIsSpeltAsTheGuideSpellsIt() {
+        val lulea = OsLiveScore.fakeGame("Lulea 2-1 Frolunda", 0L)!!
+        assertEquals("Lule\u00E5", OsLiveScore.spelt(lulea.home, "SHL: Lule\u00E5 \u2013 Fr\u00F6lunda"))
+        assertEquals("Fr\u00F6lunda", OsLiveScore.spelt(lulea.away, "SHL: Lule\u00E5 \u2013 Fr\u00F6lunda"))
+        assertEquals("Lulea", OsLiveScore.spelt(lulea.home, "SHL Studio"))
+    }
 }
