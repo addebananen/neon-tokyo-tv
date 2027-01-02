@@ -328,6 +328,17 @@ private fun lastSeen(dao: AddonDao, people: List<HomeProfile>): Flow<List<Pair<S
         }
     }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
+/** What each of [people] watched last, for "Who's watching?": the newest first, empty until it is read. */
+@Composable
+internal fun rememberLastSeen(people: List<HomeProfile>): List<Seen> {
+    val context = LocalContext.current
+    val minute = rememberMinute()
+    if (HomeBoard.demo) return people.firstOrNull()?.let { BoardSamples.seen(it, minute) }.orEmpty()
+    val flow = remember(people) { lastSeen(EntryPointAccessors.fromApplication(context.applicationContext, HomeWatchingEntryPoint::class.java).dao(), people) }
+    val real by flow.collectAsStateWithLifecycle(initialValue = null)
+    return real.orEmpty().map { it.first }
+}
+
 @Composable
 private fun householdFact(room: BoardRoom): BoardFact {
     val context = LocalContext.current

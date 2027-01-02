@@ -1,5 +1,6 @@
 package com.lumera.app.album
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -22,6 +23,8 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
     private class Lie(val photo: Photo, val place: Int, val cx: Float, val cy: Float, val lean: Float, val wide: Float, val tall: Float, val stamp: String?)
 
     private inner class Print(val pic: Pic, val lie: Lie) {
+        /** Its date, burnt in. */
+        var date: Bitmap? = null
         var landed = -1.0
         var leaving = -1.0
         /** Since when it is on its way up off the table again. */
@@ -56,7 +59,7 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
     /** The places in the order they are laid in, the one that has waited longest first. */
     private val turns = ArrayList(places.indices.toList())
 
-    override val ready get() = prints.size >= min(places.size - 1, stage.deck.size)
+    override val ready get() = table.done && prints.size >= min(places.size - 1, stage.deck.size)
     override val leading get() = prints.lastOrNull { it.lifting < 0 }?.pic?.photo
 
     override val calm get() = prints.none { it.lifting >= 0 || it.leaving >= 0 || now - it.landed < LAND }
@@ -100,7 +103,7 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
             if (least < 0.5f) break
         }
         turns.remove(place); turns.add(place)
-        return print(Lie(p, place, cx, cy, lean, wide * size, tall * size, if (stage.look.dates && p.taken > 0) stampOf(p.taken) else null))
+        return print(Lie(p, place, cx, cy, lean, wide * size, tall * size, if (stage.look.dates && p.taken > 0 && p.from == null) stampOf(p.taken) else null))
     }
 
     /** How much of what there is to see in the ones that lie there one laid at [x], [y] would cover. */
@@ -111,6 +114,9 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
             val l = p.lie
             if (l.place == place || p.lifting >= 0 || p.leaving >= 0) continue
             if (kotlin.math.abs(l.cx - x) > (l.wide + wide) / 2 || kotlin.math.abs(l.cy - y) > (l.tall + tall) / 2) continue
+            // (a good third of it seen no more, whoever is or isn't in it: two of five were only a corner, critic 8)
+            val over = (min(l.cx + l.wide / 2, x + wide / 2) - kotlin.math.max(l.cx - l.wide / 2, x - wide / 2)) * (min(l.cy + l.tall / 2, y + tall / 2) - kotlin.math.max(l.cy - l.tall / 2, y - tall / 2)) / (l.wide * l.tall)
+            sum += (over - 0.35f).coerceAtLeast(0f) * 2f
             l.photo.heads?.let { f ->
                 for (i in 0 until f.size / 3) {
                     val (fx, fy) = stands(f, i, l.cx, l.cy, l.wide, l.tall, l.lean)
@@ -157,7 +163,7 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
     private fun lost(p: Photo, x: Float, y: Float, wide: Float, tall: Float, lean: Float): Float {
         // (and nothing is laid over the clock in its corner)
         var n = if (stage.look.clock && x - wide / 2 < w * 0.205f && y + tall / 2 > h * 0.80f) 1f else 0f
-        if (stage.look.dates && p.taken > 0) for (k in 0..1) { val (sx, sy) = corner(x, y, wide, tall, lean, k.toFloat()); if (sx < 40f * s || sx > w - 40f * s || sy < 40f * s || sy > h - 40f * s) { n += 0.4f; break } }
+        if (stage.look.dates && p.taken > 0 && p.from == null) for (k in 0..1) { val (sx, sy) = corner(x, y, wide, tall, lean, k.toFloat()); if (sx < 40f * s || sx > w - 40f * s || sy < 40f * s || sy > h - 40f * s) { n += 0.4f; break } }
         val f = p.heads ?: return n
         for (i in 0 until f.size / 3) {
             val d = f[i * 3 + 2] * wide
@@ -233,13 +239,51 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
 
     private var raised = false
 
-    private val table = Paint(Paint.DITHER_FLAG).apply { shader = LinearGradient(0f, 0f, w * 0.35f, h, 0xFF2A2C31.toInt(), 0xFF101216.toInt(), Shader.TileMode.CLAMP) }
+    private val whole = RectF(0f, 0f, w, h)
+    private val smooth = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+    /** An old table of walnut with the lamp on it, painted once beside the show: one flat grey it was no table at all (critic 7). */
+    private val table = stage.loader.later { walnut(stage.w / 3, stage.h / 3) }
+
+    private fun walnut(tw: Int, th: Int): android.graphics.Bitmap {
+        val rnd = java.util.Random(12)
+        val grid = Array(3) { FloatArray(64 * 512) { rnd.nextFloat() } }
+        // (long across and narrow up and down, as wood grows)
+        fun noise(g: FloatArray, x: Float, y: Float): Float {
+            val xi = Math.floor(x.toDouble()).toInt(); val yi = Math.floor(y.toDouble()).toInt()
+            val u = AlbumStage.ease(x - xi); val v = AlbumStage.ease(y - yi)
+            fun at(i: Int, j: Int) = g[Math.floorMod(j, 512) * 64 + Math.floorMod(i, 64)]
+            return AlbumStage.lerp(AlbumStage.lerp(at(xi, yi), at(xi + 1, yi), u), AlbumStage.lerp(at(xi, yi + 1), at(xi + 1, yi + 1), u), v)
+        }
+        val px = IntArray(tw * th)
+        val boards = 4
+        for (y in 0 until th) {
+            val v = y / th.toFloat()
+            val b = min((v * boards).toInt(), boards - 1)
+            // (a hair of dark where two boards meet)
+            val near = kotlin.math.abs(v * boards - Math.round(v * boards)) / boards * 2160f
+            val joint = if (b in 0 until boards && v > 0.02f && v < 0.98f) 1f - 0.55f * (1f - near / 7f).coerceIn(0f, 1f) else 1f
+            for (x in 0 until tw) {
+                val a = x / tw.toFloat()
+                val bend = noise(grid[0], a * 3.1f + b * 7, v * 5f + b * 3) * 10f
+                val ring = noise(grid[1], a * 2.2f + b * 11, v * 46f + bend + b * 37)
+                val fibre = noise(grid[2], a * 15f + b * 5, v * 300f + b * 61)
+                val wood = (0.80f + 0.30f * ring + 0.13f * (fibre - 0.5f) + 0.05f * (b % 2)) * joint
+                // (the lamp hangs a little left of the middle; its light is warm and ends softly)
+                val dx = (a - 0.43f) / 0.74f
+                val dy = (v - 0.36f) / 0.86f
+                val lamp = 0.30f + 0.86f * AlbumStage.ease(1f - kotlin.math.sqrt(dx * dx + dy * dy))
+                val k = wood * lamp
+                px[y * tw + x] = Color.rgb((92 * k).roundToInt().coerceIn(0, 255), (61 * k).roundToInt().coerceIn(0, 255), (42 * k).roundToInt().coerceIn(0, 255))
+            }
+        }
+        return android.graphics.Bitmap.createBitmap(px, tw, th, android.graphics.Bitmap.Config.ARGB_8888)
+    }
     private val paper = Paint(Paint.ANTI_ALIAS_FLAG)
     private val r = RectF()
 
     override fun draw(c: Canvas, now: Double) {
-        c.drawRect(0f, 0f, w, h, table)
-        stage.glow(c, w * 0.42f, h * 0.30f, w * 0.62f, h * 0.85f, 0xFFFFDDB0.toInt(), 0.20f)
+        val t = table.value
+        if (t != null) c.drawBitmap(t, null, whole, smooth) else c.drawColor(0xFF1E1611.toInt())
         stage.grain(c)
         // One leans in over the table and back again, a breath of a minute and a half
         val z = near(now)
@@ -303,7 +347,12 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         r.inset(edge, edge)
         if (stage.flying == p.lie.photo) { paper.color = 0xFF1A1C22.toInt(); c.drawRect(r, paper) }
         stage.picture(c, p.pic, r, a, askew = true)
-        p.lie.stamp?.let { stamp(c, it, r, a) }
+        p.lie.stamp?.let {
+            // (some two hundred strokes for a table of them in every frame: each date is drawn once)
+            val b = p.date ?: Bitmap.createBitmap((it.length * 30f * s + 24f * s).roundToInt(), (58f * s).roundToInt(), Bitmap.Config.ARGB_8888).also { m -> stamp(Canvas(m), it, 12f * s, 12f * s); p.date = m }
+            dated.alpha = (255 * a).roundToInt()
+            c.drawBitmap(b, r.right - 46f * s - it.length * 30f * s - 12f * s, r.bottom - 78f * s - 12f * s, dated)
+        }
         // The lamp goes over its gloss as it turns on its way down, and is gone as it lies
         if (up > 0.01f && a > 0f && !stage.look.still) {
             sheenAt.setScale(r.width() * 0.8f, r.width() * 0.8f)
@@ -322,15 +371,15 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
     // ---- The date stamp, seven strokes to a figure ----
     private val led = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; style = Paint.Style.STROKE }
 
-    private fun stamp(c: Canvas, text: String, r: RectF, alpha: Float) {
+    private val dated = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+
+    private fun stamp(c: Canvas, text: String, x: Float, y: Float) {
         val high = 34f * s
         val wide = 19f * s
         val pitch = 30f * s
-        var x = r.right - 46f * s - text.length * pitch
-        val y = r.bottom - 44f * s - high
         for (pass in 0..1) {
             led.strokeWidth = (if (pass == 0) 11f else 4.6f) * s
-            led.color = if (pass == 0) Color.argb((70 * alpha).roundToInt(), 255, 80, 20) else Color.argb((235 * alpha).roundToInt(), 255, 158, 66)
+            led.color = if (pass == 0) Color.argb(70, 255, 80, 20) else Color.argb(235, 255, 158, 66)
             var at = x
             for (ch in text) { figure(c, ch, at, y, wide, high); at += pitch }
         }

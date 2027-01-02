@@ -277,12 +277,16 @@ private data class Shown(
     val cat: CatCoat? = null,
     // (the one whose voice it is, in person)
     val voice: com.lumera.app.assist.AssistVoice? = null,
+    // (a row that makes Home easier to see: the small Home itself, and the words this large)
+    val easy: String? = null,
+    val easyAs: String? = null,
     // (what the room acts for this row, where it has no picture of its own)
     val scene: RoomScene = RoomScene(RoomAct.Home)
 ) {
     /** What the room's TV holds up close: within one kind it plays on in place, between two they melt; null: the whole room. */
     val near: String? get() = when {
         card != null -> "card:$key"
+        easy != null -> "easy"
         size != null -> "size"
         tint != null -> "tint"
         version != null -> "version"
@@ -292,6 +296,9 @@ private data class Shown(
         else -> null
     }
 }
+
+/** The rows of Accessibility that are seen on the small Home as they are turned. */
+private val EasyRows = setOf("motion:all", "motion:still", "motion:lean", "motion:pop", "motion:icons", "access:still", "access:motion", "access:contrast", "access:bold", "access:text")
 
 private val Night = Color(0xFF050A1A)
 /** The night over the blurred Home: deep sea, so golden light under it turns to dusk and never to grey-brown (critic t10). */
@@ -664,6 +671,8 @@ internal fun OsSettingsSheet(
                                     r.face ?: if (r.key == "profile:name") rows.firstOrNull { it.key == "profile:photo" }?.face else null,
                                     card = chooser?.cards?.takeIf { value.isNotEmpty() }?.let { (tab, who) -> Triple(tab, value, who) },
                                     size = if (chooser?.sizes == true && value.isNotEmpty()) OsAccess.textScales.firstOrNull { it.second == value }?.first else null,
+                                    easy = about.takeIf { com.lumera.app.os.NeonOs.active && it in EasyRows },
+                                    easyAs = value.ifEmpty { null },
                                     tint = value.takeIf { chooser?.tints == true && it.isNotEmpty() },
                                     info = r.kind == RowKind.Info,
                                     ok = when {
@@ -850,7 +859,7 @@ private fun lastBackup(context: Context): String {
 
 /** The way to the page for how much Home moves, the same row on each page that has it. */
 private fun motionRow(key: String, still: Boolean, open: () -> Unit) =
-    OsSetRow(key, OsSetPage.Motion.title, if (still) "Held still" else if (HomeMotion.asMade) "Standard" else "Your own", glyph = Glyph.Pulse, note = OsSetPage.Motion.blurb, act = open)
+    OsSetRow(key, OsSetPage.Motion.title, if (still) "Held still" else GuideMotion.now?.title ?: "Your own mix", glyph = Glyph.Pulse, note = OsSetPage.Motion.blurb, act = open)
 
 /** The rows of a page ([page] null: the main list), each read as it is now. */
 @Composable
@@ -1038,7 +1047,7 @@ private fun rowsOf(
         }
         OsSetPage.Profiles -> profileList.map { pr ->
             // (what only the one here wears is read for them alone: the clock, the sounds and the light are the box's as it stands)
-            val look = (if (pr.id == active?.id) wornLookName(context, pr) else null) ?: osThemeName(pr.style, ProfileOwn.light(pr))
+            val look = (if (pr.id == active?.id) wornLookName(context, pr) else null) ?: osThemeShort(pr.style, ProfileOwn.light(pr))
             OsSetRow(
                 // (one meaning in the value column, the look; who is in use said after it, round t3)
                 "profile:${pr.id}", pr.name, look + if (pr.id == active?.id) " \u00b7 In use" else "", face = pr,
@@ -1050,7 +1059,7 @@ private fun rowsOf(
                 note = "Someone else’s own Home. A guided start helps them make it theirs, and shows how it all works") { editProfile(NEW_PROFILE) },
             OsSetRow("profiles:guide", "Set up your Home again", null, kind = RowKind.Act, glyph = Glyph.Welcome,
                 note = "The guided start once more, for ${active?.name ?: "you"}: each choice shown on the TV as you make it. Nothing changes until you choose") { welcome(); OsWelcome.begin(OsWelcome.Run.Person) },
-            OsSetRow("profiles:wake", osTv("Who the box wakes to"), if (com.lumera.app.os.OsProfilesWake.ask(context)) "Ask who’s watching" else "Last one watching",
+            OsSetRow("profiles:wake", osTv("Who is watching when it wakes"), if (com.lumera.app.os.OsProfilesWake.ask(context)) "Ask who’s watching" else "Last one watching",
                 glyph = Glyph.People,
                 note = osTv("Whose Home the box wakes on"),
                 choices = listOf(
@@ -1396,7 +1405,7 @@ private fun rowsOf(
             OsSetRow("access:text", "Text size", textSize(context), glyph = Glyph.TextSize,
                 note = osTv("Larger words on every screen of the box, and in the apps"),
                 choices = OsAccess.textScales.map { (scale, name) ->
-                    SetChoice(name, name, if (scale == 1f) osTv("The size the box came with") else "Every word ${((scale - 1f) * 100).toInt()}% larger")
+                    SetChoice(name, name, if (scale == 1f) osTv("The size the box came with") else if (scale == OsAccess.textScales.last().first) "The largest words" else "Every word ${((scale - 1f) * 100).toInt()}% larger")
                 },
                 chosen = textSize(context),
                 sizes = true,
@@ -1449,10 +1458,18 @@ private fun rowsOf(
             // (with Reduce motion on the choices stay, to be there when it goes off; the page says so once, on top)
             fun now(title: String) = if (still) "Still for now" else title
             fun says(note: String) = if (still) "Held still by Reduce motion. $note" else note
-            listOf(
+            listOfNotNull(
                 OsSetRow("motion:still", "Reduce motion", if (still) "On" else "Off", kind = RowKind.Toggle, on = still, glyph = Glyph.Motion,
                     note = if (still) "Home holds still, whatever is chosen below. Off, it moves as chosen again" else "Holds Home still, and fades instead of zooming everywhere") {
                     OsAccess.set(context, reduceMotion = !still)
+                },
+                // (the guide's four whole ways first, by the guide's names: what was picked there couldn't be found again, critic t17)
+                active?.let { who ->
+                    val moves = GuideMotion.now
+                    OsSetRow("motion:all", "Movement", now(moves?.title ?: "Your own mix"), glyph = Glyph.Tv,
+                        note = says(moves?.says ?: "The parts below, as you have set them"),
+                        choices = GuideMotion.entries.map { SetChoice(it.name, it.title, it.says) }, chosen = moves?.name ?: "",
+                        choose = { k -> GuideMotion.entries.firstOrNull { it.name == k }?.put(context.applicationContext, HomeProfiles.get(context), who); changed() })
                 },
                 OsSetRow("motion:lean", "Picture behind Home", now(HomeMotion.lean.title), glyph = Glyph.Layers,
                     note = says("The picture leans a little the way you go, as if it lay deeper than the tiles"),
@@ -1544,7 +1561,7 @@ private fun versionRows(context: Context): List<OsSetRow> {
     val mine = remember { v.current(context) }
     val since = remember { v.updatedAt(context) }
     val here = OsSetRow("versions:now", "This version", mine.short, kind = RowKind.Info, glyph = Glyph.NeonTokyo,
-        note = if (since > 0L) "On the box since ${v.day(since).replaceFirstChar { it.lowercase() }}" else "The version on the box now", version = mine)
+        note = (if (since > 0L) "On the box since ${v.day(since).replaceFirstChar { it.lowercase() }}. " else "") + "New in it: ${com.lumera.app.os.OsNews.NOW}", version = mine)
     val before = v.list.firstOrNull { it.code < mine.code && it.kept }.takeIf { v.list.none { n -> n.code > mine.code } }
     val after = v.list.filter { it.code > mine.code }.minByOrNull { it.code }
     val rows = v.list.map { one ->
@@ -1969,6 +1986,7 @@ private fun OnRoomTv(s: Shown, sitting: HomeProfile?) {
                 when {
                     // (a value that is one of the picker's cards: its picture, round t2)
                     t.card != null -> PickPicture(t.card.first, t.card.second, t.card.third)
+                    t.easy != null -> EasyOnTv(sitting ?: HomeProfiles.get(LocalContext.current).active(), t.easy, t.size, t.easyAs)
                     // (a text size: words at that size, round t2: "As the box is drawn" said nothing)
                     t.size != null -> SizePicture(t.size)
                     // (a colour filter: colours as it draws them apart)

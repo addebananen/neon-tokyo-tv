@@ -32,10 +32,10 @@ internal object OsGuide {
     /** Every widget in words anybody knows, and whether the guide offers it; the rest wait under the plus on Home. */
     val widgets: List<GuideWidget> = listOf(
         GuideWidget(BoardKind.Weather, "The weather", "The sky outside right now, and the hours to come.", true),
-        GuideWidget(BoardKind.Countdown, "Days to go", "Counts down to something you look forward to: a holiday, a birthday, a trip.", true),
-        GuideWidget(BoardKind.Tonight, "When it ends", "What you are in the middle of, and what the clock will say when it ends.", true),
-        GuideWidget(BoardKind.Photo, "My photos", "A picture of your own on Home, a new one every day. Send them from your phone.", true),
-        GuideWidget(BoardKind.City, "Someone far away", "The time where they live, and if it is day or night there. Good to see before you call.", true),
+        GuideWidget(BoardKind.Countdown, "Days to go", "Counts the days to a birthday, a holiday or a trip.", true),
+        GuideWidget(BoardKind.Tonight, "When your film ends", "What you are in the middle of, and the time it ends.", true),
+        GuideWidget(BoardKind.Photo, "My photos", "A picture of your own on Home, a new one every day.", true),
+        GuideWidget(BoardKind.City, "Someone far away", "The time where they live, day or night.", true),
         GuideWidget(BoardKind.Music, "What\u2019s playing", "The song that is on. OK pauses it and starts it again.", true),
         GuideWidget(BoardKind.Household, "The others here", "What everyone else on this TV watched last."),
         GuideWidget(BoardKind.Week, "My week", "A small house with a window lit for every half hour you spent here."),
@@ -64,15 +64,24 @@ internal object OsGuide {
     /** What can play when the box rests: its key, its name here, and a line on it. */
     val rests: List<Triple<String, String, String>> = listOf(
         Triple(NeonDreamStyle.HOME, "My wallpaper", "The picture behind your Home, alone. Everything else fades away."),
-        Triple(NeonDreamStyle.SKYLINE, "Neon skyline", "An eighties sun going down behind the towers, and a neon clock."),
-        Triple(NeonDreamStyle.DRIVE, "Night drive", "A slow drive into a city of lights. It never arrives."),
-        Triple(NeonDreamStyle.ALBUM, "My photos", "Your own pictures, as prints on a table, a gallery wall and six more ways.")
+        Triple(NeonDreamStyle.SKYLINE, "Neon Skyline", "An eighties sun going down behind the towers, and a neon clock."),
+        Triple(NeonDreamStyle.DRIVE, "Night Drive", "A slow drive into a city of lights. It never arrives."),
+        Triple(NeonDreamStyle.ALBUM, "My photos", "Your own photos, shown one after another.")
+    )
+
+    /** The looks the guide offers, each in a line that is never cut (critic t17: two of them ended in three dots). */
+    val looks: Map<String, String> = mapOf(
+        "look:neontokyo" to "A girl in a deep blue sea. The light follows the day.",
+        "look:aurora" to "The same sea under the northern lights, all night. Icons in ice.",
+        "look:sakura" to "Cherry trees in bloom, in soft pink and white.",
+        "photo" to "Send a photo. Home takes its colours.",
+        "photo:made" to "Your photo behind Home, and its colours all through it."
     )
 
     /** The pages of Settings: the line in [more] that leads there, the guide's own step, or "plain" for what needs no showing. */
     val pages: Map<String, String> = mapOf(
         "General" to "plain", "Profiles" to "step:You", "Look" to "step:Look", "Video" to "plain", "Network" to "step:Network",
-        "Phone" to "phone", "Voice" to "step:Voice", "Remotes" to "step:Controllers", "Games" to "games", "Access" to "access", "Notices" to "plain",
+        "Phone" to "phone", "Voice" to "step:Voice", "Remotes" to "step:Network", "Games" to "games", "Access" to "access", "Notices" to "plain",
         "System" to "plain", "Rest" to "sleep", "DayNight" to "daynight", "Cat" to "step:Cat", "Motion" to "step:Motion",
         "Versions" to "versions", "Profile" to "step:You"
     )
@@ -86,7 +95,7 @@ internal object OsGuide {
         GuideMore("share", Glyph.AirPlay, "A phone\u2019s screen on the TV", "Show photos, a video or the whole screen of a phone to everybody in the room.", where = "Screen Mirroring or Smart View on the phone", scene = RoomScene(RoomAct.Share)),
         GuideMore("album", Glyph.Picture, "Your own photos", "Behind Home, as the screensaver, and as whole looks made of their colours.", where = "Settings \u203a Look & feel", scene = RoomScene(RoomAct.Looks)),
         GuideMore("daynight", Glyph.Sun, "One look by day, one by night", "Home changes by itself as the sun goes down where you live.", where = "Settings \u203a Look & feel \u203a Day & night", scene = RoomScene(RoomAct.Turn)),
-        GuideMore("beside", Glyph.Contrast, "Two looks side by side", "See what you have beside what you are thinking of, before you choose.", keys = listOf("Hold OK"), where = "on a look", scene = RoomScene(RoomAct.Glass)),
+        GuideMore("beside", Glyph.Contrast, "Two looks side by side", "See what you have beside what you are thinking of, before you choose.", keys = listOf("Hold OK"), where = "on a look", scene = RoomScene(RoomAct.Glass), tv = GuideTv.Beside),
         GuideMore("widgets", Glyph.Tiles, "More widgets", "Six more wait there: a note, the lamps, the sun and moon, your week.", keys = listOf("\u25BC"), where = "past your apps, then the plus", press = GuidePress.Down),
         GuideMore("games", Glyph.Gamepad, "Games, old and new", "Classic games with their boxes on a shelf, your PC\u2019s games, and a bar that saves clips.", where = "The Games tab on Home", box = true, scene = RoomScene(RoomAct.Play)),
         GuideMore("bass", Glyph.Headphones, "Play bass and guitar", "Plug in, play along with any song, and learn at your own pace.", where = "Bass Dojo, among your apps", box = true, scene = RoomScene(RoomAct.Notes)),
@@ -94,7 +103,7 @@ internal object OsGuide {
         GuideMore("sleep", Glyph.Hourglass, "Fall asleep to it", "The TV turns itself off after a while, slowly and quietly.", keys = listOf("Hold Home"), where = "then the moon", scene = RoomScene(RoomAct.Sleep)),
         GuideMore("access", Glyph.Access, "Easier to see and hear", "Larger text, stronger contrast, captions, and a Home that stands still.", where = "Settings \u203a Accessibility", scene = RoomScene(RoomAct.Text)),
         GuideMore("versions", Glyph.Restart, "Go back in time", "Don\u2019t like an update? The one before it is a press away.", where = "Settings \u203a System \u203a Earlier versions", box = true, scene = RoomScene(RoomAct.Undo)),
-        GuideMore("ask", Glyph.Mic, "Just ask for it", "A film, a game, the weather, a timer or the lamps, in your own words.", keys = listOf("Hold the microphone"), where = "and say it", box = true, scene = RoomScene(RoomAct.Find), since = 2),
+        GuideMore("ask", Glyph.Mic, "Just ask for it", "A film, a game, the weather, a timer or the lamps, in your own words.", keys = listOf("Hold the microphone"), where = "and say it", box = true, scene = RoomScene(RoomAct.Find), tv = GuideTv.Voice, since = 2),
         GuideMore("calendar", Glyph.Calendar, "Your day, told in time", "A small drop at the top before something in your calendar. It makes no sound.", where = "Settings \u203a Voice & calendar", box = true, scene = RoomScene(RoomAct.Banner), since = 2)
     )
 
@@ -136,8 +145,13 @@ internal class GuideMore(
     val scene: RoomScene? = null, val press: GuidePress? = null,
     /** Only on the box, not in the TV app. */
     val box: Boolean = false,
-    val since: Int = 1
+    val since: Int = 1,
+    /** Seen up at the TV rather than as the room acts it. */
+    val tv: GuideTv? = null
 )
+
+/** What the guide has a picture of its own for, up at the TV: the assistant in person, two looks with a line between them. */
+internal enum class GuideTv { Voice, Beside }
 
 /**
  * How Home moves, as four whole choices instead of four settings: each says in plain words what the
@@ -151,10 +165,10 @@ internal enum class GuideMotion(
         "Lights up, and stays put", "Stands still", "Rests"),
     Calm("Calm", "Soft and slow. The picture behind stays where it is.", GlassFocus.Breathe, HomeMotion.Lean.Off, HomeMotion.Pop.Soft, HomeMotion.Icons.Calm,
         "Rises a little, and breathes", "Stands still", "Stirs a little"),
-    Floating("Floating", "The way Neon Tokyo was made: glass that floats, and a room behind it.", GlassFocus.Depth, HomeMotion.Lean.Subtle, HomeMotion.Pop.Bouncy, HomeMotion.Icons.Full,
-        "Tips in from the side, then floats", "Leans after you", "Comes alive"),
+    Floating("Floating", "Apps float, and the picture moves gently.", GlassFocus.Depth, HomeMotion.Lean.Subtle, HomeMotion.Pop.Bouncy, HomeMotion.Icons.Full,
+        "Tips in from the side, then floats", "Moves a little", "Moves too"),
     Playful("Playful", "Everything joins in. Apps land like drops of water.", GlassFocus.Liquid, HomeMotion.Lean.Strong, HomeMotion.Pop.Bouncy, HomeMotion.Icons.Full,
-        "Lands like a drop of water", "Swings well after you", "Comes alive");
+        "Lands like a drop of water", "Moves a lot", "Moves too");
 
     fun put(context: Context, profiles: HomeProfiles, profile: HomeProfile) {
         HomeMotion.load(context)
@@ -164,6 +178,9 @@ internal enum class GuideMotion(
     }
 
     companion object {
+        /** The one that is just what Home does now; null: somebody's own mix of its parts. */
+        val now: GuideMotion? get() = entries.firstOrNull { it.lean == HomeMotion.lean && it.pop == HomeMotion.pop && it.icons == HomeMotion.icons }
+
         /** The one that is nearest to what [profile] has now; what somebody mixed by hand counts by how far the picture leans. */
         fun worn(profile: HomeProfile): GuideMotion =
             entries.firstOrNull { it.lean == HomeMotion.lean && it.pop == HomeMotion.pop && it.icons == HomeMotion.icons && it.focus == profile.focusMotion }
@@ -174,6 +191,8 @@ internal enum class GuideMotion(
 
 /** The presses tried in the guide, each on the real remote. */
 internal enum class GuidePress(val keys: List<String>, val title: String, val does: String, val done: String) {
+    // (the easy one first: a beginner's first try was to hold a button, critic t17)
+    Arrow(listOf("\u25B6"), "Move around", "Press Right. The light goes to the next app", "That is how you move. OK opens what is lit, Back goes back"),
     HoldOk(listOf("Hold OK"), "Move or swap an app", "Hold OK on an app, and a small menu opens beside it", "It works on most things: hold OK to see what can be changed"),
     Down(listOf("\u25BC"), "Look further down", "Press Down on Home. Past your apps are your widgets, and a plus that adds one", "Well done. Up takes you back to your apps"),
     HomeTwice(listOf("Home", "Home"), "See what is open", "Press Home twice, quickly. Your open apps, side by side", "One press alone always brings you Home"),

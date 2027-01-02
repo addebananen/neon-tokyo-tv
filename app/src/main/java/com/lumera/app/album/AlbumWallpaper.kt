@@ -142,10 +142,11 @@ internal object AlbumWallpaper {
             // Somebody is hidden wherever it stands: a little smaller, let go at the left and the foot as one that
             // hasn't the pixels is (a boy's mouth was behind a tile, and a guest's whole face under the clock, critic 5)
             // (for somebody the picture is of: not for a poster over a street)
-            if ((photo.heads?.let { f -> (0 until f.size / 3).maxOf { f[it * 3 + 2] } } ?: 0f) >= 0.03f && !clear(photo, best, w, h)) for (i in 1..5) {
+            // (and so for one whose hair the top of the screen cut, critic 8)
+            if ((photo.heads?.let { f -> (0 until f.size / 3).maxOf { f[it * 3 + 2] } } ?: 0f) >= 0.03f && (!clear(photo, best, w, h) || cropped(photo, best, w, h))) for (i in 1..5) {
                 val k = cover * (1f - 0.05f * i)
                 val at = best(photo, k, w, h)
-                val free = clear(photo, at, w, h)
+                val free = clear(photo, at, w, h) && !cropped(photo, at, w, h)
                 val v = worth(photo, at, w, h) - 0.9f * (1f - k / cover)
                 if (free || v > most + 0.12f) { most = v; best = at }
                 if (free) break
@@ -248,6 +249,18 @@ internal object AlbumWallpaper {
     /** Everybody in [photo] at [at] is seen: no head off the screen, behind Home's tiles or under its words. */
     fun clear(photo: Photo, at: Place, w: Int = W, h: Int = H, part: ClosedFloatingPointRange<Float> = 0f..1f): Boolean {
         return seen(photo, at, w, h, part).all { it }
+    }
+
+    /** Whether the top of the screen goes through the hair of one of those [photo] is of, where the picture itself has all of it. */
+    private fun cropped(photo: Photo, at: Place, w: Int, h: Int): Boolean {
+        val f = photo.heads ?: return false
+        val most = (0 until f.size / 3).maxOf { f[it * 3 + 2] }
+        val top = (h - photo.h * at.k) * at.y
+        return (0 until f.size / 3).any { i ->
+            val d = f[i * 3 + 2] * photo.w
+            val hair = f[i * 3 + 1] * photo.h - 1.55f * d
+            f[i * 3 + 2] >= 0.45f * most && hair >= 0f && top + hair * at.k < 0f
+        }
     }
 
     /** Whether anybody at all in it is seen whole there. */
@@ -441,7 +454,8 @@ internal object AlbumWallpaper {
     fun another(context: Context): Boolean {
         val photos = AlbumStore.load(context)
         val now = worn(context)
-        val others = photos.filter { it.id != now }
+        // (a morning's picture is one's own, not one out of a film, unless there is nothing else)
+        val others = photos.filter { it.id != now }.let { l -> l.filter { it.from == null }.ifEmpty { l } }
         // (those that fill the screen, alone or two upright ones of the same days together)
         fun mate(p: Photo) = mates(p, photos).firstOrNull()?.takeIf { together(p, it) != "Two side by side" }
         val best = others.filter { fills(it) || mate(it) != null }.ifEmpty { others }
@@ -458,7 +472,7 @@ internal object AlbumWallpaper {
     fun memory(context: Context): String? {
         val id = worn(context) ?: return null
         val photo = AlbumStore.load(context).firstOrNull { it.id == id } ?: return null
-        if (!AlbumStore.setup.value.dates) return null
+        if (!AlbumStore.setup.value.dates || photo.from != null) return null
         val said = AlbumDeck.memory(photo.taken, System.currentTimeMillis())
         // (two side by side: only what is true of both)
         val profile = HomeProfiles.get(context).active()

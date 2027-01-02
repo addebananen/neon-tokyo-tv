@@ -84,13 +84,15 @@ sleep 125
 shot album-mix-next
 key BACK
 sleep 3
-for v in full day mosaic gallery prints rivers lanterns; do
+for v in full day mosaic gallery prints sheet rivers lanterns; do
   p0=$(o_count Album "now $v")
   key DPAD_RIGHT
   o_wait Album "now $v" "$p0" 30
   sleep 14
   shot "album-view-$v"
   key MEDIA_PLAY_PAUSE
+  # (the contact sheet as it lies, before the pencil has been round one and it comes up)
+  [ "$v" = sheet ] && shot album-sheet-whole
   # (not in the page: left alone so long it goes by itself)
   [ "$v" = prints ] && sleep 40
   sleep 6
@@ -103,7 +105,7 @@ for v in full day mosaic gallery prints rivers lanterns; do
   key BACK
   sleep 3
 done
-key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT
+key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT
 s0=$(o_count AlbumPage "screensaver mosaic")
 key DPAD_CENTER
 o_wait AlbumPage "screensaver mosaic" "$s0" 15 || fail "OK on a view didn't make it the screensaver"

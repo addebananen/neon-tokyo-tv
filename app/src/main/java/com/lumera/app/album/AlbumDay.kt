@@ -193,7 +193,7 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
             val u = (off * (1f + 0.22f * i)).coerceIn(0f, 1f)
             if (u > 0f) r.offset(side * u * w * (if (leaves) 0.06f else 0.22f), 0f)
             // (gone before the ones that come are really there: two pictures half seen through each other are neither)
-            val alpha = (1f - u * if (leaves) 2.7f else 1.35f).coerceIn(0f, 1f)
+            val alpha = (1f - u * if (leaves) 3.4f else 1.15f).coerceIn(0f, 1f)
             if (alpha <= 0f) return@forEachIndexed
             stage.shadow(c, r, 150f * s, 0f, 40f * s, 0.55f * alpha, over = r.takeIf { alpha < 1f })
             stage.picture(c, pic, r, alpha)

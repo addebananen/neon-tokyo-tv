@@ -1,6 +1,9 @@
 package com.lumera.app.launcher
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 
 /**
  * Where Adrian has put the tiles: one saved order per row, as a list of keys (an app's package,
@@ -46,5 +49,24 @@ class HomeOrder(context: Context) {
             if (from !in list.indices || to !in list.indices || from == to) return list
             return list.toMutableList().apply { add(to, removeAt(from)) }
         }
+    }
+}
+
+/**
+ * Neon Tokyo OS: the apps on Home put there from somewhere else than Home (the guided start, somebody
+ * else sitting down): Home reads its row again as [changed] goes up. None: the row it came with.
+ */
+internal object HomeRowKept {
+    var changed by mutableIntStateOf(0)
+        private set
+
+    /** As many as Home has room for side by side. */
+    const val MOST = 6
+
+    fun keys(context: Context): List<String> = HomeOrder(context).load(HomeOrder.Row.Favourites)
+
+    fun put(context: Context, keys: List<String>) {
+        HomeOrder(context).save(HomeOrder.Row.Favourites, keys)
+        changed++
     }
 }

@@ -86,6 +86,14 @@ class OsVersionsTest {
     }
 
     @Test
+    fun `a version says what it brought in words of its own`() {
+        assertEquals("New in it: A calmer Home", OsVersions.brought("Neon Tokyo OS 1\n\nIn it: A calmer Home\n\n- Games: one start", 20000L))
+        assertTrue(OsVersions.brought("- Games: one start", 11050L)!!.startsWith("New in it: The TV's sound"))
+        // (under the TV there is room for three lines)
+        assertTrue(OsNews.NOW.length <= 150 && !OsNews.NOW.endsWith("."))
+    }
+
+    @Test
     fun `long notes are cut at a word`() {
         val b = OsVersions.brought("- " + "word ".repeat(80))!!
         assertTrue(b.length <= 190 && b.endsWith("word\u2026"))

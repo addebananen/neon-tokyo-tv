@@ -539,6 +539,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val order = remember { HomeOrder(appContext) }
     // The Home tiles: any apps Adrian picks, by package, in his order; the four favourites until then
     var homeKeys by remember { mutableStateOf(order.load(HomeOrder.Row.Favourites)) }
+    // (somebody else's row, or one just chosen in the guided start)
+    val rowChanged = HomeRowKept.changed
+    LaunchedEffect(rowChanged) { if (rowChanged > 0) homeKeys = order.load(HomeOrder.Row.Favourites) }
     var consoleOrder by remember { mutableStateOf(order.load(HomeOrder.Row.Consoles)) }
     var appOrder by remember { mutableStateOf(order.load(HomeOrder.Row.Apps)) }
     var hiddenApps by remember { mutableStateOf(order.hidden()) }
@@ -1280,7 +1283,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             drawRect(breath)
                             // (a picture of one's own is dimmed where the words are and no further: round 67 found
                             // its sky mustard to the middle of the screen)
-                            nightLeft(0.66f * litSide, if (ownNight != null) 0.46f else 0.6f, ownNight ?: NightFrame.Night)
+                            // (Home gone quiet has no clock or tabs there: their night goes most of the way with them, critic t17)
+                            nightLeft(0.66f * litSide * (1f - 0.6f * maxOf(hush, clockHush)), if (ownNight != null) 0.46f else 0.6f, ownNight ?: NightFrame.Night)
                         }
                     })
                     // The remote's volume as the water's own level, behind all that stands on Home

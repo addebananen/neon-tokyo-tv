@@ -219,7 +219,7 @@ internal object CaptureUse {
             val at = java.text.SimpleDateFormat("yyyy:MM:dd HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date(c.at))
             ExifInterface(part.path).apply { setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, at); setAttribute(ExifInterface.TAG_DATETIME, at); saveAttributes() }
         }
-        val id = when (val said = AlbumStore.add(context, part, "${c.game}.jpg")) {
+        val id = when (val said = AlbumStore.add(context, part, "${c.game}.jpg", from = c.game.takeIf { it != "Screen" })) {
             is AlbumStore.Added.In -> said.photo.id
             is AlbumStore.Added.Twice -> said.photo.id
             else -> null

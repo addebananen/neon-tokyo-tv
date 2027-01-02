@@ -17,6 +17,7 @@ import com.lumera.app.assist.AssistPrefs
 import com.lumera.app.assist.AssistTalk
 import com.lumera.app.assist.AssistVoice
 import com.lumera.app.assist.Calendars
+import com.lumera.app.assist.Island
 import com.lumera.app.assist.Learning
 import com.lumera.app.assist.PcLink
 import com.lumera.app.assist.VoiceLink
@@ -42,10 +43,12 @@ internal fun voiceRows(context: Context, profile: HomeProfile, tick: Int, change
         onDispose { Learning.take = null }
     }
     var gone by remember { mutableStateOf<String?>(null) }
+    // (the row tells how far it has come: no card over the page's own name meanwhile)
+    DisposableEffect(Unit) { Island.told(true); Assist.aside(); onDispose { Island.told(false) } }
     val fetched = Assist.fetched
     return listOfNotNull(
         if (here) null else OsSetRow("voice:fetch", "Get the voice", fetched?.let { "${(it * 100).toInt()} %" } ?: "820 MB", kind = RowKind.Act, glyph = Glyph.Download,
-            note = "Fetched once, then it hears and speaks on the box itself. Nothing you say leaves it") { Assist.fetchNow() },
+            note = if (fetched != null) "On its way. Carry on meanwhile, it goes on by itself" else "Fetched once, then it hears and speaks on the box itself. Nothing you say leaves it") { Assist.fetchNow() },
         if (may) null else OsSetRow("voice:mic", "Let it hear you", null, kind = RowKind.Act, glyph = Glyph.Mic, note = "The microphone is only on while you hold the button or it has asked you something") { ask.launch(Manifest.permission.RECORD_AUDIO) },
         OsSetRow("voice:who", "Voice", voice.listed, glyph = Glyph.Speaker, note = "${voice.says}. ${profile.name}’s own: every profile has the voice it likes",
             choices = AssistVoice.entries.map { SetChoice(it.name, it.listed, it.says) }, chosen = voice.name,
@@ -59,7 +62,7 @@ internal fun voiceRows(context: Context, profile: HomeProfile, tick: Int, change
         OsSetRow("voice:talk", "Answers aloud", remember(tick, id) { AssistPrefs.talk(context, id) }.title, glyph = Glyph.Note, note = "The answer always stands at the top of the picture as well",
             choices = AssistTalk.entries.map { SetChoice(it.name, it.title) }, chosen = AssistPrefs.talk(context, id).name,
             choose = { k -> AssistPrefs.setTalk(context, id, AssistTalk.valueOf(k)); changed() }),
-        OsSetRow("voice:sounds", "Its own sounds", if (AssistPrefs.sounds(context)) "On" else "Off", kind = RowKind.Toggle, on = AssistPrefs.sounds(context), glyph = Glyph.Note,
+        OsSetRow("voice:sounds", "Its own sounds", if (AssistPrefs.sounds(context)) "On" else "Off", kind = RowKind.Toggle, on = AssistPrefs.sounds(context), glyph = Glyph.Wave,
             note = "What it does is heard: a clock wound, popcorn, a door of water. Never while it listens, and softer while it speaks") { AssistPrefs.setSounds(context, !AssistPrefs.sounds(context)); changed() },
         OsSetRow("voice:button", "Talk button", if (learning) "Press it now" else if (button != 0) "Learned" else "The remote’s microphone", kind = RowKind.Act, glyph = Glyph.Mic,
             note = if (learning) "Press the button you want to talk with" else "Hold it and speak, or press it once. OK lets you choose another button") { learning = !learning },

@@ -61,7 +61,8 @@ internal object AlbumStore {
             _photos.value = list
             loaded = true
             // (what was taken out last time is gone for good now, and half of a picture never finished)
-            runCatching { gone(context).listFiles()?.forEach { it.delete() } }
+            // (and its small copy: what was taken out is out, critic 8)
+            runCatching { gone(context).listFiles()?.forEach { f -> if (list.none { it.id == f.nameWithoutExtension }) File(thumbs(context), "${f.nameWithoutExtension}.jpg").delete(); f.delete() } }
             runCatching { folder.listFiles { f -> f.name.endsWith(".part") && System.currentTimeMillis() - f.lastModified() > 3_600_000L }?.forEach { it.delete() } }
             lookAgain(context.applicationContext)
             return list
@@ -158,16 +159,16 @@ internal object AlbumStore {
     }
 
     /** [file], just arrived whole, put in the album; [file] itself is moved or deleted. Not for the main thread. */
-    fun add(context: Context, file: File, name: String = "", /** When the phone says it was saved, for one that doesn't say itself. */ saved: Long = 0L): Added {
+    fun add(context: Context, file: File, name: String = "", /** When the phone says it was saved, for one that doesn't say itself. */ saved: Long = 0L, /** What it was kept out of: a film, a video, a game. */ from: String? = null): Added {
         load(context)
         val id = md5(file)
-        _photos.value.firstOrNull { it.id == id }?.let { file.delete(); return Added.Twice(it) }
+        _photos.value.firstOrNull { it.id == id }?.let { file.delete(); if (it.from == null && from != null) { it.from = told(from); write(context) }; return Added.Twice(it) }
         if (_photos.value.size >= MOST) { file.delete(); return Added.Full }
         val looked = AlbumRead.look(id, file, System.currentTimeMillis(), saved)
         if (looked == null) { file.delete(); android.util.Log.w(TAG, "not a picture: $name"); return Added.NotAPicture }
         val ext = name.substringAfterLast('.', "jpg").lowercase().filter { it.isLetterOrDigit() }.take(5).ifEmpty { "jpg" }
         val kept = File(dir(context), "$id.$ext")
-        val photo = looked.kept(kept)
+        val photo = looked.kept(kept).also { it.from = from?.let(::told) }
         // (its small picture before it is in the list: a shelf never waits for one)
         makeThumb(context, looked)
         if (!file.renameTo(kept)) { file.delete(); return Added.NotAPicture }
@@ -179,6 +180,9 @@ internal object AlbumStore {
         android.util.Log.i(TAG, "in: ${photo.w}x${photo.h}, ${kept.length() / 1024} kB, taken ${photo.taken}, ${_photos.value.size} in the album")
         return Added.In(photo)
     }
+
+    /** A title as it is told under a clock: a video's is often a whole sentence. */
+    private fun told(from: String): String? = from.trim().ifEmpty { null }?.let { t -> if (t.length <= 44) t else t.take(43).substringBeforeLast(' ').trimEnd(',', ':', '-', '|', ' ') + "\u2026" }
 
     private fun makeThumb(context: Context, photo: Photo) = runCatching {
         val k = min(1f, THUMB.toFloat() / max(photo.w, photo.h))

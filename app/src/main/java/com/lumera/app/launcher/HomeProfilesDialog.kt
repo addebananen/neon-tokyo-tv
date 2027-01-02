@@ -130,8 +130,7 @@ fun HomeProfilesDialog(
             androidx.compose.animation.Crossfade(
                 roomWallpaper(who), animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 200 else 480), label = "WhoLight"
             ) { key ->
-                val theme = OsThemes.firstOrNull { it.key == key }
-                if (theme != null) LookLight(theme) { 1f } else LookLight({ 1f }) { OwnPictureOf(key) }
+                WhoWorld(key)
             }
         }
         // Neon Tokyo OS: the picker takes the whole screen over that light, a night deepest under
@@ -142,7 +141,15 @@ fun HomeProfilesDialog(
                     val more = if (com.lumera.app.os.OsAccess.contrast) 0.2f else 0f
                     val night = Color(0xFF050B1E)
                     drawRect(
-                        androidx.compose.ui.graphics.Brush.radialGradient(
+                        // (their world open above, the night rising from the foot where the faces stand: round 70
+                        // read a flat brown with no sea in it)
+                        if (editing == null) androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to night.copy(alpha = 0.14f + more),
+                            0.3f to night.copy(alpha = 0.2f + more),
+                            0.5f to night.copy(alpha = 0.66f + more),
+                            0.74f to night.copy(alpha = 0.78f + more / 2f),
+                            1f to night.copy(alpha = 0.86f + more / 2f)
+                        ) else androidx.compose.ui.graphics.Brush.radialGradient(
                             0f to night.copy(alpha = 0.62f + more),
                             0.55f to night.copy(alpha = 0.5f + more),
                             1f to night.copy(alpha = 0.34f + more),
@@ -151,7 +158,7 @@ fun HomeProfilesDialog(
                     )
                 } else Modifier
             ),
-            contentAlignment = Alignment.Center
+            contentAlignment = if (OsPicker && editing == null) Alignment.BottomCenter else Alignment.Center
         ) {
             AnimatedContent(
                 targetState = editing,
@@ -197,6 +204,33 @@ fun HomeProfilesDialog(
     }
 }
 
+/**
+ * The Home of whoever's face is in focus, behind them: their own picture, soft at first and then clear
+ * as it has been read, standing a little high so what is in it is seen over the faces. It drifts by a
+ * hair while one chooses, as Home's own film does.
+ */
+@Composable
+private fun WhoWorld(key: String) {
+    val context = LocalContext.current
+    val theme = OsThemes.firstOrNull { it.key == key }
+    if (theme != null) LookLight(theme) { 1f } else LookLight({ 1f }) { OwnPictureOf(key) }
+    val wide by produceState<ImageBitmap?>(null, key) { value = withContext(Dispatchers.IO) { wideRoomPicture(context.applicationContext, key) } }
+    val here by animateFloatAsState(if (wide != null) 1f else 0f, tween(if (com.lumera.app.os.OsAccess.still) 160 else 520), label = "WhoWorld")
+    val drift = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(key) { if (!com.lumera.app.os.OsAccess.still) drift.animateTo(1f, tween(14_000, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
+    wide?.let {
+        Image(
+            it, contentDescription = null, contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                alpha = here
+                val k = 1.24f + 0.025f * drift.value
+                scaleX = k; scaleY = k
+                translationY = -0.112f * size.height
+            }
+        )
+    }
+}
+
 @Composable
 private fun ProfileList(
     list: List<HomeProfile>,
@@ -233,9 +267,10 @@ private fun ProfileList(
     Column(
         modifier = Modifier
             .panelIn().then(if (OsPicker) Modifier else Modifier.homePanel(look, RoundedCornerShape(18.dp)))
-            .padding(horizontal = 30.dp, vertical = 24.dp),
+            // (low enough that the question stands under the picture's girl, never across her legs, critic t17)
+            .padding(start = 30.dp, end = 30.dp, top = 24.dp, bottom = if (OsPicker) 14.dp else 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(if (OsPicker) 26.dp else 18.dp)
+        verticalArrangement = Arrangement.spacedBy(if (OsPicker) 15.dp else 18.dp)
     ) {
         if (OsPicker) BasicText("Who\u2019s watching?", style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, color = Color.White))
         else PanelTitle("Who's home?", look)
@@ -256,6 +291,17 @@ private fun ProfileList(
                 )
             }
             if (list.size < MaxProfiles) AddCard(look, onAdd)
+        }
+        // (and what they were in the middle of, for the one in focus: whose evening it is, in a line)
+        if (OsPicker) {
+            val seen = rememberLastSeen(list)
+            val minute = rememberMinute()
+            val last = seen.firstOrNull { it.who.id == onFaceNow }
+            AnimatedContent(
+                last?.let { "${it.title}${it.part?.let { p -> ", $p" }.orEmpty()} \u00b7 ${if (it.now) "now" else boardAgo(it.at, minute)}" }.orEmpty(),
+                transitionSpec = { fadeIn(tween(200, delayMillis = 60)).togetherWith(fadeOut(tween(90))) using null },
+                contentAlignment = Alignment.Center, label = "WhoSaw", modifier = Modifier.height(18.dp)
+            ) { BasicText(it, style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White.copy(alpha = 0.78f)), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             // The look and layout of the profile that is home: style, glass, rows and icons
@@ -471,6 +517,9 @@ fun ProfileFace(profile: HomeProfile, modifier: Modifier = Modifier, letterSize:
     Box(modifier.clip(CircleShape).background(androidx.compose.ui.graphics.Brush.linearGradient(fill)), contentAlignment = Alignment.Center) {
         if (photo != null) {
             Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else if (os && (profile.name.isBlank() || UnnamedProfile.matches(profile.name))) {
+            // (nobody's name yet: the sign of a person, not the P of "Profile 2", critic t17)
+            NeonGlyph(Glyph.Person, Color.White, Modifier.size(with(androidx.compose.ui.platform.LocalDensity.current) { (letterSize * 1.15f).toDp() }), plain = true)
         } else {
             BasicText(
                 profile.name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "\u2022",
@@ -480,6 +529,8 @@ fun ProfileFace(profile: HomeProfile, modifier: Modifier = Modifier, letterSize:
         }
     }
 }
+
+private val UnnamedProfile = Regex("Profile \\d+")
 
 /** Neon Tokyo OS: the colours of the [i]th profile's face (light top left, deep bottom right). */
 internal fun faceColours(i: Int): Pair<Color, Color> = when (i % 6) {
@@ -601,7 +652,7 @@ private fun ProfileEditor(
         // A style brings its own glass and layout, or the ones this profile chose for it before; the rows under it then change them
         // Neon Tokyo OS: the themes have a picker of their own that tries each one on Home
         if (onThemes != null) OptionRow("Theme", look) {
-            PanelButton(osThemeName(profile.style, ProfileOwn.light(profile)), look, primary = true, modifier = Modifier.focusRequester(styleList)) { saveName(); onThemes() }
+            PanelButton(osThemeShort(profile.style, ProfileOwn.light(profile)), look, primary = true, modifier = Modifier.focusRequester(styleList)) { saveName(); onThemes() }
             PanelButton("Browse themes", look) { saveName(); onThemes() }
         } else OptionRow("Style", look) {
             HomeStyle.choices.forEach { style ->

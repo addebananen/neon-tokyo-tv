@@ -1128,7 +1128,8 @@ fun LiveTvPlayer(
             ) { score?.let { OsScoreChip(it, goalBy = goalBy) } }
 
             AnimatedVisibility(
-                visible = banner,
+                // (the goals so far lay over the match's own name and score)
+                visible = banner && !goalsMenu,
                 enter = fadeIn() + slideInVertically { it / 3 },
                 exit = fadeOut() + slideOutVertically { it / 3 },
                 modifier = Modifier.align(Alignment.BottomCenter)

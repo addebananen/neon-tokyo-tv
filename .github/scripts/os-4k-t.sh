@@ -400,7 +400,9 @@ if t_photos; then
     shot "home-photo-at-${at%%@*}"
   done
   t_home --es tide "$TIDE_CLOCK"; sleep 2
-  t_home --es glassweather rain; key DPAD_RIGHT; sleep 26
+  # (two presses with time between: the emulator's glass is drawn again at a press alone, and the first
+  # of them went before the weather was there, run 1155)
+  t_home --es glassweather rain; sleep 8; key DPAD_RIGHT; sleep 20; key DPAD_LEFT; sleep 4; key DPAD_RIGHT; sleep 22
   shot home-photo-rain
   t_home --es glassweather off; key DPAD_LEFT; sleep 3
   # The quiet Home over it, in the look's own clock
@@ -469,12 +471,22 @@ g0=$(t_count OsWelcome "in focus rest"); key DPAD_RIGHT; sleep 2; key DPAD_CENTE
 shot guide-rest
 key DPAD_RIGHT; sleep 5; shot guide-rest-skyline
 key DPAD_DOWN; sleep 5; shot guide-rest-album
-g0=$(t_count OsWelcome "in focus widgets"); key DPAD_LEFT; sleep 4; shot guide-rest-drive; key DPAD_CENTER; t_focus widgets "$g0"; sleep 4
+g0=$(t_count OsWelcome "in focus apps"); key DPAD_LEFT; sleep 4; shot guide-rest-drive; key DPAD_CENTER; t_focus apps "$g0"; sleep 6
+shot guide-apps
+# (one taken away, another put there; the row on the TV makes room)
+n0=$(t_count OsGuide "apps: "); key DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; t_wait OsGuide "apps: " "$n0" 10 || fail "the guide never took an app off Home"
+sleep 3; n0=$(t_count OsGuide "apps: "); key DPAD_DOWN DPAD_CENTER; t_wait OsGuide "apps: " "$n0" 10 || fail "the guide never changed the other app"
+sleep 4; key DPAD_RIGHT; sleep 1; key DPAD_CENTER; sleep 4; shot guide-apps-chosen
+g0=$(t_count OsWelcome "in focus widgets"); key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2; key DPAD_CENTER; t_focus widgets "$g0"; sleep 4
 shot guide-widgets
 key DPAD_CENTER; sleep 4; shot guide-widgets-one
 # (a day and a city ask which one: the first answer to one, the one under it to the other)
 n0=$(t_count OsGuide "asks Countdown"); key DPAD_RIGHT DPAD_CENTER; t_wait OsGuide "asks Countdown" "$n0" 15 || fail "the guide never asked which day"
-sleep 2; key DPAD_RIGHT; sleep 4; shot guide-widgets-day; key DPAD_CENTER; sleep 3
+sleep 2; key DPAD_RIGHT; sleep 4; shot guide-widgets-day
+# (a day of one's own: its page opens right here; left again, and the day above it taken)
+n0=$(t_count OsGuide "a day of one's own"); key DPAD_DOWN DPAD_DOWN DPAD_RIGHT DPAD_CENTER
+if t_wait OsGuide "a day of one's own" "$n0" 15; then sleep 7; shot guide-widgets-own-day; key BACK; sleep 5; shot guide-widgets-own-dials; key BACK; sleep 4; else fail "the guide never let one set up a day of one's own"; fi
+key DPAD_UP; sleep 3; key DPAD_CENTER; sleep 3
 n0=$(t_count OsGuide "asks City"); key DPAD_DOWN DPAD_CENTER; t_wait OsGuide "asks City" "$n0" 15 || fail "the guide never asked which city"
 sleep 4; shot guide-widgets-city; key DPAD_CENTER; sleep 4; shot guide-widgets-three
 g0=$(t_count OsWelcome "in focus voice"); key DPAD_DOWN; sleep 3; shot guide-widgets-on; key DPAD_CENTER; t_focus voice "$g0"; sleep 5
@@ -483,13 +495,15 @@ key DPAD_RIGHT; sleep 4; shot guide-voice-hana
 n0=$(t_count OsGuide "answers: Bluey"); key DPAD_LEFT; sleep 1; key DPAD_CENTER; t_wait OsGuide "answers: Bluey" "$n0" 10 || fail "the guide never took Bluey"
 sleep 2; SHOT_NOW=1 shot guide-voice-says-hello; sleep 6; shot guide-voice-onward
 # (nothing is fetched here: Later, the one beside it)
-g0=$(t_count OsWelcome "in focus tour"); key DPAD_RIGHT; sleep 1; key DPAD_CENTER; t_focus tour "$g0"; sleep 1
+g0=$(t_count OsWelcome "in focus tour"); key DPAD_RIGHT; sleep 1; key DPAD_CENTER; t_focus tour "$g0"; sleep 4
 SHOT_NOW=1 shot guide-tour
 n0=$(t_count OsGuide "shows Widgets"); t_wait OsGuide "shows Widgets" "$n0" 30 || echo "::warning::the tour of Home never came to the widgets"
-sleep 1; SHOT_NOW=1 shot guide-tour-widgets
+sleep 2; SHOT_NOW=1 shot guide-tour-widgets
 key DPAD_UP; sleep 4; shot guide-tour-settings
 g0=$(t_count OsWelcome "in focus practice"); key DPAD_DOWN; sleep 2; key DPAD_CENTER; t_focus practice "$g0"; sleep 2
 shot guide-practice
+n0=$(t_count OsGuide "did Arrow"); key DPAD_RIGHT; t_wait OsGuide "did Arrow" "$n0" 6 || fail "the guide never heard Right"
+sleep 1; SHOT_NOW=1 shot guide-practice-right; sleep 4
 # (OK held and Down for real; the emulator's own Home key opens its own launcher, so Home's two come by hand)
 n0=$(t_count OsGuide "did HoldOk"); adb shell input keyevent --longpress DPAD_CENTER; t_wait OsGuide "did HoldOk" "$n0" 6 || fail "the guide never heard OK held"
 sleep 1; SHOT_NOW=1 shot guide-practice-held
@@ -505,8 +519,9 @@ g0=$(t_count OsWelcome "in focus ready"); key DPAD_CENTER; t_focus ready "$g0"; 
 shot guide-ready
 key DPAD_RIGHT; sleep 1; g0=$(t_count OsWelcome "in focus more"); key DPAD_CENTER; t_focus more "$g0"; sleep 5
 shot guide-more
-key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 5; shot guide-more-phone
-key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 5; shot guide-more-games
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 5; shot guide-more-phone
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 6; shot guide-more-beside
+key DPAD_DOWN DPAD_DOWN; sleep 5; shot guide-more-games
 g0=$(t_count OsWelcome "in focus ready"); key BACK; t_focus ready "$g0"; sleep 2
 u0=$(t_count NeonHome "unveiled"); d0=$(t_count OsWelcome "done"); key DPAD_CENTER; t_wait OsWelcome "done" "$d0" 20 || fail "the guide never let go of Home"
 t_wait NeonHome "unveiled" "$u0" 20; sleep 20
@@ -521,7 +536,9 @@ n0=$(t_count OsWelcome "begins: Person, at .* again"); adb shell am start -a and
 t_wait OsWelcome "begins: Person, at .* again" "$n0" 30 || fail "a guide cut off didn't go on where it was"
 t_focus you "$g0"; sleep 4; shot guide-resumed
 n0=$(t_count OsWelcome "stays: not finished"); adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; t_wait OsWelcome "stays: not finished" "$n0" 15 || echo "::warning::Home in the unfinished guide was not heard"
-sleep 1; SHOT_NOW=1 shot guide-home-pressed
+sleep 4; shot guide-home-pressed
+# (asked: go on, and the step is there again with its focus)
+key DPAD_CENTER; sleep 3
 g0=$(t_count OsWelcome "in focus person"); key BACK; t_focus person "$g0"; sleep 2
 n0=$(t_count OsWelcome "never mind"); key BACK; t_wait OsWelcome "never mind" "$n0" 15 || fail "Back didn't take the new profile away again"
 sleep 24; shot guide-never
@@ -534,8 +551,6 @@ t_welcome 0 hello; sleep 4
 shot welcome-hello
 t_welcome 1 network; sleep 4
 shot welcome-network
-t_welcome 2 controllers; sleep 4
-shot welcome-controllers
 # (the phone as the remote: its code to scan, as the connect sheet's)
 p0=$(t_count OsWelcome "phone code drawn")
 t_welcome phone phone
@@ -551,7 +566,7 @@ key DPAD_CENTER; sleep 1; key DPAD_DOWN DPAD_CENTER; sleep 3
 shot welcome-you-typed
 t_welcome 3 look; sleep 7
 shot welcome-look
-key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; sleep 7
+key DPAD_RIGHT DPAD_DOWN; sleep 7
 shot welcome-look-yours
 # (the cat of the room: its coat, its name)
 t_welcome cat cat; sleep 5
@@ -567,14 +582,14 @@ if piece t2; then
 # ---- The weather outside on the glass: drops on the tile in focus, and frost ----
 # (the tile's drops take 14 s to gather, the software renderer a while more to draw them)
 # (a press first the emulator surely draws: the first after the start was lost, run 1067)
-key DPAD_RIGHT; sleep 4; t_home --es glassweather rain; key DPAD_RIGHT; sleep 26
+key DPAD_RIGHT; sleep 4; t_home --es glassweather rain; sleep 8; key DPAD_RIGHT; sleep 20; key DPAD_LEFT; sleep 4; key DPAD_RIGHT; sleep 22
 shot home-rain
-t_home --es glassweather snow; key DPAD_RIGHT; sleep 26
+t_home --es glassweather snow; sleep 8; key DPAD_RIGHT; sleep 20; key DPAD_LEFT; sleep 4; key DPAD_RIGHT; sleep 22
 shot home-frost
 t_home --es glassweather off; key DPAD_LEFT DPAD_LEFT DPAD_LEFT; sleep 3
 # ---- The quiet Home and its clock faces ----
-t_home --es ambient now
-t_wait HomeAmbient "quiet" 0 20 || echo "::warning::Home never went quiet"
+q0=$(t_count HomeAmbient "quiet"); t_home --es ambient now
+t_wait HomeAmbient "quiet" "$q0" 20 || echo "::warning::Home never went quiet"
 sleep 10
 shot home-quiet
 for face in neon stacked centre dial flip; do
@@ -630,11 +645,12 @@ t_neon 0.5 wake-intro
 t_neon 1.5 wake-intro-title
 t_tide() {
   local n0 d0
-  n0=$(t_count NeonHome "os intro: tide"); d0=$(t_count NeonHome "os intro done")
+  n0=$(t_count NeonHome "os intro drawn"); d0=$(t_count NeonHome "os intro done")
   t_home --es intro "tide@$1"
-  t_wait NeonHome "os intro: tide" "$n0" 20
-  # (at once: run 979's quicker emulator had let every held moment go before its picture)
-  sleep 5
+  # (once it is drawn, and at once then: run 979's quicker emulator let every held moment go before its
+  # picture, run 1189's slower one had Home on the screen still, five seconds after it had begun)
+  t_wait NeonHome "os intro drawn" "$n0" 20
+  sleep 2
   SHOT_NOW=1 shot "$2"
   t_wait NeonHome "os intro done" "$d0" 30
   sleep 2
@@ -644,24 +660,25 @@ t_tide 0.5 wake-tide
 # The old set warming up: the line of light, the picture opening out of it, then settled with the greeting
 t_crt() {
   local n0 d0
-  n0=$(t_count NeonHome "os intro: crt"); d0=$(t_count NeonHome "os intro done")
+  n0=$(t_count NeonHome "os intro drawn"); d0=$(t_count NeonHome "os intro done")
   t_home --es intro "crt@$1"
-  t_wait NeonHome "os intro: crt" "$n0" 20 || echo "::warning::the old TV wake never played"
+  t_wait NeonHome "os intro drawn" "$n0" 20 || echo "::warning::the old TV wake never played"
   # (the greeting's glow is slow to draw at 4K in software: run 51079084501 shot Home before it came)
-  sleep "${3:-5}"
+  sleep "${3:-2}"
   SHOT_NOW=1 shot "$2"
   t_wait NeonHome "os intro done" "$d0" 30
   sleep 2
 }
 t_crt 0.12 wake-crt-line
 t_crt 0.24 wake-crt-open
-t_crt 0.55 wake-crt-greeting 4
+t_crt 0.55 wake-crt-greeting 3
 # (the greeting gone, Home's clock and rows coming up under the set as it settles)
 t_crt 0.9 wake-crt-home
 adb logcat -d -s NeonHome:I | grep "os intro" > "$OUT/intro.txt" 2>&1
 grep -q "ADRIAN" "$OUT/intro.txt" || echo "::warning::the wake never greeted Adrian by name"
 
 # ---- Who's watching? as the box wakes: a second profile, the setting on, a wake played through ----
+t_home --es os_board family; sleep 3
 t_home --es os_profiles two
 sleep 2
 t_home --es os_ask_wake on
@@ -683,6 +700,7 @@ shot wake-whos-watching
 # (the next face: the light behind turns to that Home's)
 key DPAD_RIGHT; sleep 8
 shot wake-whos-watching-other
+t_home --es os_board default; sleep 2
 key BACK
 sleep 3
 t_home --es os_ask_wake off
@@ -694,19 +712,28 @@ t_access off
 t_settings motion
 shot motion-panel
 # (a list of its values: the room's TV shows the one in focus)
-t_to_row motion:lean 3
+t_to_row motion:lean 4
 t_ok_until "values motion:lean"; sleep 5
 key DPAD_DOWN; sleep 4
 shot motion-lean
+key BACK; sleep 3; t_to_row motion:icons 4; t_ok_until "values motion:icons"; sleep 5; shot motion-icons
 key BACK; sleep 4
-t_settings settings:access
+t_settings settings:access; sleep 6
+shot settings-access-motion
+t_to_row access:contrast; sleep 5; shot settings-access-contrast-off
 a0=$(t_count OsAccess "reduce motion on, contrast on")
 t_access both
 t_wait OsAccess "reduce motion on, contrast on" "$a0" 15
 sleep 6
 shot motion-panel-access
+t_to_row access:text; t_ok_until "values access:text"; sleep 3; key DPAD_DOWN DPAD_DOWN; sleep 5
+shot settings-access-text
+key BACK; sleep 3
+# (round 61 shot it while Home was still blurred under the panel going; run 1178 again: its own unveiling
+# counted, not the last one there was)
+u0=$(t_count NeonHome "unveiled")
 t_close
-# (round 61 shot it while Home was still blurred under the panel going)
+t_wait NeonHome "unveiled" "$u0" 30
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -o "unveiled\|veiled" | tail -n 1)" = unveiled ] && break; sleep 0.5; done
 sleep 12
 shot home-contrast

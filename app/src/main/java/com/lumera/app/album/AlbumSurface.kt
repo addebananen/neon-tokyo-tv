@@ -273,8 +273,8 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
 
     fun turn(by: Int) = on { it.turn(by) }
 
-    /** Play/Pause: what is on stands still, and goes on at the next press of anything that moves it. */
-    fun halt() { halted = if (halted == 0L) System.currentTimeMillis() else 0L; say(if (halted != 0L) "Holding still" else view.title) }
+    /** Play/Pause: what is on stands still, and goes on at the next press of anything that moves it; a remote with a key for each says which ([still]). */
+    fun halt(still: Boolean? = null) { halted = if (still ?: (halted == 0L)) (if (halted != 0L) halted else System.currentTimeMillis()) else 0L; say(if (halted != 0L) "Holding still" else view.title) }
 
     /** The picture in front now, or null. */
     val leading: Photo? get() = told?.second

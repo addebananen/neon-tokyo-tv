@@ -630,6 +630,9 @@ jobs:
           {
             echo "Neon Tokyo OS $VERSION_NAME"
             echo
+            # in words for who sits before the TV (os/OsNews.kt), unless the version before said the same
+            news=$(sed -n 's/^ *const val NOW = "\(.*\)"$/\1/p' app/src/main/java/com/lumera/app/os/OsNews.kt)
+            if [ -n "$news" ] && { [ -z "$before" ] || ! gh release view "$before" --repo "$GITHUB_REPOSITORY" --json body --jq .body | grep -qF "In it: $news"; }; then echo "In it: $news"; echo; fi
             # what it brought: the commits' own words since the version before it
             git log --no-merges --format='- %s' ${before:+"$before..HEAD"} -n 12 -- app/src/main app/src/os | sed 's/ *\[\(os\|tv\)-ci[^]]*\]//g'
             echo

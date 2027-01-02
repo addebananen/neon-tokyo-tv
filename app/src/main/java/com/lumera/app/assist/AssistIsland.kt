@@ -1,5 +1,6 @@
 package com.lumera.app.assist
 
+import android.util.Log
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
@@ -92,6 +93,10 @@ internal object Island {
     private val over = mutableIntStateOf(0)
     val aside get() = over.intValue > 0
     fun besides(on: Boolean) { over.intValue = (over.intValue + if (on) 1 else -1).coerceAtLeast(0) }
+    /** A page that tells of the fetching itself is open: the island says nothing of it there. */
+    private val tells = mutableIntStateOf(0)
+    val toldHere get() = tells.intValue > 0
+    fun told(on: Boolean) { tells.intValue = (tells.intValue + if (on) 1 else -1).coerceAtLeast(0) }
     /** It is out on a journey ([Trips]). */
     var away by mutableStateOf(false)
         private set
@@ -172,9 +177,10 @@ internal fun AssistIslandUi(shown: Boolean) {
     val reply = (face as? Face.Answer)?.reply
     // (the words wait until it has done what they tell of)
     var told by remember { mutableStateOf<Reply?>(null) }
-    // (told by its own clock: a slow frame holds the words back with the body, never lets them run ahead of it)
-    LaunchedEffect(reply) { if (reply == null) told = null else { if (!still) withTimeoutOrNull(2_600L) { snapshotFlow { mate.frame.intValue; mate.did(reply.act) }.first { it } }; told = reply } }
+    // (told by its own clock: a slow frame holds the words back with the body, but an answer is never kept from anyone for more than a breath)
+    LaunchedEffect(reply) { if (reply == null) told = null else { if (!still) withTimeoutOrNull((reply.act.tells * 1000).toLong() + LATE) { snapshotFlow { mate.frame.intValue; mate.did(reply.act) }.first { it } }; told = reply; Log.i("NeonAssist", "the words stand: ${reply.title.length} letters") } }
     val come by remember(mate) { derivedStateOf { mate.frame.intValue; mate.out && mate.buddy.act != Act.Enter } }
+    val gone by remember(mate) { derivedStateOf { mate.frame.intValue; !mate.out } }
     val kind = kindOf(face)
     val first = drops.firstOrNull()
     val about = reply?.key?.let { k -> drops.firstOrNull { it.key == k } }
@@ -215,8 +221,8 @@ internal fun AssistIslandUi(shown: Boolean) {
     val lead by animateDpAsState(LEAD + Trips.RADIUS * things, spring(0.82f, 340f), label = "lead")
     Box(Modifier.fillMaxWidth().height(ROOM), contentAlignment = BiasAlignment(side, -1f)) {
         Row(Modifier.padding(top = TOP, end = 48.dp * side.coerceAtLeast(0f)).height(OPEN), verticalAlignment = Alignment.CenterVertically) {
-            // the one who answers, over the left end of what it says
-            val seat by animateDpAsState(if (!spoken || Island.away) 0.dp else if (says) OPEN - TUCK else OPEN, spring(0.78f, 340f), label = "seat")
+            // the one who answers, over the left end of what it says; as it leaves, what stays moves in only once it is gone
+            val seat by animateDpAsState(if (Island.away || !spoken && (gone || still)) 0.dp else if (spoken && says) OPEN - TUCK else OPEN + (if (spoken) 0.dp else 6.dp), spring(0.78f, 340f), label = "seat")
             Box(
                 Modifier.zIndex(1f).width(seat).height(OPEN)
                     // (its seat is as high as it is wide once it has sat down)
@@ -392,15 +398,17 @@ internal fun DrawScope.drop(fill: Float, tint: Color, lit: Float, rim: Float = 0
     clipPath(glass) {
         if (lit > 0f) drawRect(Brush.verticalGradient(listOf(Color(0xFFFFD08A), Color(0xFFF59A3A))), alpha = lit)
         else if (fill > 0.002f) {
-            val top = h * (1f - fill); val amp = 1.1f * dp; val long = (w / (62 * dp)).coerceIn(2.2f, 9f); val n = 40
+            val top = h * (1f - fill); val soft = 3.5f * dp; val amp = 1.1f * dp; val long = (w / (62 * dp)).coerceIn(2.2f, 9f); val n = 40
             fun y(u: Float) = top - amp * sin(PI.toFloat() * (0.12f + 0.76f * u)) * (sin(u * long) * 0.62f + sin(u * long * 2.3f) * 0.38f)
-            val water = Path().apply { moveTo(0f, h); for (i in 0..n) lineTo(w * i / n, y(i / n.toFloat())); lineTo(w, h); close() }
-            drawPath(water, Brush.verticalGradient(listOf(lerp(deep, Color(0xFF0A1A3C), 0.25f).copy(alpha = 0.46f), lerp(deep, tint, 0.10f).copy(alpha = 0.62f)), startY = top, endY = h))
+            // (its surface is soft: a hard edge read as a dark stripe along a glass that was almost full)
+            val water = Path().apply { moveTo(0f, h); for (i in 0..n) lineTo(w * i / n, y(i / n.toFloat()) - soft); lineTo(w, h); close() }
+            val low = lerp(deep, Color(0xFF0A1A3C), 0.25f); val edge = (3 * soft / (h - top + 2 * soft)).coerceIn(0.01f, 0.9f)
+            drawPath(water, Brush.verticalGradient(0f to low.copy(alpha = 0f), edge to low.copy(alpha = 0.46f), 1f to lerp(deep, tint, 0.10f).copy(alpha = 0.62f), startY = top - 2 * soft, endY = h))
             // (its surface is seen at the walls, where it climbs the glass, and never through a word)
             if (fill < 0.97f) {
                 val line = Path().apply { for (i in 0..n) if (i == 0) moveTo(0f, y(0f)) else lineTo(w * i / n, y(i / n.toFloat())) }
                 val wall = (h * 0.42f / w).coerceAtMost(0.5f); val light = lerp(tint, Color.White, 0.55f)
-                drawPath(line, Brush.horizontalGradient(0f to light.copy(alpha = 0.95f), wall to light.copy(alpha = 0f), 1f - wall to light.copy(alpha = 0f), 1f to light.copy(alpha = 0.95f)), style = Stroke(1.2f * dp))
+                drawPath(line, Brush.horizontalGradient(0f to light.copy(alpha = 0.70f), wall to light.copy(alpha = 0f), 1f - wall to light.copy(alpha = 0f), 1f to light.copy(alpha = 0.70f)), style = Stroke(1.2f * dp))
             }
         }
         // the lamp in the room, a breath of it along the upper wall
@@ -416,3 +424,5 @@ private val REST: Dp = 32.dp
 private val OPEN: Dp = 54.dp
 /** How far the glass goes in behind the one who stands before it. */
 private val TUCK: Dp = 26.dp
+/** How long the words wait for the one who brings them beyond what it does first, in milliseconds. */
+private const val LATE = 800L

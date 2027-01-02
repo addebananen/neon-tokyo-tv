@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -84,7 +85,12 @@ internal fun AlbumDreamViews() {
     if (n == null) { AlbumDreamCard(); return }
     Crossfade(n, animationSpec = tween(520), label = "albumViews") { (v, picture) ->
         Box(Modifier.fillMaxSize()) {
-            Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            // (a show, not a row of stills: each comes slowly nearer for as long as it is there, or goes away)
+            val near = remember { androidx.compose.animation.core.Animatable(0f) }
+            val still = com.lumera.app.os.OsAccess.still
+            LaunchedEffect(Unit) { if (!still) near.animateTo(1f, tween(6_500, easing = androidx.compose.animation.core.LinearEasing)) }
+            val comes = v.ordinal % 2 == 0
+            Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { if (!still) (1.005f + 0.06f * (if (comes) near.value else 1f - near.value)).let { scaleX = it; scaleY = it } })
             BasicText(
                 v.title, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 10.5.sp, color = Color.White),
                 modifier = Modifier.align(Alignment.TopEnd).padding(9.dp).background(Color(0xB3060C1C), RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 3.dp)
@@ -99,7 +105,9 @@ internal fun OwnPhotoCard() {
     val app = LocalContext.current.applicationContext
     val on = onHome(app)
     val photos by AlbumStore.photos.collectAsState()
-    FromFile(on ?: photos.firstOrNull()?.id, on?.let(AlbumCards::small)) { withContext(Dispatchers.IO) { ownPicture(app, on) } }
+    // (no photo at all is known at once: its card stood empty while that was read, whole-OS round 70)
+    val bare = remember(on, photos) { on == null && photos.isEmpty() && !AlbumStore.any(app) }
+    FromFile(on ?: photos.firstOrNull()?.id, on?.let(AlbumCards::small), bare) { withContext(Dispatchers.IO) { ownPicture(app, on) } }
 }
 
 private fun onHome(context: Context): String? = HomeProfiles.get(context).active().background?.takeIf { it.endsWith(".jpg") }
@@ -111,7 +119,7 @@ private fun ownPicture(context: Context, on: String?): Bitmap? =
         ?: AlbumStore.load(context).let { all -> all.firstOrNull { AlbumWallpaper.fills(it) } ?: all.firstOrNull() }?.let { BitmapFactory.decodeFile(AlbumStore.thumb(context, it).path) }
 
 @Composable
-private fun FromFile(of: Any?, ready: Bitmap?, read: suspend () -> Bitmap?) {
+private fun FromFile(of: Any?, ready: Bitmap?, bare: Boolean = false, read: suspend () -> Bitmap?) {
     var picture by remember { mutableStateOf(ready?.asImageBitmap()) }
     // (the plain prints say that there are no pictures: never while they are only being read)
     var none by remember { mutableStateOf(false) }
@@ -122,7 +130,7 @@ private fun FromFile(of: Any?, ready: Bitmap?, read: suspend () -> Bitmap?) {
     }
     val p = picture
     if (p != null) Image(p, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-    else if (none) Blank() else Box(Modifier.fillMaxSize().background(Table))
+    else if (none || bare) Blank() else Box(Modifier.fillMaxSize().background(Table))
 }
 
 /** The table the prints lie on, there from the first frame: a picture still being read was a black hole in the row. */

@@ -567,6 +567,10 @@ internal fun osThemeName(style: HomeStyle, light: String = DeepBlueTide.hold): S
     it.style == style && (it.light == null || it.light == light)
 }?.name ?: style.title
 
+/** The same, short: what its look is called on its card ("Northern Lights" in the guide was "Deep Blue Northern Lights" in Settings). */
+internal fun osThemeShort(style: HomeStyle, light: String = DeepBlueTide.hold): String =
+    osThemeName(style, light).let { n -> if (n.startsWith("Deep Blue ")) n.removePrefix("Deep Blue ") else n }
+
 /** The kinds of theme the picker offers, one tab each. */
 internal enum class ThemeTab(val title: String, val use: String) {
     // (a new tab gets its line in OsGuide.themes: what the guided start says of it)
@@ -986,7 +990,7 @@ private fun dreamPicks(context: android.content.Context, wallpaper: String, own:
         ),
         if (com.lumera.app.os.NeonOs.box) ThemePick(
             OWN_ALBUM, "Your album", "Your album",
-            "Your own pictures whole, on this day in other years, as a mosaic, a gallery wall, prints on a table, rivers, lanterns, or a little of each. Each in its real resolution.",
+            "Your own pictures whole, on this day in other years, as a mosaic, a gallery wall, prints on a table, a contact sheet, rivers, lanterns, or a little of each. Each in its real resolution.",
             listOf("Your own", "Eight views"), group, dream = com.lumera.app.dream.NeonDreamStyle.ALBUM
         ) else null,
         if (com.lumera.app.dream.DreamVideo.exists(context)) ThemePick(
@@ -1032,6 +1036,15 @@ internal fun roomPicture(context: Context?, key: String): ImageBitmap? {
     val look = if (theme.style != HomeStyle.DeepBlue) null else if (theme.light.isNullOrEmpty()) DeepBlueTide.turn().nearest else theme.light
     return ThemeThumbs.load(context, ThemeThumbs.nowKey(key), theme.style, look)
 }
+
+/** The same picture as wide as a screen, for who stands before it: read afresh, kept by nobody but the page that shows it. */
+internal fun wideRoomPicture(context: Context, key: String): ImageBitmap? {
+    if (key.startsWith(OWN_FILE)) return ThemeThumbs.wideFile(key.removePrefix(OWN_FILE))
+    val theme = OsThemes.firstOrNull { it.key == key } ?: return null
+    val look = if (theme.style != HomeStyle.DeepBlue) null else if (theme.light.isNullOrEmpty()) DeepBlueTide.turn().nearest else theme.light
+    return ThemeThumbs.read(context, key, theme.style, look, WIDE)
+}
+private const val WIDE = 1280
 
 /** A picture of one's own behind Home, small, by its key from [roomWallpaper]. */
 @Composable
@@ -1190,7 +1203,7 @@ internal fun WelcomeLooks(
     LaunchedEffect(picks) { if (focused != null && focused !in picks) focused = picks.last() }
     LaunchedEffect(focused) {
         val pick = focused ?: return@LaunchedEffect
-        onFocused(pick.name, pick.blurb.typeset())
+        onFocused(pick.name, OsGuide.looks[if (pick.key == OWN_PHOTO) "photo" else if (pick.key.startsWith(OsPhotoLooks.KEY)) "photo:made" else pick.key] ?: pick.blurb.typeset())
         // (its own picture behind the welcome at once: Home takes seconds to put a look on)
         onTried(pick.theme, pick.key)
         delay(350)
@@ -1199,8 +1212,8 @@ internal fun WelcomeLooks(
         HomeSheets.touch()
     }
     DisposableEffect(Unit) { onDispose { clearTried() } }
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        picks.forEach { pick ->
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { picks.chunked(2).forEach { pair -> Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        pair.forEach { pick ->
             ThemeCard(
                 pick.label,
                 inUse = pick === worn,
@@ -1217,7 +1230,7 @@ internal fun WelcomeLooks(
                 }
             ) { k -> CardPicture(pick, inUseOf(profile), k, mark = false) }
         }
-    }
+    } } }
 }
 
 /**
@@ -1304,7 +1317,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                 else savedPick(OsMyLooks.worn(context, profile, inUse.key), "Put together by you:", "Your mix")
             // (the card that mixes, and beside it the mix as a look like any other: OK wears a look on every
             // card but the one that says it mixes, round 63)
-            val dealtNow = "Dealt for you, its parts chosen to go together:"
+            val dealtNow = "Mixed for you, its parts chosen to go together:"
             listOfNotNull(now) + own + listOfNotNull(
                 savedPick(mix, dealtNow, "New each time"), savedPick(mix.called(OsMyLooks.DEALT, mix.name), dealtNow, "Just mixed")
             ) + made + rest
@@ -1746,7 +1759,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
     }
     menuOf?.let { pick ->
         if (pick.key == OsMyLooks.DEALT) MixMenu(
-            mix.name, wallpaper = pick.label.let { _ -> OsThemes.firstOrNull { it.key == mix.theme }?.name.orEmpty() },
+            mix.name, { savedPick(mix, "")?.let { LookPicture(it, inUse, LookMenuWide) } }, wallpaper = pick.label.let { _ -> OsThemes.firstOrNull { it.key == mix.theme }?.name.orEmpty() },
             // (what the menu shows now: halves dealt again since it opened are the look that gets the name)
             onName = { menuOf = null; naming = savedPick(mix.called(OsMyLooks.DEALT, mix.name), "") ?: pick },
             onBeside = { menuOf = null; beside = (savedPick(mix.called(OsMyLooks.DEALT, mix.name), "") ?: pick) to LookLine() },
@@ -1754,7 +1767,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             onDeal = { keepWallpaper -> mix = dealAgain(mix, keepWallpaper); savedPick(mix, "")?.let { tryOn(it) }; android.util.Log.i("OsThemes", "dealt again ${mix.name}: ${mix.theme}") },
             onClose = { menuOf = null }
         ) else if (pick.key.startsWith(OsPhotoLooks.KEY)) PhotoLookMenu(
-            pick.name, OsPhotoLooks.list.firstOrNull { it.look.key == pick.key }?.day, OsPhotoLooks.list.firstOrNull { it.look.key == pick.key }?.light,
+            pick.name, { LookPicture(pick, inUse, LookMenuWide) }, OsPhotoLooks.list.firstOrNull { it.look.key == pick.key }?.day, OsPhotoLooks.list.firstOrNull { it.look.key == pick.key }?.light,
             onName = { menuOf = null; naming = pick },
             onBeside = { menuOf = null; beside = pick to LookLine() },
             onColours = {
@@ -1768,7 +1781,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             },
             onClose = { menuOf = null }
         ) else OwnLookMenu(
-            pick.name,
+            pick.name, { LookPicture(pick, inUse, LookMenuWide) },
             onRename = { menuOf = null; naming = pick },
             onBeside = { menuOf = null; beside = pick to LookLine() },
             onRemove = { menuOf = null; OsMyLooks.forget(context, pick.key); removed++ },
@@ -1782,6 +1795,8 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             title = if (pick.key.startsWith("mine:")) "Rename this look" else "Name this look",
             initial = if (pick.key == OsMyLooks.WORN) "My look" else pick.name,
             face = null, maxLength = 18, extra = "0123456789", mark = Glyph.Palette,
+            // (the look itself on the TV while it gets its name, not a blank blue one, critic t17)
+            onTv = { LookPicture(pick, inUse, 300.dp) },
             onDone = { n ->
                 naming = null
                 when {
@@ -1805,10 +1820,10 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
 
 /** What can be done with a look of one's own: another name, or gone (asked twice). */
 @Composable
-private fun OwnLookMenu(name: String, onRename: () -> Unit, onBeside: () -> Unit, onRemove: () -> Unit, onClose: () -> Unit) {
+private fun OwnLookMenu(name: String, picture: @Composable () -> Unit, onRename: () -> Unit, onBeside: () -> Unit, onRemove: () -> Unit, onClose: () -> Unit) {
     var asked by remember { mutableStateOf(false) }
     LaunchedEffect(asked) { if (asked) { delay(4000); asked = false } }
-    LookMenu(name, "A look of yours", onClose) { look, first ->
+    LookMenu(name, "A look of yours", picture, onClose) { look, first ->
         PanelButton("Rename", look, sheet = true, modifier = first, onClick = onRename)
         PanelButton("See it beside yours", look, sheet = true, onClick = onBeside)
         PanelButton(if (asked) "OK again to remove it" else "Remove", look, sheet = true) { if (asked) onRemove() else asked = true }
@@ -1826,11 +1841,11 @@ private fun photoNight(light: String?): Color {
 
 /** What can be done with a look made of a photo: another photo in its place, the rest chosen anew round this one, or a name to keep it by. */
 @Composable
-private fun PhotoLookMenu(name: String, day: String?, light: String?, onName: () -> Unit, onBeside: () -> Unit, onColours: () -> Unit, onPhoto: (said: (Boolean) -> Unit) -> Unit, onClose: () -> Unit) {
+private fun PhotoLookMenu(name: String, picture: @Composable () -> Unit, day: String?, light: String?, onName: () -> Unit, onBeside: () -> Unit, onColours: () -> Unit, onPhoto: (said: (Boolean) -> Unit) -> Unit, onClose: () -> Unit) {
     // (a photo made ready takes a second or two: the button says so at the press)
     var busy by remember { mutableStateOf(false) }
     var none by remember { mutableStateOf(false) }
-    LookMenu(name, if (day != null) "Made of your photo from $day" else "Made of your photo", onClose, night = photoNight(light)) { look, first ->
+    LookMenu(name, if (day != null) "Made of your photo from $day" else "Made of your photo", picture, onClose, night = photoNight(light)) { look, first ->
         PanelButton(if (none) "No more photos" else if (busy) "One moment\u2026" else "Another photo", look, sheet = true, modifier = first) {
             if (!busy) { busy = true; none = false; onPhoto { found -> busy = false; none = !found } }
         }
@@ -1843,8 +1858,8 @@ private fun PhotoLookMenu(name: String, day: String?, light: String?, onName: ()
 
 /** What can be done with a mix: one half of it held while the other is dealt again, seen on Home behind at each press, or a name. */
 @Composable
-private fun MixMenu(name: String, wallpaper: String, onName: () -> Unit, onBeside: () -> Unit, onDeal: (keepWallpaper: Boolean) -> Unit, onClose: () -> Unit) {
-    LookMenu(name, "On $wallpaper. Keep one half and deal the other again", onClose) { look, first ->
+private fun MixMenu(name: String, picture: @Composable () -> Unit, wallpaper: String, onName: () -> Unit, onBeside: () -> Unit, onDeal: (keepWallpaper: Boolean) -> Unit, onClose: () -> Unit) {
+    LookMenu(name, "On $wallpaper. Keep the picture or the colours, and change the other", picture, onClose) { look, first ->
         PanelButton("New wallpaper", look, sheet = true, modifier = first) { onDeal(false) }
         PanelButton("New colours", look, sheet = true) { onDeal(true) }
         PanelButton("Name and wear it", look, sheet = true, onClick = onName)
@@ -1855,7 +1870,7 @@ private fun MixMenu(name: String, wallpaper: String, onName: () -> Unit, onBesid
 
 /** A look's own menu, low over the picker, on a plate of night of its own: nothing of the picker reads through it. */
 @Composable
-private fun LookMenu(name: String, says: String, onClose: () -> Unit, /** The plate's own night: a look of a photo has its photo's. */ night: Color = Color(0xFF0A1224), buttons: @Composable androidx.compose.foundation.layout.RowScope.(HomeLook, Modifier) -> Unit) {
+private fun LookMenu(name: String, says: String, /** The look as it is now, beside its name: new colours are seen there as they are pressed for. */ picture: @Composable () -> Unit, onClose: () -> Unit, /** The plate's own night: a look of a photo has its photo's. */ night: Color = Color(0xFF0A1224), buttons: @Composable androidx.compose.foundation.layout.RowScope.(HomeLook, Modifier) -> Unit) {
     val look = LocalHomeLook.current
     val first = remember { FocusRequester() }
     var landed by remember { mutableStateOf(false) }
@@ -1872,9 +1887,15 @@ private fun LookMenu(name: String, says: String, onClose: () -> Unit, /** The pl
                     .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.3f), Color.White.copy(alpha = 0.1f))), RoundedCornerShape(20.dp))
                     .padding(horizontal = 26.dp, vertical = 20.dp)
             ) {
-                PanelTitle(name, look)
-                Spacer(Modifier.height(4.dp))
-                BasicText(says.typeset(), style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White.copy(alpha = 0.72f)), maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(LookMenuWide, LookMenuWide * 9f / 16f).clip(RoundedCornerShape(12.dp)).background(Color.Black).border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(12.dp))) { picture() }
+                    Spacer(Modifier.width(20.dp))
+                    Column {
+                        PanelTitle(name, look)
+                        Spacer(Modifier.height(4.dp))
+                        BasicText(says.typeset(), style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.72f)), maxLines = 2, modifier = Modifier.widthIn(max = 380.dp))
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     buttons(look, Modifier.focusRequester(first).onFocusChanged { if (it.isFocused) landed = true })
@@ -1882,6 +1903,14 @@ private fun LookMenu(name: String, says: String, onClose: () -> Unit, /** The pl
             }
         }
     }
+}
+
+private val LookMenuWide = 196.dp
+
+/** The look [pick] as its card shows it, [width] across, melting into the next as it changes. */
+@Composable
+private fun LookPicture(pick: ThemePick, inUse: OsTheme, width: androidx.compose.ui.unit.Dp) = Box(Modifier.fillMaxSize()) {
+    androidx.compose.animation.Crossfade(pick, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 120 else 240), label = "LookPicture") { p -> Magnified(width) { CardPicture(p, inUse, 1f, mark = false) } }
 }
 
 /** A card's picture (164 dp across) at [width], everything in it as much larger. */
@@ -1913,7 +1942,7 @@ internal fun GuideCard(label: String, inUse: Boolean, modifier: Modifier, waitin
     ThemeCard(label, inUse, modifier, waiting = waiting, onFocus = onFocus, onPick = onPick) { picture() }
 
 /** What a whole look dresses, one after the other in the large picture while its card has the focus. */
-private enum class LookPart(val said: String) { Home("Home"), Quiet("Home gone quiet"), YouTube("YouTube"), Films("Films") }
+private enum class LookPart(val said: String) { Home("Home"), Quiet("When you leave it alone"), YouTube("YouTube"), Films("Films") }
 
 /**
  * The card in focus as its large picture. The glass and the icons are shown on a whole little Home;
@@ -2487,6 +2516,8 @@ private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
         // (the old set plays as far as its settled picture with the greeting and holds there: played
         // to its end it is plain Home, the same as Straight to Home beside it, round t2)
         val end = if (style == "crt") 0.74f else 1f
+        // (the old set is looked at with its picture on for a moment first: the card in focus was a black screen, critic t17)
+        if (style == "crt") delay(900)
         while (true) {
             clock.snapTo(0f)
             clock.animateTo(end, tween((when (style) { "neon" -> 2600; "crt" -> CRT_MS; else -> 2000 } * end).toInt(), easing = androidx.compose.animation.core.LinearEasing))
@@ -3284,11 +3315,24 @@ private object ThemeThumbs {
 
     fun load(context: Context, key: String, style: HomeStyle, look: String?): ImageBitmap? {
         cached(key)?.let { return it }
+        val image = read(context, key, style, look, 400) ?: return null
+        synchronized(this) { pictures[key] = image }
+        return image
+    }
+
+    fun wideFile(path: String): ImageBitmap? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth, WIDE) })
+    }.getOrNull()?.asImageBitmap()?.also { it.prepareToDraw() }
+
+    /** The picture read from the box itself, at least [least] px wide where it has them. */
+    fun read(context: Context, key: String, style: HomeStyle, look: String?, least: Int): ImageBitmap? {
         val bitmap = runCatching {
             if (look != null && look != "day") {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 context.assets.open("tide/still_$look.webp").use { BitmapFactory.decodeStream(it, null, bounds) }
-                val options = BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth) }
+                val options = BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth, least) }
                 context.assets.open("tide/still_$look.webp").use { BitmapFactory.decodeStream(it, null, options) }
             } else {
                 val id = when {
@@ -3298,18 +3342,16 @@ private object ThemeThumbs {
                 } ?: return@runCatching null
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeResource(context.resources, id, bounds)
-                BitmapFactory.decodeResource(context.resources, id, BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth) })
+                BitmapFactory.decodeResource(context.resources, id, BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth, least) })
             }
         }.getOrNull() ?: return null
-        val image = bitmap.asImageBitmap().also { it.prepareToDraw() }
-        synchronized(this) { pictures[key] = image }
-        return image
+        return bitmap.asImageBitmap().also { it.prepareToDraw() }
     }
 
     /** A power of two that brings a picture to about 400 px across (the card is 164 dp, lifted 1.1). */
-    private fun sample(width: Int): Int {
+    private fun sample(width: Int, least: Int = 400): Int {
         var s = 1
-        while (width / (s * 2) >= 400) s *= 2
+        while (width / (s * 2) >= least) s *= 2
         return s
     }
 }
