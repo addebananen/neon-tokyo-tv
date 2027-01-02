@@ -1,0 +1,7 @@
+--------- beginning of main
+--------- beginning of system
+01-02 09:26:36.942  3416  3416 I NeonSubs: phone code shown
+01-02 09:26:36.942  3416  3416 I NeonSubs: phone page :8095/3qydpm
+01-02 09:26:39.245  3416 17929 I NeonSubs: phone subtitle: 70 bytes, srt, en
+01-02 09:26:39.246  3416  3416 I NeonSubs: phone subtitle added: true
+01-02 09:26:39.248  3416  3416 I NeonSubs: beside the film: 1 lines, it plays on

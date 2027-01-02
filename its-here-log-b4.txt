@@ -1,0 +1,4 @@
+01-02 02:53:24.380  3433  3433 I NeonFilm: tell me when it's here: asked Pirates of the Caribbean: The Curse of the Black Pearl (tt0325980)
+01-02 02:54:14.843 19472 19472 I NeonFilm: tell me when it's here: Pirates of the Caribbean: The Curse of the Black Pearl is here, 4K Dolby Vision
+01-02 02:57:17.911 19472 19472 I NeonFilm: tell me when it's here: open Pirates of the Caribbean: The Curse of the Black Pearl
+01-02 02:57:21.632 19472 19472 I NeonFilm: tell me when it's here: done tt0325980

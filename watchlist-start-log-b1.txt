@@ -1,0 +1,10 @@
+01-02 01:14:53.958  3334  3334 I NeonFilm: watchlist start: 12 ideas, first The Murder of JonBenét Ramsey
+01-02 01:15:09.344  3334  3334 I NeonFilm: watchlist start: keep The Murder of JonBenét Ramsey
+01-02 01:15:09.379  3334 12991 I TitleMenu: my list add tt31614143
+01-02 01:15:22.836  3334  3334 I NeonFilm: watchlist start: keep Permafrost
+01-02 01:15:22.876  3334 12991 I TitleMenu: my list add tt39396318
+01-02 01:15:29.051  3334  3334 I NeonFilm: watchlist start: off Permafrost
+01-02 01:15:29.076  3334 12096 I TitleMenu: my list remove tt39396318
+01-02 01:15:31.678  3334  3334 I NeonFilm: watchlist start: keep Permafrost
+01-02 01:15:31.705  3334 13548 I TitleMenu: my list add tt39396318
+01-02 01:15:36.766  3334  3334 I NeonFilm: watchlist start: see the list, 2

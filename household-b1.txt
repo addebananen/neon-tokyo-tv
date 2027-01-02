@@ -1,0 +1,1 @@
+01-02 01:00:26.050  3334  3410 I NeonProfiles: the film app takes a Home's profile: 1

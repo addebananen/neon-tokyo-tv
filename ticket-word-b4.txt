@@ -1,0 +1,4 @@
+01-02 02:49:42.311  3433 12445 I NeonWatched: stamped: Beautiful
+01-02 02:49:51.955  3433  3433 I NeonFilm: year: a window lights in December
+01-02 02:50:06.218  3433  3433 I NeonWatched: a word for it: Tokyo Nights
+01-02 02:50:12.747  3433  3433 I NeonWatched: stamped: Funny

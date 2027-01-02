@@ -1,0 +1,68 @@
+12-30 10:31:41.889  3877  3877 I NeonYouTube: card menu rows: Start radio from this song|Listen together|Dislike|Save to a playlist on this TV|Go to album|Go to Queen|Sleep timer|Fade between songs: Off|Radio plays: As it comes|Share|Clear this queue|Save queue as a playlist on this TV
+12-30 10:32:31.954  3877  3877 I NeonYouTube: card menu rows: Play now|Move it|Remove from queue|Like|Start radio from this song|Save to a playlist on this TV|Go to Queen|Share
+12-30 10:32:43.896  3877  3877 I NeonYouTube: card menu rows: Play now|Play next|Move it|Remove from queue|Like|Start radio from this song|Save to a playlist on this TV|Go to Queen|Share
+12-30 10:38:55.720  3877  3877 I NeonYouTube: on this TV: new playlist 'Party, 30 Dec' (p1)
+12-30 10:41:17.964 11816 11816 I NeonYouTube: card menu rows: Play|Play next|Add to queue|Like|Save to a playlist on this TV|Start radio|More from Queen|Less of Queen|Share
+12-30 10:42:14.658 11816 11816 I NeonYouTube: card menu rows: Open the artist|More of Queen|Less of Queen|Forget what was played
+12-30 10:43:26.097 12915 12915 I NeonYouTube: stand-in account: being made
+12-30 10:43:27.076 12915 12915 I NeonYouTube: stand-in account: 134 videos found
+12-30 10:43:27.744 12915 12915 I NeonYouTube: stand-in account: 134 videos, 10 channels, 4 playlists
+12-30 10:43:27.757 12915 12915 I NeonYouTube: stand-in account: ready
+12-30 10:43:45.205 12915 12915 I NeonYouTube: card menu rows: Play|Remove from Continue watching|Play next|Remove from History|Save to Watch later|More like this|Don't recommend WIR|Go to WIR|Add to queue|Save to playlist|Listen (sound only)|Share
+12-30 10:45:18.413 12915 12915 I NeonYouTube: card menu rows: Open the playlist|Play all|Shuffle
+12-30 10:45:25.914 12915 12915 I NeonYouTube: card menu rows: Open the playlist|Play all|Shuffle
+12-30 10:45:33.384 12915 12915 I NeonYouTube: card menu rows: Open the playlist|Play all|Shuffle|Rename|Delete the playlist “Harbour Days”
+12-30 10:45:45.604 12915 13026 I NeonYouTube: account: PLstandin0harbourdays has another name
+12-30 10:45:52.041 12915 12915 I NeonYouTube: card menu rows: Open the playlist|Play all|Shuffle|Rename|Delete the playlist “Harbour Days2”
+12-30 10:46:12.616 12915 12915 I NeonYouTube: card menu rows: Play|Play next|Remove from “Harbour Days2”|Save to Watch later|More like this|Don't recommend Chill City Pop|Go to Chill City Pop|Add to queue|Save to playlist|Listen (sound only)|Share
+12-30 10:46:17.170 12915 13029 I NeonYouTube: account: PLstandin0harbourdays off UtoIt_avo3M
+12-30 10:46:28.487 12915 12915 I NeonYouTube: card menu rows: Open the playlist|Play all|Shuffle|Rename|Delete the playlist “Harbour Days2”
+12-30 10:46:35.872 12915 12915 I NeonYouTube: card menu rows: Open the playlist|Play all|Rename|Delete the playlist “Party, 30 Dec”
+12-30 10:46:43.703 12915 12915 I NeonYouTube: card menu rows: Open the artist|More of Queen|Less of Queen|Forget what was played
+12-30 10:46:51.376 12915 12915 I NeonYouTube: card menu rows: Play|Play next|Add to queue|Like|Save to Watch later|Save to playlist|Start radio|Go to WARMANE|Let it back in your mixes|Less of WARMANE|Share
+12-30 10:46:58.977 12915 12915 I NeonYouTube: card menu rows: Play|Play next|Remove from Watch later|Clear watched · 3|More like this|Don't recommend 走走zouzoua|Go to 走走zouzoua|Add to queue|Save to playlist|Listen (sound only)|Share
+12-30 10:47:07.867 12915 13029 I NeonYouTube: account: WL off 3nZKal3ZKJo
+12-30 10:47:07.867 12915 13029 I NeonYouTube: account: WL off z6yEttjIMGA
+12-30 10:47:07.868 12915 12963 I NeonYouTube: account: WL off 7IjMXNsiSuw
+12-30 10:47:16.828 12915 12915 I NeonYouTube: card menu rows: Play|Play next|Remove from Watch later|More like this|Don't recommend 走走zouzoua|Go to 走走zouzoua|Add to queue|Save to playlist|Listen (sound only)|Share
+12-30 10:47:51.285 12915 12963 I NeonYouTube: new playlist "走走zouzoua" with Vd7ssAtckko: made
+12-30 10:47:51.285 12915 12963 I NeonYouTube: account: its playlists changed
+12-30 10:48:01.067 12915 12915 I NeonYouTube: card menu rows: Play|Play next|Remove from Watch later|More like this|Don't recommend 走走zouzoua|Go to 走走zouzoua|Add to queue|Save to playlist|Listen (sound only)|Share
+12-30 10:48:11.612 12915 12915 I NeonYouTube: account: Accounts
+12-30 10:48:21.485 12915 12915 I NeonYouTube: account: Phone
+12-30 10:48:23.918 12915 12915 I NeonYouTube: account: History
+12-30 10:48:28.627 12915 13029 I NeonYouTube: account: history paused: refused
+12-30 10:48:35.494 12915 12963 I NeonYouTube: account: history cleared: refused
+12-30 10:48:38.476 12915 12915 I NeonYouTube: stand-in account: being made
+12-30 10:48:39.247 12915 12915 I NeonYouTube: stand-in account: 135 videos found
+12-30 10:48:39.960 12915 12915 I NeonYouTube: stand-in account: 135 videos, 10 channels, 4 playlists
+12-30 10:48:39.963 12915 12915 I NeonYouTube: stand-in account: ready
+12-30 10:48:39.977 12915 12915 I NeonYouTube: on this TV: new playlist 'Slow evenings' (p2)
+12-30 10:48:40.063 12915 12915 I NeonYouTube: move in: asked, 4 videos in Watch later, 3 likes, 2 playlists
+12-30 10:48:51.859 12915 12915 I NeonYouTube: account: Accounts
+12-30 10:49:05.373 12915 12915 I NeonYouTube: move in: 21 things
+12-30 10:49:05.373 12915 12967 I NeonYouTube: account: WL on pIxvaKFVsXE
+12-30 10:49:05.725 12915 15821 I NeonYouTube: account: WL on PeiCQHqngDY
+12-30 10:49:06.077 12915 15821 I NeonYouTube: account: WL on OxsROaKFgcs
+12-30 10:49:06.428 12915 15821 I NeonYouTube: account: WL on 8ONtYaOo4Fg
+12-30 10:49:06.781 12915 15821 I NeonYouTube: account: 8Aw1Lfxh9Nw liked
+12-30 10:49:07.132 12915 15821 I NeonYouTube: account: pY8fnzdLKUY liked
+12-30 10:49:07.484 12915 15821 I NeonYouTube: account: _WMZBXHtRrU liked
+12-30 10:49:07.836 12915 15821 I NeonYouTube: new playlist "Party, 30 Dec" with fJ9rUzIMcZQ: made
+12-30 10:49:07.836 12915 15821 I NeonYouTube: account: its playlists changed
+12-30 10:49:08.188 12915 15821 I NeonYouTube: account: PLstandin1327196650284 on yZR4zH9Zy34
+12-30 10:49:08.538 12915 15821 I NeonYouTube: account: PLstandin1327196650284 on ufQUxoidxkM
+12-30 10:49:08.890 12915 15821 I NeonYouTube: account: PLstandin1327196650284 on GHdj-vZQXl0
+12-30 10:49:09.241 12915 15821 I NeonYouTube: account: PLstandin1327196650284 on S-LO6dctBms
+12-30 10:49:09.594 12915 15821 I NeonYouTube: account: PLstandin1327196650284 on a01QQZyl-_I
+12-30 10:49:09.944 12915 15821 I NeonYouTube: account: PLstandin1327196650284 on djV11Xbc914
+12-30 10:49:10.296 12915 15821 I NeonYouTube: account: PLstandin1327196650284 on aQUlA8Hcv4s
+12-30 10:49:10.648 12915 15821 I NeonYouTube: account: PLstandin1327196650284 on FTQbiNvZqaY
+12-30 10:49:10.999 12915 15821 I NeonYouTube: account: PLstandin1327196650284 on W1LsRShUPtY
+12-30 10:49:11.350 12915 15821 I NeonYouTube: account: PLstandin1327196650284 on QlMUlpju3qo
+12-30 10:49:11.702 12915 15821 I NeonYouTube: new playlist "Slow evenings" with fHDl99pZ26w: made
+12-30 10:49:11.702 12915 15821 I NeonYouTube: account: its playlists changed
+12-30 10:49:12.054 12915 15821 I NeonYouTube: account: PLstandin1331062924268 on Zg2sfWKLEy4
+12-30 10:49:12.406 12915 12967 I NeonYouTube: account: PLstandin1331062924268 on 1Pk5OxM5lzw
+12-30 10:49:12.758 12915 12915 I NeonYouTube: move in: 21 of 21 taken
+12-30 10:49:28.093 12915 12915 I NeonYouTube: stand-in account: ready

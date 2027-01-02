@@ -1,0 +1,3 @@
+01-01 07:18:23.504  3208  3208 I NeonLive: back in the guide on Nordic Sport
+01-01 07:18:23.859  3208  3208 I NeonLive: preview: playing Nordic Sport with sound
+handed over: 0

@@ -1,0 +1,1 @@
+01-02 09:22:36.462  3416  3416 I NeonMoments: interval over: on from 5 s before

@@ -1,0 +1,16 @@
+12-31 12:55:36.234  3872  3872 I NeonYouTube: radio plays: Familiar
+12-31 12:55:37.236  3872  4057 I NeonYouTube: music radio: Familiar, 0 of 49 heard here before, begins with 4 known of 5
+12-31 12:55:38.199  3872  3872 I NeonYouTube: radio plays: New to me
+12-31 12:55:39.216  3872  4057 I NeonYouTube: music radio: New to me, 0 of 49 heard here before, begins with 0 known of 5
+12-31 12:55:45.176  3872  3872 I NeonYouTube: radio plays: As it comes
+12-31 12:55:49.143  3872  3872 I NeonYouTube: card menu: share link for fJ9rUzIMcZQ
+12-31 12:55:53.125  3872  3872 I NeonYouTube: card menu: share start at 86 s
+12-31 12:55:53.142  3872  3872 I NeonYouTube: card menu: share link for fJ9rUzIMcZQ
+12-31 12:55:55.387  3872  3872 I NeonYouTube: card menu: back to its rows
+12-31 12:55:57.740  3872  3872 I NeonYouTube: card menu: closed by Back
+12-31 12:56:03.377  3872  3872 I NeonYouTube: card menu: Music aQUlA8Hcv4s (Queue)
+12-31 12:56:03.536  3872  3872 I NeonYouTube: card menu rows: Play now|Move it|Remove from queue|Like|Start radio from this song|Save to a playlist on this TV|Go to album|Go to Electric Light Orchestra|Share
+12-31 12:56:07.555  3872  3872 I NeonYouTube: card menu: Carry aQUlA8Hcv4s
+12-31 12:56:15.709  3872  3872 I NeonYouTube: card menu: Music aQUlA8Hcv4s (Queue)
+12-31 12:56:15.891  3872  3872 I NeonYouTube: card menu rows: Play now|Play next|Move it|Remove from queue|Like|Start radio from this song|Save to a playlist on this TV|Go to album|Go to Electric Light Orchestra|Share
+12-31 12:56:20.172  3872  3872 I NeonYouTube: card menu: Carry aQUlA8Hcv4s

@@ -1,0 +1,7 @@
+01-02 09:25:01.587  3416  3416 I NeonMoments: film end: credits scenes none
+01-02 09:25:35.869  3416  3416 I NeonMoments: scenes opened
+01-02 09:25:38.790  3416  3416 I NeonMoments: scenes: 10 of 10 stills
+--------- beginning of main
+--------- beginning of system
+01-02 09:25:03.048  3416  3416 I SeekThumbnailer: on for the test file
+01-02 09:25:36.359  3416 16084 I SeekThumbnailer: first picture 10s in 434 ms

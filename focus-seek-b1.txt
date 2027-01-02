@@ -1,0 +1,11 @@
+seek The : focus on Something scary
+seek The : focus on The 80s
+seek Comedy: focus on a
+seek Comedy: focus on b
+seek Comedy: focus on c
+seek Comedy: focus on d
+seek Comedy: focus on e
+seek Comedy: focus on f
+seek Comedy: focus on Comedy | Leave out Comedy
+seek 1990s: focus on Comedy | Leave out Comedy
+seek 1990s: focus on 1990s | Leave out 1990s

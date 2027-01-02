@@ -1,0 +1,2 @@
+01-01 07:15:23.343  3208  3208 I NeonGuide: page down: News 24
+01-01 07:15:26.232  3208  3208 I NeonGuide: page up: Hockey Live

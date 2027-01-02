@@ -1,0 +1,42 @@
+seek Remind me: focus on Record
+seek Remind me: focus on Record every “Hockey Highlights”
+seek Remind me: focus on Remind me
+seek Every one: focus on Play the recording
+seek Every one: focus on Stop recording every “Football Tonight”
+seek Every one: focus on Keep | Every one
+seek Stop reminding me of every Lule: focus on Watch from the start
+seek Stop reminding me of every Lule: focus on Earlier on Hockey Live
+seek Stop reminding me of every Lule: focus on Play the recording
+seek Stop reminding me of every Lule: focus on Today 10:40 – 12:40  ·  in 3½ h | Reminder set | OK | takes it off
+seek Stop reminding me of every Lule: focus on Today 12:40 – 13:10  ·  in 5½ h | Reminder set | OK | takes it off
+seek Stop reminding me of every Lule: focus on Record
+seek Stop reminding me of every Lule: focus on Record every “SHL Studio”
+seek Stop reminding me of every Lule: focus on Remind me
+seek Stop reminding me of every Lule: focus on Stop reminding me of every Luleå match
+seek Remind this airing: focus on Watch from the start
+seek Remind this airing: focus on Earlier on Hockey Live
+seek Remind this airing: focus on Play the recording
+seek Remind this airing: focus on Today 10:40 – 12:40  ·  in 3½ h | OK | Remind | OK Remind this airing
+seek Reminder set: focus on Watch from the start
+seek Reminder set: focus on Earlier on Hockey Live
+seek Reminder set: focus on Play the recording
+seek Reminder set: focus on Today 10:40 – 12:40  ·  in 3½ h | Reminder set | OK | takes it off
+seek Recordings: focus on All channels | 10
+seek Recordings: focus on Football | 1
+seek Recordings: focus on Swedish hockey | 1
+seek Recordings: focus on ●  Recordings | 3
+seek All channels: focus on ●  Recordings | 3
+seek All channels: focus on Swedish hockey | 1
+seek All channels: focus on Football | 1
+seek All channels: focus on All channels | 10
+seek Cinema Blue: focus on 4 | Hockey Live | YOUR TEAM | ‹  SHL: Luleå – Frölunda | 31 min left | SHL Studio | 07:55 | Hockey Live
+seek Cinema Blue: focus on 1 | Neon One | ‹  Night… | 06:35 | City Lights Quiz | 56 min left | The Late Desk | 08:20 | Neon One
+seek Cinema Blue: focus on 2 | Tokyo Nights | Shibuya After Dark | 41 min left | Ramen Roads | 08:05 | Tokyo Nights
+seek Cinema Blue: focus on 3 | Nordic Sport | LAST WATCHED | Football Tonight | 11 min left | Studio: Matchday | 07:35 | Football Tonight | 11 min 
+seek Cinema Blue: focus on 5 | Cinema Blue | Blue Harbour | 1 h 11 min left | 08:35 | Cinema Blue
+seek About the film: focus on Record
+seek About the film: focus on Record every “Blue Harbour”
+seek About the film: focus on Today 11:35 – 12:20  ·  in 4 h | OK | Remind | OK Remind this airing
+seek About the film: focus on About the film
+seek On TV: focus on Play | Play
+seek On TV: focus on On TV  ·  Today 08:35 | On TV  ·  Today 08:35

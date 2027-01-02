@@ -1,0 +1,4 @@
+--------- beginning of main
+--------- beginning of system
+12-30 10:27:34.923  3081  3081 W NeonHealth: the fault watch begins
+12-30 10:49:55.113 16283 16283 W NeonHealth: the fault watch ends

@@ -1,0 +1,2 @@
+01-01 07:17:06.595  3208  3208 I NeonLive: ahead 1: 07:55 SHL Studio
+01-01 07:17:10.454  3208  3208 I NeonLive: ahead menu: SHL Studio

@@ -1,0 +1,5 @@
+01-02 01:10:28.034  3334  3334 I NeonFilm: episode menu: S1 E3
+menu shows Mark as
+01-02 01:10:45.923  3334  3334 I NeonFilm: spoilers hidden
+01-02 01:10:55.176  3334  3334 I NeonFilm: spoilers shown
+01-02 01:11:15.995  3334  3334 I NeonFilm: story so far: 3 before S1 E6

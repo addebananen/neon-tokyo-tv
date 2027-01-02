@@ -1,0 +1,3 @@
+--------- beginning of main
+--------- beginning of system
+01-02 01:02:36.222  3334  3334 I TitleMenu: open tt33764258

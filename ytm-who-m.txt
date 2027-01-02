@@ -1,0 +1,8 @@
+12-30 10:27:58.649  3877  3877 I NeonYouTube: tastes: 12 artists to ask about
+12-30 10:27:58.668  3877  3877 I NeonYouTube: tastes: asked under what leads
+12-30 10:42:28.545 11816 11816 I NeonYouTube: tastes: 12 artists to ask about
+12-30 10:42:28.594 11816 11816 I NeonYouTube: tastes: asked under what leads
+12-30 10:42:34.493 11816 11816 I NeonYouTube: tastes: 1 of 3 chosen
+12-30 10:42:38.225 11816 11816 I NeonYouTube: tastes: 2 of 3 chosen
+12-30 10:42:42.589 11816 11816 I NeonYouTube: tastes: 3 of 3 chosen
+12-30 10:42:44.162 11816 11816 I NeonYouTube: tastes: the mix is made, 20 songs from 3 artists

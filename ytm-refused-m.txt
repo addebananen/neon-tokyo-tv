@@ -1,0 +1,13 @@
+--------- beginning of main
+--------- beginning of system
+12-30 10:34:48.475  3877  9031 W NeonYtMusic: music/get_queue: HTTP 404
+12-30 10:34:52.698  3877  9029 W NeonYtMusic: music/get_queue: HTTP 404
+12-30 10:34:56.176  3877  9027 W NeonYtMusic: search: HTTP 403
+12-30 10:34:56.176  3877  9010 W NeonYtMusic: search 'Bruce Springsteen Dancing In the Dark' (Songs): YouTube Music didn't answer
+12-30 10:35:00.969  3877  9029 W NeonYtMusic: music/get_queue: HTTP 404
+12-30 10:35:03.889  3877  9027 W NeonYtMusic: search: HTTP 403
+12-30 10:35:03.889  3877  8982 W NeonYtMusic: search 'Michael Jackson Thriller' (Songs): YouTube Music didn't answer
+12-30 10:35:04.098  3877  9028 W NeonYtMusic: search: HTTP 403
+12-30 10:35:04.098  3877  8982 W NeonYtMusic: search 'The Clash Should I Stay or Should I Go - Remastered' (Songs): YouTube Music didn't answer
+12-30 10:35:05.230  3877  9031 W NeonYtMusic: search: HTTP 403
+12-30 10:35:05.230  3877  9010 W NeonYtMusic: search 'The Smiths There Is a Light That Never Goes Out - 2011 Remaster' (Songs): YouTube Music didn't answer

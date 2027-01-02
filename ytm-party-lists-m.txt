@@ -1,0 +1,3 @@
+12-30 10:34:52.859  3877  3877 I NeonYouTube: party: one song each, 1 set aside
+12-30 10:34:55.216  3877  3877 I NeonYouTube: party: 1 songs back in the line
+12-30 10:35:06.890  3877  9010 I NeonYouTube: spotify playlist: 31 of 40 songs on YouTube Music, 100 in all, 8 without an answer

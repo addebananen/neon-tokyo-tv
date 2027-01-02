@@ -1,0 +1,9 @@
+seek Sound to: focus on Picture | Fit
+seek Sound to: focus on Match frame rate | On  ·  24 Hz
+seek Sound to: focus on Sound to | TV
+seek Your print: focus on Play | Play
+seek Your print: focus on Trailer | Trailer
+seek Your print: focus on Mark as watched | Mark as watched
+seek Your print: focus on Add to watchlist | Add to watchlist
+seek Your print: focus on Rate | Rate
+seek Your print: focus on From 3:13 | Your print, plays from 3:13

@@ -1,0 +1,24 @@
+12-30 10:33:27.105  3877  3877 I NeonYouTube: party sheet: closed by Back
+12-30 10:33:29.756  3877  3877 I NeonYouTube: party knock from Lea: in
+12-30 10:33:30.279  3877  3877 I NeonYouTube: party mix: a song from a new guest, what plays after the queue blended again
+12-30 10:33:30.300  3877  3877 I NeonYouTube: party: Moa's play-next waits its turn
+12-30 10:33:30.300  3877  3877 I NeonYouTube: party mix: a song from a new guest, what plays after the queue blended again
+12-30 10:33:30.638  3877  3877 I NeonYouTube: party unqueue by Sara: BciS5krYL80
+12-30 10:33:31.641  3877  3877 I NeonYouTube: party search "plastic love": 27 songs from YouTube Music, 3 albums (MPREb_gj1XqhBT1CW)
+12-30 10:33:32.433  3877  3877 I NeonYouTube: music radio from fJ9rUzIMcZQ: 95 songs blended with 2 more guests' songs' radios (party mix)
+12-30 10:34:05.630  3877  3877 I NeonYouTube: party host's phone: Sara on
+12-30 10:34:41.862  3877  3877 I NeonYouTube: party library hidden
+12-30 10:34:44.533  3877  3877 I NeonYouTube: party library shared
+12-30 10:34:50.309  3877  3877 I NeonYouTube: party last round planned in 25 min
+12-30 10:34:52.858  3877  3877 I NeonYouTube: party: the hour planned for the last round has come
+12-30 10:34:52.859  3877  3877 I NeonYouTube: party: one song each, 1 set aside
+12-30 10:34:52.859  3877  3877 I NeonYouTube: party adding last round
+12-30 10:34:55.216  3877  3877 I NeonYouTube: party: 1 songs back in the line
+12-30 10:34:55.216  3877  3877 I NeonYouTube: party adding open
+12-30 10:35:14.414  3877  3877 I NeonYouTube: party sheet: closed by Back
+12-30 10:35:17.737  3877  3877 I NeonYouTube: party skip by Erik
+12-30 10:35:23.632  3877  3877 I NeonYouTube: party adding last round
+12-30 10:35:24.555  3877  3877 I NeonYouTube: party: the last round, Moa has had theirs
+12-30 10:35:26.081  3877  3877 I NeonYouTube: party adding open
+12-30 10:35:28.243  3877  3877 I NeonYouTube: party typed "hotel cal": 12 songs
+12-30 10:35:30.501  3877  3877 I NeonYouTube: party: Erik added 1 songs from a list, in turns

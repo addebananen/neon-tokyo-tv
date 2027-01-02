@@ -1,0 +1,3 @@
+01-01 07:16:27.949  3208  3208 I NeonLive: reminder on: Hockey Highlights on Hockey Live
+01-01 07:16:28.094  3208  3208 I NeonLive: reminder due: Hockey Highlights
+01-01 07:16:39.969  3208  3208 I NeonLive: reminder: tune Hockey Live

@@ -1,0 +1,3 @@
+01-01 07:18:48.715  3208  3208 I NeonLive: menu: earlier on Hockey Live, 2 kept
+01-01 07:18:51.941  3208  3208 I NeonLive: earlier: Hockey Live 05:30
+01-01 07:18:52.436  3208  3208 I NeonLive: replay: Hockey Live from 05:30 (108 min back)

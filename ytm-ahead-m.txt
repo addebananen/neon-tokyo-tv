@@ -1,0 +1,6 @@
+12-30 10:35:30.290  3877  3877 I NeonYouTube: ahead: 4 of 4 songs whole on the disk, 189 MB in all
+12-30 10:35:33.869  3877  3877 I NeonYouTube: ahead: 4 of 4 songs whole on the disk, 189 MB in all
+12-30 10:36:05.363  3877  3877 I NeonYouTube: ahead: 4 of 4 songs whole on the disk, 189 MB in all
+12-30 10:36:33.222  3877  3877 I NeonYouTube: offline: 7 songs after this one are on the disk
+12-30 10:36:33.378  3877  3877 I NeonYouTube: offline: 18 songs on this TV shown first
+12-30 10:36:36.086  3877  3877 I NeonYouTube: ahead: S-LO6dctBms plays from the disk, YouTube not asked

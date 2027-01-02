@@ -1,0 +1,27 @@
+--------- beginning of main
+--------- beginning of system
+01-02 09:18:44.856  3290  3290 W NeonHealth: the fault watch begins
+01-02 09:20:15.400  3416  3416 W NeonHealth: arrow answered in 500 ms (3 ms its own work) on MainActivity
+01-02 09:20:43.961  3416  3416 W NeonHealth: Back answered in 432 ms (0 ms its own work) on MainActivity
+01-02 09:20:54.648  3416  3416 W NeonHealth: Back answered in 1399 ms (0 ms its own work) on MainActivity
+01-02 09:20:59.961  3416  3416 W NeonHealth: arrow answered in 722 ms (1 ms its own work) on MainActivity
+01-02 09:21:01.386  3416  3416 W NeonHealth: arrow answered in 1410 ms (0 ms its own work) on MainActivity
+01-02 09:21:03.498  3416  3416 W NeonHealth: arrow answered in 471 ms (1 ms its own work) on MainActivity
+01-02 09:21:16.680  3416  3416 W NeonHealth: arrow answered in 1272 ms (10 ms its own work) on MainActivity
+01-02 09:21:18.877  3416  3416 W NeonHealth: arrow answered in 461 ms (0 ms its own work) on MainActivity
+01-02 09:22:33.777  3416  3416 W NeonHealth: Back answered in 663 ms (0 ms its own work) on MainActivity
+01-02 09:22:47.474  3416  3416 W NeonHealth: Back answered in 466 ms (0 ms its own work) on MainActivity
+01-02 09:23:43.537  3416  3416 W NeonHealth: Back answered in 1412 ms (1 ms its own work) on MainActivity
+01-02 09:24:17.830  3416  3416 W NeonHealth: Back answered in 594 ms (1 ms its own work) on MainActivity
+01-02 09:24:59.563  3416  3416 W NeonHealth: Back answered in 1191 ms (6 ms its own work) on MainActivity
+01-02 09:25:32.828  3416  3416 W NeonHealth: arrow answered in 747 ms (0 ms its own work) on MainActivity
+01-02 09:25:36.707  3416  3416 W NeonHealth: arrow answered in 1355 ms (1 ms its own work) on MainActivity
+01-02 09:25:45.693  3416  3416 W NeonHealth: Back answered in 599 ms (0 ms its own work) on MainActivity
+01-02 09:25:48.570  3416  3416 W NeonHealth: Back answered in 411 ms (0 ms its own work) on MainActivity
+01-02 09:26:22.098  3416  3416 W NeonHealth: arrow answered in 531 ms (2 ms its own work) on MainActivity
+01-02 09:26:25.557  3416  3416 W NeonHealth: OK up answered in 733 ms (0 ms its own work) on MainActivity
+01-02 09:27:31.917  3416  3416 W NeonHealth: Back answered in 408 ms (0 ms its own work) on MainActivity
+01-02 09:27:53.174  3416  3416 W NeonHealth: arrow answered in 439 ms (1 ms its own work) on MainActivity
+01-02 09:28:18.581  3416  3416 W NeonHealth: Back answered in 2833 ms (1 ms its own work) on MainActivity
+01-02 09:28:23.170  3416  3416 W NeonHealth: Back answered in 2260 ms (2 ms its own work) on MainActivity
+01-02 09:28:29.000 21083 21083 W NeonHealth: the fault watch ends

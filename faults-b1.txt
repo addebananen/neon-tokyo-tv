@@ -1,0 +1,70 @@
+--------- beginning of main
+--------- beginning of system
+01-02 01:00:19.299  3150  3150 W NeonHealth: the fault watch begins
+01-02 01:01:14.336  3334  3334 W NeonHealth: arrow answered in 455 ms (7 ms its own work) on MainActivity
+01-02 01:01:19.333  3334  3334 W NeonHealth: arrow answered in 1573 ms (7 ms its own work) on MainActivity
+01-02 01:01:22.528  3334  3334 W NeonHealth: arrow answered in 1206 ms (2 ms its own work) on MainActivity
+01-02 01:01:25.069  3334  3334 W NeonHealth: arrow answered in 611 ms (3 ms its own work) on MainActivity
+01-02 01:01:29.125  3334  3334 W NeonHealth: arrow answered in 1364 ms (2 ms its own work) on MainActivity
+01-02 01:01:34.718  3334  3334 W NeonHealth: OK down answered in 1367 ms (2 ms its own work) on MainActivity
+01-02 01:01:42.523  3334  3334 W NeonHealth: Back answered in 804 ms (6 ms its own work) on MainActivity
+01-02 01:01:58.806  3334  3334 W NeonHealth: OK down answered in 616 ms (0 ms its own work) on MainActivity
+01-02 01:02:25.651  3334  3334 W NeonHealth: arrow answered in 697 ms (2 ms its own work) on MainActivity
+01-02 01:02:35.591  3334  3334 W NeonHealth: OK down answered in 754 ms (1 ms its own work) on MainActivity
+01-02 01:04:00.106  3334  3334 I NeonFocus: a sheet's keys are guarded
+01-02 01:04:00.694  3334  3334 W NeonHealth: OK down answered in 683 ms (0 ms its own work) on MainActivity
+01-02 01:04:27.150  3334  3334 I NeonFocus: a sheet's keys are guarded
+01-02 01:04:38.103  3334  3334 W NeonHealth: arrow answered in 723 ms (9 ms its own work) on MainActivity
+01-02 01:04:40.570  3334  3334 W NeonHealth: arrow answered in 1402 ms (2 ms its own work) on MainActivity
+01-02 01:04:51.187  3334  3334 W NeonHealth: arrow answered in 910 ms (7 ms its own work) on MainActivity
+01-02 01:04:53.324  3334  3334 W NeonHealth: arrow answered in 949 ms (1 ms its own work) on MainActivity
+01-02 01:05:16.259  3334  3334 W NeonHealth: arrow answered in 712 ms (0 ms its own work) on MainActivity
+01-02 01:05:18.901  3334  3334 W NeonHealth: arrow answered in 998 ms (0 ms its own work) on MainActivity
+01-02 01:05:21.413  3334  3334 W NeonHealth: arrow answered in 774 ms (0 ms its own work) on MainActivity
+01-02 01:05:23.663  3334  3334 W NeonHealth: arrow answered in 531 ms (1 ms its own work) on MainActivity
+01-02 01:06:45.120  3334  3334 W NeonHealth: arrow answered in 814 ms (1 ms its own work) on MainActivity
+01-02 01:07:28.186  3334  3334 W NeonHealth: Back answered in 628 ms (0 ms its own work) on MainActivity
+01-02 01:07:44.045  3334  3334 W NeonHealth: arrow answered in 791 ms (1 ms its own work) on MainActivity
+01-02 01:07:53.002  3334  3334 W NeonHealth: Back answered in 1573 ms (18 ms its own work) on MainActivity
+01-02 01:08:00.581  3334  3334 W NeonHealth: OK down answered in 440 ms (3 ms its own work) on MainActivity
+01-02 01:08:49.567  3334  3334 W NeonHealth: Back answered in 1515 ms (1 ms its own work) on MainActivity
+01-02 01:09:28.374  3334  3334 W NeonHealth: arrow answered in 981 ms (1 ms its own work) on MainActivity
+01-02 01:09:30.882  3334  3334 W NeonHealth: arrow answered in 1073 ms (1 ms its own work) on MainActivity
+01-02 01:09:48.625  3334  3334 W NeonHealth: arrow answered in 787 ms (2 ms its own work) on MainActivity
+01-02 01:10:18.803  3334  3334 W NeonHealth: arrow answered in 413 ms (1 ms its own work) on MainActivity
+01-02 01:10:22.551  3334  3334 W NeonHealth: arrow answered in 885 ms (2 ms its own work) on MainActivity
+01-02 01:10:27.042  3334  3334 W NeonHealth: OK down answered in 914 ms (0 ms its own work) on MainActivity
+01-02 01:10:27.647  3334  3334 I NeonFocus: a sheet's keys are guarded
+01-02 01:10:28.161  3334  3334 W NeonHealth: OK up answered in 494 ms (1 ms its own work) on MainActivity
+01-02 01:10:43.447  3334  3334 W NeonHealth: arrow answered in 1494 ms (1 ms its own work) on MainActivity
+01-02 01:10:50.968  3334  3334 I NeonFocus: a sheet's keys are guarded
+01-02 01:10:52.112  3334  3334 W NeonHealth: OK up answered in 1133 ms (0 ms its own work) on MainActivity
+01-02 01:11:03.018  3334  3334 W NeonHealth: OK down answered in 1048 ms (0 ms its own work) on MainActivity
+01-02 01:11:03.638  3334  3334 I NeonFocus: a sheet's keys are guarded
+01-02 01:11:04.079  3334  3334 W NeonHealth: OK up answered in 415 ms (0 ms its own work) on MainActivity
+01-02 01:11:15.153  3334  3334 I NeonFocus: a sheet's keys are guarded
+01-02 01:11:24.756  3334  3334 W NeonHealth: Back answered in 718 ms (1 ms its own work) on MainActivity
+01-02 01:14:08.437  3334  3429 W NeonHealth: STALL 24111 ms (seen 1 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+01-02 01:14:08.437  3334  3429 W NeonHealth:     at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+01-02 01:14:08.437  3334  3429 W NeonHealth:     at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:433)
+01-02 01:14:08.437  3334  3429 W NeonHealth:     at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:658)
+01-02 01:14:08.437  3334  3429 W NeonHealth:     at android.view.ViewRootImpl.draw(ViewRootImpl.java:4101)
+01-02 01:14:08.437  3334  3429 W NeonHealth:     at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:3828)
+01-02 01:14:08.437  3334  3429 W NeonHealth:     at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3099)
+01-02 01:14:08.437  3334  3429 W NeonHealth:     at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:1952)
+01-02 01:14:08.437  3334  3429 W NeonHealth:     at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8184)
+01-02 01:14:08.437  3334  3429 W NeonHealth:     at android.view.Choreographer$CallbackRecord.run(Choreographer.java:972)
+01-02 01:14:08.437  3334  3429 W NeonHealth:     at android.view.Choreographer.doCallbacks(Choreographer.java:796)
+01-02 01:14:08.437  3334  3429 W NeonHealth:     at android.view.Choreographer.doFrame(Choreographer.java:731)
+01-02 01:14:08.437  3334  3429 W NeonHealth:     at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:957)
+01-02 01:14:08.437  3334  3429 W NeonHealth:     at android.os.Handler.handleCallback(Handler.java:938)
+01-02 01:14:08.437  3334  3429 W NeonHealth:     at android.os.Handler.dispatchMessage(Handler.java:99)
+01-02 01:14:08.437  3334  3429 W NeonHealth:     at android.os.Looper.loop(Looper.java:223)
+01-02 01:14:08.437  3334  3429 W NeonHealth:     at android.app.ActivityThread.main(ActivityThread.java:7656)
+01-02 01:14:08.437  3334  3429 W NeonHealth:     at java.lang.reflect.Method.invoke(Native Method)
+01-02 01:14:08.437  3334  3429 W NeonHealth:     at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:592)
+01-02 01:14:08.437  3334  3429 W NeonHealth:     at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:947)
+01-02 01:14:53.955  3334  3334 W NeonHealth: arrow answered in 2548 ms (0 ms its own work) on MainActivity
+01-02 01:15:09.344  3334  3334 W NeonHealth: OK down answered in 610 ms (0 ms its own work) on MainActivity
+01-02 01:15:19.553  3334  3334 W NeonHealth: arrow answered in 605 ms (0 ms its own work) on MainActivity
+01-02 01:15:46.668 17431 17431 W NeonHealth: the fault watch ends

@@ -1,0 +1,10 @@
+01-01 07:17:44.253  3208  3208 I NeonLive: replay: Hockey Live 28 s behind live
+01-01 07:17:46.358  3208  3208 I NeonLive: replay: caught up, back to live Hockey Live
+01-01 07:17:46.390  3208  3208 I NeonLive: score: SHL: Luleå – Frölunda 3 – 1 live
+01-01 07:17:55.389  3208  3208 I NeonLive: pause Nordic Sport
+01-01 07:17:59.774  3208  3208 I NeonLive: back to live Nordic Sport
+01-01 07:18:04.281  3208  3208 I NeonLive: list: open at Nordic Sport
+01-01 07:18:09.738  3208  3208 I NeonLive: list: tune Hockey Live
+01-01 07:18:09.806  3208  3208 I NeonLive: score: SHL: Luleå – Frölunda 3 – 1 live
+01-01 07:18:15.493  3208  3208 I NeonLive: digits: 4 -> Hockey Live
+01-01 07:18:19.498  3208  3208 I NeonLive: last channel: Nordic Sport

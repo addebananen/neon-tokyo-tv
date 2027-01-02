@@ -1,0 +1,3 @@
+01-01 07:25:48.186  3208  3208 I NeonFilm: on tv: Dune: Part Two 08:35 on Cinema Blue
+01-01 07:26:06.841  3208  3208 I NeonFilm: on tv: menu for Dune: Part Two
+01-01 07:26:10.558  3208  3208 I NeonFilm: on tv: recording Dune: Part Two on Cinema Blue

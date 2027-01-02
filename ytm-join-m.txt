@@ -1,0 +1,4 @@
+12-30 10:36:58.539  3877  3877 I NeonYouTube: gapless: into asAaPLIAKC8
+12-30 10:37:04.120  3877  3877 I NeonYouTube: gapless: FTQbiNvZqaY waits behind asAaPLIAKC8
+12-30 10:37:08.717  3877  5396 I NeonYouTube: join: 3.0 s over each other, 4.5 s of silence left out
+12-30 10:37:12.122  3877  3877 I NeonYouTube: gapless: into FTQbiNvZqaY

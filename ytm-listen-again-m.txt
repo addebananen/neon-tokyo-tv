@@ -1,0 +1,12 @@
+12-30 10:37:04.120  3877  3877 I NeonYouTube: listen again: PLASTIC LOVE is a guest's, not kept
+12-30 10:37:50.883  3877  3877 I NeonYouTube: listen again: Under Pressure kept, 4 songs
+12-30 10:39:35.008  3877  3877 I NeonYouTube: listen again: Bohemian Rhapsody kept, 4 songs
+12-30 10:39:57.657  3877  3877 I NeonYouTube: listen again: Dream On is a guest's, not kept
+12-30 10:27:58.078  3877  3877 I NeonYouTube: music rows=18 (YouTube Music 11)
+12-30 10:28:14.084  3877  3877 I NeonYouTube: music rows=3 (YouTube Music 3)
+12-30 10:40:15.560 11117 11117 I NeonYouTube: music rows=18 (YouTube Music 12)
+12-30 10:40:16.011 11117 11331 I NeonYouTube: quick picks: 20 songs from the radios of Queen
+12-30 10:33:32.420  3877  4101 I NeonYtMusic: radio from S-LO6dctBms: 49 songs, 49 records (Burning Heart (From "Rocky IV" Soundtrack) / Survivor, Don't Stop Believin' / Journey, Have You Ever Seen The Rain / Creedence Clearwater Revival)
+12-30 10:33:32.431  3877  7595 I NeonYtMusic: radio from ufQUxoidxkM: 49 songs, 49 records (Peace of Mind / Boston, Don't Stop Believin' / Journey, Have You Ever Seen The Rain / Creedence Clearwater Revival)
+12-30 10:39:50.806  3877 10470 I NeonYtMusic: radio from yZR4zH9Zy34: 49 songs, 49 records (Sweet Emotion / Aerosmith, We Are the Champions / Queen, Fortunate Son / Creedence Clearwater Revival)
+12-30 10:40:16.002 11117 11331 I NeonYtMusic: radio from fJ9rUzIMcZQ (its record BSTsnWoslP4): 49 songs, 49 records (Somebody To Love / Queen, Dream On / Aerosmith, Stairway to Heaven (Remaster) / Led Zeppelin)

@@ -1,0 +1,2 @@
+NeonHomeActivity > YouTubeActivity: first frame after 4794 ms
+NeonHomeActivity > YouTubeActivity: first frame after 6831 ms

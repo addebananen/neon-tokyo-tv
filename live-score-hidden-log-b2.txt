@@ -1,0 +1,2 @@
+01-01 07:19:54.529  3208  3208 I NeonLive: score: scores hidden
+01-01 07:20:21.869  3208  3208 I NeonLive: score: scores shown
