@@ -360,6 +360,10 @@ private fun DetailsScreenBody(
         val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 24 } }
         LaunchedEffect(scrolled) { OsPageTop.scrolled = scrolled }
         DisposableEffect(Unit) { onDispose { OsPageTop.scrolled = false } }
+        DisposableEffect(id) {
+            OsPageTop.title = id
+            onDispose { if (OsPageTop.title == id) OsPageTop.title = null }
+        }
     }
 
     val tmdbPending = state.tmdbEnabled && state.tmdbLoading
@@ -3515,4 +3519,6 @@ internal object OsPageTop {
     var person by mutableStateOf(false)
     /** Play was pressed: the page's signs are going out, and the badge with them. */
     var dark by mutableStateOf(false)
+    /** The title whose page is open, for its corner ([com.lumera.app.ui.home.OsPageFold]). */
+    var title by mutableStateOf<String?>(null)
 }

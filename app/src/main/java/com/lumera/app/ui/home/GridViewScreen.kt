@@ -343,6 +343,7 @@ fun GridViewScreen(
                         onClick = { onMovieClick(item) },
                         isWatched = item.id in watchedIds,
                         badge = item.badge,
+                        foldId = item.id,
                         modifier = Modifier
                             .animateItem(
                                 fadeInSpec = androidx.compose.animation.core.tween(260),

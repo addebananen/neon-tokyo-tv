@@ -715,7 +715,11 @@ internal fun OsLiveToast(text: String, modifier: Modifier = Modifier) {
  * how far behind) and the key that goes back to now.
  */
 @Composable
-internal fun OsLiveBehind(paused: Boolean, behindMs: Long, modifier: Modifier = Modifier, key: Boolean = true, catching: Boolean = false) {
+internal fun OsLiveBehind(
+    paused: Boolean, behindMs: Long, modifier: Modifier = Modifier, key: Boolean = true, catching: Boolean = false,
+    /** The goal the steps back stopped before: whose it is, in its colour. */
+    goal: OsLiveScore.Goal? = null
+) {
     val shape = RoundedCornerShape(999.dp)
     val s = (behindMs / 1000L).coerceAtLeast(0L)
     val time = "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
@@ -734,6 +738,22 @@ internal fun OsLiveBehind(paused: Boolean, behindMs: Long, modifier: Modifier = 
                 Box(Modifier.size(width = 4.dp, height = 14.dp).background(Color.White, RoundedCornerShape(1.dp)))
             }
             Spacer(Modifier.width(10.dp))
+        }
+        if (goal != null) {
+            val side = goal.by?.short
+            val c = side?.let { goalColour(it) } ?: com.lumera.app.os.OsOn.lit
+            Box(
+                Modifier.size(9.dp).drawBehind {
+                    drawCircle(c.copy(alpha = 0.3f), size.minDimension)
+                    drawCircle(c)
+                }
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                if (side == null) "Before the goal" else "Before $side\u2019s goal",
+                style = words(15.sp, androidx.compose.ui.graphics.lerp(c, Color.White, 0.45f), FontWeight.SemiBold)
+            )
+            Text("  ·  ", style = words(15.sp, Color.White.copy(alpha = 0.6f), FontWeight.Medium))
         }
         Text(
             if (paused) "Paused  ·  $time" else if (catching) "Catching up  ·  $time behind" else "$time behind live",

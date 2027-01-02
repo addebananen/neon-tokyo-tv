@@ -94,7 +94,9 @@ fun LumeraCard(
     badge: String? = null,
     onFocused: (() -> Unit)? = null,
     /** What the title is, for a poster set in type when it has no art: "Series  ·  2026". */
-    artCaption: String? = null
+    artCaption: String? = null,
+    /** Neon Tokyo OS: the title's id, for the corner someone at home folded on it ([OsFolds]). */
+    foldId: String? = null
 ) {
     var isFocused by remember { mutableStateOf(false) }
     // Where the card sits, so a pick can fly the poster into its page
@@ -216,8 +218,10 @@ fun LumeraCard(
                     // read and looked like no other mark, critic film round 32
                     Canvas(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 8.dp, end = 8.dp)
+                            // (low on the right, off the poster's own title and the folded corner,
+                            // critic film round 72; over the line of how far it has come)
+                            .align(Alignment.BottomEnd)
+                            .padding(bottom = if (progress > 0f) 14.dp else 8.dp, end = 8.dp)
                             .size(22.dp)
                     ) {
                         drawCircle(Color.Black.copy(alpha = 0.35f), radius = size.minDimension / 2f + 1.5.dp.toPx())
@@ -255,6 +259,14 @@ fun LumeraCard(
                             .align(Alignment.TopEnd)
                             .padding(top = 1.dp, end = 2.dp)
                     )
+                }
+
+                if (foldId != null && com.lumera.app.os.NeonOs.box) com.lumera.app.ui.home.OsFolds.cornerOf(foldId)?.let { f ->
+                    // (it folds as one looks, once the menu that did it has gone)
+                    val at = remember(f.by, f.at) { System.currentTimeMillis() - f.at < 2_000L }
+                    val open = remember(f.by, f.at) { androidx.compose.animation.core.Animatable(if (at && !com.lumera.app.os.OsAccess.reduceMotion) 0f else 1f) }
+                    androidx.compose.runtime.LaunchedEffect(f.by, f.at) { open.animateTo(1f, androidx.compose.animation.core.tween(460, delayMillis = 260)) }
+                    com.lumera.app.ui.home.OsFoldedCorner(f.colour, 34.dp, Modifier.align(Alignment.TopEnd)) { open.value }
                 }
 
                 // New episode badge for next-up items

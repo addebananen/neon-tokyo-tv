@@ -35,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -84,6 +86,20 @@ object OsTitleMenu {
     fun isHold(e: android.view.KeyEvent): Boolean = e.isLongPress || e.repeatCount >= 8
 }
 
+/** A sheet with its top right corner folded, drawn to stand beside the menu's other icons. */
+internal val OsCornerIcon: ImageVector by lazy {
+    ImageVector.Builder("OsCorner", 24.dp, 24.dp, 24f, 24f).apply {
+        path(
+            stroke = androidx.compose.ui.graphics.SolidColor(Color.White), strokeLineWidth = 2f,
+            strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round, strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round
+        ) {
+            moveTo(13f, 3.5f); lineTo(7f, 3.5f); quadTo(5f, 3.5f, 5f, 5.5f); lineTo(5f, 18.5f); quadTo(5f, 20.5f, 7f, 20.5f)
+            lineTo(17f, 20.5f); quadTo(19f, 20.5f, 19f, 18.5f); lineTo(19f, 9.5f); close()
+            moveTo(13f, 3.5f); lineTo(13f, 8f); quadTo(13f, 9.5f, 14.5f, 9.5f); lineTo(19f, 9.5f)
+        }
+    }.build()
+}
+
 /** One thing the menu can do. */
 private class MenuAction(val label: String, val icon: ImageVector, val run: () -> Unit)
 
@@ -99,6 +115,10 @@ internal fun OsTitleMenuSheet(
     var rating by remember(item.id) { mutableStateOf(viewModel.ratingOf(item)) }
     LaunchedEffect(item.id) { inList = viewModel.inMyList(item) }
     val film = item.type == "movie"
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val everyone by viewModel.household.collectAsState()
+    val me = everyone.firstOrNull { it.id == OsFolds.me }?.takeIf { com.lumera.app.os.NeonOs.box }
+    val others = remember(everyone, me) { everyone.filter { it.id != me?.id }.map { it.name.trim() }.filter { it.isNotEmpty() } + if (com.lumera.app.NtTab.folds) listOf("Sara") else emptyList() }
     val actions = buildList {
         add(MenuAction(if (continues) "Resume" else "Play", Icons.Rounded.PlayArrow) {
             android.util.Log.i("TitleMenu", "play ${item.id}")
@@ -119,6 +139,11 @@ internal fun OsTitleMenuSheet(
             // critic film round 45)
             if (inList == true) MenuAction("Remove from watchlist", Icons.Rounded.Bookmark) { viewModel.setInMyList(item, false); onDismiss() }
             else MenuAction("Add to watchlist", Icons.Rounded.BookmarkBorder) { viewModel.setInMyList(item, true); onDismiss() }
+        )
+        // (for the others at home: its corner folded, as in a magazine left on the table)
+        if (others.isNotEmpty() && me != null) add(
+            if (OsFolds.mine(item.id, me.id)) MenuAction("Smooth its corner again", OsCornerIcon) { OsFolds.unfold(context, item.id, me.id); onDismiss() }
+            else MenuAction("Fold its corner for " + (others.singleOrNull() ?: "the others"), OsCornerIcon) { OsFolds.fold(context, item, me.id, me.name.trim()); onDismiss() }
         )
         if (film) add(MenuAction("Mark as watched", Icons.Outlined.CheckCircle) { viewModel.markFilmWatched(item); onDismiss() })
         if (film && continues) add(MenuAction("Remove from Continue watching", Icons.Rounded.Close) { viewModel.forgetFilmProgress(item); onDismiss() })

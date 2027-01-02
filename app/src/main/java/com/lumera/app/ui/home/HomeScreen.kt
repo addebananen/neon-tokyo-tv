@@ -153,6 +153,14 @@ fun HomeScreen(
         drawerRequester.requestFocus()
     }
 
+    if (com.lumera.app.os.NeonOs.box) {
+        val context = LocalContext.current
+        LaunchedEffect(currentProfile?.id, isCurrentTabLoaded) {
+            OsFolds.load(context, currentProfile?.id)
+            if (com.lumera.app.NtTab.folds && OsFolds.list.isEmpty()) OsFolds.made(context)
+        }
+        LaunchedEffect(OsFolds.list, OsFolds.me, isCurrentTabLoaded) { if (isCurrentTabLoaded && tab == DashboardTab.HOME) viewModel.foldsChanged(currentProfile?.id) }
+    }
     // Neon Tokyo OS: OK held on a title opens its menu (Play, its page, My list, watched)
     val osMenus = com.lumera.app.os.NeonOs.active
     var menuFor by remember { mutableStateOf<MetaItem?>(null) }

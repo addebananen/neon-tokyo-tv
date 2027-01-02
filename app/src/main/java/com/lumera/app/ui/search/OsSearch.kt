@@ -1553,7 +1553,7 @@ private fun OsPosterCell(
             title = m.name,
             posterUrl = m.poster,
             onClick = { onClick(m) },
-            isWatched = m.id in watchedIds,
+            isWatched = m.id in watchedIds, foldId = m.id,
             // (one not out at home says so at its top, as the title page's rows do: "In cinemas")
             badge = (OsSearchAirs.chips[m.id] ?: com.lumera.app.os.OsComingSoon.searchChips[m.id]?.takeIf { it.isNotEmpty() })?.let { com.lumera.app.os.OsComingSoon.TOP + it },
             modifier = Modifier

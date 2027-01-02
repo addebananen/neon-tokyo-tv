@@ -109,7 +109,7 @@ internal object OsMatchTickets {
             ((g.at - programme.start).toFloat() / (programme.stop - programme.start)).coerceIn(0f, 1f) to side
         }.ifEmpty { before.goals }
         val next = before.copy(
-            at = now, seenMs = before.seenMs + ms, channel = channel.id,
+            at = maxOf(before.at, now), seenMs = before.seenMs + ms, channel = channel.id,
             score = score ?: before.score, goals = goals,
             first = a.takeIf { it.icon != null } ?: before.first, second = b.takeIf { it.icon != null } ?: before.second
         )
@@ -120,6 +120,10 @@ internal object OsMatchTickets {
     }
 
     private var pending: OsMatchSeen? = null
+
+    /** The airing on [channel] a ticket is of, at [at]: the guide may no longer reach back to it. */
+    fun airing(channel: String, at: Long): Programme? =
+        list.firstOrNull { it.channel == channel && at >= it.start && at < it.stop }?.let { Programme(it.start, it.stop, it.title) }
 
     /** The CI's OS pass: one left midway, a few days ago. */
     fun made(context: Context, profile: Int, now: Long) {

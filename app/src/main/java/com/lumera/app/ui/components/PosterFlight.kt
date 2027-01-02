@@ -133,8 +133,9 @@ fun PosterFlightLayer() {
                     shape = RoundedCornerShape(corner / s.coerceAtLeast(0.05f))
                     clip = true
                     // (OS: it lifts and gives way to its own light, gone a third larger: flown on
-                    // it lay half clear over the face in the page's picture, critic film round 66)
-                    alpha = if (NeonOs.active) (1f - (p - 0.04f) / 0.2f).coerceIn(0f, 1f)
+                    // it lay half clear over the face in the page's picture, critic film round 66; and over
+                    // the page's first words, round 72)
+                    alpha = if (NeonOs.active) (1f - (p - 0.02f) / 0.12f).coerceIn(0f, 1f)
                         else if (p < 0.4f) 1f else (1f - (p - 0.4f) / 0.6f).coerceIn(0f, 1f)
                 }
         )

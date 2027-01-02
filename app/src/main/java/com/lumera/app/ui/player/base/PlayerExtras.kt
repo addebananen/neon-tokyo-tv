@@ -278,7 +278,9 @@ internal fun CinematicPauseOverlay(
     durationMs: Long,
     accent: Color,
     /** OS: the film's frame as a print, over the veil and under the words ([com.lumera.app.ui.player.os.OsPausePrintLayer]), which tells how far it has come. */
-    print: (@Composable ((Float) -> Unit) -> Unit)? = null
+    print: (@Composable ((Float) -> Unit) -> Unit)? = null,
+    /** Left standing a while: the house lights are up, and it says for how long ([com.lumera.app.ui.player.os.OsHouseLights]). */
+    interval: Boolean = false
 ) {
     val context = LocalContext.current
     val remaining = (durationMs - positionMs).coerceAtLeast(0L)
@@ -351,6 +353,9 @@ internal fun CinematicPauseOverlay(
                     LaunchedEffect(Unit) { come.animateTo(1f, androidx.compose.animation.core.tween(220, delayMillis = 760)) }
                     Modifier.graphicsLayer { alpha = come.value }
                 })
+        )
+        if (interval) com.lumera.app.ui.player.os.OsIntervalLine(
+            Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = PlayerEdge)
         )
         Column(
             modifier = Modifier

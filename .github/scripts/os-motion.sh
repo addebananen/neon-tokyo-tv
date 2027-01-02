@@ -1144,6 +1144,18 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb logcat -d -s NeonLive:* | grep "replay" | tail -n 5 > "$OUT/live-replay-log.txt"
   grep -q "replay: Hockey Live [5-9][0-9] s behind live" "$OUT/live-replay-log.txt" || echo "::warning::Rewind on the hockey channel never stepped back along its past"
   grep -q "replay: caught up, back to live" "$OUT/live-replay-log.txt" || echo "::warning::Fast-forward never brought the replayed channel back to live"
+  # Rewind on in the match: the steps stop just before Luleå's goal of a moment ago, the pill names
+  # it in their colour; Right goes back to live
+  adb logcat -c
+  for i in $(seq 1 12); do
+    key MEDIA_REWIND; sleep 0.5
+    adb logcat -d -s NeonLive:* | grep -q "stops before" && break
+  done
+  sleep 2.2
+  adb exec-out screencap -p > "$OUT/live-goal-stop.png"
+  adb logcat -d -s NeonLive:* | grep "replay" | tail -n 4 > "$OUT/live-goal-stop-log.txt"
+  grep -q "stops before" "$OUT/live-goal-stop-log.txt" || echo "::warning::Rewind in the match never stopped at the goal"
+  key DPAD_RIGHT; sleep 2.5
   # Up zaps to the channel before it (Nordic Sport, the other one that plays); Play/Pause holds it
   # where it is (the pause mark and how long), Right goes back to live
   key DPAD_UP; sleep 3.5
@@ -1485,6 +1497,19 @@ if [ -z "$LITE" ]; then
   focus_seek "Lule" DPAD_RIGHT 4 || focus_seek "Lule" DPAD_LEFT 4 || echo "::warning::the match watched on Live TV got no ticket"
   sleep 1; adb exec-out screencap -p > "$OUT/live-match-ticket.png"
   adb logcat -d -s NeonLive:I | grep "match ticket" | tail -n 3 > "$OUT/match-ticket.txt"
+  # (left midway: its menu plays it on from there, behind live, the score kept to itself)
+  key DPAD_CENTER; sleep 2
+  if focus_seek "Play on from" DPAD_DOWN 3; then
+    adb exec-out screencap -p > "$OUT/live-match-ask.png"
+    adb logcat -c
+    key DPAD_CENTER; sleep 7
+    adb exec-out screencap -p > "$OUT/live-match-on.png"
+    adb logcat -d -s NeonLive:I | grep "replay" | tail -n 3 >> "$OUT/match-ticket.txt"
+    grep -q " on from " "$OUT/match-ticket.txt" || echo "::warning::the match's ticket never played on from where it was left"
+  else
+    adb exec-out screencap -p > "$OUT/live-match-ask.png"
+    echo "::warning::the match's ticket had no Play on from"
+  fi
   key BACK; sleep 1
 fi
 
@@ -1556,6 +1581,12 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   slow_caps slow-print 5
   adb shell settings put global animator_duration_scale 0; sleep 3
   pshot player-pause-info
+  # Left standing for minutes (seconds here) it is an interval: the house lights come up over it
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --el nt_interval 4000 > /dev/null 2>&1
+  for i in $(seq 1 24); do adb logcat -d -s NeonMoments:* | grep -q "interval: the house" && break; sleep 0.5; done
+  sleep 3
+  adb exec-out screencap -p > "$OUT/player-interval.png"
+  adb logcat -d -s NeonMoments:* | grep -q "interval: the house" || echo "::warning::A long pause never became an interval"
   # Up keeps the print in the album and the pause screen stays (a bare cap, logged); Up again is the
   # controls, as ever
   adb shell input keyevent DPAD_UP; sleep 2.5
@@ -1578,6 +1609,13 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
     echo "::warning::Picture & sound shows no Sound to row"
   fi
   adb shell input keyevent BACK; sleep 1.5
+  # ...and played on: the lights go down and the film goes on from a few seconds before
+  adb logcat -c
+  adb shell settings put global animator_duration_scale 6; sleep 0.5
+  adb shell input keyevent MEDIA_PLAY; slow_caps slow-interval 3
+  adb shell settings put global animator_duration_scale 0
+  adb logcat -d -s NeonMoments:* | grep "interval" | tail -n 2 > "$OUT/interval-log.txt"
+  grep -q "interval over" "$OUT/interval-log.txt" || echo "::warning::Played on after an interval the film did not go back a little"
   adb logcat -d | grep -iE "PlaybackException|ExoPlayerImpl|MediaCodecRenderer|ExoPlayerBackend|Codec.*error|NeonSignal|SeekThumbnailer" | tail -n 60 > "$OUT/player-errors.txt"
   sleep 3
   record_end player-controls
@@ -1928,6 +1966,34 @@ if focus_seek "Lule" DPAD_RIGHT 5 || focus_seek "Lule" DPAD_LEFT 5; then
 else
   echo "::warning::the match left midway had no ticket"
 fi
+# (two titles Sara folded the corner of: their row on the film home, the page with its corner and whose
+# hand it was, smooth the next time; then OK held on another folds one's own)
+adb logcat -c
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab home --ez nt_folds true > /dev/null 2>&1; sleep 9
+key DPAD_RIGHT; sleep 1
+if focus_seek "Arrival" DPAD_DOWN 4; then
+  sleep 1.5; adb exec-out screencap -p > "$OUT/fold-row.png"
+  adb shell settings put global animator_duration_scale 5; sleep 0.5
+  adb shell input keyevent DPAD_CENTER; sleep 3; slow_caps slow-fold 4
+  adb shell settings put global animator_duration_scale 0; sleep 6
+  adb exec-out screencap -p > "$OUT/fold-page.png"
+  key BACK; sleep 4
+  adb exec-out screencap -p > "$OUT/fold-row-after.png"
+  key DPAD_DOWN; sleep 1.5; key DPAD_RIGHT; sleep 1.5
+  hold_keys 23 1.4; sleep 2
+  focus_seek "Fold its corner" DPAD_DOWN 5 || echo "::warning::the title menu had no corner to fold"
+  adb exec-out screencap -p > "$OUT/fold-menu.png"
+  adb shell settings put global animator_duration_scale 3; sleep 0.5
+  adb shell input keyevent DPAD_CENTER; slow_caps slow-folding 3
+  adb shell settings put global animator_duration_scale 0; sleep 2
+  adb exec-out screencap -p > "$OUT/fold-mine.png"
+else
+  adb exec-out screencap -p > "$OUT/fold-row.png"
+  echo "::warning::the film home had no row of folded corners"
+fi
+adb logcat -d -s TitleMenu:* | grep -E "fold|corner" | tail -n 6 > "$OUT/fold-log.txt"
+grep -q "page corner: another" "$OUT/fold-log.txt" || echo "::warning::the folded title's page never showed its corner"
+grep -q "folded: " "$OUT/fold-log.txt" || echo "::warning::holding OK never folded a corner"
 # (three titles called Beautiful: the search offers them, in one's own word)
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search dune > /dev/null 2>&1; sleep 6
 for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.4; done; sleep 5
@@ -2002,10 +2068,12 @@ for i in $(seq 1 8); do
   sleep 6
   [ "$(adb logcat -d -s NeonHealth:* | grep -c "STALL")" = "$n" ] && [ "$i" -ge 4 ] && break
 done
-key DPAD_DOWN; sleep 2.5
+# (slowed down from before the first Down: with no time at all in its moves the name had lit and gone as the
+# card first stood whole)
+adb shell settings put global animator_duration_scale 5; sleep 0.5
+key DPAD_DOWN; sleep 4
 adb exec-out screencap -p > "$OUT/home-morning-stub-lifted.png"
 # (the next stands on the film that came: whole for the first time, its name lights, once)
-adb shell settings put global animator_duration_scale 5; sleep 0.5
 adb shell input keyevent DPAD_DOWN; sleep 0.6; slow_caps slow-here 7
 adb shell settings put global animator_duration_scale 0; sleep 3
 adb exec-out screencap -p > "$OUT/home-morning-stub-focus.png"

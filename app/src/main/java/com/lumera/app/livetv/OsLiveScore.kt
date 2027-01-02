@@ -119,6 +119,21 @@ object OsLiveScore {
         }
     }
 
+    /**
+     * The goal a step along the channel's past comes to first, and how far behind live to stand for it:
+     * from [from] behind live towards [to] (further back when larger), as of [now]. Forward only goals
+     * already passed once ([seenTo], the furthest moment that has been on the screen): one still to come
+     * is not given away. Null when none lies on the way.
+     */
+    internal fun goalOnTheWay(goals: List<Goal>, from: Long, to: Long, now: Long, seenTo: Long, lead: Long = goalLeadMs): Pair<Goal, Long>? {
+        val at = goals.map { it to (now - it.at + lead) }
+        return if (to > from) at.filter { (_, b) -> b > from + 2_000L && b <= to }.minByOrNull { it.second }
+        else at.filter { (g, b) -> b < from - 2_000L && b >= to && b > 0L && g.at <= seenTo }.maxByOrNull { it.second }
+    }
+
+    /** How long before its mark a goal is looked at from: SHL's list says it up to a minute either way. */
+    val goalLeadMs: Long get() = if (fake != null) 20_000L else 75_000L
+
     /** The games last asked for, by any page: the guide's head and the film home's tiles read them. */
     var seen by androidx.compose.runtime.mutableStateOf<List<HockeyGame>>(emptyList())
         private set

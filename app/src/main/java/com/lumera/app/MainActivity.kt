@@ -826,6 +826,7 @@ class MainActivity : ComponentActivity() {
         com.lumera.app.os.OsPlayerPreview.on = intent?.getBooleanExtra("nt_preview", false) == true
         com.lumera.app.os.OsPlayerPreview.resumeAtMs = intent?.getLongExtra("nt_resume_at", 0L) ?: 0L
         com.lumera.app.os.OsPlayerPreview.stillWatching = intent?.getBooleanExtra("nt_still", false) == true
+        com.lumera.app.os.OsPlayerPreview.intervalMs = intent?.getLongExtra("nt_interval", 0L) ?: 0L
         // How many minutes ahead a Live TV reminder comes up (the CI's OS pass, so a programme
         // still a while off can be seen coming up); a minute otherwise
         com.lumera.app.livetv.LiveReminders.leadMs = (intent?.getIntExtra("nt_remind_lead", 0) ?: 0).takeIf { it > 0 }?.let { it * 60_000L } ?: 60_000L
@@ -839,6 +840,8 @@ class MainActivity : ComponentActivity() {
         // A tab to open (the CI's OS pass: "watchlist" for its Watched lately row)
         intent?.getStringExtra("nt_tab")?.takeIf { it.isNotBlank() }?.let { NtTab.wanted.value = it }
         if (intent?.getBooleanExtra("nt_tickets", false) == true) NtTab.tickets = true
+        if (intent?.getBooleanExtra("nt_folds", false) == true) NtTab.folds = true
+        intent?.removeExtra("nt_folds")
         intent?.removeExtra("nt_tab")
         intent?.removeExtra("nt_tickets")
         if (intent?.getBooleanExtra("nt_stub", false) == true) com.lumera.app.ui.watchlist.OsMorningStub.demo = true
@@ -2505,6 +2508,13 @@ class MainActivity : ComponentActivity() {
                             val badge by androidx.compose.animation.core.animateFloatAsState(if (badgeAway) 0f else 1f, androidx.compose.animation.core.tween(if (com.lumera.app.ui.details.OsPageTop.dark) 120 else 220), label = "profileBadge")
                             com.lumera.app.ui.navigation.ProfileBadge(currentProfile, Modifier.graphicsLayer { alpha = badge })
                         }
+                        // (Neon Tokyo OS: a title's page whose corner someone at home folded)
+                        if (view == "details" && com.lumera.app.os.NeonOs.box) com.lumera.app.ui.details.OsPageTop.title?.let { t ->
+                            com.lumera.app.ui.home.OsPageFold(
+                                currentProfile?.id, t, ready = true,
+                                away = com.lumera.app.ui.details.OsPageTop.scrolled || com.lumera.app.ui.details.OsPageTop.person || com.lumera.app.ui.details.OsPageTop.dark || com.lumera.app.ui.player.os.OsMini.on
+                            )
+                        }
                         // A picked poster flies into its page, above everything for half a second
                         com.lumera.app.ui.components.PosterFlightLayer()
                         // Neon Tokyo OS: the lights go down before a film
@@ -3340,4 +3350,6 @@ internal object NtTab {
     val wanted = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     /** "nt_tickets" with it: the Watchlist puts a few titles in the history first, for its tickets. */
     @Volatile var tickets = false
+    /** "nt_folds": another at home has folded the corners of two titles (the CI's OS pass has one profile). */
+    @Volatile var folds = false
 }

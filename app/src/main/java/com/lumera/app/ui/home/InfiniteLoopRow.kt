@@ -574,7 +574,7 @@ private fun LinearContent(
                             isWatched = rowIndex != -1 && item.id in watchedIds,
                             hasNewEpisode = item.hasNewEpisode,
                             badge = shownBadge,
-                            artCaption = osArtCaption(item.type, item.releaseInfo),
+                            artCaption = osArtCaption(item.type, item.releaseInfo), foldId = item.id,
                             onFocused = {
                                 ImagePrefetcher.prefetchAround(context, imageUrls, index)
                                 onFocused(item, uniqueKey)
@@ -805,7 +805,7 @@ private fun InfiniteGridContent(
                                 progress = item.movie.progress,
                                 isWatched = rowIndex != -1 && item.movie.id in watchedIds,
                                 badge = shownBadge,
-                                artCaption = osArtCaption(item.movie.type, item.movie.releaseInfo),
+                                artCaption = osArtCaption(item.movie.type, item.movie.releaseInfo), foldId = item.movie.id,
                                 onFocused = {
                                     currentFocusedIndex = scrollIndex
                                     val logicalIndex = scrollIndex % sectionSize
@@ -1021,7 +1021,7 @@ private fun FiniteGridContent(
                                 progress = item.movie.progress,
                                 isWatched = rowIndex != -1 && item.movie.id in watchedIds,
                                 badge = shownBadge,
-                                artCaption = osArtCaption(item.movie.type, item.movie.releaseInfo),
+                                artCaption = osArtCaption(item.movie.type, item.movie.releaseInfo), foldId = item.movie.id,
                                 onFocused = {
                                     ImagePrefetcher.prefetchAround(context, imageUrls, index)
                                     onFocused(item.movie, uniqueKey)
