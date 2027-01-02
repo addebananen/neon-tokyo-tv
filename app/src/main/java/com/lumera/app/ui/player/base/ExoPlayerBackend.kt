@@ -380,17 +380,17 @@ class ExoPlayerBackend(
         return when (error.errorCode) {
             PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> when {
                 httpCode == 401 || httpCode == 403 -> "This source turned the player away. Its link may have expired, try another source."
-                httpCode == 404 || httpCode == 410 -> "This source's file is gone. Try another source."
-                httpCode != null && httpCode >= 500 -> "This source's server is having trouble. Try another source."
+                httpCode == 404 || httpCode == 410 -> "This source\u2019s file is gone. Try another source."
+                httpCode != null && httpCode >= 500 -> "This source\u2019s server is having trouble. Try another source."
                 else -> "This source answered with an error${httpCode?.let { " ($it)" }.orEmpty()}. Try another source."
             }
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
-                "This source can't be reached. Check the TV's connection or try another source."
+                "This source can\u2019t be reached. Check the TV\u2019s connection or try another source."
             PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE ->
-                "This source sent something that isn't a video. Try another source."
+                "This source sent something that isn\u2019t a video. Try another source."
             PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ->
-                "The video file wasn't found. Try another source."
+                "The video file wasn\u2019t found. Try another source."
             PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
             PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
             PlaybackException.ERROR_CODE_DECODING_FAILED,
@@ -401,19 +401,19 @@ class ExoPlayerBackend(
                 val named = (error as? androidx.media3.exoplayer.ExoPlaybackException)
                     ?.takeIf { com.lumera.app.os.NeonOs.active && it.type == androidx.media3.exoplayer.ExoPlaybackException.TYPE_RENDERER }
                     ?.rendererFormat?.let(::osFormatName)
-                if (named != null && named.second) "This ${if (com.lumera.app.os.NeonOs.box) "box" else "TV"} can't decode its ${named.first} sound. Another audio track or source usually works."
-                else if (named != null) "This ${if (com.lumera.app.os.NeonOs.box) "box" else "TV"} can't decode ${named.first}. A 1080p source without HDR usually works."
-                else "The TV can't play this video's format. A 1080p source without HDR or Dolby Vision usually works."
+                if (named != null && named.second) "This ${if (com.lumera.app.os.NeonOs.box) "box" else "TV"} can\u2019t decode its ${named.first} sound. Another audio track or source usually works."
+                else if (named != null) "This ${if (com.lumera.app.os.NeonOs.box) "box" else "TV"} can\u2019t decode ${named.first}. A 1080p source without HDR usually works."
+                else "The TV can\u2019t play this video\u2019s format. A 1080p source without HDR or Dolby Vision usually works."
             }
             PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
             PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
             PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
             PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ->
-                "This file is damaged or packed in a way the player can't read. Try another source."
+                "This file is damaged or packed in a way the player can\u2019t read. Try another source."
             PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
             PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ->
-                "The sound wouldn't start. Try another audio track or source."
-            in 6000..6999 -> "This video is copy protected and can't be played here."
+                "The sound wouldn\u2019t start. Try another audio track or source."
+            in 6000..6999 -> "This video is copy protected and can\u2019t be played here."
             // (a decoder that fell over partway, said as that: "Playback stopped (failed runtime
             // check)" gave no cause, critic film round 39)
             PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK ->
@@ -850,6 +850,11 @@ class ExoPlayerBackend(
         exoPlayer?.prepare()
         // (Play pressed in the Control Center or on a phone brought it back: it plays on)
         if (com.lumera.app.ui.player.os.FilmSession.back(exoPlayer)) exoPlayer?.play()
+    }
+
+    override fun setLoudness(part: Float) {
+        if (released) return
+        exoPlayer?.volume = part.coerceIn(0f, 1f)
     }
 
     override fun seekTo(positionMs: Long) {

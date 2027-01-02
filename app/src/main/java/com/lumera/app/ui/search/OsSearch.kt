@@ -748,7 +748,10 @@ internal fun OsSearch(
                         // (a letter or two typed, the popular titles still stand, and the page
                         // says why: "fu" with "Popular films" under it read as a search that
                         // found nothing, critic film round 32)
-                        note = state.query.trim().length.takeIf { !searching && it in 1..2 }?.let { n ->
+                        note = state.query.trim().length.takeIf {
+                            // (the box's own apps, games and channels have answered by then: no more is asked for)
+                            !searching && it in 1..2 && appHits.isEmpty() && gameHits.isEmpty() && channelHits.isEmpty()
+                        }?.let { n ->
                             // (an ask, not a count: "Two more letters to search for "f"" read as a
                             // rule the page kept, critic film round 53)
                             (if (n == 1) "Type 2 more letters" else "Type 1 more letter") + " to search for \u201C${state.query.trim()}\u201D"
@@ -906,7 +909,7 @@ internal fun appMatches(apps: List<com.lumera.app.launcher.InstalledApp>, query:
 /** The apps that fit the search: "Apps" and their names as pills, white in focus, as the chips. */
 @Composable
 private fun OsAppHits(apps: List<com.lumera.app.launcher.InstalledApp>, onOpen: (com.lumera.app.launcher.InstalledApp) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
         Text("APPS", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp)
         Spacer(Modifier.width(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -946,7 +949,7 @@ private fun OsAppHits(apps: List<com.lumera.app.launcher.InstalledApp>, onOpen: 
 /** The games that fit the search: "Games" and their names as pills with their covers, played on OK. */
 @Composable
 private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (com.lumera.app.launcher.AnyGame) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
         // (one heading style with People, Live TV and On TV below it: round 56 saw small caps here alone)
         Text("Games", fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 72.dp))
         Spacer(Modifier.width(14.dp))
@@ -1009,7 +1012,7 @@ internal fun <T> osFitFirst(all: List<T>, room: Float, wide: (T) -> Float): List
 
 @Composable
 private fun <T> OsHitLine(label: String, hits: List<T>, first: FocusRequester? = null, whole: Boolean = false, pill: @Composable (T, Boolean) -> Unit, onFocus: (T) -> Unit = {}, onOpen: (T) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
         // (every line's pills start at one x, whatever its label: "Live TV" and "On TV" set them
         // 10 px apart, whole-OS round 56)
         Text(label, fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 72.dp))
@@ -1586,7 +1589,12 @@ private fun OsPosterCell(
         var cutRest by remember(name) { mutableStateOf("") }
         var cutEnd by remember(name) { mutableStateOf<String?>(null) }
         var cutCap by remember(name) { mutableIntStateOf(-1) }
-        val longWord = remember(name) { name.split(' ', '\n').any { it.trim(',', '.', ':', ';', '!', '?').length >= 10 } }
+        // (a word is hyphenated only once it was seen not to fit the cell: from ten letters up, "The
+        // Ter-" over "minator" was broken where "Terminator" had a line to itself, critic film round 73)
+        var broken by remember(name) { mutableStateOf(false) }
+        // (the letters a hair closer before any word is cut out: "Future Part II" missed its line by
+        // one letter and read "Back to the … Part II")
+        var close by remember(name) { mutableStateOf(false) }
         Text(
             cut ?: shown,
             fontFamily = GlassFamily, fontSize = nameSize.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp,
@@ -1601,14 +1609,19 @@ private fun OsPosterCell(
                 lineBreak = if (plainBreak) androidx.compose.ui.text.style.LineBreak.Simple else androidx.compose.ui.text.style.LineBreak.Heading,
                 // (only for a word too wide for the cell: balanced breaking hyphenated words that
                 // fit, "Tru-" over "man Show", "Mon-" over "sters, Inc.", critic film round 37)
-                hyphens = if (longWord) androidx.compose.ui.text.style.Hyphens.Auto else androidx.compose.ui.text.style.Hyphens.None
+                letterSpacing = if (close) (-0.3).sp else 0.sp,
+                hyphens = if (broken) androidx.compose.ui.text.style.Hyphens.Auto else androidx.compose.ui.text.style.Hyphens.None
             ),
             maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
             // (one size for every caption, a long one ending in "…" on its second line: stepped
             // down to fit, "The Big Bang Theory" stood 2 pt smaller and its year line higher than
             // the row's, critic film round 35)
             onTextLayout = { r ->
-                if (r.hasVisualOverflow && !plainBreak) plainBreak = true
+                val end0 = if (r.lineCount >= 2) r.getLineEnd(0) else 0
+                val words = cut ?: shown
+                if (!broken && end0 in 1 until words.length && words[end0 - 1].isLetter() && words[end0].isLetter()) broken = true
+                else if (r.hasVisualOverflow && !plainBreak) plainBreak = true
+                else if (r.hasVisualOverflow && !close) close = true
                 else if (r.lineCount >= 2 && r.isLineEllipsized(1)) {
                     if (cut == null) {
                         val end = r.getLineEnd(1, visibleEnd = true).coerceAtMost(shown.length)
@@ -1753,7 +1766,9 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
             Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 18.dp).graphicsLayer { alpha = hintsOn },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            com.lumera.app.os.OsKeyHint("OK", "Open  \u00B7  Hold to play", wordColor = Color.White.copy(alpha = 0.9f), shadow = true)
+            com.lumera.app.os.OsKeyHint("OK", "Open", wordColor = Color.White.copy(alpha = 0.9f), shadow = true, small = true)
+            Spacer(Modifier.width(16.dp))
+            com.lumera.app.os.OsKeyHint("Hold OK", "Play", wordColor = Color.White.copy(alpha = 0.9f), shadow = true, small = true)
         }
         // (the label at the same spot as a person's top result, 28 dp in and 18 dp down: it stood
         // top left on a film and beside the photo on a person, critic film round 20)

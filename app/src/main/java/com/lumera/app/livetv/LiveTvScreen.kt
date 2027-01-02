@@ -1463,7 +1463,7 @@ fun LiveTvScreen(
                 // one can be watched later unspoilt, as YouTube TV does, critic film round 38)
                 if (osGuide && onNowP != null && OsTeams.teamsOf(onNowP.title).size == 2) {
                     val hiddenNow = OsLiveScore.hidden
-                    add((if (hiddenNow) "Show scores\nEvery match's score is hidden" else "Hide scores\nFor every match, until you show them") to {
+                    add((if (hiddenNow) "Show scores\nEvery match\u2019s score is hidden" else "Hide scores\nFor every match, until you show them") to {
                         OsLiveScore.setHidden(context, !hiddenNow)
                         android.util.Log.i("NeonLive", "score: scores ${if (hiddenNow) "shown" else "hidden"}")
                         Unit

@@ -867,7 +867,7 @@ private fun OsWatchedRow(
             )
             if (focusedAt >= 0 && !holdsOff) {
                 Spacer(Modifier.width(18.dp))
-                com.lumera.app.os.OsHoldHint("Hold for more")
+                com.lumera.app.os.OsKeyHint("Hold OK", "More", small = true)
             }
         }
         // (the one in focus rests on the row's keyline as every poster does, and those passed melt

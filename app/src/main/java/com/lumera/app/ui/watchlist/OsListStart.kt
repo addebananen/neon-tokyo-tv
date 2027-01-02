@@ -163,7 +163,9 @@ internal fun OsListStart(
                     Spacer(Modifier.width(22.dp))
                     com.lumera.app.os.OsKeyHint("OK", if (saved) "Take it off" else "Save", small = true)
                     Spacer(Modifier.width(16.dp))
-                    com.lumera.app.os.OsHoldHint(if (m.type == "series") "Hold for the series" else "Hold for the film")
+                    // (a hold in the keycap the whole OS says it in, "Hold OK": a round OK beside the
+                    // square one read as another key, critic film round 73)
+                    com.lumera.app.os.OsKeyHint("Hold OK", if (m.type == "series") "See the series" else "See the film", small = true)
                 }
             }
         }

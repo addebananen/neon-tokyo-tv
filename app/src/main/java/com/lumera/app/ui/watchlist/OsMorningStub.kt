@@ -150,7 +150,7 @@ internal object OsMorningStub {
     private fun show(context: Context, stub: Stub?) {
         if (stub == null) { TodayExtra.remove(KEY); return }
         android.util.Log.i("NeonFilm", "morning stub: ${stub.row.title}")
-        TodayExtra.put(TodayExtra.Card(KEY, "Last night's ticket") { m -> StubCard(stub, m) })
+        TodayExtra.put(TodayExtra.Card(KEY, "Last night\u2019s ticket") { m -> StubCard(stub, m) })
     }
 
     fun opened(context: Context, stub: Stub) {
@@ -202,12 +202,10 @@ private fun StubCard(s: OsMorningStub.Stub, modifier: Modifier) {
             Spacer(Modifier.height(1.dp))
             BoardWords(s.entry.name, 19f, bold = true)
             Spacer(Modifier.height(1.dp))
-            val who = when {
-                s.with == OsTickets.GUEST -> "${s.admit.trim()} and a guest"
-                !s.with.isNullOrBlank() -> "${s.admit.trim()} and ${s.with.trim()}"
-                else -> s.admit.trim()
-            }
-            BoardWords(listOfNotNull(OsTickets.episode(s.row.id), "ADMIT ${who.uppercase()}").joinToString("  \u00B7  "), 12.5f, alpha = 0.74f)
+            // (in the ticket's own words: "ADMIT NEON AND SARA" here was "ADMIT TWO" over "NEON + SARA"
+            // in the wallet, critic film round 73)
+            val admit = OsTickets.admit(s.admit, s.with)
+            BoardWords(listOfNotNull(OsTickets.episode(s.row.id), if (admit.second == null) admit.first else "${admit.first} \u00B7 ${admit.second}").joinToString("  \u00B7  "), 12.5f, alpha = 0.74f)
         }
         // (the stub: its own piece of the paper, torn along the same edge)
         Box(

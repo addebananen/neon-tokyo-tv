@@ -535,7 +535,7 @@ object LiveRecordings {
                         // the disk, speed round 12)
                         var came = 0L
                         val got = keep(r.url, os, until, hls) { written -> came += written }
-                        if (got == Kept.LOCKED) { problem = "The channel's stream is locked, so it can't be kept"; break }
+                        if (got == Kept.LOCKED) { problem = "The channel\u2019s stream is locked, so it can\u2019t be kept"; break }
                         // (a stream of a set length is a file, not a channel going on: kept whole
                         // once, not again and again: CI's looped test channel kept 697 MB in 28 s)
                         if (got == Kept.WHOLE) { Log.i(TAG, "${r.title}: the whole file is kept"); break }

@@ -427,7 +427,9 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
                     val spaces = text.indices.filter { it > 0 && text[it] == ' ' }
                     val midI = text.length / 2f
                     val at = spaces.minByOrNull { abs(it - midI) } ?: (text.length / 2)
-                    ls = listOf(text.substring(0, at).trim(), text.substring(at).trim())
+                    // (the line break says what the colon did: "DUNE:" with its neon colon over "PART TWO"
+                    // hung out past the word, critic film round 73)
+                    ls = listOf(text.substring(0, at).trim().removeSuffix(":").trim(), text.substring(at).trim())
                     size = min(140f, ls.minOf { 140f * MAX_W / max(1f, meas(it, 140f, isMono, tr)) })
                 }
             }

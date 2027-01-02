@@ -22,6 +22,8 @@ interface PlayerPlaybackController {
     fun seekTo(positionMs: Long)
     fun seekBy(deltaMs: Long)
     fun setPlaybackSpeed(speed: Float)
+    /** How loud the film is under the TV's own volume, 0 to 1 (Neon Tokyo OS's run-up); nothing where the sound goes out undecoded. */
+    fun setLoudness(part: Float) {}
 
     fun selectSource(sourceId: String)
     fun selectAudioTrack(trackId: String?)

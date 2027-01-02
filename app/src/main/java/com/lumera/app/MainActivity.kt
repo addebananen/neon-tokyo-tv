@@ -825,6 +825,7 @@ class MainActivity : ComponentActivity() {
         intent?.removeExtra(EXTRA_PLAY_URL)
         com.lumera.app.os.OsPlayerPreview.on = intent?.getBooleanExtra("nt_preview", false) == true
         com.lumera.app.os.OsPlayerPreview.resumeAtMs = intent?.getLongExtra("nt_resume_at", 0L) ?: 0L
+        com.lumera.app.os.OsPlayerPreview.runUp = intent?.getBooleanExtra("nt_runup", false) == true
         com.lumera.app.os.OsPlayerPreview.stillWatching = intent?.getBooleanExtra("nt_still", false) == true
         com.lumera.app.os.OsPlayerPreview.intervalMs = intent?.getLongExtra("nt_interval", 0L) ?: 0L
         // How many minutes ahead a Live TV reminder comes up (the CI's OS pass, so a programme

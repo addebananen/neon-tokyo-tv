@@ -257,14 +257,22 @@ fun PlayerScreen(
     var resumeNotice by remember(movieId) { mutableStateOf<String?>(null) }
     // (Neon Tokyo OS: where it was picked up, so the player can offer Start over)
     var resumedAtMs by remember(movieId) { mutableStateOf(0L) }
+    // (and the seconds before it, played small first after days away)
+    var runUp by remember(movieId) { mutableStateOf<com.lumera.app.ui.player.os.OsRunUp?>(null) }
     LaunchedEffect(movieId, videoUrl, backendType) {
         if (videoUrl.isBlank()) return@LaunchedEffect // Wait for torrent stream URL
-        val (savedPosition, rewound) = viewModel.getResumePoint(movieId)
+        val (savedPosition, rewound, savedRunUp) = viewModel.getResumePoint(movieId)
         val printAt = if (com.lumera.app.os.NeonOs.box) com.lumera.app.ui.player.os.OsFilmPrints.take(movieId) else null
         // (Neon Tokyo OS test hook: the CI's test file picked up again at a given spot)
         // (first a print of it kept in the album, pressed on its page)
         val resumePosition = printAt ?: com.lumera.app.os.OsPlayerPreview.resumeAtMs
             .takeIf { com.lumera.app.os.NeonOs.active && it > 0L && videoUrl == com.lumera.app.os.OsPlayerPreview.testFile }
+            ?.let { at ->
+                if (com.lumera.app.os.OsPlayerPreview.runUp) {
+                    runUp = com.lumera.app.ui.player.os.OsRunUp(at, System.currentTimeMillis() - 5L * 24 * 60 * 60_000L)
+                    at - com.lumera.app.ui.player.os.OsRunUp.LONG_MS
+                } else at
+            }
             // (a kept Live TV recording picks up where it was left, critic film round 27)
             ?: (if (com.lumera.app.BuildConfig.NEON_OS && videoUrl.startsWith("file:")) com.lumera.app.livetv.LiveRecordings.resumeOf(videoUrl).takeIf { it > 0L } else null)
             ?: savedPosition
@@ -272,7 +280,8 @@ fun PlayerScreen(
             // (the OS says it once, by the Start over it is about, when the film is on: a notice here
             // stood alone on the black before the tube had lit, critic film round 66)
             if (!com.lumera.app.os.NeonOs.osPlayer) resumeNotice = "Picking up at ${clockFor(resumePosition)}" + if (rewound) " · 10 s back into the scene" else ""
-            resumedAtMs = resumePosition
+            if (savedRunUp != null && resumePosition == savedPosition) runUp = savedRunUp
+            resumedAtMs = runUp?.upTo ?: resumePosition
         }
         // Neon Tokyo OS: what the box's Now Playing names and shows for this title
         if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.player.os.FilmSession.describe(movieId, mediaType, title, seriesTitle, poster, episodes)
@@ -428,7 +437,7 @@ fun PlayerScreen(
                 com.lumera.app.ui.player.base.PauseCast("Kenji Sato", "The driver", null),
                 com.lumera.app.ui.player.base.PauseCast("Yui Hara", "Mika", null)
             ) else com.lumera.app.ui.player.base.NowPlayingMeta.castFor(titleKey).take(4).map {
-                com.lumera.app.ui.player.base.PauseCast(it.name, it.character, it.photo)
+                com.lumera.app.ui.player.base.PauseCast(it.name, it.character, it.photo, it.tmdbId)
             },
             advisory = if (ciFilm) "PG-13" else com.lumera.app.ui.player.base.NowPlayingMeta.ageFor(titleKey)
         )
@@ -547,6 +556,11 @@ fun PlayerScreen(
             titleKey = titleKey,
             notice = resumeNotice,
             resumedAtMs = resumedAtMs,
+            runUp = runUp,
+            whereFrom = if (isTrailer) null else { face ->
+                val made = com.lumera.app.os.OsPlayerPreview.testFile?.takeIf { com.lumera.app.os.NeonOs.active && it == videoUrl }?.let { madeCredits(face.name) }
+                viewModel.whereFrom(face.tmdbId, pauseInfo.title, made)
+            },
             cinemaLightsAvailable = lightsAvailable,
             cinemaLightsOn = lightsOn,
             onCinemaLightsChange = { on ->
@@ -608,4 +622,23 @@ private fun clockFor(ms: Long): String {
     val m = (total % 3600) / 60
     val sec = total % 60
     return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+}
+
+/** The CI's made-up faces have been in real films: some the walk's history holds, some it doesn't. */
+private fun madeCredits(name: String): List<com.lumera.app.data.tmdb.TmdbMetaPreview> {
+    fun film(id: Int, name: String, tt: String, year: String, role: String, votes: Int, type: String = "movie") = com.lumera.app.data.tmdb.TmdbMetaPreview(
+        tmdbId = id, type = type, name = name, poster = "https://images.metahub.space/poster/medium/$tt/img", backdrop = null,
+        description = null, releaseInfo = year, rating = null, votes = votes, billing = 1, role = role
+    )
+    val all = listOf(
+        film(157336, "Interstellar", "tt0816692", "2014", "Brand", 38_000), film(27205, "Inception", "tt1375666", "2010", "Ariadne", 37_000),
+        film(693134, "Dune - Part Two", "tt15239678", "2024", "Chani", 7_000), film(329865, "Arrival", "tt2543164", "2016", "Louise", 18_000),
+        film(95396, "Severance", "tt11280740", "2022", "Helly", 1_800, "tv"), film(335984, "Blade Runner 2049", "tt1856101", "2017", "Joi", 14_000),
+        film(152601, "Her", "tt1798709", "2013", "Samantha", 14_500), film(153, "Lost in Translation", "tt0335266", "2003", "Charlotte", 7_500)
+    )
+    return when (name) {
+        "Aiko Mori" -> all.filter { it.tmdbId in setOf(157336, 693134, 329865, 335984) }
+        "Kenji Sato" -> all.filter { it.tmdbId in setOf(27205, 95396, 157336, 693134) }
+        else -> all.filter { it.tmdbId in setOf(152601, 153, 329865, 335984) }
+    }
 }

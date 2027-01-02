@@ -118,7 +118,7 @@ RULES = [
     ([J + "launcher/*"], "k:a1 m:a"),
     # blocks every page is drawn with
     ([J + "os/OsDialog*", J + "os/OsFocus*", J + "os/OsScreen*", J + "os/OsLabel*", J + "os/OsKeycap*", J + "os/OsGlow*",
-      J + "os/OsHoldHint*", J + "os/OsText*", J + "os/OsLane*", J + "os/OsW*"], "k:a1,u m:b1"),
+      J + "os/OsText*", J + "os/OsLane*", J + "os/OsW*"], "k:a1,u m:b1"),
     ([J + "*"], "k:a1 m:b1"),
     (["app/src/*watch_match*"], "k:c2"), (["app/src/*game_drop*"], "k:b2"),
     # what the whole app is made with

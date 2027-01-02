@@ -1869,7 +1869,7 @@ private fun DetailsScreenBody(
                         )
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            "All watch progress for this title is removed, on Trakt too. This can't be undone.",
+                            "All watch progress for this title is removed, on Trakt too. This can\u2019t be undone.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = textColor.copy(0.7f),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -2610,7 +2610,7 @@ private fun CastRow(
                         member, accentColor, textColor,
                         modifier = (if (restoreFocusRequester != null && index == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier).osAhead { this.person(member.tmdbId) },
                         twoLines = namesWrap, onWraps = { namesWrap = true },
-                        pinLeft = index == 0
+                        pinLeft = index == 0, lastOfKind = index == leadingCrew.lastIndex && hasDivider
                     ) {
                         member.tmdbId?.let { id -> onPersonClick(id, member.name, index) }
                     }
@@ -2657,6 +2657,9 @@ private fun CastRow(
 }
 
 
+/** Neon Tokyo OS: where the face is in a portrait of 2 by 3, for the circles it is cropped to. */
+internal val OS_FACE: Alignment = androidx.compose.ui.BiasAlignment(0f, -0.45f)
+
 @Composable
 private fun CastCard(
     member: TmdbCastInfo,
@@ -2667,6 +2670,8 @@ private fun CastCard(
     onWraps: () -> Unit = {},
     /** The row's first: its photo grows to the right only, its rim on the head's line. */
     pinLeft: Boolean = false,
+    /** The last before the line that parts the crew from the cast: its name keeps clear of it. */
+    lastOfKind: Boolean = false,
     onClick: () -> Unit = {}
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -2734,6 +2739,9 @@ private fun CastCard(
                         model = member.photo,
                         contentDescription = member.name,
                         contentScale = ContentScale.Crop,
+                        // (OS: the face in the middle of its circle: a portrait's own middle is its
+                        // chin and collar, critic film round 73)
+                        alignment = if (com.lumera.app.os.NeonOs.active) OS_FACE else Alignment.Center,
                         modifier = Modifier.fillMaxSize().clip(CircleShape)
                     )
                 }
@@ -2746,9 +2754,12 @@ private fun CastCard(
             // (OS, the row's first: its name and part start under the photo's left rim, on the
             // page's text line with it; centred, "Denis Villeneuve" began 10 px left of the line
             // the photo stands on, critic film round 36)
-            val onLine = com.lumera.app.os.NeonOs.active && pinLeft
+            // (and so does every name of the row, as every caption of the page does: the first at
+            // the left and the second centred read as two rows, critic film round 73; a name may run on
+            // under the gap to the next photo's line)
+            val onLine = com.lumera.app.os.NeonOs.active
             val lineAlign = if (onLine) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center
-            val lineModifier = if (onLine) Modifier.fillMaxWidth().padding(start = 14.dp) else Modifier
+            val lineModifier = if (onLine) Modifier.wrapContentWidth(Alignment.Start, unbounded = true).padding(start = 14.dp).width(if (lastOfKind) 90.dp else 104.dp) else Modifier
             Text(
                 text = member.name,
                 modifier = lineModifier,

@@ -501,7 +501,7 @@ private fun OsEpisodeCard(
                     maxLines = 1
                 )
                 Spacer(Modifier.height(6.dp))
-                com.lumera.app.os.OsHoldHint("Hold to show stories", wordColor = Color.White.copy(alpha = 0.6f))
+                com.lumera.app.os.OsKeyHint("Hold OK", "Show stories", wordColor = Color.White.copy(alpha = 0.6f), small = true)
             }
         } else if (story != null) {
             Spacer(Modifier.height(4.dp))

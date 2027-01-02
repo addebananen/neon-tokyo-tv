@@ -165,7 +165,7 @@ internal fun OsPageFailed(
             ) { FailedName(title) }
             else if (!title.isNullOrBlank()) FailedName(title)
             Text(
-                text = if (offline) "No network right now" else "This page didn't open",
+                text = if (offline) "No network right now" else "This page didn\u2019t open",
                 style = MaterialTheme.typography.headlineMedium.copy(fontSize = 30.sp, fontWeight = FontWeight.SemiBold).themed(),
                 color = Color.White
             )

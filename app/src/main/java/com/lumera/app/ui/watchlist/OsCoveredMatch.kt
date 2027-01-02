@@ -79,7 +79,7 @@ internal object OsCoveredMatch {
         val found = withContext(Dispatchers.IO) { runCatching { find(context, profile) }.onFailure { android.util.Log.w("NeonFilm", "covered match", it) }.getOrNull() }
         if (found == null) { away(); return }
         android.util.Log.i("NeonFilm", "covered match: ${found.match.name}")
-        TodayExtra.put(TodayExtra.Card(KEY, "Last night's match") { m -> CoveredCard(found, m) })
+        TodayExtra.put(TodayExtra.Card(KEY, "Last night\u2019s match") { m -> CoveredCard(found, m) })
     }
 
     fun away() = TodayExtra.remove(KEY)

@@ -498,7 +498,7 @@ fun LiveTvPlayer(
                     // The provider's archive would not play it: live again, and a word why
                     fromStart != 0L -> {
                         Log.i("NeonLive", "start over: refused (${error.errorCodeName}), back to live")
-                        toast = if (replaying) "The channel's past can't be played from there" else "This programme can't be played from the start"
+                        toast = if (replaying) "The channel\u2019s past can\u2019t be played from there" else "This programme can\u2019t be played from the start"
                         tune(current, triedHls[0])
                     }
                     // Fell behind what the live stream still has: jump back to the live edge
@@ -636,10 +636,10 @@ fun LiveTvPlayer(
             // (from where a match was left: [stepBy] counts from live)
             val onFrom = replayTo != 0L && replayTo > at && stepBy(channel, System.currentTimeMillis() - replayTo)
             if (onFrom) Log.i("NeonLive", "replay: ${channel.name} on from ${hhmm(replayTo)}")
-            else if (!playFromStart(channel, at)) toast = "This programme can't be played again"
+            else if (!playFromStart(channel, at)) toast = "This programme can\u2019t be played again"
         } else if (startOverAsked) {
             startOverAsked = false
-            if (!playFromStart(channel)) toast = "This programme can't be played from the start"
+            if (!playFromStart(channel)) toast = "This programme can\u2019t be played from the start"
         }
     }
     // A pause that outlasts a few seconds of the stream is retried quietly
@@ -772,7 +772,7 @@ fun LiveTvPlayer(
                     if (e.type == KeyEventType.KeyUp && com.lumera.app.os.NeonOs.active && replayKey) {
                         val by = stepMs
                         stepMs = 0L
-                        if (by != 0L && !stepBy(channel, by)) toast = if (by > 0L) "That's as far back as the channel keeps" else "Right goes back to live"
+                        if (by != 0L && !stepBy(channel, by)) toast = if (by > 0L) "That\u2019s as far back as the channel keeps" else "Right goes back to live"
                         banner = true
                         poke = System.currentTimeMillis()
                         return@onPreviewKeyEvent true
@@ -865,7 +865,7 @@ fun LiveTvPlayer(
                     // Start over: the remote's previous key, or OK while the banner offers it,
                     // plays what is on from its start off the provider's archive
                     if (osLive && e.nativeKeyEvent.repeatCount == 0 && fromStart == 0L && code == AndroidKeyEvent.KEYCODE_MEDIA_PREVIOUS) {
-                        if (!playFromStart(channel)) toast = "This programme can't be played from the start"
+                        if (!playFromStart(channel)) toast = "This programme can\u2019t be played from the start"
                         banner = true
                         poke = System.currentTimeMillis()
                         eatUp = code
@@ -926,7 +926,7 @@ fun LiveTvPlayer(
                             toast = if (catching) "Catching up at 1.25\u00D7" else "Normal speed"
                         // (OS: with the banner up offering it, OK plays the programme from its start)
                         } else if (banner && problem == null && startOverHere) {
-                            if (!playFromStart(channel)) toast = "This programme can't be played from the start"
+                            if (!playFromStart(channel)) toast = "This programme can\u2019t be played from the start"
                             banner = true
                         } else banner = !banner
                         poke = System.currentTimeMillis()
@@ -1037,7 +1037,7 @@ fun LiveTvPlayer(
                         shown.forEach { g ->
                             add(((g.by?.let { "${OsLiveScore.spelt(it, match)}\u2019s goal" } ?: "A goal") + "  \u00B7  ${hhmm(g.at)}") to { goTo(g.at - OsLiveScore.goalLeadMs, g) })
                         }
-                        if (startOverHere || fromStart != 0L) add("Play from the start" to { if (!playFromStart(channel)) toast = "This programme can't be played from the start" })
+                        if (startOverHere || fromStart != 0L) add("Play from the start" to { if (!playFromStart(channel)) toast = "This programme can\u2019t be played from the start" })
                         if (behindMs > 0L || pausedSince != 0L) add("Back to live" to { tune(channel, triedHls[0]) })
                         add((if (isFavourite(channel)) "Remove from favourites" else "Add to favourites") to {
                             toast = if (onToggleFavourite(channel)) "★  Added to favourites" else "Removed from favourites"
@@ -1072,7 +1072,7 @@ fun LiveTvPlayer(
                         }) else add("Record" to {
                             val ok = LiveRecordings.record(context, channel, p)
                             Log.i("NeonLive", "ahead menu: ${if (ok) "recording" else "could not record"} ${p.title}")
-                            toast = if (ok) "Will record  \u00B7  ${hhmm(p.start)} ${p.title}" else "Couldn't set the recording"
+                            toast = if (ok) "Will record  \u00B7  ${hhmm(p.start)} ${p.title}" else "Couldn\u2019t set the recording"
                         })
                         // (and every airing, as the guide's menu offers it: Record, Record every,
                         // Remind me, one order in every menu, critic film round 50)

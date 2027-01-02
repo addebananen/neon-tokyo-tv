@@ -1665,6 +1665,39 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   pshot player-start-over
   adb shell input keyevent BACK; sleep 1.5
   adb shell input keyevent BACK; sleep 2
+  # Left days ago: its last seconds run up small in the dark with the day they were seen, then the
+  # picture grows whole where it was left (slowed down to be caught); paused there, Down goes in among
+  # the faces, and the one in focus says where this profile has seen them (the tickets' titles)
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab watchlist --ez nt_tickets true > /dev/null 2>&1
+  for i in $(seq 1 20); do screen_has "Watched lately" && break; sleep 1; done
+  sleep 2
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" --el nt_resume_at 200000 --ez nt_runup true > /dev/null 2>&1
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  if moment "run-up: small till" 20; then
+    sleep 3
+    adb exec-out screencap -p > "$OUT/player-run-up.png"
+    adb shell settings put global animator_duration_scale 8
+    moment "run-up: whole from" 40 && slow_caps slow-run-up 4
+    adb shell settings put global animator_duration_scale 0
+    sleep 3
+    adb exec-out screencap -p > "$OUT/player-run-up-whole.png"
+  fi
+  adb logcat -d -s NeonMoments:I | grep "run-up" | tail -n 4 > "$OUT/run-up-log.txt"
+  grep -q "run-up: whole from" "$OUT/run-up-log.txt" || echo "::warning::A film left days ago took no run-up"
+  adb shell input keyevent MEDIA_PAUSE; sleep 14
+  adb shell input keyevent DPAD_DOWN
+  moment "who is it: " 8 || echo "::warning::Down on the pause screen did not go in among the faces"
+  sleep 4
+  adb exec-out screencap -p > "$OUT/player-who.png"
+  adb shell input keyevent DPAD_RIGHT; sleep 3
+  adb exec-out screencap -p > "$OUT/player-who-next.png"
+  adb logcat -d -s NeonMoments:I | grep "who is it" | tail -n 6 > "$OUT/who-log.txt"
+  adb shell input keyevent BACK; sleep 1.5
+  adb exec-out screencap -p > "$OUT/player-who-left.png"
+  adb shell input keyevent DPAD_CENTER; sleep 2
+  adb shell input keyevent BACK; sleep 1.5
+  adb shell input keyevent BACK; sleep 2
   adb logcat -c
   adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" --ez nt_still true > /dev/null 2>&1
   for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done

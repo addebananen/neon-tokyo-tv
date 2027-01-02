@@ -8,6 +8,7 @@ import com.lumera.app.data.trakt.TraktScrobbleManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -16,12 +17,19 @@ private const val WATCHED_THRESHOLD = 0.90 // 90% — above Trakt's 80% minimum
 private const val REWIND_AFTER_MS = 20 * 60 * 60_000L
 private const val REWIND_MS = 10_000L
 
+/** Where a title picks up again, whether that is a little before where it was left, and the run-up it takes after days away. */
+internal data class ResumePoint(val first: Long, val second: Boolean, val runUp: com.lumera.app.ui.player.os.OsRunUp? = null)
+
 /** Where a title picks up again, and whether that is a little before where it was left (after hours away). */
-internal fun resumePointOf(item: com.lumera.app.data.model.WatchHistoryEntity?): Pair<Long, Boolean> {
-    if (item == null || item.watched || item.isShare) return 0L to false
+internal fun resumePointOf(item: com.lumera.app.data.model.WatchHistoryEntity?): ResumePoint {
+    if (item == null || item.watched || item.isShare) return ResumePoint(0L, false)
     val position = item.position.coerceAtLeast(0L)
     val away = System.currentTimeMillis() - item.lastWatched
-    return if (position > 60_000L && away > REWIND_AFTER_MS) (position - REWIND_MS) to true else position to false
+    // (Neon Tokyo OS: days away, its last seconds play small first and it grows whole where it was left)
+    if (com.lumera.app.os.NeonOs.osPlayer) com.lumera.app.ui.player.os.OsRunUp.of(position, item.lastWatched, item.lastWatched + away)?.let {
+        return ResumePoint(position - com.lumera.app.ui.player.os.OsRunUp.LONG_MS, true, it)
+    }
+    return if (position > 60_000L && away > REWIND_AFTER_MS) ResumePoint(position - REWIND_MS, true) else ResumePoint(position, false)
 }
 
 @HiltViewModel
@@ -32,6 +40,23 @@ class PlayerViewModel @Inject constructor(
     private val tmdbMetadata: com.lumera.app.data.tmdb.TmdbMetadataService,
     private val ratings: com.lumera.app.data.ratings.TitleRatings
 ) : ViewModel() {
+
+    /**
+     * Neon Tokyo OS: where this profile knows [personId] from ([com.lumera.app.ui.player.os.OsWhoIsIt]):
+     * the titles it has seen them in and when, then their best known. [made] stands in for their
+     * credits (the CI's made-up faces).
+     */
+    internal suspend fun whereFrom(personId: Int?, not: String, made: List<com.lumera.app.data.tmdb.TmdbMetaPreview>? = null): List<com.lumera.app.ui.player.os.OsWhoIsIt.From> = withContext(Dispatchers.IO) {
+        val credits = made ?: personId?.let { tmdbMetadata.fetchPersonDetail(it) }?.let { it.movieCredits + it.tvCredits } ?: return@withContext emptyList()
+        val rows = seenRows ?: runCatching { dao.getRecentHistory(4_000).first() }.getOrDefault(emptyList()).let { com.lumera.app.ui.watchlist.osWatchedLately(it, max = Int.MAX_VALUE) }.also { seenRows = it }
+        val now = System.currentTimeMillis()
+        com.lumera.app.ui.player.os.OsWhoIsIt.from(credits, rows, not, now) { at ->
+            // (the tickets' own words for a day, the year only once the day could be another year's)
+            com.lumera.app.ui.search.OsCalled.seen(com.lumera.app.ui.watchlist.osWatchedWhen(at, now), at, now)
+                .removePrefix("Seen ").removePrefix("in ").replaceFirstChar { it.uppercaseChar() }
+        }
+    }
+    @Volatile private var seenRows: List<com.lumera.app.ui.watchlist.OsWatched>? = null
 
     /** Neon Tokyo OS: what the profile thought of [id] (-1 not for it, 1 liked, 2 loved, 0 unsaid). */
     fun ratingOf(id: String): Int = ratings.of(id)?.key ?: 0
@@ -171,8 +196,8 @@ class PlayerViewModel @Inject constructor(
      * Where to pick up, and whether it stepped back 10 seconds to get back into the scene:
      * it does after more than a day away.
      */
-    suspend fun getResumePoint(id: String): Pair<Long, Boolean> {
-        if (id.isBlank()) return 0L to false
+    internal suspend fun getResumePoint(id: String): ResumePoint {
+        if (id.isBlank()) return ResumePoint(0L, false)
         return withContext(Dispatchers.IO) {
             resumePointOf(dao.getHistoryItem(id))
         }

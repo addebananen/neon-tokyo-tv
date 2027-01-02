@@ -85,6 +85,7 @@ import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.lumera.app.data.model.stremio.MetaItem
 import com.lumera.app.overlay.PlaybackSignal
+import com.lumera.app.ui.motion.osNeonRim
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -160,7 +161,7 @@ data class PauseInfo(
     val advisory: String? = null
 )
 
-data class PauseCast(val name: String, val part: String?, val photo: String?)
+data class PauseCast(val name: String, val part: String?, val photo: String?, val tmdbId: Int? = null)
 
 /** The player's remembered choices: night mode, sound sync, the stats panel, picture fit per title. */
 internal object PlayerPrefs {
@@ -226,11 +227,16 @@ fun durationWords(ms: Long): String {
  */
 /** One face on the pause screen: the photo in a disc (or the initials), the name, the part. */
 @Composable
-private fun PauseFace(face: PauseCast) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(88.dp)) {
+private fun PauseFace(face: PauseCast, lit: Boolean = false, among: Boolean = false) {
+    // (gone in among: the one asked about stands out, the rest step back)
+    val on = animateFloatAsState(if (lit) 1f else 0f, tween(if (lit) 180 else 140), label = "faceLit")
+    val back = animateFloatAsState(if (among && !lit) 1f else 0f, tween(180), label = "faceBack")
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(88.dp).graphicsLayer { alpha = 1f - 0.42f * back.value }) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
+                .graphicsLayer { val s = 1f + 0.12f * on.value; scaleX = s; scaleY = s; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
+                .osNeonRim(30.dp) { on.value }
                 .size(60.dp)
                 .clip(RoundedCornerShape(50))
                 .background(Color(0xFF1E2A3F))
@@ -242,7 +248,7 @@ private fun PauseFace(face: PauseCast) {
                 model = face.photo,
                 contentDescription = face.name,
                 contentScale = ContentScale.Crop,
-                alignment = Alignment.TopCenter,
+                alignment = com.lumera.app.ui.details.OS_FACE,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -280,7 +286,10 @@ internal fun CinematicPauseOverlay(
     /** OS: the film's frame as a print, over the veil and under the words ([com.lumera.app.ui.player.os.OsPausePrintLayer]), which tells how far it has come. */
     print: (@Composable ((Float) -> Unit) -> Unit)? = null,
     /** Left standing a while: the house lights are up, and it says for how long ([com.lumera.app.ui.player.os.OsHouseLights]). */
-    interval: Boolean = false
+    interval: Boolean = false,
+    /** OS: which of the faces is asked about, -1 for none, and where the viewer knows each from ([com.lumera.app.ui.player.os.OsWhoIsIt]). */
+    who: Int = -1,
+    from: (Int) -> List<com.lumera.app.ui.player.os.OsWhoIsIt.From>? = { null }
 ) {
     val context = LocalContext.current
     val remaining = (durationMs - positionMs).coerceAtLeast(0L)
@@ -311,6 +320,9 @@ internal fun CinematicPauseOverlay(
             }
         }
     }
+    // (the film's own words make room for the person asked about)
+    val filmGone = animateFloatAsState(if (who >= 0) 1f else 0f, tween(if (who >= 0) 240 else 200), label = "filmGone")
+    fun Modifier.film() = graphicsLayer { alpha = 1f - filmGone.value }
     fun Modifier.step(i: Int) = graphicsLayer {
         val t = steps[i].value
         alpha = t.coerceIn(0f, 1f)
@@ -354,6 +366,30 @@ internal fun CinematicPauseOverlay(
                     Modifier.graphicsLayer { alpha = come.value }
                 })
         )
+        // (OS: the person asked about, where the film's own words stood, and the way in to them where the
+        // controls have theirs to the scenes)
+        if (com.lumera.app.os.NeonOs.osPlayer && info.cast.isNotEmpty()) {
+            val asked = info.cast.getOrNull(who)
+            // (going out it keeps whom it told of)
+            val last = remember { arrayOfNulls<PauseCast>(1) }
+            if (asked != null) last[0] = asked
+            val told = last[0]
+            if (told != null && (asked != null || filmGone.value > 0.01f)) com.lumera.app.ui.player.os.OsWhoBlock(
+                told.name, told.part, from(info.cast.indexOf(told)),
+                Modifier.align(Alignment.BottomStart).padding(start = PlayerEdge, bottom = 116.dp).width(430.dp)
+                    .graphicsLayer { alpha = filmGone.value; translationY = (1f - filmGone.value) * 14.dp.toPx() }
+            )
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp).step(5),
+                horizontalArrangement = Arrangement.spacedBy(22.dp)
+            ) {
+                if (asked == null) com.lumera.app.os.OsKeyHint("\u25BC", "Who is it?", small = true)
+                else {
+                    if (info.cast.size > 1) com.lumera.app.os.OsKeyHint("\u25C0 \u25B6", "Who", small = true)
+                    com.lumera.app.os.OsKeyHint("OK", "Play on", small = true)
+                }
+            }
+        }
         if (interval) com.lumera.app.ui.player.os.OsIntervalLine(
             // (before the clock, on its line: under it lies the print)
             Modifier.align(Alignment.TopEnd).padding(top = 39.dp, end = PlayerEdge + 78.dp)
@@ -372,7 +408,7 @@ internal fun CinematicPauseOverlay(
                 .then(if (com.lumera.app.os.NeonOs.osPlayer) Modifier else Modifier.widthIn(max = 560.dp)),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(Modifier.step(1)) {
+            Box(Modifier.step(1).film()) {
                 if (!info.logoUrl.isNullOrBlank()) {
                     AsyncImage(
                         model = info.logoUrl,
@@ -402,13 +438,13 @@ internal fun CinematicPauseOverlay(
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.step(2)
+                    modifier = Modifier.step(2).film()
                 )
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.step(2)
+                modifier = Modifier.step(2).film()
             ) {
                 // (OS: the age rating the film said as it started, in its box after the year as on
                 // Home's hero and the title page: the pause dropped it, critic film round 25)
@@ -474,7 +510,7 @@ internal fun CinematicPauseOverlay(
                         color = Color.White.copy(alpha = 0.72f),
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 560.dp).step(3)
+                        modifier = Modifier.widthIn(max = 560.dp).step(3).film()
                     )
                 }
                 if (faces.isNotEmpty()) {
@@ -489,7 +525,7 @@ internal fun CinematicPauseOverlay(
                             layout(p.width, 0) { p.place(0, -p.height) }
                         }
                     ) {
-                        faces.forEach { PauseFace(it) }
+                        faces.forEachIndexed { i, f -> PauseFace(f, lit = i == who, among = who >= 0) }
                     }
                 }
             }

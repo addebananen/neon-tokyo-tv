@@ -149,6 +149,7 @@ import java.text.Collator
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
@@ -244,6 +245,10 @@ fun BasePlayerScaffold(
     onSleepNow: (() -> Unit)? = null,
     /** Neon Tokyo OS: where this title was picked up again (0 from the start): offers Start over. */
     resumedAtMs: Long = 0L,
+    /** Neon Tokyo OS: left days ago, its last seconds play small before it grows whole where it was left. */
+    runUp: com.lumera.app.ui.player.os.OsRunUp? = null,
+    /** Neon Tokyo OS: where the viewer knows a face on the pause screen from. */
+    whereFrom: (suspend (PauseCast) -> List<com.lumera.app.ui.player.os.OsWhoIsIt.From>)? = null,
     /** Neon Tokyo OS: what to offer when a film's credits roll, and opening one of them. */
     filmEndItems: List<com.lumera.app.data.tmdb.TmdbMetaPreview> = emptyList(),
     /** Neon Tokyo OS: a scene the film keeps in or after its credits, said at its end. */
@@ -396,6 +401,22 @@ fun BasePlayerScaffold(
         numberJump = null
     }
     var showPauseOverlay by remember { mutableStateOf(false) }
+    // (Neon Tokyo OS: which face of the paused film is asked about, and what is known of each)
+    var whoAt by remember { mutableStateOf(-1) }
+    val whoFrom = remember(pauseInfo?.cast) { androidx.compose.runtime.mutableStateMapOf<Int, List<com.lumera.app.ui.player.os.OsWhoIsIt.From>>() }
+    val faces = if (com.lumera.app.os.NeonOs.osPlayer && !isTrailer && whereFrom != null) pauseInfo?.cast.orEmpty() else emptyList()
+    LaunchedEffect(showPauseOverlay, faces) {
+        if (!showPauseOverlay) { whoAt = -1; return@LaunchedEffect }
+        // (read while the pause screen stands, one after another: there at the press on Down)
+        delay(700L)
+        for ((i, f) in faces.withIndex()) {
+            if (i in whoFrom) continue
+            val known = runCatching { whereFrom?.invoke(f) }.getOrNull().orEmpty()
+            ensureActive()
+            whoFrom[i] = known
+        }
+        if (faces.isNotEmpty()) android.util.Log.i("NeonMoments", "who is it: ${faces.indices.joinToString { i -> "${faces[i].name} ${whoFrom[i].orEmpty().count { it.seen != null }} seen of ${whoFrom[i]?.size ?: 0}" }}")
+    }
     // Neon Tokyo OS: the frame the film was left on, as a print Up keeps in the album
     val pausePrint = remember { com.lumera.app.ui.player.os.OsPausePrint() }
     var printUp by remember { mutableStateOf(false) }
@@ -770,6 +791,35 @@ fun BasePlayerScaffold(
             osCurtainDone = true
         }
     }
+    // Neon Tokyo OS: the run-up after days away ([com.lumera.app.ui.player.os.OsRunUp]), low and small till
+    // the film is where it was left
+    var runningUp by remember(playbackController, runUp) { mutableStateOf(runUp != null) }
+    var runUpKey by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var whoKey by remember { mutableStateOf(false) }
+    val runUpNow = com.lumera.app.ui.player.os.rememberRunUp(runningUp)
+    if (runUp != null) {
+        LaunchedEffect(runUp, playbackController) {
+            android.util.Log.i("NeonMoments", "run-up: small till ${runUp.upTo / 1000} s")
+            try {
+                androidx.compose.runtime.snapshotFlow { runUpNow.value to runningUp }.first { (u, on) ->
+                    playbackController.setLoudness(if (on) 0.32f else 1f - 0.68f * u)
+                    !on && u <= 0f
+                }
+            } finally { playbackController.setLoudness(1f) }
+        }
+        LaunchedEffect(runUp, playbackController, curtainLifted) {
+            if (!curtainLifted) return@LaunchedEffect
+            // (there; or it took far too long, a slow line or a phone that moved it elsewhere: it is over)
+            kotlinx.coroutines.withTimeoutOrNull(com.lumera.app.ui.player.os.OsRunUp.LONG_MS * 5 / 2) {
+                androidx.compose.runtime.snapshotFlow { liveUiState.value }.first { s ->
+                    !runningUp || s.positionMs >= runUp.upTo - 300L || !s.errorMessage.isNullOrBlank()
+                }
+            }
+            if (runningUp) android.util.Log.i("NeonMoments", "run-up: whole from ${liveUiState.value.positionMs / 1000} s")
+            runningUp = false
+        }
+        LaunchedEffect(isPlaybackIntended, curtainLifted) { if (curtainLifted && !isPlaybackIntended) runningUp = false }
+    }
     val canShowPauseOverlay = !isPlaybackIntended && !mini &&
         !uiState.isBuffering &&
         uiState.isReady &&
@@ -859,6 +909,8 @@ fun BasePlayerScaffold(
                 markInteraction()
                 showSubtitleColorBar = false
             }
+            // (out from among the faces first)
+            showPauseOverlay && whoAt >= 0 -> whoAt = -1
             showPauseOverlay -> {
                 markInteraction()
                 showPauseOverlay = false
@@ -1068,6 +1120,44 @@ fun BasePlayerScaffold(
                     if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) osStartSkip = true
                     return@onPreviewKeyEvent true
                 }
+
+                // (the run-up: OK goes straight on from where it was left, any other key ends it and is the player's)
+                if (runningUp && keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN && keyEvent.nativeKeyEvent.repeatCount == 0) {
+                    val ok = keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_ENTER
+                    runningUp = false
+                    android.util.Log.i("NeonMoments", "run-up: ended by a key")
+                    if (ok) {
+                        runUp?.let { playbackController.seekTo(it.upTo) }
+                        runUpKey = keyEvent.nativeKeyEvent.keyCode
+                        return@onPreviewKeyEvent true
+                    }
+                }
+                if (runUpKey == keyEvent.nativeKeyEvent.keyCode && runUpKey != 0) {
+                    if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP) runUpKey = 0
+                    return@onPreviewKeyEvent true
+                }
+
+                // (the paused film's faces: Down goes in among them, Left and Right along them, Up out again;
+                // OK plays on, as it does on the whole pause screen)
+                if (showPauseOverlay && faces.isNotEmpty()) {
+                    val down = keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN
+                    val to = when (keyEvent.nativeKeyEvent.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_DOWN -> maxOf(whoAt, 0)
+                        KeyEvent.KEYCODE_DPAD_LEFT -> if (whoAt >= 0) maxOf(whoAt - 1, 0) else null
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> if (whoAt >= 0) minOf(whoAt + 1, faces.lastIndex) else null
+                        KeyEvent.KEYCODE_DPAD_UP -> if (whoAt >= 0) -1 else null
+                        else -> null
+                    }
+                    if (to != null) {
+                        if (down && to != whoAt) {
+                            whoAt = to
+                            com.lumera.app.os.OsSounds.play(com.lumera.app.os.OsSounds.Kind.Move)
+                        } else if (down) com.lumera.app.os.OsSounds.play(com.lumera.app.os.OsSounds.Kind.Edge)
+                        whoKey = down
+                        return@onPreviewKeyEvent true
+                    }
+                }
+                if (whoKey && keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP) { whoKey = false; return@onPreviewKeyEvent true }
 
                 // (the pause print: the first Up keeps it in the album and the screen stays; Up
                 // again, and every other key, is the player's as before)
@@ -1325,9 +1415,11 @@ fun BasePlayerScaffold(
                         translationX = PlayerEdge.toPx() * filmEnd
                         translationY = com.lumera.app.ui.player.os.FilmEndTop.toPx() * filmEnd
                     } else {
-                        val k = 1f - OS_RECEDE * recede
+                        val u = runUpNow.value
+                        val k = (1f - OS_RECEDE * recede) * com.lumera.app.ui.player.os.runUpScale(u)
                         scaleX = k
                         scaleY = k
+                        translationY = com.lumera.app.ui.player.os.runUpRise(u) * size.height
                     }
                 } else Modifier
             )
@@ -1355,8 +1447,12 @@ fun BasePlayerScaffold(
                 }
             )
         }
-        val filmSample by com.lumera.app.ui.player.os.rememberFilmSample(active = recedeOn)
+        val filmSample by com.lumera.app.ui.player.os.rememberFilmSample(active = recedeOn || runningUp)
         val bleed by animateFloatAsState(if (recedeOn && filmSample != null) 1f else 0f, tween(600), label = "os_bleed")
+        if (runUp != null && runUpNow.value > 0.001f) com.lumera.app.ui.player.os.OsRunUpFrame(
+            up = { runUpNow.value }, on = runningUp, runUp = runUp, positionMs = { liveUiState.value.positionMs },
+            episode = headerInfo.secondaryText?.let { osEpisodeLine.find(it)?.groupValues?.get(1) }, light = { filmSample?.color }
+        )
         if (recede > 0.002f) {
             Spacer(
                 Modifier.fillMaxSize().drawBehind {
@@ -1415,6 +1511,8 @@ fun BasePlayerScaffold(
                     durationMs = uiState.durationMs,
                     accent = accent,
                     interval = interval,
+                    who = whoAt,
+                    from = { whoFrom[it] },
                     print = if (!com.lumera.app.os.NeonOs.box || !com.lumera.app.os.NeonOs.osPlayer || isTrailer) null else ({ onWay ->
                         androidx.compose.runtime.DisposableEffect(Unit) { onDispose { pausePrint.letGo() } }
                         com.lumera.app.ui.player.os.OsPausePrintLayer(
@@ -1497,7 +1595,7 @@ fun BasePlayerScaffold(
         }
 
         AnimatedVisibility(
-            visible = showControls && !scenesOpen && (!com.lumera.app.os.NeonOs.osPlayer || osCurtainDone || isTrailer) && (!panelOpen || osPopover || osToolsCard) && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar && uiState.errorMessage.isNullOrBlank(),
+            visible = showControls && !scenesOpen && !runningUp && (!com.lumera.app.os.NeonOs.osPlayer || osCurtainDone || isTrailer) && (!panelOpen || osPopover || osToolsCard) && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar && uiState.errorMessage.isNullOrBlank(),
             enter = slideInVertically(animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f)) { it / 2 } + fadeIn(animationSpec = tween(180)),
             exit = slideOutVertically(animationSpec = tween(200)) { it / 2 } + fadeOut(animationSpec = tween(160))
         ) {
@@ -1867,10 +1965,10 @@ fun BasePlayerScaffold(
                             phoneSubsQr = null
                             phoneSubsJoined = false
                             closePanel()
-                            notify(if (added) "Subtitles from your phone are on" else "This source can't take a subtitle file")
+                            notify(if (added) "Subtitles from your phone are on" else "This source can\u2019t take a subtitle file")
                         }
                     })
-                    if (info == null) { notify("The TV isn't on a network"); return@launch }
+                    if (info == null) { notify("The TV isn\u2019t on a network"); return@launch }
                     phoneSubsQr = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                         com.lumera.app.ui.profiles.qrCode(info.url, 240)?.asImageBitmap()
                     }
@@ -2098,13 +2196,13 @@ fun BasePlayerScaffold(
                         val on = !uiState.nightMode
                         val ok = playbackController.setNightMode(on)
                         PlayerPrefs.setNightMode(context, on && ok)
-                        if (on && !ok) notify("Night mode isn't available for this sound")
+                        if (on && !ok) notify("Night mode isn\u2019t available for this sound")
                     }
                     "voices" -> {
                         val on = !uiState.clearVoices
                         val ok = playbackController.setClearVoices(on)
                         PlayerPrefs.setClearVoices(context, on && ok)
-                        if (on && !ok) notify("Clear voices isn't available for this sound")
+                        if (on && !ok) notify("Clear voices isn\u2019t available for this sound")
                     }
                     "sync" -> {
                         closePanel()
@@ -2156,8 +2254,8 @@ fun BasePlayerScaffold(
                                 if (playbackController.setAudioOutput(next)) {
                                     soundOut = next
                                     android.util.Log.i("NeonFilm", "sound to: ${next?.let(::osOutputName) ?: "the TV's choice"} (${outs.size} outputs)")
-                                    notify(if (next != null) "The film's sound to ${osOutputName(next)}" else "The film's sound where the TV sends it")
-                                } else notify("This player can't choose where the sound goes")
+                                    notify(if (next != null) "The film\u2019s sound to ${osOutputName(next)}" else "The film\u2019s sound where the TV sends it")
+                                } else notify("This player can\u2019t choose where the sound goes")
                             }
                         }
                     }
@@ -2165,7 +2263,7 @@ fun BasePlayerScaffold(
                         osMatchRate = !osMatchRate
                         com.lumera.app.os.DisplayPrefs.setMatchRate(context, osMatchRate)
                         android.util.Log.i("NeonFilm", "match frame rate ${if (osMatchRate) "on" else "off"}")
-                        notify(if (osMatchRate) "The TV follows each film's frame rate from the next one" else "The TV keeps its own rate from the next film")
+                        notify(if (osMatchRate) "The TV follows each film\u2019s frame rate from the next one" else "The TV keeps its own rate from the next film")
                     }
                     "stats" -> {
                         showStats = !showStats
@@ -2350,8 +2448,9 @@ fun BasePlayerScaffold(
         // (how long the offer stands, run out along the pill's foot as Skip intro's part is, critic
         // film round 7: it went with no warning)
         val startOverLeft = remember(playbackController) { androidx.compose.animation.core.Animatable(0f) }
-        LaunchedEffect(osStartEnded, resumedAtMs) {
-            if (!com.lumera.app.os.NeonOs.osPlayer || isTrailer || resumedAtMs <= 0L || !osStartEnded) return@LaunchedEffect
+        LaunchedEffect(osStartEnded, resumedAtMs, runningUp) {
+            // (after a run-up: once the picture is whole)
+            if (!com.lumera.app.os.NeonOs.osPlayer || isTrailer || resumedAtMs <= 0L || !osStartEnded || runningUp) return@LaunchedEffect
             startOverOffered = true
             android.util.Log.i("NeonMoments", "start over offered at $resumedAtMs")
             startOverLeft.snapTo(0f)
@@ -2410,8 +2509,8 @@ fun BasePlayerScaffold(
         val advisory = pauseInfo?.advisory?.takeIf { com.lumera.app.os.NeonOs.active && !isTrailer }
         if (advisory != null) {
             var advisoryOn by remember(playbackController) { mutableStateOf(false) }
-            LaunchedEffect(osStartEnded) {
-                if (!osStartEnded) return@LaunchedEffect
+            LaunchedEffect(osStartEnded, runningUp) {
+                if (!osStartEnded || runningUp) return@LaunchedEffect
                 advisoryOn = true
                 android.util.Log.i("NeonMoments", "advisory: $advisory")
                 delay(6_000L)
@@ -4139,7 +4238,7 @@ private fun PauseBrandOverlay(
  * source", critic film round 36). None when the error was not the decoder's or no source fits.
  */
 internal fun osPlainerSource(message: String, sources: List<PlayerSourceOption>, currentId: String?): PlayerSourceOption? {
-    if (!message.contains("can\u2019t decode") && !message.contains("can't decode") && !message.contains("video's format")) return null
+    if (!message.contains("can\u2019t decode") && !message.contains("can't decode") && !message.contains("video\u2019s format") && !message.contains("video's format")) return null
     val rich = Regex("""(?i)\b(hdr|hdr10\+?|dv|dovi|dolby ?vision|10.?bit|hevc ?10|2160p?|4k|uhd)\b""")
     return sources.firstOrNull { s ->
         if (s.id == currentId) return@firstOrNull false
@@ -4244,7 +4343,7 @@ private fun PlayerErrorOverlay(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = if (com.lumera.app.os.NeonOs.osPlayer) "This source didn\u2019t play" else "This source didn't play",
+                text = if (com.lumera.app.os.NeonOs.osPlayer) "This source didn\u2019t play" else "This source didn\u2019t play",
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = Color.White,
                 textAlign = textSide

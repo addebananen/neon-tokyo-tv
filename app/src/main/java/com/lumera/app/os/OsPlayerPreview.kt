@@ -31,6 +31,9 @@ object OsPlayerPreview {
      */
     @Volatile var stillWatching: Boolean = false
 
+    /** `--ez nt_runup true` with nt_resume_at: as left there five days ago, so it takes its run-up. */
+    @Volatile var runUp: Boolean = false
+
     /** `--el nt_interval <ms>`: how long a pause stands before it is an interval, for a walk that can't sit one out. */
     @Volatile var intervalMs: Long = 0L
 }

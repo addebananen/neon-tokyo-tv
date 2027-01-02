@@ -196,7 +196,7 @@ internal fun OsComingUpRow(
             val f = list.getOrNull(focusedAt)
             if (f != null && f.kind != OsUpcoming.Kind.OUT && !holdsOff) {
                 Spacer(Modifier.width(18.dp))
-                com.lumera.app.os.OsHoldHint(if (f.kind == OsUpcoming.Kind.REMIND) "Hold to cancel the reminder" else if (f.kind == OsUpcoming.Kind.RECORDING) "Hold to stop recording" else "Hold to cancel the recording")
+                com.lumera.app.os.OsKeyHint("Hold OK", if (f.kind == OsUpcoming.Kind.REMIND) "Cancel the reminder" else if (f.kind == OsUpcoming.Kind.RECORDING) "Stop recording" else "Cancel the recording", small = true)
             }
         }
         LazyRow(

@@ -226,7 +226,7 @@ internal fun BoxScope.OsMiniShadow(k: Float) {
  * Over the corner film (drawn after the player): a hairline round it, its name on a scrim at the
  * picture's foot and a thin line of how far in it is, all inside the picture, so nothing hangs
  * under it over the page's rows (a 105 px plate under it covered the tops of the posters, critic
- * film round 37). Its keys ("Play/Pause  Full screen", "Back  Hold to stop") show for 4 s when it
+ * film round 37). Its keys ("Play/Pause  Full screen", "Hold Back  Stop") show for 4 s when it
  * comes to the corner and after any key, then leave the picture alone.
  */
 @Composable
@@ -280,7 +280,7 @@ internal fun BoxScope.OsMiniStrip(k: Float, title: String, progress: () -> Float
                     Spacer(Modifier.weight(1f))
                     // (Back in the one Back keycap the OS draws everywhere, its words saying the
                     // hold: a capsule of its own here was a second Back key, critic film round 49)
-                    com.lumera.app.os.OsKeyHint("Back", "Hold to stop", wordColor = Color.White.copy(alpha = 0.85f))
+                    com.lumera.app.os.OsKeyHint("Hold Back", "Stop", wordColor = Color.White.copy(alpha = 0.85f))
                 }
                 Spacer(Modifier.height((8f * keysK).dp))
             }

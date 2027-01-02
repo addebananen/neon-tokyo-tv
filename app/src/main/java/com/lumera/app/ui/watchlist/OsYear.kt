@@ -586,7 +586,7 @@ internal fun OsYearPage(
                         else {
                             val wide = shown * POSTER_W.toPx() + (shown - 1) * POSTER_GAP.toPx()
                             // (never into the year's own words)
-                            androidx.compose.ui.unit.IntOffset((signsLeft(month, wide, plot) + wide - 912.dp.toPx()).coerceIn(-120.dp.toPx(), 0f).toInt(), 0)
+                            androidx.compose.ui.unit.IntOffset((signsLeft(month, wide, plot) + wide - 912.dp.toPx()).coerceIn(-216.dp.toPx(), 0f).toInt(), 0)
                         }
                     },
                     horizontalAlignment = Alignment.End
