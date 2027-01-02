@@ -334,6 +334,14 @@ object PhoneRemote {
         return true
     }
 
+    /** Plays or pauses what plays, whatever it does now (a lock screen's own two buttons). */
+    fun play(on: Boolean): Boolean {
+        val np = playing ?: return false
+        if (np.track.value == null) return false
+        np.play(on)
+        return true
+    }
+
     /** To [ms] in what plays (a lock screen's own time line). */
     fun seekTo(ms: Long): Boolean {
         val np = playing ?: return false

@@ -1955,8 +1955,9 @@ b=io.BytesIO();i.crop((x,0,x+n,n)).resize((192,192)).save(b,'JPEG',quality=55);p
       file -b /tmp/card-art.jpg | grep -q JPEG || echo "::warning::the card's picture is no JPEG"
     else echo "::warning::the phone's card has no picture (the film's own had not come)"; fi
     card_ "nobody" | grep -q '"title"' && fail "a phone without a key was told what plays"
-    curl -s -m 8 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"key":"pause"}' "http://127.0.0.1:18765/api/key" >/dev/null; sleep 3
-    card_ "$rkey" | tee -a "$pc" | grep -q '"on":false' || fail "pause on the phone's card did not pause the film"
+    curl -s -m 8 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"key":"pause"}' "http://127.0.0.1:18765/api/key" >/dev/null
+    paused_() { for _ in $(seq 1 12); do sleep 1; cp_=$(card_ "$rkey"); echo "$cp_" | grep -q '"on":false' && { echo "paused: $cp_" >> "$pc"; return 0; }; done; echo "not paused: $cp_" >> "$pc"; return 1; }
+    paused_ || fail "pause on the phone's card did not pause the film"
     curl -s -m 8 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"key":"play"}' "http://127.0.0.1:18765/api/key" >/dev/null; sleep 2
     echo "$st" | grep -q '"sound":true' || fail "the sound can't go along while a film plays"
     (curl -s -N -m 55 "http://127.0.0.1:18765/api/sound?k=$rkey&who=phoneadrian&name=Adrian&quiet=1" > "$sp/took.aac" 2>/dev/null &)
@@ -1995,8 +1996,8 @@ b=io.BytesIO();i.crop((x,0,x+n,n)).resize((192,192)).save(b,'JPEG',quality=55);p
       curl -s -m 20 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/art?id=$ay" > /tmp/card-yt.jpg
       echo "its thumbnail: $(file -b /tmp/card-yt.jpg | cut -c1-160), $(stat -c %s /tmp/card-yt.jpg) bytes" | tee -a "$pc"
       if file -b /tmp/card-yt.jpg | grep -q JPEG; then cp /tmp/card-yt.jpg "$OUT/phone-card-video-thumb.jpg"; else fail "the phone's card has no thumbnail of the YouTube video"; fi
-      ask key '{"key":"pause"}' "$rkey" > /dev/null; sleep 3
-      card_ "$rkey" | tee -a "$pc" | grep -q '"on":false' || fail "pause on the phone's card did not pause the YouTube video"
+      ask key '{"key":"pause"}' "$rkey" > /dev/null
+      paused_ || fail "pause on the phone's card did not pause the YouTube video"
     elif [ "$(adb logcat -d -s NeonYouTube:I | grep -c "stand-in for")" -gt "$ys0" ]; then
       adb logcat -d -s NeonYouTube:I NowPlaying:V | tail -n 30 >> "$pc"; adb shell dumpsys media_session 2> /dev/null | head -n 60 >> "$pc"
       fail "a YouTube video plays and the phone's card says nothing of it: $cy"

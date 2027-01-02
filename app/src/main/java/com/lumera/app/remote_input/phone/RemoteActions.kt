@@ -88,8 +88,10 @@ object RemoteActions {
         "recents" -> global(AccessibilityService.GLOBAL_ACTION_RECENTS)
         "playpause" -> media(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
         // (a lock screen's own Play and Pause, which mean one thing each however old the card is: OS)
-        "play" -> if (PhoneRemote.nowPlaying?.playing == true) "ok" else media(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-        "pause" -> if (PhoneRemote.nowPlaying?.playing == false) "ok" else media(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        // (straight to what plays, never the one button that turns it over: a film that was loading took
+        // Pause for done, and with the card's line just closed it would have started a paused one)
+        "play" -> mean(context, true)
+        "pause" -> mean(context, false)
         "next" -> media(context, KeyEvent.KEYCODE_MEDIA_NEXT)
         "previous" -> media(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
         "rewind" -> media(context, KeyEvent.KEYCODE_MEDIA_REWIND)
@@ -163,6 +165,17 @@ object RemoteActions {
     private fun media(context: Context, code: Int): String {
         if (PhoneRemote.neonInFront && inject(code)) return "ok"
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return "none"
+        val now = SystemClock.uptimeMillis()
+        audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0))
+        audio.dispatchMediaKeyEvent(KeyEvent(now, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0))
+        return "ok"
+    }
+
+    /** Play or Pause, said outright: to the one the card shows, else to whatever Android counts as playing. */
+    private fun mean(context: Context, on: Boolean): String {
+        if (PhoneRemote.play(on)) return "ok"
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return "none"
+        val code = if (on) KeyEvent.KEYCODE_MEDIA_PLAY else KeyEvent.KEYCODE_MEDIA_PAUSE
         val now = SystemClock.uptimeMillis()
         audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0))
         audio.dispatchMediaKeyEvent(KeyEvent(now, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0))
