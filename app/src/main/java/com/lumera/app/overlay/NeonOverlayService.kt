@@ -431,6 +431,8 @@ class NeonOverlayService : AccessibilityService() {
     override fun onKeyEvent(raw: KeyEvent): Boolean {
         val event = padGuide(raw)
         val began = SystemClock.uptimeMillis()
+        // Neon Tokyo OS: somebody tries the buttons in the guided start, and Home is theirs to press
+        if (com.lumera.app.launcher.OsPractice.key(event)) return true
         GameMode.key(event, began)
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             keyLagMs = (SystemClock.uptimeMillis() - event.eventTime).toInt().takeIf { it in 0..2_000 }

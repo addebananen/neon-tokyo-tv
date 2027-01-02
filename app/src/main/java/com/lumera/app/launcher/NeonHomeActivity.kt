@@ -265,7 +265,7 @@ class NeonHomeActivity : ComponentActivity() {
                     // opened while it was still there, and its window was drawn without ever
                     // having the remote's keys, Home's profile button had them; the sheet opened
                     // from that button has them)
-                    if (OsWelcome.afterIntro) { OsWelcome.afterIntro = false; OsWelcome.step = 0 }
+                    if (OsWelcome.afterIntro) { OsWelcome.afterIntro = false; OsWelcome.begin(OsWelcome.Run.Box, first = true) }
                     // ...or, where the box asks as it wakes, who's watching (Settings › Profiles)
                     else if (com.lumera.app.os.OsProfilesWake.askNow(this)) HomePanelAsk.want = "profiles"
                 }
@@ -454,7 +454,7 @@ class NeonHomeActivity : ComponentActivity() {
         ) playOsIntro()
         // Neon Tokyo OS: the first time the box comes up to Home, the welcome (after the intro, if one plays)
         if (com.lumera.app.os.NeonOs.active && !preview && savedInstanceState == null && OsWelcome.due(this)) {
-            if (osIntro != null) OsWelcome.afterIntro = true else OsWelcome.step = 0
+            if (osIntro != null) OsWelcome.afterIntro = true else OsWelcome.begin(OsWelcome.Run.Box, first = true)
         }
         // The CI asks for one of the welcome's steps ("off" closes it)
         if (com.lumera.app.os.NeonOs.active && intent.hasExtra("welcome")) OsWelcome.step = OsWelcome.stepOf(intent.getStringExtra("welcome"))
@@ -522,6 +522,14 @@ class NeonHomeActivity : ComponentActivity() {
         }
         // The CI asks for one of the welcome's steps, "off" closes it (no other change)
         if (com.lumera.app.os.NeonOs.active && intent.hasExtra("welcome")) { OsWelcome.step = OsWelcome.stepOf(intent.getStringExtra("welcome")); return }
+        // The CI makes a new profile as Settings does ("new"), or presses for the guide's practice (no other change)
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("guide")) {
+            when (val g = intent.getStringExtra("guide")) {
+                "new" -> OsWelcome.someoneNew(this)
+                else -> GuidePress.entries.firstOrNull { it.name.equals(g, ignoreCase = true) }?.let { OsPractice.tell(it) }
+            }
+            return
+        }
         // The CI sets the OS's accessibility: "still", "contrast", "both" or "off" (no other change)
         if (com.lumera.app.os.NeonOs.active && intent.hasExtra("access")) {
             val a = intent.getStringExtra("access")
@@ -589,6 +597,8 @@ class NeonHomeActivity : ComponentActivity() {
             if (com.lumera.app.os.NeonOs.active) android.util.Log.i("AppLeave", "Home press ${if (twice) "two" else "one"} (${if (pressed != null) "as pressed" else "${now - lastHomeAt} ms after the last"})")
             // A third press starts over rather than closing what the second opened
             lastHomeAt = if (twice) 0L else now
+            // (the guide's practice has the press: nothing but its picture answers)
+            if (OsPractice.home(twice)) return
             // (someone at the door, set aside while one went on with something: Home shows them again)
             if (com.lumera.app.os.NeonOs.active && !twice) HomeDoorKeys.back()
             // Neon Tokyo OS: back from an app, Home's first frame is that app as it was left, which
