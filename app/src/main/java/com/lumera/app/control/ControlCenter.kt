@@ -61,6 +61,10 @@ object CcShown {
     var on by mutableStateOf(false)
     /** Neon Tokyo OS: Home is what lies under it, blurred into light by itself: the panel's own veil is only a breath. */
     var home by mutableStateOf(false)
+    /** The bass's own panel ([com.lumera.app.jam.JamPanel]), which hangs in the same place. */
+    var bass by mutableStateOf(false)
+    /** Something hangs in the top right corner over what is on the screen. */
+    val over: Boolean get() = on || bass
 }
 
 /** The pages of the Control Center: the buttons, and the lists some of them open. */

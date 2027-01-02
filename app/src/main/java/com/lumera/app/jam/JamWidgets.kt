@@ -235,6 +235,7 @@ private fun TodayCard(modifier: Modifier) {
                     CardWords(
                         when {
                             chord != null -> songPath(chord).takeIf { it.isNotBlank() } ?: "Song chords"
+                            Drummer.here && Drummer.look.mood >= DrumMood.Playing -> "Drummer at ${Drummer.look.bpm(Jam.sampleRate())} BPM"
                             Jam.simulated -> "Demo bass · no sound card"
                             else -> Jam.route?.inName ?: "Sound card"
                         },

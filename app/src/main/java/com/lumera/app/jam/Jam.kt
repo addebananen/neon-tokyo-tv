@@ -177,6 +177,7 @@ internal object Jam {
         JamSong.init(c, handle)
         JamSongs.init(c)
         JamKnock.init(sp)
+        Drummer.init(c)
         JamWidgets.publish()
     }
 
@@ -393,6 +394,7 @@ internal object Jam {
         latencyMs = null
         latN = 0
         logged.fill(0L)
+        Drummer.update()
         musicBus(false)
         app?.let { JamService.stop(it) }
         JamWidgets.publish()
@@ -649,6 +651,8 @@ internal object Jam {
     fun sampleRate(): Float = if (handle == 0L) 48_000f else JamNative.nativeSampleRate(handle)
     fun roundTripFrames(): Int = if (handle == 0L) 0 else JamNative.nativeRoundTrip(handle)
     fun grid(out: DoubleArray) { if (handle != 0L) JamNative.nativeGrid(handle, out) }
+    /** The drummer as the engine has him ([Drummer]). */
+    fun drums(out: DoubleArray) { if (handle != 0L) JamNative.nativeDrummer(handle, out) }
     fun restartClick() { if (handle != 0L) JamNative.nativeRestartClick(handle) }
     fun onsets(cursor: LongArray, frames: LongArray, dbs: FloatArray): Int = if (handle == 0L) 0 else JamNative.nativeOnsets(handle, cursor, frames, dbs)
     fun testNote(midi: Float, atFrame: Long): Boolean = handle != 0L && JamNative.nativeTestNote(handle, midi, atFrame)
@@ -756,6 +760,7 @@ internal object Jam {
         meters = JamMeters(db(m[JamP.M_IN_PEAK]), db(m[JamP.M_OUT_PEAK]), m[JamP.M_OUT_RMS_DB], -m[JamP.M_LIMIT_DB], -m[JamP.M_COMP_DB], m[JamP.M_GATE] > 0.5f, m[JamP.M_DUCK_DB], m[JamP.M_CPU])
         if (watching > 0) tuneLater()
         JamKnock.read()
+        Drummer.update()
         val st = JamNative.nativeState(handle)
         if (!simulated && !recovering && !starting && (st and JamP.S_DISCONNECTED != 0 || st and JamP.S_ERROR != 0)) {
             // (a stream lost: once more on the same card, or stop if it is gone)

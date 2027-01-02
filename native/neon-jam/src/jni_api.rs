@@ -297,6 +297,14 @@ pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeGrid(env: JNIEnv,
     let _ = env.set_double_array_region(&out, 0, &[if g.on { 1.0 } else { 0.0 }, g.anchor, g.beat as f64, g.period, g.beats_per_bar as f64]);
 }
 
+/// The drummer: [mood, notes heard, frames per beat, the first beat's frame, kicks (bits), the bar he came in on].
+#[no_mangle]
+pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeDrummer(env: JNIEnv, _c: JClass, h: jlong, out: JDoubleArray) {
+    let Some(j) = jam(h) else { return };
+    let d = j.host.shared.drums.read();
+    let _ = env.set_double_array_region(&out, 0, &[d.mood as f64, d.heard as f64, d.period, d.anchor, d.kicks as f64, d.enters as f64]);
+}
+
 #[no_mangle]
 pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeRestartClick(_env: JNIEnv, _c: JClass, h: jlong) {
     if let Some(j) = jam(h) {

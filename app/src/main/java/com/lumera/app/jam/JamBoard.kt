@@ -265,13 +265,12 @@ internal fun ChainLine(accent: Color, focused: Boolean, give: JamPress) {
     val ink = if (plate > 0.5f) Ink else Color.White
     val states = pedals.map { Jam.on(it.on) }
     Row(
-        Modifier.fillMaxWidth().height(50.dp).gives(give, focused)
-            .ccPane(RoundedCornerShape(14.dp), { lit })
-            .padding(start = 12.dp, end = 10.dp),
+        Modifier.fillMaxWidth().height(44.dp).gives(give, focused)
+            .plate(14.dp) { lit }
+            .padding(start = 12.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        PanelWords("Pedals", 12.5.sp, ink, shade = plate < 0.5f)
-        Spacer(Modifier.width(10.dp))
+        PanelWords("Pedals", 12.5.sp, ink, Modifier.width(LABEL), shade = plate < 0.5f)
         Box(Modifier.weight(1f).fillMaxHeight()) {
             Cable(Modifier.fillMaxWidth().fillMaxHeight(), 3.6.dp, tints(accent, pedals) { states[it] }, plate) { size ->
                 val y = size.height / 2f
@@ -297,8 +296,8 @@ internal fun ChainLine(accent: Color, focused: Boolean, give: JamPress) {
                 }
             }
         }
-        Spacer(Modifier.width(6.dp))
-        Box(Modifier.size(8.dp, 14.dp).drawBehind {
+        // (it goes in, said where OK would do it)
+        if (focused) Box(Modifier.size(8.dp, 14.dp).drawBehind {
             val u = 1.dp.toPx()
             val path = Path().apply { moveTo(1.5f * u, 2f * u); lineTo(size.width - 1.5f * u, size.height / 2f); lineTo(1.5f * u, size.height - 2f * u) }
             drawPath(path, ink.copy(alpha = 0.6f), style = Stroke(1.8f * u, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))

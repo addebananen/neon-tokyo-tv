@@ -210,7 +210,19 @@ jam --es axe "'bass:neon,0,ebony,4,std'" --ei strung 12; sleep 2
 j_page Main --es page main --ei focus 2 --es problem feedback
 j_shot jam-panel-feedback
 j_show --es problem off
-# The remote on it: along the modes, a mode, the board (a pedal on and off), the music, the tone page
+# The drummer who waits, in the song's place once nothing else plays: his four rings, then the tempo
+# he took from the demo bass (even eighths at 100) and his bar going by
+jam --es song off; sleep 3
+j_page "drummer focused Waiting" --es drummer waits --es page main --ei focus 1
+j_shot jam-drummer-waits
+j_page "drummer focused Playing" --es drummer on
+adb logcat -d -s Drummer:I | grep -qE "Playing at (9[89]|10[0-2])$" || fail "the drummer did not take the demo bass's tempo: $(adb logcat -d -s Drummer:I | tail -2)"
+j_page "drummer rest Playing" --es page main --ei focus 2
+j_shot jam-drummer
+j_show --es page main --ei focus 4
+j_shot jam-drummer-level
+jam --es drummer off; jam --es song demo; sleep 6
+# The remote on it: along the modes, a mode, the board (a pedal on and off), the music, where it plays
 # and back; then OK held down on a mode (it gives under the thumb), let go
 j_page Main --es page main --ei focus 2
 j_answers_from
@@ -218,7 +230,7 @@ j_keys DPAD_LEFT DPAD_CENTER DPAD_RIGHT DPAD_CENTER DPAD_DOWN DPAD_CENTER DPAD_D
 sleep 2
 j_keys DPAD_RIGHT DPAD_CENTER DPAD_CENTER DPAD_DOWN DPAD_UP BACK
 sleep 2
-j_keys DPAD_DOWN DPAD_RIGHT DPAD_LEFT DPAD_DOWN DPAD_LEFT DPAD_LEFT DPAD_CENTER
+j_keys DPAD_DOWN DPAD_RIGHT DPAD_LEFT DPAD_DOWN DPAD_RIGHT DPAD_LEFT DPAD_CENTER
 sleep 2
 j_keys DPAD_DOWN DPAD_DOWN BACK
 sleep 2

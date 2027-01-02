@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use crate::amps::InputClean;
+use crate::drummer::{DrumCell, Drummer};
 use crate::dsp::{db_to_gain, gain_to_db, Biquad, Kind, Smooth};
 use crate::params::{self as p, Params};
 use crate::rig::Rig;
@@ -299,6 +300,8 @@ pub struct Shared {
     /// What the player kept, and what plays back beside them.
     pub tape: Tape,
     grid: GridCell,
+    /// The drummer, as the panel draws him.
+    pub drums: DrumCell,
     metro_restart: AtomicU32,
     /// The howl guard's hold and strikes as the last stream left them, and when (kept over a
     /// restart; only touched when an engine is made or dropped, never on the audio thread).
@@ -322,6 +325,7 @@ impl Shared {
             notes: NoteQueue::new(),
             tape: Tape::new(),
             grid: GridCell::new(),
+            drums: DrumCell::new(),
             metro_restart: AtomicU32::new(0),
             howl_memory: std::sync::Mutex::new(None),
         })
@@ -677,6 +681,7 @@ pub struct Engine {
     out_ms: f32,
     ms_k: f32,
     metro: Metro,
+    drummer: Drummer,
     tape: TapeHead,
     test: TestSource,
     test_mode: u32,
@@ -723,6 +728,7 @@ impl Engine {
             out_ms: 0.0,
             ms_k: 1.0 - (-1.0 / (0.3 * sr)).exp(),
             metro: Metro::new(),
+            drummer: Drummer::new(sr),
             tape: TapeHead::new(sr),
             test: TestSource::new(sr),
             test_mode: 0,
@@ -800,6 +806,7 @@ impl Engine {
             self.test.set_mode(tm);
         }
         self.metro.configure(prm, &sh, self.frame, self.sr);
+        self.drummer.configure(prm.on(p::DRUMMER_ON), db_to_gain(prm.get(p::DRUMMER_LEVEL_DB)));
         self.rig.update(prm);
     }
 
@@ -888,6 +895,7 @@ impl Engine {
             }
             if let Some((at, v)) = self.onsets.run(x, frame) {
                 sh.onsets.push(at, gain_to_db(v));
+                self.drummer.note(at, gain_to_db(v));
                 onsets += 1;
             }
             self.in_ms += (x * x - self.in_ms) * self.ms_k;
@@ -918,7 +926,7 @@ impl Engine {
             let level = self.level.tick();
             let g = level * self.monitor.tick();
             // (what was kept is heard at the instrument's own level, also with its sound off here)
-            let c = self.metro.tick(frame, sr) + self.tape.tick(&sh.tape, frame, 0.5 * (l + r)) * level;
+            let c = self.metro.tick(frame, sr) + self.drummer.tick(frame) + self.tape.tick(&sh.tape, frame, 0.5 * (l + r)) * level;
             let (yl, yr) = self.safety.run(l * g + c, r * g + c);
             let red = -self.safety.reduction_db;
             lim = lim.max(red);
@@ -944,6 +952,9 @@ impl Engine {
             }
         }
         self.frame = start + frames as u64;
+        // (the strings' own loudness says whether they still ring: about -46 dB is a hand on them)
+        self.drummer.listen(self.frame, self.in_ms > 2.5e-5, sh.round_trip());
+        self.drummer.tell(&sh.drums);
         sh.scope.w.store(self.scope_w, Ordering::Release);
         sh.frame.store(self.frame, Ordering::Release);
         fmax(&sh.meters[M_IN_PEAK], in_pk);

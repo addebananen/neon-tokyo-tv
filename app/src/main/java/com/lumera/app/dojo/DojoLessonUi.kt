@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -1052,9 +1053,10 @@ internal class WoodPlace(val board: Rect, val apart: Float, val y: (Int) -> Floa
  * nobody's: round 21.) A picture of its own, drawn once.
  */
 @Composable
-internal fun NeckWood(frets: IntRange, strings: List<Int>, corner: Dp, modifier: Modifier, light: Float = 1f, place: androidx.compose.ui.unit.Density.(Size) -> WoodPlace) {
+internal fun NeckWood(frets: IntRange, strings: List<Int>, corner: Dp, modifier: Modifier, light: Float = 1f, guitar: Boolean = false, place: androidx.compose.ui.unit.Density.(Size) -> WoodPlace) {
     val mine = com.lumera.app.jam.MyAxe
-    val board = mine.bass.board
+    val board = mine.of(guitar).board
+    val low = if (guitar) 0 else Neck.low
     val worn = mine.worn
     Spacer(modifier.graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen).drawWithCache {
         val at = place(size)
@@ -1067,7 +1069,7 @@ internal fun NeckWood(frets: IntRange, strings: List<Int>, corner: Dp, modifier:
             drawRoundRect(Brush.verticalGradient(listOf(lerp(board.top, board.real, own), lerp(board.foot, board.real, own * 0.7f)), at.board.top, at.board.bottom), at.board.topLeft, at.board.size, round)
             if (worn >= 0) clipRect(at.board.left, at.board.top, at.board.right, at.board.bottom) {
                 for (s in strings) for (f in frets) {
-                    val a = if (f == 0) 0f else mine.wornAt(false, s - Neck.low, f)
+                    val a = if (f == 0) 0f else mine.wornAt(guitar, s - low, f)
                     val x0 = at.board.left + (f - frets.first) * fw
                     if (a > 0f) rubbed(s * 7919L + f * 104729L + 17L, x0 / k, (x0 + fw) / k, a, board.worn, board.rub, k, 0.5f) { at.y(s) / k }
                 }
@@ -1173,20 +1175,40 @@ private fun RootNeck(l: GrooveLesson, accent: Color, now: () -> Long, modifier: 
 @Composable
 private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
     val choices = DojoNav.resultChoices(lesson, r)
-    LetRingLoop(r, choices.size, { DojoNav.resultFocus = it }) { i -> choices.getOrNull(i)?.second?.invoke() }
+    // (with a bass in, they press the pearls in themselves; a string chooses once they are down)
+    var pressing by remember(r) { androidx.compose.runtime.mutableStateOf(r.stars > 0) }
+    val byHand = remember(r) { LetRing.on && r.stars > 0 }
+    // (what comes next steps back until then: its strings don't choose yet; OK does, always)
+    val waits by animateFloatAsState(if (byHand && pressing) 1f else 0f, tween(260), label = "DojoPressing")
+    LetRingLoop(r, if (pressing) 0 else choices.size, { DojoNav.resultFocus = it }) { i -> choices.getOrNull(i)?.second?.invoke() }
     val accent = lesson.skill.color
     val enter = remember { Animatable(0f) }
     LaunchedEffect(r) {
         enter.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessLow))
     }
-    // the pearls land one by one, each with its own ping
+    // the pearls land one by one, each with its own ping. With a bass in, each waits over its hole for
+    // a pluck, any string, and goes down under it; left alone it goes by itself
     val shown = remember { Animatable(0f) }
     LaunchedEffect(r) {
         kotlinx.coroutines.delay(500)
+        val plucks = PluckCount()
         for (i in 0 until r.stars) {
-            shown.animateTo(i + 1f, tween(420, easing = LinearEasing))
-            DojoSound.play(listOf(DojoSound.Fx.Star0, DojoSound.Fx.Star1, DojoSound.Fx.Star2)[i])
+            val fx = listOf(DojoSound.Fx.Star0, DojoSound.Fx.Star1, DojoSound.Fx.Star2)[i]
+            if (byHand) {
+                shown.animateTo(i + HOVERS, tween(200, easing = LinearEasing))
+                val until = android.os.SystemClock.uptimeMillis() + if (i == 0) 2_600L else 1_500L
+                var hit = plucks.more()
+                while (!hit && android.os.SystemClock.uptimeMillis() < until) { androidx.compose.runtime.withFrameNanos { }; hit = plucks.more() }
+                // (the ping with the pluck, not after the way down: it is the press that is answered)
+                if (hit) DojoSound.play(fx)
+                shown.animateTo(i + 1f, tween(if (hit) 170 else 260, easing = LinearEasing))
+                if (!hit) DojoSound.play(fx) else android.util.Log.i("BassDojo", "pearl ${i + 1} pressed in")
+            } else {
+                shown.animateTo(i + 1f, tween(420, easing = LinearEasing))
+                DojoSound.play(fx)
+            }
         }
+        pressing = false
         kotlinx.coroutines.delay(250)
         if (r.stars > 0) DojoSound.play(DojoSound.Fx.Complete)
         // (the CI shoots the card once they have all landed)
@@ -1196,7 +1218,8 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
     val xpShown = remember { Animatable(0f) }
     val beltIn = remember { Animatable(0f) }
     LaunchedEffect(r) {
-        kotlinx.coroutines.delay(500L + 420L * r.stars + 150L)
+        if (pressing) androidx.compose.runtime.snapshotFlow { pressing }.first { !it } else kotlinx.coroutines.delay(500L)
+        kotlinx.coroutines.delay(150L)
         xpShown.animateTo(r.xp.toFloat(), tween(1_000, easing = FastOutSlowInEasing))
         if (r.beltUp) {
             kotlinx.coroutines.delay(200)
@@ -1249,18 +1272,24 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                             // (the hole drilled for it, and the pearl as it comes down and is pressed in)
                             pearl(c, rr * 0.86f, false)
                             if (p > 0f) {
-                                val s = if (p < 0.6f) 1.9f - 0.98f * (p / 0.6f) else 0.92f + 0.08f * ((p - 0.6f) / 0.4f)
+                                // (down to where it waits, over its hole, then under the finger)
+                                val d = ((p - HOVERS) / (1f - HOVERS)).coerceIn(0f, 1f)
+                                val s = if (p < HOVERS) 1.7f - 0.42f * (p / HOVERS) else if (d < 0.55f) 1.28f - 0.38f * (d / 0.55f) else 0.90f + 0.10f * ((d - 0.55f) / 0.45f)
+                                val up = if (d >= 0.55f) 0f else (1f - d / 0.55f) * (7.dp.toPx() + if (com.lumera.app.os.OsAccess.still) 0f else 1.5.dp.toPx() * sin(now() / 260f))
                                 // a soft light behind it, fading to nothing (no discs over the next one)
                                 drawCircle(Brush.radialGradient(listOf(PearlTone.copy(alpha = 0.5f * p * (1f - p)), PearlTone.copy(alpha = 0.2f * p * (1f - p)), Color.Transparent), c, rr * 1.35f), rr * 1.35f, c)
-                                pearl(c, rr * 0.86f * s, true, alpha = (p / 0.35f).coerceAtMost(1f))
-                                if (p in 0.55f..1f) burst(c, rr * 0.9f, ((p - 0.55f) / 0.45f), PearlTone)
+                                if (up > 0f) drawCircle(Color.Black.copy(alpha = 0.35f * (p / 0.35f).coerceAtMost(1f)), rr * 0.8f, c + Offset(0f, 2.dp.toPx()))
+                                pearl(c - Offset(0f, up), rr * 0.86f * s, true, alpha = (p / 0.35f).coerceAtMost(1f))
+                                if (d in 0.5f..1f) burst(c, rr * 0.9f, ((d - 0.5f) / 0.5f), PearlTone)
                             }
                         }
                     })
                     Spacer(Modifier.width(22.dp))
                 }
                 // (what they were given for, in one line: late or early in words, not a sign to decode)
-                Say(
+                // (while they wait to be pressed in, how)
+                if (byHand && pressing) Say(if (r.stars > 1) "Pluck any string to press them in" else "Pluck any string to press it in", 17.sp, font = Heavy)
+                else Say(
                     remember(r) {
                         val timing = (lesson as? GrooveLesson)?.let { g -> val ms = abs(g.meanMs).roundToInt(); if (ms < 10) "on time" else if (g.meanMs > 0) "$ms ms late" else "$ms ms early" }
                         listOfNotNull("${(lesson.accuracy * 100).roundToInt()}% accuracy", "${lesson.bestCombo} in a row", timing).joinToString(" · ")
@@ -1328,11 +1357,23 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
             }
         }
         // (at one height whatever the run left to say)
-        Box(Modifier.align(Alignment.BottomStart).padding(start = SIDE, bottom = 106.dp).graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) }) { ResultButtons(lesson, r) }
-        Row(Modifier.align(Alignment.BottomStart).padding(start = SIDE, bottom = 30.dp).graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) }, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.align(Alignment.BottomStart).padding(start = SIDE, bottom = 106.dp).graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) * (1f - 0.6f * waits) }) { ResultButtons(lesson, r) }
+        Row(Modifier.align(Alignment.BottomStart).padding(start = SIDE, bottom = 30.dp).graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) * (1f - 0.6f * waits) }, verticalAlignment = Alignment.CenterVertically) {
             if (LetRing.on) { RingHint(of = DojoNav.resultFocus); DojoKeys("OK" to "Choose", "Back" to "Levels") } else DojoKeys("OK" to "Choose", "Back" to "Levels")
         }
     }
+}
+
+/** How far a pearl has come when it waits over its hole. */
+private const val HOVERS = 0.45f
+
+/** The plucks since it was last asked (and none from before it was made). */
+private class PluckCount {
+    private val cursor = longArrayOf(Long.MAX_VALUE)
+    private val frames = LongArray(32)
+    private val dbs = FloatArray(32)
+    init { more() }
+    fun more(): Boolean { var any = false; while (true) { val n = com.lumera.app.jam.Jam.onsets(cursor, frames, dbs); if (n > 0) any = true; if (n < frames.size) return any } }
 }
 
 private fun Color.luminanceOk() = (red + green + blue) / 3f > 0.25f
@@ -1586,7 +1627,7 @@ internal fun TunerScreen(t: Tuner) {
                 }
             }
             Spacer(Modifier.height(6.dp))
-            TunerHead(t, if (s < 0) first else -1, now, Modifier.fillMaxWidth().weight(1f))
+            TunerHead(t, if (s < 0) first else -1, inTune, now, Modifier.fillMaxWidth().weight(1f))
         }
         if (t.allAt == 0L) DojoKeys("Back" to "Dojo", modifier = Modifier.align(Alignment.BottomEnd).padding(end = SIDE, bottom = 42.dp))
     }

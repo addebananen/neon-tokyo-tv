@@ -56,7 +56,7 @@ private class HeadPlace(p: AxePlan, w: Float, h: Float, dp: Float) {
  * to turn lit from its post over the nut, and in mint for good once it is in tune.
  */
 @Composable
-internal fun TunerHead(t: Tuner, ask: Int, now: () -> Long, modifier: Modifier) {
+internal fun TunerHead(t: Tuner, ask: Int, inTune: Boolean, now: () -> Long, modifier: Modifier) {
     val mine = MyAxe.bass
     val plan = remember(mine) { AxePlan(false, mine) }
     val words = rememberTextMeasurer()
@@ -86,8 +86,8 @@ internal fun TunerHead(t: Tuner, ask: Int, now: () -> Long, modifier: Modifier) 
         val won = t.tuned.map { done -> animateFloatAsState(if (done) 1f else 0f, spring(dampingRatio = 0.45f, stiffness = 380f), label = "DojoPeg").value }
         val on = if (t.heard) t.string else -1
         val hold = t.hold
-        // (as the words over it say it: within four cents from the first reading)
-        val inTune = t.inTune || t.heard && kotlin.math.abs(t.cents) <= 4f
+        // ([inTune] as the needle and the words over it say it, one figure for all three: the peg went green
+        // on the reading itself while the needle still stood at 22 cents sharp, round 71)
         Canvas(Modifier.fillMaxSize()) {
             val g = HeadPlace(plan, size.width, size.height, density)
             val time = now()
@@ -126,7 +126,7 @@ internal fun TunerHead(t: Tuner, ask: Int, now: () -> Long, modifier: Modifier) 
                     val b = 0.5f + 0.5f * sin(time / 420.0).toFloat()
                     drawCircle(glow.copy(alpha = 0.18f + 0.18f * b), rr + 5.dp.toPx() * b, c, style = Stroke(4.dp.toPx()))
                     drawCircle(lerp(glow, Color.White, 0.35f), rr, c, style = Stroke(2.5.dp.toPx()))
-                } else drawCircle(if (here) (if (inTune || done > 0.5f) Mint else lerp(glow, Color.White, 0.35f)) else lerp(Color.White.copy(alpha = 0.45f), Mint, done.coerceIn(0f, 1f)), rr, c, style = Stroke((if (here) 2.6f else 1.6f).dp.toPx()))
+                } else drawCircle(if (here) (if (inTune) Mint else lerp(glow, Color.White, 0.35f)) else lerp(Color.White.copy(alpha = 0.45f), Mint, done.coerceIn(0f, 1f)), rr, c, style = Stroke((if (here) 2.6f else 1.6f).dp.toPx()))
                 if (here && hold > 0f && done < 0.5f) drawArc(Mint, -90f, 360f * hold, false, c - Offset(rr, rr), Size(rr * 2f, rr * 2f), style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round))
                 // (the flat in the OS's own hand: the font's is a hairline, E♭ read as E from the sofa)
                 val nm = t.name(i)

@@ -70,6 +70,8 @@ internal fun DojoHomeScreen() {
         SkillNeck(focus, go?.let { skills.indexOf(it.first) } ?: -1, Modifier.fillMaxWidth().offset(y = NECK_AT))
         // (the note from the day before, on that neck's lowest string)
         com.lumera.app.jam.EchoLine(com.lumera.app.jam.accentOf(false), Modifier.fillMaxWidth().offset(y = NECK_AT + NECK_TALL - 24.dp).height(18.dp))
+        // (what the bass comes in through, at the foot: at the top it was a third thing beside the name and the belt, round 71)
+        InPill(Modifier.align(Alignment.BottomStart).padding(start = SIDE, bottom = 30.dp).height(24.dp))
         HomeKeys(focus, go, Modifier.align(Alignment.BottomEnd).padding(end = SIDE, bottom = 30.dp))
     }
 }
@@ -83,13 +85,13 @@ private fun HomeKeys(focus: Int, go: Pair<Skill, Int>?, modifier: Modifier) {
     val s = DojoData.SKILLS.getOrNull(focus)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         when {
-            focus == DojoNav.SONGS -> { RingHint(of = DojoNav.SONGS_STRING); DojoKeys("OK" to "Open", soundKeys()) }
-            focus == DojoNav.OTHER -> { RingHint(of = DojoNav.OTHER_STRING); DojoKeys("OK" to if (OtherPlayer.take == null) "Record" else "Play", soundKeys()) }
-            focus == DojoNav.BASS -> DojoKeys("OK" to "Change it", soundKeys())
-            s == null -> { RingHint(of = 0); if (go != null) DojoKeys("OK" to "Play", soundKeys()) else DojoKeys(soundKeys()) }
-            s.id == "tune" || s.id == "sync" -> DojoKeys("OK" to "Start", soundKeys())
-            DojoProgress.open(s) -> DojoKeys("OK" to "Open", soundKeys())
-            else -> DojoKeys(soundKeys())
+            focus == DojoNav.SONGS -> { RingHint(of = DojoNav.SONGS_STRING); DojoKeys("OK" to "Open", soundKeys(), "Back" to "Home") }
+            focus == DojoNav.OTHER -> { RingHint(of = DojoNav.OTHER_STRING); DojoKeys("OK" to if (OtherPlayer.take == null) "Record" else "Play", soundKeys(), "Back" to "Home") }
+            focus == DojoNav.BASS -> DojoKeys("OK" to "Change it", soundKeys(), "Back" to "Home")
+            s == null -> { RingHint(of = 0); if (go != null) DojoKeys("OK" to "Play", soundKeys(), "Back" to "Home") else DojoKeys(soundKeys(), "Back" to "Home") }
+            s.id == "tune" || s.id == "sync" -> DojoKeys("OK" to "Start", soundKeys(), "Back" to "Home")
+            DojoProgress.open(s) -> DojoKeys("OK" to "Open", soundKeys(), "Back" to "Home")
+            else -> DojoKeys(soundKeys(), "Back" to "Home")
         }
     }
 }
@@ -102,16 +104,14 @@ private fun TopLine(onBass: Boolean) {
         OwnBass(onBass, Modifier.offset(x = (-8).dp))
         Spacer(Modifier.width(8.dp))
         LeftOn()
-        Spacer(Modifier.width(28.dp))
-        BeltNow()
         Spacer(Modifier.weight(1f))
-        InPill()
+        BeltNow()
     }
 }
 
 /** What the bass comes in through, or that it doesn't. */
 @Composable
-internal fun InPill() {
+internal fun InPill(modifier: Modifier = Modifier) {
         val (dot, words) = when {
             Jam.live && !Jam.simulated -> Mint to "${Jam.route?.inName ?: "Sound card"} · live"
             // (the demo bass playing or not yet: the same words, its dot says which)
@@ -119,12 +119,10 @@ internal fun InPill() {
             Jam.cardIn -> Amber to "Sound card in · starting"
             else -> Amber to "No sound card · demos"
         }
-        Box(Modifier.drawBehind { drawRoundRect(dot.copy(alpha = 0.14f), cornerRadius = CornerRadius(size.height / 2)) }.padding(horizontal = 12.dp, vertical = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).drawBehind { drawCircle(dot) })
-                Spacer(Modifier.width(7.dp))
-                Say(words, 12.sp, color = Color.White, font = Heavy)
-            }
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(7.dp).drawBehind { drawCircle(dot) })
+            Spacer(Modifier.width(8.dp))
+            Say(words, 13.sp, color = Soft, font = Heavy)
         }
 }
 
@@ -194,7 +192,7 @@ private fun DoorLine(go: Pair<Skill, Int>?, focus: Int) {
                 Spacer(Modifier.width(9.dp))
                 Column {
                     Say("Today · 0 of ${DojoProgress.DAILY_GOAL}", 13.sp, font = Heavy)
-                    Say("one sets it ringing", 12.sp, color = accentOf(false), font = Heavy)
+                    Say("One lesson starts a streak", 12.sp, color = accentOf(false), font = Heavy)
                 }
             }
             return@Row
@@ -209,7 +207,7 @@ private fun DoorLine(go: Pair<Skill, Int>?, focus: Int) {
         Spacer(Modifier.width(9.dp))
         Column {
             Say(if (done) "Goal done" else "Today · ${DojoProgress.today} of ${DojoProgress.DAILY_GOAL}", 13.sp, font = Heavy, color = if (done) Mint else Color.White)
-            Say(if (DojoProgress.streak == 0) "one sets it ringing" else if (DojoProgress.streak == 1) "1 day in a row" else "${DojoProgress.streak} days in a row", 12.sp, color = accentOf(false), font = Heavy)
+            Say(if (DojoProgress.streak == 0) "One lesson starts a streak" else if (DojoProgress.streak == 1) "1 day in a row" else "${DojoProgress.streak} days in a row", 12.sp, color = accentOf(false), font = Heavy)
         }
     }
 }

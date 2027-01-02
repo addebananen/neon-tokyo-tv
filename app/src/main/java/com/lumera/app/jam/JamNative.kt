@@ -56,6 +56,8 @@ internal object JamNative {
     /** [on, anchor frame, its beat, frames per beat, beats per bar] */
     @JvmStatic external fun nativeGrid(h: Long, out: DoubleArray)
     @JvmStatic external fun nativeRestartClick(h: Long)
+    /** The drummer: [mood, notes heard, frames per beat, the first beat's frame, kicks (bits), the bar he came in on]. */
+    @JvmStatic external fun nativeDrummer(h: Long, out: DoubleArray)
     @JvmStatic external fun nativeTestNote(h: Long, midi: Float, atFrame: Long): Boolean
     @JvmStatic external fun nativeTestClear(h: Long)
     @JvmStatic external fun nativeRoundTrip(h: Long): Int
@@ -82,6 +84,8 @@ internal object JamP {
     const val METRO_LEVEL_DB = 11
     const val METRO_BEATS = 12
     const val PRESET_VOL_DB = 13
+    const val DRUMMER_ON = 14
+    const val DRUMMER_LEVEL_DB = 15
     const val GATE_ON = 20
     const val GATE_THR_DB = 21
     const val COMP_ON = 22

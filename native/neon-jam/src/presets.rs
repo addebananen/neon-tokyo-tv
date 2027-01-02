@@ -128,7 +128,7 @@ pub const BASS: [Preset; 8] = [
     Preset {
         key: "octave",
         name: "Octave",
-        what: "A second bass an octave below follows every note: huge and synth-like",
+        what: "A second bass an octave below: huge and synth-like",
         guitar: false,
         set: &[
             (p::AMP_GAIN, 0.1),

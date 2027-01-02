@@ -55,6 +55,9 @@ impl Run {
         }
         at
     }
+    fn rms(&self, from: usize) -> f32 {
+        (self.l[from..].iter().map(|v| v * v).sum::<f32>() / (self.l.len() - from) as f32).sqrt()
+    }
     fn peak(&self, from: usize) -> f32 {
         self.l[from..].iter().chain(self.r[from..].iter()).fold(0f32, |m, v| m.max(v.abs()))
     }
@@ -575,4 +578,42 @@ fn tape_comes_back_on_its_frame() {
     assert!(step < 0.02, "{step}");
     assert!(run.l[from + 9_600..].iter().all(|v| v.abs() < 1e-3), "and is gone");
     assert!(!run.sh.tape.record(0, neon_jam::tape::TAPE_LEN + 1), "more than there is room for");
+}
+
+/// The drummer hears the demo bass through the engine's own ear (eighths at 100), plays under the
+/// ceiling without leaning on the limiter, and stops when the bass does.
+#[test]
+fn the_drummer_plays_with_the_bass_and_stops_with_it() {
+    for (k, m) in presets::BASS.iter().enumerate() {
+        let bare = {
+            let mut r = Run::new();
+            presets::apply(&r.sh.params, m);
+            r.set(p::TEST_SOURCE, 1.0);
+            r.render(1.0, None);
+            let at = r.render(7.0, None);
+            r.rms(at)
+        };
+        let mut r = Run::new();
+        presets::apply(&r.sh.params, m);
+        r.set(p::TEST_SOURCE, 1.0);
+        r.set(p::DRUMMER_ON, 1.0);
+        r.render(4.0, None);
+        let v = r.sh.drums.read();
+        assert_eq!(v.mood, 3, "{v:?}");
+        assert!((60.0 * SR as f64 / v.period - 100.0).abs() < 1.0, "{v:?}");
+        let mut mt = [0f32; M_COUNT];
+        r.sh.meters(&mut mt);
+        let at = r.render(6.0, None);
+        r.sh.meters(&mut mt);
+        let peak = r.peak(at);
+        let both = r.rms(at);
+        println!("{k}: bass {:.1} dB, both {:.1} dB, peak {:.1}, limiter {:.1}", gain_to_db(bare), gain_to_db(both), gain_to_db(peak), mt[M_LIMIT_DB]);
+        assert!(peak <= db_to_gain(-6.0) + 1e-4);
+        assert!(mt[M_LIMIT_DB] < 6.0, "the drums lean on the limiter: {}", mt[M_LIMIT_DB]);
+        r.set(p::TEST_SOURCE, 0.0);
+        r.render(6.0, None);
+        assert_eq!(r.sh.drums.read().mood, 5);
+        let at = r.render(1.0, None);
+        assert!(r.peak(at) < 1e-3, "still sounding: {}", r.peak(at));
+    }
 }

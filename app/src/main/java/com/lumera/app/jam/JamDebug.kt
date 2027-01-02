@@ -109,6 +109,11 @@ internal object JamDebug {
             // (the emulator plays no video: the corner card is shot over YouTube's pages)
             "pages" -> JamSongHud.overPages = true
         }
+        // the drummer: `--es drummer on|off`, `waits` asked for and held before his first note
+        intent.getStringExtra("drummer")?.let { v ->
+            Drummer.posed = if (v == "waits") DrumLook(DrumMood.Waiting) else null
+            Drummer.ask(v != "off")
+        }
         // the roots under the resting record: `--es roots play`, the demo bass (`--es jam notes`) plays each one
         intent.getStringExtra("roots")?.let { JamRoots.selfPlay = it == "play" }
         // how much of the neck's help has gone, held for a picture: `--ei help 2`, -1 as it is

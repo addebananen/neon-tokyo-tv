@@ -4,6 +4,7 @@
 
 pub mod amps;
 pub mod chords;
+pub mod drummer;
 pub mod dsp;
 pub mod engine;
 pub mod fx;

@@ -671,7 +671,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // Neon Tokyo OS: Home goes quiet after a while with no key (HomeAmbient): the rows, shelves
     // and glass fade slowly out over the film and a large clock comes in; any key wakes it
     val bare = tab == HomeTab.Home && !switcher && lifted == null && board?.edit == null && board?.gallery != true && board?.setUp == null && board?.panel == null && linking == null && woke == null && pinning == null && changing == null &&
-        !showProfiles && !showThemes && !showInputs && !showUpdates && !showBluetooth && !showMotion && !com.lumera.app.control.CcShown.on &&
+        !showProfiles && !showThemes && !showInputs && !showUpdates && !showBluetooth && !showMotion && !com.lumera.app.control.CcShown.over &&
         // (nor under a sheet that came up by itself while Home was quiet: its large clock stood through the
         // welcome's buttons, run 1028)
         OsWelcome.step == null && !showSettings && HomeSheets.open == 0
@@ -749,8 +749,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // their white glass read as grey haze over the film, which the owner didn't want
     val fullSheet = com.lumera.app.os.NeonOs.active && (OsWelcome.step != null && !OsWelcome.leaving || showSettings || showMotion || HomeSheets.open > 0 ||
         // (the Control Center too: Home stood near black with sharp words under it, and as light
-        // under Settings, round 61)
-        com.lumera.app.control.CcShown.on)
+        // under Settings, round 61; the bass's panel too: its edge cut a word of Home's row in two, round 71)
+        com.lumera.app.control.CcShown.over)
     // (a sheet that goes leaves Home there: its rows are on their way in the very frame the sheet
     // is gone from, and land softly. From nothing, slow off the mark, the frame between held only
     // blur, round 68)
@@ -826,7 +826,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // Neon Tokyo OS: under the Control Center the rows step back too, so no bright icon glows
     // through its glass (round 17: the Tokyo tile's pink showed through and under the panel)
     val ccHush by animateFloatAsState(
-        if (com.lumera.app.os.NeonOs.active && com.lumera.app.control.CcShown.on) 1f else 0f,
+        if (com.lumera.app.os.NeonOs.active && com.lumera.app.control.CcShown.over) 1f else 0f,
         tween(220, easing = FastOutSlowInEasing), label = "ccHush"
     )
     fun shown(): Float = ignite.value * (1f - maxOf(hush, sheetHush, UiUnderSheet * steppedBack())) * (1f - TideVeil.amount.floatValue)
@@ -1327,7 +1327,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     // Neon Tokyo OS: the top buttons step back while the Control Center or a banner hangs over them,
                     // and under the app switcher with the clock (a card's icon to the right sat on the download button)
                     val ccOver by animateFloatAsState(
-                        if (com.lumera.app.os.NeonOs.active && (com.lumera.app.control.CcShown.on || com.lumera.app.overlay.OsBanners.over)) 1f else 0f,
+                        if (com.lumera.app.os.NeonOs.active && (com.lumera.app.control.CcShown.over || com.lumera.app.overlay.OsBanners.over)) 1f else 0f,
                         tween(220, easing = FastOutSlowInEasing), label = "ccOver"
                     )
                     Row(
@@ -2738,7 +2738,7 @@ internal fun NeonTile(
     } else null
     // Neon Tokyo OS: under the Control Center the tile in focus goes dark with the rest, as on
     // Apple TV, and lights again as the panel goes (round 16: it shone through beside the panel)
-    val underPanel = com.lumera.app.os.NeonOs.active && com.lumera.app.control.CcShown.on
+    val underPanel = com.lumera.app.os.NeonOs.active && com.lumera.app.control.CcShown.over
     val tube by animateFloatAsState(if ((focused || isLifted) && !underPanel) 1f else 0f, tween(if (focused && !underPanel) 150 else 240), label = "TileTube")
     val faded by animateFloatAsState(if (lift == Lift.Other) 0.45f else 1f, tween(220), label = "TileFade")
 
@@ -3278,7 +3278,7 @@ private fun RoundButton(
                 .then(
                     // (no glass while the Control Center hangs over the buttons: NeonGlass would still
                     // draw their panes under it after the buttons themselves faded out)
-                    if (look.glassy && com.lumera.app.os.NeonOs.active && (com.lumera.app.control.CcShown.on || com.lumera.app.overlay.OsBanners.over)) Modifier
+                    if (look.glassy && com.lumera.app.os.NeonOs.active && (com.lumera.app.control.CcShown.over || com.lumera.app.overlay.OsBanners.over)) Modifier
                     else if (look.glassy) Modifier.glassPane(look.glassMode, shape, lit = { lit.value }, white = turnsWhite)
                     else Modifier.flairPane(look.pill, look.accent, look.accent2, shape, lit = { lit.value })
                 )
