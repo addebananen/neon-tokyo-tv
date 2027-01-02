@@ -1552,7 +1552,7 @@ private fun versionRows(context: Context): List<OsSetRow> {
         when {
             fetching?.code == one.code -> OsSetRow("version:${one.code}", title, "Fetching ${(fetching.part * 100).toInt()} %", kind = RowKind.Act, glyph = mark, version = one,
                 note = "The box goes to it by itself once it is here. OK stops it") { v.stop() }
-            (going as? com.lumera.app.os.OsVersions.Going.Readying)?.code == one.code -> OsSetRow("version:${one.code}", title, if (newer) "On its way\u2026" else "Going back\u2026", kind = RowKind.Info, glyph = mark, version = one,
+            (going as? com.lumera.app.os.OsVersions.Going.Readying)?.code == one.code -> OsSetRow("version:${one.code}", title, (going as? com.lumera.app.os.OsVersions.Going.Readying)?.doing ?: if (newer) "On its way\u2026" else "Going back\u2026", kind = RowKind.Info, glyph = mark, version = one,
                 note = if (v.restarts(one)) "The box restarts for this one. Leave it on" else "The screen goes dark for a moment, then Home comes back. Leave the box on")
             busy -> OsSetRow("version:${one.code}", title, said, kind = RowKind.Info, glyph = mark, note = how, version = one)
             v.noRoot -> OsSetRow("version:${one.code}", title, "Needs root", kind = RowKind.Act, glyph = mark, version = one,

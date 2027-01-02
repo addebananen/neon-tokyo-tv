@@ -8,8 +8,11 @@ import android.graphics.Paint
 import android.graphics.Shader
 import android.util.Log
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import com.lumera.app.R
@@ -92,19 +95,26 @@ internal object OsHousehold {
     }
 }
 
-/** The very first start, while the rows' catalogs come: said once it has taken a moment. */
+/**
+ * The very first start, while the rows' catalogs come: after a moment the row they will stand in, as
+ * card backs where its posters come, and its words where the row's name will be. (The words stood
+ * alone in the middle of an empty room: whole-OS critic round 69.)
+ */
 @androidx.compose.runtime.Composable
 internal fun OsHouseholdWait() {
     val shown = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
     androidx.compose.runtime.LaunchedEffect(Unit) { shown.animateTo(1f, androidx.compose.animation.core.tween(400, delayMillis = 900)) }
-    androidx.compose.foundation.layout.Box(
-        androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = shown.value },
-        contentAlignment = androidx.compose.ui.Alignment.Center
-    ) {
+    val breath = com.lumera.app.os.rememberOsBreath()
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = shown.value }) {
         androidx.compose.material3.Text(
             "Setting out your films",
             fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 18.sp,
-            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f)
+            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f),
+            modifier = androidx.compose.ui.Modifier.offset(x = 120.dp, y = 247.dp)
+        )
+        com.lumera.app.os.OsGhostPosters(
+            breath, count = 6, gap = 24.dp, width = 126.dp, tall = 189.dp, captions = false,
+            modifier = androidx.compose.ui.Modifier.offset(x = 120.dp, y = 288.dp).wrapContentWidth(androidx.compose.ui.Alignment.Start, unbounded = true)
         )
     }
 }
