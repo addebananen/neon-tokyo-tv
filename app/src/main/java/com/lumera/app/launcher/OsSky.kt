@@ -183,23 +183,28 @@ internal fun SkyArc(sky: SkyDay, modifier: Modifier, marks: Boolean = false) {
             val r = 7f * density
             // (h8: still only ~5 px clear of the arc's shoulder on the card: further up and out)
             val c = Offset(w * if (marks) 0.84f else 0.88f, h * if (marks) 0.17f else 0.15f)
-            drawCircle(Brush.radialGradient(listOf(Color(0xFFC9D8FF).copy(alpha = 0.3f), Color.Transparent), center = c, radius = r * 2.6f), radius = r * 2.6f, center = c)
-            // The dark of the moon, faint, then the lit part: the disc less a disc moved aside by how much is lit
-            drawCircle(Color.White.copy(alpha = 0.1f), radius = r, center = c)
-            val lit = sky.moon.toFloat().coerceIn(0f, 1f)
-            if (lit > 0.03f) {
-                val disc = Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }
-                val shade = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(c.x - 2f * r * lit, c.y - r * 0.04f), r * 1.02f)) }
-                val face = Path.combine(PathOperation.Difference, disc, shade)
-                drawPath(face, Color(0xFFE4ECFF))
-                // Its seas, faint grey-blue patches, so even a full moon reads as the moon
-                clipPath(face) {
-                    val sea = Color(0xFF8E9CC0).copy(alpha = 0.42f)
-                    drawCircle(sea, radius = r * 0.34f, center = Offset(c.x - r * 0.28f, c.y - r * 0.22f))
-                    drawCircle(sea, radius = r * 0.24f, center = Offset(c.x + r * 0.2f, c.y - r * 0.32f))
-                    drawCircle(sea, radius = r * 0.28f, center = Offset(c.x + r * 0.06f, c.y + r * 0.34f))
-                }
-            }
+            moon(c, r, sky.moon.toFloat())
+        }
+    }
+}
+
+/** The moon at [c], lit as much as [share] of it is. */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.moon(c: Offset, r: Float, share: Float) {
+    drawCircle(Brush.radialGradient(listOf(Color(0xFFC9D8FF).copy(alpha = 0.3f), Color.Transparent), center = c, radius = r * 2.6f), radius = r * 2.6f, center = c)
+    // The dark of the moon, faint, then the lit part: the disc less a disc moved aside by how much is lit
+    drawCircle(Color.White.copy(alpha = 0.1f), radius = r, center = c)
+    val lit = share.coerceIn(0f, 1f)
+    if (lit > 0.03f) {
+        val disc = Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }
+        val shade = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(c.x - 2f * r * lit, c.y - r * 0.04f), r * 1.02f)) }
+        val face = Path.combine(PathOperation.Difference, disc, shade)
+        drawPath(face, Color(0xFFE4ECFF))
+        // Its seas, faint grey-blue patches, so even a full moon reads as the moon
+        clipPath(face) {
+            val sea = Color(0xFF8E9CC0).copy(alpha = 0.42f)
+            drawCircle(sea, radius = r * 0.34f, center = Offset(c.x - r * 0.28f, c.y - r * 0.22f))
+            drawCircle(sea, radius = r * 0.24f, center = Offset(c.x + r * 0.2f, c.y - r * 0.32f))
+            drawCircle(sea, radius = r * 0.28f, center = Offset(c.x + r * 0.06f, c.y + r * 0.34f))
         }
     }
 }

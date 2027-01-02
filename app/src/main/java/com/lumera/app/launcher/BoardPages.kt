@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -140,8 +141,8 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
     }
     when (val p = ui.panel) {
         BoardPanel.Weather -> boardForecast()?.let { WeatherPanel(it, onDismiss = { ui.panel = null }) }
-        BoardPanel.Sky -> rememberSky(room.sea)?.let { SkyPanel(it, onDismiss = { ui.panel = null }) }
-        BoardPanel.Hockey -> boardHockey()?.let { HockeyPanel(it.games, it.team, onDismiss = { ui.panel = null }) }
+        BoardPanel.Sky -> SkyPage(room.sea, onClose = { ui.panel = null })
+        BoardPanel.Hockey -> boardHockey()?.let { SeasonPage(it.games, it.team, room.profile.id, onClose = { ui.panel = null }, watch = ::watchGame) }
         BoardPanel.Agenda -> AgendaPage(onClose = { ui.panel = null })
         BoardPanel.Listen -> ListenPanel(onDismiss = { ui.panel = null })
         is BoardPanel.Hue -> HuePairPanel(p.ip, onDone = { ui.panel = null })
@@ -261,8 +262,8 @@ internal fun BoxScope.BoardTitle(words: String) = BoardWords(words, 21f, Modifie
 
 /** A full page over Home blurred to light, its keys all taken by [onKey] (down and up, true when used). */
 @Composable
-internal fun BoardPage(label: String, onClose: () -> Unit, covered: Boolean = false, /** What Back does first, true when that was all. */ back: () -> Boolean = { false }, onKey: (KeyEvent, Boolean) -> Boolean, content: @Composable BoxScope.() -> Unit) {
-    val leaving = rememberLeaving(onClose)
+internal fun BoardPage(label: String, onClose: () -> Unit, covered: Boolean = false, /** The film itself is the page: Home steps off it and nothing is blurred or dimmed. */ clear: Boolean = false, /** What Back does first, true when that was all. */ back: () -> Boolean = { false }, onKey: (KeyEvent, Boolean) -> Boolean, content: @Composable BoxScope.() -> Unit) {
+    val leaving = rememberLeaving(clear, onClose)
     val from0 = LocalPageFrom.current
     Dialog(onDismissRequest = { if (!back()) leaving.go() }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
         val view = LocalView.current
@@ -287,7 +288,7 @@ internal fun BoardPage(label: String, onClose: () -> Unit, covered: Boolean = fa
         val rise = remember { Animatable(0f) }
         LaunchedEffect(Unit) {
             // (its words once Home's own have stepped back, about a tenth of a second: never two texts in one place)
-            withTimeoutOrNull(600L) { snapshotFlow { HomeSheets.hushed }.first { it } }
+            withTimeoutOrNull(600L) { snapshotFlow { if (clear) HomeSheets.cleared else HomeSheets.hushed }.first { it } }
             rise.animateTo(1f, tween(if (OsAccess.still) 120 else 200, easing = FastOutSlowInEasing))
         }
         // (under the keys of a name being written the page is put out: they are a page of their own)
@@ -299,7 +300,7 @@ internal fun BoardPage(label: String, onClose: () -> Unit, covered: Boolean = fa
             Modifier
                 .fillMaxSize()
                 .drawBehind {
-                    drawRect(Color(0xFF050B1E), alpha = (if (OsAccess.contrast) 0.66f else 0.5f) * (if (from == null) 1f else grow.value) * leaving.left)
+                    if (!clear) drawRect(Color(0xFF050B1E), alpha = (if (OsAccess.contrast) 0.66f else 0.5f) * (if (from == null) 1f else grow.value) * leaving.left)
                     from?.let { growing(it, grow.value, corner.toPx(), 0.8f * (1f - grow.value)) }
                 }
                 .graphicsLayer {
@@ -462,8 +463,12 @@ private fun BoardGallery(room: BoardRoom, items: List<BoardItem>, onAdd: (BoardI
         }
         // Every kind there is, in one line, the one in the middle of the page lit in it (one name at a
         // time under "3 of 11" said nothing of what else there was, round 64)
-        val cell = minOf(78f, 908f / offers.size).dp
-        Box(Modifier.align(Alignment.TopCenter).padding(top = 324.dp).width(cell * offers.size)) {
+        // (within Home's own margins, and going along under them where there are more kinds than that holds: h20)
+        val cell = minOf(78f, 888f / offers.size.coerceAtMost(12)).dp
+        val seen = minOf(cell * offers.size, GalleryWide)
+        fun androidx.compose.ui.unit.Density.slides(): Float = (seen.toPx() / 2 - cell.toPx() * (shownAt + 0.5f)).coerceIn(seen.toPx() - cell.toPx() * offers.size, 0f)
+        Box(Modifier.align(Alignment.TopCenter).padding(top = 324.dp).width(seen)) {
+          Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).graphicsLayer { translationX = slides() }.width(cell * offers.size)) {
             Box(
                 Modifier.graphicsLayer { translationX = cell.toPx() * shownAt }.width(cell).height(58.dp).padding(horizontal = 1.dp)
                     .background(Color.White.copy(alpha = 0.94f), RoundedCornerShape(16.dp))
@@ -472,12 +477,17 @@ private fun BoardGallery(room: BoardRoom, items: List<BoardItem>, onAdd: (BoardI
                 offers.forEachIndexed { i, o ->
                     val near by animateFloatAsState(if (i == at) 1f else 0f, tween(120), label = "GalleryName")
                     val ink = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.72f), Color(0xFF0A1530), near)
-                    Column(Modifier.width(cell).height(58.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Column(Modifier.width(cell).height(58.dp).graphicsLayer {
+                        // (out past the margin it goes soft)
+                        val x = slides() + cell.toPx() * i
+                        alpha = (1f + minOf(x, seen.toPx() - x - cell.toPx()) / (cell.toPx() * 0.8f)).coerceIn(0f, 1f)
+                    }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         NeonGlyph(if (o.opts["key"] == "dojo") Glyph.Bass else glyphOf(o.kind), ink, Modifier.size(24.dp), plain = true)
                         BoardWords(titleOf(o), 12f, Modifier.padding(top = 3.dp), color = ink.copy(alpha = 1f), alpha = 0.72f + 0.28f * near)
                     }
                 }
             }
+          }
         }
         Column(Modifier.align(Alignment.TopCenter).padding(top = 396.dp).widthIn(max = 720.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             BoardWords(
@@ -503,6 +513,9 @@ private fun BoardGallery(room: BoardRoom, items: List<BoardItem>, onAdd: (BoardI
         }
     }
 }
+
+/** As wide as Home's own rows. */
+private val GalleryWide = 850.dp
 
 internal val GalleryOk = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A)
 

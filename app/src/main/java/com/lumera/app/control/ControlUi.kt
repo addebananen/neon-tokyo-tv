@@ -759,9 +759,10 @@ private fun ListPage(model: CcModel, page: CcPage) {
                     // (Neon Tokyo OS: gone soft at the top too, once rows have gone up there: a line
                     // cut them off under the page's name, h13)
                     if (Os && list.canScrollBackward) {
-                        val fade = 22.dp.toPx()
+                        // (and nothing at all in its first half: the foot of a row gone by lay there as a sliver, round 71)
+                        val fade = 32.dp.toPx()
                         drawRect(
-                            Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = fade), size = Size(size.width, fade),
+                            Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = fade), size = Size(size.width, fade),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
                     }

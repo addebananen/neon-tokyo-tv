@@ -42,8 +42,8 @@ internal object OsGuide {
         GuideWidget(BoardKind.Agenda, "What comes", "The next thing in your calendar, and how long there is until then."),
         GuideWidget(BoardKind.Note, "A note", "A few words for whoever sits down next."),
         GuideWidget(BoardKind.Lights, "The lamps", "The lamps at home, all out in one press."),
-        GuideWidget(BoardKind.Sky, "Sun and moon", "The sun\u2019s way over the day, and tonight\u2019s moon."),
-        GuideWidget(BoardKind.Hockey, "Hockey", "The next match of the team you follow.")
+        GuideWidget(BoardKind.Sky, "Sun and moon", "The sun\u2019s way over the day. OK lets you walk through it, and the sea follows."),
+        GuideWidget(BoardKind.Hockey, "Hockey", "The next match of the team you follow. OK opens the whole season.")
     )
     /** Home's tabs, as they are called on it. */
     val tabs: Map<String, String> = mapOf("Home" to "Home", "Apps" to "All apps", "Games" to "Games", "Sources" to "Inputs")

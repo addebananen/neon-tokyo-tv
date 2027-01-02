@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,8 +60,9 @@ internal object Agenda {
     val Calm = Color(0xFF8FC7FF)
 
     /** From [now] on, the nearest first. [events]: the calendars'; [own]: reminders and alarms. */
-    fun of(events: List<Event>, own: List<AssistTimers.One>, now: ZonedDateTime): List<Coming> =
+    fun of(events: List<Event>, own: List<AssistTimers.One>, now: ZonedDateTime, /** What the widgets were asked to tell of: a call, a game. */ calls: List<HomeCalls.Call> = emptyList()): List<Coming> =
         (events.filter { if (it.day) it.to.isAfter(now) else it.from.isAfter(now.minusMinutes(5)) && !it.free }.map { Coming(it.title, if (it.day && it.from.isBefore(now)) now.toLocalDate().atStartOfDay(now.zone) else it.from, it.day, false) } +
+            calls.filter { it.at > now.toInstant().toEpochMilli() }.map { Coming(it.title, Instant.ofEpochMilli(it.at).atZone(now.zone), false, true) } +
             own.filter { it.kind != AssistTimers.Kind.Timer }.map { t ->
                 Coming(t.label?.let { AssistWords.up(it) } ?: "Alarm", Instant.ofEpochMilli(t.at).atZone(now.zone), false, true)
             }).sortedWith(compareBy({ it.at.toLocalDate() }, { !it.day }, { it.at.toEpochSecond() }))
@@ -86,9 +88,12 @@ internal object Agenda {
 
 @Composable
 private fun coming(sample: Boolean, minute: Long): List<Coming> {
+    val context = LocalContext.current
+    val told by HomeCalls.version.collectAsState()
+    val calls = remember(told) { HomeCalls.all(context) }
     val now = remember(minute) { Instant.ofEpochMilli(minute).atZone(ZoneId.systemDefault()) }
     val events = Calendars.events; val own = AssistTimers.all
-    return remember(events, own, now, sample) { Agenda.of(if (events.isEmpty() && own.isEmpty() && sample) AssistDemo.day(now, 42) else events, own, now) }
+    return remember(events, own, now, sample, calls) { Agenda.of(if (events.isEmpty() && own.isEmpty() && sample) AssistDemo.day(now, 42) else events, own, now, calls) }
 }
 
 @Composable

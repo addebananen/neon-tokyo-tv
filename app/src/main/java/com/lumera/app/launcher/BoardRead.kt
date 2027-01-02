@@ -526,7 +526,7 @@ private fun cityFact(item: BoardItem, room: BoardRoom): BoardFact {
         // (a noon sky at midnight outshone the whole of Home)
         under = { size -> CityView(now, size, dim = if (evening && now.sun > 0) 0.24f else 0f, home = who != null) },
         whole = true
-    ) { size, _ -> CityFace(now, size, who = who, call = call?.let { HomeCalls.short(it, minute) }) }
+    ) { size, _ -> CityFace(now, size, who = who, call = call?.let { HomeCalls.said(it, minute) }) }
 }
 
 // ---- Now playing ----

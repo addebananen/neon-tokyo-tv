@@ -546,4 +546,73 @@ class HomeBoardTest {
         assertNotNull(WaterRules.after(15, 15, 15, up = true, muted = false, press = 3))
         assertTrue(WaterRules.after(1, 0, 15, up = false, muted = false, press = 4)!!.muted)
     }
+
+    // ---- the sky's day and the season's line (h20) ----
+
+    @Test
+    fun theHandWalksTheDayByHalfHoursAndStopsAtNow() {
+        val utc = TimeZone.getTimeZone("UTC")
+        val h = 3_600_000L
+        val now = 20_000L * 24 * h + 13 * h + 17 * 60_000L
+        val walk = SkyWalk(now, utc)
+        val on = walk.step(now, 1)
+        assertEquals(now + 13 * 60_000L, on)
+        // (back over now: it is a place of its own)
+        assertEquals(now, walk.step(on, -1))
+        assertEquals(now - 17 * 60_000L, walk.step(now, -1))
+        assertEquals(now, walk.step(now - 17 * 60_000L, 1))
+        assertEquals("Now", walk.day(now))
+        assertEquals("Tomorrow", walk.day(now + 24 * h))
+        // no further than two days on, one back
+        var t = now
+        repeat(200) { t = walk.step(t, 1) }
+        assertEquals(now + 48 * h, t)
+    }
+
+    @Test
+    fun theSunStandsHighestAtNoonAndAtTheGroundAsItRisesAndSets() {
+        assertEquals(0f, SkyWalk.high(8f, 8f, 16f), 0.001f)
+        assertEquals(0f, SkyWalk.high(16f, 8f, 16f), 0.001f)
+        assertTrue(SkyWalk.high(12f, 8f, 16f) > 0.4f)
+        assertTrue(SkyWalk.high(0f, 8f, 16f) < -1f)
+        assertEquals("35 min", SkyWalk.span(35))
+        assertEquals("2 h", SkyWalk.span(120))
+        assertEquals("2 h 5 min", SkyWalk.span(125))
+    }
+
+    private fun game(id: String, start: Long, home: Int? = null, away: Int? = null, at: String = "LHF", ot: Boolean = false) = HockeyGame(
+        id, start, if (home != null) "post-game" else "pre-game", HockeyTeam(at, at, at, null), HockeyTeam(if (at == "LHF") "FHC" else "LHF", "F", "F", null), home, away, ot, false, null, null
+    )
+
+    @Test
+    fun theSeasonSaysWhatIsWaitedForAndHowItWent() {
+        val h = 3_600_000L
+        val now = 1_000_000L * h
+        val won = game("a", now - 72 * h, 3, 2, ot = true)
+        val lost = game("b", now - 48 * h, 4, 1, at = "FHC")
+        val soon = game("c", now + 2 * h)
+        val far = game("d", now + 100 * h)
+        // (one whose hour went by with no word of it is not on the line)
+        val line = SeasonRules.line(listOf(far, soon, lost, won, game("x", now - 20 * h)), now)
+        assertEquals(listOf("a", "b", "c", "d"), line.map { it.id })
+        assertEquals("Won in overtime", SeasonRules.words(won, "LHF", now))
+        assertEquals("Lost", SeasonRules.words(lost, "LHF", now))
+        assertEquals("In 2 h", SeasonRules.words(soon, "LHF", now))
+        assertEquals("In 4 days", SeasonRules.words(far, "LHF", now))
+        assertEquals(SeasonRules.Act.Highlights, SeasonRules.act(won, now))
+        assertEquals(SeasonRules.Act.Watch, SeasonRules.act(soon, now))
+        assertEquals(SeasonRules.Act.Remind, SeasonRules.act(far, now))
+        val wins = (1..3).map { game("w$it", now - it * 24 * h, 5, 1) }
+        assertEquals("Won the last 3", SeasonRules.form(wins + lost.copy(start = now - 200 * h), "LHF"))
+        assertEquals("2 of the last 3 won", SeasonRules.form(listOf(wins[0], lost.copy(start = now - 30 * h), wins[2]), "LHF"))
+    }
+
+    @Test
+    fun aWeeklyCallSaysThatItComesEveryWeek() {
+        val c = HomeCalls.Call("p|city", 1_767_430_800_000L, "t", "w")
+        assertFalse(HomeCalls.said(c, c.at - 60_000L).startsWith("every"))
+        assertTrue(HomeCalls.said(c.copy(every = true), c.at - 60_000L).startsWith("every "))
+        assertEquals(Glyph.Hockey, HomeCalls.glyph(c.copy(key = SeasonRules.keyOf("p", "7"))))
+        assertEquals(Glyph.Phone, HomeCalls.glyph(c))
+    }
 }

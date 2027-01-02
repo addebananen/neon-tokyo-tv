@@ -674,7 +674,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         !showProfiles && !showThemes && !showInputs && !showUpdates && !showBluetooth && !showMotion && !com.lumera.app.control.CcShown.on &&
         // (nor under a sheet that came up by itself while Home was quiet: its large clock stood through the
         // welcome's buttons, run 1028)
-        OsWelcome.step == null && !showSettings && HomeSheets.open == 0
+        OsWelcome.step == null && !showSettings && HomeSheets.open == 0 && HomeSheets.clear == 0
     // The weather outside, on the tile in focus (GlassWeather): read as Home comes up and now and then after
     if (com.lumera.app.os.NeonOs.box) LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -721,11 +721,14 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         }
         }
     }
+    // (and under a page that is the film itself, the sky's: all of Home steps off it, quickly)
+    val cleared = HomeSheets.clear > 0
     val hush by animateFloatAsState(
-        if (HomeAmbient.on) 1f else 0f,
-        tween(if (HomeAmbient.on) 2400 else 420, easing = FastOutSlowInEasing),
+        if (HomeAmbient.on || cleared) 1f else 0f,
+        tween(if (HomeAmbient.on) 2400 else if (cleared) 240 else 420, easing = FastOutSlowInEasing),
         label = "homeHush"
     )
+    LaunchedEffect(Unit) { snapshotFlow { HomeSheets.clear > 0 && hush > 0.5f }.collect { HomeSheets.cleared = it } }
     // Under the app switcher Home stays in sight round the cards (Neon Tokyo OS), stepped back a
     // little into the dark ([switchBack]); nothing of it fades, which would cost the box a layer
     // the size of the screen on every frame of the cards' glide
@@ -2993,6 +2996,11 @@ internal fun NeonTile(
                 if (ringed || ring > 0f) Box(Modifier.fillMaxSize().border(2.5.dp, Color.White.copy(alpha = ring), shape))
                 if (onHold != null) HoldLight(shape, Color.White, progress = { holdLight.value })
                 if (isLifted) LiftArrows(Color.White)
+                // Not on the box yet: a sign of its own for what OK does (only faint, it looked the same as an app
+                // the network being gone had put out; h19)
+                if (dimmed && com.lumera.app.os.NeonOs.box) NeonGlyph(
+                    Glyph.Download, Color.White.copy(alpha = 0.72f), Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 9.dp).size(14.dp), plain = true
+                )
             }
         } else {
             front(focused)
@@ -4535,11 +4543,11 @@ internal fun warmHomeBackdrop(context: Context) {
 }
 
 /** Every still the day ahead goes through, read before it passes over the sea, in the order it needs them. */
-internal suspend fun warmDayStills(context: Context) = withContext(Dispatchers.Default) {
+internal suspend fun warmDayStills(context: Context, /** The day's own hour it begins at. */ from: Long = System.currentTimeMillis()) = withContext(Dispatchers.Default) {
     val tide = com.lumera.app.launcher.glass.DeepBlueTide
     // (so the cache keeps the whole day and not its last two)
-    tide.pass(1L)
-    val now = System.currentTimeMillis()
+    if (!tide.passing) tide.pass(1L)
+    val now = from
     (0..48).flatMap { i -> tide.turn(now + i * 1_800_000L, "").let { listOf(it.from, it.to) } }.distinct()
         .filter { it != "day" }.forEach { TideStills.load(context.applicationContext, it) }
 }

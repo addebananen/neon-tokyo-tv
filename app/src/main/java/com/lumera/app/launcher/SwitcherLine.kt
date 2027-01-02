@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -83,7 +84,7 @@ internal object LineRules {
 }
 
 @Composable
-internal fun SwitcherLine(stops: List<LineStop>, focus: Int, modifier: Modifier = Modifier, now: Long = System.currentTimeMillis(), /** The app's own sign, in its station. */ sign: @Composable (Int) -> Unit = {}) {
+internal fun SwitcherLine(stops: List<LineStop>, focus: Int, modifier: Modifier = Modifier, now: Long = System.currentTimeMillis(), /** What the line comes to after the last of them, tonight: the hour for bed. */ last: String? = null, /** The app's own sign, in its station. */ sign: @Composable (Int) -> Unit = {}) {
     if (stops.isEmpty()) return
     val look = LocalHomeLook.current
     val places = remember(stops.map { it.key to it.at }) { LineRules.places(stops.map { it.at }, now) }
@@ -101,6 +102,16 @@ internal fun SwitcherLine(stops: List<LineStop>, focus: Int, modifier: Modifier 
             val t = w * train.value
             // the track, and the sleepers only hinted at by a second, fainter rail
             drawLine(Color.White.copy(alpha = 0.34f), Offset(0f, y), Offset(w, y), 2.dp.toPx(), StrokeCap.Round)
+            // (where the evening's last train goes: a track not yet run on, and its own small station)
+            if (last != null) {
+                val end = w + LAST.toPx()
+                drawLine(
+                    Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.34f), LastLight.copy(alpha = 0.7f)), startX = w, endX = end), Offset(w + 4.dp.toPx(), y), Offset(end - RING.toPx(), y), 2.dp.toPx(), StrokeCap.Round,
+                    androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(0.1f, 6.dp.toPx()))
+                )
+                drawCircle(Color(0xFF071026), RING.toPx() - 1.dp.toPx(), Offset(end, y))
+                drawCircle(LastLight, RING.toPx() - 1.dp.toPx(), Offset(end, y), style = Stroke(1.5.dp.toPx()))
+            }
             // the lamp's light ahead of and behind the train
             val reach = 90.dp.toPx()
             val lamp = lerp(tone, Color.White, 0.35f)
@@ -144,6 +155,13 @@ internal fun SwitcherLine(stops: List<LineStop>, focus: Int, modifier: Modifier 
                 ) { sign(i) }
             }
         }
+        if (last != null) {
+            NeonGlyph(Glyph.Moon, LastLight, Modifier.offsetFrom(LAST, RING).size(13.dp), plain = true)
+            BasicText(
+                last, maxLines = 1, softWrap = false, style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = LastLight.copy(alpha = 0.86f)),
+                modifier = Modifier.padding(top = RING * 2 + 1.dp).offsetFrom(LAST, null)
+            )
+        }
         stops.forEachIndexed { i, s ->
             key(s.key) {
                 val mine by animateFloatAsState(if (i == at) 1f else 0f, tween(if (still) 1 else 120), label = "LineOn")
@@ -174,6 +192,16 @@ internal fun SwitcherLine(stops: List<LineStop>, focus: Int, modifier: Modifier 
 
 /** From the line's own edge to its first station: half a carriage, so the train stands whole there. */
 private val INSET = 15.dp
+
+/** How far past the last app the evening's last station lies. */
+private val LAST = 96.dp
+private val LastLight = Color(0xFFC6D8FF)
+
+/** With its middle [by] past the line's last station, and [down] from its top (null: where it is). */
+private fun Modifier.offsetFrom(by: androidx.compose.ui.unit.Dp, down: androidx.compose.ui.unit.Dp?): Modifier = layout { m, c ->
+    val p = m.measure(androidx.compose.ui.unit.Constraints())
+    layout(0, 0) { p.place((c.maxWidth - INSET.toPx() + by.toPx() - p.width / 2f).roundToInt(), down?.let { (it.toPx() - p.height / 2f).roundToInt() } ?: 0) }
+}
 
 /** A station's ring, from its middle out. */
 private val RING = 10.dp

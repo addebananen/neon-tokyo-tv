@@ -273,7 +273,10 @@ internal fun WaterUnder(w: WaterState, lit: () -> Float) {
     }
 }
 
-/** The number, at the left end of Home's top buttons. */
+/** The light blue glass of the buttons beside it, drawn: it comes and goes, and a real pane would stand there a moment longer. */
+private val SaysGlass = Brush.verticalGradient(listOf(Color(0x8C5A7CC4), Color(0x8C34549C)))
+
+/** The number, at the left end of Home's top buttons: the same size and letters as the sleep timer's there (h19). */
 @Composable
 internal fun WaterSays(w: WaterState, lit: () -> Float) {
     val said = w.shown ?: return
@@ -281,9 +284,9 @@ internal fun WaterSays(w: WaterState, lit: () -> Float) {
         Modifier.graphicsLayer { alpha = w.seen.value * lit() }
             .height(32.dp)
             // (the night glass of the OS, not a black plate among the glass buttons: h18)
-            .then(if (OsAccess.contrast) Modifier.background(Color(0xFF0B1738), CircleShape) else Modifier.background(ToolsGlass, CircleShape))
+            .then(if (OsAccess.contrast) Modifier.background(Color(0xFF0B1738), CircleShape) else Modifier.background(SaysGlass, CircleShape))
             .border(0.8.dp, if (OsAccess.contrast) androidx.compose.ui.graphics.SolidColor(Color.White.copy(alpha = 0.3f)) else ToolsRim, CircleShape)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 13.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -302,7 +305,7 @@ internal fun WaterSays(w: WaterState, lit: () -> Float) {
                     Offset(7.2f * u - (2.6f + 3.2f * r) * u, 7.5f * u - (2.6f + 3.2f * r) * u), androidx.compose.ui.geometry.Size((5.2f + 6.4f * r) * u, (5.2f + 6.4f * r) * u), style = s
                 )
             }
-            BoardWords(if (said.muted) "Muted" else "${(said.level * 100).roundToInt()}%", 14.5f, bold = true)
+            BoardWords(if (said.muted) "Muted" else "${(said.level * 100).roundToInt()}%", 12.5f)
         }
     }
 }

@@ -553,7 +553,12 @@ internal fun AppSwitcher(
                     .offset(x = cardLeft, y = cardTop + cardH + 12.dp)
                     .width(cardW)
                     .graphicsLayer { alpha = shown.value * (1f - zoom.value) * (1f - (sweep.value * 4f).coerceAtMost(1f)) },
-                now
+                now,
+                // (late enough that one thinks of it: the hour the household set on its evening's page)
+                last = remember(now) {
+                    val who = HomeProfiles.get(appContext).active().id
+                    Bedtime.next(HomeBoard.bed(appContext, who) ?: Bedtime.FIRST, now, within = (if (preview != null) 24L else 4L) * 3_600_000L)?.let { "Bed ${boardClock(it)}" }
+                }
             ) { i -> apps.getOrNull(i)?.let { StationFace(it) } }
         }
 
@@ -1103,7 +1108,7 @@ private fun IconStandIn(icon: ImageBitmap?, mark: String?, name: String, ownYouT
     val stands = Modifier.graphicsLayer { val k = 1f - shrink(); scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
     val round = RoundedCornerShape(ICON_FACE * 0.22f)
     @Composable
-    fun Sign() {
+    fun Sign(/** As its floor gives it back: a letter upside down is another letter (a P was a b, round 71). */ mirrored: Boolean = false) {
         if (icon != null) Image(
             icon, contentDescription = null, contentScale = ContentScale.Fit,
             modifier = Modifier.size(ICON_FACE).then(stands)
@@ -1131,7 +1136,7 @@ private fun IconStandIn(icon: ImageBitmap?, mark: String?, name: String, ownYouT
                 .border(2.dp, lerp(tone, Color.White, 0.45f), round),
             contentAlignment = Alignment.Center
         ) {
-            BasicText(
+            if (!mirrored) BasicText(
                 mark.take(1).uppercase(),
                 style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 56.sp, color = Color.White, shadow = androidx.compose.ui.graphics.Shadow(tone, blurRadius = 34f))
             )
@@ -1158,7 +1163,7 @@ private fun IconStandIn(icon: ImageBitmap?, mark: String?, name: String, ownYouT
                         drawContent()
                         drawRect(Brush.verticalGradient(0.56f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.34f)), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                     }
-            ) { Sign() }
+            ) { Sign(mirrored = true) }
         }
     }
 }

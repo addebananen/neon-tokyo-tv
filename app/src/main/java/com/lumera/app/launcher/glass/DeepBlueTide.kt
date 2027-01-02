@@ -258,6 +258,13 @@ object DeepBlueTide {
         if (ms == 0L) changes.intValue++
     }
 
+    /** [to] brought only [k] of the way from [from]. A light with none of its own (the film as made) is come to, and left, by its share alone. */
+    internal fun ease(from: FloatArray, to: FloatArray, k: Float) {
+        val share = from[MIX] + (to[MIX] - from[MIX]) * k
+        if (from[MIX] > 0.001f) for (i in 0 until FLOATS) to[i] = if (to[MIX] <= 0f) from[i] else from[i] + (to[i] - from[i]) * k
+        to[MIX] = share
+    }
+
     /** The sea's own clock: now, or the hour of the day passing over it. */
     fun clock(): Long = System.currentTimeMillis() + shift
 

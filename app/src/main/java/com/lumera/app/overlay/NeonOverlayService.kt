@@ -347,8 +347,8 @@ class NeonOverlayService : AccessibilityService() {
             val now = System.currentTimeMillis()
             calls.due(this@NeonOverlayService, now).forEach { c ->
                 Log.i(TAG, "call reminder: ${c.words}")
-                if (now - c.at < calls.LATE_MS) showBanner(BannerNote(com.lumera.app.launcher.Glyph.Phone, c.title, c.words), REMINDER_BANNER_MS)
-                else com.lumera.app.os.OsNotices.add(this@NeonOverlayService, com.lumera.app.launcher.Glyph.Phone, c.title, c.words)
+                if (now - c.at < calls.LATE_MS) showBanner(BannerNote(calls.glyph(c), c.title, c.words), REMINDER_BANNER_MS)
+                else com.lumera.app.os.OsNotices.add(this@NeonOverlayService, calls.glyph(c), c.title, c.words)
             }
             val next = calls.all(this@NeonOverlayService).firstOrNull() ?: return
             handler.postDelayed(this, (next.at - now).coerceIn(1_000L, 10 * 60_000L))

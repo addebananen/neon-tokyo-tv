@@ -288,20 +288,18 @@ shot home-today
 sleep 8
 shot home-today-settled
 adb logcat -d -s NeonGlassPanes:D | tail -n 2 > "$OUT/panes-home-today.txt"
-# The sky card's panel: the day's lights and their hours (Down from the Neon Tokyo tile lands on
-# the sky card, which reaches to the tiles' edge)
-s0=$(adb logcat -d -s HomeVeil:I | grep -c "still ")
+# The sky's page: the film alone with the day's line under it (Down from the Neon Tokyo tile lands on
+# the sky card, which reaches to the tiles' edge). Nothing is blurred; Home steps off its film
 key DPAD_CENTER
 sleep 14
-# (Home blurred out under it: round 36 shot both panels over a sharp Home, cause not known, so the
-# veil's state is kept for the log)
-for _ in $(seq 1 20); do adb logcat -d -s NeonHome:I | grep -q "veiled$" && break; sleep 0.5; done
-# (and its first still kept, at most 20 s: run 50492835614 logged "veiled" and still shot Home
-# sharp, the first blur of the pass not yet drawn on the software-drawn 4K emulator)
-for _ in $(seq 1 40); do [ "$(adb logcat -d -s HomeVeil:I | grep -c "still ")" -gt "$s0" ] && break; sleep 0.5; done
-sleep 2
-adb logcat -d -s NeonHome:I HomeVeil:I | grep -E "sheet over|veiled|HomeVeil" | tail -n 8 > "$OUT/panel-veil-a.txt"
-shot home-sky-panel
+for _ in $(seq 1 40); do adb logcat -d -s HomeVeil:I | grep -q "the film alone" && break; sleep 0.5; done
+sleep 3
+shot home-sky-page
+# OK goes on to the next light there is, and five months on it is summer
+key DPAD_CENTER; sleep 9; shot home-sky-next-light
+key DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 9; shot home-sky-five-months
+adb logcat -d -s HomeBoard:I HomeVeil:I | grep -E "sky, |film alone" | tail -n 8 > "$OUT/sky-page.txt"
+grep -q "sky, on to" "$OUT/sky-page.txt" || echo "::warning::OK on the sky's page never went on to the next light"
 key BACK
 # (the panel's window takes seconds to go on the software-drawn 4K emulator: a key sent sooner was
 # lost in run 152, and the next Back left Home for the stock launcher)
@@ -323,7 +321,13 @@ for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" 
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s HomeVeil:I | grep -c "still ")" -gt "$s0" ] && break; sleep 0.5; done
 sleep 2
 adb logcat -d -s NeonHome:I HomeVeil:I | grep -E "sheet over|veiled|HomeVeil" | tail -n 8 >> "$OUT/panel-veil-a.txt"
-shot home-hockey-panel
+shot home-season
+# The games before and after: a result with its highlights, one to be reminded of
+key DPAD_LEFT; sleep 4; shot home-season-played
+key DPAD_RIGHT DPAD_RIGHT; sleep 3; key DPAD_CENTER; sleep 3; shot home-season-remind
+adb logcat -d -s HomeBoard:I | grep "season, " | tail -n 6 > "$OUT/season.txt"
+grep -q "season, reminder on" "$OUT/season.txt" || echo "::warning::OK on a game to come never set a reminder"
+key DPAD_CENTER; sleep 2
 adb logcat -d -s HockeyCrest:I | tail -n 40 > "$OUT/crests-a.txt" 2>&1
 key BACK
 sleep 1.5

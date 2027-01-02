@@ -91,6 +91,14 @@ internal object HomeSheets {
         if (event.action == android.view.KeyEvent.ACTION_DOWN && event.keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_RIGHT) walked = true
     }
 
+    /** Pages that are the film itself (the sky's): Home's rows, clock and glass step off it whole, and nothing is blurred. */
+    var clear by mutableIntStateOf(0)
+        internal set
+
+    /** ...and have gone half of the way or more. */
+    var cleared by mutableStateOf(false)
+        internal set
+
     /** Home's own words have stepped half back or more: a sheet's can come without the two being read at once. */
     var hushed by mutableStateOf(false)
         internal set
@@ -109,6 +117,16 @@ internal fun KeepsHomeLive() {
         HomeSheets.live += 1
         android.util.Log.i("HomeVeil", "live while it changes")
         onDispose { HomeSheets.live -= 1 }
+    }
+}
+
+/** Takes all of Home off its film for as long as it is composed. */
+@Composable
+internal fun ClearsHome() {
+    DisposableEffect(Unit) {
+        HomeSheets.clear += 1
+        android.util.Log.i("HomeVeil", "the film alone")
+        onDispose { HomeSheets.clear -= 1 }
     }
 }
 
@@ -153,14 +171,14 @@ internal fun leaveOr(close: () -> Unit): () -> Unit = LocalLeave.current?.let { 
 
 /** Veils Home while it is composed, and calls [gone] once a [Leaving] sheet has been seen off. */
 @Composable
-internal fun rememberLeaving(gone: () -> Unit): Leaving {
+internal fun rememberLeaving(/** A page over the film alone: there is no light to lift first. */ clear: Boolean = false, gone: () -> Unit): Leaving {
     val l = remember { Leaving() }
     val done by androidx.compose.runtime.rememberUpdatedState(gone)
-    if (!l.on) VeilsHome()
+    if (!l.on) { if (clear) ClearsHome() else VeilsHome() }
     LaunchedEffect(l.on) {
         if (!l.on) return@LaunchedEffect
         val from = HomeSheets.drawn
-        withTimeoutOrNull(700L) { while (HomeSheets.drawn == from) androidx.compose.runtime.withFrameNanos { } }
+        if (!clear) withTimeoutOrNull(700L) { while (HomeSheets.drawn == from) androidx.compose.runtime.withFrameNanos { } }
         l.fade.animateTo(0f, androidx.compose.animation.core.tween(130))
         done()
     }

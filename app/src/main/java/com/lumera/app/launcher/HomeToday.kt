@@ -692,7 +692,10 @@ internal fun TodayRow(
 
     when (val open = panel) {
         TodayPanel.Weather -> forecast?.let { WeatherPanel(it, onDismiss = { panel = null }) }
-        TodayPanel.Hockey -> hockey?.let { HockeyPanel(it.games, it.team, onDismiss = { panel = null }) }
+        TodayPanel.Hockey -> hockey?.let {
+            if (com.lumera.app.os.NeonOs.box) SeasonPage(it.games, it.team, remember { HomeProfiles.get(context).active().id }, onClose = { panel = null }, watch = ::watchGame)
+            else HockeyPanel(it.games, it.team, onDismiss = { panel = null })
+        }
         TodayPanel.Music -> MusicPanel(player, track, onDismiss = { panel = null })
         TodayPanel.Listen -> ListenPanel(onDismiss = { panel = null })
         is TodayPanel.Light -> {
@@ -704,7 +707,7 @@ internal fun TodayRow(
             )
         }
         is TodayPanel.HuePair -> HuePairPanel(open.ip, onDone = { panel = null; lightsBump++ })
-        TodayPanel.Sky -> sky?.let { SkyPanel(it, onDismiss = { panel = null }) }
+        TodayPanel.Sky -> sky?.let { if (com.lumera.app.os.NeonOs.box) SkyPage(it.sea, onClose = { panel = null }) else SkyPanel(it, onDismiss = { panel = null }) }
         null -> Unit
     }
 }
@@ -1457,7 +1460,7 @@ internal fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () ->
 }
 
 /** Opens Live TV on the channel whose guide has [game], or on the hockey channels when none says so. */
-private fun watchGame(context: Context, game: HockeyGame) {
+internal fun watchGame(context: Context, game: HockeyGame) {
     val words = listOf(game.home.short, game.away.short, game.home.long, game.away.long).distinct()
     LiveTv.want(LiveTv.MATCH_PREFIX + words.joinToString("|"))
     HomeApps.start(context, Intent(context, MainActivity::class.java))
@@ -1904,7 +1907,7 @@ internal fun HomePanelDialog(onDismiss: () -> Unit, content: @Composable () -> U
     // Neon Tokyo OS: Home blurs into light behind the panel, as behind Settings (round 26: a
     // panel over Home dimmed to near black read as a different, heavier way of opening something)
     if (com.lumera.app.os.NeonOs.active) com.lumera.app.assist.IslandAside()
-    val leaving = if (com.lumera.app.os.NeonOs.active) rememberLeaving(onDismiss) else null
+    val leaving = if (com.lumera.app.os.NeonOs.active) rememberLeaving(gone = onDismiss) else null
     Dialog(onDismissRequest = { leaving?.go() ?: onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) { androidx.compose.runtime.CompositionLocalProvider(LocalLeave provides leaving) {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = leaving?.left ?: 1f }, contentAlignment = Alignment.Center) {
             // Neon Tokyo OS: a dialog is a window of its own, which NeonGlass doesn't draw under,

@@ -545,7 +545,7 @@ internal fun BoxScope.SaidFace(said: BoardSaid, face: @Composable (HomeProfile, 
 @Composable
 internal fun BoxScope.CityFace(c: CityNow, size: BoardSize, who: String? = null, call: String? = null) {
     val gap = listOfNotNull(c.gapWords, c.dayWords).joinToString(", ")
-    val under = if (call != null) "Reminds you at $call" else if (who != null && size == BoardSize.Wide) c.callWords else gap
+    val under = if (call != null) (if (call.startsWith("every")) "Reminds you $call" else "Reminds you at $call") else if (who != null && size == BoardSize.Wide) c.callWords else gap
     @Composable
     fun said(text: String, size: Float, alpha: Float, bold: Boolean = false) = AnimatedContent(
         text, transitionSpec = { fadeIn(tween(160, delayMillis = 40)) togetherWith fadeOut(tween(90)) using null }, label = "CitySaid"

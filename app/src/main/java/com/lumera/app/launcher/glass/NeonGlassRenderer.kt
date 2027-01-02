@@ -1092,13 +1092,19 @@ internal class NeonGlassRenderer private constructor() {
         return inv
     }
 
+    private var softUntil = 0L
+
     /** The look for now, once a second; false when the film shows in its own light. */
     private fun tide(): Boolean {
         if (!tideWanted || progTide == 0) return false
         val now = SystemClock.elapsedRealtime()
-        if (tideAt == 0L || now - tideAt > (if (DeepBlueTide.passing) 30L else 1000L) || DeepBlueTide.onItsWay()) {
+        if (tideAt == 0L || now - tideAt > (if (DeepBlueTide.passing || now < softUntil) 30L else 1000L) || DeepBlueTide.onItsWay()) {
+            val since = now - tideAt
             tideAt = now
             if (!DeepBlueTide.now(tideU)) tideU[DeepBlueTide.MIX] = 0f
+            // (a day walked through goes from light to light, a month ahead too, and home to now: never a cut)
+            if (DeepBlueTide.passing) softUntil = now + 900L
+            if (now < softUntil && since < 400L) DeepBlueTide.ease(lastTide, tideU, 1f - kotlin.math.exp(-since / 110f))
             // (a new look's motes are drawn with it, whichever draw first brings the look)
             for (i in tideU.indices) if (kotlin.math.abs(tideU[i] - lastTide[i]) > 0.002f) { motesDue = true; break }
             System.arraycopy(tideU, 0, lastTide, 0, lastTide.size)

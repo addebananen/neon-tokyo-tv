@@ -240,12 +240,17 @@ private val Line = Color.White.copy(alpha = 0.24f)
 /** Where the track is now, ticking on twice a second while it plays (drawn from a state, never recomposing the page). */
 @Composable
 internal fun rememberPosition(track: Track): androidx.compose.runtime.LongState {
-    val pos = remember(track) { mutableLongStateOf(track.positionNow()) }
+    // (the same song told of again a moment off where it was counted to: the count stands until the song is there,
+    // it never ticks back a second and on two; a real step back is further than that)
+    val last = remember(track.packageName, track.title) { longArrayOf(Long.MIN_VALUE) }
+    fun now(): Long = track.positionNow().let { at -> if (com.lumera.app.os.NeonOs.active && track.playing && last[0] - at in 1..1_500) last[0] else at }.also { last[0] = it }
+    val pos = remember(track) { mutableLongStateOf(now()) }
     LaunchedEffect(track) {
         while (true) {
-            pos.longValue = track.positionNow()
+            pos.longValue = now()
             if (!track.playing) break
-            delay(500)
+            // (on the second itself, so each stands as long as the next)
+            delay(if (com.lumera.app.os.NeonOs.active) (1_000L - Math.floorMod(track.positionNow(), 1_000L) + 12L).coerceIn(200L, 1_012L) else 500L)
         }
     }
     return pos

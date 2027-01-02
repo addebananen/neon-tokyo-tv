@@ -122,13 +122,14 @@ internal class TwoDays(val now: Long, val city: BoardCity, val here: TimeZone = 
 
     /** "Tomorrow morning here, evening in Sydney". */
     fun days(at: Long): String {
-        fun part(h: Int) = when (h) { in 0..5 -> "night"; in 6..11 -> "morning"; in 12..17 -> "afternoon"; else -> "evening" }
-        val mine = part(hour(at, here))
+        // (an afternoon ends with its sun: "afternoon in Tokyo" stood under a strip of night, round 71)
+        fun part(h: Int, la: Double, lo: Double) = when (h) { in 0..5 -> "night"; in 6..11 -> "morning"; in 12..17 -> if (h >= 15 && sunHeight(at, la, lo) < -1.0) "evening" else "afternoon"; else -> "evening" }
+        val mine = part(hour(at, here), lat, lon)
         val far = dayOf(at, here) - dayOf(now, here)
         val when0 = if (at - now < STEP / 2) "Now" else if (far > 0) "Tomorrow $mine" else if (mine == "evening") "This evening" else if (mine == "night") "Tonight" else "This $mine"
         if (same) return "$when0, here and in ${city.title}"
         // (which day it is there, where it is another than here)
-        val there = part(hour(at, city.timeZone))
+        val there = part(hour(at, city.timeZone), city.lat, city.lon)
         val day = if (dayOf(at, city.timeZone) != dayOf(at, here)) SimpleDateFormat("EEEE ", Locale.ENGLISH).apply { timeZone = city.timeZone }.format(at) else ""
         return "$when0 here, $day$there in ${city.title}"
     }
@@ -164,11 +165,20 @@ internal object HomeCalls {
 
     private const val DAY = 24 * 3_600_000L
 
+    /** What a game's key begins with (it is told of as the calls are). */
+    const val HOCKEY = "hockey:"
+
+    /** What it is about, drawn. */
+    fun glyph(c: Call): Glyph = c.key.substringAfter('|').let { if (it.startsWith(HOCKEY)) Glyph.Hockey else Glyph.Phone }
+
     /** The call as it stands at [at]: its own hour, or any day's same hour when it comes every week. */
     fun stands(c: Call?, at: Long): Boolean = c != null && (c.at == at || c.every && boardClock(c.at) == boardClock(at))
 
     /** When it rings, as short as a tile has room for: the hour, and the day when that is not today or tonight, or it comes back every week. */
     fun short(c: Call, now: Long): String = if (!c.every && c.at - now < DAY) boardClock(c.at) else "${SimpleDateFormat("EEE", Locale.ENGLISH).format(c.at)} ${boardClock(c.at)}"
+
+    /** As the widget says it: every week's in so many words, with the sign of a thing that comes round. */
+    fun said(c: Call, now: Long): String = if (c.every) "every ${short(c, now)}" else short(c, now)
 
     /** What OK does to the hour the hand is on: once, every week, not at all. */
     fun turn(c: Call?, at: Long, made: () -> Call): Call? = when {
