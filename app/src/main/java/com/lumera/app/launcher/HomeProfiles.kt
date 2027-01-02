@@ -111,6 +111,7 @@ class HomeProfiles private constructor(private val context: Context) {
     private val _activeId = MutableStateFlow(prefs.getString(KEY_ACTIVE, null))
 
     init {
+        ProfileOwn.begin(context, active().id)
         // A video that stopped arriving halfway, or a file a removed profile left: nothing points at
         // it, and a phone video can be large on a TV's small storage
         val kept = _profiles.value.flatMap { listOf(it.photo, it.background, it.background?.let { b -> PictureStill.still(b).absolutePath }, it.dreamVideo) }
@@ -125,6 +126,8 @@ class HomeProfiles private constructor(private val context: Context) {
         list.firstOrNull { it.id == id } ?: list.first()
 
     fun select(id: String) {
+        // (how Home moves, the screensaver, the sounds and the like are each person's own: put away and taken out again)
+        ProfileOwn.switched(context, active().id, id)
         _activeId.value = id
         prefs.edit().putString(KEY_ACTIVE, id).apply()
     }
@@ -171,8 +174,10 @@ class HomeProfiles private constructor(private val context: Context) {
         deleteFile(gone.background)
         deleteFile(gone.dreamVideo)
         val rest = list - gone
-        store(rest)
+        // (while both are there: whoever comes back gets their own things out again)
         if (_activeId.value == id) select(rest.first().id)
+        store(rest)
+        ProfileOwn.forget(context, id)
     }
 
     /** Where photos, pictures and videos sent from a phone are kept. */

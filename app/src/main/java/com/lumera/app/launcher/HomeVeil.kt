@@ -211,7 +211,7 @@ private class StillTaker(val width: Int, val height: Int) {
                     surface.unlockCanvasAndPost(canvas)
                 }
                 // (its empty picture taken out of the reader, so a still never comes out empty)
-                val until = android.os.SystemClock.uptimeMillis() + 5_000L
+                val until = android.os.SystemClock.uptimeMillis() + 60_000L
                 while (android.os.SystemClock.uptimeMillis() < until) {
                     val got = runCatching { reader.acquireLatestImage() }.getOrNull()
                     if (got != null) { got.close(); break }

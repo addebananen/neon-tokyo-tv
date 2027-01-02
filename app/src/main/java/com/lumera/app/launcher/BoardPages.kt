@@ -342,6 +342,11 @@ internal fun BoardStand(item: BoardItem, room: BoardRoom, modifier: Modifier = M
     }
 }
 
+/** The days most people wait for, nearest first, each with what makes a countdown of it. */
+internal fun daysToWaitFor(today: Long): List<Pair<String, Map<String, String>>> = Countdown.feasts(today).filter { it.second > today }.map { (name, day) ->
+    name to mapOf("name" to name, "day" to "$day") + if (name == "Midsummer") mapOf("since" to "$today") else mapOf("yearly" to "1")
+}
+
 /** What the gallery offers: every kind not there yet, and those there can be more of. */
 internal fun nextDay(used: List<BoardItem>, today: Long): Map<String, String> {
     val all = Countdown.feasts(today)

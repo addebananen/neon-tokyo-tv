@@ -135,9 +135,9 @@ internal fun roomOf(key: String, on: Boolean, value: String? = null): RoomScene 
         })
         "find", "found", "none" -> s(RoomAct.Find)
         "undo", "wayback" -> s(RoomAct.Undo)
-        "general" -> s(when (at) { "language" -> RoomAct.Words; "time" -> RoomAct.Turn; "weather" -> RoomAct.Weather; else -> RoomAct.Box })
+        "general" -> s(when (at) { "language" -> RoomAct.Words; "more" -> RoomAct.Find; "time" -> RoomAct.Turn; "weather" -> RoomAct.Weather; else -> RoomAct.Box })
         "rest" -> s(when (at) { "quiet" -> RoomAct.Quiet; "sleep" -> RoomAct.Sleep; "hour" -> RoomAct.Clocks; else -> RoomAct.Saver })
-        "profiles" -> s(when (at) { "greet" -> RoomAct.Greet; "wake" -> if (value == "last") RoomAct.Wakes else RoomAct.People; else -> RoomAct.People })
+        "profiles" -> s(when (at) { "greet" -> RoomAct.Greet; "guide" -> RoomAct.Looks; "wake" -> if (value == "last") RoomAct.Wakes else RoomAct.People; else -> RoomAct.People })
         "profile" -> s(when (at) {
             "look", "wallpaper", "background", "video", "nobackground" -> RoomAct.Looks
             "rows" -> RoomAct.Rows; "consoles" -> RoomAct.Consoles; "names" -> RoomAct.Names; "tiles" -> RoomAct.Square
@@ -288,7 +288,7 @@ internal fun OsRoom(scene: RoomScene, profile: HomeProfile?, scale: Float = 1f) 
  * the leaves move; then nothing is drawn again.
  */
 @Composable
-internal fun RoomFront(glow: androidx.compose.ui.graphics.Color, key: Any?, dark: Float = 0f, content: @Composable () -> Unit) {
+internal fun RoomFront(glow: androidx.compose.ui.graphics.Color, key: Any?, dark: Float = 0f, /** The cat a step to the left: something stands at the right of the TV. */ aside: Boolean = false, content: @Composable () -> Unit) {
     val context = LocalContext.current
     remember { OsCat.load(context) }
     val still = OsAccess.still
@@ -321,7 +321,7 @@ internal fun RoomFront(glow: androidx.compose.ui.graphics.Color, key: Any?, dark
         ) { content() }
         Canvas(Modifier.fillMaxSize()) {
             val t = time.floatValue
-            drawIntoCanvas { pen.on(it.nativeCanvas, size.width, density).frontLive(t, argb(light.value), dim.value) }
+            drawIntoCanvas { pen.on(it.nativeCanvas, size.width, density).frontLive(t, argb(light.value), dim.value, if (aside) 212f else 250f) }
         }
     }
 }
@@ -727,7 +727,7 @@ private class RoomPen(context: android.content.Context) {
     private val mask = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
 
     /** What stands before the TV and moves a little: the plant at the left, the cat on its cushion at the right. */
-    fun frontLive(t: Float, glow: Int, dark: Float) {
+    fun frontLive(t: Float, glow: Int, dark: Float, cat: Float = 250f) {
         c.save()
         c.scale(u, u)
         // a breath of the room in the glass, and its rim
@@ -742,7 +742,7 @@ private class RoomPen(context: android.content.Context) {
         c.drawPath(path, plain(mixC(rgb(0xB9567F), rgb(0x080C26), dim))); oval(0f, -20f, 9.4f, 2.6f, plain(mixC(rgb(0xD9789F), rgb(0x080C26), dim)))
         foliage(t)
         c.restore()
-        c.save(); c.translate(250f, 293f)
+        c.save(); c.translate(cat, 293f)
         oval(2f, 5f, 54f, 10f, plain(0x59020414))
         oval(0f, 1f, 46f, 11f, plain(mixC(rgb(0x8E3F86), rgb(0x0A0C26), dim))); oval(0f, -3f, 46f, 10f, plain(mixC(rgb(0xC25FA8), rgb(0x0A0C26), dim)))
         oval(0f, -3f, 38f, 7.4f, line(0x59FFBEE6, 1.2f))

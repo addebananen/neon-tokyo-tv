@@ -267,6 +267,9 @@ object DeepBlueTide {
         if (test.startsWith("now@")) (trying ?: hold).ifEmpty { test } else test.ifEmpty { trying ?: hold }
 
     /** The day's own look by its season, as in the middle of the day. */
+    /** What following the sun shows now, whatever look is worn or tried: for its own card. */
+    fun sunNow(): Turn = turn(look = if (dayKept) noon() else "")
+
     private fun noon(day: Int = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)): String = when (day) {
         in 1..59, in 335..366 -> "winter"
         in 91..135 -> "sakura"

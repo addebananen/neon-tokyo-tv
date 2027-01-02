@@ -172,7 +172,7 @@ fun HomeProfilesDialog(
                         },
                         // Neon Tokyo OS: a profile is changed on its own page in Settings (round t1)
                         onEdit = { if (OsPicker) { onDismiss(); openProfileSettings(it.id) } else editing = it.id },
-                        onAdd = { if (OsPicker) { onDismiss(); openProfileSettings(null) } else editing = profiles.add("Profile ${list.size + 1}", HomeStyle.BASE).id }
+                        onAdd = { if (OsPicker) { onDismiss(); OsWelcome.someoneNew(context) } else editing = profiles.add("Profile ${list.size + 1}", HomeStyle.BASE).id }
                     )
                 } else {
                     ProfileEditor(
@@ -570,7 +570,7 @@ private fun ProfileEditor(
         // A style brings its own glass and layout, or the ones this profile chose for it before; the rows under it then change them
         // Neon Tokyo OS: the themes have a picker of their own that tries each one on Home
         if (onThemes != null) OptionRow("Theme", look) {
-            PanelButton(osThemeName(profile.style), look, primary = true, modifier = Modifier.focusRequester(styleList)) { saveName(); onThemes() }
+            PanelButton(osThemeName(profile.style, ProfileOwn.light(profile)), look, primary = true, modifier = Modifier.focusRequester(styleList)) { saveName(); onThemes() }
             PanelButton("Browse themes", look) { saveName(); onThemes() }
         } else OptionRow("Style", look) {
             HomeStyle.choices.forEach { style ->
@@ -758,6 +758,9 @@ internal fun ProfileSheet(which: String, profile: HomeProfile, profiles: HomePro
 }
 
 /** Moves a photo the phone sent into the home profiles' own folder, so the app's profiles never tidy it away. */
+/** A photo just sent for a profile, kept as its own; for the guided start. */
+internal fun keepProfilePhoto(context: Context, profiles: HomeProfiles, ref: String): String? = keepFile(context, profiles, ref)
+
 private fun keepFile(context: Context, profiles: HomeProfiles, avatarRef: String): String? {
     val source = ProfileAssets.customFile(avatarRef) ?: return null
     val target = profiles.newFile("photo")

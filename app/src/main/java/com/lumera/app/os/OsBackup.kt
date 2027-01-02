@@ -25,6 +25,8 @@ object OsBackup {
         // without them had lost its owner's own looks)
         "neon_os_my_looks", "neon_os_cat", "neon_os_day_night", "neon_dream", "neon_os_rest", "neon_os_profiles",
         "neon_os_display", "neon_coming_soon",
+        // (each person's widgets, and what is their own beside their Home's picture)
+        "neon_home_board", "neon_os_own",
         // (whose number is whose in the classic games' saves: without it one had another's places)
         "neon_retro_people"
     )
