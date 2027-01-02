@@ -51,6 +51,8 @@ internal object Repairs {
         // (nothing was asked for yet: "i want to watch sorry to bother you" is a name, "jag vill se, nej, Dune" only a start)
         if (!means(before)) return if (re("\\b$no\\b").containsMatchIn(m.value)) "$before $after" else s
         val a = before.split(' '); val b = after.split(' ')
+        // ("klockan åtta, nej nio, att ringa mamma": the number put right, and the rest as it was)
+        SpokenTime.number(b, 0)?.second?.let { k -> if (k < b.size && b[k] in setOf("att", "för", "om", "for", "to") && !means(after)) return corrected("$before nej ${b.take(k).joinToString(" ")}", means, name) + " " + b.drop(k).joinToString(" ") }
         val length = SpokenTime.length(b); val number = SpokenTime.number(b, 0)
         val bare = length != null && length.from <= 1 || number != null && number.second == b.size
         if (!bare && means(after)) return after
@@ -84,6 +86,11 @@ internal object Repairs {
 
     /** "för pizzan tolv minuter och pastan åtta minuter", "två timrar, en på fem och en på tio": each a sentence of its own. */
     fun timers(w: List<String>): List<String>? {
+        // "tio för pastan och fem för såsen"
+        re("^(?:timer |en timer |två timrar |sätt (?:en |två )?(?:timer|timrar) |ställ (?:en |två )?(?:timer|timrar) )?(?:på )?(.+?)( minut\\S*)? (?:för|till|for) (.+?) (?:och|and|å) (.+?)( minut\\S*)? (?:för|till|for) (.+)$").find(w.joinToString(" "))?.groupValues?.let { g ->
+            fun whole(x: String) = x.split(' ').let { n -> SpokenTime.number(n, 0)?.second == n.size }
+            if (whole(g[1]) && whole(g[4])) return listOf("timer ${g[1]} minuter för ${g[3]}", "timer ${g[4]} minuter för ${g[6]}")
+        }
         if (w.none { it.startsWith("timer") || it.startsWith("timrar") }) return null
         val first = SpokenTime.length(w) ?: w.indices.firstOrNull { it > 1 && w[it - 1] == "på" && SpokenTime.number(w, it) != null }?.let { SpokenTime.Found(0L, it, it + SpokenTime.number(w, it)!!.second) } ?: return null
         if (w.getOrNull(first.to) !in setOf("och", "and", "å")) return null

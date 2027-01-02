@@ -634,13 +634,13 @@ internal fun VoiceStep(profile: HomeProfile, hands: GuideHands, onNext: () -> Un
             BasicText("Talk to your TV", style = WelcomeTitle)
             Spacer(Modifier.height(6.dp))
             BasicText("Ask for a film, a timer or the lamps. Who answers?", maxLines = 1, style = WelcomeWords, modifier = Modifier.widthIn(max = WelcomeWide))
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(14.dp))
             offers.chunked(2).forEachIndexed { r, pair ->
-                if (r > 0) Spacer(Modifier.height(4.dp))
+                if (r > 0) Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     pair.forEach { v ->
                         GuideCard(
-                            v.title, inUse = v == mine, modifier = if (v == mine) Modifier.focusRequester(first) else Modifier, waiting = v == mine && !has,
+                            v.title, inUse = v == mine, high = 84.dp, lightens = true, modifier = if (v == mine) Modifier.focusRequester(first) else Modifier, waiting = v == mine && !has,
                             onFocus = { has = true; at = v },
                             onPick = {
                                 mine = v; met++
@@ -679,7 +679,7 @@ internal fun VoiceStep(profile: HomeProfile, hands: GuideHands, onNext: () -> Un
             }
             Spacer(Modifier.height(6.dp))
             BasicText(
-                at?.let { "${it.says}." } ?: if (here) "Hold the microphone on the remote and say hello." else if (coming) "$name is getting ready. You can go on." else "A one-time download. What you say stays in this box.",
+                at?.let { "${it.says}." } ?: if (here) "Hold the microphone on the remote and say hello." else if (coming) "$name is getting ready. You can go on." else "820 MB, once. What you say stays in this box.",
                 style = guideWords(13f, 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }

@@ -277,6 +277,8 @@ private data class Shown(
     val cat: CatCoat? = null,
     // (the one whose voice it is, in person)
     val voice: com.lumera.app.assist.AssistVoice? = null,
+    // (a PC being linked: where its program is, then the digits both screens show)
+    val pc: Boolean = false,
     // (a row that makes Home easier to see: the small Home itself, and the words this large)
     val easy: String? = null,
     val easyAs: String? = null,
@@ -293,6 +295,7 @@ private data class Shown(
         face != null -> "face:${face.id}"
         cat != null -> "cat"
         voice != null -> "voice"
+        pc -> "pc"
         else -> null
     }
 }
@@ -686,6 +689,7 @@ internal fun OsSettingsSheet(
                                     version = r.version ?: chooser?.version,
                                     cat = if (about.startsWith("cat:") || about == "page:Cat") (if (about == "cat:coat" && value.isNotEmpty()) CatCoat.of(value) else OsCat.coat) else null,
                                     voice = if (about == "voice:who" || about == "voice:name") com.lumera.app.assist.AssistVoice.of(value.ifEmpty { com.lumera.app.assist.Island.voice.name }) else null,
+                                    pc = about == "pc:add" && r.value == "Waiting for it" || about == "pc:yes" || about == "pc:no",
                                     // (a switch just pressed: the room shows its new side at once)
                                     scene = roomOf(
                                         about,
@@ -1996,6 +2000,7 @@ private fun OnRoomTv(s: Shown, sitting: HomeProfile?) {
                     t.face != null -> PersonOnTv(t.face)
                     t.cat != null -> CatOnTv(t.cat, OsCat.name)
                     t.voice != null -> com.lumera.app.assist.VoiceInPerson(t.voice)
+                    t.pc -> PcOnTv()
                 }
             }
         }

@@ -190,7 +190,7 @@ internal class BuddyTrip(val kind: TripKind, val buddy: Buddy, private val first
                 val wide = if (far == 0) 0.40f else 0.34f; val ends = ArrayList<Pair<Float, Color>>(FOLDS * 4 + 2); ends += 0f to Color.Transparent
                 for (i in 0 until FOLDS) {
                     val a = 0.5f - wide / 2 + wide * (i + 0.10f + 0.10f * sin(i * 2.4f)) / FOLDS; val b = wide * (0.66f + 0.14f * sin(i * 1.7f + 1f)) / FOLDS; val k = pull * (0.75f + 0.25f * sin(i * 3.1f))
-                    ends += a to Color.Black.copy(alpha = 0f); ends += a + b * 0.42f to Color.Black.copy(alpha = 0.30f * k); ends += a + b * 0.66f to Color.White.copy(alpha = 0.075f * k); ends += a + b to Color.White.copy(alpha = 0f)
+                    ends += a to Color.Black.copy(alpha = 0f); ends += a + b * 0.42f to Color.Black.copy(alpha = 0.16f * k); ends += a + b * 0.66f to Color.White.copy(alpha = 0.075f * k); ends += a + b to Color.White.copy(alpha = 0f)
                 }
                 ends += 1f to Color.Transparent
                 val big = size.width * 1.3f

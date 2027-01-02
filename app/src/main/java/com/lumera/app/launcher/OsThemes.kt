@@ -1938,8 +1938,8 @@ internal fun RestPictureOf(dream: String, profile: HomeProfile) = OnHomePicture(
 
 /** The picker's card, for the guide's choices. */
 @Composable
-internal fun GuideCard(label: String, inUse: Boolean, modifier: Modifier, waiting: Boolean, onFocus: () -> Unit, onPick: () -> Unit, picture: @Composable () -> Unit) =
-    ThemeCard(label, inUse, modifier, waiting = waiting, onFocus = onFocus, onPick = onPick) { picture() }
+internal fun GuideCard(label: String, inUse: Boolean, modifier: Modifier, waiting: Boolean, onFocus: () -> Unit, onPick: () -> Unit, high: androidx.compose.ui.unit.Dp = 92.dp, /** The chosen one stays in full light, focus or not. */ lightens: Boolean = false, picture: @Composable () -> Unit) =
+    ThemeCard(label, inUse, modifier, waiting = waiting, onFocus = onFocus, onPick = onPick, high = high, clear = lightens && inUse) { picture() }
 
 /** What a whole look dresses, one after the other in the large picture while its card has the focus. */
 private enum class LookPart(val said: String) { Home("Home"), Quiet("When you leave it alone"), YouTube("YouTube"), Films("Films") }
@@ -2330,7 +2330,7 @@ private fun passesDay(tab: ThemeTab, pick: ThemePick, /** A photo of one's own i
 /** A card: its picture at 16:9, lifted, ringed in white and lit in focus, its name under it. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun ThemeCard(label: String, inUse: Boolean, modifier: Modifier, waiting: Boolean = false, hushed: Boolean = false, onFocus: () -> Unit, onPick: () -> Unit, onHold: (() -> Unit)? = null, picture: @Composable (k: Float) -> Unit) {
+private fun ThemeCard(label: String, inUse: Boolean, modifier: Modifier, waiting: Boolean = false, hushed: Boolean = false, onFocus: () -> Unit, onPick: () -> Unit, onHold: (() -> Unit)? = null, high: androidx.compose.ui.unit.Dp = 92.dp, clear: Boolean = false, picture: @Composable (k: Float) -> Unit) {
     var lit by remember { mutableStateOf(false) }
     val k by animateFloatAsState(if ((lit && !hushed) || waiting) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "themeCard")
     val shape = RoundedCornerShape(13.dp)
@@ -2342,7 +2342,7 @@ private fun ThemeCard(label: String, inUse: Boolean, modifier: Modifier, waiting
             onClick = onPick,
             onLongClick = onHold,
             modifier = modifier
-                .size(width = 164.dp, height = 92.dp)
+                .size(width = 164.dp, height = high)
                 .onFocusChanged {
                     lit = it.isFocused
                     if (it.isFocused) onFocus()
@@ -2364,7 +2364,7 @@ private fun ThemeCard(label: String, inUse: Boolean, modifier: Modifier, waiting
             Box(Modifier.fillMaxSize()) {
                 picture(k)
                 // Cards not in focus step back a little, so the one in focus reads at once
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.32f * (1f - k) }.background(Color(0xFF040914)))
+                if (!clear) Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.32f * (1f - k) }.background(Color(0xFF040914)))
                 // A soft gloss from the top, and the white rim of every OS focus
                 Box(
                     Modifier.fillMaxSize().drawBehind {

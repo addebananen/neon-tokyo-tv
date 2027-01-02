@@ -61,7 +61,7 @@ internal object AssistDo {
     private fun up(s: String) = AssistWords.up(s)
 
     /** What was asked back ("när då?") put together with the answer. */
-    fun filled(first: Ask, m: Meaning, now: ZonedDateTime): Meaning {
+    fun filled(first: Ask, m: Meaning, now: ZonedDateTime, again: (String) -> Meaning = { m }): Meaning {
         val w = SpokenTime.words(m.text)
         // (something else altogether was said: that instead)
         fun other() = m.ask !is Ask.Unknown && m.ask !is Ask.Timer && m.ask !is Ask.Alarm
@@ -74,9 +74,17 @@ internal object AssistDo {
             } ?: m
             is Ask.Remind -> if (first.what.isEmpty()) (if (other()) m else m.copy(ask = first.copy(what = m.text.trim().trimEnd('.', '!'))))
                 else (SpokenTime.length(w)?.let { now.plusNanos(it.value * 1_000_000) } ?: SpokenTime.moment(w, now, loose = true)?.value?.at ?: SpokenTime.moment(listOf("klockan") + w, now)?.value?.at)?.let { m.copy(ask = first.copy(at = it)) } ?: m
+            is Ask.Suggest -> Follow.offered(first, m, again)
+            // ("vilken av dem?": the eggs, both, the second)
+            is Ask.TimerStop -> if (other() && m.ask !is Ask.TimerStop) m else if (w.any { it in setOf("alla", "båda", "allihop", "all", "both", "everything") }) m.copy(ask = first.copy(label = null, all = true))
+                else { val n = w.firstNotNullOfOrNull { ORDER[it] }; if (n != null) m.copy(ask = first.copy(label = "#$n")) else m.copy(ask = first.copy(label = w.filterNot { it in setOf("den", "på", "för", "the", "one", "timern", "stoppa", "ta", "bort") }.joinToString(" "))) }
+            // ("vilken film menar du?")
+            is Ask.Opinion -> if (m.ask is Ask.Opinion || m.ask is Ask.Never) m else (m.film ?: again("jag vill se ${m.text}").film)?.let { m.copy(ask = first.copy(title = it.name), film = it) } ?: if (other()) m else m.copy(ask = first.copy(title = m.text.trim().trimEnd('.')))
+            is Ask.Save -> if (m.ask is Ask.Never) m else (m.film ?: again("jag vill se ${m.text}").film)?.let { m.copy(ask = first.copy(name = it.name), film = it) } ?: if (other()) m else m.copy(ask = first.copy(name = m.text.trim().trimEnd('.')))
             else -> m
         }
     }
+    private val ORDER = mapOf("första" to 1, "andra" to 2, "tredje" to 3, "first" to 1, "second" to 2, "third" to 3, "sista" to 99, "last" to 99)
 
     suspend fun run(c: Context, m: Meaning, profile: String): Reply {
         val sv = m.swedish
@@ -101,7 +109,10 @@ internal object AssistDo {
                 val one = AssistTimers.add(c, r.kind, r.label, at.toInstant().toEpochMilli(), sv, lit = r.lit)
                 Reply(Glyph.Moon, t(sv, "Om ${AssistWords.length(a.ms, true)}", "In ${AssistWords.length(a.ms, false)}"), t(sv, "Ringer igen ${AssistWords.clock(at)}", "Rings again at ${AssistWords.clock(at)}"), act = Act.Night, undo = { AssistTimers.take(c, listOf(one.id)) })
             } ?: Reply(Glyph.Bell, t(sv, "Inget har ringt", "Nothing has rung"), act = Act.Lost)
-            is Ask.TimerStop -> stopTimers(c, a, sv)
+            is Ask.TimerStop -> stopTimers(c, a, now, sv)
+            is Ask.TimerAgain -> again(c, a, sv)
+            Ask.TimerHold -> AssistTimers.timers.firstOrNull()?.let { Reply(Glyph.Timer, t(sv, "Den kan inte pausas", "It can’t be paused"), t(sv, "Säg ”två minuter till”, så går den längre", "Say “two more minutes” and it runs longer"), act = Act.Lost) } ?: Reply(Glyph.Timer, t(sv, "Ingen timer går", "No timer is running"), act = Act.Lost)
+            is Ask.Waiting -> waiting(a.kind, now, sv)
             // ("hur mycket är det kvar": of the film, when no timer runs)
             Ask.TimerLeft -> if (AssistTimers.all.none { it.kind == AssistTimers.Kind.Timer } && playing(c)?.second?.let { it.playing && it.duration > 0 } == true) filmEnd(c, now, sv) else timersLeft(sv)
             is Ask.Alarm -> if (a.label == Sentence.ASKED) Reply(Glyph.Bell, t(sv, "Hur dags?", "What time?"), a.days.takeIf { it.isNotEmpty() }?.let { up(AssistWords.days(it, sv)) }.orEmpty(), say = t(sv, "Hur dags?", "What time?"), ask = a) else {
@@ -109,12 +120,13 @@ internal object AssistDo {
                 AssistTimers.take(c, old.map { it.id })
                 val one = AssistTimers.add(c, AssistTimers.Kind.Alarm, a.label, a.at.toInstant().toEpochMilli(), sv, days = a.days, lit = a.lit)
                 val day = if (a.days.isNotEmpty()) AssistWords.days(a.days, sv) else AssistWords.day(a.at.toLocalDate(), now.toLocalDate(), sv)
-                Reply(Glyph.Bell, t(sv, "Väcker ${AssistWords.clock(a.at)}", "Alarm at ${AssistWords.clock(a.at)}"), "${up(day)}, ${if (a.days.isNotEmpty()) t(sv, "först om", "first in") else t(sv, "om", "in")} ${AssistWords.short(java.time.Duration.between(now, a.at).toMillis())}" + if (a.lit) t(sv, "  ·  med ljus", "  ·  with light") else "",
+                Reply(Glyph.Bell, t(sv, "Väcker ${AssistWords.clock(a.at)}", "Alarm at ${AssistWords.clock(a.at)}"), java.time.Duration.between(now, a.at).toMillis().let { far -> up(day) + if (a.days.isNotEmpty()) t(sv, ", från ", ", from ") + AssistWords.day(a.at.toLocalDate(), now.toLocalDate(), sv).removePrefix("på ").removePrefix("on ") else if (far < 18 * 3_600_000L) t(sv, ", om ", ", in ") + AssistWords.short(far) else "" } + if (a.lit) t(sv, "  ·  med ljus", "  ·  with light") else "",
                     say = t(sv, "Jag väcker dig ${AssistWords.clockSaid(a.at, true)} $day.", "I'll wake you at ${AssistWords.clockSaid(a.at, false)} $day."), act = Act.Alarm, undo = { AssistTimers.take(c, listOf(one.id)); AssistTimers.back(c, old) })
             }
             is Ask.Remind -> when {
                 a.what.isBlank() -> Reply(Glyph.Bell, t(sv, "Vad ska jag påminna om?", "Remind you of what?"), say = t(sv, "Vad ska jag påminna om?", "Of what?"), ask = a)
-                a.atEnd -> end(c)?.let { run(c, m.copy(ask = a.copy(at = it, atEnd = false)), profile) } ?: nothingPlays(sv)
+                a.atEnd -> end(c)?.let { at -> val one = AssistTimers.add(c, AssistTimers.Kind.Remind, a.what, at.toInstant().toEpochMilli(), sv, atEnd = true)
+                    Reply(Glyph.Bell, up(a.what), t(sv, "När den är slut, ungefär ${AssistWords.clock(at)}", "When it ends, about ${AssistWords.clock(at)}"), say = t(sv, "Jag påminner dig när den är slut.", "I'll remind you when it ends."), act = Act.Remind, undo = { AssistTimers.take(c, listOf(one.id)) }) } ?: nothingPlays(sv)
                 a.at == null -> Reply(Glyph.Bell, t(sv, "När då?", "When?"), up(a.what), say = t(sv, "När då?", "When?"), ask = a)
                 else -> {
                     val one = AssistTimers.add(c, AssistTimers.Kind.Remind, a.what, a.at.toInstant().toEpochMilli(), sv, days = a.days)
@@ -123,9 +135,9 @@ internal object AssistDo {
                 }
             }
             is Ask.Later -> (a.at ?: end(c))?.let { at ->
-                val one = AssistTimers.add(c, AssistTimers.Kind.Do, a.words, at.toInstant().toEpochMilli(), sv)
+                val one = AssistTimers.add(c, AssistTimers.Kind.Do, a.words, at.toInstant().toEpochMilli(), sv, atEnd = a.at == null)
                 val left = java.time.Duration.between(now, at).toMillis()
-                Reply(Glyph.Hourglass, up(a.words), if (left < 90 * 60_000L) t(sv, "om ", "in ") + AssistWords.length((left + 30_000) / 60_000 * 60_000, sv) else "${AssistWords.day(at.toLocalDate(), now.toLocalDate(), sv)} ${AssistWords.clock(at)}", undo = { AssistTimers.take(c, listOf(one.id)) })
+                Reply(Glyph.Hourglass, later(a.words, sv) + if (a.at != null && left < 18 * 3_600_000L) " " + AssistWords.clock(at) else "", if (a.at == null) t(sv, "När den är slut, ungefär ${AssistWords.clock(at)}", "When it ends, about ${AssistWords.clock(at)}") else if (left < 90 * 60_000L) t(sv, "Om ", "In ") + AssistWords.length((left + 30_000) / 60_000 * 60_000, sv) else "${up(AssistWords.day(at.toLocalDate(), now.toLocalDate(), sv))} ${AssistWords.clock(at)}", act = Act.Timer, undo = { AssistTimers.take(c, listOf(one.id)) })
             } ?: nothingPlays(sv)
             is Ask.Agenda -> agenda(c, profile, a.day, a.days, now, sv).copy(act = Act.Calendar)
             is Ask.AgendaWhen -> agendaWhen(c, profile, a.what, now, sv).copy(act = Act.Calendar)
@@ -134,6 +146,13 @@ internal object AssistDo {
             is Ask.Open -> open(c, m, a, sv)
             is Ask.Close -> close(c, m, a, sv)
             is Ask.Save -> save(c, m, a, sv)
+            is Ask.Unsave -> unsave(c, m, a, sv)
+            Ask.ShowList -> { c.startActivity(Intent(c, com.lumera.app.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT).putExtra("nt_tab", "watchlist")); Reply(Glyph.Check, t(sv, "Din lista", "Your list"), brief = true) }
+            is Ask.Alike -> (m.film ?: withContext(Dispatchers.IO) { withTimeoutOrNull(6_000) { AssistLibrary.find(a.name) } })?.let { f -> if (page(c, f)) Reply(Glyph.Sparkle, f.name, t(sv, "Liknande står längst ned på sidan", "Ones like it are at the foot of the page"), act = Act.Film, undo = away()) else null } ?: unknown(a.name, sv)
+            Ask.WhatsOn -> playing(c)?.second?.let { tr -> Reply(if (tr.artist.isNullOrBlank()) Glyph.Clapper else Glyph.Note, tr.title, tr.artist.orEmpty(), say = "${tr.title}${tr.artist?.takeIf { it.isNotBlank() }?.let { t(sv, " med ", " by ") + it }.orEmpty()}.", aloud = true, act = Act.Read) } ?: nothingPlays(sv)
+            Ask.Yes -> Reply(Glyph.Popcorn, t(sv, "Då kör vi", "Here we go"), t(sv, "Tryck OK, så börjar den", "Press OK and it begins"), act = Act.Film)
+            Ask.Back -> { NeonOverlayService.current?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK); Reply(Glyph.Previous, t(sv, "Tillbaka", "Back"), brief = true) }
+            Ask.RestartBox -> { settings(c, "system"); Reply(Glyph.Restart, t(sv, "Starta om gör du här", "Restart it from here"), t(sv, "Välj Restart och tryck OK två gånger", "Choose Restart and press OK twice"), act = Act.Read) }
             is Ask.Subtitles -> subtitles(c, a, sv)
             is Ask.Find -> { withContext(Dispatchers.IO) { RemoteActions.search(c, a.query, "neon") }; Reply(Glyph.Search, up(a.query), t(sv, "Söker i Neon Tokyo", "Searching Neon Tokyo"), brief = true) }
             is Ask.Suggest -> suggest(c, a, sv)
@@ -141,6 +160,7 @@ internal object AssistDo {
             is Ask.Opinion -> opinion(c, m, a, sv).let { if (it.undo == null) it.copy(act = Act.Lost) else it.copy(act = when (a.verdict) { Verdict.Love -> { Island.loved(); Act.Love }; Verdict.Like -> Act.Like; Verdict.NotForMe -> Act.NoLove }) }
 
             is Ask.Lights -> lights(c, a, sv).let { if (it.undo == null) it.copy(act = Act.Lost) else it.copy(act = if (a.on == false || (a.step ?: 0f) < 0f) Act.LightsOut else Act.LightsOn) }
+            is Ask.LampsNow -> lampsNow(c, a.where, sv)
             is Ask.Scene -> scene(c, a.kind, profile, now, sv)
 
             is Ask.Volume -> volume(c, a, sv).copy(act = if (a.mute == true || (a.step ?: 0) < 0 || (a.to ?: 50) < 20) Act.Quieter else Act.Louder)
@@ -151,21 +171,26 @@ internal object AssistDo {
                 if (end > 0 && a.ms >= end) Reply(Glyph.FastForward, t(sv, "Så lång är den inte", "It isn’t that long"), t(sv, "Den är ${AssistWords.length(end / 60_000 * 60_000, true)}", "It is ${AssistWords.length(end / 60_000 * 60_000, false)}"), act = Act.Lost)
                 else { p.seekTo(a.ms); Reply(if (a.ms < was) Glyph.Rewind else Glyph.FastForward, AssistWords.left(a.ms), t(sv, "Dit spolar jag", "Going there"), undo = { p.seekTo(was) }, brief = true) }
             } ?: nothingPlays(sv)
-            Ask.SleepAtEnd -> playing(c)?.second?.takeIf { it.duration > 0 && it.position >= 0 }?.let { tr -> val left = ((tr.duration - tr.positionNow()).coerceAtLeast(0) / 60_000).toInt() + 1
-                run(c, m.copy(ask = Ask.Sleep(left)), profile).let { it.copy(title = t(sv, "TV:n släcks när den är slut", "The TV turns off when it ends"), detail = t(sv, "ungefär ${AssistWords.clock(now.plusMinutes(left.toLong()))}", "about ${AssistWords.clock(now.plusMinutes(left.toLong()))}")) } } ?: nothingPlays(sv)
+            // (kept as a wish for then: paused on the way, it waits for the real end)
+            Ask.SleepAtEnd -> end(c)?.let { at ->
+                val one = AssistTimers.add(c, AssistTimers.Kind.Do, if (sv) DARK.first else DARK.second, at.toInstant().toEpochMilli(), sv, atEnd = true)
+                Reply(Glyph.Moon, t(sv, "TV:n släcks när den är slut", "The TV turns off when it ends"), t(sv, "Ungefär ${AssistWords.clock(at)}", "About ${AssistWords.clock(at)}"), act = Act.Night, undo = { AssistTimers.take(c, listOf(one.id)) }) } ?: nothingPlays(sv)
             Ask.WhatSaid -> playing(c)?.let { (p, _) -> p.seekBy(-12_000L); p.play(true); Reply(Glyph.Replay, t(sv, "En gång till", "Once more"), brief = true) } ?: nothingPlays(sv)
             Ask.FilmEnd -> filmEnd(c, now, sv)
             is Ask.Sleep -> {
                 val before = NeonOverlayService.sleepsIn()
                 NeonOverlayService.sleepIn(a.minutes)
+                if (a.minutes <= 0) AssistTimers.take(c, AssistTimers.all.filter { it.kind == AssistTimers.Kind.Do && (it.label == DARK.first || it.label == DARK.second) }.map { it.id })
                 if (a.minutes <= 0) Reply(Glyph.Moon, t(sv, "TV:n stannar på", "The TV stays on"))
                 else Reply(Glyph.Moon, t(sv, "TV:n släcks om ${AssistWords.length(a.minutes * 60_000L, true)}", "The TV turns off in ${AssistWords.length(a.minutes * 60_000L, false)}"), AssistWords.clock(now.plusMinutes(a.minutes.toLong())), undo = { NeonOverlayService.sleepIn(((before ?: 0L) / 60_000).toInt()) }, act = Act.Night)
             }
-            Ask.Standby -> { later(1_300) { NeonOverlayService.current?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) }; Reply(Glyph.Power, t(sv, "Hej då", "Goodbye"), brief = true, act = Act.Night) }
+            Ask.Standby -> { val stop = dark(1_300); Reply(Glyph.Power, t(sv, "Hej då", "Goodbye"), brief = true, act = Act.Night, undo = { stop() }) }
 
             is Ask.Computer -> computer(c, a.on, sv)
 
-            is Ask.Weather -> weather(c, a.day, now, sv)
+            is Ask.Weather -> weather(c, a, now, sv)
+            is Ask.ClockIn -> clockIn(a.place, now, sv)
+            is Ask.DayOf -> dayOf(a.day, a.name, now.toLocalDate(), sv)
             Ask.Clock -> Reply(Glyph.Clock, AssistWords.clock(now), say = t(sv, "Klockan är ${AssistWords.clockSaid(now, true)}.", "It's ${AssistWords.clockSaid(now, false)}."), aloud = true, act = Act.Clock)
             Ask.Today -> {
                 val l = if (sv) java.util.Locale("sv") else java.util.Locale.ENGLISH
@@ -199,6 +224,12 @@ internal object AssistDo {
         }
     }
 
+    /** It does something, and is not only an answer. */
+    fun does(a: Ask): Boolean = when (a) {
+        Ask.TimerLeft, Ask.TimerHold, is Ask.Waiting, is Ask.Agenda, is Ask.AgendaWhen, Ask.WhatsOn, Ask.FilmEnd, is Ask.LampsNow, is Ask.Weather, is Ask.ClockIn, is Ask.DayOf, Ask.Clock, Ask.Today, Ask.WhoPicks, Ask.Coin, Ask.Dice, is Ask.Chat, Ask.Help, Ask.Never, Ask.Undo, Ask.Yes, is Ask.Unknown -> false
+        else -> true
+    }
+
     /** What is said back to somebody who only wanted to talk: short, never the same twice in a row. */
     private var lastLine = ""
     private fun pick(l: List<Pair<String, String>>) = l.filter { it.first != lastLine || l.size == 1 }.random().also { lastLine = it.first }
@@ -216,6 +247,7 @@ internal object AssistDo {
             Ask.Chats.Joke -> if (sv) of(Glyph.Sparkle, Act.Laugh, "Vad sa nollan till åttan?" to "Snyggt skärp!", "Vad är gult och kan inte simma?" to "En grävmaskin", "Vad kallas en björn utan tänder?" to "En gelébjörn", "Varför är moln så dåliga på hemligheter?" to "De läcker")
                 else of(Glyph.Sparkle, Act.Laugh, "What did zero say to eight?" to "Nice belt!", "What’s yellow and can’t swim?" to "A digger", "What do you call a bear with no teeth?" to "A gummy bear", "Why can’t clouds keep a secret?" to "They leak")
             Ask.Chats.Bye -> if (sv) of(Glyph.Person, Act.Bye, "Hej då!" to "", "Vi ses!" to "", "Ha det så fint!" to "") else of(Glyph.Person, Act.Bye, "Bye!" to "", "See you!" to "", "Take care!" to "")
+            Ask.Chats.Hear -> if (sv) of(Glyph.Mic, Act.Hello, "Jag hör dig" to "Säg bara till", "Jag är här!" to "") else of(Glyph.Mic, Act.Hello, "I can hear you" to "Just say the word", "I’m right here!" to "")
             Ask.Chats.Party -> { val year = now.monthValue == 1 && now.dayOfMonth <= 13 || now.monthValue == 12 && now.dayOfMonth == 31; if (sv) of(Glyph.Sparkle, Act.Party, (if (year) "Gott nytt år!" else "Hurra!") to "") else of(Glyph.Sparkle, Act.Party, (if (year) "Happy New Year!" else "Hooray!") to "") }
             Ask.Chats.Tired -> if (sv) of(Glyph.Moon, Act.Yawn, "Jag med, lite" to "Säg god natt, så släcker jag") else of(Glyph.Moon, Act.Yawn, "Me too, a little" to "Say good night and I’ll turn off the lights")
             Ask.Chats.Bad -> if (sv) of(Glyph.Cloud, Act.Sorry, "Förlåt" to "Jag övar varje dag") else of(Glyph.Cloud, Act.Sorry, "Sorry" to "I’m practising every day")
@@ -233,31 +265,93 @@ internal object AssistDo {
         }
     }
 
+    /** A wish for later, as it will be done: "släck lampan" is "Släcker lampan". */
+    private fun later(words: String, sv: Boolean): String { if (!sv) return up(words); val w = words.substringBefore(' '); return up((WILL[w.lowercase()] ?: w) + words.removePrefix(w)) }
+    private val WILL = mapOf("pausa" to "pausar", "släck" to "släcker", "tänd" to "tänder", "stäng" to "stänger", "stäng av" to "stänger av", "starta" to "startar", "spela" to "spelar", "sätt" to "sätter", "höj" to "höjer", "sänk" to "sänker", "öppna" to "öppnar", "väck" to "väcker", "dimma" to "dimmar", "stoppa" to "stoppar", "slå" to "slår", "visa" to "visar", "kör" to "kör")
+
+    /** What the box asks of itself when the TV is to go dark as something ends. */
+    private val DARK = "stäng av tv:n" to "turn off the tv"
+
+    /** Dark in a moment; what comes back calls it off. */
+    private fun dark(ms: Long): () -> Unit {
+        val r = Runnable { NeonOverlayService.current?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) }
+        main.postDelayed(r, ms)
+        return { main.removeCallbacks(r) }
+    }
+
+    /** How long what plays has left still, when that is long enough to wait for; null: it is over, or nothing plays. */
+    suspend fun left(c: Context): Long? = playing(c)?.second?.takeIf { it.duration > 0 && it.position >= 0 }?.let { it.duration - it.positionNow() }?.takeIf { it > 75_000L }
+
     private fun later(ms: Long, block: () -> Unit) { android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ runCatching(block) }, ms) }
 
     // ── timers ──
 
-    private fun stopTimers(c: Context, a: Ask.TimerStop, sv: Boolean): Reply {
+    private fun at(o: AssistTimers.One) = java.time.Instant.ofEpochMilli(o.at).atZone(java.time.ZoneId.systemDefault())
+    /** One in a few words: "Äggen 4:10", "Imorgon 7:00". */
+    private fun brief(o: AssistTimers.One, sv: Boolean): String =
+        if (o.kind == AssistTimers.Kind.Timer) listOfNotNull(AssistWords.forWhat(o.label), AssistWords.left(o.left(System.currentTimeMillis()))).joinToString(" ")
+        else up(listOfNotNull(o.label?.takeIf { o.kind != AssistTimers.Kind.Alarm }?.let(::up), if (o.atEnd) t(sv, "när den är slut", "when it ends") else "${if (o.days.isNotEmpty()) AssistWords.days(o.days, sv) else AssistWords.day(at(o).toLocalDate(), LocalDate.now(), sv)} ${AssistWords.clock(at(o))}").joinToString(" "))
+    private fun some(l: List<AssistTimers.One>, sv: Boolean) = l.take(3).joinToString("  ·  ") { brief(it, sv) } + if (l.size > 3) "  +${l.size - 3}" else ""
+    private fun of(k: Ask.Runs?) = AssistTimers.all.filter { when (k) { Ask.Runs.Timer -> it.kind == AssistTimers.Kind.Timer; Ask.Runs.Alarm -> it.kind == AssistTimers.Kind.Alarm; Ask.Runs.Remind -> it.kind == AssistTimers.Kind.Remind || it.kind == AssistTimers.Kind.Do; null -> it.kind == AssistTimers.Kind.Timer || it.kind == AssistTimers.Kind.Alarm } }
+    private fun labelled(l: List<AssistTimers.One>, name: String) = SoundAlike.best(l.filter { it.label != null }, name) { it.label!! }?.item ?: l.firstOrNull { o -> o.label.orEmpty().split(' ').any { w -> w.length > 3 && SoundAlike.fit(SoundAlike.name(w), SoundAlike.name(name)) > 0.8f } }
+
+    private fun noneOf(k: Ask.Runs?, sv: Boolean) = when (k) {
+        Ask.Runs.Remind -> Reply(Glyph.Bell, t(sv, "Inga påminnelser", "No reminders"), say = t(sv, "Det finns inga påminnelser.", "There are no reminders."))
+        Ask.Runs.Alarm -> Reply(Glyph.Bell, t(sv, "Inget alarm är ställt", "No alarm is set"), say = t(sv, "Inget alarm är ställt.", "No alarm is set."))
+        else -> Reply(Glyph.Timer, t(sv, "Ingen timer går", "No timer is running"), say = t(sv, "Ingen timer går.", "No timer is running."))
+    }
+
+    private fun stopTimers(c: Context, a: Ask.TimerStop, now: ZonedDateTime, sv: Boolean): Reply {
         // (a wake-up goes only by its own name: "alarmet"; an egg timer is called that too, and then the next to ring is meant)
-        val all = AssistTimers.all.filter { when (a.kind) { Ask.Runs.Timer -> it.kind == AssistTimers.Kind.Timer; Ask.Runs.Alarm -> it.kind == AssistTimers.Kind.Alarm; Ask.Runs.Remind -> it.kind == AssistTimers.Kind.Remind || it.kind == AssistTimers.Kind.Do; null -> it.kind == AssistTimers.Kind.Timer || it.kind == AssistTimers.Kind.Alarm } }
-        if (all.isEmpty()) return when (a.kind) {
-            Ask.Runs.Remind -> Reply(Glyph.Bell, t(sv, "Det finns inga påminnelser", "There are no reminders"))
-            Ask.Runs.Alarm -> Reply(Glyph.Bell, t(sv, "Inget alarm är ställt", "No alarm is set"))
-            else -> Reply(Glyph.Timer, t(sv, "Ingen timer går", "No timer is running"))
+        var all = of(a.kind)
+        // ("inget alarm imorgon": the one of that day, and of one that comes every day only that time)
+        if (a.day != null) {
+            val day = a.day
+            all = all.filter { AssistTimers.rings(it, day) }
+            val one = all.singleOrNull() ?: all.firstOrNull { it.days.isNotEmpty() }
+            if (one == null && all.isEmpty()) return Reply(Glyph.Bell, t(sv, "Inget ringer ${AssistWords.day(day, now.toLocalDate(), true)}", "Nothing rings ${AssistWords.day(day, now.toLocalDate(), false)}"), of(a.kind).takeIf { it.isNotEmpty() }?.let { some(it, sv) }.orEmpty(), act = Act.Lost)
+            if (one != null && one.days.isNotEmpty() && (all.size == 1 || !a.all)) {
+                val n = AssistTimers.without(c, one.id, day)
+                return Reply(Glyph.Bell, t(sv, "Ringer inte ${AssistWords.day(day, now.toLocalDate(), true)}", "Won’t ring ${AssistWords.day(day, now.toLocalDate(), false)}"), n?.let { t(sv, "Ringer igen ", "Rings again ") + AssistWords.day(at(it).toLocalDate(), now.toLocalDate(), sv) + " " + AssistWords.clock(at(it)) }.orEmpty(), act = Act.Night, undo = { AssistTimers.back(c, listOf(one)) })
+            }
         }
-        val named = a.label?.let { l -> SoundAlike.best(all.filter { it.label != null }, l) { it.label!! }?.item ?: all.firstOrNull { o -> o.label.orEmpty().split(' ').any { w -> w.length > 3 && SoundAlike.fit(SoundAlike.name(w), SoundAlike.name(l)) > 0.8f } } }
+        if (all.isEmpty()) return noneOf(a.kind, sv)
+        val no = a.label?.takeIf { it.startsWith("#") }?.drop(1)?.toIntOrNull()
+        val named = when { no == 99 -> all.last(); no != null -> all.getOrNull(no - 1); else -> a.label?.let { labelled(all, it) } }
         val which = when {
             a.all -> all
             named != null -> listOf(named)
-            // (one that is not there, and several that are: none is guessed at)
-            a.label != null && all.size > 1 -> return Reply(Glyph.Timer, t(sv, "Vilken av dem?", "Which one?"), all.take(3).joinToString("  ·  ") { o -> o.label?.let { up(it) } ?: AssistWords.left(o.left(System.currentTimeMillis())) }, act = Act.Lost)
+            // (the one that runs has no name, and was called by what it is for)
+            a.label != null && no == null && all.size == 1 && all[0].label == null -> all
+            // (one that is not there: no other is stopped for it)
+            a.label != null -> return Reply(Glyph.Timer, if (no != null) t(sv, "Så många går det inte", "There aren’t that many") else t(sv, "Ingen timer för ${a.label}", "No timer for ${a.label}"), some(all, sv), act = Act.Lost)
+            all.size > 1 -> return Reply(Glyph.Timer, t(sv, "Vilken av dem?", "Which one?"), some(all, sv), say = t(sv, "Vilken av dem?", "Which one?"), act = Act.Lost, ask = a)
             else -> listOf(all.first())
         }
         AssistTimers.take(c, which.map { it.id })
-        return Reply(Glyph.Timer, if (which.size > 1) t(sv, "Alla är stoppade", "All stopped") else t(sv, "Stoppad", "Stopped"), which.singleOrNull()?.let { o ->
-            val at = java.time.Instant.ofEpochMilli(o.at).atZone(java.time.ZoneId.systemDefault())
-            listOfNotNull(AssistWords.forWhat(o.label), if (o.kind != AssistTimers.Kind.Timer) "${if (o.days.isNotEmpty()) AssistWords.days(o.days, sv) else AssistWords.day(at.toLocalDate(), LocalDate.now(), sv)} ${AssistWords.clock(at)}" else null).joinToString("  ·  ").let(::up)
-        }.orEmpty(), undo = { AssistTimers.back(c, which) })
+        return Reply(Glyph.Timer, if (which.size > 1) t(sv, "Alla är stoppade", "All stopped") else if (which[0].kind == AssistTimers.Kind.Remind || which[0].kind == AssistTimers.Kind.Do) t(sv, "Borttagen", "Taken away") else t(sv, "Stoppad", "Stopped"), which.singleOrNull()?.let { o ->
+            if (o.kind == AssistTimers.Kind.Timer) AssistWords.forWhat(o.label) else brief(o, sv) }.orEmpty(), undo = { AssistTimers.back(c, which) })
+    }
+
+    /** A timer from its beginning again: the one that runs, or the one that just rang. */
+    private fun again(c: Context, a: Ask.TimerAgain, sv: Boolean): Reply {
+        val runs = a.label?.let { labelled(AssistTimers.timers, it) } ?: AssistTimers.timers.firstOrNull().takeIf { a.label == null }
+        val one = runs ?: Assist.justRang()?.takeIf { it.kind == AssistTimers.Kind.Timer && (a.label == null || labelled(listOf(it), a.label) != null) } ?: return noneOf(Ask.Runs.Timer, sv).copy(act = Act.Lost)
+        val ms = ((one.at - one.from + 500) / 1000 * 1000).coerceAtLeast(1_000L)
+        if (runs != null) AssistTimers.take(c, listOf(runs.id))
+        val n = AssistTimers.add(c, AssistTimers.Kind.Timer, one.label, System.currentTimeMillis() + ms, sv)
+        return Reply(Glyph.Timer, up(AssistWords.length(ms, sv)), t(sv, "Från början", "From the start"), say = t(sv, "Från början igen.", "From the start again."), act = Act.Timer, key = "t${n.id}", undo = { AssistTimers.take(c, listOf(n.id)); if (runs != null) AssistTimers.back(c, listOf(runs)) })
+    }
+
+    /** What it was asked to remember, and when it rings. */
+    private fun waiting(k: Ask.Runs, now: ZonedDateTime, sv: Boolean): Reply {
+        val all = of(k).ifEmpty { return noneOf(k, sv).copy(aloud = true, act = Act.Calendar) }
+        if (k == Ask.Runs.Timer && all.size == 1) return timersLeft(sv)
+        fun said(o: AssistTimers.One) = listOfNotNull(o.label?.let(::up), if (o.kind == AssistTimers.Kind.Timer) AssistWords.length(o.left(now.toInstant().toEpochMilli()), sv) else if (o.atEnd) t(sv, "när den är slut", "when it ends") else (if (o.days.isNotEmpty()) AssistWords.days(o.days, sv) else AssistWords.day(at(o).toLocalDate(), now.toLocalDate(), sv)) + t(sv, ", ", " at ") + AssistWords.clockSaid(at(o), sv)).joinToString(" ")
+        val n = all.size
+        val title = if (n == 1) brief(all[0], sv) else when (k) { Ask.Runs.Remind -> t(sv, "$n påminnelser", "$n reminders"); Ask.Runs.Alarm -> t(sv, "$n alarm", "$n alarms"); else -> t(sv, "$n timrar", "$n timers") }
+        return Reply(if (k == Ask.Runs.Timer) Glyph.Timer else Glyph.Bell, title, if (n == 1) (if (k == Ask.Runs.Alarm) t(sv, "Alarm", "Alarm") else if (k == Ask.Runs.Remind) t(sv, "Påminnelse", "Reminder") else "") else some(all, sv),
+            say = all.take(3).joinToString(". ") { up(said(it)) } + (if (n > 3) t(sv, ", och ${AssistWords.number(n - 3, true)} till", ", and ${AssistWords.number(n - 3, false)} more") else "") + ".", aloud = true, act = Act.Calendar)
     }
 
     /** Two wishes in one breath: the second stands on the island, the first beside it, and both are taken back together. */
@@ -266,6 +360,8 @@ internal object AssistDo {
         // (one of them wants to know more: that is asked)
         if (a.ask != null || b.title.isEmpty()) return a.copy(undo = back)
         if (b.ask != null) return b.copy(undo = back)
+        // (two clocks in one breath: each stands there itself, and neither is told of in the other's words)
+        if (a.key != null && b.key != null) return b.copy(near = a.key, say = listOfNotNull(a.say, b.say).joinToString(" ").ifBlank { null }, undo = back)
         return b.copy(title = b.title, detail = listOf(a.title, b.detail).filter { it.isNotBlank() }.joinToString("  ·  "), say = listOfNotNull(a.say, b.say).joinToString(" ").ifBlank { null }, aloud = a.aloud || b.aloud, undo = back, brief = a.brief && b.brief || b.brief && b.act == Act.Nod && a.brief)
     }
 
@@ -289,20 +385,31 @@ internal object AssistDo {
         return HandoffOpen.showPage(c, f.id, f.type, f.name, f.poster.ifEmpty { "https://images.metahub.space/poster/medium/${f.id}/img" }, wide).also { if (!it) Trips.drop() else if (inFilms) Trips.same() }
     }
 
+    private const val SURE = 0.93f
+    private fun unknown(name: String, sv: Boolean) = Reply(Glyph.Search, t(sv, "Jag hittar inget som heter ${up(name)}", "I can’t find anything called ${up(name)}"), act = Act.Lost)
+
+    /** Out of the film's page again, as long as it is the film app that stands there. */
+    private fun away(): suspend () -> Unit = { if (NeonOverlayService.screenInFront?.endsWith(".MainActivity") == true) { NeonOverlayService.current?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK); delay(350) } }
+
+    private fun settings(c: Context, page: String) = c.startActivity(Intent(c, NeonHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(NeonHomeActivity.EXTRA_PANEL, "settings:$page"))
+
     private suspend fun through(c: Context, pkg: String) { Trips.go(c, TripKind.App, Color(0xFF25406E)) { com.lumera.app.launcher.appArt(c, pkg)?.let { Trips.of(it).let { x -> Cloth(null, x.picture ?: x.mark, x.tint) } } } }
 
     private suspend fun play(c: Context, m: Meaning, a: Ask.Play, sv: Boolean): Reply {
         m.game?.let { return game(c, it, sv) }
         m.app?.let { return open(c, m, Ask.Open(it.name), sv) }
-        m.film?.let { f -> return if (page(c, f)) Reply(Glyph.Clapper, f.name, brief = true) else Reply(Glyph.Clapper, t(sv, "Det gick inte att öppna", "It couldn’t be opened"), f.name) }
+        m.film?.let { f -> return if (page(c, f)) Reply(Glyph.Clapper, f.name, brief = true, undo = away()) else Reply(Glyph.Clapper, t(sv, "Det gick inte att öppna", "It couldn’t be opened"), f.name) }
         if (a.kind == Ask.Kind.Music || a.app != null) {
             val app = a.app ?: if (HomeApps.load(c).any { it.packageName.startsWith("com.spotify") } && !com.lumera.app.os.NeonOs.active) "spotify" else "youtube music"
             SearchIntents.playIn(c, app, a.name)
             return Reply(if (app == "spotify") Glyph.Spotify else if (app == "youtube") Glyph.YouTube else Glyph.YtMusic, up(a.name), brief = true)
         }
         if (a.kind != Ask.Kind.Game) {
-            val f = withContext(Dispatchers.IO) { withTimeoutOrNull(6_000) { AssistLibrary.find(a.name) } }
-            if (f != null && page(c, f)) return Reply(Glyph.Clapper, f.name, brief = true)
+            // ("spela X", and X is nothing here: a film only by its very name, else it is a song)
+            val any = a.kind == Ask.Kind.Any
+            val f = withContext(Dispatchers.IO) { withTimeoutOrNull(6_000) { AssistLibrary.find(a.name, if (any) SURE else 0f) } }
+            if (f != null && page(c, f)) return Reply(Glyph.Clapper, f.name, brief = true, undo = away())
+            if (any) return play(c, m, a.copy(kind = Ask.Kind.Music), sv)
             withContext(Dispatchers.IO) { RemoteActions.search(c, a.name, "neon") }
             return Reply(Glyph.Search, up(a.name), t(sv, "Jag hittade den inte direkt, så jag söker", "Not found at once, so I’m searching"))
         }
@@ -361,7 +468,9 @@ internal object AssistDo {
     private suspend fun open(c: Context, m: Meaning, a: Ask.Open, sv: Boolean): Reply {
         val app = m.app ?: run {
             // (an app that is not here; a film or a game by that name is)
-            return play(c, m, Ask.Play(a.name, Ask.Kind.Any), sv)
+            if (m.film != null || m.game != null) return play(c, m, Ask.Play(a.name, Ask.Kind.Any), sv)
+            val f = withContext(Dispatchers.IO) { withTimeoutOrNull(6_000) { AssistLibrary.find(a.name, SURE) } }
+            return if (f != null && page(c, f)) Reply(Glyph.Clapper, f.name, brief = true, undo = away()) else unknown(a.name, sv)
         }
         if (app.key.startsWith("own:")) {
             fun home(panel: String?) = c.startActivity(Intent(c, NeonHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply { if (panel != null) putExtra(NeonHomeActivity.EXTRA_PANEL, panel) })
@@ -394,8 +503,8 @@ internal object AssistDo {
     /** Kept among what one wants to see, on the list of the one who watches. */
     private suspend fun save(c: Context, m: Meaning, a: Ask.Save, sv: Boolean): Reply {
         val this0 = a.name in Sentence.THIS
-        val id = withContext(Dispatchers.IO) { AssistLibrary.watcher(c) } ?: return Reply(Glyph.Clapper, t(sv, "Ingen profil i filmappen än", "No profile in the film app yet"))
-        val f = m.film ?: withContext(Dispatchers.IO) { if (this0) last(c, id) else withTimeoutOrNull(6_000) { AssistLibrary.find(a.name) } } ?: return Reply(Glyph.Clapper, t(sv, "Vilken film menar du?", "Which film do you mean?"), t(sv, "Säg dess namn också", "Say its name too"), act = Act.Lost)
+        val id = withContext(Dispatchers.IO) { AssistLibrary.watcher(c) } ?: return Reply(Glyph.Clapper, t(sv, "Ingen profil i filmappen än", "No profile in the film app yet"), t(sv, "Öppna filmappen och välj en", "Open the film app and choose one"))
+        val f = m.film ?: withContext(Dispatchers.IO) { if (this0) last(c, id) else withTimeoutOrNull(6_000) { AssistLibrary.find(a.name) } } ?: return if (this0) which(a, sv) else unknown(a.name, sv)
         val dao = AssistLibrary.dao(c)
         val (had, mine) = withContext(Dispatchers.IO) { dao.getWatchlistOf(id).any { it.id == f.id } to (dao.getActiveProfileId() == id) }
         if (had) return Reply(Glyph.Check, f.name, t(sv, "står redan på din lista", "is already on your list"))
@@ -406,6 +515,24 @@ internal object AssistDo {
         if (mine) own.launch { trakt.pushAdd(item) }
         AssistLibrary.forget()
         return Reply(Glyph.Check, f.name, t(sv, "sparad på din lista", "saved to your list"), act = Act.Save, undo = if (!mine) null else ({ withContext(Dispatchers.IO) { dao.removeFromWatchlist(f.id); trakt.pushRemove(f.id, item.type) }; AssistLibrary.forget() }))
+    }
+
+    private fun which(a: Ask, sv: Boolean) = Reply(Glyph.Clapper, t(sv, "Vilken film menar du?", "Which film do you mean?"), say = t(sv, "Vilken film?", "Which film?"), act = Act.Lost, ask = a)
+
+    /** Off the list again. */
+    private suspend fun unsave(c: Context, m: Meaning, a: Ask.Unsave, sv: Boolean): Reply {
+        val id = withContext(Dispatchers.IO) { AssistLibrary.watcher(c) } ?: return Reply(Glyph.Clapper, t(sv, "Ingen profil i filmappen än", "No profile in the film app yet"), t(sv, "Öppna filmappen och välj en", "Open the film app and choose one"))
+        val dao = AssistLibrary.dao(c)
+        val (rows, mine) = withContext(Dispatchers.IO) { dao.getWatchlistOf(id) to (dao.getActiveProfileId() == id) }
+        val k = if (a.name in Sentence.THIS) withContext(Dispatchers.IO) { last(c, id) }?.id else m.film?.id?.takeIf { f -> rows.any { it.id == f } } ?: SoundAlike.best(rows, a.name) { it.title }?.item?.id
+        val row = rows.firstOrNull { it.id == k } ?: return Reply(Glyph.Check, t(sv, "Den står inte på din lista", "It isn’t on your list"), (m.film?.name ?: a.name.takeIf { it !in Sentence.THIS }?.let(::up)).orEmpty(), act = Act.Lost)
+        // (the film app takes things off the list of the one who is watching there)
+        if (!mine) return Reply(Glyph.Person, t(sv, "Byt profil i filmappen först", "Switch profile in the film app first"), t(sv, "En annan är inne där", "Somebody else is in there"), act = Act.Lost)
+        val trakt = EntryPointAccessors.fromApplication(c.applicationContext, AssistEntryPoint::class.java).trakt()
+        withContext(Dispatchers.IO) { dao.removeFromWatchlist(row.id) }
+        own.launch { trakt.pushRemove(row.id, row.type) }
+        AssistLibrary.forget()
+        return Reply(Glyph.Check, row.title, t(sv, "Borta från din lista", "Off your list"), act = Act.Done, undo = { withContext(Dispatchers.IO) { dao.insertWatchlistRows(listOf(row)) }; own.launch { trakt.pushAdd(row) }; AssistLibrary.forget() })
     }
 
     /** What is on now or was seen last, if that was today. */
@@ -445,10 +572,11 @@ internal object AssistDo {
             val dao = AssistLibrary.dao(c)
             val seen = dao.getHistoryOf(id).filter { it.watched || it.progress() > 0.1f }.map { it.id.substringBefore(':') }.toSet() + TitleRatings.all(c, id).filterValues { it < 0 }.keys
             val saved = dao.getWatchlistOf(id).filter { it.id !in seen }.map { Title(it.id, it.type, it.title, it.poster.orEmpty()) }
-            (if (saved.size >= 2 && Math.random() < 0.7) saved else AssistLibrary.load(c).films.filter { it.id !in seen && it.type == "movie" }.take(160)).randomOrNull()
+            val fresh = saved.filter { it.id !in a.past }
+            (if (fresh.isNotEmpty() && saved.size >= 2 && Math.random() < 0.7) fresh else AssistLibrary.load(c).films.filter { it.id !in seen && it.id !in a.past && it.type == "movie" }.take(160)).randomOrNull()
         } ?: return Reply(Glyph.Sparkle, t(sv, "Säg vad du är sugen på", "Say what you’re in the mood for"), t(sv, "”Något roligt under två timmar”", "“Something funny under two hours”"))
         page(c, f)
-        return Reply(Glyph.Sparkle, f.name, t(sv, "Vad sägs om den?", "How about this one?"), say = t(sv, "Vad sägs om ${f.name}?", "How about ${f.name}?"), aloud = true)
+        return Reply(Glyph.Sparkle, f.name, t(sv, "Vad sägs om den?", "How about this one?"), say = t(sv, "Vad sägs om ${f.name}?", "How about ${f.name}?"), aloud = true, ask = a.copy(past = a.past + f.id), act = Act.Film)
     }
 
     private suspend fun goOn(c: Context, sv: Boolean): Reply {
@@ -461,12 +589,12 @@ internal object AssistDo {
     // ── what one thought of it ──
 
     private suspend fun opinion(c: Context, m: Meaning, a: Ask.Opinion, sv: Boolean): Reply {
-        val id = withContext(Dispatchers.IO) { AssistLibrary.watcher(c) } ?: return Reply(Glyph.Clapper, t(sv, "Ingen profil i filmappen än", "No profile in the film app yet"))
+        val id = withContext(Dispatchers.IO) { AssistLibrary.watcher(c) } ?: return Reply(Glyph.Clapper, t(sv, "Ingen profil i filmappen än", "No profile in the film app yet"), t(sv, "Öppna filmappen och välj en", "Open the film app and choose one"))
         // (no title said: what is on now or was seen last, if that was today)
         val f = m.film ?: withContext(Dispatchers.IO) {
             if (a.title != null) AssistLibrary.find(a.title)
             else last(c, id)
-        } ?: return Reply(Glyph.Clapper, t(sv, "Vilken film menar du?", "Which film do you mean?"), t(sv, "Säg dess namn också", "Say its name too"))
+        } ?: return if (a.title == null) which(a, sv) else unknown(a.title, sv)
         val ratings = EntryPointAccessors.fromApplication(c.applicationContext, AssistEntryPoint::class.java).ratings()
         val was = ratings.of(f.id)
         val r = when (a.verdict) { Verdict.NotForMe -> TitleRatings.Rating.NOT_FOR_ME; Verdict.Like -> TitleRatings.Rating.LIKE; Verdict.Love -> TitleRatings.Rating.LOVE }
@@ -510,14 +638,24 @@ internal object AssistDo {
     }
 
     private suspend fun lights(c: Context, a: Ask.Lights, sv: Boolean): Reply {
-        if (!HomeLights.linked(c)) return Reply(Glyph.Bulb, t(sv, "Inga lampor är kopplade", "No lamps are linked"), t(sv, "Widgeten Lights på Hem kopplar Hue och Home Assistant", "The Lights widget on Home links Hue and Home Assistant"))
-        val spared = a.but?.let { lamps(c, it).map { x -> x.id } }.orEmpty().toSet()
-        val l = lamps(c, a.where).filter { it.id !in spared }.let { l -> if (a.colour != null && argb(a.colour) != null) l.filter { it.colorful }.ifEmpty { return Reply(Glyph.Bulb, t(sv, "De lamporna har inga färger", "Those lamps have no colours"), act = Act.Lost) } else l }
-        if (l.isEmpty()) return Reply(Glyph.Bulb, t(sv, "Jag hittar inte de lamporna", "I can’t find those lamps"))
+        if (!HomeLights.linked(c)) return Reply(Glyph.Bulb, t(sv, "Inga lampor är kopplade", "No lamps are linked"), t(sv, "Koppla dem i widgeten Lights på Hem", "Link them in the Lights widget on Home"))
+        val kept = a.but?.let { lamps(c, it) }.orEmpty()
+        suspend fun notThere() = Reply(Glyph.Bulb, t(sv, "Jag hittar inte de lamporna", "I can’t find those lamps"), lamps(c, null).take(4).joinToString("  ·  ") { it.name }, act = Act.Lost)
+        // (a room it does not know: nothing is done, rather than more than was asked)
+        if (a.but != null && kept.isEmpty()) return notThere()
+        val spared = kept.map { it.id }.toSet()
+        // (no room said: the one the TV stands in, where that is known)
+        val mine = if (a.where == null && !a.all && a.but == null) AssistPrefs.room(c) else null
+        val l = (if (mine != null) own(c, mine) else lamps(c, a.where)).filter { it.id !in spared }.let { l -> if (a.colour != null && argb(a.colour) != null) l.filter { it.colorful }.ifEmpty { return Reply(Glyph.Bulb, t(sv, "De lamporna har inga färger", "Those lamps have no colours"), act = Act.Lost) } else l }
+        if (l.isEmpty()) return notThere()
+        // (brighter or dimmer is for the lamps that are on; with none on, brighter lights them softly and dimmer has nothing to do)
+        val lit = l.filter { it.on }
+        if (a.step != null && a.step < 0f && lit.isEmpty()) return Reply(Glyph.Bulb, t(sv, "Det är redan släckt", "It is already dark"), act = Act.LightsOut)
+        val touched = if (a.step != null && lit.isNotEmpty()) lit else l
         val ok = coroutineScope {
-            l.map { x -> async {
+            touched.map { x -> async {
                 val (tone, bright) = a.mood?.let { tone(it) } ?: (null to null)
-                val to = a.level ?: bright ?: a.step?.let { s -> ((if (x.on) x.brightness else 0f) + s).coerceIn(0.03f, 1f) }
+                val to = a.level ?: bright ?: a.step?.let { s -> if (x.on) (x.brightness + s).coerceIn(0.03f, 1f) else 0.3f }
                 HomeLights.set(c, x, on = a.on ?: if (to != null) true else null, brightness = to, tone = when (a.colour) { Ask.Colour.White -> LightTone.Day; Ask.Colour.Warm -> LightTone.Warm; else -> tone?.takeIf { x.colorful || it.kelvin != null } }, fadeMs = if (a.mood != null || a.colour != null) 1_400 else 500, argb = a.colour?.let(::argb))
             } }.awaitAll()
         }.any { it }
@@ -536,15 +674,30 @@ internal object AssistDo {
             (a.step ?: 0f) < 0 -> t(sv, "Mörkare", "Dimmer")
             else -> t(sv, "Tänt", "Lights on")
         }
-        return Reply(Glyph.Bulb, title, l.singleOrNull()?.name ?: (if (a.but != null) t(sv, "Överallt utom ${lamps(c, a.but).joinToString { it.name }}", "Everywhere but ${lamps(c, a.but).joinToString { it.name }}") else t(sv, "Överallt", "Everywhere").takeIf { a.where == null }).orEmpty(), undo = { back(c, l) })
+        return Reply(Glyph.Bulb, title, touched.singleOrNull()?.name ?: mine ?: (if (a.but != null) t(sv, "Överallt utom ${lamps(c, a.but).joinToString { it.name }}", "Everywhere but ${lamps(c, a.but).joinToString { it.name }}") else t(sv, "Överallt", "Everywhere").takeIf { a.where == null }).orEmpty(), undo = { back(c, touched) })
+    }
+
+    /** The lamps of the room the TV stands in, as it was chosen in Settings; a room that is gone from there: all of them. */
+    private suspend fun own(c: Context, name: String): List<HomeLight> {
+        val all = withTimeoutOrNull(4_000) { HomeLights.all(c) }.orEmpty().filter { it.reachable }
+        return all.filter { it.name == name }.ifEmpty { lamps(c, null) }
+    }
+
+    private suspend fun lampsNow(c: Context, where: String?, sv: Boolean): Reply {
+        if (!HomeLights.linked(c)) return Reply(Glyph.Bulb, t(sv, "Inga lampor är kopplade", "No lamps are linked"), act = Act.Lost)
+        val l = lamps(c, where).ifEmpty { return Reply(Glyph.Bulb, t(sv, "Jag hittar inte de lamporna", "I can’t find those lamps"), act = Act.Lost) }
+        val lit = l.filter { it.on }
+        val title = if (lit.isEmpty()) t(sv, "Släckt", "Off") else if (lit.size == l.size) t(sv, "Tänt", "On") else t(sv, "${lit.size} av ${l.size} är tända", "${lit.size} of ${l.size} are on")
+        return Reply(Glyph.Bulb, title, (if (lit.isEmpty()) l else lit).take(4).joinToString("  ·  ") { it.name }, say = (if (lit.isEmpty()) t(sv, "Nej, det är släckt.", "No, they are off.") else t(sv, "Ja, det är tänt", "Yes, they are on") + (if (lit.size < l.size) t(sv, " i ", " in ") + lit.take(3).joinToString(", ") { it.name } else "") + "."), aloud = true, act = if (lit.isEmpty()) Act.LightsOut else Act.LightsOn)
     }
 
     /** Each lamp as it was. */
-    private suspend fun back(c: Context, l: List<HomeLight>) { coroutineScope { l.map { x -> async { if (x.on) HomeLights.set(c, x, on = true, brightness = x.brightness) else HomeLights.set(c, x, on = false) } }.awaitAll() } }
+    private suspend fun back(c: Context, l: List<HomeLight>) { coroutineScope { l.map { x -> async { if (x.on) HomeLights.set(c, x, on = true, brightness = x.brightness, argb = x.color?.takeIf { x.colorful }) else HomeLights.set(c, x, on = false) } }.awaitAll() } }
 
     private suspend fun scene(c: Context, k: Ask.SceneKind, profile: String, now: ZonedDateTime, sv: Boolean): Reply {
         val linked = HomeLights.linked(c)
-        val l = if (linked) lamps(c, null) else emptyList()
+        // (a film is seen in one room; one goes to sleep, and gets up, in all of them)
+        val l = if (linked) AssistPrefs.room(c)?.takeIf { k == Ask.SceneKind.FilmNight }?.let { own(c, it) } ?: lamps(c, null) else emptyList()
         suspend fun all(on: Boolean, bright: Float?, tone: LightTone?, fade: Int) = coroutineScope { l.map { x -> async { HomeLights.set(c, x, on = on, brightness = bright, tone = tone, fadeMs = fade) } }.awaitAll() }
         return when (k) {
             Ask.SceneKind.FilmNight -> { all(true, 0.08f, LightTone.Warm, 2_500); Reply(Glyph.Popcorn, t(sv, "Filmkväll", "Film night"), if (l.isEmpty()) t(sv, "Vad vill du se?", "What would you like to see?") else t(sv, "Ljuset går ned. Vad vill du se?", "Lights going down. What would you like to see?"), say = t(sv, "Vad vill du se?", "What would you like to see?"), ask = Ask.Suggest(""), undo = { back(c, l) }, act = Act.LightsOut) }
@@ -553,8 +706,8 @@ internal object AssistDo {
                 val first = Calendars.on(now.toLocalDate().plusDays(if (now.hour < 4) 0 else 1)).firstOrNull { !it.day && it.from.isAfter(now) }
                 val alarm = AssistTimers.all.firstOrNull { it.kind == AssistTimers.Kind.Alarm }
                 val detail = listOfNotNull(first?.let { "${AssistWords.clock(it.from)} ${it.title}" }, alarm?.let { t(sv, "Väcker ", "Alarm ") + AssistWords.clock(java.time.Instant.ofEpochMilli(it.at).atZone(now.zone)) }).joinToString("  ·  ")
-                later(7_000) { NeonOverlayService.current?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) }
-                Reply(Glyph.Moon, t(sv, "God natt", "Good night"), detail, say = t(sv, "God natt." + (first?.let { " ${up(AssistWords.clockSaid(it.from, true))} har du ${it.title}." } ?: ""), "Good night." + (first?.let { " You have ${it.title} at ${AssistWords.clockSaid(it.from, false)}." } ?: "")), aloud = true, undo = { back(c, l) }, act = Act.Night)
+                val stop = dark(7_000)
+                Reply(Glyph.Moon, t(sv, "God natt", "Good night"), detail, say = t(sv, "God natt." + (first?.let { " ${up(AssistWords.clockSaid(it.from, true))} har du ${it.title}." } ?: ""), "Good night." + (first?.let { " You have ${it.title} at ${AssistWords.clockSaid(it.from, false)}." } ?: "")), aloud = true, undo = { stop(); back(c, l) }, act = Act.Night)
             }
             Ask.SceneKind.GoodMorning -> {
                 all(true, 0.8f, LightTone.Soft, 6_000)
@@ -641,30 +794,67 @@ internal object AssistDo {
         else -> HomeWeather.words(k).lowercase()
     }
 
-    private suspend fun weather(c: Context, day: LocalDate?, now: ZonedDateTime, sv: Boolean): Reply {
-        val f = withTimeoutOrNull(6_000) { withContext(Dispatchers.IO) { HomeWeather.forecast(c) } } ?: return Reply(Glyph.Cloud, t(sv, "Inget väder just nu", "No weather right now"), t(sv, "Välj ort i Inställningar", "Choose a place in Settings"))
+    /** The hour in another part of the world. */
+    private fun clockIn(place: String, now: ZonedDateTime, sv: Boolean): Reply {
+        val z = Places.zone(place.lowercase()) ?: return Reply(Glyph.Clock, t(sv, "Jag vet inte vad klockan är i ${up(place)}", "I don’t know the time in ${up(place)}"), act = Act.Lost)
+        val there = now.withZoneSameInstant(z)
+        val h = (there.offset.totalSeconds - now.offset.totalSeconds) / 1800 / 2f
+        val much = (if (h % 1f == 0f) "${kotlin.math.abs(h).toInt()}" else "%.1f".format(kotlin.math.abs(h)).replace('.', if (sv) ',' else '.'))
+        val far = if (h == 0f) t(sv, "Samma tid som här", "The same as here") else if (h > 0) t(sv, "$much h före", "$much h ahead") else t(sv, "$much h efter", "$much h behind")
+        val day = if (there.toLocalDate() == now.toLocalDate()) "" else "  ·  " + AssistWords.day(there.toLocalDate(), now.toLocalDate(), sv)
+        return Reply(Glyph.Clock, AssistWords.clock(there), "${up(place)}  ·  $far$day", say = t(sv, "I ${up(place)} är klockan ${AssistWords.clockSaid(there, true)}.", "It's ${AssistWords.clockSaid(there, false)} in ${up(place)}."), aloud = true, act = Act.Clock)
+    }
+
+    /** Which day something falls on, and how long until then. */
+    private fun dayOf(d: LocalDate, name: String?, today: LocalDate, sv: Boolean): Reply {
+        val l = if (sv) java.util.Locale("sv") else java.util.Locale.ENGLISH
+        val s = d.format(java.time.format.DateTimeFormatter.ofPattern(if (sv) "EEEE d MMMM" else "EEEE, MMMM d", l))
+        val n = d.toEpochDay() - today.toEpochDay()
+        val far = when { n == 0L -> t(sv, "idag", "today"); n == 1L -> t(sv, "imorgon", "tomorrow"); n < 0 -> t(sv, "för ${-n} dagar sedan", "${-n} days ago"); else -> t(sv, "om $n dagar", "in $n days") }
+        return Reply(Glyph.Calendar, up(s), if (name != null) "${up(name)}  ·  $far" else up(far), say = t(sv, (if (name != null) "${up(name)} är " else "Det är ") + "$s, $far.", (if (name != null) "${up(name)} is " else "That's ") + "$s, $far."), aloud = true, act = Act.Calendar)
+    }
+
+    private suspend fun weather(c: Context, a: Ask.Weather, now: ZonedDateTime, sv: Boolean): Reply {
+        val day = a.day
+        val f = withTimeoutOrNull(6_000) { withContext(Dispatchers.IO) { if (a.place != null) HomeWeather.elsewhere(c, a.place) else HomeWeather.forecast(c) } } ?: return if (a.place != null) Reply(Glyph.Cloud, t(sv, "Jag hittar inget väder för ${up(a.place)}", "I can’t find the weather in ${up(a.place)}"), act = Act.Lost) else Reply(Glyph.Cloud, t(sv, "Inget väder just nu", "No weather right now"), t(sv, "Välj ort i Inställningar", "Choose a place in Settings"))
         val today = now.toLocalDate()
         fun glyph(k: WeatherKind) = when (k.name) { "Clear" -> Glyph.Sun; "Rain", "Drizzle", "Showers" -> Glyph.Rain; "Snow" -> Glyph.Snow; "Storm", "Thunder" -> Glyph.Storm; "Fog" -> Glyph.Fog; else -> Glyph.Cloud }
         /** (what one feels first of it: thunder, then what falls, then the cold, the heat or the wind) */
         fun act(k: WeatherKind, deg: Int, wind: Int = 0) = when (glyph(k)) { Glyph.Storm -> Act.Storm; Glyph.Rain -> Act.Rain; Glyph.Snow -> Act.Snow; else -> if (wind >= 10) Act.Wind else if (deg <= -5) Act.Cold else if (deg >= 27) Act.Hot else if (glyph(k) == Glyph.Sun) Act.Sun else Act.Cloud }
         fun deg(n: Int) = AssistWords.number(n, sv)
+        val where = if (a.place == null) "" else f.now.place + "  ·  "
+        val there = if (a.place == null) "" else t(sv, " i ${f.now.place}", " in ${f.now.place}")
+        // (another place's midnights are its own: its days are counted from the first, which is today)
+        fun on(d: LocalDate) = if (a.place != null) f.days.getOrNull((d.toEpochDay() - today.toEpochDay()).toInt()) else f.days.firstOrNull { java.time.Instant.ofEpochMilli(it.at).atZone(now.zone).toLocalDate() == d }
+        if (day != null && a.days > 1) {
+            val l = (0L until a.days).mapNotNull { n -> day.plusDays(n).let { d -> on(d)?.let { d to it } } }.ifEmpty { return Reply(Glyph.Cloud, t(sv, "Så långt fram ser jag inte", "I can’t see that far"), act = Act.Lost) }
+            fun name(d: LocalDate) = d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, if (sv) java.util.Locale("sv") else java.util.Locale.ENGLISH).trimEnd('.')
+            val wet = l.filter { (_, x) -> glyph(x.kind) in setOf(Glyph.Rain, Glyph.Snow, Glyph.Storm) }
+            val low = l.minOf { it.second.low }; val high = l.maxOf { it.second.high }
+            val most = l.groupingBy { it.second.kind }.eachCount().maxByOrNull { it.value }!!.key
+            val detail = if (l.size <= 2) l.joinToString("  ·  ") { (d, x) -> "${name(d)} ${x.high}° ${sky(x.kind, sv)}" } else if (wet.isEmpty()) t(sv, "Uppehåll alla dagar", "Dry every day") else t(sv, "Blött ", "Wet ") + wet.take(4).joinToString(", ") { name(it.first) }
+            val fall = if (wet.isEmpty()) t(sv, "Uppehåll alla dagar.", "Dry all the way.") else wet.take(3).joinToString(t(sv, " och ", " and ")) { (d, x) -> "${sky(x.kind, sv)} ${AssistWords.day(d, today, sv)}" }.let { up(it) + "." }
+            return Reply(glyph(most), "$low° ${t(sv, "till", "to")} $high°", where + up(detail), say = t(sv, "Mellan ${deg(low)} och ${deg(high)} grader$there. $fall", "Between ${deg(low)} and ${deg(high)} degrees$there. $fall"), aloud = true, act = act(most, if (high <= 0) low else high))
+        }
         if (day == null || day == today) {
             val wet = f.hours.take(10).firstOrNull { it.wet >= 50 }?.let { java.time.Instant.ofEpochMilli(it.at).atZone(now.zone) }
             val rain = wet?.let { t(sv, "Nederbörd troligt från ${it.hour}", "Likely wet from ${it.hour}:00") } ?: t(sv, "Uppehåll de närmaste timmarna", "Dry for the next hours")
-            return Reply(glyph(f.now.kind), "${f.now.celsius}°", "${up(sky(f.now.kind, sv))}  ·  $rain", say = t(sv, "Det är ${deg(f.now.celsius)} grader och ${sky(f.now.kind, true)}. $rain.", "It's ${deg(f.now.celsius)} degrees and ${sky(f.now.kind, false)}. $rain."), aloud = true, act = act(f.now.kind, f.now.celsius, f.wind))
+            return Reply(glyph(f.now.kind), "${f.now.celsius}°", "$where${up(sky(f.now.kind, sv))}  ·  $rain", say = t(sv, "Det är ${deg(f.now.celsius)} grader och ${sky(f.now.kind, true)}$there. $rain.", "It's ${deg(f.now.celsius)} degrees and ${sky(f.now.kind, false)}$there. $rain."), aloud = true, act = act(f.now.kind, f.now.celsius, f.wind))
         }
-        val d = f.days.firstOrNull { java.time.Instant.ofEpochMilli(it.at).atZone(now.zone).toLocalDate() == day } ?: return Reply(Glyph.Cloud, t(sv, "Så långt fram ser jag inte", "I can’t see that far"))
+        val d = on(day) ?: return Reply(Glyph.Cloud, t(sv, "Så långt fram ser jag inte", "I can’t see that far"))
         val w = AssistWords.day(day, today, sv)
-        return Reply(glyph(d.kind), "${d.low}° ${t(sv, "till", "to")} ${d.high}°", "${up(w)}  ·  ${sky(d.kind, sv)}", say = t(sv, "${up(w)} blir det ${sky(d.kind, true)} och upp till ${deg(d.high)} grader.", "${up(w)}: ${sky(d.kind, false)}, up to ${deg(d.high)} degrees."), aloud = true, act = act(d.kind, if (d.high <= 0) d.low else d.high))
+        return Reply(glyph(d.kind), "${d.low}° ${t(sv, "till", "to")} ${d.high}°", "$where${up(w)}  ·  ${sky(d.kind, sv)}", say = t(sv, "${up(w)} blir det ${sky(d.kind, true)}$there och upp till ${deg(d.high)} grader.", "${up(w)}$there: ${sky(d.kind, false)}, up to ${deg(d.high)} degrees."), aloud = true, act = act(d.kind, if (d.high <= 0) d.low else d.high))
     }
 
     private fun none(c: Context, profile: String, sv: Boolean) = if (Calendars.links(c, profile).isNotEmpty()) null else Reply(Glyph.Calendar, t(sv, "Ingen kalender är kopplad", "No calendar is linked"), t(sv, "Settings › Voice & calendar", "Settings › Voice & calendar"))
 
     private suspend fun agenda(c: Context, profile: String, day: LocalDate?, days: Int, now: ZonedDateTime, sv: Boolean): Reply {
-        unread(c, profile, sv)?.let { return it }
         val d = day ?: now.toLocalDate()
+        // (what one asked to be reminded of is as much of the day as what stands in a calendar)
+        val told = mine(now)
+        unread(c, profile, sv)?.let { no -> if (told.none { it.from.toLocalDate() in d..d.plusDays(days - 1L) }) return no }
         if (!Calendars.sees(d.plusDays(days - 1L))) return Reply(Glyph.Calendar, t(sv, "Så långt fram ser jag inte", "I can’t see that far"), t(sv, "Jag läser två månader framåt", "I read two months ahead"), act = Act.Lost)
-        val all = (0L until days).flatMap { Calendars.on(d.plusDays(it)) }.distinct().filter { it.day || it.to.isAfter(now) }
+        val all = (0L until days).flatMap { n -> val x = d.plusDays(n); val own = told.filter { it.from.toLocalDate() == x }; Calendars.on(x).let { l -> if (own.isEmpty()) l else (l + own).sortedBy { e -> if (e.day) 0L else e.from.toEpochSecond() } } }.distinct().filter { it.day || !it.to.isBefore(now) }
         if (days > 1) return several(d, days, all, now, sv)
         val w = AssistWords.day(d, now.toLocalDate(), sv)
         if (all.isEmpty()) {
@@ -678,6 +868,8 @@ internal object AssistDo {
             say = t(sv, "${up(w)} har du ", "${up(w)} you have ") + (if (n == 1) said(all[0]) else all.take(3).dropLast(if (n <= 3) 1 else 0).joinToString(", ") { said(it) } + (if (n <= 3) t(sv, " och ", " and ") + said(all.last()) else t(sv, ", och ${AssistWords.number(n - 3, true)} till", ", and ${AssistWords.number(n - 3, false)} more"))) + ".", aloud = true)
     }
 
+    private fun mine(now: ZonedDateTime) = AssistTimers.all.filter { it.kind == AssistTimers.Kind.Remind && it.label != null && !it.atEnd }.map { Event("", up(it.label!!), at(it), at(it)) }
+
     /** Why nothing can be said of the day: no calendar, or none that has answered yet. Null: it knows. An empty day is only said of a calendar that was read. */
     private suspend fun unread(c: Context, profile: String, sv: Boolean): Reply? {
         if (Calendars.knows(profile)) return null
@@ -690,7 +882,7 @@ internal object AssistDo {
     /** A weekend or a week: each thing with its day. */
     private fun several(d: LocalDate, days: Int, all: List<Event>, now: ZonedDateTime, sv: Boolean): Reply {
         val today = now.toLocalDate()
-        val w = if (days == 2) t(sv, "i helgen", "this weekend").let { if (d.isAfter(today.plusDays(6))) t(sv, "helgen den ${d.dayOfMonth}", "the weekend of the ${d.dayOfMonth}") else it } else if (d == today) t(sv, "i veckan", "this week") else t(sv, "nästa vecka", "next week")
+        val w = if (days >= 20) d.month.getDisplayName(java.time.format.TextStyle.FULL, if (sv) java.util.Locale("sv") else java.util.Locale.ENGLISH).let { t(sv, "i $it", "in $it") } else if (days == 2) t(sv, "i helgen", "this weekend").let { if (d.isAfter(today.plusDays(6))) t(sv, "helgen den ${d.dayOfMonth}", "the weekend of the ${d.dayOfMonth}") else it } else if (d == today) t(sv, "i veckan", "this week") else t(sv, "nästa vecka", "next week")
         if (all.isEmpty()) return Reply(Glyph.Calendar, t(sv, "Inget $w", "Nothing $w"), t(sv, "Dagarna är dina", "The days are yours"), say = t(sv, "Du har inget $w.", "You have nothing $w."), aloud = true)
         fun day(e: Event) = e.from.toLocalDate().let { if (it.isBefore(d)) d else it }
         fun short(e: Event) = day(e).dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, if (sv) java.util.Locale("sv") else java.util.Locale.ENGLISH).trimEnd('.')
@@ -701,6 +893,8 @@ internal object AssistDo {
     }
 
     private suspend fun agendaWhen(c: Context, profile: String, what: String, now: ZonedDateTime, sv: Boolean): Reply {
+        // ("när är äggen klara": what runs is nearer than any calendar)
+        labelled(AssistTimers.timers, what)?.let { o -> val left = o.left(System.currentTimeMillis()); return Reply(Glyph.Timer, AssistWords.left(left), t(sv, "${AssistWords.forWhat(o.label)} klockan ${AssistWords.clock(at(o))}", "${AssistWords.forWhat(o.label)} at ${AssistWords.clock(at(o))}"), say = t(sv, "Om ${AssistWords.length(left, true)}.", "In ${AssistWords.length(left, false)}."), aloud = true, key = "t${o.id}") }
         // (a reminder of one's own counts as much as a meeting)
         val mine = AssistTimers.all.filter { it.kind != AssistTimers.Kind.Timer && it.label != null }.map { Event("", it.label!!, java.time.Instant.ofEpochMilli(it.at).atZone(now.zone), java.time.Instant.ofEpochMilli(it.at).atZone(now.zone)) }
         if (mine.isEmpty()) unread(c, profile, sv)?.let { return it }
@@ -708,6 +902,7 @@ internal object AssistDo {
         val meeting = re("^(?:möte|möten|meeting|appointment)$").containsMatchIn(what)
         // ("tandläkaren" is found in "Tandläkare Anna": by any of its words)
         val e = (if (meeting) come.firstOrNull { !it.day } else null) ?: come.firstOrNull { x -> SoundAlike.fit(SoundAlike.name(x.title), SoundAlike.name(what)) > 0.75f || x.title.split(' ').any { w -> w.length > 3 && SoundAlike.fit(SoundAlike.name(w), SoundAlike.name(what)) > 0.8f } }
+            ?: Feasts.of(what, now.toLocalDate())?.let { return dayOf(it, what, now.toLocalDate(), sv) }
             ?: return Reply(Glyph.Calendar, t(sv, "Det hittar jag inte", "I can’t find that"), t(sv, "”${up(what)}” står inte de närmaste två månaderna", "“${up(what)}” isn’t in the next two months"), say = t(sv, "Det står inte i kalendern.", "It's not in the calendar."), aloud = true)
         val w = AssistWords.day(e.from.toLocalDate(), now.toLocalDate(), sv)
         val left = java.time.Duration.between(now, e.from).toMillis()

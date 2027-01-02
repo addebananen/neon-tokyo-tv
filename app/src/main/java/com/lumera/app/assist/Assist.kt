@@ -51,6 +51,8 @@ internal data class Reply(
     val act: Act = Act.Nod,
     /** The drop on the island it is about ([Drop.key]): that stands there, alive, instead of words. */
     val key: String? = null,
+    /** And the one set in the same breath, which stands beside it. */
+    val near: String? = null,
     /** How long it stands at least, for what nobody asked for just now and may not be looking at. */
     val stays: Long = 0L,
     /** What the die shows. */
@@ -90,6 +92,9 @@ internal object Assist : VoiceHears {
     private var work: Job? = null
     private var pending: Ask? = null
     private var lastUndo: (suspend () -> Unit)? = null
+    /** What was meant last, and when: a minute after it a sentence may still be about the same ([Follow]). */
+    private var last: Meaning? = null
+    private var lastAt = 0L
     private var saidAt = 0L
     private var pressedAt = 0L
     private var held = false
@@ -192,6 +197,7 @@ internal object Assist : VoiceHears {
         listen(hold)
         // (the calendar is read again as one begins to speak: it is there when it is asked for)
         Calendars.refresh(c, profile)
+        scope.launch(Dispatchers.Default) { runCatching { AssistLibrary.load(c) } }
     }
 
     private fun listen(hold: Boolean = false) {
@@ -321,12 +327,19 @@ internal object Assist : VoiceHears {
             val who = profile
             val more = pending
             pending = null
+            val before = last?.takeIf { SystemClock.uptimeMillis() - lastAt < TALK_MS }
+            var instead = false
             val reply = runCatching {
                 val m = withContext(Dispatchers.Default) {
                     val now = ZonedDateTime.now()
-                    val meant = Understand.of(readings, AssistLibrary.load(c), now, AssistPrefs.name(c, who), AssistPrefs.swedishBefore(c), free, near)
-                    if (more != null) AssistDo.filled(more, meant, now) else meant
+                    val lib = AssistLibrary.load(c); val name = AssistPrefs.name(c, who); val sv = AssistPrefs.swedishBefore(c)
+                    val meant = Understand.of(readings, lib, now, name, sv, free, near)
+                    val again = { s: String -> Understand.of(listOf(s to 0f), lib, now, name, sv) }
+                    if (more != null) AssistDo.filled(more, meant, now, again) else before?.let { Follow.of(it, meant, now, again) }?.let { instead = it.instead; it.m } ?: meant
                 }
+                if (m.ask !is Ask.Unknown && m.ask !is Ask.Never && m.ask !is Ask.Yes) { last = if (m.ask is Ask.Undo) null else m.then ?: m; lastAt = SystemClock.uptimeMillis() }
+                // ("nej, jag menade tolv": the ten is taken away as the twelve is set)
+                if (instead) { lastUndo?.takeIf { SystemClock.uptimeMillis() - saidAt < TALK_MS }?.let { u -> lastUndo = null; u() } }
                 // (on the island stands what it took it for, not every letter it heard)
                 words = m.text.ifBlank { words }
                 AssistPrefs.setSwedish(c, m.swedish)
@@ -334,7 +347,10 @@ internal object Assist : VoiceHears {
                 if (m.ask is Ask.Undo) undone(m.swedish) else {
                     val one = AssistDo.run(c, m, who)
                     val next = m.then
-                    if (next == null) one else AssistDo.together(one, AssistDo.run(c, next.copy(swedish = m.swedish), who))
+                    val r = if (next == null) one else AssistDo.together(one, AssistDo.run(c, next.copy(swedish = m.swedish), who))
+                    // ("ångra" is for the last thing done: never for the one before it)
+                    if (r.undo == null && r.act != Act.Lost && AssistDo.does(m.ask)) lastUndo = null
+                    r
                 }
             }.getOrElse { e ->
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -476,6 +492,17 @@ internal object Assist : VoiceHears {
         Log.i(TAG, "${t.kind} is due")
         // (one is in the middle of saying something: it waits its turn, a moment)
         if (face is Face.Listening || face is Face.Thinking) { main.postDelayed({ due(t) }, 2_500L); return }
+        // (it was for when what plays is over, and that is not yet: it was paused on the way)
+        if (t.atEnd) {
+            scope.launch {
+                val left = runCatching { AssistDo.left(c) }.getOrNull()
+                val now = System.currentTimeMillis()
+                if (left != null && now - t.from < 12 * 3_600_000L) AssistTimers.back(c, listOf(t.copy(at = now + left + 5_000L))) else due(t.copy(atEnd = false))
+            }
+            return
+        }
+        // (one reminder is still being read: the next comes after it)
+        (face as? Face.Answer)?.reply?.takeIf { it.stays >= REMINDS_MS && SystemClock.uptimeMillis() - shownAt < 7_000L }?.let { main.postDelayed({ due(t) }, 7_200L - (SystemClock.uptimeMillis() - shownAt)); return }
         // (a wish kept until now: done as if it had just been said, and never in the way of one who speaks)
         if (t.kind == AssistTimers.Kind.Do) {
             scope.launch {
@@ -500,7 +527,7 @@ internal object Assist : VoiceHears {
                 if (slept) delay(WAKES_MS)
                 lower(true)
                 bell = AssistBell().also { it.start(rising = false, times = 1) }
-                show(Reply(Glyph.Bell, title, if (t.swedish) "Påminnelse" else "Reminder", say = title, stays = 20_000L))
+                show(Reply(Glyph.Bell, title, if (t.swedish) "Påminnelse" else "Reminder", say = title, stays = REMINDS_MS))
                 delay(2_600L)
                 bell = null
                 if (!speaking) lower(false)
@@ -585,6 +612,9 @@ internal object Assist : VoiceHears {
             say = if (swedish) "Hej, jag heter ${v.title}. Ska vi se en film ikväll?" else "Hi, I’m ${v.title}. Shall we watch a film tonight?", aloud = true, act = Act.Me), by = v)
     }
 
+    /** How long what was meant last is still talked of. */
+    private const val TALK_MS = 60_000L
+    private const val REMINDS_MS = 20_000L
     private const val HOLD_MS = 420L
     private const val MEANT_MS = 700L
     private const val SLOW_MS = 10_000L

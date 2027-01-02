@@ -159,7 +159,10 @@ internal object HomeWeather {
         return fetched
     }
 
-    private suspend fun fetch(context: Context, place: WeatherPlace): Forecast? = withContext(Dispatchers.IO) {
+    /** The weather of another place, asked about once: nothing of it is kept, and Home goes on showing its own. */
+    suspend fun elsewhere(context: Context, name: String): Forecast? = find(name, 1).firstOrNull()?.let { fetch(context, it, keeps = false) }
+
+    private suspend fun fetch(context: Context, place: WeatherPlace, keeps: Boolean = true): Forecast? = withContext(Dispatchers.IO) {
         val url = String.format(
             Locale.ROOT,
             "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f" +
@@ -172,6 +175,7 @@ internal object HomeWeather {
         val json = get(url) ?: return@withContext null
         val at = System.currentTimeMillis()
         val forecast = runCatching { parse(json, place.name, at) }.getOrNull() ?: return@withContext null
+        if (!keeps) return@withContext forecast
         val text = JSONObject().put("json", json).put("p", place.name).put("t", at).toString()
         prefs(context).edit().putString(FORECAST, text)
             .putFloat(SUN_LA, place.latitude.toFloat()).putFloat(SUN_LO, place.longitude.toFloat()).apply()

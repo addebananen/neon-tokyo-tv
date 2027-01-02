@@ -32,6 +32,7 @@ for _ in $(seq 1 30); do adb logcat -d -s NeonOverlay:I | grep -q Connected && b
 sleep 4
 v_say assist:face "day 12"; sleep 9
 v_shot rost-hem-med-kalender
+v_say assist:face "listen"; sleep 3; v_shot rost-lyssnar-forst; v_say assist:close; sleep 1
 v_say assist:face "listen Jag vill se Interst"; sleep 5; v_shot rost-lyssnar
 v_say assist:close; sleep 1
 v_ask "sätt en timer på tio minuter för äggen" Timer rost-timer-svar
@@ -43,11 +44,20 @@ sleep 2; v_shot rost-tva-timrar-vila
 v_ask "hur lång tid är det kvar" TimerLeft rost-hur-lange-kvar
 sleep 3
 v_ask "vad har jag imorgon" Agenda rost-vad-har-jag-imorgon
+v_ask "och på måndag då" Agenda
 v_ask "när är tandläkaren" AgendaWhen rost-nar-ar-tandlakaren
 v_ask "påminn mig om att ringa hem klockan åtta" Remind rost-paminnelse
 v_ask "väck mig varje vardag klockan sju" Alarm rost-vackning-varje-vardag
 v_ask "pausa om tio minuter" Later rost-pausa-om-tio-minuter
+v_ask "vilka påminnelser har jag" Waiting rost-paminnelser
+v_ask "vad är klockan i tokyo" ClockIn rost-klockan-i-tokyo
+v_ask "när är midsommar" DayOf rost-midsommar
 v_ask "sätt två timrar, en på fem minuter och en på tio" Timer rost-tva-timrar-i-en-mening
+# (a talk goes on: the one just set is the one that is changed)
+v_ask "tio minuter för pastan" Timer
+v_ask "nej jag menade tolv" Timer rost-nej-tolv
+v_ask "stoppa timern för såsen" TimerStop rost-ingen-sadan-timer
+v_ask "stäng inte av filmen" Never
 v_ask "spara dune till senare" Save rost-sparad-till-senare
 v_ask "höj volymen" Volume
 v_ask "ångra" Undo
@@ -85,7 +95,10 @@ adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel
 sleep 24; v_shot rost-installningar
 adb shell input keyevent DPAD_DOWN; sleep 1; adb shell input keyevent DPAD_CENTER; sleep 4; v_shot rost-valj-rost
 # (its PC stands last on the page)
-adb shell input keyevent BACK; sleep 3; for _ in 1 2 3 4 5 6 7 8 9 10; do adb shell input keyevent DPAD_DOWN; sleep 0.4; done; sleep 2
+adb shell input keyevent BACK; sleep 3
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel settings:Voice > /dev/null 2>&1; sleep 8
+for _ in 1 2 3 4 5 6 7 8 9 10 11; do adb shell input keyevent DPAD_DOWN; sleep 0.4; done; sleep 2
+adb shell input keyevent DPAD_CENTER; sleep 4; v_shot rost-koppla-datorn
 v_say assist:face "pc 482913"; sleep 3; v_shot rost-din-dator-siffror; v_say assist:face "pc"; sleep 3; v_shot rost-din-dator; v_say assist:face off; sleep 1
 adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 3
 

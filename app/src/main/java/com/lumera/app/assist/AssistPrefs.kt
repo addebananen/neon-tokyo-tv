@@ -52,6 +52,9 @@ internal object AssistPrefs {
     fun setReady(c: Context, on: Boolean) = p(c).edit().putBoolean("ready", on).apply()
     fun swedishBefore(c: Context) = p(c).getBoolean("sv", true)
     fun setSwedish(c: Context, sv: Boolean) { if (sv != swedishBefore(c)) p(c).edit().putBoolean("sv", sv).apply() }
+    /** The lamps meant where no room is said: the one the TV stands in. Null: all of them. */
+    fun room(c: Context) = p(c).getString("room", null)?.takeIf { it.isNotBlank() }
+    fun setRoom(c: Context, n: String?) = p(c).edit().putString("room", n.orEmpty()).apply()
     fun lastPick(c: Context) = p(c).getString("pick", null)
     fun setPick(c: Context, n: String) = p(c).edit().putString("pick", n).apply()
 }

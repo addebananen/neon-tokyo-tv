@@ -72,7 +72,7 @@ class VoiceService : Service() {
             TAPPED -> holding = false
             CANCEL -> { turn++; saying++ }
             SAY -> say(m.data.getString("text").orEmpty(), m.arg1 == 1, m.data.getFloatArray("of") ?: FloatArray(10).also { it[2] = 1f }, m.data.getFloat("small", 1f))
-            NAMES -> mind.execute { learn() }
+            NAMES -> { val e = m.data.getStringArray("event")?.toList().orEmpty(); mind.execute { events = e; learn() } }
         }
         true
     })
@@ -116,13 +116,16 @@ class VoiceService : Service() {
     private fun learn() {
         runCatching {
             val t = SystemClock.elapsedRealtime()
-            val own = names(File(filesDir, NAMES_FILE).takeIf { it.exists() }?.readLines().orEmpty())
+            val own = names(File(filesDir, NAMES_FILE).takeIf { it.exists() }?.readLines().orEmpty() + events.map { "event\t$it" })
             val said = names(assets.open("assist/words.txt").bufferedReader().readLines().filter { it.isNotBlank() && it[0] != '#' }.flatMap { l -> l.substringAfter(": ").split(';').map { l.substringBefore(':') + "\t" + it } })
             val all = (own.keys + said.keys).associateWith { k -> (own[k].orEmpty() + said[k].orEmpty()).distinct() }
             lm = SpeechLm(SpeechText(assets.open("assist/phrases.txt").bufferedReader().readLines(), all).lines())
             Log.i(TAG, "learned ${all.values.sumOf { it.size }} names in ${SystemClock.elapsedRealtime() - t} ms")
         }.onFailure { Log.w(TAG, "could not learn the names", it) }
     }
+
+    /** What stands in the calendar, told when it is there ([VoiceLink]); never in a file. */
+    private var events: List<String> = emptyList()
 
     private fun names(lines: List<String>) = lines.filter { '\t' in it }.groupBy({ it.substringBefore('\t') }, { it.substringAfter('\t') })
 

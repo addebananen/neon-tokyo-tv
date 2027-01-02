@@ -18,7 +18,9 @@ internal object AssistTimers {
     enum class Kind { Timer, Alarm, Remind, Do }
 
     /** [days]: it comes again on these days of the week (1 Monday); [lit]: the lamps come up with it. */
-    data class One(val id: Long, val kind: Kind, val label: String?, val at: Long, val from: Long, val swedish: Boolean, val days: Set<Int> = emptySet(), val lit: Boolean = false) {
+    data class One(val id: Long, val kind: Kind, val label: String?, val at: Long, val from: Long, val swedish: Boolean, val days: Set<Int> = emptySet(), val lit: Boolean = false,
+        /** Days of it that were said to be left out. */ val out: Set<Long> = emptySet(),
+        /** It is for when what plays is over: looked at again as it falls, should that have been paused. */ val atEnd: Boolean = false) {
         fun left(now: Long) = (at - now).coerceAtLeast(0)
         fun share(now: Long) = if (at <= from) 0f else ((at - now).toFloat() / (at - from)).coerceIn(0f, 1f)
     }
@@ -45,10 +47,10 @@ internal object AssistTimers {
 
     internal fun read(text: String?): List<One> = runCatching {
         val a = JSONArray(text ?: return emptyList())
-        (0 until a.length()).map { i -> a.getJSONObject(i).let { o -> One(o.getLong("id"), Kind.valueOf(o.getString("k")), o.optString("l").ifEmpty { null }, o.getLong("at"), o.getLong("from"), o.optBoolean("sv", true), o.optString("d").split(',').mapNotNull { it.toIntOrNull() }.toSet(), o.optBoolean("lit")) } }.sortedBy { it.at }
+        (0 until a.length()).map { i -> a.getJSONObject(i).let { o -> One(o.getLong("id"), Kind.valueOf(o.getString("k")), o.optString("l").ifEmpty { null }, o.getLong("at"), o.getLong("from"), o.optBoolean("sv", true), o.optString("d").split(',').mapNotNull { it.toIntOrNull() }.toSet(), o.optBoolean("lit"), o.optString("o").split(',').mapNotNull { it.toLongOrNull() }.toSet(), o.optBoolean("end")) } }.sortedBy { it.at }
     }.getOrDefault(emptyList())
 
-    internal fun write(l: List<One>): String = JSONArray().apply { l.forEach { t -> put(JSONObject().put("id", t.id).put("k", t.kind.name).put("l", t.label ?: "").put("at", t.at).put("from", t.from).put("sv", t.swedish).apply { if (t.days.isNotEmpty()) put("d", t.days.sorted().joinToString(",")); if (t.lit) put("lit", true) }) } }.toString()
+    internal fun write(l: List<One>): String = JSONArray().apply { l.forEach { t -> put(JSONObject().put("id", t.id).put("k", t.kind.name).put("l", t.label ?: "").put("at", t.at).put("from", t.from).put("sv", t.swedish).apply { if (t.days.isNotEmpty()) put("d", t.days.sorted().joinToString(",")); if (t.lit) put("lit", true); if (t.out.isNotEmpty()) put("o", t.out.joinToString(",")); if (t.atEnd) put("end", true) }) } }.toString()
 
     private fun set(c: Context, l: List<One>) {
         all = l.sortedBy { it.at }.take(MOST)
@@ -57,9 +59,9 @@ internal object AssistTimers {
         onChange?.invoke()
     }
 
-    fun add(c: Context, kind: Kind, label: String?, at: Long, swedish: Boolean, now: Long = System.currentTimeMillis(), days: Set<Int> = emptySet(), lit: Boolean = false): One {
+    fun add(c: Context, kind: Kind, label: String?, at: Long, swedish: Boolean, now: Long = System.currentTimeMillis(), days: Set<Int> = emptySet(), lit: Boolean = false, atEnd: Boolean = false): One {
         load(c)
-        val t = One((all.maxOfOrNull { it.id } ?: 0L) + 1, kind, label, at, now, swedish, days, lit)
+        val t = One((all.maxOfOrNull { it.id } ?: 0L) + 1, kind, label, at, now, swedish, days, lit, atEnd = atEnd)
         set(c, all + t)
         return t
     }
@@ -68,6 +70,30 @@ internal object AssistTimers {
     fun back(c: Context, l: List<One>) { load(c); set(c, all.filter { x -> l.none { it.id == x.id } } + l) }
 
     fun take(c: Context, ids: Collection<Long>) { load(c); if (all.any { it.id in ids }) set(c, all.filter { it.id !in ids }) }
+
+    /** It rings on [day]. */
+    fun rings(t: One, day: java.time.LocalDate): Boolean {
+        val zone = java.time.ZoneId.systemDefault(); val at = java.time.Instant.ofEpochMilli(t.at).atZone(zone)
+        if (t.days.isEmpty()) return at.toLocalDate() == day
+        return day.toEpochDay() !in t.out && !day.isBefore(at.toLocalDate()) && SpokenTime.nextOn(at, t.days, day.atStartOfDay(zone).minusSeconds(1)).toLocalDate() == day
+    }
+
+    /** One that comes again and again, left out on [day] only. */
+    fun without(c: Context, id: Long, day: java.time.LocalDate): One? {
+        load(c)
+        val t = all.firstOrNull { it.id == id } ?: return null
+        val n = after(t.copy(out = t.out + day.toEpochDay()), java.time.Instant.ofEpochMilli(t.at - 1).atZone(java.time.ZoneId.systemDefault()))
+        set(c, all.map { if (it.id == id) n else it })
+        return n
+    }
+
+    /** The next time of [t] after [now], past the days it is left out; the ones gone by are forgotten. */
+    private fun after(t: One, now: java.time.ZonedDateTime): One {
+        var at = SpokenTime.nextOn(java.time.Instant.ofEpochMilli(t.at).atZone(now.zone), t.days, now)
+        var n = 0
+        while (at.toLocalDate().toEpochDay() in t.out && n++ < 60) at = SpokenTime.nextOn(at, t.days, at)
+        return t.copy(at = at.toInstant().toEpochMilli(), out = t.out.filter { it >= now.toLocalDate().toEpochDay() }.toSet())
+    }
 
     /** What the next one is given more of; the whole grows with it, so the water does not jump. */
     fun more(c: Context, id: Long, ms: Long): One? {
@@ -85,7 +111,7 @@ internal object AssistTimers {
         if (d.isNotEmpty()) {
             val zone = java.time.ZoneId.systemDefault(); val t = java.time.Instant.ofEpochMilli(now).atZone(zone)
             var id = all.maxOf { it.id }
-            val again = d.filter { it.days.isNotEmpty() }.map { it.copy(id = ++id, from = now, at = SpokenTime.nextOn(java.time.Instant.ofEpochMilli(it.at).atZone(zone), it.days, t).toInstant().toEpochMilli()) }
+            val again = d.filter { it.days.isNotEmpty() }.map { after(it, t).copy(id = ++id, from = now) }
             set(c, all - d.toSet() + again)
         }
         return d

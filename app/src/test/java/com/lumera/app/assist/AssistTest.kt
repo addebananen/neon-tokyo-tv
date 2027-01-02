@@ -171,6 +171,46 @@ class AssistTest {
         assertTrue(f(Ask.Remind("tvätten", null), "släck ljuset") is Ask.Lights)
     }
 
+    @Test fun notMeantForTheBox() {
+        for (t in listOf("stäng inte av filmen", "släck inte", "don't turn it off")) assertTrue(t, ask(t).ask is Ask.Never)
+        for (t in listOf("vad ska vi äta ikväll", "han sa att han kommer sen", "när kom interstellar", "jag älskar dig", "det där var ju barbie")) assertFalse(t, ask(t).let { it.ask is Ask.Play || it.ask is Ask.Lights || it.ask is Ask.Standby || it.ask is Ask.Timer || it.ask is Ask.Opinion })
+        assertEquals(Ask.WhatSaid, ask("vad sa han").ask); assertEquals(Ask.Media(Ask.Press.Play), ask("fortsätt spela").ask)
+    }
+
+    /** What is said after something else is about that. */
+    private fun then(vararg t: String): Follow.Next? { var last = ask(t[0]); var n: Follow.Next? = null; for (x in t.drop(1)) { n = Follow.of(last, ask(x), now, ::ask); last = n?.m ?: ask(x) }; return n }
+
+    @Test fun aTalkGoesOn() {
+        assertTrue(Sentence.room("i hallen").let { r -> (then("släck i köket", "och i hallen då")!!.m.ask as Ask.Lights).let { it.where == r && it.on == false } })
+        then("tio minuter för pastan", "nej jag menade tolv")!!.let { n -> assertEquals(720_000L, (n.m.ask as Ask.Timer).ms); assertEquals("pastan", (n.m.ask as Ask.Timer).label); assertTrue(n.instead) }
+        then("väck mig klockan sju", "nej halv åtta")!!.let { assertEquals(at(7, 30, 2), (it.m.ask as Ask.Alarm).at); assertTrue(it.instead) }
+        assertEquals(LocalDate.of(2027, 1, 2), (then("hur blir vädret idag", "och imorgon")!!.m.ask as Ask.Weather).day)
+        assertEquals("Dune", then("spela interstellar", "nej dune")!!.m.film?.name)
+        // (whole by itself: what it says)
+        assertNull(then("släck i köket", "vad är klockan"))
+        // offered a film
+        val offer = Ask.Suggest("", setOf("tt1"))
+        fun said(t: String) = AssistDo.filled(offer, ask(t), now, ::ask).ask
+        assertEquals(Ask.Yes, said("ja")); assertEquals(offer, said("nej en annan")); assertEquals(Ask.Never, said("nej tack")); assertTrue(said("jag vill se dune") is Ask.Play)
+    }
+
+    @Test fun whichTimer() {
+        assertEquals("pasta", (ask("stoppa timern för pasta").ask as Ask.TimerStop).label)
+        assertEquals("#2", (AssistDo.filled(Ask.TimerStop(null, false), ask("den andra"), now, ::ask).ask as Ask.TimerStop).label)
+        assertEquals(LocalDate.of(2027, 1, 2), (ask("väck mig inte imorgon").ask as Ask.TimerStop).day)
+        assertEquals(150_000L, (ask("timer på två och en halv minut").ask as Ask.Timer).ms)
+        ask("tio minuter för pastan och fem för såsen").let { assertEquals(600_000L, (it.ask as Ask.Timer).ms); assertEquals(300_000L, (it.then!!.ask as Ask.Timer).ms) }
+        // every other day, and one day left out
+        val t = AssistTimers.One(1, AssistTimers.Kind.Alarm, null, at(7, 0, 2).toInstant().toEpochMilli(), 0, true, (1..7).toSet(), out = setOf(LocalDate.of(2027, 1, 3).toEpochDay()), atEnd = false)
+        assertEquals(listOf(t), AssistTimers.read(AssistTimers.write(listOf(t))))
+    }
+
+    @Test fun farAway() {
+        assertEquals(ZoneId.of("Asia/Tokyo"), Places.zone("tokyo")); assertTrue(ask("vad är klockan i tokyo").ask is Ask.ClockIn)
+        assertEquals(LocalDate.of(2027, 6, 25), Feasts.of("midsommar", LocalDate.of(2027, 1, 1))); assertEquals(LocalDate.of(2027, 3, 27), Feasts.of("påsk", LocalDate.of(2027, 1, 1)))
+        assertEquals("paris", (ask("hur blir vädret i paris imorgon").ask as Ask.Weather).place)
+    }
+
     @Test fun howItIsSaid() {
         assertEquals("tio minuter", AssistWords.length(600_000, true)); assertEquals("10:00", AssistWords.left(600_000))
         assertEquals("Ren".length, 3)

@@ -526,6 +526,7 @@ private fun DetailsScreenBody(
     LaunchedEffect(contentReady) {
         if (contentReady && !pageSaidUp) {
             pageSaidUp = true
+            com.lumera.app.assist.Trips.arrived()
             delay(1_000L)
             heroPlayed.value = true
             namePlayed.value = true

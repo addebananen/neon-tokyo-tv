@@ -48,6 +48,8 @@ internal class Cloth(val picture: ImageBitmap?, val mark: ImageBitmap?, val tint
 internal object Trips {
     private const val TAG = "NeonAssist"
     private const val LONGEST_MS = 4_000L
+    /** A film's page says itself when it stands ([arrived]); this long is waited for it. */
+    private const val PAGE_MS = 8_000L
     /** It stands there, pleased, for this long once it is all there. */
     private const val STAYS = 0.34f
     private val main = Handler(Looper.getMainLooper())
@@ -97,7 +99,7 @@ internal object Trips {
             }
         }
         main.removeCallbacks(tooLong)
-        main.postDelayed(tooLong, LONGEST_MS + (kind.opens * 1000).toLong())
+        main.postDelayed(tooLong, (if (kind == TripKind.Film) PAGE_MS else LONGEST_MS) + (kind.opens * 1000).toLong())
         delay((kind.opens * 1000).toLong())
         openedAt = SystemClock.uptimeMillis()
         return true
@@ -107,11 +109,16 @@ internal object Trips {
     fun front(pkg: String, className: String?) {
         if (window == null || openedAt == 0L || ready || className?.endsWith("Activity") != true && pkg == NeonOverlayService.current?.packageName) return
         Log.i(TAG, "it stands under the picture: ${SystemClock.uptimeMillis() - openedAt} ms")
+        // (a film's page is a window long before it is a page: it tells of itself, and is only waited out should it not)
+        if (trip?.kind == TripKind.Film) return
         main.postDelayed({ ready = true }, 260L)
     }
 
     /** What was asked for is a page of the app that is in front already: no window comes forward to tell of it. */
-    fun same() { if (window != null && !ready) main.postDelayed({ ready = true }, 700L) }
+    fun same() { if (window != null && !ready && trip?.kind != TripKind.Film) main.postDelayed({ ready = true }, 700L) }
+
+    /** The film's page has its picture and its words up. */
+    fun arrived() { if (window != null && openedAt != 0L && !ready && trip?.kind == TripKind.Film) { Log.i(TAG, "the page is up: ${SystemClock.uptimeMillis() - openedAt} ms"); main.postDelayed({ ready = true }, 380L) } }
 
     /** It could not be opened after all. */
     fun drop() { ready = true; trip?.let { if (it.left < 0f) it.left = 0f } }

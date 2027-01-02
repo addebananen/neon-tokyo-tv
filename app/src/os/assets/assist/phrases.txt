@@ -179,3 +179,36 @@ väck mig (varje vardag|varje dag|på helgen|imorgon) klockan {clock}
 (hoppa över|skip) (introt|the intro)
 sätt två timrar en på {min} och en på {min}
 (släck lampan|dimma ljuset|släck ner) och (spela|sätt på|starta) {film}
+(och|och i|i|men i) {room} (då|också|)
+(och|hur är det|och hur blir det|) {day} då
+(nej|nä|nej men|jag menade|nej jag menade|vänta) ({min}|{clock}|{day}|{film}|{room})
+(en annan|något annat|nej en annan|inte den|nästa|en till|lite till|en gång till|igen|another one|something else|again|once more)
+(ja|okej|ja tack|ja den|den tar vi|kör på den|låter bra|nej tack|redan sett|jag har sett den|yes|no|seen it)
+(stoppa|ta bort|stäng av) (inte|inte timern|inte lampan|inte alarmet)
+(nej stäng inte av|släck inte|sluta inte|gör inte det|don't turn it off|don't stop)
+(stoppa|ta bort|avbryt) (timern|alarmet) för {thing}
+(stoppa|ta bort|stäng av) (alla timrar|alla alarm|alarmet imorgon|väckningen imorgon|väckarklockan)
+(börja om|starta om) (timern|äggtimern|timern från början)
+(vilka|vad har jag för) (påminnelser|alarm|timrar) (har jag|är ställda|) 
+(jag behöver inte gå upp|väck mig inte|inget alarm) {day}
+väck mig varannan dag klockan {clock}
+(hur mycket|hur lång tid) är det kvar (på äggen|på pastan|på timern|av filmen)
+när är (äggen|pastan|pizzan|maten) (klara|klar)
+{n} minuter för {thing} och {n} för {thing}
+(är|är det) (lampan|lamporna|ljuset|tänt|släckt) (tänd|tända|på|släckt|) (i {room}|)
+(släck|tänd) (allt|överallt|hela huset|alla lampor) (utom {room}|utom i {room}|)
+(lite|mycket|ännu) (ljusare|mörkare|högre|lägre) (i {room}|)
+(hur blir|hur är|vad blir det för) (vädret|väder) (i stockholm|i göteborg|i malmö|i london|i paris|i barcelona|i köpenhamn|i new york) ({day}|)
+(vad är klockan|hur mycket är klockan|what time is it) i (london|new york|tokyo|los angeles|thailand|australien|paris)
+(när är|vilken dag är|hur länge är det till) (julafton|midsommar|påsk|nyår|lucia|valborg|sportlovet|halloween)
+vad är det för (dag|datum) den {n} (januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december)
+(vad är det här|vad heter den här|vad är det som spelas|what is this|what's playing|vad heter låten|vad heter filmen)
+(ta bort|stryk) {film} från (listan|min lista|watchlist)
+(visa|öppna|vad finns på|vad har vi på) (min lista|listan|vår lista|watchlist)
+(filmer som|något som liknar|liknande|mer som|movies like|more like) {film}
+(ge|jag ger) {film} (en etta|en tvåa|en trea|en fyra|en femma|fyra av fem|åtta av tio)
+(jag såg|vi såg|jag har sett|vi kollade på) {film} (och den var|den var|och den är) (bra|tråkig|rolig|seg|fantastisk|sådär)
+(starta om|boota om|restart) (boxen|tv:n|the box|the tv)
+(kan du höra mig|hör du mig|är du där|can you hear me|are you there)
+(gå tillbaka|tillbaka|ett steg tillbaka|go back|gå hem|stäng appen)
+(stäng av|släck) tv:n (när filmen är slut|när avsnittet är slut|efter filmen)

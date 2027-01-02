@@ -11,6 +11,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.zIndex
@@ -33,6 +36,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,7 +59,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -190,9 +193,10 @@ internal fun AssistIslandUi(shown: Boolean) {
         Kind.Answer -> told === reply
         else -> true
     }
-    val others = (if (kind == Kind.Rest) drops.drop(1) else drops.filter { it !== about && (reply?.key == null || it.key != reply.key) }).take(2)
-    // (spoken to, there is one thing to look at: what runs beside comes back after, but for a clock just set among others)
-    val beside = if (!spoken || about != null && reply?.key != null) others.take(if (spoken) 1 else 2) else emptyList()
+    val others = if (kind == Kind.Rest) drops.drop(1) else drops.filter { told !== reply || reply?.key == null || it.key != reply.key }.sortedBy { it.key != reply?.near }
+    // (spoken to, there is one thing to look at: the nearest of what runs stands on beside it until an answer
+    // comes, which is the only thing there unless it is about a clock itself)
+    val beside = when { !spoken -> others.take(2); face is Face.Ringing || kind == Kind.Fetching -> emptyList(); kind == Kind.Answer && told === reply && reply?.key == null -> emptyList(); else -> others.take(1) }
     val accent = Island.accent
     val out by animateFloatAsState(if (shown) 1f else 0f, if (shown) spring(0.7f, 300f) else tween(200), label = "out")
     val here = spoken && shown && !Island.away
@@ -214,13 +218,29 @@ internal fun AssistIslandUi(shown: Boolean) {
         var last = withFrameNanos { it }; val lips = MouthShape()
         do withFrameNanos { now -> val dt = ((now - last) / 1e9f).coerceIn(0f, 0.05f); last = now; mate.step(dt, here, level.floatValue, speaks, if (Assist.mouth(now, lips)) lips else null) } while (here || mate.out)
     }
-    // (beside a page's name, never over it; spoken to, it comes to the middle as always)
-    val side by animateFloatAsState(if (Island.aside && !spoken) 1f else 0f, if (still) tween(0) else spring(0.86f, 260f), label = "side")
+    // (beside a page's name, never over it on its way there either: gone here, come there)
+    var aside by remember { mutableStateOf(Island.aside) }
+    val veil = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(Island.aside) { if (Island.aside != aside) { if (!spoken && !still) veil.animateTo(0f, tween(120)); aside = Island.aside; veil.animateTo(1f, tween(if (still) 0 else 160)) } }
+    // (spoken to, the one who answers always stands in the same place, and the words grow away from it; what
+    // runs moves in to the middle again once it is gone)
+    val met by animateFloatAsState(if (spoken || !gone) 1f else 0f, if (still) tween(0) else spring(0.9f, 480f), label = "met")
     // what it holds up beside itself has room there: the words stand that much further in meanwhile
     val things by remember(mate) { derivedStateOf { mate.frame.intValue; if (mate.out) BuddyProps.room(mate.buddy.act, mate.buddy.s) else 0f } }
     val lead by animateDpAsState(LEAD + Trips.RADIUS * things, spring(0.82f, 340f), label = "lead")
-    Box(Modifier.fillMaxWidth().height(ROOM), contentAlignment = BiasAlignment(side, -1f)) {
-        Row(Modifier.padding(top = TOP, end = 48.dp * side.coerceAtLeast(0f)).height(OPEN), verticalAlignment = Alignment.CenterVertically) {
+    // (an empty glass behind it as soon as it listens: one sees that one is heard before there is a word to read)
+    val bare = (kind == Kind.Listening || kind == Kind.Thinking) && Assist.words.isEmpty() && (come || still)
+    val lens by animateFloatAsState(if (bare) 1f else 0f, tween(if (bare) 140 else 90), label = "lens")
+    BoxWithConstraints(Modifier.fillMaxWidth().height(ROOM)) {
+        val screen = maxWidth
+        val most = if (spoken || !gone) screen * (FAR - NEAR) + OPEN / 2 else screen * (if (aside) 0.5f else 2 * FAR - 1f)
+        Row(Modifier.padding(top = TOP).graphicsLayer { alpha = veil.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.layout { m, c ->
+            val p = m.measure(c.copy(minWidth = 0, maxWidth = most.roundToPx()))
+            layout(c.maxWidth, p.height) {
+                val rest = if (aside) c.maxWidth - p.width - 48.dp.roundToPx() else (c.maxWidth - p.width) / 2
+                p.place((rest + (c.maxWidth * NEAR - OPEN.toPx() / 2 - rest) * met).toInt(), 0)
+            }
+        }.height(OPEN), verticalAlignment = Alignment.CenterVertically) {
             // the one who answers, over the left end of what it says; as it leaves, what stays moves in only once it is gone
             val seat by animateDpAsState(if (Island.away || !spoken && (gone || still)) 0.dp else if (spoken && says) OPEN - TUCK else OPEN + (if (spoken) 0.dp else 6.dp), spring(0.78f, 340f), label = "seat")
             Box(
@@ -230,12 +250,15 @@ internal fun AssistIslandUi(shown: Boolean) {
                     .drawBehind {
                         mate.frame.intValue
                         if (!mate.out || Island.away) return@drawBehind
+                        if (lens > 0.01f) { val low = level.floatValue.coerceIn(0f, 1f) * 4.dp.toPx(); val r = OPEN.toPx() / 2; val left = size.width / 2 - r
+                            inset(left, 0f, size.width - left - 2 * r, -low) { drop(0f, accent, 0f, seen = lens) } }
                         mate.buddy.words = if (says) OPEN.toPx() / 2 else 0f; mate.buddy.keeps = Island.keeps
                         val x = size.height / 2 * (size.width / size.height / 0.45f).coerceAtMost(1f)
                         if (still) mate.buddy.draw(this, Offset(x, size.height / 2), Trips.RADIUS.toPx(), fade = out) else mate.buddy.draw(this, Offset(x, size.height / 2), Trips.RADIUS.toPx(), ceiling = -TOP.toPx())
                     }
             )
-            val tint = if (face is Face.Ringing || kind == Kind.Rest && first?.late == true) Warm else accent
+            // (a meeting is no alarm: it nears without the water turning)
+            val tint = if (face is Face.Ringing || kind == Kind.Rest && first?.late == true && !first.day) Warm else accent
             // (at rest the water steps with its clock, a hair a second: gliding there drew the glass anew sixty
             // times a second for as long as a timer ran, over a film too; it glides only from what was said)
             var glides by remember { mutableStateOf(false) }
@@ -251,14 +274,14 @@ internal fun AssistIslandUi(shown: Boolean) {
             )
             val rim by animateFloatAsState(if (kind == Kind.Rest && first?.late == true) 1f else 0f, tween(500), label = "rim")
             AnimatedVisibility(
-                says && shown && !Island.away,
+                says && shown && !Island.away, Modifier.hangs(OPEN),
                 enter = fadeIn(tween(140)) + expandHorizontally(spring(0.76f, 380f), Alignment.Start, clip = false) { it / 3 } + if (spoken) slideInHorizontally(spring(0.76f, 380f)) { -it / 5 } else slideInVertically(spring(0.7f, 300f)) { -it * 2 },
                 exit = fadeOut(tween(150)) + shrinkHorizontally(spring(1f, 420f), Alignment.Start, clip = false) + if (spoken) slideOutHorizontally(tween(180)) { -it / 5 } else slideOutVertically(tween(220)) { -it }
             ) {
                 AnimatedContent(
                     targetState = if (kind == Kind.Answer && about != null) Kind.Live else kind, contentAlignment = Alignment.Center, label = "island",
                     transitionSpec = { (fadeIn(tween(190, 70)) + scaleIn(tween(240, 40), 0.94f)) togetherWith fadeOut(tween(90)) using SizeTransform(clip = false) { _, _ -> spring(0.76f, 380f) } },
-                    modifier = Modifier.drawBehind { drop(fill, tint, if (face is Face.Ringing) 1f else 0f, rim) }
+                    modifier = Modifier.drawBehind { drop(fill, tint, if (face is Face.Ringing) 1f else 0f, rim, quiet = kind == Kind.Rest && first?.day == true) }
                 ) { k ->
                     when (k) {
                         Kind.Rest -> held(first)?.let { RestUi(it, accent) }
@@ -281,7 +304,7 @@ internal fun AssistIslandUi(shown: Boolean) {
                     if (d != null) {
                         val f by animateFloatAsState(d.share, snap(), label = "fill2")
                         val edge by animateFloatAsState(if (d.late) 1f else 0f, tween(500), label = "rim2")
-                        Box(Modifier.padding(start = 7.dp).drawBehind { drop(f, if (d.late) Warm else accent, 0f, edge) }) { RestUi(d, accent, small = true) }
+                        Box(Modifier.padding(start = 7.dp).drawBehind { drop(f, if (d.late && !d.day) Warm else accent, 0f, edge, quiet = d.day) }) { RestUi(d, accent, small = !spoken || reply?.near != d.key) }
                     }
                 }
             }
@@ -318,11 +341,11 @@ private val LEAD: Dp = 38.dp
 @Composable
 private fun RestUi(d: Drop, accent: Color, small: Boolean = false) {
     // (its last minute is the one to see: larger, and warm along its edge)
-    val near by animateFloatAsState(if (d.late) 1f else 0f, spring(0.72f, 260f), label = "near")
+    val near by animateFloatAsState(if (d.late && !d.day) 1f else 0f, spring(0.72f, 260f), label = "near")
     Row(Modifier.height(REST + 6.dp * near).padding(start = 7.dp, end = 15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         // (the clock it took down for you stays there, and runs)
         if (!d.day) ClockMark(d.share, if (d.late) Warm else accent, 19.dp + 4.dp * near) else Leaf(d.date, if (d.late) Warm else accent)
-        if (d.name != null) Text(d.name, style = style(14), color = Ink.copy(alpha = 0.96f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = if (small) 120.dp else 190.dp))
+        if (d.name != null && !small) Text(d.name, style = style(14), color = Ink.copy(alpha = 0.96f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).widthIn(max = 190.dp))
         Text(d.words, style = style(15, FontWeight.SemiBold).copy(fontSize = (15f + 4f * near).sp), color = Ink, maxLines = 1)
     }
 }
@@ -332,7 +355,7 @@ private fun RestUi(d: Drop, accent: Color, small: Boolean = false) {
 private fun Leaf(date: Int, tint: Color) {
     Box(Modifier.padding(start = 3.dp).size(17.dp, 19.dp).drawBehind {
         val r = CornerRadius(4.dp.toPx()); drawRoundRect(Ink, cornerRadius = r)
-        drawPath(Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height * 0.27f, r, r, CornerRadius.Zero, CornerRadius.Zero)) }, lerp(tint, Color(0xFF0A3FA8), 0.45f))
+        drawPath(Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height * 0.27f, r, r, CornerRadius.Zero, CornerRadius.Zero)) }, if (tint == Warm) Color(0xFFE8873A) else lerp(tint, Color(0xFF0A3FA8), 0.45f))
     }, contentAlignment = Alignment.BottomCenter) { Text("$date", style = style(10, FontWeight.Bold).copy(lineHeight = 13.sp), color = Color(0xFF12203C), maxLines = 1, softWrap = false) }
 }
 
@@ -348,14 +371,14 @@ private fun LiveUi(d: Drop, what: String, mate: Mate) {
     Row(Modifier.height(OPEN - 4.dp).padding(start = LEAD, end = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
         ClockMark(d.share, mate.buddy.kin.light, Trips.RADIUS * (2 * BuddyProps.CLOCK_R)) { mate.frame.intValue; mate.buddy.act != Act.Timer || mate.buddy.s > BuddyProps.KEPT }
         Text(d.words, style = style(22, FontWeight.SemiBold), color = Ink, maxLines = 1)
-        Text(d.name ?: what, style = style(14, FontWeight.Normal), color = Ink.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
+        Text(d.name ?: what, style = style(14, FontWeight.Normal), color = Ink.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).widthIn(max = 260.dp))
     }
 }
 
 @Composable
 private fun ListeningUi(words: String, thinking: Boolean, lead: Dp) {
     // (what was said last is what one looks for: a long sentence keeps its end)
-    val text = words.let { if (it.length <= 44) it else "…" + it.takeLast(42).substringAfter(' ') }
+    val text = words.let { if (it.length <= 36) it else "…" + it.takeLast(34).substringAfter(' ') }
     Box(Modifier.height(OPEN - 8.dp).widthIn(max = 480.dp).padding(start = lead, end = 24.dp), contentAlignment = Alignment.CenterStart) {
         Text(text, style = style(19), color = Ink.copy(alpha = if (thinking) 0.72f else 1f), maxLines = 1, softWrap = false)
     }
@@ -372,9 +395,10 @@ private fun FetchingUi(f: Face.Fetching, lead: Dp) {
 
 @Composable
 private fun AnswerUi(r: Reply, lead: Dp) {
-    Column(Modifier.heightIn(min = OPEN - 6.dp).widthIn(max = 520.dp).padding(start = lead, end = 24.dp, top = 7.dp, bottom = 7.dp), verticalArrangement = Arrangement.Center) {
-        Text(r.title, style = style(18, FontWeight.SemiBold), color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (r.detail.isNotEmpty()) Text(r.detail, style = style(15, FontWeight.Normal), color = Ink.copy(alpha = 0.85f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    // (as high as its words need, and never a letter's foot cut off)
+    Column(Modifier.heightIn(min = if (r.detail.isEmpty()) OPEN - 6.dp else 58.dp).padding(start = lead, end = 24.dp, top = 8.dp, bottom = 9.dp), verticalArrangement = Arrangement.Center) {
+        Text(r.title, style = style(if (r.title.length > 36) 17 else 18, FontWeight.SemiBold).copy(lineHeight = 22.sp), color = Ink, maxLines = if (r.detail.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis)
+        if (r.detail.isNotEmpty()) Text(r.detail, style = style(15, FontWeight.Normal).copy(lineHeight = 19.sp), color = Ink.copy(alpha = 0.85f), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -382,18 +406,21 @@ private fun AnswerUi(r: Reply, lead: Dp) {
 private fun RingingUi(t: AssistTimers.One) {
     Row(Modifier.height(OPEN).padding(start = LEAD + 4.dp, end = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(Assist.told(t), style = style(21, FontWeight.SemiBold), color = Color(0xFF1B1206), maxLines = 1)
-        Text(if (t.swedish) "OK stoppar" else "OK stops", style = style(13), color = Color(0xFF1B1206).copy(alpha = 0.80f), maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("OK", style = style(14, FontWeight.SemiBold), color = Color(0xFF1B1206), maxLines = 1, modifier = Modifier.drawBehind { drawRoundRect(Color(0xFF1B1206).copy(alpha = 0.14f), cornerRadius = CornerRadius(7.dp.toPx())) }.padding(horizontal = 8.dp, vertical = 2.dp))
+            Text(if (t.swedish) "stoppar" else "stops", style = style(16), color = Color(0xFF1B1206), maxLines = 1)
+        }
     }
 }
 
 /** The glass and the water in it up to [fill]: deep and quiet, so what is written on it is always read first. */
-internal fun DrawScope.drop(fill: Float, tint: Color, lit: Float, rim: Float = 0f) {
+internal fun DrawScope.drop(fill: Float, tint: Color, lit: Float, rim: Float = 0f, /** A meeting nears: a thin line, no glow. */ quiet: Boolean = false, /** How much of it is there. */ seen: Float = 1f) {
     val w = size.width; val h = size.height; val dp = 1.dp.toPx()
-    val r = h / 2f
+    val r = (h / 2f).coerceAtMost(29 * dp)
     val glass = Path().apply { addRoundRect(RoundRect(Rect(0f, 0f, w, h), CornerRadius(r, r))) }
     // its shade on the picture, soft and wide, so it reads over snow as over night
-    for (i in 9 downTo 1) { val g = i * 1.3f * dp; drawRoundRect(Color.Black.copy(alpha = 0.030f), Offset(-g, -g + 3 * dp), androidx.compose.ui.geometry.Size(w + 2 * g, h + 2 * g), CornerRadius(r + g, r + g)) }
-    drawPath(glass, Brush.verticalGradient(Glass))
+    for (i in 9 downTo 1) { val g = i * 1.3f * dp; drawRoundRect(Color.Black.copy(alpha = 0.030f * seen), Offset(-g, -g + 3 * dp), androidx.compose.ui.geometry.Size(w + 2 * g, h + 2 * g), CornerRadius(r + g, r + g)) }
+    drawPath(glass, Brush.verticalGradient(Glass), alpha = seen)
     val deep = lerp(tint, Color(0xFF0A3FA8), 0.60f)
     clipPath(glass) {
         if (lit > 0f) drawRect(Brush.verticalGradient(listOf(Color(0xFFFFD08A), Color(0xFFF59A3A))), alpha = lit)
@@ -405,17 +432,27 @@ internal fun DrawScope.drop(fill: Float, tint: Color, lit: Float, rim: Float = 0
             val low = lerp(deep, Color(0xFF0A1A3C), 0.25f); val edge = (3 * soft / (h - top + 2 * soft)).coerceIn(0.01f, 0.9f)
             drawPath(water, Brush.verticalGradient(0f to low.copy(alpha = 0f), edge to low.copy(alpha = 0.46f), 1f to lerp(deep, tint, 0.10f).copy(alpha = 0.62f), startY = top - 2 * soft, endY = h))
             // (its surface is seen at the walls, where it climbs the glass, and never through a word)
-            if (fill < 0.97f) {
+            if (fill < 0.80f) {
                 val line = Path().apply { for (i in 0..n) if (i == 0) moveTo(0f, y(0f)) else lineTo(w * i / n, y(i / n.toFloat())) }
-                val wall = (h * 0.42f / w).coerceAtMost(0.5f); val light = lerp(tint, Color.White, 0.55f)
-                drawPath(line, Brush.horizontalGradient(0f to light.copy(alpha = 0.70f), wall to light.copy(alpha = 0f), 1f - wall to light.copy(alpha = 0f), 1f to light.copy(alpha = 0.70f)), style = Stroke(1.2f * dp))
+                val wall = (h * 0.22f / w).coerceAtMost(0.5f); val light = lerp(tint, Color.White, 0.55f)
+                drawPath(line, Brush.horizontalGradient(0f to light.copy(alpha = 0.22f), wall to light.copy(alpha = 0f), 1f - wall to light.copy(alpha = 0f), 1f to light.copy(alpha = 0.22f)), style = Stroke(1.2f * dp))
             }
         }
         // the lamp in the room, a breath of it along the upper wall
-        drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (lit > 0f) 0.30f else 0.11f), Color.White.copy(alpha = 0f)), startY = 0f, endY = h * 0.5f))
+        drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (lit > 0f) 0.30f else 0.11f * seen), Color.White.copy(alpha = 0f)), startY = 0f, endY = h * 0.5f))
     }
-    drawPath(glass, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.46f), Color.White.copy(alpha = 0.10f), lerp(tint, Color.White, 0.3f).copy(alpha = 0.34f))), style = Stroke(dp))
-    if (rim > 0.01f) { for (i in 3 downTo 1) drawPath(glass, tint.copy(alpha = 0.10f * rim), style = Stroke((2 + 3 * i) * dp)); drawPath(glass, tint.copy(alpha = 0.92f * rim), style = Stroke(2 * dp)) }
+    drawPath(glass, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.46f), Color.White.copy(alpha = 0.10f), lerp(tint, Color.White, 0.3f).copy(alpha = 0.34f))), style = Stroke(dp), alpha = seen)
+    if (rim > 0.01f) if (quiet) drawPath(glass, Warm.copy(alpha = 0.55f * rim), style = Stroke(dp)) else { for (i in 8 downTo 1) drawPath(glass, tint.copy(alpha = 0.035f * rim), style = Stroke((1 + 1.4f * i) * dp)); drawPath(glass, tint.copy(alpha = 0.92f * rim), style = Stroke(2 * dp)) }
+}
+
+/** Where the one who answers stands, of the screen's width, and how far its words may reach: clear of the clock and of who watches. */
+private const val NEAR = 0.3125f
+private const val FAR = 0.75f
+
+/** Centred on a row [high], and where it is higher than that only downwards: the top edge stays. */
+private fun Modifier.hangs(high: Dp) = layout { m, c ->
+    val p = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+    layout(p.width, high.roundToPx().coerceAtMost(p.height)) { p.place(0, if (p.height <= high.roundToPx()) 0 else ((high.roundToPx() - p.height) / 2).coerceAtLeast(-2.dp.roundToPx())) }
 }
 
 private val ROOM: Dp = 190.dp

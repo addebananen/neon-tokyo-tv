@@ -515,17 +515,20 @@ fun SidebarItem(
 fun ProfileBadge(profile: ProfileEntity?, modifier: Modifier = Modifier) {
     val avatarSource = profile?.let { ProfileAssets.getAvatarSource(it.avatarRef) } ?: return
     val context = LocalContext.current
+    // (Neon Tokyo OS: nothing until the face is there, where a grey disc stood alone on a page just opening)
+    var drawn by remember(avatarSource) { mutableStateOf(!com.lumera.app.os.NeonOs.active) }
     Box(
         modifier = modifier
             .padding(start = 15.dp, top = 40.dp)
             .size(30.dp)
             .clip(CircleShape)
-            .background(Color(0xFF1A1A1A))
+            .background(if (drawn) Color(0xFF1A1A1A) else Color.Transparent)
     ) {
         AsyncImage(
             model = ImageRequest.Builder(context).data(avatarSource).size(100, 100).crossfade(true).build(),
             contentDescription = profile.name,
             contentScale = ContentScale.Crop,
+            onSuccess = { drawn = true },
             modifier = Modifier.fillMaxSize()
         )
     }

@@ -85,6 +85,7 @@ object AssistWords {
     /** "varje dag", "på vardagar", "varje måndag och onsdag". */
     fun days(d: Set<Int>, swedish: Boolean): String {
         val l = if (swedish) Locale("sv") else Locale.ENGLISH
+        if (d.any { it >= 200 }) return if (swedish) "varannan dag" else "every other day"
         d.firstOrNull { it > 100 }?.let { n -> return if (swedish) "den ${n - 100} varje månad" else "every month on the ${n - 100}" }
         return when (d) {
             (1..7).toSet() -> if (swedish) "varje dag" else "every day"

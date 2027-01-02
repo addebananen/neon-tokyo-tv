@@ -29,7 +29,10 @@ object SpokenTime {
         re("\\b(?:tv|t v)[:' ]?n\\b") to "tvn", re("\\btv (?:in|en|and|än) (?=om\\b)") to "tvn ", re("\\bigenom (?=\\S+ (?:min|sek|tim))") to "om ", re("\\binom (?=\\S+ (?:min|sek|tim))") to "om ", re("\\bpc[:' ]n\\b") to "pcn", re("\\b(?:i ?morr?[oe]?n|i morgon|imorgån)\\b") to "imorgon", re("\\bi dag\\b") to "idag", re("\\bi kväll\\b") to "ikväll",
         re("\\bi natt\\b") to "inatt", re("\\bi över ?morgon\\b") to "övermorgon", re("\\bi eftermiddag\\b") to "eftermiddag",
         re("\\bo'clock\\b") to "oclock", re("\\bp\\.m\\.?") to "pm", re("\\ba\\.m\\.?") to "am",
-        re("\\bhalv ?timma\\b") to "halvtimme", re("\\b(?:i )?(?:den här )?helgen\\b") to "helgen", re("\\bday after tomorrow\\b") to "övermorgon", re("\\bkl\\.") to "kl "
+        re("\\bhalv ?timma\\b") to "halvtimme", re("\\b(?:i )?(?:den här )?helgen\\b") to "helgen", re("\\bday after tomorrow\\b") to "övermorgon", re("\\bkl\\.") to "kl ", re("(?<=\\p{L}[ ,]{1,2})vad heter (?:det|han|hon|den)(?: nu)?(?: då)?,? (?=\\p{L}+ )") to "",
+        // (as it is said rather than written: "va e klockan", "de e mörkt"; a half with a comma is a half)
+        re("\\bvad? e\\b") to "vad är", re("\\bhur e\\b") to "hur är", re("\\bde[t]? e\\b") to "det är", re("\\b(jag|den|när|var) e\\b") to "$1 är", re("\\bja (?=vill|ska|har|såg)") to "jag ", re("\\bslå te\\b") to "slå på",
+        re("\\b(skruva|vrid|höj|dra) up\\b") to "$1 upp", re("\\b(skruva|vrid|sänk|dra) down\\b") to "$1 ner", re("\\b(\\d{1,3})[.,]5 (?=tim|min|h\\b|hour)") to "$1 och en halv "
     )
     private val clockDots = re("\\b([01]?\\d|2[0-3])[.:]([0-5]\\d)\\b")
     private val junk = Regex("[^\\p{L}\\p{N}:+%'&]+")
@@ -54,17 +57,18 @@ object SpokenTime {
         "fyra" to 4, "four" to 4, "fem" to 5, "five" to 5, "sex" to 6, "six" to 6, "sju" to 7, "seven" to 7, "åtta" to 8, "eight" to 8,
         "nio" to 9, "nine" to 9, "tio" to 10, "ten" to 10, "elva" to 11, "eleven" to 11, "tolv" to 12, "twelve" to 12, "tretton" to 13,
         "thirteen" to 13, "fjorton" to 14, "fourteen" to 14, "femton" to 15, "fifteen" to 15, "sexton" to 16, "sixteen" to 16, "sjutton" to 17,
-        "seventeen" to 17, "arton" to 18, "eighteen" to 18, "nitton" to 19, "nineteen" to 19
+        "seventeen" to 17, "arton" to 18, "eighteen" to 18, "nitton" to 19, "nineteen" to 19,
+        // (said fast)
+        "tie" to 10, "ti" to 10, "nie" to 9, "sjutti" to 70, "åtti" to 80, "nitti" to 90
     )
     private val tens = mapOf(
         "tjugo" to 20, "tjugi" to 20, "twenty" to 20, "trettio" to 30, "tretti" to 30, "thirty" to 30, "fyrtio" to 40, "förtio" to 40, "forty" to 40,
-        "femtio" to 50, "fifty" to 50, "sextio" to 60, "sixty" to 60, "sjuttio" to 70, "seventy" to 70, "åttio" to 80, "eighty" to 80, "nittio" to 90, "ninety" to 90
+        "femtio" to 50, "fifty" to 50, "sextio" to 60, "sixty" to 60, "sjuttio" to 70, "seventy" to 70, "åttio" to 80, "eighty" to 80, "nittio" to 90, "ninety" to 90,
+        "tju" to 20, "fyrti" to 40, "förti" to 40, "femti" to 50, "sexti" to 60
     )
 
     /** "tjugofem" in one word. */
-    private fun compound(w: String): Int? = tens[w] ?: tens.entries.firstOrNull { (t, _) -> w.length > t.length && w.startsWith(t) }?.let { (t, v) ->
-        small[w.removePrefix(t).trimStart('-')]?.takeIf { it in 1..9 }?.plus(v)
-    }
+    private fun compound(w: String): Int? = tens[w] ?: tens.entries.firstNotNullOfOrNull { (t, v) -> if (w.length > t.length && w.startsWith(t)) small[w.removePrefix(t).trimStart('-')]?.takeIf { it in 1..9 }?.plus(v) else null }
 
     /** A whole number at [i], with how many words it took. */
     fun number(w: List<String>, i: Int): Pair<Int, Int>? {
@@ -145,7 +149,13 @@ object SpokenTime {
                     sum += (unit(w[to - 1]) ?: HOUR) / 2; to = k + 2; break
                 }
                 if (k > to && w.getOrNull(k) in setOf("en", "a") && w.getOrNull(k + 1) in setOf("kvart", "quarter")) { sum += 15 * MINUTE; to = k + 2; break }
-                val next = piece(w, k) ?: break
+                val next = piece(w, k)
+                // ("en timme tjugo", "two minutes thirty": what is smaller needs no name)
+                if (next == null) {
+                    val n = number(w, k); val of = unit(w.getOrNull(to - 1))
+                    if (n != null && n.first in 2..59 && (of == HOUR || of == MINUTE) && unit(w.getOrNull(k + n.second)) == null && w.getOrNull(k + n.second) in setOf(null, "för", "for", "på", "till")) { sum += n.first * (if (of == HOUR) MINUTE else SECOND); to = k + n.second }
+                    break
+                }
                 sum += next.first; to = k + next.second
             }
             return Found(sum, i, to)
@@ -221,7 +231,10 @@ object SpokenTime {
             val monday = today.with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.MONDAY))
             return if (w.getOrNull(k - 1) in setOf("nästa", "next")) monday to 7 else today to (8 - today.dayOfWeek.value)
         }
-        val d = day(w, today)?.value ?: return null
+        // "nästa månad", "i februari"
+        val m = w.indexOfFirst { it == "månad" || it == "månaden" || it == "month" }
+        if (m >= 0 && w.getOrNull(m - 1) !in setOf("en", "a", "varje", "per")) return if (w.getOrNull(m - 1) in setOf("nästa", "next")) today.withDayOfMonth(1).plusMonths(1).let { it to it.lengthOfMonth() } else today to today.lengthOfMonth() - today.dayOfMonth + 1
+        val d = day(w, today)?.value ?: return w.indices.firstOrNull { w.getOrNull(it - 1) in setOf("i", "in") && months[w[it]] != null }?.let { k0 -> val n = months[w[k0]]!!; if (n == today.monthValue) today to today.lengthOfMonth() - today.dayOfMonth + 1 else LocalDate.of(if (n < today.monthValue) today.year + 1 else today.year, n, 1).let { it to it.lengthOfMonth() } }
         return d to if (w.any { it in setOf("helgen", "helg", "weekend") } && d.dayOfWeek.value == 6) 2 else 1
     }
 
@@ -370,6 +383,10 @@ object SpokenTime {
             "helg", "helger", "helgdag", "weekend" -> setOf(6, 7)
             else -> null
         }
+        // (every other day: an even day or an odd one, whichever the next is)
+        w.indices.firstOrNull { w[it] == "varannan" && w.getOrNull(it + 1) == "dag" || w[it] == "every" && w.getOrNull(it + 1) == "other" && w.getOrNull(it + 2) == "day" }?.let { i ->
+            return setOf(200 + ((today.toEpochDay() + 1) % 2).toInt()) to w.take(i) + w.drop(i + if (w[i] == "every") 3 else 2)
+        }
         for (i in w.indices) {
             val led = w[i] in EVERY
             val k = if (led) i + 1 else i
@@ -401,7 +418,7 @@ object SpokenTime {
         if (days.isEmpty()) return at
         // (from today's: "varje dag klockan åtta" said at nine begins tomorrow)
         var t = now.toLocalDate().atTime(at.toLocalTime()).atZone(now.zone)
-        while (!t.isAfter(now) || t.dayOfWeek.value !in days && t.dayOfMonth + 100 !in days) t = t.toLocalDate().plusDays(1).atTime(at.toLocalTime()).atZone(now.zone)
+        while (!t.isAfter(now) || t.dayOfWeek.value !in days && t.dayOfMonth + 100 !in days && (t.toLocalDate().toEpochDay() % 2).toInt() + 200 !in days) t = t.toLocalDate().plusDays(1).atTime(at.toLocalTime()).atZone(now.zone)
         return t
     }
 

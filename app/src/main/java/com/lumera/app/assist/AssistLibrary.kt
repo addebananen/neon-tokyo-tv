@@ -9,6 +9,10 @@ import com.lumera.app.launcher.HomeWatchingEntryPoint
 import com.lumera.app.launcher.HomeWatchingSource
 import com.lumera.app.remote_input.phone.PhoneFind
 import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -76,7 +80,7 @@ internal object AssistLibrary {
 
     /** What the ears are told to listen for. */
     fun names(c: Context, l: Library): Map<String, List<String>> = mapOf(
-        "film" to l.films.map { it.name }.distinct().take(2500), "game" to l.games.map { it.name }.distinct().take(600), "app" to l.apps.map { it.name }.distinct(), "who" to l.people,
+        "film" to (l.films.map { it.name } .let { n -> Understand.swedish(n) + n }).distinct().take(2500), "game" to l.games.map { it.name }.distinct().take(600), "app" to l.apps.map { it.name }.distinct(), "who" to l.people,
         // (what stands in the calendar is asked about by its own words)
         "event" to Calendars.events.map { it.title.take(40) }.distinct().take(80),
         "room" to runCatching { runBlocking { kotlinx.coroutines.withTimeoutOrNull(4_000) { com.lumera.app.launcher.HomeLights.all(c) } } }.getOrNull().orEmpty().map { it.name }.distinct().take(40)
@@ -109,20 +113,22 @@ internal object AssistLibrary {
     }
 
     /** A title nobody here has heard of: looked up, and the one that sounds like what was said. */
-    fun find(name: String): Title? {
-        val all = listOf("movie", "series").flatMap { type ->
+    /** [least]: how like the name it has to sound; 0: as like as any name has to. */
+    suspend fun find(name: String, least: Float = 0f): Title? {
+        // (both at once, and given up before whoever asked has stopped waiting)
+        val all = coroutineScope { listOf("movie", "series").map { type -> async(Dispatchers.IO) {
             runCatching {
-                val m = JSONObject(get(CatalogUrls.catalog(CINEMETA, type, "top", "search=" + URLEncoder.encode(name, "UTF-8").replace("+", "%20")))).getJSONArray("metas")
+                val m = JSONObject(get(CatalogUrls.catalog(CINEMETA, type, "top", "search=" + URLEncoder.encode(name, "UTF-8").replace("+", "%20")), 2_500, 3_000)).getJSONArray("metas")
                 (0 until minOf(8, m.length())).map { i -> m.getJSONObject(i).let { o -> val id = o.optString("imdb_id").ifBlank { o.optString("id") }; Title(id, type, o.optString("name"), o.optString("poster"), o.optString("background"), 1f - i / 10f) } }.filter { it.id.startsWith("tt") }
             }.getOrDefault(emptyList())
-        }
-        return SoundAlike.best(all, name, { it.worth }) { it.name }?.item
+        } }.awaitAll().flatten() }
+        return SoundAlike.best(all, name, { it.worth }) { it.name }?.takeIf { it.score >= least }?.item
     }
 
-    private fun get(url: String): String {
+    private fun get(url: String, join: Int = 6_000, read: Int = 8_000): String {
         val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 6_000
-        c.readTimeout = 8_000
+        c.connectTimeout = join
+        c.readTimeout = read
         return try { c.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8) } finally { c.disconnect() }
     }
 }

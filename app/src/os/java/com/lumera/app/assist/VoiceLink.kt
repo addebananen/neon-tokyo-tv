@@ -54,6 +54,7 @@ internal object VoiceLink {
         private val wire = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
                 link = Messenger(service)
+                if (events.isNotEmpty()) send(VoiceService.NAMES, data = told())
                 while (true) send(waiting.removeFirstOrNull() ?: break)
             }
 
@@ -87,7 +88,7 @@ internal object VoiceLink {
             } else runCatching { l.send(m); if (m.what == VoiceService.LISTEN) first?.sent() }.onFailure { off(); hears.failed(VoiceTrouble.Engine) }
             main.removeCallbacks(idle)
             // (always ready: it stays until a game begins)
-            if (!AssistPrefs.ready(context) || com.lumera.app.os.OsGames.inFront != null) main.postDelayed(idle, STAYS_MS)
+            if (!AssistPrefs.ready(context) || com.lumera.app.os.OsGames.inFront != null) main.postDelayed(idle, if (com.lumera.app.os.OsGames.inFront != null) IN_GAME_MS else STAYS_MS)
         }
 
         private fun send(what: Int, a: Int = 0, b: Int = 0, data: Bundle? = null) = send(Message.obtain(null, what, a, b).also { if (data != null) it.data = data })
@@ -105,14 +106,20 @@ internal object VoiceLink {
         override fun say(text: String, swedish: Boolean, voice: AssistVoice) = send(VoiceService.SAY, if (swedish) 1 else 0, 0, Bundle().apply { putString("text", text); putFloat("small", voice.small); putFloatArray("of", voice.of) })
 
         override fun names(all: Map<String, List<String>>) {
-            val text = buildString { for ((k, l) in all) for (n in l) append(k).append('\t').append(n.replace('\t', ' ').replace('\n', ' ')).append('\n') }
+            val text = buildString { for ((k, l) in all) if (k != EVENT) for (n in l) append(k).append('\t').append(n.replace('\t', ' ').replace('\n', ' ')).append('\n') }
+            // (what stands in the calendar is never written down in the open: it is told to the voice's own process, which keeps it in memory)
+            val coming = all[EVENT].orEmpty()
+            val new = coming != events
+            events = coming
             val f = File(context.filesDir, VoiceService.NAMES_FILE)
-            if (f.exists() && f.readText() == text) return
+            if (f.exists() && f.readText() == text) { if (new) main.post { if (link != null) send(VoiceService.NAMES, data = told()) }; return }
             val half = File(f.path + ".new")
             half.writeText(text)
             half.renameTo(f)
-            main.post { if (link != null) send(VoiceService.NAMES) }
+            main.post { if (link != null) send(VoiceService.NAMES, data = told()) }
         }
+        @Volatile private var events: List<String> = emptyList()
+        private fun told() = Bundle().apply { putStringArray(EVENT, events.toTypedArray()) }
 
         override fun rest() {
             main.removeCallbacks(idle)
@@ -121,6 +128,9 @@ internal object VoiceLink {
         }
     }
 
+    private const val EVENT = "event"
     /** Nobody has talked for this long: the memory is given back. */
     private const val STAYS_MS = 10 * 60_000L
+    /** And beside a game, which needs it more. */
+    private const val IN_GAME_MS = 60_000L
 }
