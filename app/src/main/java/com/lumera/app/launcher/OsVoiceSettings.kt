@@ -153,8 +153,10 @@ private fun pcRows(profileTick: Int): List<OsSetRow> {
     LaunchedEffect(linking) { if (linking) { delay(5 * 60_000L); linking = false } }
     LaunchedEffect(known.size) { if (linking && known.size > n[0]) linking = false; n[0] = known.size }
     DisposableEffect(linking) { if (linking) PcLink.pairing(true); onDispose { if (linking) PcLink.pairing(false) } }
+    // (the digits come in the very row one waits on, so the focus stays; a press meant for that row, just as they come, lets nobody in)
+    val came = remember(door?.digits) { android.os.SystemClock.uptimeMillis() }
     val add = if (door != null) listOf(
-        OsSetRow("pc:yes", "${door.digits.take(3)} ${door.digits.drop(3)}", "OK if they are the same", kind = RowKind.Act, glyph = Glyph.Check, note = "${door.name} wants to come in. Its window shows six digits: press OK only if they are these") { PcLink.answer(true) },
+        OsSetRow("pc:add", "${door.digits.take(3)} ${door.digits.drop(3)}", "OK if they are the same", kind = RowKind.Act, glyph = Glyph.Check, note = "${door.name} wants to come in. Its window shows six digits: press OK only if they are these") { if (android.os.SystemClock.uptimeMillis() - came > 1_500L) PcLink.answer(true) },
         OsSetRow("pc:no", "They are not the same", null, kind = RowKind.Act, glyph = Glyph.Cross, note = "Then it is somebody else, and it is kept out") { PcLink.answer(false) }
     ) else listOf(OsSetRow("pc:add", "Your PC", if (linking) "Waiting for it" else if (known.isEmpty()) "Link it" else "Link another", kind = RowKind.Act, glyph = Glyph.Pc,
         note = if (linking) "On the PC, open the address on the TV up there, run NeonTokyoPC and leave its window open. It finds the TV by itself" else "Say a game and it starts on the PC and shows here. A small program there starts with Windows and lets in no TV but yours") { linking = !linking })

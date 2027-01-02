@@ -689,7 +689,7 @@ internal fun OsSettingsSheet(
                                     version = r.version ?: chooser?.version,
                                     cat = if (about.startsWith("cat:") || about == "page:Cat") (if (about == "cat:coat" && value.isNotEmpty()) CatCoat.of(value) else OsCat.coat) else null,
                                     voice = if (about == "voice:who" || about == "voice:name") com.lumera.app.assist.AssistVoice.of(value.ifEmpty { com.lumera.app.assist.Island.voice.name }) else null,
-                                    pc = about == "pc:add" && r.value == "Waiting for it" || about == "pc:yes" || about == "pc:no",
+                                    pc = about == "pc:add" && (r.value == "Waiting for it" || r.value == "OK if they are the same") || about == "pc:no",
                                     // (a switch just pressed: the room shows its new side at once)
                                     scene = roomOf(
                                         about,

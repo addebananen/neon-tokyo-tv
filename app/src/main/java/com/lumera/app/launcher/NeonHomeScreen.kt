@@ -327,7 +327,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var showTurn by remember { mutableStateOf(false) }
     LaunchedEffect(showTurn) { if (showTurn) try { playDayTurn(appContext) } finally { showTurn = false } }
     var settingsAt by remember { mutableStateOf<OsSetPage?>(null) }
-    // (a page of it asked for while it stands open, by voice or from the Control Center: it opens anew there)
+    // (the page it was opened on asked for once more while it stands open on another: it opens anew there)
     var settingsAsked by remember { mutableIntStateOf(0) }
     var settingsReturn by remember { mutableStateOf<OsSetPage?>(null) }
     var settingsReturning by remember { mutableStateOf(false) }
@@ -973,13 +973,12 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             "inputs" -> showInputs = true
             "bluetooth" -> showBluetooth = true
             // (the OS has it as a page of its own Settings, round 67; the classic Home keeps its panel)
-            "motion" -> if (com.lumera.app.os.NeonOs.active) { settingsReturning = false; settingsAt = OsSetPage.Motion; if (showSettings) settingsAsked++; showSettings = true } else showMotion = true
+            "motion" -> if (com.lumera.app.os.NeonOs.active) { settingsReturning = false; if (showSettings && settingsAt == OsSetPage.Motion) settingsAsked++; settingsAt = OsSetPage.Motion; showSettings = true } else showMotion = true
             "updates" -> showUpdates = true
             // "settings", or "settings:video" for a page of it
             else -> if (com.lumera.app.os.NeonOs.active && panel.startsWith("settings")) {
                 settingsReturning = false
-                settingsAt = OsSetPage.of(panel.substringAfter(':', ""))
-                if (showSettings) settingsAsked++
+                OsSetPage.of(panel.substringAfter(':', "")).let { if (showSettings && it == settingsAt) settingsAsked++; settingsAt = it }
                 showSettings = true
             }
         }
