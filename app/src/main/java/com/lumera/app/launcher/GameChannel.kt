@@ -302,6 +302,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     val lift = remember { Animatable(0f) }
     // The start's first moment: the words, the buttons and the box step out before the picture grows
     val leave = remember { Animatable(0f) }
+    /** How far off the film of a game never started is ([shrinkWrap]). */
+    val tear = remember { Animatable(0f) }
     // The one tube's way on from the TV's edges to the game's own screen, where it stays lit
     val settle = remember { Animatable(0f) }
     val player = remember { GameThemePlayer(context, scope) { while (open.value < 1f) delay(16) } }
@@ -439,6 +441,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         looking = null
         scope.launch {
             launch { lift.animateTo(0f, tween(260)) }
+            // (a start called off: its film closes over it again; [com.lumera.app.os.GameSeal] opens only with the game)
+            if (tear.value > 0f) launch { if (still || !com.lumera.app.os.GameSeal.sealed(shown.classic?.path)) tear.snapTo(0f) else tear.animateTo(0f, tween(240)) }
             leave.animateTo(0f, tween(220))
             Log.i(TAG, "stands again")
         }
@@ -526,6 +530,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         Log.i(TAG, "start ${game.title}")
         // (asked for at the press; everything drawn here covers the wait)
         val c = game.classic
+        // (its first start: the film it came in goes first, along the press; the game is on its way meanwhile)
+        val isNew = c != null && com.lumera.app.os.GameSeal.sealed(c.path)
         if (turnOf != null && c != null) {
             // (the box is theirs from here, as from Profiles, and the game opens at their place. A moment
             // after the press: Home puts on their look behind, and that must not hold the light)
@@ -552,6 +558,14 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         // (and nothing that was still being looked for is heard later, over the game)
         player.hush(300)
         rise[0] = scope.launch {
+            if (isNew && !still) {
+                Log.i(TAG, "its film comes off")
+                tear.snapTo(0.02f)
+                HomeGamesHook.filmAt?.let { h -> tear.snapTo(h); delay(1500); Log.i(TAG, "film held"); delay(24_000); HomeGamesHook.filmAt = null }
+                // (and the screen comes as the film falls: a start never waits for the whole of it)
+                launch { tear.animateTo(1f, tween(620, easing = androidx.compose.animation.core.LinearEasing)) }
+                delay(340)
+            }
             HomeGamesHook.channelLift?.let { h -> leave.snapTo(1f); lift.snapTo(h); delay(1500); Log.i(TAG, "lifted"); delay(12_000); HomeGamesHook.channelLift = null }
             launch { leave.animateTo(1f, tween(if (still) 80 else 170)) }
             // (the stage back in its place first, where it had stepped aside for the list)
@@ -565,7 +579,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     // (the picture held over what opens, from when it fills the TV and the game has been asked for)
     LaunchedEffect(starting) {
         if (!starting || (OsGames.demo && HomeGamesHook.channelFails)) return@LaunchedEffect
-        while (lift.value < 0.98f || !sent()) delay(30)
+        // (at its very end: what is held stands exactly where the channel has it)
+        while (lift.value < 0.999f || !sent()) delay(16)
         hold()
     }
     LaunchedEffect(starting) {
@@ -633,6 +648,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         upright = up
         turned = true
         at = to
+        if (tear.value > 0f) scope.launch { tear.snapTo(0f) }
         Log.i(TAG, "turn to ${games[to].title}")
         return true
     }
@@ -842,7 +858,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                         label = "Channel",
                         modifier = Modifier.fillMaxSize()
                     ) { i ->
-                        ChannelFace(games[i], onAwake = { if (i == at) awake[0] = it }, waking = i == at && waking?.sure == true, night = { if (i == at) { clock.floatValue; dusk.value * (1f - (waking?.along() ?: 0f)) } else 0f }, over = (played?.picture ?: looking?.picture ?: opening).takeIf { i == at }, film = played?.c?.takeIf { i == at && it.clip }, kept = played?.c.takeIf { i == at }, reel = { if (i == at) reeling else 0f }, first = !turned, lift = { lift.value }, leave = { leave.value }, aside = { aside }, lit = { if (turned || still) 1f else ((settle.value - 0.8f) / 0.2f).coerceIn(0f, 1f) }, clock = { clock.floatValue }, beat = { beat.floatValue })
+                        ChannelFace(games[i], onAwake = { if (i == at) awake[0] = it }, waking = i == at && waking?.sure == true, night = { if (i == at) { clock.floatValue; dusk.value * (1f - (waking?.along() ?: 0f)) } else 0f }, over = (played?.picture ?: looking?.picture ?: opening).takeIf { i == at }, film = played?.c?.takeIf { i == at && it.clip }, kept = played?.c.takeIf { i == at }, reel = { if (i == at) reeling else 0f }, first = !turned, lift = { lift.value }, leave = { leave.value }, aside = { aside }, lit = { if (turned || still) 1f else ((settle.value - 0.8f) / 0.2f).coerceIn(0f, 1f) }, clock = { clock.floatValue }, beat = { beat.floatValue }, torn = { if (i == at) tear.value else 0f })
                     }
                     ChannelControls(
                         game, games.getOrNull(at - 1), games.getOrNull(at + 1), color, player,
@@ -1004,7 +1020,7 @@ private fun DrawScope.onFloor(at: Offset, across: Float, tall: Float, of: Color)
 
 /** Everything a channel shows of its game but the buttons: its light, its picture or its screen and box, its name. */
 @Composable
-private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not. */ onAwake: (Boolean) -> Unit, /** Its PC is being woken. */ waking: Boolean, /** How dark it stands while its PC sleeps. */ night: () -> Float, over: ImageBitmap?, /** A clip of it playing on its screen. */ film: com.lumera.app.overlay.GameCapture.Capture?, /** The kept one that stands there as the room plays itself. */ kept: com.lumera.app.overlay.GameCapture.Capture?, /** How far the lights are down for it. */ reel: () -> Float, first: Boolean, lift: () -> Float, leave: () -> Float, aside: () -> Float, lit: () -> Float, clock: () -> Float, beat: () -> Float) {
+private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not. */ onAwake: (Boolean) -> Unit, /** Its PC is being woken. */ waking: Boolean, /** How dark it stands while its PC sleeps. */ night: () -> Float, over: ImageBitmap?, /** A clip of it playing on its screen. */ film: com.lumera.app.overlay.GameCapture.Capture?, /** The kept one that stands there as the room plays itself. */ kept: com.lumera.app.overlay.GameCapture.Capture?, /** How far the lights are down for it. */ reel: () -> Float, first: Boolean, lift: () -> Float, leave: () -> Float, aside: () -> Float, lit: () -> Float, clock: () -> Float, beat: () -> Float, /** How far off its film is, as its first start tears it. */ torn: () -> Float = { 0f }) {
     val color = lightOf(g)
     val steam = if (g.pc != null) rememberSteamArt(g.title) else Triple(null, null, null)
     val hero = steam.second
@@ -1024,7 +1040,11 @@ private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not
                     val k = (1f - lift() / 0.43f).coerceIn(0f, 1f)
                     // (the night laid over it, as it stands on the night: cut out of the picture, it was a
                     // whole screen's layer more in every frame of its drift; speed critic round 28)
-                    if (k > 0f) intoNight(k, 0.44f, 0.62f, lean = 0.2f, over = Night)
+                    if (k > 0f) {
+                        intoNight(k, 0.34f, 0.66f, lean = 0.26f, over = Night)
+                        // (the game's own light on the room beside it: that half stood switched off; visual critic 18)
+                        drawRect(Brush.radialGradient(0f to color.copy(alpha = 0.16f * k), 0.5f to color.copy(alpha = 0.07f * k), 1f to color.copy(alpha = 0f), center = Offset(size.width * 0.5f, size.height * 0.45f), radius = size.width * 0.6f))
+                    }
                 }.graphicsLayer {
                     val s = heroGrown(clock(), lift())
                     scaleX = s; scaleY = s
@@ -1073,8 +1093,8 @@ private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not
                         // (over the night itself, not its blue: that put out a gold or an orange to grey, with a
                         // band of navy beside it; visual critic 16)
                         // (a gold goes down by way of a deep amber: straight into the night it stood brown; visual critic 17)
-                        0f to lerp(Night, color, (if (warm) 0.42f + 0.16f * b else 0.54f + 0.18f * b) * dim), 0.34f to (if (warm) lerp(Night, Color(0xFF4A250A), (0.9f + 0.1f * b) * dim) else lerp(Night, color, (0.3f + 0.1f * b) * dim)),
-                        0.7f to (if (warm) lerp(Night, Color(0xFF4A250A), 0.3f * dim) else lerp(Night, color, 0.09f * dim)), 1f to Night.copy(alpha = 0f),
+                        0f to lerp(Night, color, (if (warm) 0.42f + 0.16f * b else 0.54f + 0.18f * b) * dim), (if (warm) 0.55f else 0.34f) to (if (warm) lerp(Night, Color(0xFF5A2E08), (0.66f + 0.1f * b) * dim) else lerp(Night, color, (0.3f + 0.1f * b) * dim)),
+                        0.78f to (if (warm) lerp(Night, Color(0xFF5A2E08), 0.22f * dim) else lerp(Night, color, 0.09f * dim)), 1f to Night.copy(alpha = 0f),
                         center = from, radius = size.width * 0.62f
                     )
                 )
@@ -1127,7 +1147,9 @@ private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not
                     }
                 // (no box known anywhere: one of the OS's own, in its console's colour)
                 val context = LocalContext.current
-                (cover ?: rememberOwnBox(context, g))?.let { GameBox(it, color, angle, beat, place) }
+                val isNew = com.lumera.app.os.GameSeal.sealed(g.classic?.path)
+                val tearing by remember { androidx.compose.runtime.derivedStateOf { torn() > 0f } }
+                (cover ?: rememberOwnBox(context, g))?.let { GameBox(it, color, angle, beat, place, film = if (isNew || tearing) torn else null) }
             }
         }
         // (the room playing itself: when what is seen was kept, under it)
@@ -1355,9 +1377,8 @@ private fun WhereLine(g: AnyGame, waking: Boolean, onAwake: (Boolean) -> Unit) {
 
 /** [ownBox], painted behind; only once a cover on the box has had its moment to come, so the box never changes picture as its channel opens. */
 @Composable
-private fun rememberOwnBox(context: android.content.Context, g: AnyGame): ImageBitmap? {
-    // (its console and colour are all that is on it)
-    val key = "${g.classic?.console?.short ?: if (g.pc != null) "PC" else "Game"} ${g.color.toArgb()}"
+internal fun rememberOwnBox(context: android.content.Context, g: AnyGame): ImageBitmap? {
+    val key = "${g.key.removePrefix("lately:").removePrefix("fav:")} ${g.color.toArgb()}"
     return androidx.compose.runtime.produceState<ImageBitmap?>(null, g.key) {
         value = null
         delay(110)
@@ -1370,62 +1391,36 @@ private val ownBoxes = object : android.util.LruCache<String, ImageBitmap>(8 shl
 }.also { com.lumera.app.os.OsMemory.keep(it) }
 
 /**
- * A box for a game that has none: its console's colour, the console's mark drawn large as a neon
- * line, so it stands and turns on the floor like the others. (Not its name: that is lit beside it,
- * and stood there three times over with the box's and the floor's; visual critic 12.)
+ * A box for a game that has none, as it stands on its shelf ([PlainBox]), so it turns on the floor like
+ * the others. (Not its name: that is lit beside it, and stood there three times over; visual critic 12.)
  */
 private fun ownBox(context: android.content.Context, g: AnyGame): ImageBitmap {
     // (the shape such boxes had: the Game Boys' square, the Super Nintendo's and Nintendo 64's wide)
     val console = g.classic?.console?.short
     val w = when (console) { "SNES", "N64" -> 720; "Game Boy", "GB Color", "GBA" -> 600; else -> 520 }
     val h = when (console) { "SNES", "N64" -> 510; "Game Boy", "GB Color", "GBA" -> 600; else -> 720 }
-    val at = 84f + (h - 84f) / 2f
     val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
     val c = android.graphics.Canvas(b)
-    // (the colour its plain cover has in the lists: gold there and coral here read as two games)
-    val color = g.color
     val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.DITHER_FLAG)
-    p.shader = android.graphics.LinearGradient(
-        0f, 0f, w * 0.4f, h.toFloat(),
-        intArrayOf(lerp(color, Night, 0.34f).toArgb(), lerp(color, Night, 0.7f).toArgb(), lerp(color, Night, 0.88f).toArgb()), floatArrayOf(0f, 0.55f, 1f),
-        android.graphics.Shader.TileMode.CLAMP
-    )
-    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
-    // (the light its mark throws on it)
-    p.shader = android.graphics.RadialGradient(w / 2f, at, 300f, lerp(color, Color.White, 0.2f).copy(alpha = 0.7f).toArgb(), color.copy(alpha = 0f).toArgb(), android.graphics.Shader.TileMode.CLAMP)
-    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
-    p.shader = null
-    val medium = androidx.core.content.res.ResourcesCompat.getFont(context, com.lumera.app.R.font.outfit_medium)
-    // The console's name across the top, as every maker had its own strip there
-    p.color = lerp(color, Night, 0.52f).toArgb()
-    c.drawRect(0f, 0f, w.toFloat(), 84f, p)
-    p.color = lerp(color, Color.White, 0.3f).toArgb()
-    c.drawRect(0f, 84f, w.toFloat(), 89f, p)
-    val text = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; this.color = android.graphics.Color.WHITE }
-    text.textSize = 31f
-    text.letterSpacing = 0.08f
-    val tag = (g.classic?.console?.name ?: if (g.pc != null) "PC" else "Game").uppercase()
-    while (text.measureText(tag) > w - 72f && text.textSize > 16f) text.textSize -= 1f
-    c.drawText(tag, 36f, 42f - (text.ascent() + text.descent()) / 2f, text)
-    // Its mark, a tube of light
-    val mark = (g.classic?.let { consoleGlyph(it.console) } ?: Glyph.Gamepad).path.asAndroidPath()
-    val s = h / 205f
-    val kept = c.save()
-    c.translate(w / 2f - 50f * s, at - 50f * s)
-    c.scale(s, s)
-    p.style = android.graphics.Paint.Style.STROKE
-    p.strokeCap = android.graphics.Paint.Cap.ROUND
-    p.strokeJoin = android.graphics.Paint.Join.ROUND
-    for ((wide, of) in listOf(15f to color.copy(alpha = 0.16f), 9f to color.copy(alpha = 0.32f), 3.4f to lerp(color, Color.White, 0.82f))) {
-        p.strokeWidth = wide; p.color = of.toArgb(); c.drawPath(mark, p)
-    }
-    c.restoreToCount(kept)
-    p.style = android.graphics.Paint.Style.FILL
+    val color = shadeOf(g.color)
+    // (the very picture it wears on the shelf: the low sun over the sea, its own for each game)
+    val name = g.classic?.console?.name ?: if (g.pc != null) "PC" else "Game"
+    val seed = seaOf(g.title)
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+        androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(c), androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat())
+    ) { ownSea(color, seed) }
+    // The console's name at its head, as every maker had its own there
+    val text = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = androidx.core.content.res.ResourcesCompat.getFont(context, com.lumera.app.R.font.outfit_medium); this.color = android.graphics.Color.WHITE; alpha = 210 }
+    text.textSize = 30f
+    text.letterSpacing = 0.12f
+    val tag = name.uppercase()
+    while (text.measureText(tag) > w - 76f && text.textSize > 16f) text.textSize -= 1f
+    c.drawText(tag, 38f, 66f, text)
     // (its edge catches the light, so it stands off the night)
     p.style = android.graphics.Paint.Style.STROKE
-    p.strokeWidth = 5f
-    p.color = lerp(color, Color.White, 0.4f).copy(alpha = 0.42f).toArgb()
-    c.drawRect(2.5f, 2.5f, w - 2.5f, h - 2.5f, p)
+    p.strokeWidth = 2f
+    p.color = lerp(color, Color.White, 0.5f).copy(alpha = 0.25f).toArgb()
+    c.drawRect(1f, 1f, w - 1f, h - 1f, p)
     return b.asImageBitmap()
 }
 
@@ -1463,15 +1458,17 @@ internal fun GameScreen(scene: ImageBitmap, color: Color, beat: () -> Float, lit
  * screen behind it, its reflection on the floor under it.
  */
 @Composable
-internal fun GameBox(art: ImageBitmap, color: Color, angle: () -> Float, beat: () -> Float, modifier: Modifier) {
+internal fun GameBox(art: ImageBitmap, color: Color, angle: () -> Float, beat: () -> Float, modifier: Modifier, /** How far the film it came in has gone: 0 whole round it, 1 off; null for a box without. */ film: (() -> Float)? = null) {
     val front = remember(art) { art.asAndroidBitmap() }
     // (the spine wears the front's own outermost edge in four broad fields, as a printed one has: drawn out line
     // by line it was a smear; visual critic 17)
     val spine = remember(art) {
         runCatching {
-            val w = (front.width * 0.01f).toInt().coerceAtLeast(1)
+            val w = (front.width * 0.012f).toInt().coerceAtLeast(1)
+            // (a little in from the edge: the very edge is a printed line, and made the spine a grey slab)
+            val x = (front.width * 0.03f).toInt().coerceAtMost(front.width - w)
             val soft = if (front.config == android.graphics.Bitmap.Config.HARDWARE) front.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else front
-            val edge = IntArray(w * front.height).also { soft.getPixels(it, 0, w, 0, 0, w, front.height) }
+            val edge = IntArray(w * front.height).also { soft.getPixels(it, 0, w, x, 0, w, front.height) }
             val fields = IntArray(4) { n ->
                 var r = 0L; var g = 0L; var b = 0L
                 val a = edge.size * n / 4; val z = edge.size * (n + 1) / 4
@@ -1561,6 +1558,24 @@ internal fun GameBox(art: ImageBitmap, color: Color, angle: () -> Float, beat: (
                 )
                 n.drawPath(outline, shade)
                 shade.shader = null
+            }
+        }
+        // The film a new game stands in, on its front, until its first start tears it off
+        val off = film?.invoke() ?: 1f
+        if (off < 1f && shown(face)) drawIntoCanvas { c ->
+            val n = c.nativeCanvas
+            val k = n.save()
+            turnBy.setPolyToPoly(floatArrayOf(0f, 0f, w, 0f, w, h, 0f, h), 0, face, 0, 4)
+            n.concat(turnBy)
+            // (its light goes across it as the box sways)
+            shrinkWrap(w, h, off, sheen = (0.5f - sa * 1.6f).coerceIn(0f, 1f))
+            n.restoreToCount(k)
+            if (shown(left)) {
+                val j = n.save()
+                turnBy.setPolyToPoly(floatArrayOf(0f, 0f, d, 0f, d, h, 0f, h), 0, left, 0, 4)
+                n.concat(turnBy)
+                shrinkWrapSide(d, h, off)
+                n.restoreToCount(j)
             }
         }
         if (shown(face)) drawLine(
@@ -2066,7 +2081,7 @@ private fun MomentPicker(g: RetroLibrary.Game, known: List<com.lumera.app.os.Ret
 }
 
 /** A list's ends melted over 18 dp where it goes on, whole where it doesn't. */
-private fun Modifier.softEnds(top: () -> Boolean, foot: () -> Boolean) = graphicsLayer {
+internal fun Modifier.softEnds(top: () -> Boolean, foot: () -> Boolean) = graphicsLayer {
     compositingStrategy = if (top() || foot()) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto
 }.drawWithContent {
     drawContent()

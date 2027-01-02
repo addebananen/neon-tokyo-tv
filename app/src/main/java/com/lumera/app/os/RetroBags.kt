@@ -56,22 +56,28 @@ internal object RetroBags {
      * game started meanwhile waits for one at most. [ended] says how it went: null with the last byte sent,
      * else why not. A file broken off breaks off for the phone too, never one that looks whole.
      */
-    fun take(context: Context, heard: () -> Unit, ended: (String?) -> Unit): InputStream {
+    fun take(context: Context, /** To a phone or a computer: when they were taken there last is noted. */ phone: Boolean = true, heard: () -> Unit, /** A copy nobody waits for: once this says so it makes way, within a file. */ stop: (() -> Boolean)? = null, ended: (String?) -> Unit): InputStream {
         val out = java.io.PipedOutputStream()
         val pipe = java.io.PipedInputStream(out, 1 shl 17)
         var whole = false
         var newest = 0L
         var why: String? = null
+        val packed = java.util.concurrent.atomic.AtomicBoolean(false)
         kotlin.concurrent.thread(name = "saves-pack") {
             val dir = File(home(context), "out")
+            val halt = if (stop == null) null else File(home(context), "stop").apply { delete() }
+            // (asked while a console is being copied too: a game's start waits for the files)
+            if (stop != null) kotlin.concurrent.thread(name = "saves-way") {
+                while (!packed.get()) { if (stop()) { runCatching { halt!!.createNewFile() }; break }; Thread.sleep(200L) }
+            }
             try {
                 synchronized(lane) {
                     RetroBag.Packer(out, people(context)).use { zip ->
                         fresh(context)
                         val parts = shell(RetroBag.partsScript(copy(context), dolphin(context)), 20_000)?.takeIf { "parts" in it } ?: throw java.io.IOException("the saves can't be read")
                         for (part in parts.lines().filter { it.startsWith("part|") }.map { it.removePrefix("part|").trim() }.distinct()) {
-                            val said = synchronized(RetroPeople.files) { shell(RetroBag.outScript(copy(context), dolphin(context), part, dir.path, home(context).path), 180_000) }?.trim()
-                            if (said?.endsWith("bagged") != true) { if (said == "full") why = "The box is too full to pack them"; throw java.io.IOException("$part: ${said?.take(80)}") }
+                            val said = synchronized(RetroPeople.files) { shell(RetroBag.outScript(copy(context), dolphin(context), part, dir.path, home(context).path, halt?.path), 180_000) }?.trim()
+                            if (said?.endsWith("bagged") != true) { if (said == "full") why = "The box is too full to pack them" else if (said == "stopped") why = STOPPED; throw java.io.IOException("$part: ${said?.take(80)}") }
                             zip.add(dir)
                             dir.deleteRecursively()
                         }
@@ -85,6 +91,8 @@ internal object RetroBags {
                 Log.w(TAG, "taking them: ${e.message}")
                 runCatching { out.close() }
             } finally {
+                packed.set(true)
+                halt?.delete()
                 dir.deleteRecursively()
             }
         }
@@ -93,7 +101,7 @@ internal object RetroBags {
             private fun end(n: Int): Int {
                 if (n >= 0) { heard(); return n }
                 if (!whole) throw java.io.IOException("broken off")
-                if (!done) { done = true; prefs(context).edit().putLong("taken", System.currentTimeMillis()).putLong("newest", newest).apply(); ended(null) }
+                if (!done) { done = true; if (phone) prefs(context).edit().putLong("taken", System.currentTimeMillis()).putLong("newest", newest).apply(); ended(null) }
                 return n
             }
             override fun read(): Int = end(super.read())
@@ -101,6 +109,9 @@ internal object RetroBags {
             override fun close() { super.close(); if (!done) { done = true; ended(why ?: "The copy was broken off. Take it again") } }
         }
     }
+
+    /** What [take] says of one that made way for a game. */
+    const val STOPPED = "A game began"
 
     /** What came of a file put back: [plan] as it was done, or why not in [problem]. */
     data class Back(val plan: RetroBag.Plan?, val problem: String?)

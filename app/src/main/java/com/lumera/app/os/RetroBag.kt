@@ -71,14 +71,18 @@ object RetroBag {
         "( cd ${quote(copy)} 2>/dev/null && for c in *; do [ -d \"\$c\" ] && echo \"part|\$c\"; done ); " +
             (if (dolphin == null) "" else "( cd ${quote(dolphin)} 2>/dev/null && [ -d GC -o -d Wii/title ] && echo 'part|$DOLPHIN' ); ") + "echo parts"
 
-    /** The script that puts [part] of the saves at [into]/[part] (in the app's own folder [home]), for the app to read. Says "bagged", "full" or "not". */
-    fun outScript(copy: String, dolphin: String?, part: String, into: String, home: String): String = buildString {
+    /** The script that puts [part] of the saves at [into]/[part] (in the app's own folder [home]), for the app to read. Says "bagged", "full", "stopped" or "not". */
+    fun outScript(copy: String, dolphin: String?, part: String, into: String, home: String, /** A file: once it is there, no more is copied ("stopped"). */ stop: String? = null): String = buildString {
         append("O=${quote(into)}; rm -rf \"\$O\"; mkdir -p \"\$O\"; ")
-        if (part == DOLPHIN && dolphin != null) append("mkdir -p \"\$O/$DOLPHIN\"; cd ${quote(dolphin)} && $IN_DOLPHIN 2>/dev/null > \"\$O/.list\"; while IFS= read -r f; do mkdir -p \"\$O/$DOLPHIN/\${f%/*}\" && cp -p \"\$f\" \"\$O/$DOLPHIN/\$f\" || bad=1; done < \"\$O/.list\"; rm -f \"\$O/.list\"; ")
-        else append("cp -rp ${quote("$copy/$part")} \"\$O/\" || bad=1; ")
+        if (part == DOLPHIN && dolphin != null) append("mkdir -p \"\$O/$DOLPHIN\"; cd ${quote(dolphin)} && $IN_DOLPHIN 2>/dev/null > \"\$O/.list\"; while IFS= read -r f; do ${stops(stop)}mkdir -p \"\$O/$DOLPHIN/\${f%/*}\" && cp -p \"\$f\" \"\$O/$DOLPHIN/\$f\" || bad=1; done < \"\$O/.list\"; rm -f \"\$O/.list\"; ")
+        else if (stop == null) append("cp -rp ${quote("$copy/$part")} \"\$O/\" || bad=1; ")
+        // (a file at a time: a game that starts meanwhile waits for one file, not for every state of a console)
+        else append("cd ${quote(copy)} && find ${quote(part)} -type f > \"\$O/.list\"; while IFS= read -r f; do ${stops(stop)}[ -d \"\$O/\${f%/*}\" ] || mkdir -p \"\$O/\${f%/*}\"; cp -p \"\$f\" \"\$O/\$f\" || bad=1; done < \"\$O/.list\"; rm -f \"\$O/.list\"; ")
         append("if [ -n \"\$bad\" ]; then k=\$(df -k \"\$O\" | awk 'END {print \$(NF-2)}'); rm -rf \"\$O\"; [ \"\${k:-9999999}\" -lt 20000 ] && echo full || echo not; exit; fi; ")
         append("chown -R \$(stat -c %u:%g ${quote(home)}) \"\$O\"; chmod -R u+rwX \"\$O\"; chcon -R \"\$(ls -Zd ${quote(home)} | awk '{print \$1}')\" \"\$O\" 2>/dev/null; echo bagged")
     }
+
+    private fun stops(stop: String?) = if (stop == null) "" else "[ -e ${quote(stop)} ] && { rm -rf \"\$O\"; echo stopped; exit; }; "
 
     /** The script that says every file in [copy] and in Dolphin's folder, "f|sum|path", and whose turn each game is, "w|console/game|person". */
     fun listScript(copy: String, dolphin: String? = null): String = buildString {
@@ -370,4 +374,64 @@ object RetroBag {
         val own = parts.getOrNull(1)?.takeIf { parts.size > 2 }?.let { FOR.find(it) }
         return parts.dropLast(1).mapIndexed { i, p -> if (i == 1 && own != null) "for${now(own.groupValues[1].toInt())}" else p } + name
     }
+
+    // ── A copy on a stick in the box ([RetroStick]) ──
+
+    /** One copy on a stick, as its name says it: the [day] it is of, the [box] it was made on and how many [games] are in it. */
+    internal data class Copy(val name: String, val day: String, val box: String, val games: Int, /** ms */ val at: Long, val bytes: Long)
+
+    internal fun copyName(day: String, box: String, games: Int): String = "Saves $day (box $box, $games games).zip"
+    private val COPY = Regex("^Saves (\\d{4}-\\d\\d-\\d\\d) \\(box (\\w+), (\\d+) games\\)\\.zip$")
+
+    /** The copies in [dir]: "c|seconds|bytes|path" each, then "listed". */
+    internal fun stickList(dir: String): String = "for f in ${quote(dir)}/Saves*.zip; do [ -s \"\$f\" ] && stat -c 'c|%Y|%s|%n' \"\$f\"; done; echo listed"
+
+    /** [stickList]'s answer, the newest day first. */
+    internal fun copiesOf(out: String?): List<Copy> = out?.lines().orEmpty().filter { it.startsWith("c|") }.mapNotNull { l ->
+        val (_, at, bytes, path) = l.split('|', limit = 4).takeIf { it.size == 4 } ?: return@mapNotNull null
+        val m = COPY.find(path.substringAfterLast('/')) ?: return@mapNotNull null
+        Copy(m.value, m.groupValues[1], m.groupValues[2], m.groupValues[3].toInt(), (at.toLongOrNull() ?: 0L) * 1000L, bytes.toLongOrNull() ?: 0L)
+    }.sortedWith(compareByDescending<Copy> { it.day }.thenByDescending { it.at })
+
+    /**
+     * What gives way for a copy of [games] games made on [box] on [day]: first what goes once it is there (the
+     * day's earlier one, and this box's oldest over [most]), then what may go before it where there is no room,
+     * the oldest first and never the newest. Another box's copies stand, and so does one with far more in it than
+     * the new one: saves that were lost here would else push out the very copies that have them.
+     */
+    internal fun stickPlan(there: List<Copy>, box: String, day: String, games: Int, most: Int): Pair<List<String>, List<String>> {
+        val own = there.filter { it.box == box && !(it.games >= 4 && it.games > games * 2) }.sortedWith(compareBy<Copy> { it.day }.thenBy { it.at })
+        val (today, old) = own.partition { it.day == day }
+        return (today + old.dropLast((most - 1).coerceAtLeast(1))).map { it.name } to old.dropLast(1).map { it.name }
+    }
+
+    /**
+     * [zip] as [name] in [dir] on the stick at [root] (null: a plain folder): written beside, read back from the
+     * stick itself and not from memory, then in its place, and [drop] after. [spare] goes before it only where
+     * that makes room enough. A stick pulled out on the way is never written to where it was (that would be the
+     * box's own memory, and "kept" a lie). Says "kept", "full", "gone" or "not".
+     */
+    internal fun stickKeep(zip: String, dir: String, name: String, drop: List<String>, spare: List<String>, root: String?, mounts: String = "/proc/mounts"): String = buildString {
+        append("Z=${quote(zip)}; D=${quote(dir)}; N=${quote(name)}; ")
+        append(if (root == null) "here() { true; }; " else "here() { grep -qF ${quote(" $root ")} ${quote(mounts)}; }; ")
+        append("no() { rm -f \"\$D/.new\" 2>/dev/null; here && echo \"\$1\" || echo gone; exit; }; ")
+        append("size() { [ -f \"\$1\" ] && stat -c %s \"\$1\" || echo 0; }; slow=; command -v ionice >/dev/null 2>&1 && slow='ionice -c 3'; ")
+        append("here || no gone; [ -d \"\$D\" ] || mkdir \"\$D\" 2>/dev/null || no not; rm -f \"\$D/.new\"; ")
+        append("room() { df -k \"\$D\" | awk 'END {print \$(NF-2)}'; }; need=\$(( \$(size \"\$Z\") / 1024 + 1024 )); k=\$(room); k=\${k:-0}; ")
+        if (spare.isNotEmpty()) {
+            val all = spare.joinToString(" ") { quote(it) }
+            append("if [ \"\$k\" -lt \"\$need\" ]; then s=0; for o in $all; do s=\$(( s + \$(size \"\$D/\$o\") / 1024 )); done; [ \$(( k + s )) -ge \"\$need\" ] || no full; ")
+            append("for o in $all; do [ \"\$(room)\" -ge \"\$need\" ] && break; rm -f \"\$D/\$o\"; sync; done; k=\$(room); fi; ")
+        }
+        append("[ \"\$k\" -ge \"\$need\" ] || no full; ")
+        append("\$slow cp \"\$Z\" \"\$D/.new\" 2>/dev/null || no not; sync; ( echo 1 > /proc/sys/vm/drop_caches ) 2>/dev/null; \$slow cmp -s \"\$Z\" \"\$D/.new\" || no not; here || no gone; ")
+        append("mv -f \"\$D/.new\" \"\$D/\$N\" || no not; sync; here || no gone; ")
+        if (drop.any { it != name }) append("rm -f ${drop.filter { it != name }.joinToString(" ") { "\"\$D\"/" + quote(it) }}; sync; ")
+        append("echo kept")
+    }
+
+    /** The copy [name] in [dir] at [to], in the app's own folder [home], for the app to read. Says "fetched", or "not". */
+    internal fun stickFetch(dir: String, name: String, to: String, home: String): String =
+        "cp ${quote("$dir/$name")} ${quote(to)} 2>/dev/null || { echo not; exit; }; " +
+            "chown \$(stat -c %u:%g ${quote(home)}) ${quote(to)}; chmod 600 ${quote(to)}; chcon \"\$(ls -Zd ${quote(home)} | awk '{print \$1}')\" ${quote(to)} 2>/dev/null; echo fetched"
 }

@@ -95,6 +95,8 @@ internal object HomeGamesHook {
     /** The CI opens "Add games" over the tab (`--es gamedrop 1`). */
     var gameDrop by mutableStateOf(false)
     /** "Your saves, on your phone too" is up, over a game's channel. */
+    /** CI: a new game's film held this far off as it is started. */
+    var filmAt: Float? = null
     var savesAway by mutableStateOf(false)
     /** The CI opens a game's channel over the tab, by its name (`--es channel "Super Mario World"`). */
     var channel by mutableStateOf<String?>(null)

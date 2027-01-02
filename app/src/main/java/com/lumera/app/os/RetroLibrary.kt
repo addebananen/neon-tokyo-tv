@@ -224,6 +224,7 @@ object RetroLibrary {
     @Volatile private var readAt = 0L
     /** Whether the last reading was of the test's made-up games: turned on or off, it is read again. */
     @Volatile private var readDemo = false
+    @Volatile private var owedAsked = false
 
     /**
      * Reads every console's playlist and the games played last, unless read in the last
@@ -236,10 +237,15 @@ object RetroLibrary {
         if (readAt != 0L && at - readAt < freshMs && made == readDemo) return now
         readAt = at
         readDemo = made
+        GameSeal.load(context)
+        // (a copy of the saves the power or a game put off)
+        if (readAt == at && !owedAsked) { owedAsked = true; RetroStick.again(context) }
         // The games sent to the box from a phone or a computer ("Add games"), RetroArch's to play
         val sent = sentGames(context)
         if (OsGames.demo && installed(context).isEmpty()) {
             val demo = demoLibrary()
+            // (one that has just come, in its film)
+            demo.games.firstOrNull { it.name == "Mario Kart 64" }?.let { GameSeal.demo(it.path) }
             now = if (sent.isEmpty()) demo else withSent(demo, sent)
             Log.i(TAG, "demo ${now.games.size} games, ${now.consoles.size} consoles, ${sent.size} sent")
             warm(context, lastGame(context) ?: demoPlaying())
@@ -1036,6 +1042,7 @@ object RetroLibrary {
             Thread.sleep(12_000L)
             val ok = synchronized(RetroPeople.files) { RootShell.run(RetroStage.savesSync(pkg, SAVES_COPY, restore = false) + "echo synced", 90_000) }?.contains("synced") == true
             Log.i(TAG, "saves of $pkg copied beside the games: $ok")
+            if (ok) RetroStick.soon(context)
         }
     }
 
@@ -1163,6 +1170,8 @@ object RetroLibrary {
 
     private fun remember(context: Context, game: Game, inPkg: String = game.pkg) {
         RetroPeople.took(context, game)
+        // (it did start: its film is off for good, once the channel has torn it; one called off or that had nothing to play it in keeps it)
+        if (GameSeal.sealed(game.path)) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ GameSeal.opened(context, game.path) }, if (com.lumera.app.launcher.HomeGamesHook.filmAt != null) 25_000L else 3_000L)
         startedGame = game
         inside = null
         started = (if (game.pkg == DEMO_PKG) OsGames.DEMO_GAME else inPkg) to game.name
@@ -1178,6 +1187,7 @@ object RetroLibrary {
             .putString("retro_last_in$p", game.pkg)
             .putString("retro_last_core$p", game.core)
             .putLong("retro_last_at$p", System.currentTimeMillis())
+            .putLong("retro_at$p:${game.path}", System.currentTimeMillis())
         edit.putString("retro_last_pkg", started?.first).apply()
         OsGames.played(context, if (game.pkg == DEMO_PKG) OsGames.DEMO_GAME else inPkg)
         // (first in the row from now on, as RetroArch's own history will say once it has run)
@@ -1193,6 +1203,9 @@ object RetroLibrary {
     /** When the classic game the one at the TV started last was started, or 0. */
     fun lastAt(context: Context): Long =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("retro_last_at${whose(context)}", 0L)
+
+    /** When [path] was started last by the one at the TV, or 0 where nobody knows. */
+    fun playedAt(context: Context, path: String): Long = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("retro_at${whose(context)}:$path", 0L)
 
     /** When the classic game that plays now was started, whoever did, or 0. */
     fun startedAt(context: Context): Long =

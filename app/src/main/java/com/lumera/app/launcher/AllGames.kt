@@ -416,39 +416,69 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                     if (landed && inCovers && focused != null && shown.none { it.key == focused?.key }) runCatching { first.requestFocus() }
                 }
                 val grid = rememberLazyGridState()
+                // How wide a shelf is, with what each box keeps free round it
+                val across = this@BoxWithConstraints.maxWidth - (Side - BoxSide) * 2
+                // The focus on the wall at the first shelf's end, not on a game
+                var wallOn by remember { mutableStateOf(false) }
                 val landing = remember { FocusRequester() }
                 val turned = channel?.turnedTo
                 LaunchedEffect(shelf) { if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0) }
-                val groups = remember(shown, shelf) {
-                    val by = shown.groupBy { it.group }
+                // (the screens of the first shelf: as many as stand on it)
+                val groups = remember(shown, shelf, across) {
+                    val by = shown.groupBy { it.group }.mapValues { (k, l) -> if (k == LATELY) onOneShelf(l, across) else l }
                     // (round 50: on the Classic shelf, consoles of a few games each left most of
                     // every row empty: while none fills a row they flow together under one name,
                     // the game in focus saying its console over the top)
                     val consoles = by.filterKeys { it != FAVOURITES && it != LATELY }
-                    if (shelf == Shelf.Classic && consoles.size > 1 && consoles.values.all { it.size < 6 })
-                        by.filterKeys { it == LATELY || it == FAVOURITES } + mapOf(EVERY_CLASSIC to consoles.values.flatten())
+                    // (and on the All shelf as well: eight consoles of a game or two each were eight shelves
+                    // with nothing on them but their first end)
+                    val old = consoles.filterValues { it.first().classic != null }
+                    if ((shelf == Shelf.Classic || shelf == Shelf.All) && old.size > 1 && old.values.all { it.size < 6 }) LinkedHashMap<String, List<AnyGame>>().apply {
+                        for ((k, l) in by) if (k !in old) put(k, l) else if (EVERY_CLASSIC !in this) put(EVERY_CLASSIC, old.values.flatten())
+                    }
                     else by
                 }
+                // The wall of captures, on what the screens leave of the first shelf
+                val wallWide = remember(groups, across) {
+                    val first = groups.entries.firstOrNull()?.takeIf { it.key == LATELY } ?: return@remember 0.dp
+                    first.value.fold(across) { left, g -> left - cellFor(screenSize(g).width) }.takeIf { it >= 150.dp } ?: 0.dp
+                }
+                val wallThere = wallWide > 0.dp && captures.size > 2
+                // (the newest clip kept of each: its screen plays it where it stands)
+                val clipOf = remember(captures) { captures.filter { it.clip }.groupBy { it.game }.mapValues { it.value.first() } }
                 // (another game turned to in the channel: its own cover takes the focus behind it)
-                val turnedKey = turned?.let { t -> shown.firstOrNull { it.own == t.own }?.key }
+                val turnedKey = turned?.let { t -> groups.values.firstNotNullOfOrNull { l -> l.firstOrNull { it.own == t.own } }?.key }
                 LaunchedEffect(turnedKey) {
                     if (turnedKey == null) return@LaunchedEffect
                     var at = 0
+                    var found = false
                     for ((_, list) in groups) {
                         val i = list.indexOfFirst { it.key == turnedKey }
-                        if (i >= 0) { at += 1 + i; break }
+                        if (i >= 0) { at += 1 + i; found = true; break }
                         // (the group's name, its covers, and the wall where a short first row has it)
-                        at += 1 + list.size + (if (at == 0 && 6 - list.size in 2..5 && captures.size > 2) 1 else 0)
+                        at += 1 + list.size + (if (at == 0 && wallThere) 1 else 0)
                     }
+                    if (!found) return@LaunchedEffect
                     if (grid.layoutInfo.visibleItemsInfo.none { it.index == at }) grid.scrollToItem(at)
                     com.lumera.app.os.OsFocus.whenThere(landing)
                 }
-                // (a classic game whose box lies wide, Super Nintendo's and Nintendo 64's, stands
-                // in a 2:3 cover like every other, the whole box over a field of its own colours
-                // ([CoverFace]): spanning two columns it broke the grid's rhythm and cut some boxes'
-                // letters at both edges; games visual critics 4 and 5)
+                // (every box in the shape it had, standing on a shelf ([BoxOnShelf]): in a 2:3 frame each,
+                // the wide ones had bands of smeared colour over and under them; whole-OS round 69)
                 // (a cover in focus stands where the first row does, its group's name above it, clear
                 // of the foot where the next row's heads melt out: 6 of padding, the name's 28, 12 between)
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                // The light on the shelf: it slides along under the box in focus, and takes that game's colour
+                val pool = remember { Animatable(0f) }
+                val poolColor = androidx.compose.animation.animateColorAsState(focused?.color?.let { com.lumera.app.os.glowOf(it, it) } ?: PcBlue, tween(260), label = "ShelfPool")
+                val shelfLight = remember(groups) { HashMap<String, Color>().apply { for ((_, l) in groups) for (g in l) put(g.key, com.lumera.app.os.glowOf(g.color, g.color)) } }
+                LaunchedEffect(focused?.key) {
+                    val key = focused?.key ?: return@LaunchedEffect
+                    androidx.compose.runtime.snapshotFlow { grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.let { it.offset.x + it.size.width / 2f } }.collect { x ->
+                        x ?: return@collect
+                        val to = x + with(density) { (Side - BoxSide).toPx() }
+                        if (pool.value == 0f || OsAccess.still) pool.snapTo(to) else if (to != pool.targetValue) pool.animateTo(to, tween(220, easing = FastOutSlowInEasing))
+                    }
+                }
                 val lead = with(androidx.compose.ui.platform.LocalDensity.current) { 46.dp.toPx() }
                 val pivot = remember(lead) { LeadPivot(lead) }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -456,14 +486,36 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                         EmptyShelf(shelf, Modifier.padding(start = Side, top = 24.dp))
                     } else androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot) {
                         LazyVerticalGrid(
-                            columns = GridCells.Fixed(6),
+                            // (columns of a few dp, so that each takes the width its box needs)
+                            columns = GridCells.Fixed((across / CellUnit).toInt().coerceAtLeast(1)),
                             state = grid,
-                            horizontalArrangement = Arrangement.spacedBy(CoverGap),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(start = Side, end = Side, top = 6.dp, bottom = 92.dp),
+                            contentPadding = PaddingValues(start = Side - BoxSide, end = Side - BoxSide, top = 6.dp, bottom = 92.dp),
                             modifier = Modifier
                                 .fillMaxSize()
                                 .coversFade(topOn = { grid.canScrollBackward })
+                                .drawWithContent {
+                                    // (one glass for each row there is something on, in its first game's light)
+                                    val info = grid.layoutInfo
+                                    val at = focused?.key
+                                    var last = Int.MIN_VALUE
+                                    var burns = Float.NaN
+                                    for (i in info.visibleItemsInfo) {
+                                        val k = i.key as? String ?: continue
+                                        if (k.startsWith("head:") || i.offset.y == last) continue
+                                        last = i.offset.y
+                                        val tall = if (k.startsWith("lately:") || k == "wall") PlayedRoom + PlayedTall else ShelfTall
+                                        val lit = if (inCovers && !wallOn) info.visibleItemsInfo.firstOrNull { it.key == at && it.offset.y == i.offset.y } else null
+                                        val y = (i.offset.y - info.viewportStartOffset).toFloat() + tall.toPx()
+                                        if (lit != null) burns = y
+                                        glassShelf(
+                                            y, Side.toPx() - BoxSide.toPx(), size.width - Side.toPx() + BoxSide.toPx(),
+                                            if (lit != null) poolColor.value else shelfLight[k] ?: PcBlue, lit?.let { pool.value }, 1f
+                                        )
+                                    }
+                                    drawContent()
+                                    if (!burns.isNaN()) shelfBurns(burns, Side.toPx() - BoxSide.toPx(), size.width - Side.toPx() + BoxSide.toPx(), poolColor.value, pool.value)
+                                }
                                 .focusProperties {
                                     enter = { first }
                                     exit = {
@@ -480,7 +532,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                         ) {
                             var index = 0
                             groups.forEach { (group, list) ->
-                                item(key = "head:$group", span = { GridItemSpan(maxLineSpan) }) {
+                                item(key = "head:$group", span = { GridItemSpan(maxLineSpan) }, contentType = "head") {
                                     // (a group's name whole or not at all: visual critic 6 read the next
                                     // group's name cut through its letters by the foot's melt, so a name
                                     // reaching into it steps out instead)
@@ -493,44 +545,54 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                                         }
                                     }
                                     val showHead by animateFloatAsState(if (inMelt) 0f else 1f, tween(if (OsAccess.still) 0 else 160), label = "GroupHeadMelt")
-                                    Box(Modifier.graphicsLayer { alpha = showHead }) {
+                                    Box(Modifier.padding(start = BoxSide).graphicsLayer { alpha = showHead }) {
                                         GroupHead(group, list.count { !(it.pc?.isFrontEnd ?: false) }, list.first(), list.mapNotNull { g -> g.pc?.takeIf { it.isFrontEnd }?.let { g.title } })
                                     }
                                 }
-                                list.forEach { g ->
+                                val screen = group == LATELY
+                                // (a shelf goes from edge to edge of the page: what a whole number of boxes leaves is
+                                // shared between them; the first stands at its start, the last at its end)
+                                val columns = (across / CellUnit).toInt().coerceAtLeast(1)
+                                val wides = list.map { spanFor(if (screen) screenSize(it).width else boxSize(it).width).coerceAtMost(columns) }
+                                val alone = group == groups.keys.first() && wallThere
+                                val each = when {
+                                    screen -> if (alone || list.size < 3) 0 else list.size
+                                    wides.distinct().size == 1 -> (columns / wides[0]).takeIf { it in 2..list.size } ?: 0
+                                    else -> 0
+                                }
+                                val more = if (each == 0) 0 else ((columns - wides.take(each).sum()) / each).coerceIn(0, 40)
+                                list.forEachIndexed { n, g ->
                                     val i = index++
-                                    val twice = false
-                                    item(key = g.key, span = { GridItemSpan(if (twice) minOf(2, maxLineSpan) else 1) }) {
-                                        Cover(
-                                            g,
-                                            wide = twice,
+                                    val bias = if (each < 2) 0f else (n % each) / (each - 1f) * 2f - 1f
+                                    item(key = g.key, span = { GridItemSpan((wides[n] + more).coerceAtMost(maxLineSpan)) }, contentType = if (screen) "screen" else "box") {
+                                        val at = when {
+                                            turned != null && g.key == turnedKey -> Modifier.focusRequester(landing)
+                                            i == 0 -> Modifier.focusRequester(first)
+                                            else -> Modifier
+                                        }
+                                        val placed: ((androidx.compose.ui.geometry.Rect) -> Unit)? = if (turned != null && g.key == turnedKey) { r -> channel?.land(turned, r) } else null
+                                        val onFocus = {
+                                            if (!landed) { landed = true }
+                                            if (focused?.key != g.key) Log.i(TAG, "in focus ${g.title}")
+                                            focused = g
+                                            inCovers = true
+                                            wallOn = false
+                                        }
+                                        val onHold = {
+                                            Log.i(TAG, "options for ${g.title}")
+                                            held = g
+                                        }
+                                        if (screen) PlayedScreen(g, at, waiting = i == 0 && !landed, onFocus, onPlay = { r -> press(g, r, shown) }, onHold, placed, bias, clipOf[g.title])
+                                        else BoxOnShelf(
+                                            g, at, waiting = i == 0 && !landed,
                                             // (a favourite starred where it stands, but not in its own row)
-                                            // (Continue playing's keys carry "lately:" before the game's own: visual
-                                            // critic 6 saw Super Mario World unstarred there)
-                                            starred = g.group != FAVOURITES && g.key.removePrefix("lately:") in favouriteKeys,
-                                            modifier = when {
-                                                turned != null && g.key == turnedKey -> Modifier.focusRequester(landing).onGloballyPositioned { channel?.land(turned, it.boundsInWindow()) }
-                                                i == 0 -> Modifier.focusRequester(first)
-                                                else -> Modifier
-                                            },
-                                            waiting = i == 0 && !landed,
-                                            onFocus = {
-                                                if (!landed) { landed = true }
-                                                if (focused?.key != g.key) Log.i(TAG, "in focus ${g.title}")
-                                                focused = g
-                                                inCovers = true
-                                            },
-                                            onPlay = { at -> press(g, at, shown) },
-                                            onHold = {
-                                                Log.i(TAG, "options for ${g.title}")
-                                                held = g
-                                            }
+                                            starred = g.group != FAVOURITES && g.key in favouriteKeys,
+                                            onFocus, onPlay = { r -> press(g, r, shown) }, onHold, placed, bias
                                         )
                                     }
                                 }
-                                val rest = 6 - list.size
-                                if (group == groups.keys.first() && rest in 2..5 && captures.size > 2) item(key = "wall", span = { GridItemSpan(minOf(rest, maxLineSpan)) }) {
-                                    WallCover(captures, rest, CoverGap) { Log.i(TAG, "to the wall"); wall = true }
+                                if (group == groups.keys.first() && wallThere) item(key = "wall", span = { GridItemSpan((wallWide / CellUnit).toInt().coerceIn(1, maxLineSpan)) }, contentType = "wall") {
+                                    WallCover(captures, wallWide - BoxSide * 2, onFocus = { wallOn = it }) { Log.i(TAG, "to the wall"); wall = true }
                                 }
                             }
                         }
@@ -562,6 +624,26 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                             }
                         }
                     }
+                    // The same shelf going on under this one: which games are next there
+                    val goesOn by remember(grid, groups) {
+                        derivedStateOf {
+                            val info = grid.layoutInfo
+                            val rows = info.visibleItemsInfo.filter { (it.key as? String)?.startsWith("head:") == false && it.key != "wall" }.groupBy { it.offset.y }.toSortedMap()
+                            val whole = rows.entries.lastOrNull { (y, l) -> y + l.first().size.height <= info.viewportEndOffset - clearOfKeys } ?: return@derivedStateOf null
+                            val next = rows.entries.firstOrNull { it.key > whole.key } ?: return@derivedStateOf null
+                            val group = groups.entries.firstOrNull { e -> e.value.any { it.key == next.value.first().key } } ?: return@derivedStateOf null
+                            if (group.value.none { it.key == whole.value.first().key }) return@derivedStateOf null
+                            val from = group.value.indexOfFirst { it.key == next.value.first().key }
+                            Triple(group.value.first(), group.value.drop(from), next.key - info.viewportStartOffset)
+                        }
+                    }
+                    if (nextHead == null) goesOn?.let { (any, rest, y) ->
+                        Row(Modifier.align(Alignment.TopStart).padding(start = Side, end = Side).height(28.dp).graphicsLayer { translationY = y.toFloat(); alpha = 0.62f }, verticalAlignment = Alignment.Bottom) {
+                            BasicText(if (any.shelf == Shelf.Pc) "More on ${any.group}" else "More", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = Color.White.copy(alpha = 0.92f)), maxLines = 1)
+                            Spacer(Modifier.width(8.dp))
+                            BasicText(rest.take(3).joinToString(", ") { it.title } + if (rest.size > 3) " and ${rest.size - 3} more" else "", style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                     // What the keys do: at the foot left, as on every sheet (round 42: they stood on
                     // the game's picture, up by the shelves)
                     Row(
@@ -577,6 +659,15 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                             SheetHint("Hold OK", "Options")
                         }
                         SheetHint("Back", "Close")
+                    }
+                    // How the saves' copies go, where they are made by themselves: known without looking for it
+                    val copied by androidx.compose.runtime.produceState<String?>(null) { value = withContext(Dispatchers.IO) { com.lumera.app.os.RetroStick.line(context) } }
+                    if (shelf != Shelf.Pc) copied?.let { w ->
+                        Row(Modifier.align(Alignment.BottomEnd).padding(end = Side, bottom = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                            NeonGlyph(Glyph.Stick, Color.White.copy(alpha = 0.62f), Modifier.size(15.dp), plain = true)
+                            Spacer(Modifier.width(8.dp))
+                            BasicText(w, style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.62f)), maxLines = 1)
+                        }
                     }
                 }
             }
@@ -760,10 +851,8 @@ private fun GroupHead(group: String, count: Int, any: AnyGame, waysIn: List<Stri
         any.shelf == Shelf.Pc -> "On $group"
         else -> group
     }
-    val dot = if (group == LATELY || group == FAVOURITES || group == EVERY_CLASSIC) OsChosen else any.color
+    // (no dot before it: the shelf under it has its light)
     Row(Modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.Bottom) {
-        Box(Modifier.padding(bottom = 4.dp).size(7.dp).clip(RoundedCornerShape(4.dp)).background(dot))
-        Spacer(Modifier.width(9.dp))
         BasicText(name, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = Color.White.copy(alpha = 0.92f)))
         Spacer(Modifier.width(8.dp))
         // (a PC's desktop and Big Picture are on its shelf, last, but no games: named after the
@@ -930,6 +1019,7 @@ private fun HeroPicture(g: AnyGame) {
     val cover = rememberCover(g)
     // A classic game's own moment (a frame of play, else its title screen), wide over the right
     val scene = g.classic?.let { rememberGameScene(it) }
+    val lately = g.group == LATELY && g.classic != null
     Box(Modifier.fillMaxSize()) {
     Box(
         Modifier
@@ -950,10 +1040,10 @@ private fun HeroPicture(g: AnyGame) {
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent { drawContent(); intoNight(1f, 0.24f, 0.6f, lean = 0.16f) }
             )
-        } else if (scene != null) {
+        } else if (scene != null || lately) {
             // The light of its own screen, which stands whole over it (below): drawn up over the whole top its
             // few hundred lines were blocks as large as the words (visual critic 17)
-            val light = remember(scene, g.color) { lightIn(scene)?.let { com.lumera.app.os.glowOf(it, it) } ?: com.lumera.app.os.glowOf(g.color, g.color) }
+            val light = remember(scene, g.color) { scene?.let(::lightIn)?.let { com.lumera.app.os.glowOf(it, it) } ?: com.lumera.app.os.glowOf(g.color, g.color) }
             Box(Modifier.fillMaxSize().drawBehind {
                 drawRect(Brush.radialGradient(
                     0f to light.copy(alpha = 0.46f), 0.4f to light.copy(alpha = 0.2f), 0.74f to light.copy(alpha = 0.05f), 1f to light.copy(alpha = 0f),
@@ -1037,7 +1127,12 @@ private fun HeroPicture(g: AnyGame) {
             }
         )
     }
-    if (wide == null && scene != null) {
+    if (wide == null && lately) {
+        // (its screen stands on the shelf right under: up here its box, turned a little, as in its channel)
+        val context = LocalContext.current
+        val light = com.lumera.app.os.glowOf(g.color, g.color)
+        (cover ?: rememberOwnBox(context, g))?.let { GameBox(it, light, { -24f }, { 0.3f }, Modifier.align(Alignment.TopEnd).padding(end = Side, top = 34.dp).size(250.dp, 138.dp)) }
+    } else if (wide == null && scene != null) {
         val light = remember(scene, g.color) { lightIn(scene)?.let { com.lumera.app.os.glowOf(it, it) } ?: g.color }
         GameScreen(scene, light, beat = { 0f }, lit = { 0.7f }, aspect = shapeOf(scene, g), modifier = Modifier.align(Alignment.TopEnd).padding(end = Side, top = 28.dp).height(150.dp))
     }
@@ -1171,7 +1266,12 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
 
 internal const val CoverShape = 2f / 3f
 
-/** The gap between two covers across the game view's grid. */
+/** The shelves' columns: a box takes as many of them as it is wide. */
+private val CellUnit = 2.dp
+private fun spanFor(wide: androidx.compose.ui.unit.Dp): Int = kotlin.math.ceil((wide + BoxSide * 2) / CellUnit).toInt()
+private fun cellFor(wide: androidx.compose.ui.unit.Dp) = CellUnit * spanFor(wide)
+
+/** The gap between two covers across the search's grid. */
 internal val CoverGap = 18.dp
 
 /**
@@ -1242,6 +1342,7 @@ internal fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boole
             // read "Mario Kart 64" twice)
             title = if (named) g.title else "",
             lit = lit,
+            stands = true,
             frame = if (wide) cellShape else CoverShape,
             modifier = Modifier.fillMaxSize()
         )
@@ -1355,7 +1456,24 @@ internal fun keepLastWord(title: String): String {
  * colour's light. Dimmed a little at rest, a white rim as [lit] rises.
  */
 @Composable
-internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyph, title: String, lit: Float, modifier: Modifier = Modifier, frame: Float = CoverShape, /** Its own white rim in focus; not where the card puts one over it. */ rim: Boolean = true) {
+internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyph, title: String, lit: Float, modifier: Modifier = Modifier, frame: Float = CoverShape, /** The shape its box had, where it has no picture, and whether it is still in its film. */ own: Float = frame, film: Boolean = false, /** Its own white rim in focus; not where the card puts one over it. */ rim: Boolean = true, /** A box of another shape stands on the frame's foot as it is, with nothing round it. */ stands: Boolean = false) {
+    val aspect0 = art?.let { it.width / it.height.toFloat() } ?: own
+    if (stands && kotlin.math.abs(aspect0 / frame - 1f) > 0.2f) {
+        val own = aspect0
+        Box(modifier, contentAlignment = Alignment.BottomCenter) {
+            val round = RoundedCornerShape(5.dp)
+            val shaped = Modifier.aspectRatio(own, matchHeightConstraintsFirst = own < frame).clip(round).drawWithContent {
+                drawContent()
+                if (film) shrinkWrap(size.width, size.height, 0f)
+                if (lit < 1f) drawRect(Night.copy(alpha = 0.2f * (1f - lit)))
+                val w = 3.dp.toPx()
+                if (lit > 0f) drawRoundRect(Color.White.copy(alpha = lit), Offset(w / 2f, w / 2f), androidx.compose.ui.geometry.Size(size.width - w, size.height - w), CornerRadius(4.dp.toPx()), style = Stroke(w))
+            }
+            if (art != null) Image(art, null, contentScale = ContentScale.Crop, modifier = shaped)
+            else Box(shaped) { PlainBox(color, title, tag, glyph.takeIf { it == Glyph.Pc || it == Glyph.TvScreen }, Modifier.fillMaxSize()) }
+        }
+        return
+    }
     val shape = RoundedCornerShape(10.dp)
     Box(
         modifier
@@ -1370,6 +1488,7 @@ internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyp
             )
             .drawWithContent {
                 drawContent()
+                if (film) shrinkWrap(size.width, size.height, 0f)
                 if (lit < 1f) drawRect(Color(0xFF050A1A).copy(alpha = 0.24f * (1f - lit)))
                 if (rim && lit > 0f) {
                     val broad = 3.5.dp.toPx()
@@ -1419,30 +1538,8 @@ internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyp
                 }
             }
         } else {
-            Box(Modifier.fillMaxWidth().height(4.dp).background(color.copy(alpha = 0.9f)))
-            BasicText(
-                tag,
-                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, letterSpacing = 1.sp, color = Color.White.copy(alpha = 0.84f)),
-                maxLines = 1,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp)
-            )
-            // What it is, drawn in its colour's light, so a cover without a picture is still a
-            // cover: a PC's desktop, Big Picture's screen, else a controller
-            NeonGlyph(
-                glyph,
-                lerp(color, Color.White, 0.55f).copy(alpha = 0.62f),
-                Modifier.align(Alignment.Center).padding(bottom = if (title.isEmpty()) 0.dp else 30.dp).size(56.dp),
-                plain = true, lines = true
-            )
-            if (title.isNotEmpty()) BasicText(
-                // (a short last word, "64" or "II", kept with the word before it, and the lines
-                // balanced: round 44 read "Mario Kart / 64" on two lines)
-                remember(title) { keepLastWord(title) },
-                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 18.sp, color = Color.White, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 8.dp, bottom = 12.dp)
-            )
+            // (the OS's own box: a sun over the sea in its console's colour; a PC's ways in keep their mark)
+            PlainBox(color, title, tag, glyph.takeIf { it == Glyph.Pc || it == Glyph.TvScreen }, Modifier.fillMaxSize())
         }
     }
 }

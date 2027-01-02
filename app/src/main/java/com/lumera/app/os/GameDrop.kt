@@ -440,6 +440,7 @@ object GameDrop {
             Log.i(TAG, "$clean is $id, $title")
             RetroLibrary.nameSent(context, path, title)
         }
+        GameSeal.arrived(context, clean)
         return Kept(clean, kind, path, total, System.currentTimeMillis())
     }
 
