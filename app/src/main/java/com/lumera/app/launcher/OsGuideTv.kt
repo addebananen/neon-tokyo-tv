@@ -72,16 +72,22 @@ import kotlin.math.sin
  * for it (Adrian, 1 Jan: "you have to show it, so one sees what the setting does").
  */
 
-/** Seconds since this came up (again from the start as [key] changes); [still] where nothing may move. Read it as it is drawn. */
+/**
+ * Seconds since this came up (again from the start as [key] changes); [still] where nothing may move. Read
+ * it as it is drawn. Left alone it comes to rest after some forty seconds, in the moment of its round of
+ * [round] seconds that says the most ([still]): a guide somebody walked away from drew sixty frames a
+ * second over Home's film all evening (speed critic, round 33).
+ */
 @Composable
-internal fun rememberGuideClock(key: Any?, still: Float): FloatState {
+internal fun rememberGuideClock(key: Any?, still: Float, round: Float = PressShow.LENGTH): FloatState {
     val time = remember { mutableFloatStateOf(0f) }
     val hold = OsAccess.still
     LaunchedEffect(key, hold) {
         if (hold) { time.floatValue = still; return@LaunchedEffect }
         time.floatValue = 0f
         val t0 = withFrameNanos { it }
-        while (true) withFrameNanos { time.floatValue = (it - t0) / 1e9f }
+        val rest = kotlin.math.ceil(40f / round) * round + still % round
+        while (time.floatValue < rest) withFrameNanos { time.floatValue = ((it - t0) / 1e9f).coerceAtMost(rest) }
     }
     return time
 }
@@ -246,11 +252,12 @@ internal fun MiniHome(
                     }
                 ) {
                     val own = remember { MiniPose() }
+                    val glass = remember { LitGlass() }
                     Canvas(Modifier.fillMaxSize()) {
                         val k = own.of(motion, i, focus()).lit
                         val r = CornerRadius(7.dp.toPx())
                         drawRoundRect(Color(0xFF0E1A30).copy(alpha = 0.34f), cornerRadius = r)
-                        drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.2f + 0.14f * k), Color.White.copy(alpha = 0.05f + 0.07f * k))), cornerRadius = r)
+                        drawRoundRect(glass.of(k), cornerRadius = r)
                         drawRoundRect(Color.White.copy(alpha = 0.3f + 0.65f * k), cornerRadius = r, style = Stroke((0.8f + 0.7f * k).dp.toPx()))
                     }
                     val at = remember { MiniPose() }
@@ -284,6 +291,17 @@ internal fun MiniHome(
             }
             if (spot != null) SpotLight(spot, widgets)
         }
+    }
+}
+
+/** The tile's sheen at [k] lit, made again only as that changes (most tiles stand still). */
+private class LitGlass {
+    private var at = -1f
+    private var made: Brush? = null
+    fun of(k: Float): Brush {
+        made?.let { if (at == k) return it }
+        at = k
+        return Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.2f + 0.14f * k), Color.White.copy(alpha = 0.05f + 0.07f * k))).also { made = it }
     }
 }
 

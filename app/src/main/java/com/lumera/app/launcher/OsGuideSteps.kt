@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -78,7 +79,9 @@ import kotlinx.coroutines.delay
 private val GuideInk = Color(0xFF0A1222)
 private val GuideLight = Color(0xFFBFD6FF)
 private fun guideWords(size: Float, alpha: Float = 1f, weight: FontWeight = FontWeight.Medium) =
-    TextStyle(fontFamily = OutfitFamily, fontWeight = weight, fontSize = size.sp, lineHeight = (size * 1.4f).sp, color = Color.White.copy(alpha = if (OsAccess.contrast && alpha < 1f) (alpha + 0.2f).coerceAtMost(1f) else alpha))
+    TextStyle(fontFamily = OutfitFamily, fontWeight = weight, fontSize = size.sp, lineHeight = (size * 1.4f).sp, color = Color.White.copy(alpha = guideAlpha(alpha)))
+
+private fun guideAlpha(alpha: Float): Float = if (OsAccess.contrast && alpha < 1f) (alpha + 0.2f).coerceAtMost(1f) else alpha
 
 /** What a step of the guide tells the sheet round it: what OK does just now, and what Back does first. */
 internal class GuideHands {
@@ -215,7 +218,7 @@ internal fun RestStep(profile: HomeProfile, onNext: () -> Unit) {
     WelcomeFocus(first, "rest") { at != null }
     val start = offers.firstOrNull { it.first == worn }?.first ?: offers.first().first
     val shown = at ?: start
-    val t = rememberGuideClock(shown, 4f)
+    val t = rememberGuideClock(shown, 4f, round = 9f)
     // The evening in nine seconds: Home, the remote put down, the picture, a press, Home. It begins at
     // the picture itself, so what the focus is on is what one sees
     val told: () -> Float = { (t.floatValue + 1.5f) % 9f }
@@ -515,30 +518,49 @@ internal fun TourStep(profile: HomeProfile, hands: GuideHands, onNext: () -> Uni
     }
 }
 
+/** As high as [lit] says, between [low] and [high], read where it is laid out. */
+private fun Modifier.litHeight(low: androidx.compose.ui.unit.Dp, high: androidx.compose.ui.unit.Dp, lit: () -> Float): Modifier = layout { it, limits ->
+    val h = androidx.compose.ui.unit.lerp(low, high, lit()).roundToPx()
+    val line = it.measure(limits.copy(minHeight = h, maxHeight = h))
+    layout(line.width, h) { line.place(0, 0) }
+}
+
+/** A white edge as strong as [alpha] says, read where it is drawn. */
+private fun Modifier.litEdge(corner: androidx.compose.ui.unit.Dp, width: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Float, alpha: () -> Float): Modifier = drawWithContent {
+    drawContent()
+    val w = width()
+    drawRoundRect(
+        Color.White.copy(alpha = alpha().coerceIn(0f, 1f)), androidx.compose.ui.geometry.Offset(w / 2, w / 2), androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+        androidx.compose.ui.geometry.CornerRadius(corner.toPx() - w / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(w)
+    )
+}
+
 /** A place on Home: its sign and name, and what it is for while it is lit. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun PlaceLine(p: GuidePlace, now: Boolean, held: Boolean, onFocus: (Boolean) -> Unit, onPick: () -> Unit) {
-    val lit by animateFloatAsState(if (now) 1f else 0f, tween(if (OsAccess.still) 80 else 240), label = "PlaceLine")
-    val ring by animateFloatAsState(if (held) 1f else 0f, tween(140), label = "PlaceRing")
+    val lit = animateFloatAsState(if (now) 1f else 0f, tween(if (OsAccess.still) 80 else 240), label = "PlaceLine")
+    val ring = animateFloatAsState(if (held) 1f else 0f, tween(140), label = "PlaceRing")
+    // (read as it is laid out and drawn: the line was composed for each frame of it, critic round 33)
+    val roomy by remember { derivedStateOf { lit.value > 0.6f } }
     val shape = RoundedCornerShape(14.dp)
     Surface(
         onClick = onPick,
-        modifier = Modifier.fillMaxWidth().height(androidx.compose.ui.unit.lerp(33.dp, 60.dp, lit)).onFocusChanged { onFocus(it.isFocused) },
+        modifier = Modifier.fillMaxWidth().litHeight(33.dp, 60.dp) { lit.value }.onFocusChanged { onFocus(it.isFocused) },
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 0.98f),
         colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent, pressedContainerColor = Color.Transparent)
     ) {
         Row(
-            Modifier.fillMaxSize().drawBehind { drawRect(lerp(Color(0x260E2A55), Color(0x8C1E4C86), lit)) }.border(1.6.dp, Color.White.copy(alpha = 0.16f * lit + 0.8f * ring), shape).padding(horizontal = 15.dp),
+            Modifier.fillMaxSize().drawBehind { drawRect(lerp(Color(0x260E2A55), Color(0x8C1E4C86), lit.value)) }.litEdge(14.dp, { 1.6.dp.toPx() }) { 0.16f * lit.value + 0.8f * ring.value }.padding(horizontal = 15.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            NeonGlyph(p.glyph, { Color.White.copy(alpha = 0.66f + 0.34f * lit) }, Modifier.size(19.dp), plain = true)
+            NeonGlyph(p.glyph, { Color.White.copy(alpha = 0.66f + 0.34f * lit.value) }, Modifier.size(19.dp), plain = true)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                BasicText(p.name, style = guideWords(15f, 0.76f + 0.24f * lit).copy(lineHeight = 19.sp), maxLines = 1)
+                BasicText(p.name, style = guideWords(15f).copy(lineHeight = 19.sp), maxLines = 1, modifier = Modifier.graphicsLayer { alpha = guideAlpha(0.76f + 0.24f * lit.value) })
                 // (once the line has grown enough to hold it: it stood cut in half on its way, run 1155)
-                if (lit > 0.6f) BasicText(p.says, style = guideWords(13f, 0.84f).copy(lineHeight = 17.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp).graphicsLayer { alpha = ((lit - 0.6f) / 0.4f).coerceIn(0f, 1f) })
+                if (roomy) BasicText(p.says, style = guideWords(13f, 0.84f).copy(lineHeight = 17.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp).graphicsLayer { alpha = ((lit.value - 0.6f) / 0.4f).coerceIn(0f, 1f) })
             }
         }
     }
@@ -654,18 +676,19 @@ internal fun PracticeStep(profile: HomeProfile, hands: GuideHands, onNext: () ->
 /** One press of the four: its keys, what it is for, and as it is its turn what to do; ticked once it is made. */
 @Composable
 private fun PressLine(p: GuidePress, now: Boolean, made: Boolean, words: String?, warm: Boolean) {
-    val lit by animateFloatAsState(if (now) 1f else 0f, tween(if (OsAccess.still) 80 else 220), label = "PressLine")
+    val lit = animateFloatAsState(if (now) 1f else 0f, tween(if (OsAccess.still) 80 else 220), label = "PressLine")
+    val roomy by remember { derivedStateOf { lit.value > 0.5f } }
     val shape = RoundedCornerShape(16.dp)
     Row(
-        Modifier.fillMaxWidth().height(androidx.compose.ui.unit.lerp(40.dp, 82.dp, lit)).clip(shape)
-            .drawBehind { drawRect(lerp(Color(0x330E2A55), Color(0x8C1E4C86), lit)) }
-            .border(androidx.compose.ui.unit.lerp(1.dp, 1.6.dp, lit), Color.White.copy(alpha = 0.08f + 0.6f * lit), shape).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().litHeight(40.dp, 82.dp) { lit.value }.clip(shape)
+            .drawBehind { drawRect(lerp(Color(0x330E2A55), Color(0x8C1E4C86), lit.value)) }
+            .litEdge(16.dp, { (1f + 0.6f * lit.value).dp.toPx() }) { 0.08f + 0.6f * lit.value }.padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(Modifier.width(132.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) { p.keys.forEach { GuideKey(it, lit) } }
+        Row(Modifier.width(132.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) { p.keys.forEach { GuideKey(it) { lit.value } } }
         Column(Modifier.weight(1f)) {
-            BasicText(p.title, style = guideWords(15f, 0.72f + 0.28f * lit), maxLines = 1)
-            if (words != null && lit > 0.5f) {
+            BasicText(p.title, style = guideWords(15f), maxLines = 1, modifier = Modifier.graphicsLayer { alpha = guideAlpha(0.72f + 0.28f * lit.value) })
+            if (words != null && roomy) {
                 Spacer(Modifier.height(2.dp))
                 BasicText(words, style = guideWords(13f, 0.82f).let { if (warm) it.copy(color = Color(0xFFFFC98F)) else it }, maxLines = 2)
             }
@@ -675,8 +698,8 @@ private fun PressLine(p: GuidePress, now: Boolean, made: Boolean, words: String?
 }
 
 @Composable
-private fun GuideKey(key: String, lit: Float = 1f) {
-    Box(Modifier.height(26.dp).clip(RoundedCornerShape(7.dp)).background(Color.White.copy(alpha = 0.12f + 0.1f * lit)).padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
+private fun GuideKey(key: String, lit: () -> Float = { 1f }) {
+    Box(Modifier.height(26.dp).clip(RoundedCornerShape(7.dp)).drawBehind { drawRect(Color.White.copy(alpha = 0.12f + 0.1f * lit())) }.padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
         BasicText(key, style = guideWords(13f, 0.92f).copy(lineHeight = 15.sp), maxLines = 1)
     }
 }
@@ -746,6 +769,14 @@ internal fun MoreStep(profile: HomeProfile) {
     val own = remember { guideBoard(context, profile) }
     // (OK plays what is shown once more; only Back leaves)
     var again by remember { mutableIntStateOf(0) }
+    // (its picture, a whole room, only for a row one stops at: held Down built one for each it passed)
+    var pictured by remember { mutableIntStateOf(0) }
+    LaunchedEffect(at) {
+        if (at < 0) return@LaunchedEffect
+        if (com.lumera.app.ui.motion.KeyPace.held()) delay(150)
+        pictured = at
+    }
+    val inRoom = list[pictured.coerceIn(0, list.lastIndex)]
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(372.dp).fillMaxHeight()) {
             BasicText(osTv("What the box can do"), style = WelcomeTitle)
@@ -765,7 +796,7 @@ internal fun MoreStep(profile: HomeProfile) {
         Spacer(Modifier.width(56.dp))
         Column(Modifier.fillMaxHeight().width(400.dp), horizontalAlignment = Alignment.Start) {
             Box(Modifier.height(284.dp).offset(y = (-34).dp)) {
-                Crossfade(shown to again, animationSpec = tween(if (OsAccess.still) 80 else 220), label = "MoreTv") { (m, _) ->
+                Crossfade(inRoom to again, animationSpec = tween(if (OsAccess.still) 80 else 220), label = "MoreTv") { (m, _) ->
                     val press = m.press
                     if (press != null) {
                         val t = rememberGuideClock(m.id, 3f)

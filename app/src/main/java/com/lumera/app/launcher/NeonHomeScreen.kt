@@ -738,7 +738,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // (round 25: Home's words read through the welcome's; Adrian: Home should shine through)
     // Home's tiles and words keep a little of themselves in that light: blurred at full strength
     // their white glass read as grey haze over the film, which the owner didn't want
-    val fullSheet = com.lumera.app.os.NeonOs.active && (OsWelcome.step != null || showSettings || showMotion || HomeSheets.open > 0 ||
+    val fullSheet = com.lumera.app.os.NeonOs.active && (OsWelcome.step != null && !OsWelcome.leaving || showSettings || showMotion || HomeSheets.open > 0 ||
         // (the Control Center too: Home stood near black with sharp words under it, and as light
         // under Settings, round 61)
         com.lumera.app.control.CcShown.on)
@@ -975,6 +975,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // Home pressed while the home screen shows: back to the start, as on other TV home screens
     LaunchedEffect(homePresses) {
         if (homePresses == 0) return@LaunchedEffect
+        // (Neon Tokyo OS: the guide over Home goes too; one that isn't finished stays and says so)
+        if (com.lumera.app.os.NeonOs.active && !OsWelcome.home(context)) return@LaunchedEffect
         HomeAmbient.on = false
         HomeAmbient.lastKey = android.os.SystemClock.uptimeMillis()
         btCorner = false
@@ -1003,7 +1005,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     }
     // The second of two Home presses: the app switcher comes over the home screen just reset
     LaunchedEffect(switcherOpens) {
-        if (switcherOpens == 0) return@LaunchedEffect
+        if (switcherOpens == 0 || OsWelcome.step != null) return@LaunchedEffect
         withFrameNanos { }
         switcher = true
     }
@@ -4891,7 +4893,7 @@ private object OwnPictureCache {
     fun load(path: String): ImageBitmap? {
         cached(path)?.let { return it }
         val k = keyOf(path)
-        val decoded = decodeSampled(java.io.File(path), 1080)?.also { it.prepareToDraw() } ?: return null
+        val decoded = decodeCover(java.io.File(path), 1920, 1080)?.asImageBitmap()?.also { it.prepareToDraw() } ?: return null
         synchronized(this) {
             key = k
             image = decoded

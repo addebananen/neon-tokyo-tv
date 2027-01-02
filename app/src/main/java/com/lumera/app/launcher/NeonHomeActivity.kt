@@ -265,7 +265,7 @@ class NeonHomeActivity : ComponentActivity() {
                     // opened while it was still there, and its window was drawn without ever
                     // having the remote's keys, Home's profile button had them; the sheet opened
                     // from that button has them)
-                    if (OsWelcome.afterIntro) { OsWelcome.afterIntro = false; OsWelcome.begin(OsWelcome.Run.Box, first = true) }
+                    if (OsWelcome.afterIntro) { OsWelcome.afterIntro = false; OsWelcome.beginFirst(this) }
                     // ...or, where the box asks as it wakes, who's watching (Settings › Profiles)
                     else if (com.lumera.app.os.OsProfilesWake.askNow(this)) HomePanelAsk.want = "profiles"
                 }
@@ -453,9 +453,10 @@ class NeonHomeActivity : ComponentActivity() {
             NeonIntroView.animationsOn(this)
         ) playOsIntro()
         // Neon Tokyo OS: the first time the box comes up to Home, the welcome (after the intro, if one plays)
-        if (com.lumera.app.os.NeonOs.active && !preview && savedInstanceState == null && OsWelcome.due(this)) {
-            if (osIntro != null) OsWelcome.afterIntro = true else OsWelcome.begin(OsWelcome.Run.Box, first = true)
-        }
+        // (whatever state was kept: Android can have ended Home while its Wi-Fi page was up, mid-way)
+        if (com.lumera.app.os.NeonOs.active && !preview && OsWelcome.step == null && OsWelcome.due(this)) {
+            if (osIntro != null) OsWelcome.afterIntro = true else { OsWelcome.afterIntro = false; OsWelcome.beginFirst(this) }
+        } else if (!preview) OsWelcome.resume(this, asked = intent.getStringExtra("guide") == "resume")
         // The CI asks for one of the welcome's steps ("off" closes it)
         if (com.lumera.app.os.NeonOs.active && intent.hasExtra("welcome")) OsWelcome.step = OsWelcome.stepOf(intent.getStringExtra("welcome"))
     }

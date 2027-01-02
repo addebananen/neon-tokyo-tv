@@ -391,7 +391,7 @@ private fun PlaneFilm(plane: Plane, media: PlaneMedia?, view: PlaneView, poster:
             // (the glass keeps its last picture while Home is away: nothing is read again on a return)
             var painted = renderer != null && renderer.painting == key
             if (!painted && renderer != null) {
-                val bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decodeSampled(file, PAINTED_SHORT)?.asAndroidBitmap() }
+                val bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decodeCover(file, PAINTED_LONG, PAINTED_SHORT, crop = true) }
                 if (bitmap != null) {
                     val across = if (view.width > 0 && view.height > 0) view.width.toFloat() / view.height else 16f / 9f
                     for (i in 0 until 8) {
@@ -587,7 +587,8 @@ private object PlaneClaim {
 // Long enough for the Crossfade between two styles to finish
 private const val PLANE_SWITCH_MS = 700L
 
-// A photo painted on the glass is read whole, up to twice the panel's own height (power of two steps)
+// A photo painted on the glass is read as large as the panel shows it
+private const val PAINTED_LONG = 3_840
 private const val PAINTED_SHORT = 2_160
 
 // How long a film may take to put its first frame on the screen before it counts as stuck

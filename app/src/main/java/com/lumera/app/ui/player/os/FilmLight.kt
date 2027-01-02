@@ -50,6 +50,7 @@ fun rememberFilmSample(active: Boolean): State<FilmSample?> {
         var since = System.currentTimeMillis()
         val bitmap = Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888)
         val handler = Handler(Looper.getMainLooper())
+        var none = 0
         while (true) {
             var on = surface
             if (on == null || !on.isShown || on.holder.surface?.isValid != true) {
@@ -57,7 +58,10 @@ fun rememberFilmSample(active: Boolean): State<FilmSample?> {
                 surface = on
                 since = System.currentTimeMillis()
             }
-            if (on == null) { delay(60); continue }
+            // (none for long: the film is behind Home, and the tree was gone through sixteen times a second
+            // on the main thread for as long as it stayed there; speed critic, round 33)
+            if (on == null) { delay(if (++none < 34) 60 else 500); continue }
+            none = 0
             val ok = runCatching {
                 suspendCancellableCoroutine { cont ->
                     PixelCopy.request(on, bitmap, { result -> if (cont.isActive) cont.resume(result == PixelCopy.SUCCESS) }, handler)

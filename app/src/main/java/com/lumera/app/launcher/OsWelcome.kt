@@ -109,6 +109,10 @@ internal object OsWelcome {
      */
     enum class Run { Box, Person, More }
 
+    /** Its last page is on its way into Home, which comes up under it meanwhile. */
+    var leaving by mutableStateOf(false)
+        internal set
+
     var run by mutableStateOf(Run.Box)
         private set
 
@@ -122,12 +126,63 @@ internal object OsWelcome {
     var first = false
         private set
 
-    fun begin(what: Run, made: Made? = null, first: Boolean = false) {
+    fun begin(what: Run, made: Made? = null, first: Boolean = false, at: String? = null) {
         run = what
         this.made = made
         this.first = first
-        step = stepsOf(what).first().ordinal
-        Log.i("OsWelcome", "begins: $what")
+        val steps = stepsOf(what)
+        step = (steps.firstOrNull { it.name == at } ?: steps.first()).ordinal
+        Log.i("OsWelcome", "begins: $what" + if (at != null) ", at $at again" else "")
+    }
+
+    /**
+     * Where a set-up somebody has begun stands, kept as it goes: a box that loses its power in the
+     * middle of it goes on there, and no profile is left half made with an empty Home (speed critic,
+     * round 33). Only a set-up that isn't made yet: one looked at again from Settings is just left.
+     */
+    fun keep(context: Context, at: String) {
+        val m = made
+        if (m == null && !first) return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("at", at).putString("for", m?.id).putString("before", m?.before).apply()
+    }
+
+    private fun forget(context: Context) {
+        val kept = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (kept.contains("at")) kept.edit().remove("at").remove("for").remove("before").apply()
+    }
+
+    /**
+     * Home comes up in a new process: a set-up that was under way goes on where it stood. (The test
+     * emulator, which stops the app between its pictures, asks for it: [asked].)
+     */
+    fun resume(context: Context, asked: Boolean = false): Boolean {
+        if (step != null || !com.lumera.app.os.NeonOs.active) return false
+        val kept = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val at = kept.getString("at", null) ?: return false
+        if (emulator && !asked) return false
+        val id = kept.getString("for", null)
+        if (id == null) return false.also { if (!due(context)) forget(context) }
+        // (gone, or somebody else is here now: theirs is done as it is)
+        if (HomeProfiles.get(context).active().id != id) return false.also { forget(context) }
+        begin(Run.Person, Made(id, kept.getString("before", null)), at = at)
+        return true
+    }
+
+    /** The box's first start, from the step it had come to. */
+    fun beginFirst(context: Context) =
+        begin(Run.Box, first = true, at = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).takeIf { it.getString("for", null) == null }?.getString("at", null))
+
+    /**
+     * Home pressed while this is up: what is only looked at goes, and Home is there (true); a set-up
+     * that isn't finished stays, and says so.
+     */
+    fun home(context: Context): Boolean {
+        if (step == null) return true
+        if (made == null && !first) { step = null; return true }
+        Log.i("OsWelcome", "Home pressed: it stays: not finished")
+        com.lumera.app.os.OsNote.say(context, "Home opens when the set-up is finished")
+        return false
     }
 
     /**
@@ -141,6 +196,7 @@ internal object OsWelcome {
         val made = profiles.add("Profile ${profiles.profiles.value.size + 1}", HomeStyle.BASE)
         HomeBoard.set(context, made.id, BoardSetup(emptyList()))
         begin(Run.Person, Made(made.id, before))
+        keep(context, WelcomeStep.Hello.name)
     }
 
     /** The set-up skipped on its first page: a look nobody else here has, so the profiles can be told apart. */
@@ -158,6 +214,7 @@ internal object OsWelcome {
         m.before?.let { profiles.select(it) }
         profiles.remove(m.id)
         HomeBoard.reset(context, m.id)
+        forget(context)
         made = null
         step = null
         Log.i("OsWelcome", "never mind")
@@ -174,11 +231,12 @@ internal object OsWelcome {
             !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("done", false)
 
     fun done(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("done", true).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("done", true).remove("at").remove("for").remove("before").apply()
         afterIntro = false
         made = null
         first = false
         step = null
+        leaving = false
     }
 
     /**
@@ -257,13 +315,15 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
     // (a clean Home to begin with, whatever of this is gone through: widgets are for who wants them)
     LaunchedEffect(Unit) { if (OsWelcome.first && com.lumera.app.os.NeonOs.box && HomeBoard.untouched(context, profile.id)) HomeBoard.set(context, profile.id, BoardSetup(emptyList())) }
     val step = if (more) WelcomeStep.More else steps[at.coerceIn(0, last)]
-    LaunchedEffect(step) { Log.i("OsWelcome", "step ${step.name.lowercase()}") }
+    LaunchedEffect(step) { Log.i("OsWelcome", "step ${step.name.lowercase()}"); if (!more) OsWelcome.keep(context, step.name) }
     // Into the Home that was made: the TV comes up to one until it is the screen
     val into = remember { Animatable(0f) }
     var going by remember { mutableStateOf(false) }
     LaunchedEffect(going) {
         if (!going) return@LaunchedEffect
-        if (!com.lumera.app.os.OsAccess.still) into.animateTo(1f, tween(520, easing = androidx.compose.animation.core.FastOutLinearInEasing))
+        // (Home comes up under the night as it thins, not after it: 820 ms in all before, speed critic, round 33)
+        OsWelcome.leaving = true
+        if (!com.lumera.app.os.OsAccess.still) into.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
         finish()
     }
 
@@ -293,7 +353,7 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
         }
         val clear by animateFloatAsState(if (step == WelcomeStep.Look) 1f else 0f, tween(700, easing = FastOutSlowInEasing), label = "WelcomeClear")
         val rise = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { rise.animateTo(1f, tween(650, easing = FastOutSlowInEasing)) }
+        LaunchedEffect(Unit) { rise.animateTo(1f, tween(240, easing = FastOutSlowInEasing)) }
         // (the pairing sheet over a step: the step's words step away under it)
         val under by animateFloatAsState(if (SubSheet.on) 0f else 1f, tween(240), label = "WelcomeUnder")
         Box(Modifier.fillMaxSize()) {
@@ -306,7 +366,7 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
         if (run == OsWelcome.Run.Person || at > steps.indexOf(WelcomeStep.Look) && steps.contains(WelcomeStep.Look)) {
             val lit = remember(roomWallpaper(profile), com.lumera.app.launcher.glass.DeepBlueTide.changes.intValue) { profile }
             Crossfade(targetState = lit, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 200 else 520), label = "WelcomeHomeLight") { p ->
-                LookLight({ rise.value * (1f - clear) }) { HomePictureOf(p) }
+                LookLight({ rise.value * (1f - clear) * (1f - into.value) }) { HomePictureOf(p) }
             }
         }
         if (clear > 0f && tried != null) {
@@ -318,7 +378,7 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
             Modifier
                 .fillMaxSize()
                 .drawBehind {
-                    val a = rise.value
+                    val a = rise.value * (1f - into.value)
                     // Settings' night turned round: deepest under the words (here on the left), open
                     // at both sides so Home shines through as blurred light, never black
                     val more = if (com.lumera.app.os.OsAccess.contrast) 0.2f else 0f

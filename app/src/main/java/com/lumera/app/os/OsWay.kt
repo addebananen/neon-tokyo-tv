@@ -20,8 +20,11 @@ import android.view.ViewTreeObserver
  */
 object OsWay {
     private const val TAG = "NeonWay"
-    /** A window that comes later than this has nothing to do with the press. */
-    private const val FORGET_MS = 25_000L
+    /**
+     * A window that comes later than this has nothing to do with the press: a switch turned, then a
+     * window that opened by itself twenty seconds on, was that press's "late answer" (critic round 33).
+     */
+    private val forgetMs get() = (8_000L * OsHealth.patience).coerceAtMost(25_000L)
     private const val LATE_MS = 1_500L
     private const val KEEP = 24
 
@@ -45,7 +48,7 @@ object OsWay {
     }
 
     private fun taken(name: String): Press? {
-        val p = press?.takeIf { SystemClock.uptimeMillis() - it.at < FORGET_MS && it.from.isNotEmpty() && it.from != name } ?: return null
+        val p = press?.takeIf { SystemClock.uptimeMillis() - it.at < forgetMs && it.from.isNotEmpty() && it.from != name } ?: return null
         press = null
         return p
     }

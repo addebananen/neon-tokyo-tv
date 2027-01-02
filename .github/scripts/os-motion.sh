@@ -1980,9 +1980,10 @@ else
   echo "::warning::a film with no source did not say Look again"
 fi
 key BACK; sleep 2
-adb shell am start -n "$PKG/com.lumera.app.MainActivity" --ez nt_here true > /dev/null 2>&1; sleep 1
 # (Home's first paint stands still for many seconds on the emulator: Android is not to put the app away for it)
 adb shell am set-debug-app --persistent "$PKG" > /dev/null 2>&1
+# (after it: it ends the app, and what it was told to ask at once went with it, runs 1164 and 1170)
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --ez nt_here true > /dev/null 2>&1; sleep 3
 # The morning after: last night's ticket among Home's widgets (nt_stub: the last one seen, whatever
 # the hour), then with the focus on it (two bare caps, logged)
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --ez nt_stub true > /dev/null 2>&1

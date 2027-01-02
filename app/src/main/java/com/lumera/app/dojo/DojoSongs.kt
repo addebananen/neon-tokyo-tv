@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -220,7 +221,7 @@ private val SMALL = 132.dp
 /** The records side by side, the one in front large at the page's left line; those before it stand out of the screen. */
 @Composable
 private fun Crate(all: List<JamTune>, at: Int, modifier: Modifier) {
-    val go by animateFloatAsState(at.toFloat(), spring(dampingRatio = 0.9f, stiffness = 420f), label = "DojoCrate")
+    val going = animateFloatAsState(at.toFloat(), spring(dampingRatio = 0.9f, stiffness = 420f), label = "DojoCrate")
     Box(modifier.fillMaxWidth().height(BIG + 14.dp)) {
         if (all.isEmpty()) {
             // (the places where they will stand)
@@ -234,25 +235,32 @@ private fun Crate(all: List<JamTune>, at: Int, modifier: Modifier) {
         }
         for (i in (at - 2).coerceAtLeast(0)..(at + 6).coerceAtMost(all.size - 1)) androidx.compose.runtime.key(all[i].id) {
             val t = all[i]
-            val big = SMALL + (BIG - SMALL) * (1f - kotlin.math.abs(i - go)).coerceIn(0f, 1f)
-            // (where it stands: every record before it, the large one among them)
-            val d = i - go
-            val x = if (d >= 1f) SIDE + BIG + 18.dp + (SMALL + 18.dp) * (d - 1f) else if (d >= 0f) SIDE + (BIG + 18.dp) * d else SIDE + (SMALL + 18.dp) * d
+            // (where it stands and how large: read as it is laid out, so a step along the crate moves the
+            // records without putting each together again every frame; speed critic, round 33)
+            fun Modifier.record(under: androidx.compose.ui.unit.Dp?) = layout { m, _ ->
+                val d = i - going.value
+                val big = SMALL + (BIG - SMALL) * (1f - kotlin.math.abs(d)).coerceIn(0f, 1f)
+                // (every record before it, the large one among them)
+                val x = if (d >= 1f) SIDE + BIG + 18.dp + (SMALL + 18.dp) * (d - 1f) else if (d >= 0f) SIDE + (BIG + 18.dp) * d else SIDE + (SMALL + 18.dp) * d
+                val w = big.roundToPx()
+                val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(w, under?.roundToPx() ?: w))
+                layout(p.width, p.height) { p.place(x.roundToPx(), (if (under != null) BIG + 8.dp else BIG - big).roundToPx()) }
+            }
             val front = i == at
             val lit by animateFloatAsState(if (front) 1f else 0f, tween(160), label = "DojoSleeve")
             Box(
-                Modifier.offset(x = x, y = BIG - big).gives(DojoNav.give, front).size(big).drawBehind { focusRim(lit, 16.dp.toPx()) }
+                Modifier.record(null).gives(DojoNav.give, front).drawBehind { focusRim(lit, 16.dp.toPx()) }
                     .graphicsLayer { alpha = 0.62f + 0.38f * lit }
             ) { Sleeve(t, Modifier.fillMaxSize(), 16.dp) }
             // (the strings: the low E rings on the one in front until it goes on, A the next, D the one before)
             val s = when (i - at) { 0 -> 0; 1 -> 1; -1 -> 2; else -> -1 }
             LetRing.string(s)?.let { name ->
-                Box(Modifier.offset(x = x, y = BIG - big).size(big).drawBehind { ringFill(LetRing.fillOf(s), accentOf(false).copy(alpha = 0.5f), 16.dp.toPx()) }.padding(9.dp)) {
+                Box(Modifier.record(null).drawBehind { ringFill(LetRing.fillOf(s), accentOf(false).copy(alpha = 0.5f), 16.dp.toPx()) }.padding(9.dp)) {
                     Box(Modifier.align(Alignment.TopEnd).drawBehind { drawCircle(Color(0xFF0B1220).copy(alpha = 0.72f), size.minDimension / 2f + 4.dp.toPx()) }) { StringTag(name, LetRing.fillOf(s), size = 24) }
                 }
             }
             // (how far it is known: the string along its foot, lit as the help has gone)
-            Spacer(Modifier.offset(x = x, y = BIG + 8.dp).width(big).height(5.dp).drawBehind {
+            Spacer(Modifier.record(5.dp).drawBehind {
                 val y = size.height / 2f
                 drawLine(Color.White.copy(alpha = 0.22f), Offset(8.dp.toPx(), y), Offset(size.width - 8.dp.toPx(), y), 1.5.dp.toPx(), StrokeCap.Round)
                 val v = (t.clean / LetGo.STEPS.last().toFloat()).coerceIn(0f, 1f)

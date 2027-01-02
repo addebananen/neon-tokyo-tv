@@ -138,6 +138,25 @@ internal object OpeningHold {
         main.post { lift("a key") }
     }
 
+    @Volatile private var taken = 0
+
+    /**
+     * An OK or a play made again while the picture stands goes no further than this: the page being
+     * built under it took it as a new press of its own Play, and began looking for the film's sources
+     * all over (speed critic, round 33). True: it is ours, and so is its release. Any thread.
+     */
+    fun takes(event: android.view.KeyEvent): Boolean {
+        val code = event.keyCode
+        if (code !in OPENS || code in VOLUME) return false
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) {
+            val ours = view != null && (event.repeatCount == 0 || taken == code)
+            taken = if (ours) code else 0
+            return ours
+        }
+        return (taken == code).also { if (it) taken = 0 }
+    }
+
+    private val VOLUME = setOf(android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent.KEYCODE_VOLUME_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_MUTE)
     private val OPENS = setOf(
         android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER, android.view.KeyEvent.KEYCODE_BUTTON_A,
         android.view.KeyEvent.KEYCODE_MEDIA_PLAY, android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,

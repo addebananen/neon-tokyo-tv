@@ -1272,6 +1272,9 @@ class MainActivity : ComponentActivity() {
                         sessionRestoreAttemptedProfileId = open.profileId
                         mainViewModel.login(open.profileId)
                     }
+                    // (a log-in that stands still is seen, not a picture held over it for eight seconds)
+                    delay(1_500)
+                    com.lumera.app.overlay.OpeningHold.under(this@MainActivity)
                     return@LaunchedEffect
                 }
                 if (open.type == com.lumera.app.livetv.LiveTv.OPEN_TYPE) {

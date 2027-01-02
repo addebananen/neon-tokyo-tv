@@ -79,7 +79,7 @@ internal class LookLine {
             android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (down) move(-STEP)
             android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (down) move(STEP)
             // (the OK held to come here repeats until it is let go of: only a fresh one puts the look on)
-            android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_BUTTON_A -> if (down && event.repeatCount == 0 && ready && end == 0) end = 1
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_BUTTON_A -> if (down && event.repeatCount == 0 && end == 0) end = 1
             android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN -> Unit
             else -> return false
         }
@@ -89,7 +89,9 @@ internal class LookLine {
 
     fun back() { if (end == 0) end = -1 }
 
-    private fun move(by: Float) { if (ready && end == 0) to = moved(to, by) }
+    // (pressed before the two are there, it is where the line comes to stand: for three seconds no key
+    // did anything, speed critic, round 33)
+    private fun move(by: Float) { if (end == 0) to = moved(to, by) }
 
     companion object {
         const val MIDDLE = 0.5f
@@ -139,24 +141,25 @@ internal fun BoxScope.LookBeside(
         delay(if (tried) 1_100 else 560)
         // (a busy chip is later than the clock: the still had the tiles' glass and nothing on it, run 1114.
         // The rows say themselves when they are up, and a few frames more have it drawn in both layers)
-        withTimeoutOrNull(5_000L) { while (BesideRows.away > 0f) withFrameNanos { } }
+        val patience = com.lumera.app.os.OsHealth.patience
+        withTimeoutOrNull(700L + 4_300L * (patience - 1).coerceAtMost(1)) { while (BesideRows.away > 0f) withFrameNanos { } }
         repeat(6) { withFrameNanos { } }
         // (Home reads its own window and wallpaper; the system's picture of the screen only if it can't:
         // on a busy chip the system gave none at all, twice over, runs 1106 and 1110)
-        if (activity != null) still = withTimeoutOrNull(8_000L) {
+        if (activity != null) still = withTimeoutOrNull(if (patience > 1) 8_000L else 1_000L) {
             suspendCancellableCoroutine { c -> ScreenStill.own(activity, wide = 1920) { if (c.isActive) c.resume(it) } }
         }
         val service = NeonOverlayService.current
-        if (still == null && service != null) still = withTimeoutOrNull(12_000L) {
+        if (still == null && service != null) still = withTimeoutOrNull(if (patience > 1) 12_000L else 800L) {
             suspendCancellableCoroutine { c -> ScreenStill.take(service, wide = 1920) { if (c.isActive) c.resume(it) } }
         }
         if (still == null) android.util.Log.w("OsThemes", "no still of Home to stand beside")
         if (still == null) at.snapTo(0f) else { withFrameNanos { }; withFrameNanos { } }
         tryIt()
         // (Home changes under the still: nothing of its wallpaper being read is seen)
-        delay(900)
-        launch { there.animateTo(1f, tween(260, delayMillis = 240)) }
-        if (still != null) { if (calm) at.snapTo(LookLine.MIDDLE) else at.animateTo(LookLine.MIDDLE, tween(1_000, easing = FastOutSlowInEasing)) }
+        delay(700)
+        launch { there.animateTo(1f, tween(220, delayMillis = 120)) }
+        // (in from the right to where the line is asked to stand, by the spring below: a press on the way turns it)
         line.ready = true
         android.util.Log.i("OsThemes", "beside $name${if (still == null) ", alone" else ""}")
     }
@@ -166,7 +169,7 @@ internal fun BoxScope.LookBeside(
     }
     LaunchedEffect(line.end) {
         when (line.end) {
-            1 -> {
+            1 -> if (!line.ready) onKeep() else {
                 launch { there.animateTo(0f, tween(120)) }
                 // (the new look takes the rest of the screen, and is on)
                 if (!calm && still != null) at.animateTo(-0.03f, tween(420, easing = FastOutSlowInEasing))
