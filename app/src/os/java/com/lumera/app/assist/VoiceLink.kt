@@ -88,7 +88,7 @@ internal object VoiceLink {
         override fun tapped() { if (link != null) send(VoiceService.TAPPED) else waiting.addLast(Message.obtain(null, VoiceService.TAPPED)) }
         override fun stop() { if (link != null) send(VoiceService.STOP) else waiting.addLast(Message.obtain(null, VoiceService.STOP)) }
         override fun cancel() { waiting.clear(); if (link != null) send(VoiceService.CANCEL) }
-        override fun say(text: String, swedish: Boolean, voice: AssistVoice) = send(VoiceService.SAY, if (swedish) 1 else 0, voice.speaker, Bundle().apply { putString("text", text); putFloat("small", voice.small); putInt("with", voice.with); putFloat("share", voice.share) })
+        override fun say(text: String, swedish: Boolean, voice: AssistVoice) = send(VoiceService.SAY, if (swedish) 1 else 0, 0, Bundle().apply { putString("text", text); putFloat("small", voice.small); putFloatArray("of", voice.of) })
 
         override fun names(all: Map<String, List<String>>) {
             val text = buildString { for ((k, l) in all) for (n in l) append(k).append('\t').append(n.replace('\t', ' ').replace('\n', ' ')).append('\n') }

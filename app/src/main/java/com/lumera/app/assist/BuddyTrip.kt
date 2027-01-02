@@ -55,7 +55,7 @@ internal class BuddyTrip(val kind: TripKind, val buddy: Buddy, private val first
         val done = s > kind.covers
         when (kind) {
             TripKind.Film -> {
-                g.lookY = if (s < 0.14f) 0.7f else if (!done) 0.9f else -0.05f; g.tall = if (s < 0.12f) 0.80f else if (s < 0.55f) 1.42f else if (s < 0.70f) 0.90f else 1f
+                g.lookY = if (s < 0.14f) 0.7f else if (!done) 0.9f else -0.05f; g.tall = if (s < 0.12f) 0.80f else if (s < 0.55f) 1.42f else if (s < 0.70f) 1.06f else 1f
                 g.happy = if (s > kind.covers + 0.02f) 1f else 0f; g.wide = 0.5f; g.smile = 1f; g.mouth = if (!done) 0.25f else 0.5f * bump(kind.covers, kind.covers + 0.5f, s)
                 // (both hands in the cloth over its head; then up in the air: there it is!)
                 val up = if (!done) -1.02f else -0.45f; g.handL = 1f; g.handR = 1f; g.lx = -0.60f; g.rx = 0.60f; val high = if (done) up else up * buddy.height; g.ly = high; g.ry = high; if (done) { g.lx = -1f; g.rx = 1f }

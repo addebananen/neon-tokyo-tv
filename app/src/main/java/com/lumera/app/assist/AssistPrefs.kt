@@ -5,17 +5,19 @@ import com.lumera.app.os.prefsOf
 
 /**
  * The ones who can answer: Bluey, and Bluey's three friends. [small]: how many times smaller than the
- * person who lent it a voice ([speaker]) each is; [hum]: how high it hums beside Bluey;
- * [with]: who else is in that voice, and for how big a [share]
- * (speaker 5 alone creaks at the end of every word, and a creak made small is a crackle).
+ * person who lent it a voice each is; [hum]: how high it hums beside Bluey;
+ * [of]: how much of each person in the mouth's list it is. Less than nothing of somebody: away from them
+ * (one alone creaks at the end of every word, and a creak made small is a crackle).
  */
-internal enum class AssistVoice(val title: String, val says: String, val speaker: Int, val small: Float, val hum: Float, val with: Int = speaker, val share: Float = 0f) {
-    Bluey("Bluey", "A small boy, curious and glad", 5, 1.25f, 1f, with = 2, share = 0.7f),
+internal enum class AssistVoice(val title: String, val says: String, val small: Float, val hum: Float, vararg of: Pair<Int, Float>) {
+    Bluey("Bluey", "A small boy, curious and glad", 1.20f, 1f, 2 to 1.13f, 4 to -0.19f, 5 to 0.44f, 6 to -0.11f, 7 to -0.27f),
     /** The same Bluey, with the other voice that was liked. */
-    Bubbly("Bluey", "The smallest voice, high and bubbly", 0, 1.15f, 1.06f, with = 1, share = 0.4f),
-    Hana("Hana", "A small girl, soft and calm", 4, 1.08f, 1.10f),
-    Ren("Ren", "The big one, slow and kind", 6, 1.24f, 0.78f, with = 8, share = 0.6f),
-    Kai("Kai", "A thoughtful one, light and easy", 8, 1.20f, 0.90f);
+    Bubbly("Bluey", "The smallest voice, high and bubbly", 1.15f, 1.06f, 0 to 0.6f, 1 to 0.4f),
+    Hana("Hana", "A small girl, soft and calm", 1.08f, 1.10f, 4 to 1f),
+    Ren("Ren", "The big one, slow and kind", 1.24f, 0.78f, 6 to 0.4f, 8 to 0.6f),
+    Kai("Kai", "A thoughtful one, light and easy", 1.20f, 0.90f, 8 to 1f);
+
+    val of = FloatArray(10).also { for ((who, much) in of) it[who] = much }
 
     /** What it is called in a list, where Bluey stands twice. */
     val listed get() = if (this == Bubbly) "Bluey, bubblier" else title

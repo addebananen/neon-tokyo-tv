@@ -29,10 +29,15 @@ internal class Mouth(dir: File, threads: Int, private val ear: LipEar?) : AutoCl
     private val random = Random(7)
 
     /** One of the ten (0-4 women, 5-9 men), with a [share] of another in it. */
-    class Who(val one: Int, val other: Int = one, val share: Float = 0f)
+    class Who(val of: FloatArray)
 
     private fun style(from: Int, n: Int) = FloatArray(n).also { val b = styles.duplicate(); b.position(from); b.get(it) }
-    private fun style(w: Who, from: Int, n: Int): FloatArray { val a = style(from + w.one.coerceIn(0, 9) * n, n); if (w.share <= 0f) return a; val b = style(from + w.other.coerceIn(0, 9) * n, n); return FloatArray(n) { a[it] * (1 - w.share) + b[it] * w.share } }
+    /** [n] numbers of [of] each, together. [pace]: how fast it talks is taken only from those it is something of. */
+    private fun style(w: Who, from: Int, n: Int, pace: Boolean = false): FloatArray {
+        val all = w.of.sumOf { it.coerceAtLeast(0f).toDouble() }.toFloat().coerceAtLeast(0.01f); val y = FloatArray(n)
+        for (k in 0..9) { val much = w.of.getOrElse(k) { 0f }.let { if (pace) it.coerceAtLeast(0f) / all else it }; if (much != 0f) { val a = style(from + k * n, n); for (i in 0 until n) y[i] += a[i] * much } }
+        return y
+    }
     private fun t(x: FloatArray, vararg s: Long) = OnnxTensor.createTensor(env, FloatBuffer.wrap(x), s)
     private fun floats(r: OrtSession.Result) = (r.get(0) as OnnxTensor).floatBuffer.let { b -> FloatArray(b.remaining()).also { b.get(it) } }
 
@@ -45,7 +50,7 @@ internal class Mouth(dir: File, threads: Int, private val ear: LipEar?) : AutoCl
     }
 
     /**
-     * [text] said by [voice] (0-4 women, 5-9 men), 44.1 kHz, a part at a time to [heard] with how the lips go; false from it stops.
+     * [text] said by [voice] (of ten: 0-4 women, 5-9 men), 44.1 kHz, a part at a time to [heard] with how the lips go; false from it stops.
      * [small]: by somebody that many times smaller: said so much slower, and then played so much faster,
      * which lifts its voice and its mouth alike and leaves the pace as it was. Nothing else is done to it: to lay its
      * notes anew afterwards made it sing, and made it a machine (2.1 of 5 for how human it is, 4.2 without).
@@ -95,7 +100,7 @@ internal class Mouth(dir: File, threads: Int, private val ear: LipEar?) : AutoCl
         val code = clean(text, swedish).map { ids[it.code].toLong() }.filter { it >= 0 }.toLongArray()
         val n = code.size.toLong()
         OnnxTensor.createTensor(env, LongBuffer.wrap(code), longArrayOf(1, n)).use { id -> t(FloatArray(code.size) { 1f }, 1, 1, n).use { mask ->
-            t(style(voice, 0, 50 * 256), 1, 50, 256).use { look -> t(style(voice, 10 * 50 * 256, 128), 1, 8, 16).use { pace ->
+            t(style(voice, 0, 50 * 256), 1, 50, 256).use { look -> t(style(voice, 10 * 50 * 256, 128, pace = true), 1, 8, 16).use { pace ->
                 val seconds = length.run(mapOf("text_ids" to id, "style_dp" to pace, "text_mask" to mask)).use { floats(it)[0] } / speed
                 val samples = (seconds * RATE).toInt()
                 val steps44 = ceil(samples / CHUNK.toDouble()).toInt().coerceAtLeast(1); val w = steps44.toLong()

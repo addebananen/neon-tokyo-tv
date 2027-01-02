@@ -101,14 +101,14 @@ internal class BuddyFace(private val kin: Kin) {
 
         // the mouth: a small curve, and when it says something a small round hole with a tongue in it
         if (talks > 0.04f) { speaks(this, at(0.10f * aside.v, 0.325f), r, thin(0f), ink, seen); return@with }
-        val m = mouth.v.coerceIn(0f, 1.2f); val sm = smile.v.coerceIn(-1f, 1.2f); val p = at(0.12f * aside.v, 0.315f); val k = thin(0f); val lick = tongue.v.coerceIn(0f, 2f)
+        val m = mouth.v.coerceIn(0f, 2f); val sm = smile.v.coerceIn(-1f, 1.2f); val p = at(0.12f * aside.v, 0.315f); val k = thin(0f); val lick = tongue.v.coerceIn(0f, 2f)
         if (lick > 0.1f && m < 0.3f) { val w = r * (0.085f + 0.035f * lick); val h = r * 0.13f * lick; val x = p.x + r * 0.01f
             val b = Path().apply { moveTo(x - w * 0.9f, p.y); lineTo(x + w * 0.9f, p.y); lineTo(x + w, p.y + h * 0.5f); cubicTo(x + w, p.y + h * 1.15f, x - w, p.y + h * 1.15f, x - w, p.y + h * 0.5f); close() }
             drawPath(b, Color(0xFFFF8FA8), alpha = seen); drawLine(Color(0xFFD9557A).copy(alpha = 0.8f * seen), Offset(x, p.y + h * 0.1f), Offset(x, p.y + h * 0.62f), r * 0.022f, StrokeCap.Round) }
         if (m < 0.12f) { val w = r * (0.060f + 0.045f * abs(sm)) * k; val dip = r * 0.085f * sm
             drawPath(Path().apply { moveTo(p.x - w, p.y - dip * 0.3f); cubicTo(p.x - w * 0.5f, p.y + dip * 0.9f, p.x + w * 0.5f, p.y + dip * 0.9f, p.x + w, p.y - dip * 0.3f) }, ink, alpha = seen, style = Stroke(r * 0.050f, cap = StrokeCap.Round)) }
         else {
-            val w = r * (0.075f + 0.055f * sm.coerceAtLeast(0f) + 0.02f * m) * k; val h = r * (0.03f + 0.17f * m); val top = p.y - r * 0.03f; val flat = (0.55f * sm.coerceIn(0f, 1f))
+            val w = r * (0.075f + 0.055f * sm.coerceAtLeast(0f) + 0.02f * m + 0.09f * (m - 1.2f).coerceAtLeast(0f)) * k; val h = r * (0.03f + 0.17f * m); val top = p.y - r * 0.03f; val flat = (0.55f * sm.coerceIn(0f, 1f))
             val hole = Path().apply { moveTo(p.x - w, top + h * 0.45f * (1 - flat)); cubicTo(p.x - w, top - h * 0.25f * (1 - flat), p.x + w, top - h * 0.25f * (1 - flat), p.x + w, top + h * 0.45f * (1 - flat)); cubicTo(p.x + w, top + h * 1.25f, p.x - w, top + h * 1.25f, p.x - w, top + h * 0.45f * (1 - flat)); close() }
             drawPath(hole, lerp(Color(0xFF5A1236), ink, 0.35f), alpha = seen, style = Stroke(r * 0.035f, join = StrokeJoin.Round)); drawPath(hole, lerp(Color(0xFF5A1236), ink, 0.35f), alpha = seen)
             clipPath(hole) { drawCircle(Color(0xFFFF8FA8).copy(alpha = seen), w * 0.85f, Offset(p.x, top + h * 1.25f)) }

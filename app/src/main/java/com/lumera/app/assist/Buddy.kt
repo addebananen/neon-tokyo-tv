@@ -152,7 +152,7 @@ internal class Buddy(val kin: Kin) {
     /** How tall it stands just now; 1: as ever. */
     val height get() = tall.v / kin.high
     /** Nearly still: nothing to draw until it blinks. */
-    fun begin(a: Act) { if (a == act && a != Act.Timer) return; act = a; s = 0f; if (a == Act.Enter) { y.put(-3.6f); x.put(0f); face.shut(); tall.put(1.3f); big.put(0.9f); turn.put(0f) } }
+    fun begin(a: Act) { if (a == act && a != Act.Timer) return; act = a; s = 0f; if (a != Act.Rest && a != Act.Talk && a != Act.Listen) blinkAt = max(blinkAt, t + 1.2f); if (a == Act.Enter) { y.put(-3.6f); x.put(0f); face.shut(); tall.put(1.3f); big.put(0.9f); turn.put(0f) } }
 
     /** What the journey asks of its body while it carries something ([Act.Carry]). */
     var carry: ((Aim) -> Unit)? = null
@@ -191,18 +191,18 @@ internal class Buddy(val kin: Kin) {
         outline(c, r, -0.13f * r, bare = true)
         val m = 26
         fun on(t: Float): Offset { val f = (a0 + (a1 - a0) * t) / TAU * N; val i = floor(f).toInt(); val k = f - i; val p = Offset(px[i % N], py[i % N]); val q = Offset(px[(i + 1) % N], py[(i + 1) % N]); return p + (q - p) * k }
-        fun shape(grow: Float) = Path().apply {
+        val form = Path().apply {
             for (i in 0..2 * m) {
-                val out = i <= m; val t = (if (out) i else 2 * m - i) / m.toFloat(); val p = on(t); val to = c - p; val l = to.getDistance().coerceAtLeast(1f)
+                val out = i <= m; val t = (1f - cos(PI.toFloat() * (if (out) i else 2 * m - i) / m)) / 2f; val p = on(t); val to = c - p; val l = to.getDistance().coerceAtLeast(1f)
                 // (an ellipse laid along the wall: round at its ends, whatever its length)
-                val w = wide * sqrt(max(0f, 1f - (2 * t - 1).pow(2))); val deep = r * (wide / 2 + (if (out) -w / 2 - grow else w / 2 + grow))
+                val w = wide * sqrt(max(0f, 1f - (2 * t - 1).pow(2))); val deep = r * (wide / 2 + (if (out) -w / 2 else w / 2))
                 val q = p + to / l * deep; if (i == 0) moveTo(q.x, q.y) else lineTo(q.x, q.y)
             }
             close()
         }
         val ends = listOf(Color.White.copy(alpha = al), Color.White.copy(alpha = al * (0.12f + 0.88f * bright))); val b = Brush.linearGradient(ends, on(1f), on(0f))
-        for (k in 6 downTo 1) drawPath(shape(0.0045f * k), b, alpha = 0.075f)
-        drawPath(shape(0f), b)
+        for (k in 6 downTo 1) drawPath(form, b, alpha = 0.075f, style = Stroke(r * 0.009f * k, join = StrokeJoin.Round))
+        drawPath(form, b)
     }
 
     /** A line on [p] that fades out to both sides, [w] wide in all. */
@@ -225,7 +225,7 @@ internal class Buddy(val kin: Kin) {
             var over = 0f
             if (b < 0.98f && sa < -0.3f) { val up = a - 1.5f * PI.toFloat(); val rise = 1f + 0.45f * perk.v
                 over = when (kin.crown) {
-                    Crown.Curl -> 0.075f * exp(-(up / 0.50f).pow(2))
+                    Crown.Curl -> 0.060f * exp(-(up / 0.55f).pow(2)) + 0.13f * exp(-(up / 0.27f).pow(2))
                     Crown.Leaf -> 0f
                     Crown.Ears -> 0.36f * rise * (exp(-((up - 0.56f) / 0.19f).pow(2)) + exp(-((up + 0.56f) / 0.19f).pow(2)))
                     Crown.Flame -> 0.46f * rise * exp(-((up - 0.03f) / 0.125f).pow(2)) + 0.25f * rise * (exp(-((up - 0.34f) / 0.13f).pow(2)) + 0.85f * exp(-((up + 0.30f) / 0.13f).pow(2)))
@@ -255,13 +255,13 @@ internal class Buddy(val kin: Kin) {
         val k = tall.v.coerceIn(0.55f, 1.9f); val sx = kin.wide / sqrt(k); val flat = 1f - 0.92f * hat.v.coerceIn(0f, 1f); val up = (1f + 0.38f * perk.v) * flat; val w = tuft.v.coerceIn(-1.5f, 1.2f); val ang = lean.v * 0.35f + turn.v; val cw = cos(ang); val sw = sin(ang)
         fun put(x: Float, y: Float): Offset { val rx = x * r * big.v * sx; val ry = y * r * big.v * k; val hx = rx + lean.v * 0.34f * -(ry - r * 0.9f) * 0.5f; return Offset(c.x + hx * cw - ry * sw, c.y + hx * sw + ry * cw) }
         // (its middle line, from inside the head over to the end that hangs)
-        val a = Offset(0.00f, -0.78f); val b = Offset(-0.02f + 0.12f * w, -0.78f - 0.36f * flat - 0.16f * up); val e = Offset(0.14f + 0.40f * w, -0.80f - 0.54f * flat - 0.23f * up); val f = Offset(0.40f + 0.56f * w, -0.78f - 0.30f * flat - 0.20f * up + 0.16f * (-perk.v - 0.3f).coerceAtLeast(0f) - 0.45f * flat * smooth(0f, 1f, if (w > -0.7f) -w / 0.7f else (1.5f + w) / 0.8f))
+        val a = Offset(0.00f, -0.74f); val b = Offset(-0.02f + 0.12f * w, -0.78f - 0.36f * flat - 0.16f * up); val e = Offset(0.14f + 0.40f * w, -0.80f - 0.54f * flat - 0.23f * up); val f = Offset(0.40f + 0.56f * w - 0.10f * smooth(1.1f, 1.4f, -w), -0.78f - 0.30f * flat - 0.20f * up + 0.16f * (-perk.v - 0.3f).coerceAtLeast(0f) - 0.45f * flat * smooth(0f, 1f, if (w > -0.7f) -w / 0.7f else (1.5f + w) / 0.8f))
         val n = 30; val left = ArrayList<Offset>(n + 1); val right = ArrayList<Offset>(n + 1); var end = Offset.Zero; var way = 0f; var tipW = 0f
         for (i in 0..n) {
             val u = i / n.toFloat(); val v = 1f - u
             val m = a * (v * v * v) + b * (3 * v * v * u) + e * (3 * v * u * u) + f * (u * u * u)
             val g = (b - a) * (3 * v * v) + (e - b) * (6 * v * u) + (f - e) * (3 * u * u); val l = g.getDistance().coerceAtLeast(0.001f); val stiff = smooth(0.04f, 0.42f, u); val nrm = Offset(1f + (-g.y / l - 1f) * stiff, g.x / l * stiff)
-            val half = 0.070f + 0.120f * v.pow(1.2f) + 0.36f * exp(-u * 6.4f)
+            val half = 0.070f + 0.120f * v.pow(1.2f) + 0.37f * exp(-u * 6.4f)
             left += put(m.x + nrm.x * half, m.y + nrm.y * half); right += put(m.x - nrm.x * half, m.y - nrm.y * half)
             spine += put(m.x + nrm.x * half * (if (b.x < f.x) -0.42f else 0.42f), m.y + nrm.y * half * (if (b.x < f.x) -0.42f else 0.42f)); lock = r * big.v
             if (i == n) { end = put(m.x, m.y); tipW = half * r * big.v; way = kotlin.math.atan2(g.y, g.x) + ang }
@@ -336,7 +336,7 @@ internal class Buddy(val kin: Kin) {
             drawCircle(Brush.radialGradient(0f to lerp(light, Color.White, 0.35f).copy(alpha = (0.78f + 0.22f * lit).coerceAtMost(1f) * fade * (1f - 0.90f * night)), 0.45f to light.copy(alpha = 0.50f * fade * (1f - 0.90f * night)), 1f to light.copy(alpha = 0f), center = warm, radius = r * 1.25f), r * 1.25f, warm)
             if (lit > 0.4f) drawCircle(Brush.radialGradient(listOf(light.copy(alpha = ((lit - 0.4f) * 0.75f).coerceIn(0f, 0.8f) * fade), light.copy(alpha = 0f)), c, r * 1.15f), r * 1.15f, c)
             // the darker inside of its wall
-            soft(this, body, Brush.verticalGradient(0f to lerp(deep, Color.Black, 0.66f), 0.50f to lerp(deep, Color.Black, 0.48f).copy(alpha = 0.86f), 0.72f to lerp(deep, Color.Black, 0.3f).copy(alpha = 0.30f), 0.92f to deep.copy(alpha = 0f), startY = c.y - rr, endY = c.y + rr), r * 0.62f, 0.78f * fade)
+            for (k in 1..12) drawPath(body, Brush.verticalGradient(0f to lerp(deep, Color.Black, 0.66f), 0.50f to lerp(deep, Color.Black, 0.48f).copy(alpha = 0.86f), 0.72f to lerp(deep, Color.Black, 0.3f).copy(alpha = 0.30f), 0.90f + 0.016f * (k - 6) to deep.copy(alpha = 0f), startY = c.y - rr, endY = c.y + rr), alpha = (0.78f * fade * 2f * (13 - k) / (12 * 13f)).coerceIn(0f, 1f), style = Stroke(r * 0.62f * k / 12, cap = StrokeCap.Round, join = StrokeJoin.Round))
             // the light that went through it comes together along its foot
             val pale = lerp(light, Color.White, 0.55f)
             // (each layer begins at a height of its own: together they would begin with a step)

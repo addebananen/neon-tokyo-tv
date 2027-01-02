@@ -48,7 +48,7 @@ internal object BuddyProps {
             Act.LightsOut -> for (i in 0 until 7) {
                 val g = (i * 0.618f) % 1f; val p = ((s - 0.04f - g * 0.34f) / 0.55f); if (p <= 0f || p >= 1f) continue
                 val an = TAU * i / 7f + 0.55f; val q = p * p
-                val far = r * (3.6f - 0.6f * g); val from = c + Offset(cos(an) * 1.5f, sin(an) * 0.62f) * far * (1f - q); val to = c + Offset(cos(an) * 1.5f, sin(an) * 0.62f) * far * (1f - min(1f, q + 0.10f + 0.14f * p))
+                val far = r * (3.6f - 0.6f * g); val m = c + Offset(0f, r * 0.32f * q); val from = m + Offset(cos(an) * 1.5f, sin(an) * 0.62f) * far * (1f - q); val to = m + Offset(cos(an) * 1.5f, sin(an) * 0.62f) * far * (1f - min(1f, q + 0.10f + 0.14f * p))
                 drawLine(Brush.linearGradient(listOf(Gold.copy(alpha = 0f), Color(0xFFFFEFC4).copy(alpha = 0.95f * sin(PI.toFloat() * p) * fade)), from, to), from, to, r * 0.14f, StrokeCap.Round)
             }
             Act.LightsOn -> { val p = smooth(0.3f, 1.25f, s); if (p > 0f && p < 1f) { drawCircle(Brush.radialGradient(0.6f to Color.Transparent, 0.9f to Color(0xFFFFE9B5).copy(alpha = 0.55f * (1 - p) * fade), 1f to Color.Transparent, center = c, radius = r * (1f + 5.5f * p)), r * (1f + 5.5f * p), c) } }
@@ -72,12 +72,12 @@ internal object BuddyProps {
                 val b = (k - 2.52f) / 0.5f; if (b in 0f..1f) for (e in 0 until 3) { val o = c + Offset(r * (0.16f + 0.16f * e + 0.5f * b), -r * (0.0f + 0.30f * e + 0.55f * b)); drawCircle(Color.White.copy(alpha = 0.6f * (1f - b) * fade), r * (0.05f + 0.05f * b), o) } }
             Act.Coin -> {
                 val u = ((s - 0.16f) / 0.9f).coerceIn(0f, 1f); val h = 4 * u * (1 - u); val land = smooth(1.06f, 1.2f, s); val off = smooth(2.18f, 2.50f, s); val p = c + Offset(r * (1.06f * (1f - u) + 1.15f * off), r * (0.14f * (1f - u) - 1.05f * u - 1.34f * h - 0.5f * off * (1f - off) * 2f + 1.3f * off * off))
-                val q = smooth(0.0f, 0.06f, s) * (1f - smooth(2.36f, 2.52f, s)) * fade; val w = if (land > 0f) 1f else abs(cos(u * 5.5f * TAU / 2)).coerceAtLeast(0.10f); val rr = r * 0.40f
+                val q = smooth(0.0f, 0.06f, s) * fade; val z = 1f - smooth(2.34f, 2.52f, s); if (z < 0.02f) return@with; val w = if (land > 0f) 1f else abs(cos(u * 5.5f * TAU / 2)).coerceAtLeast(0.10f); val rr = r * 0.40f * z
                 drawOval(Brush.verticalGradient(listOf(Color(0xFFFFE9AE), Color(0xFFE79A2E)), p.y - rr, p.y + rr), p - Offset(rr * w, rr), Size(2 * rr * w, 2 * rr), alpha = q)
-                drawOval(Color(0xFF9A5A10).copy(alpha = 0.5f * q), p - Offset(rr * w * 0.76f, rr * 0.76f), Size(2 * rr * w * 0.76f, 2 * rr * 0.76f), style = Stroke(r * 0.045f))
+                drawOval(Color(0xFF9A5A10).copy(alpha = 0.5f * q), p - Offset(rr * w * 0.76f, rr * 0.76f), Size(2 * rr * w * 0.76f, 2 * rr * 0.76f), style = Stroke(r * 0.045f * z))
                 if (w > 0.5f) star(this, p, rr * 0.5f * w, Color(0xFF9A5A10).copy(alpha = 0.65f * q), 0f)
             }
-            Act.Dice -> { val k = smooth(0.22f, 0.32f, s) * (1f - smooth(2.03f, 2.12f, s)) * fade; rotate(turn * 57.3f, c) { scaled(high, c) { pips(turns.toInt()).forEach { o -> drawCircle(Color.White.copy(alpha = 0.97f * k), r * 0.125f, c + o * (r * 0.42f)) } } } }
+            Act.Dice -> { val k = smooth(0.14f, 0.22f, s) * (1f - smooth(2.03f, 2.12f, s)) * fade; rotate(turn * 57.3f, c) { scaled(high, c) { pips(turns.toInt()).forEach { o -> drawCircle(Color.White.copy(alpha = 0.97f * k), r * 0.125f, c + o * (r * 0.42f)) } } } }
             else -> Unit
         }
     }
