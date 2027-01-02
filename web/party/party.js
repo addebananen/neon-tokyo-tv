@@ -55,7 +55,7 @@ const WORDS = {
     addFirst: 'Lägg till den första låten!', toTv: 'Ansluter till TV:n…', skipAsk: (t) => `Hoppa över ”${t}”?`,
     add: 'Lägg till', songAway: 'TV:n är inte ansluten. Låten skickas när den är tillbaka', songLater: 'Ingen anslutning just nu. Låten skickas så fort den är tillbaka',
     plays: (t) => `Spelas härnäst: ${t}`, sent: (t) => `Skickad: ${t}`, queuedAt: (p, t) => `${T.inQueue(p)}: ${t}`, playingNow: (t) => `Spelas nu: ${t}`,
-    searching: 'Söker…', noAnswer: 'TV:n svarade inte. Är den på?', ytNoAnswer: 'YouTube svarade inte.', listGone: 'Listan finns inte kvar på TV:n.', addAll: (n) => (n > 25 ? 'Lägg till de 25 första' : `Lägg till alla ${n}`), addMore: (n) => `Lägg till ${n} till`, addingAll: 'Lägger till…', allIn: 'Tillagda', tryAgain: 'Försök igen', noHits: 'Inga träffar', slowSearch: 'Lugn, lugn! Vänta en stund innan du söker igen.', emptyQueue: 'Kön är tom. Sök och lägg till något!', thenYt: 'Sen spelar YouTube', openYtm: 'YouTube Music ↗', openYtmLong: 'Öppna låten i YouTube Music',
+    searching: 'Söker…', stillAsking: 'Väntar fortfarande på TV:n…', noAnswer: 'TV:n svarade inte. Är den på?', ytNoAnswer: 'YouTube svarade inte.', listGone: 'Listan finns inte kvar på TV:n.', addAll: (n) => (n > 25 ? 'Lägg till de 25 första' : `Lägg till alla ${n}`), addMore: (n) => `Lägg till ${n} till`, addingAll: 'Lägger till…', allIn: 'Tillagda', tryAgain: 'Försök igen', noHits: 'Inga träffar', slowSearch: 'Lugn, lugn! Vänta en stund innan du söker igen.', emptyQueue: 'Kön är tom. Sök och lägg till något!', thenYt: 'Sen spelar YouTube', openYtm: 'YouTube Music ↗', openYtmLong: 'Öppna låten i YouTube Music',
     loading: 'Hämtar…', emptyList: 'Tom spellista', libHint: 'TV:ns gillade låtar och spellistor visas här när värden är inloggad.', liked: 'Gillade låtar', again: 'Spelat på TV:n', songs: (n) => `${n} låtar`,
     noLink: 'Ingen länk hittades', onlyLinks: 'Bara Spotify- och YouTube-länkar', linkAway: 'TV:n är inte ansluten. Länken skickas när den är tillbaka',
     linkLater: 'Skickas så fort anslutningen är tillbaka', linkSent: 'Skickad till TV:n…', pasteHere: 'Klistra in länken i rutan', lockBanner: 'Värden har pausat nya låtar en stund',
@@ -101,7 +101,7 @@ const WORDS = {
     addFirst: 'Add the first song!', toTv: 'Connecting to the TV…', skipAsk: (t) => `Skip “${t}”?`,
     add: 'Add', songAway: 'The TV is offline. The song goes out when it’s back', songLater: 'No connection right now. The song goes out as soon as it’s back',
     plays: (t) => `Plays next: ${t}`, sent: (t) => `Sent: ${t}`, queuedAt: (p, t) => `${T.inQueue(p)}: ${t}`, playingNow: (t) => `Playing now: ${t}`,
-    searching: 'Searching…', noAnswer: 'The TV didn’t answer. Is it on?', ytNoAnswer: 'YouTube didn’t answer.', listGone: 'That list isn’t on the TV any more.', addAll: (n) => (n > 25 ? 'Add the first 25' : `Add all ${n}`), addMore: (n) => `Add ${n} more`, addingAll: 'Adding…', allIn: 'Added', tryAgain: 'Try again', noHits: 'No results', slowSearch: 'Easy! Wait a moment before searching again.', emptyQueue: 'The queue is empty. Search and add something!', thenYt: 'Then YouTube plays', openYtm: 'YouTube Music ↗', openYtmLong: 'Open the song in YouTube Music',
+    searching: 'Searching…', stillAsking: 'Still asking the TV…', noAnswer: 'The TV didn’t answer. Is it on?', ytNoAnswer: 'YouTube didn’t answer.', listGone: 'That list isn’t on the TV any more.', addAll: (n) => (n > 25 ? 'Add the first 25' : `Add all ${n}`), addMore: (n) => `Add ${n} more`, addingAll: 'Adding…', allIn: 'Added', tryAgain: 'Try again', noHits: 'No results', slowSearch: 'Easy! Wait a moment before searching again.', emptyQueue: 'The queue is empty. Search and add something!', thenYt: 'Then YouTube plays', openYtm: 'YouTube Music ↗', openYtmLong: 'Open the song in YouTube Music',
     loading: 'Loading…', emptyList: 'Empty playlist', libHint: 'The TV’s liked songs and playlists show here when the host is signed in.', liked: 'Liked songs', again: 'Played on the TV', songs: (n) => `${n} songs`,
     noLink: 'No link found', onlyLinks: 'Only Spotify and YouTube links', linkAway: 'The TV is offline. The link goes out when it’s back',
     linkLater: 'Goes out as soon as the connection is back', linkSent: 'Sent to the TV…', pasteHere: 'Paste the link in the box', lockBanner: 'The host paused adding songs for now',
@@ -870,10 +870,10 @@ async function addSong(s, next, btn) {
   if (typedFor && $('pane-search').classList.contains('active')) remember(typedFor);
   // (the cover the phone shows goes along, so the TV's queue shows the same square)
   // (the button first, the sending after it)
-  if (btn) { btn.textContent = '…'; btn.classList.add('sending'); btn.disabled = true; waiting.set(s.id, btn); }
+  // (✓ at the press, pale until the TV has it: [settle] puts the + back if it says no)
+  if (btn) { btn.textContent = '✓'; btn.classList.add('sending'); btn.disabled = true; waiting.set(s.id, btn); }
   const how = await ask4('add', s.id, tidy(s.t), { id: s.id, t: s.t, c: s.c || '', th: (s.th && /^https:\/\//.test(s.th)) ? s.th : '', d: s.d || 0, next });
   buzz();
-  // (✓ only once the TV has taken it: until then "…", and a refusal puts the + back)
   if (how === 'tv-away') toast(T.songAway);
   else if (how === 'later') { toast(T.songLater); room.kick(); }
   else toast(next ? T.plays(tidy(s.t)) : T.sent(tidy(s.t)));
@@ -1550,7 +1550,10 @@ async function search(q) {
   if (stands) $('results').classList.add('stale');
   else { shown = []; $('results').innerHTML = `<li class="emptyNote">${esc(T.searching)}</li>`; }
   $('q').blur();
+  // (a quiet TV is said after five seconds, not after twenty)
+  const late = setTimeout(() => { const n = $('results').querySelector('.emptyNote'); if (seq === searchSeq && n && !$('results').querySelector('.row')) n.textContent = T.stillAsking; }, 5000);
   const items = await ask('search', { q });
+  clearTimeout(late);
   if (seq !== searchSeq) return;
   shown = [];
   $('results').classList.remove('stale');

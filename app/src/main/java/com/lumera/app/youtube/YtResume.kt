@@ -66,7 +66,8 @@ internal object YtResume {
 
     /** Where [video], [lengthMs] long, begins (0: from its start). Waits a moment for the history asked for. */
     suspend fun start(video: YtVideo, lengthMs: Long): Long {
-        asking?.takeIf { it.isActive }?.let { a -> withTimeoutOrNull(WAIT_MS) { runCatching { a.await() } } }
+        // (read less than a minute ago, as its card was rested on: nothing to wait for; critic round 80)
+        asking?.takeIf { it.isActive && System.currentTimeMillis() - readAt > 60_000L }?.let { a -> withTimeoutOrNull(WAIT_MS) { runCatching { a.await() } } }
         val (theirs, at) = synchronized(this) { told[video.id] to readAt }
         val done = LocalResume.done(video.id)
         val here = LocalResume.get(video.id) ?: lengthMs.takeIf { done && it > 0L }

@@ -215,6 +215,7 @@ internal object LocalResume {
         cards.clear()
         liveKeptAt.clear()
         seenAt.clear()
+        YtLastFrame.clear()
         persist()
         version.value++
     }
@@ -222,6 +223,7 @@ internal object LocalResume {
     @Synchronized fun remove(id: String) {
         load()
         YtShelves.forget(id)
+        YtLastFrame.forget(id)
         cards.remove(id)
         liveKeptAt.remove(id)
         // (nor when: a show's page went on from an episode taken out of the History; function critic round 46)
@@ -257,6 +259,7 @@ internal object LocalResume {
     @Synchronized fun finish(id: String, move: Boolean = true) {
         load()
         places.remove(id)
+        YtLastFrame.forget(id)
         // (kept for the history, as watched whole, when it was watched here long enough to be in it;
         // not moved to its top while the history is paused: function critic round 22)
         // (and not marked seen to its end at all while paused, so autoplay doesn't skip it later:

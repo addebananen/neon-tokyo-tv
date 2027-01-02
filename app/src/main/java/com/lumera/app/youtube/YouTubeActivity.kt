@@ -94,6 +94,7 @@ class YouTubeActivity : ComponentActivity() {
         YtMarks.init(this)
         YtMine.init(this)
         YtFrames.init(this)
+        YtLastFrame.init(this)
         // (what Home itself has, for a video with nothing said to come after it; critic round 77)
         // (both let go of in onDestroy: run 1105's health found every YouTube screen closed still held by them)
         if (NeonOs.active) com.lumera.app.youtube.ui.YtCardMenu.ledBy = ledBy
@@ -791,7 +792,7 @@ class YouTubeActivity : ComponentActivity() {
                 val lets = YtMine.leadsHome()?.id != video.id && YtMine.leadFits(video)
                 YtMine.letLead(video.takeIf { lets })
                 model.chosenNow()
-                model.toast(if (lets) "$name leads Home when there is something new" else "Home chooses what leads again")
+                model.toast(if (lets && video.id.startsWith(YtFrames.CARD)) "Home opens on that picture" else if (lets) "$name leads Home when there is something new" else "Home chooses what leads again")
             }
             com.lumera.app.youtube.ui.CardAction.ListCover -> menu.listKey?.let { key ->
                 val worn = YtMine.coverOf(key) == video.id
@@ -1063,6 +1064,7 @@ class YouTubeActivity : ComponentActivity() {
             } }
             com.lumera.app.youtube.ui.CardAction.Forget -> if (NeonOs.active && video.id.startsWith(YtFrames.CARD)) {
                 YtFrames.of(video.id)?.let { YtFrames.drop(it.key) }
+                if (YtMine.leadsHome()?.id == video.id) { YtMine.letLead(null); model.chosenNow() }
                 model.toast("That frame is let go")
             } else if (NeonOs.active && video.id == YtSession.CARD) {
                 YtSession.forget()
@@ -1491,7 +1493,7 @@ class YouTubeActivity : ComponentActivity() {
                 com.lumera.app.youtube.ui.CardAction.PageShuffle -> {
                     // (an artist's Shuffle is all their songs, as the page's own is: one of the first at
                     // the press, the rest mixed in behind it; critic round 73)
-                    if (page.type == YtMusicParse.Type.Artist) {
+                    if (page.type == YtMusicParse.Type.Artist || page.comes || page.cut) {
                         playAll(songs, true, show = was.here())
                         YtPlayback.goOnWith(songs) { YtMusicApi.allSongs(page).shuffled() }
                     } else {
@@ -1617,7 +1619,7 @@ class YouTubeActivity : ComponentActivity() {
     /** [plain]: OK on a card, which Account's "Picking while something plays" is about; a menu's Play or a button's always plays. */
     private fun openCard(video: YtVideo, row: YtRow?, music: Boolean, plain: Boolean = false) {
         // (with no network a card that stands back opened a player that could only fail; critic round 79)
-        if (NeonOs.active && plain && video.playable && video.id.length == 11 && YtPlayback.offline.value && !YtPlayback.onlineNow() && !YtAhead.ready(video.id)) {
+        if (NeonOs.active && plain && video.playable && video.id.length == 11 && YtPlayback.offline.value && !YtPlayback.onlineNow() && !YtAhead.ready(video.id) && YtPlayback.state.value.video?.id != video.id) {
             model.toast("No network, and this one isn\u2019t on this TV")
             return
         }
@@ -1891,7 +1893,7 @@ class YouTubeActivity : ComponentActivity() {
         // first was played as picked; function critic round 18)
         val nope = if (os) MusicListens.disliked() else emptySet()
         val pool = songs.filter { it.id !in nope }.ifEmpty { songs }
-        val first = (if (shuffle && os) pool.randomOrNull() else if (shuffle) pool.shuffled().firstOrNull() else pool.firstOrNull()) ?: return
+        val first = (if (shuffle && os) YtDrawn.take(pool) ?: pool.randomOrNull() else if (shuffle) pool.shuffled().firstOrNull() else pool.firstOrNull()) ?: return
         // (the rest handed over from the song after it round to the one before it: Shuffle off then
         // goes on from the playing song's own place in the album, not from its first track; function
         // critic round 6)
@@ -2306,6 +2308,7 @@ class YouTubeActivity : ComponentActivity() {
         if (intent?.hasExtra("frames_seed") == true && ciBox) {
             val many = intent.getIntExtra("frames_seed", 0)
             intent.removeExtra("frames_seed")
+            if (many == 0) YtFrames.now().forEach { YtFrames.drop(it.key) }
             val from = model.home.value.rows.flatMap { it.items }.filter { it.playable && it.id.length == 11 && !it.isShorts }.distinctBy { it.id }.take(many)
             lifecycleScope.launch {
                 from.forEachIndexed { i, v ->
