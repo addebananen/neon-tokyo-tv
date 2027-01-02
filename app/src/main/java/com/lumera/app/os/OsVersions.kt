@@ -217,18 +217,19 @@ object OsVersions {
         val at = runCatching {
             SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ENGLISH).apply { timeZone = TimeZone.getTimeZone("UTC") }.parse(r.at.orEmpty())?.time
         }.getOrNull() ?: 0L
-        Version(codeOf(name) ?: return@mapNotNull null, name, at, brought(r.body), apk = apk, zip = zip, picture = home)
+        Version(codeOf(name) ?: return@mapNotNull null, name, at, brought(r.body, codeOf(name)), apk = apk, zip = zip, picture = home)
     }
 
     /**
-     * A release's notes as a line for the page: which parts of the box they speak of ("Games: ..."),
-     * for the rest is written to who builds it; without any, its first points.
+     * A release's notes as a line for the page: what [OsNews] says of it, else which parts of the box
+     * they speak of ("Games: ..."), for the rest is written to who builds it; without any, its first points.
      */
-    internal fun brought(body: String?): String? {
+    internal fun brought(body: String?, code: Long? = null): String? {
         val lines = body.orEmpty().lineSequence()
             .map { it.trim().trimStart('-', '*', '#', ' ') }
             .filter { it.isNotEmpty() && !it.startsWith("SHA-256") && !it.startsWith("Commit ") && !it.startsWith("Neon Tokyo OS ") }
             .toList()
+        OsNews.of(code, lines)?.let { return "New in it: $it" }
         val parts = lines.map { it.substringBefore(": ", "") }
             .filter { it.length in 3..28 && it[0].isUpperCase() && it.none(Char::isDigit) }.distinct().take(4)
         if (parts.isNotEmpty()) return "New in it: " + if (parts.size == 1) parts[0] else parts.dropLast(1).joinToString(", ") + " and " + parts.last()

@@ -1544,7 +1544,7 @@ private fun versionRows(context: Context): List<OsSetRow> {
     val mine = remember { v.current(context) }
     val since = remember { v.updatedAt(context) }
     val here = OsSetRow("versions:now", "This version", mine.short, kind = RowKind.Info, glyph = Glyph.NeonTokyo,
-        note = if (since > 0L) "On the box since ${v.day(since).replaceFirstChar { it.lowercase() }}" else "The version on the box now", version = mine)
+        note = (if (since > 0L) "On the box since ${v.day(since).replaceFirstChar { it.lowercase() }}. " else "") + "New in it: ${com.lumera.app.os.OsNews.NOW}", version = mine)
     val before = v.list.firstOrNull { it.code < mine.code && it.kept }.takeIf { v.list.none { n -> n.code > mine.code } }
     val after = v.list.filter { it.code > mine.code }.minByOrNull { it.code }
     val rows = v.list.map { one ->
