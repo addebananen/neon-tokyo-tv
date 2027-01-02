@@ -93,7 +93,7 @@ internal class BuddyFace(private val kin: Kin) {
                 drawPath(Path().apply { moveTo(b.x - side * w, b.y - sad); quadraticBezierTo(b.x, b.y - r * 0.038f - sad * 0.4f, b.x + side * w, b.y + r * 0.012f + sad * 0.5f) }, lerp(ink, kin.deep, 0.12f), alpha = 0.78f * seen, style = Stroke(r * 0.042f, cap = StrokeCap.Round)) }
             if (lies >= 0.55f) {
                 // glad: an arch; shut: the same line hanging the other way, lashes down
-                val k2 = 0.72f + 0.28f * smooth(0.55f, 0.9f, lies); val glad = if (shut + hp > 0.01f) hp / (shut + hp) else 0f
+                val k2 = 0.72f + 0.28f * smooth(0.55f, 0.9f, lies); val glad = smooth(0.25f, 0.75f, hp)
                 val w = r * 0.185f * kin.eye * k * k2; val rise = r * lerpF(-0.055f, 0.13f, glad) * k2
                 drawPath(Path().apply { moveTo(p.x - w, p.y + rise * 0.5f); cubicTo(p.x - w * 0.62f, p.y - rise * 0.84f, p.x + w * 0.62f, p.y - rise * 0.84f, p.x + w, p.y + rise * 0.5f) }, ink, alpha = seen * k2, style = Stroke(r * 0.082f, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }

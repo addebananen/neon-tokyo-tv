@@ -153,7 +153,7 @@ internal class BuddyTrip(val kind: TripKind, val buddy: Buddy, private val first
                 drawCircle(Brush.radialGradient(listOf(lerp(light, Color.White, 0.3f).copy(alpha = 0.7f * own * fade), Color.Transparent), c + Offset(rx * 0.3f, ry * 0.6f), ry * 1.3f), ry * 1.3f, c + Offset(rx * 0.3f, ry * 0.6f)) }
             val shine = (1f - smooth(0.25f, 0.8f, g)) * fade
             if (shine > 0.01f) { val p = Path().apply { for (i in 0..16) { val o = on(3.42f + 0.92f * i / 16f, 0.90f); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) } }; val thick = r * (0.18f + 0.5f * g); drawPath(p, Color.White.copy(alpha = 0.10f * shine), style = Stroke(thick * 1.9f, cap = StrokeCap.Round)); drawPath(p, Color.White.copy(alpha = 0.60f * shine), style = Stroke(thick, cap = StrokeCap.Round)) }
-            val look = (1f - smooth(0.42f, 0.54f, s)) * fade
+            val look = (1f - smooth(0.39f, 0.46f, s)) * fade
             if (look > 0.01f) buddy.faceAlone(this, c, r * (1f + 6.5f * g), look)
         } else buddy.draw(this, at, r, fade = fade)
     }

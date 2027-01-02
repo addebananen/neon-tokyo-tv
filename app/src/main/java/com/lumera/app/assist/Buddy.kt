@@ -111,7 +111,7 @@ internal val Act.lasts: Float? get() = when (this) {
     Act.Enter -> 0.5f; Act.Nod -> 1.3f; Act.Timer, Act.Alarm -> 2.8f; Act.Remind -> 2.7f; Act.Calendar -> 3.2f; Act.Clock -> 2.6f
     Act.LightsOut -> 3.4f; Act.LightsOn -> 1.9f; Act.Louder, Act.Quieter -> 1.9f
     Act.Love -> 2.7f; Act.Like -> 1.7f; Act.NoLove -> 2.1f; Act.Lost -> 2.4f; Act.Undo -> 1.5f; Act.Done -> 2.0f; Act.Sorry -> 2.6f; Act.Save -> 2.6f
-    Act.Film -> 3.4f; Act.Game -> 3.1f; Act.Pc -> 2.9f; Act.Search -> 3.2f; Act.Read -> 2.8f; Act.Pause, Act.Play -> 1.8f; Act.Skip, Act.Back -> 1.5f
+    Act.Film -> 3.4f; Act.Game -> 3.1f; Act.Pc -> 2.9f; Act.Search -> 3.2f; Act.Read -> 2.8f; Act.Pause, Act.Play -> 1.8f; Act.Skip -> 1.5f; Act.Back -> 1.65f
     Act.Morning -> 3.4f; Act.Coin -> 2.9f; Act.Dice -> 2.6f; Act.Me, Act.Hello, Act.Bye -> 2.2f; Act.Thanks -> 2.3f; Act.Shy -> 2.7f; Act.Laugh -> 2.4f; Act.Party -> 3.6f; Act.Dance -> 7.68f; Act.Yawn -> 2.5f
     else -> null
 }
@@ -152,7 +152,7 @@ internal class Buddy(val kin: Kin) {
     /** How tall it stands just now; 1: as ever. */
     val height get() = tall.v / kin.high
     /** Nearly still: nothing to draw until it blinks. */
-    fun begin(a: Act) { if (a == act && a != Act.Timer) return; act = a; s = 0f; if (a != Act.Rest && a != Act.Talk && a != Act.Listen) blinkAt = max(blinkAt, t + 1.2f); if (a == Act.Enter) { y.put(-3.6f); x.put(0f); face.shut(); tall.put(1.3f); big.put(0.9f); turn.put(0f) } }
+    fun begin(a: Act) { if (a == act && a != Act.Timer) return; act = a; s = 0f; if (a != Act.Rest && a != Act.Talk && a != Act.Listen) blinkAt = max(blinkAt, t + 1.2f + 0.8f * rnd.nextFloat()); if (a == Act.Enter) { y.put(-3.6f); x.put(0f); face.shut(); tall.put(1.3f); big.put(0.9f); turn.put(0f) } }
 
     /** What the journey asks of its body while it carries something ([Act.Carry]). */
     var carry: ((Aim) -> Unit)? = null
@@ -172,6 +172,8 @@ internal class Buddy(val kin: Kin) {
         if (t > glanceAt) { val far = act == Act.Rest && rnd.nextFloat() < 0.4f; glance = (rnd.nextFloat() - 0.5f) * if (far) 1.1f else 0.16f; glanceY = (rnd.nextFloat() - 0.5f) * if (far) 0.5f else 0.1f; glanceAt = t + if (far) 0.5f + rnd.nextFloat() * 0.5f else 0.9f + rnd.nextFloat() * 1.8f }
         if (calm) { g.lookX += glance; g.lookY += glanceY }
         if (looksAt != null) { g.lookX = looksAt.x; g.lookY = looksAt.y }
+        // (never in the middle of being glad)
+        if (g.happy > 0.3f || g.wink > 0.3f || g.stars > 0.3f) blinkAt = max(blinkAt, t + 0.25f)
         if (t > blinkAt) { if (g.open > 0.5f) { g.open = 0f; if (t > blinkAt + 0.09f) blinkAt = t + if (rnd.nextFloat() < 0.18f) 0.16f else 2.2f + rnd.nextFloat() * 3.2f } else blinkAt = t + 1f }
         val h = g.hard
         // (a body that is thrown stretches the way it goes)
@@ -393,7 +395,7 @@ internal class Buddy(val kin: Kin) {
     private fun hands(d: DrawScope, c: Offset, r: Float, fade: Float) = with(d) {
         for (side in intArrayOf(-1, 1)) {
             val k = (if (side < 0) handL.v else handR.v).coerceIn(0f, 1.15f); if (k < 0.03f) continue
-            val night = 0.62f * dim.v.coerceIn(0f, 1f); val p = hand(side, c, r); val q = r * 0.20f * (0.62f + 0.38f * k); val fade = fade * smooth(0.10f, 0.55f, k)
+            val night = 0.62f * dim.v.coerceIn(0f, 1f); val p = hand(side, c, r); val q = r * 0.20f * k; val fade = fade * smooth(0.02f, 0.12f, k)
             val out = if (side < 0) -1f else 1f; val tilt = kotlin.math.atan2(p.y - c.y, p.x - c.x) * 57.3f
             // (each with its own small shadow on the body)
             drawCircle(Brush.radialGradient(listOf(lerp(kin.deep, Color.Black, 0.25f).copy(alpha = 0.34f * fade), kin.deep.copy(alpha = 0f)), p + Offset(0f, q * 0.35f), q * 1.5f), q * 1.5f, p + Offset(0f, q * 0.35f))
@@ -401,7 +403,7 @@ internal class Buddy(val kin: Kin) {
                 drawOval(Brush.radialGradient(listOf(lerp(kin.light, Color.White, 0.25f), lerp(kin.deep, kin.light, 0.62f), lerp(kin.deep, kin.light, 0.14f)).map { lerp(it, Color(0xFF060A18), night) }, p + Offset(q * 0.35f, 0f), q * 1.7f), p - Offset(w, h), Size(2 * w, 2 * h), alpha = fade)
                 drawOval(lerp(kin.light, Color.White, 0.35f).copy(alpha = 0.60f * fade), p - Offset(w, h), Size(2 * w, 2 * h), style = Stroke(r * 0.020f)) }
             val up = if (side > 0) finger.v.coerceIn(0f, 1.1f) else 0f
-            if (up > 0.05f) { val w = q * 0.46f; val top = p.y - q * (0.7f + 1.35f * up); val b = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(p.x - w, top, p.x + w, p.y + q * 0.1f, CornerRadius(w))) }
+            if (up > 0.05f) { val w = q * if (act == Act.Quieter) 0.34f else 0.46f; val top = p.y - q * (0.7f + 1.35f * up); val b = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(p.x - w, top, p.x + w, p.y + q * 0.1f, CornerRadius(w))) }
                 drawPath(b, lerp(kin.deep, kin.light, 0.12f).copy(alpha = 0.70f * fade), style = Stroke(r * 0.045f)); drawPath(b, Brush.verticalGradient(listOf(lerp(kin.light, Color.White, 0.62f), lerp(kin.light, Color.White, 0.12f)), top, p.y), alpha = fade) }
             drawCircle(Color.White.copy(alpha = 0.85f * fade), q * 0.20f, p + Offset(-q * 0.32f * out.coerceAtLeast(0.6f), -q * 0.42f))
         }
