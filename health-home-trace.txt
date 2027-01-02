@@ -1,0 +1,95 @@
+own ms   times  thread: slice
+  11472     25  GPU completion: waitForever
+  10896     15  om.neontokyo.os: draw
+   6581     75  RenderThread: glBufferDataSyncAEMU encode
+   3750     14  NeonGlass: rcCreateSyncKHR encode
+   2411     11  <...>: rcOpenColorBufferN encode
+   2288     57  RenderThread: glGenTextures encode
+   2067     26  NeonGlass: dequeueBuffer
+   1338     16  RenderThread: rcCreateSyncKHR encode
+   1234      7  <...>: allocateHelper
+   1192    601  RenderThread: glGetActiveUniform encode
+   1031   1216  RenderThread: glGetUniformLocation encode
+    897    127  NeonGlass: glGetUniformLocation encode
+    835      5  <...>: waitForever
+    439     15  om.neontokyo.os: traversal
+    391    770  RenderThread: glGetProgramiv encode
+    357     12  NeonGlass: processNextBufferLocked
+    304    140  RenderThread: glCreateShader encode
+    292      3  NeonGlass: allocateHelper
+    265      3  RenderThread: allocateHelper
+    240      2  NeonGlass: rcDestroySyncKHR encode
+    238     36  RenderThread: dequeueBuffer
+    232     70  RenderThread: glCreateProgram encode
+    166    100  om.neontokyo.os: animation
+    150      5  RenderThread: rcMakeCurrent encode
+    136    140  RenderThread: glGetShaderiv encode
+    134     80  NeonGlass: glGetProgramiv encode
+     98     22  RenderThread: glGetError encode
+     79      8  om.neontokyo.os: measure
+     79      1  airplay-server: rcCreateContext encode
+     73     32  NeonGlass: glGetError encode
+     72      4  <...>: disconnect
+     62     20  NeonGlass: glGetShaderiv encode
+     61     20  NeonGlass: glCreateShader encode
+     59      3  RenderThread: rcOpenColorBufferN encode
+     58      2  NeonGlass: rcCreateWindowSurface encode
+     57      3  <...>: freeBuffer
+     53    111  NeonGlass: animation
+     51     15  RenderThread: DrawFrames N
+     51      2  NeonGlass: eglGetDisplay
+     43    103  RenderThread: glTexSubImageND encode
+     41     12  RenderThread: rcGetGLString encode
+     39      1  NeonGlass: rcCreateContext encode
+     38      9  RenderThread: glGenBuffers encode
+     37      7  om.neontokyo.os: layout
+     34      1  RenderThread: rcCreateContext encode
+
+the longest outermost slices (over 100 ms), and what they held
+   2927 ms at +5.2 s  RenderThread: DrawFrames N
+              1780 ms  glBufferDataSyncAEMU encode
+              1120 ms  rcCreateSyncKHR encode
+                 7 ms  CircularRRectOp
+                 3 ms  GrSurfaceDrawContext::drawRRect
+   2924 ms at +5.2 s  om.neontokyo.os: Choreographer#doFrame N
+              2922 ms  draw
+                 1 ms  animation
+                 0 ms  Record View#draw()
+                 0 ms  traversal
+   2707 ms at +2.5 s  RenderThread: DrawFrames N
+              1081 ms  glGetActiveUniform encode
+               948 ms  glGetUniformLocation encode
+               354 ms  glGenTextures encode
+               101 ms  glGetProgramiv encode
+   2640 ms at +2.6 s  om.neontokyo.os: Choreographer#doFrame N
+              2640 ms  draw
+                 0 ms  animation
+                 0 ms  Record View#draw()
+                 0 ms  traversal
+   1651 ms at +12.1 s  GPU completion: waiting for GPU completion N
+              1651 ms  waitForever
+   1651 ms at +12.1 s  RenderThread: Bitmap#prepareToDraw NxN
+              1650 ms  glGenTextures encode
+                 1 ms  glTexSubImageND encode
+                 0 ms  sk_sp<GrTexture> GrGpu::createTexture(SkISize, const GrBackendFormat &, GrRenderable, int,
+                 0 ms  glTexImageND encode
+   1623 ms at +5.3 s  NeonGlass: rcCreateSyncKHR encode
+   1617 ms at +5.3 s  GPU completion: waiting for GPU completion N
+              1617 ms  waitForever
+   1514 ms at +8.1 s  RenderThread: DrawFrames N
+              1438 ms  glBufferDataSyncAEMU encode
+                52 ms  rcCreateSyncKHR encode
+                 7 ms  glDrawElementsOffset encode
+                 4 ms  FillRectOp
+   1510 ms at +8.1 s  om.neontokyo.os: Choreographer#doFrame N
+              1509 ms  draw
+                 1 ms  animation
+                 0 ms  Record View#draw()
+                 0 ms  traversal
+   1440 ms at +8.2 s  NeonGlass: eglSwapBuffers
+               939 ms  dequeueBuffer
+               348 ms  rcCreateSyncKHR encode
+               153 ms  processNextBufferLocked
+                 0 ms  queueBuffer
+   1389 ms at +5.5 s  <...>: importBuffer
+              1388 ms  rcOpenColorBufferN encode

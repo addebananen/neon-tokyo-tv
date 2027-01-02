@@ -1,0 +1,95 @@
+           TOTAL PSS:  1072531            TOTAL RSS:  1163888      TOTAL SWAP (KB):        0
+01-02 13:53:46.698  3421  8835 I NeonVoice: first words: 3413 ms heard beside the voice's start
+--------- beginning of main
+01-02 13:35:00.965  3421  3421 I NeonAssist: the calendar's next thing in 11 min
+01-02 13:35:05.919  3421  3465 I NeonAssist: knows 0 films and series, 0 games, 14 apps
+01-02 13:35:10.604  3421  3465 I NeonAssist: knows 597 films and series, 0 games, 14 apps
+01-02 13:35:43.657  3421  3421 I NeonAssist: Timer in 671 ms
+01-02 13:35:46.401  3421  3421 I NeonAssist: the words stand: 11 letters
+01-02 13:36:11.001  3421  3421 I NeonAssist: Timer in 16 ms
+01-02 13:36:13.218  3421  3421 I NeonAssist: the words stand: 12 letters
+01-02 13:36:45.603  3421  3421 I NeonAssist: TimerLeft in 9 ms
+01-02 13:36:47.012  3421  3421 I NeonAssist: the words stand: 4 letters
+01-02 13:37:04.204  3421  3421 I NeonAssist: Agenda in 186 ms
+01-02 13:37:05.890  3421  3421 I NeonAssist: the words stand: 16 letters
+01-02 13:37:20.934  3421  3421 I NeonAssist: Agenda in 1966 ms
+01-02 13:37:22.629  3421  3421 I NeonAssist: the words stand: 21 letters
+01-02 13:37:25.719  3421  3421 I NeonAssist: AgendaWhen in 428 ms
+01-02 13:37:27.791  3421  3421 I NeonAssist: the words stand: 10 letters
+01-02 13:37:41.148  3421  3421 I NeonAssist: Remind in 9 ms
+01-02 13:37:43.583  3421  3421 I NeonAssist: the words stand: 9 letters
+01-02 13:37:57.628  3421  3421 I NeonAssist: Alarm in 657 ms
+01-02 13:38:00.703  3421  3421 I NeonAssist: the words stand: 11 letters
+01-02 13:38:15.314  3421  3421 I NeonAssist: Later in 108 ms
+01-02 13:38:18.260  3421  3421 I NeonAssist: the words stand: 12 letters
+01-02 13:38:31.532  3421  3421 I NeonAssist: Waiting in 329 ms
+01-02 13:38:33.376  3421  3421 I NeonAssist: the words stand: 13 letters
+01-02 13:38:47.398  3421  3421 I NeonAssist: ClockIn in 595 ms
+01-02 13:38:48.505  3421  3421 I NeonAssist: the words stand: 5 letters
+01-02 13:39:02.731  3421  3421 I NeonAssist: DayOf in 490 ms
+01-02 13:39:04.593  3421  3421 I NeonAssist: the words stand: 14 letters
+01-02 13:39:17.763  3421  3421 I NeonAssist: Timer in 742 ms
+01-02 13:39:20.340  3421  3421 I NeonAssist: the words stand: 11 letters
+01-02 13:39:32.942  3421  3421 I NeonAssist: Timer in 9 ms
+01-02 13:39:35.800  3421  3421 I NeonAssist: the words stand: 11 letters
+01-02 13:39:40.333  3421  3421 I NeonAssist: Timer in 1525 ms
+01-02 13:39:42.975  3421  3421 I NeonAssist: the words stand: 12 letters
+01-02 13:39:55.525  3421  3421 I NeonAssist: TimerStop in 367 ms
+01-02 13:39:57.191  3421  3421 I NeonAssist: the words stand: 21 letters
+01-02 13:40:10.123  3421  3421 I NeonAssist: Never in 740 ms
+01-02 13:40:14.237  3421  3421 I NeonAssist: Save in 1044 ms
+01-02 13:40:16.084  3421  3421 I NeonAssist: the words stand: 27 letters
+01-02 13:40:28.883  3421  3421 I NeonAssist: Volume in 406 ms
+01-02 13:40:30.080  3421  3421 I NeonAssist: the words stand: 4 letters
+01-02 13:40:34.324  3421  3421 I NeonAssist: Undo in 1169 ms
+01-02 13:40:36.218  3421  3421 I NeonAssist: the words stand: 6 letters
+01-02 13:40:40.400  3421  3421 I NeonAssist: Lights in 1316 ms
+01-02 13:40:41.432  3421  3421 I NeonAssist: the words stand: 23 letters
+01-02 13:40:54.804  3421  3421 I NeonAssist: Clock in 490 ms
+01-02 13:40:56.138  3421  3421 I NeonAssist: the words stand: 5 letters
+01-02 13:41:02.216  3421  3421 I NeonAssist: Unknown in 2544 ms
+01-02 13:41:04.264  3421  3421 I NeonAssist: the words stand: 24 letters
+01-02 13:41:11.603  3421  3421 I NeonAssist: Timer is due
+01-02 13:41:17.732  3421  3421 I NeonAssist: Dice in 1004 ms
+01-02 13:41:20.041  3421  3421 I NeonAssist: the words stand: 3 letters
+01-02 13:41:57.164  3421  3421 I NeonAssist: Timer is due
+01-02 13:42:39.116  3421  3421 I NeonAssist: the words stand: 22 letters
+01-02 13:42:53.137  3421  3421 I NeonAssist: the words stand: 22 letters
+01-02 13:43:10.077  3421  3421 I NeonAssist: the words stand: 8 letters
+01-02 13:43:25.903  3421  3421 I NeonAssist: the words stand: 8 letters
+01-02 13:43:41.462  3421  3421 I NeonAssist: the words stand: 4 letters
+01-02 13:43:57.345  3421  3421 I NeonAssist: the words stand: 4 letters
+01-02 13:44:14.003  3421  3421 I NeonAssist: the words stand: 4 letters
+01-02 13:44:28.598  3421  3421 I NeonAssist: brings it in: Film
+01-02 13:44:51.753  3421  3421 I NeonAssist: brings it in: Film
+01-02 13:45:12.938  3421  3421 I NeonAssist: brings it in: Game
+01-02 13:45:35.634  3421  3421 I NeonAssist: brings it in: App
+01-02 13:45:56.992  3421  3463 I NeonAssist: knows 597 films and series, 0 games, 14 apps
+01-02 13:45:58.150  3421  3421 I NeonAssist: Play in 1167 ms
+01-02 13:45:58.504  3421  3421 I NeonAssist: brings it in: Film
+01-02 13:46:13.901  3421  3421 I NeonAssist: nothing came under the picture
+01-02 13:46:22.736  3421  3421 I NeonAssist: taken away
+01-02 13:51:58.224  3421  7230 I NeonVoice: the voice is here
+01-02 13:51:59.046  3421  7230 I NeonAssist: knows 597 films and series, 3 games, 14 apps
+01-02 13:52:01.532  3421  3421 I NeonAssist: the words stand: 14 letters
+01-02 13:52:04.806  8397  8424 I NeonVoice: learned 883 names in 2405 ms
+01-02 13:52:07.354  8397  8424 I NeonVoice: ears ready in 2547 ms
+01-02 13:52:17.757  8397  8424 I NeonVoice: read 2300 ms of sound in 5381 ms
+01-02 13:52:19.953  3421  3421 I NeonAssist: Play in 1686 ms
+01-02 13:52:20.438  3421  3421 I NeonAssist: brings it in: Film
+01-02 13:52:37.400  3421  3421 I NeonAssist: nothing came under the picture
+01-02 13:52:44.857  3421  3421 I NeonAssist: taken away
+01-02 13:52:53.799  3421  3421 I NeonAssist: the words stand: 20 letters
+01-02 13:52:56.652  8397  8415 I NeonVoice: said 2.3 s in 5.2 s, 6 passes, 19 sounds on its lips
+01-02 13:52:56.891  8397  8415 I NeonVoice: speaks after 5413 ms
+01-02 13:53:01.715  8397  8415 I NeonVoice: said 2.6 s in 3.7 s, 6 passes, 22 sounds on its lips
+01-02 13:53:20.469  3421  3421 I NeonAssist: the words stand: 19 letters
+01-02 13:53:21.075  8397  8415 I NeonVoice: said 2.2 s in 2.4 s, 6 passes, 20 sounds on its lips
+01-02 13:53:21.140  8397  8415 I NeonVoice: speaks after 2488 ms
+01-02 13:53:24.993  8397  8415 I NeonVoice: said 2.5 s in 3.4 s, 6 passes, 22 sounds on its lips
+01-02 13:53:41.158  3421  3421 W NeonVoice: the voice went
+01-02 13:53:41.160  3421  3421 W NeonAssist: voice: Engine
+01-02 13:53:46.111  8837  8870 I NeonVoice: learned 883 names in 1655 ms
+01-02 13:53:46.698  3421  8835 I NeonVoice: first words: 3413 ms heard beside the voice's start
+01-02 13:53:48.094  8837  8870 I NeonVoice: ears ready in 1984 ms
+01-02 13:53:48.678  3421  3421 I NeonAssist: the words stand: 15 letters

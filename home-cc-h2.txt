@@ -1,0 +1,80 @@
+01-02 02:05:37.753  4173  4173 I TopShelf: showing Spring - Blender Open Movie
+01-02 02:05:43.338  4173  4173 I TopShelf: showing Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film
+01-02 02:05:49.196  4173  4173 I TopShelf: showing Sintel - Third Open Movie by Blender Foundation
+01-02 02:06:03.740  4173  4173 I TopShelf: showing Tears of Steel - Blender VFX Open Movie
+01-02 02:07:25.221  4173  4173 I OpeningHold: held: Home's picture over YouTubeActivity, 1280x720
+01-02 02:07:30.105  4173  4173 I OpeningHold: lifted after 4885 ms: another opens
+01-02 02:07:30.118  4173  4173 I OpeningHold: held: Home's picture over YouTubeActivity, 1278x720
+01-02 02:07:49.941  4173  4173 I OpeningHold: lifted after 19824 ms: YouTubeActivity drew
+01-02 02:07:49.941  4173  4173 I NeonWay : NeonHomeActivity > YouTubeActivity: first frame after 22837 ms, under its picture
+01-02 02:07:49.941  4173  4173 I NeonWay : NeonHomeActivity > YouTubeActivity: seen after 22837 ms
+01-02 02:07:30.105  4173  4173 I TopShelf: play Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film
+--------- beginning of main
+01-02 02:11:17.369  6942  6942 I HomeBoard: up, photo1 Large, tonight1 Wide, city1 Small, countdown1 Small, note1 Wide, household1 Wide
+01-02 02:11:45.714  6942  6942 I HomeBoard: tools for photo1
+01-02 02:12:11.043  6942  6942 I HomeBoard: tool Move on photo1
+01-02 02:12:46.131  6942  6942 I HomeBoard: put down
+01-02 02:13:57.306  6942  6942 I HomeBoard: tool Remove on photo1
+01-02 02:14:33.589  6942  6942 I HomeBoard: tool Undo on city1
+01-02 02:14:47.279  6942  6942 I HomeBoard: tools away
+01-02 02:14:33.589  6942  6942 I HomeBoard: tool Undo on city1
+01-02 02:14:47.279  6942  6942 I HomeBoard: tools away
+01-02 02:15:47.407  8170  8170 I HomeBoard: up, tonight1 Large, city1 Large, lights1 Wide, music1 Wide
+01-02 02:17:09.400  8733  8733 I HomeBoard: up, tonight1 Large, city1 Large, lights1 Wide, music1 Wide
+01-02 02:17:35.727  8733  8733 I HomeBoard: OK on tonight1
+01-02 02:17:54.756  8733  8733 I HomeBoard: evening, Breaking Bad 02:24, The Shawshank Redemption 03:35, Interstellar 04:23, bed 05:30
+01-02 02:20:09.892  9531  9531 I HomeBoard: up, guest-note Wide, tonight1 Wide, city1 Small, countdown1 Small
+01-02 02:20:30.491  9531  9531 I HomeBoard: OK on guest-note
+01-02 02:20:42.276  9531  9531 I HomeBoard: mail from Sara, 5 answers
+01-02 02:21:11.490  9531  9531 I HomeBoard: answered Coming
+01-02 02:23:30.604 10429 10429 I HomeBoard: up, sky1 Wide, tonight1 Wide, city1 Small, countdown1 Small
+01-02 02:24:52.791 11057 11057 I HomeBoard: up, weather1 Large, hockey1 Large, sky1 Wide, countdown1 Wide
+01-02 02:27:11.157 11639 11639 I HomeBoard: up, tonight1 Wide, city1 Small, countdown1 Small
+01-02 02:27:48.951 11639 11639 I HomeBoard: OK on city1
+01-02 02:27:54.192 11639 11639 I HomeBoard: hours, Tokyo best 08:00, 1 good
+01-02 02:28:24.521 11639 11639 I HomeBoard: call Tokyo 09:00
+01-02 02:28:33.712 11639 11639 I HomeBoard: call Tokyo every week 09:00
+01-02 02:28:37.570 11639 11639 I HomeBoard: call Tokyo every Sunday 09:00
+01-02 02:29:42.006 11639 11639 I HomeBoard: start, tonight1, city1, countdown1, sky1
+01-02 02:30:33.418 11639 11639 I HomeBoard: started anew, tonight1 Wide, music1 Wide, city1 Small, countdown1 Small, sky1 Wide
+01-02 02:27:54.192 11639 11639 I HomeBoard: hours, Tokyo best 08:00, 1 good
+01-02 02:28:24.521 11639 11639 I HomeBoard: call Tokyo 09:00
+01-02 02:28:33.712 11639 11639 I HomeBoard: call Tokyo every week 09:00
+01-02 02:28:37.570 11639 11639 I HomeBoard: call Tokyo every Sunday 09:00
+01-02 02:29:42.006 11639 11639 I HomeBoard: start, tonight1, city1, countdown1, sky1
+01-02 02:30:33.418 11639 11639 I HomeBoard: started anew, tonight1 Wide, music1 Wide, city1 Small, countdown1 Small, sky1 Wide
+01-02 02:32:07.975 13297 13297 I HomeBoard: up, tonight1 Wide, city1 Small, countdown1 Small
+01-02 02:32:47.028 13297 13297 I HomeBoard: tools for tonight1
+01-02 02:33:08.198 13297 13297 I HomeBoard: tool Add on tonight1
+01-02 02:33:08.198 13297 13297 I HomeBoard: tools away
+01-02 02:33:11.576 13297 13297 I HomeBoard: gallery, 13 to choose from
+01-02 02:34:35.575 13297 13297 I HomeBoard: added countdown2 Small
+01-02 02:32:07.975 13297 13297 I HomeBoard: up, tonight1 Wide, city1 Small, countdown1 Small
+01-02 02:32:47.028 13297 13297 I HomeBoard: tools for tonight1
+01-02 02:33:08.198 13297 13297 I HomeBoard: tool Add on tonight1
+01-02 02:33:08.198 13297 13297 I HomeBoard: tools away
+01-02 02:33:11.576 13297 13297 I HomeBoard: gallery, 13 to choose from
+01-02 02:34:35.575 13297 13297 I HomeBoard: added countdown2 Small
+01-02 02:35:59.145 14305 14305 I HomeBoard: up, week1 Large, music1 Wide, city1 Small, countdown1 Small, tonight1 Wide, household1 Wide
+01-02 02:36:27.927 14305 14305 I HomeBoard: OK on week1
+01-02 02:36:39.620 14305 14305 I HomeBoard: week, 37 windows
+01-02 02:37:06.846 14305 14305 I HomeBoard: week, day 6 held 3 names
+01-02 02:38:00.435 14305 14305 I HomeBoard: started anew, tonight1 Wide, week1 Large, countdown1 Small, music1 Wide, city1 Small, household1 Wide
+01-02 02:39:09.685 15349 15349 I HomeBoard: lived in: tonight1, week1, countdown1, music1
+01-02 02:41:51.518 15349 15349 I OsCiHooks: sleep in 45: true
+01-02 02:40:36.537 15349 15349 I NeonOverlay: volume key: Home's
+01-02 02:40:37.248 15349 15349 I WaterLine: volume 73
+01-02 02:40:39.438 15349 15349 I NeonOverlay: volume key: Home's
+01-02 02:40:40.159 15349 15349 I WaterLine: volume 80
+01-02 02:40:42.399 15349 15349 I NeonOverlay: volume key: Home's
+01-02 02:40:43.787 15349 15349 I WaterLine: volume 87
+01-02 02:40:44.487 15349 15349 I NeonOverlay: volume key: Home's
+01-02 02:40:46.779 15349 15349 I WaterLine: volume 93
+01-02 02:40:48.256 15349 15349 I NeonOverlay: volume key: Home's
+01-02 02:40:49.060 15349 15349 I WaterLine: volume 100
+01-02 02:40:50.758 15349 15349 I NeonOverlay: volume key: Home's
+01-02 02:40:51.904 15349 15349 I WaterLine: volume 100
+01-02 02:41:13.024 15349 15349 I NeonOverlay: volume key: Home's
+01-02 02:41:13.025 15349 15349 I WaterLine: volume 0, muted
+01-02 02:41:38.324 15349 15349 I NeonOverlay: volume key: Home's
+01-02 02:41:43.125 15349 15349 I WaterLine: volume 100

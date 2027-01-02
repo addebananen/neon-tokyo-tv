@@ -1,0 +1,179 @@
+--------- beginning of main
+01-02 12:04:13.772  3726  3800 I NeonGlass: drawn by Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)) (a still redrawn when its light changes)
+01-02 12:04:14.528  3726  3799 I NeonGlass: NeonGlass running (set up in 47 ms, the film waited 0 ms, off the main thread)
+01-02 12:04:14.548  3726  3800 I NeonGlass: tide shaders ready
+01-02 12:04:15.285  3726  3726 I NeonHome: sheet over Home: false
+01-02 12:04:15.286  3726  3726 I NeonHome: unveiled
+01-02 12:04:15.286  3726  3726 I NeonHome: style DeepBlue
+01-02 12:04:15.289  3726  3726 I NeonHome: tide still winter
+01-02 12:04:18.153  3726  3800 I NeonGlass: surface 3840x2160
+01-02 12:04:25.502  3726  3726 W PlaneSurface: can't play the backdrop
+01-02 12:04:25.502  3726  3726 W PlaneSurface: androidx.media3.exoplayer.ExoPlaybackException: MediaCodecVideoRenderer error, index=0, format=Format(1, null, video/mp4, video/hevc, hvc1.1.6.L153.90, 5978262, und, [3840, 2160, 60.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1]), format_supported=NO_EXCEEDS_CAPABILITIES
+01-02 12:04:25.502  3726  3726 W PlaneSurface: 	at androidx.media3.exoplayer.BaseRenderer.createRendererException(SourceFile:558)
+01-02 12:04:25.502  3726  3726 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.render(SourceFile:982)
+01-02 12:04:25.502  3726  3726 W PlaneSurface: 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.render(SourceFile:1443)
+01-02 12:04:25.502  3726  3726 W PlaneSurface: 	at androidx.media3.exoplayer.RendererHolder.render(SourceFile:392)
+01-02 12:04:25.502  3726  3726 W PlaneSurface: 	at androidx.media3.exoplayer.ExoPlayerImplInternal.doSomeWork(SourceFile:1388)
+01-02 12:04:25.502  3726  3726 W PlaneSurface: 	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(SourceFile:711)
+01-02 12:04:25.502  3726  3726 W PlaneSurface: 	at android.os.Handler.dispatchMessage(Handler.java:102)
+01-02 12:04:25.502  3726  3726 W PlaneSurface: 	at android.os.Looper.loopOnce(Looper.java:201)
+01-02 12:04:25.502  3726  3726 W PlaneSurface: 	at android.os.Looper.loop(Looper.java:288)
+01-02 12:04:25.502  3726  3726 W PlaneSurface: 	at android.os.HandlerThread.run(HandlerThread.java:67)
+01-02 12:04:25.502  3726  3726 W PlaneSurface: Caused by: androidx.media3.exoplayer.video.MediaCodecVideoDecoderException: Decoder failed: c2.android.hevc.decoder
+01-02 12:04:25.502  3726  3726 W PlaneSurface: 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.createDecoderException(SourceFile:2677)
+01-02 12:04:25.502  3726  3726 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.render(SourceFile:976)
+01-02 12:04:25.502  3726  3726 W PlaneSurface: 	... 8 more
+01-02 12:04:25.502  3726  3726 W PlaneSurface: Caused by: android.media.MediaCodec$CodecException: Error 0x80000000
+01-02 12:04:25.503  3726  3726 I PlaneSurface: beyond the decoder: its painting on the glass
+01-02 12:04:31.611  3726  3800 I NeonGlass: first frame on the surface (relit true)
+01-02 12:04:40.323  3726  3726 I PlaneSurface: showing its painting on the glass
+01-02 12:04:40.398  3726  3726 I OsWelcome: begins: Person
+01-02 12:04:43.075  3726  3726 I HomeVeil: cross-window blur on (left to homeVeil)
+01-02 12:04:45.169  3726  3726 I NeonHome: sheet over Home: true
+01-02 12:04:45.169  3726  3726 I OsWelcome: step hello
+01-02 12:04:51.660  3726  3726 I NeonHome: veiled
+01-02 12:04:51.661  3726  3726 I NeonHome: tide still winter
+01-02 12:04:51.893  3726  3800 I NeonGlass: tide depth asked (20282 ms after the first frame, the process's first)
+01-02 12:04:52.773  3726  3800 I NeonGlass: tide depth ready (16 strips)
+01-02 12:04:54.855  3726  3726 I OsWelcome: in focus person
+01-02 12:04:57.503  3726  3726 I HomeVeil: still 960x540 in 4369 ms (main held 1519 ms)
+01-02 12:05:40.314  3726  3726 I OsWelcome: step you
+01-02 12:05:40.349  3726  3726 I OsWelcome: in focus you
+01-02 12:05:50.332  3726  3726 I HomeVeil: live while it changes
+01-02 12:05:50.836  3726  3726 I OsWelcome: step look
+01-02 12:05:51.268  3726  3726 I OsWelcome: in focus look
+01-02 12:05:56.143  3726  3726 I HomeVeil: still 960x540 in 1001 ms (main held 244 ms)
+01-02 12:06:13.550  3726  3726 I HomeVeil: still 960x540 in 2665 ms (main held 781 ms)
+01-02 12:06:15.510  3726  3726 I NeonHome: tide still aurora
+01-02 12:06:17.332  3726  3726 I OsWelcome: step motion
+01-02 12:06:19.035  3726  3726 I OsWelcome: in focus motion
+01-02 12:07:55.289  3726  3726 I OsGuide : moves: Floating
+01-02 12:07:57.614  3726  3726 I OsWelcome: step rest
+01-02 12:07:59.026  3726  3726 I OsWelcome: in focus rest
+01-02 12:09:02.504  3726  3726 I OsGuide : rests: drive
+01-02 12:09:05.292  3726  3726 I OsWelcome: step apps
+01-02 12:09:06.562  3726  3726 I OsWelcome: in focus apps
+01-02 12:09:33.893  3726  3726 I OsGuide : apps: 4, without Spotify
+01-02 12:09:43.104  3726  3726 I OsGuide : apps: 5, with System Tracing
+01-02 12:09:53.799  3726  3726 I OsGuide : apps: 6, with Spotify
+01-02 12:10:42.407  3726  3726 I OsWelcome: step widgets
+01-02 12:10:43.151  3726  3726 I OsWelcome: in focus widgets
+01-02 12:10:53.956  3726  3726 I OsGuide : widgets: weather1
+01-02 12:11:07.846  3726  3726 I OsGuide : widgets: weather1, countdown1
+01-02 12:11:10.536  3726  3726 I OsGuide : asks Countdown
+01-02 12:11:27.609  3726  3726 I HomeVeil: sheets open: 1
+01-02 12:11:29.666  3726  3726 I OsGuide : a day of one's own
+01-02 12:11:58.570  3726  3726 I OsGuide : Countdown: Christmas Eve
+01-02 12:12:05.824  3726  3726 I OsGuide : widgets: weather1, countdown1, city1
+01-02 12:12:08.942  3726  3726 I OsGuide : asks City
+01-02 12:12:19.150  3726  3726 I OsGuide : City: newyork
+01-02 12:12:34.063  3726  3726 I OsWelcome: step voice
+01-02 12:12:34.102  3726  3726 I OsWelcome: in focus voice
+01-02 12:13:13.336  3726  3726 I OsGuide : answers: Bluey
+01-02 12:13:49.507  3726  3726 I OsWelcome: step tour
+01-02 12:13:49.508  3726  3726 I OsGuide : shows Tabs
+01-02 12:13:50.886  3726  3726 I OsWelcome: in focus tour
+01-02 12:13:54.121  3726  3726 I OsGuide : shows Apps
+01-02 12:13:58.616  3726  3726 I OsGuide : shows Widgets
+01-02 12:14:04.706  3726  3726 I OsGuide : shows Face
+01-02 12:14:08.049  3726  3726 I OsGuide : shows Search
+01-02 12:14:11.312  3726  3726 I OsGuide : shows Gear
+01-02 12:14:15.596  3726  3726 I OsGuide : shows Tabs
+01-02 12:14:19.663  3726  3726 I OsGuide : shows Apps
+01-02 12:14:23.849  3726  3726 I OsGuide : shows Widgets
+01-02 12:14:28.076  3726  3726 I OsGuide : shows Face
+01-02 12:14:31.783  3726  3726 I OsGuide : shows Search
+01-02 12:14:35.907  3726  3726 I OsGuide : shows Gear
+01-02 12:14:40.013  3726  3726 I OsGuide : shows Tabs
+01-02 12:14:43.976  3726  3726 I OsGuide : shows Apps
+01-02 12:14:48.000  3726  3726 I OsGuide : shows Widgets
+01-02 12:14:51.974  3726  3726 I OsGuide : shows Gear
+01-02 12:14:53.121  3726  3726 I OsGuide : shows Gear
+01-02 12:15:08.638  3726  3726 I OsWelcome: step practice
+01-02 12:15:08.665  3726  3726 I OsWelcome: in focus practice
+01-02 12:15:20.739  3726  3726 I OsGuide : did Arrow
+01-02 12:15:53.821  3726  3726 I OsGuide : did HoldOk
+01-02 12:16:09.107  3726  3726 I OsGuide : did Down
+01-02 12:16:27.974  3726  3726 I OsGuide : pressed HomeTwice (86497)
+01-02 12:16:27.977  3726  3726 I OsGuide : did HomeTwice
+01-02 12:16:44.404  3726  3726 I OsGuide : pressed HoldHome (2927)
+01-02 12:16:44.404  3726  3726 I OsGuide : did HoldHome
+01-02 12:16:59.896  3726  3726 I OsWelcome: step ready
+01-02 12:16:59.928  3726  3726 I OsWelcome: in focus ready
+01-02 12:17:35.407  3726  3726 I OsWelcome: step more
+01-02 12:17:35.980  3726  3726 I OsWelcome: in focus more
+01-02 12:19:21.191  3726  3726 I OsWelcome: step ready
+01-02 12:19:22.336  3726  3726 I OsWelcome: in focus ready
+01-02 12:19:28.699  3726  3726 I OsWelcome: done
+01-02 12:19:28.699  3726  3726 I NeonHome: sheet over Home: false
+01-02 12:19:35.897  3726  3726 I NeonHome: unveiled
+01-02 12:20:02.947  3726  3726 I OsWelcome: begins: Person
+01-02 12:20:05.230  3726  3726 I NeonHome: sheet over Home: true
+01-02 12:20:05.230  3726  3726 I OsWelcome: step hello
+01-02 12:20:12.868  3726  3726 I NeonHome: veiled
+01-02 12:20:12.868  3726  3726 I NeonHome: tide still aurora
+01-02 12:20:12.869  3726  3726 I OsWelcome: in focus person
+01-02 12:20:16.372  3726  3726 I HomeVeil: still 960x540 in 2341 ms (main held 255 ms)
+01-02 12:20:18.027  3726  3726 I OsWelcome: step you
+01-02 12:20:19.391  3726  3726 I OsWelcome: in focus you
+01-02 12:20:25.432  8941  9030 I NeonHome: overlay service switched back on
+01-02 12:20:25.490  8941  8941 I OsWelcome: begins: Person, at You again
+01-02 12:20:26.322  8941  9019 I NeonGlass: drawn by Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)) (a still redrawn when its light changes)
+01-02 12:20:27.328  8941  9018 I NeonGlass: NeonGlass running (set up in 2031 ms, the film waited 724 ms, off the main thread)
+01-02 12:20:27.372  8941  9019 I NeonGlass: tide shaders ready
+01-02 12:20:27.455  8941  8941 I NeonHome: sheet over Home: true
+01-02 12:20:27.455  8941  8941 I NeonHome: veiled
+01-02 12:20:27.455  8941  8941 I NeonHome: style DeepBlue
+01-02 12:20:27.460  8941  8941 I OsWelcome: step you
+01-02 12:20:27.907  8941  8941 I HomeVeil: cross-window blur on (left to homeVeil)
+01-02 12:20:29.528  8941  8941 I NeonHome: tide still aurora
+01-02 12:20:31.717  8941  8941 I OsWelcome: in focus you
+01-02 12:20:32.493  8941  9019 I NeonGlass: surface 3840x2160
+01-02 12:20:34.002  8941  8941 I HomeVeil: still 960x540 in 4419 ms (main held 1361 ms)
+01-02 12:20:38.838  8941  8941 W PlaneSurface: can't play the backdrop
+01-02 12:20:38.838  8941  8941 W PlaneSurface: androidx.media3.exoplayer.ExoPlaybackException: MediaCodecVideoRenderer error, index=0, format=Format(1, null, video/mp4, video/hevc, hvc1.1.6.L153.90, 5978262, und, [3840, 2160, 60.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1]), format_supported=NO_EXCEEDS_CAPABILITIES
+01-02 12:20:38.838  8941  8941 W PlaneSurface: 	at androidx.media3.exoplayer.BaseRenderer.createRendererException(SourceFile:558)
+01-02 12:20:38.838  8941  8941 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.render(SourceFile:982)
+01-02 12:20:38.838  8941  8941 W PlaneSurface: 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.render(SourceFile:1443)
+01-02 12:20:38.838  8941  8941 W PlaneSurface: 	at androidx.media3.exoplayer.RendererHolder.render(SourceFile:392)
+01-02 12:20:38.838  8941  8941 W PlaneSurface: 	at androidx.media3.exoplayer.ExoPlayerImplInternal.doSomeWork(SourceFile:1388)
+01-02 12:20:38.838  8941  8941 W PlaneSurface: 	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(SourceFile:711)
+01-02 12:20:38.838  8941  8941 W PlaneSurface: 	at android.os.Handler.dispatchMessage(Handler.java:102)
+01-02 12:20:38.838  8941  8941 W PlaneSurface: 	at android.os.Looper.loopOnce(Looper.java:201)
+01-02 12:20:38.838  8941  8941 W PlaneSurface: 	at android.os.Looper.loop(Looper.java:288)
+01-02 12:20:38.838  8941  8941 W PlaneSurface: 	at android.os.HandlerThread.run(HandlerThread.java:67)
+01-02 12:20:38.838  8941  8941 W PlaneSurface: Caused by: androidx.media3.exoplayer.video.MediaCodecVideoDecoderException: Decoder failed: c2.android.hevc.decoder
+01-02 12:20:38.838  8941  8941 W PlaneSurface: 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.createDecoderException(SourceFile:2677)
+01-02 12:20:38.838  8941  8941 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.render(SourceFile:976)
+01-02 12:20:38.838  8941  8941 W PlaneSurface: 	... 8 more
+01-02 12:20:38.838  8941  8941 W PlaneSurface: Caused by: android.media.MediaCodec$CodecException: Error 0x80000000
+01-02 12:20:38.842  8941  8941 I PlaneSurface: beyond the decoder: its painting on the glass
+01-02 12:20:44.005  8941  8941 I OsWelcome: Home pressed: it stays: not finished
+01-02 12:20:44.690  8941  8941 I OsWelcome: in focus later
+01-02 12:20:49.132  8941  8941 I PlaneSurface: showing its painting on the glass (the glass drew it after 4000 ms)
+01-02 12:20:55.018  8941  8941 I OsWelcome: step hello
+01-02 12:20:55.097  8941  8941 I OsWelcome: in focus person
+01-02 12:21:00.041  8941  8941 I OsWelcome: never mind
+01-02 12:21:00.337  8941  8941 I NeonHome: sheet over Home: false
+01-02 12:21:00.701  8941  9019 I NeonGlass: first frame on the surface (relit true)
+01-02 12:21:11.783  8941  8941 I NeonHome: unveiled
+01-02 12:21:21.173  8941  9019 I NeonGlass: tide depth asked (20472 ms after the first frame, the process's first)
+01-02 12:21:23.070  8941  9019 I NeonGlass: tide depth ready (16 strips)
+01-02 12:21:35.896  8941  8941 I NeonHome: sheet over Home: true
+01-02 12:21:42.014  8941  8941 I NeonHome: veiled
+01-02 12:21:42.015  8941  8941 I NeonHome: tide still aurora
+01-02 12:21:46.242  8941  8941 I HomeVeil: still 960x540 in 2390 ms (main held 639 ms)
+01-02 12:22:08.813  8941  8941 I NeonHome: sheet over Home: false
+01-02 12:22:18.842  8941  8941 I NeonHome: unveiled
+01-02 12:22:34.179  8941  8941 I NeonHome: sheet over Home: true
+01-02 12:22:40.625  8941  8941 I NeonHome: veiled
+01-02 12:22:40.627  8941  8941 I NeonHome: tide still aurora
+01-02 12:22:43.851  8941  8941 I HomeVeil: still 960x540 in 2012 ms (main held 759 ms)
+01-02 12:23:10.255  8941  8941 I NeonHome: sheet over Home: false
+01-02 12:23:20.200  8941  8941 I NeonHome: unveiled
+01-02 12:23:39.906  8941  8941 I NeonHome: sheet over Home: true
+01-02 12:23:39.907  8941  8941 I OsWelcome: step motion
+01-02 12:23:46.589  8941  8941 I NeonHome: veiled
+01-02 12:23:46.590  8941  8941 I NeonHome: tide still aurora
+01-02 12:23:46.590  8941  8941 I OsWelcome: in focus motion
+01-02 12:23:50.082  8941  8941 I HomeVeil: still 960x540 in 1835 ms (main held 554 ms)

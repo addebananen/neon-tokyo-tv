@@ -1,0 +1,5 @@
+focus top: none
+focus top: none
+focus top: none
+focus top: none
+focus top: 100
