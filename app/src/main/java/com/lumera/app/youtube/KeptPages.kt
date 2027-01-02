@@ -52,10 +52,13 @@ internal object KeptPages {
     private val aheadDone = java.util.concurrent.CountDownLatch(1)
     @Volatile private var aheadGoing = false
 
-    /** From the worker that warms the box as it starts: YouTube's first frame has its rows, not the one after the disk answered (critic round 78). */
+    /**
+     * As the box's app starts, on a thread of its own: YouTube's first frame has its rows, not the one after the disk
+     * answered (critic round 78). Known to be on its way before any screen is made, so one that opens at once waits for it.
+     */
     fun ahead(context: Context) {
         aheadGoing = true
-        try { readAhead(context) } finally { aheadDone.countDown() }
+        kotlin.concurrent.thread(name = "neon-youtube-home", isDaemon = true) { try { runCatching { readAhead(context) } } finally { aheadDone.countDown() } }
     }
 
     private fun readAhead(context: Context) {
@@ -64,9 +67,10 @@ internal object KeptPages {
         if (context.getSharedPreferences("yt_guest", Context.MODE_PRIVATE).getBoolean("on", false)) return
         val f = file("home")?.takeIf { it.isFile } ?: return
         val at = f.lastModified()
+        // (its pictures beside it, both there when it is taken: one after the other took twice as long; critic round 79)
+        val pictures = f.parentFile?.let { d -> kotlin.concurrent.thread(name = "neon-youtube-pictures", isDaemon = true) { YtSmall.read(d) } }
         first = read("home")?.let { Ahead(it, at) }
-        // (the page is ready to be taken, and its pictures with it; critic round 79)
-        if (first != null) f.parentFile?.let(YtSmall::read)
+        pictures?.join(400)
         if (first != null) Log.i("NeonYouTube", "home ready from disk as the box came up")
     }
 
@@ -75,7 +79,7 @@ internal object KeptPages {
         if (tab != "home") return null
         // (YouTube is what started the box's app: the page is being read this very moment. A few
         // hundredths before the window's first frame, rather than a first frame of the rail alone)
-        if (aheadGoing && aheadDone.count > 0) runCatching { aheadDone.await(90, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        if (aheadGoing && aheadDone.count > 0) runCatching { aheadDone.await(250, java.util.concurrent.TimeUnit.MILLISECONDS) }
         val a = first ?: return null
         first = null
         return a.page.takeIf { !YtGuest.has() && file(tab)?.lastModified() == a.written }

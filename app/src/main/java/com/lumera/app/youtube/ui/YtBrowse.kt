@@ -2561,7 +2561,7 @@ private fun RenameSheet(was: String, head: String = "RENAME PLAYLIST", hint: Str
                 .padding(horizontal = 24.dp, vertical = 20.dp)
         ) {
             Text(head, style = YtType.eyebrow(12.sp), modifier = Modifier.padding(bottom = 12.dp))
-            NameTyping(was, done = "Done", hint = hint, ideas = ideas, over = over, onDone = onDone)
+            NameTyping(was, done = "Done", hint = hint, ideas = ideas, over = over, tight = ideas.isNotEmpty() && over != null, onDone = onDone)
         }
     }
 }

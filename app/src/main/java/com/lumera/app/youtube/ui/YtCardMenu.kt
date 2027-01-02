@@ -352,6 +352,9 @@ private fun OwnMark(icon: androidx.compose.ui.graphics.vector.ImageVector, label
 
 private class Hold { var job: Job? = null; var fired = false }
 
+/** OK was held on something: its lift was kept from the button, which then lets the next press by once, as if nothing had the focus. */
+internal object OkHeld { @Volatile var fresh = false }
+
 /**
  * Neon Tokyo OS: OK held on a card (half a second, or the remote's own long press) calls [onHold]
  * instead of a click; a short press is still the card's own click.
@@ -368,12 +371,12 @@ internal fun Modifier.holdForMenu(/** OK goes down on it: what the press opens c
                     hold.fired = false
                     hold.job?.cancel()
                     onPress()
-                    hold.job = scope.launch { delay(550); hold.fired = true; onHold() }
+                    hold.job = scope.launch { delay(550); hold.fired = true; OkHeld.fresh = true; onHold() }
                     false
                 } else {
                     // the remote's own long press (and its repeats): once only
                     hold.job?.cancel()
-                    if (!hold.fired) { hold.fired = true; onHold() }
+                    if (!hold.fired) { hold.fired = true; OkHeld.fresh = true; onHold() }
                     true
                 }
             }

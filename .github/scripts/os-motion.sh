@@ -2169,8 +2169,8 @@ if [ ${#YTS[@]} -gt 0 ]; then
   key DPAD_DOWN; sleep 0.8
   yshot yt-playing
   # (the frame it stands on, kept: paused, Play says so after a moment, OK held takes it; again takes it back; critic round 79)
-  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei controls_hold 20 > /dev/null 2>&1; sleep 1.5
-  key DPAD_CENTER; sleep 3
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei controls_hold 40 > /dev/null 2>&1; sleep 1.5
+  key MEDIA_PAUSE; sleep 3.5
   yshot yt-frame-hint
   adb shell input keyevent --longpress DPAD_CENTER; sleep 0.5
   yshot yt-frame-kept
@@ -2178,7 +2178,9 @@ if [ ${#YTS[@]} -gt 0 ]; then
   adb shell input keyevent --longpress DPAD_CENTER; sleep 1
   yt_log | grep -qE "frames: .* let go" || echo "::warning::Play held again did not take the frame back"
   adb shell input keyevent --longpress DPAD_CENTER; sleep 3
-  key DPAD_CENTER; sleep 1
+  # (the deck let go of again: held on, the scrub's presses walked along its buttons, run 1160)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei controls_hold 0 > /dev/null 2>&1; sleep 1
+  key MEDIA_PLAY; sleep 1
   # left alone they go after five seconds: the video and nothing over it
   sleep 7
   yshot yt-clear

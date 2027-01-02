@@ -63,6 +63,9 @@ internal object OsWarm {
 
     fun start(app: Context) {
         if (!NeonOs.active) return
+        // (YouTube's Home as it was kept, pictures and all, beside the rest: behind other files it came after
+        // YouTube's own first frame whenever YouTube was what started the box's app; critic round 79)
+        if (NeonOs.box) runCatching { com.lumera.app.youtube.KeptPages.ahead(app) }
         thread(name = "neon-prefs-warm", isDaemon = true) {
             runCatching {
                 // Home's own files first, their reads begun together (Android reads each on a
@@ -76,9 +79,6 @@ internal object OsWarm {
                 if (NeonOs.box) runCatching { android.graphics.Typeface.createFromAsset(app.assets, "fonts/tiltneon.ttf") }
                 // (YouTube's own, which Home may be asked for at once)
                 if (NeonOs.box) YOUTUBE.forEach { n -> runCatching { app.getSharedPreferences(n, Context.MODE_PRIVATE).all } }
-                // (and its Home as it was kept, pictures and all: behind eighty other files it came after
-                // YouTube's own first frame whenever YouTube was what started the box's app; critic round 79)
-                if (NeonOs.box) runCatching { com.lumera.app.youtube.KeptPages.ahead(app) }
                 // ...then the rest, one after another on this thread (round 7's every file at
                 // once started up to 80 threads beside Home's first frame, the speed critic, round 8)
                 File(app.dataDir, "shared_prefs").listFiles().orEmpty()

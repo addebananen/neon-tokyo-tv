@@ -614,7 +614,11 @@ class YouTubeActivity : ComponentActivity() {
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
         // (Neon Tokyo OS: an arrow or OK that no screen took while the player shows: nothing held the focus)
         if (NeonOs.active && event.repeatCount == 0 && model.stack.value.lastOrNull() == YtScreen.Player &&
-            keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_CENTER) keyUnderScreen("key $keyCode (no screen)")
+            keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_CENTER) {
+            // (the press after one held: the button has the focus and takes the lift)
+            if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER && com.lumera.app.youtube.ui.OkHeld.fresh) com.lumera.app.youtube.ui.OkHeld.fresh = false
+            else keyUnderScreen("key $keyCode (no screen)")
+        }
         // Up that no page used (focus already at the top) brings the corner video back
         if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP && event.repeatCount == 0 && mini.value &&
             model.pendingAdd.value == null && !model.partySheet.value && model.renaming.value == null
