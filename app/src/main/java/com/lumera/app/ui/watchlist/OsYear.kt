@@ -509,9 +509,14 @@ internal fun OsYearPage(
                                 Color.White.copy(alpha = 0.34f * comes), Offset(nx, ground - h), Size(w, h),
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
                             )
-                            // (the one window that waits, a faint light: outlined it read as a letter the font lacks, whole-OS critic round 70)
+                            // (the one window that waits)
+                            // (a light behind the glass, not an empty box: that read as a missing letter, critic
+                            // film round 73)
                             val ww = w * 0.13f
-                            drawRect(FilmLight.copy(alpha = 0.42f * comes), Offset(nx + w / 2 - ww / 2, ground - h * 0.55f), Size(ww, floor * 0.56f))
+                            val wh = floor * 0.56f
+                            val wc = Offset(nx + w / 2, ground - h * 0.55f + wh / 2)
+                            drawCircle(Brush.radialGradient(listOf(FilmLight.copy(alpha = 0.34f * comes), Color.Transparent), wc, w * 0.42f), w * 0.42f, wc)
+                            drawRect(FilmLight.copy(alpha = 0.78f * comes), Offset(wc.x - ww / 2, wc.y - wh / 2), Size(ww, wh))
                         }
                     }
                     // the bay the city stands on

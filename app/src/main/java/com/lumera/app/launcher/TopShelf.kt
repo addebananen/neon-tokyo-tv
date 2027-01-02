@@ -737,7 +737,8 @@ private fun ShelfTitle(name: String, video: Boolean) {
                 // (a video's: smaller and in a narrower block, critic h4 found two 700 px lines of it)
                 // (h10: beside its subtitle the title stands larger and bolder, so the two never
                 // read as one size: 30 sp semibold over a 19 sp regular line)
-                fontFamily = OutfitFamily, fontSize = if (sub != null) 30.sp else if (video) 25.sp else 32.sp, lineHeight = if (sub != null) 36.sp else if (video) 31.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+                fontFamily = OutfitFamily, // (one size for every title, on two lines where it needs them: three sizes came by in one shelf, h18)
+                fontSize = 28.sp, lineHeight = if (sub != null || video) 34.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
                 fontWeight = if (sub != null) FontWeight.SemiBold else FontWeight.Medium, color = Color.White,
                 textAlign = if (video) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Unspecified,
                 // (two lines of near even length, as a heading is set: h6 read "Movie" alone on the second)
@@ -756,10 +757,10 @@ private fun ShelfTitle(name: String, video: Boolean) {
                 color = Color.White.copy(alpha = 0.8f), textAlign = androidx.compose.ui.text.style.TextAlign.End, shadow = shadow,
                 lineBreak = androidx.compose.ui.text.style.LineBreak.Heading
             ),
-            // (h11: a long one across the picture's middle: two even lines in a narrower block)
-            maxLines = 2,
+            // (one line, so every title over one stands on the same line, h19)
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp).widthIn(max = 370.dp)
+            modifier = Modifier.padding(top = 2.dp).widthIn(max = ShelfWords)
         )
     }
 }
@@ -769,21 +770,34 @@ internal object ShelfTitleRules {
     /** A title that fits one line at the shelf's size (25 sp, 440 dp wide), about. */
     const val LINE = 32
 
-    /** A subtitle that fits one line at its smaller size (20 sp, 440 dp wide), about. */
-    const val SUB = 44
-
     /**
-     * A spaced hyphen as the dash it stands for ("Spring – Blender Open Movie"), and a title too long
-     * for one line that is two phrases split at that dash: the first as the title, the second as its
+     * A spaced hyphen as the dash it stands for ("Spring – Blender Open Movie"), and a title
+     * of two phrases split at that dash, short or long (one shelf had both ways, h19): the first as the title, the second as its
      * subtitle with the dash dropped, as a title and its subtitle stand (h8: "Tears of Steel -
      * Blender / VFX Open Movie" broke mid-phrase); otherwise left whole to the balanced breaks.
      */
     fun lines(name: String): Pair<String, String?> {
-        val dashed = name.trim().replace(" - ", " \u2013 ")
-        if (dashed.length <= LINE) return dashed to null
+        val dashed = tidy(name).replace(" - ", " \u2013 ")
         val parts = dashed.split(" \u2013 ")
-        if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank() || parts[0].length > LINE - 2 || parts[1].length > SUB) return dashed to null
+        if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank() || parts[0].length > LINE) return dashed to null
         return parts[0] to parts[1]
+    }
+
+    /**
+     * A video's title as a title: without what was put in it to be searched for (round 70: a raw video
+     * title stood on Home). What the picture is made in, brackets that only say it is official or in
+     * how many dots, tags, small pictures, and the channel's own name after a bar. Nothing left of it,
+     * and it stands as it came.
+     */
+    fun tidy(name: String): String {
+        val t = name.trim()
+            .replace(Regex("[\\(\\[][^)\\]]*\\b(official|lyrics?|audio|video|visuali[sz]er|remaster(ed)?|4k|8k|hd|uhd|hdr|\\d+ ?fps|full (movie|album|concert))\\b[^)\\]]*[)\\]]", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("#\\w+"), " ")
+            .replace(Regex("(?<=\\S )\\b(4k|8k|uhd|hdr10?|hdr|(50|60|120) ?fps|1080p|1440p|2160p)\\b", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{FE0F}\\x{200D}]"), " ")
+            .substringBefore(" | ").substringBefore(" \u2502 ")
+            .replace(Regex("\\s+"), " ").replace(Regex("\\s+([,:.!?])"), "$1").trim().trim('-', '\u2013', '|', ',', ' ')
+        return t.ifBlank { name.trim() }
     }
 
     /** [lines] as one string, the subtitle on a line of its own. */

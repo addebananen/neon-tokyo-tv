@@ -30,4 +30,7 @@ object OsPlayerPreview {
      * that followed on by itself, and asks "Still watching?" a moment after it starts.
      */
     @Volatile var stillWatching: Boolean = false
+
+    /** `--el nt_interval <ms>`: how long a pause stands before it is an interval, for a walk that can't sit one out. */
+    @Volatile var intervalMs: Long = 0L
 }

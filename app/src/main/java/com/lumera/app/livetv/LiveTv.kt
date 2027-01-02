@@ -85,19 +85,26 @@ object LiveTv {
 
     fun want(channelId: String?) {
         from = 0L
+        fromTo = 0L
         _wanted.value = channelId
     }
 
     @Volatile private var from = 0L
+    @Volatile private var fromTo = 0L
 
-    /** Neon Tokyo OS: [channelId] asked for from [start] on, off its archive (a match's ticket: "Watch it again"). */
-    fun wantAgain(channelId: String, start: Long) {
+    /**
+     * Neon Tokyo OS: [channelId] asked for from [start] on, off its archive (a match's ticket: "Watch it
+     * again"), or from [to] within it ("Play on from where you left").
+     */
+    fun wantAgain(channelId: String, start: Long, to: Long = 0L) {
         _wanted.value = null
         from = start
+        fromTo = to
         _wanted.value = channelId
     }
 
     fun wantedFrom(): Long = from
+    fun wantedTo(): Long = fromTo
 
     private val gson = Gson()
     private val loadLock = Mutex()

@@ -51,6 +51,12 @@ class WatchlistViewModel @Inject constructor(
     val known: StateFlow<Boolean> = kotlinx.coroutines.flow.combine(dao.getWatchlistByType("movie"), dao.getWatchlistByType("series")) { _, _ -> true }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
+    /** A title saved from a card that said its year keeps it, without asking. */
+    fun knowYear(m: MetaItem) {
+        val year = (m.released ?: m.releaseInfo)?.let { Regex("(19|20)\\d{2}").find(it)?.value } ?: return
+        if (m.id !in releasedById.value) releasedById.value = releasedById.value + (m.id to year)
+    }
+
     /** Looks up when the saved titles came out, those not known yet, one after another. */
     fun learnReleased(items: List<MetaItem>) {
         val missing = items.filter { it.released.isNullOrBlank() && releaseAsked.add(it.id) }

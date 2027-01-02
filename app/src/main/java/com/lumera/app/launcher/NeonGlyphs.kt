@@ -59,6 +59,10 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     // What should we watch?: two film cards being swiped, a heart on the front one (the phone's own
     // mark; the popcorn tub read as a bin at row size, round 54)
     Match(rect(44, 26, 36, 56, 8) + "M40 20 H28 A8 8 0 0 0 20 28 V68 A8 8 0 0 0 28 76 H38", solidData = "M62 65 L52 55 A6.5 6.5 0 0 1 62 46.5 A6.5 6.5 0 0 1 72 55 Z", accent = true),
+    /** A stick with its blade on the ice and the puck before it. */
+    Hockey("M62 12 L42 66 Q40 72 34 72 H14 V84 H40 Q50 84 54 74 L75 16 Z M50 46 L61 50" + rect(64, 72, 24, 12, 4)),
+    /** A bass: its body with two horns, the long neck up to four pegs. */
+    Bass("M50 52 Q44 42 36 46 Q32 50 34 56 Q18 56 14 70 Q12 84 26 88 Q40 90 44 72 Q52 72 56 66 Q60 58 54 54 Z M52 54 L78 22 M48 50 L74 18 M74 18 L80 10 L90 18 L78 22 M72 12 L76 15 M84 26 L81 22" + circle(28, 72, 4)),
     Gamepad("M27 34 H73 A16 16 0 0 1 88 52 L85 70 A10 10 0 0 1 67 74 L61 64 H39 L33 74 A10 10 0 0 1 15 70 L12 52 A16 16 0 0 1 27 34 Z M30 46 V58 M24 52 H36" + circle(66, 48, 3) + circle(74, 56, 3)),
     // The pads each console came with, so its sign and its plain covers say which it is: the NES's
     // brick, the Super Nintendo's bone, the Nintendo 64's three grips, the Mega Drive's boomerang

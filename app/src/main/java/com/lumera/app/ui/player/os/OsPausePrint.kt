@@ -94,8 +94,10 @@ internal class OsPausePrint {
         if (sv.width < 2 || sv.height < 2) return
         val k = (1920f / sv.width).coerceAtMost(1f)
         val w = (sv.width * k).roundToInt(); val h = (sv.height * k).roundToInt()
-        val loc = IntArray(2).also { sv.getLocationInWindow(it) }
         val rw = root.rootView.width.coerceAtLeast(1).toFloat(); val rh = root.rootView.height.coerceAtLeast(1).toFloat()
+        // (the picture stands in the middle of the screen. Asked of the view, its place was where the paused
+        // frame has shrunk to, and the print began that much to the right and down, critic film round 73)
+        val loc = intArrayOf(((rw - sv.width) / 2f).roundToInt(), ((rh - sv.height) / 2f).roundToInt())
         val whole = withContext(Dispatchers.Default) { runCatching { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }.getOrNull() } ?: return
         val ok = runCatching {
             suspendCancellableCoroutine { cont ->
@@ -225,28 +227,35 @@ internal fun OsPausePrintLayer(print: OsPausePrint, onWay: (Float) -> Unit = {},
         drawRect(
             Brush.radialGradient(listOf(light.copy(alpha = 0.30f * t), Color.Transparent), center = end.center, radius = 460.dp.toPx())
         )
-        fun mix(a: Float, b: Float) = a + (b - a) * t
+        // (the frame itself turns to paper where it stands, its white growing in from the edges, and only
+        // then lifts off: it began as a second sheet of glass past the frame, critic film round 72)
+        val turn = (t / 0.22f).coerceIn(0f, 1f)
+        val go = ((t - 0.1f) / 0.9f).coerceIn(0f, 1f)
+        fun mix(a: Float, b: Float) = a + (b - a) * go
         val f = print.from
         fun x(v: Float) = size.width * (0.5f + (v - 0.5f) * shrunk)
         fun y(v: Float) = size.height * (0.5f + (v - 0.5f) * shrunk)
-        val r = Rect(mix(x(f.left), end.left), mix(y(f.top), end.top), mix(x(f.right), end.right), mix(y(f.bottom), end.bottom))
-        val m = margin * t
-        val paper = Rect(r.left - m, r.top - m, r.right + m, r.bottom + foot * t)
-        val lean = 2.4f * t * (1f - 0.75f * p.coerceIn(0f, 1f))
+        val paper = Rect(mix(x(f.left), end.left - margin), mix(y(f.top), end.top - margin), mix(x(f.right), end.right + margin), mix(y(f.bottom), end.bottom + foot))
+        // (the white as wide for the sheet's size all the way)
+        val grown = paper.width / (end.width + 2 * margin)
+        val m = margin * turn * (1f + (grown - 1f) * 0.5f)
+        val r = Rect(paper.left + m, paper.top + m, paper.right - m, paper.bottom - foot * turn * (1f + (grown - 1f) * 0.5f))
+        val lean = 2.4f * go * (1f - 0.75f * p.coerceIn(0f, 1f))
         rotate(lean, paper.center) {
             scale(1f - 0.02f * kotlin.math.sin(p.coerceIn(0f, 1f) * Math.PI.toFloat()), paper.center) {
-                shadow(paper, t)
+                shadow(paper, go)
                 // (round as the inset film it leaves, then the paper's own corners: the picture's square
                 // ones poked out of the frame on the way, critic film round 69)
-                val round = 3.dp.toPx() + 21.dp.toPx() * (1f - t)
-                drawRoundRect(PAPER, topLeft = paper.topLeft, size = paper.size, cornerRadius = CornerRadius(round), alpha = (t * 4f).coerceAtMost(1f))
+                val round = 3.dp.toPx() + 25.dp.toPx() * (1f - go)
+                drawRoundRect(PAPER, topLeft = paper.topLeft, size = paper.size, cornerRadius = CornerRadius(round), alpha = if (t > 0f) 1f else 0f)
                 shape.rewind()
-                shape.addRoundRect(androidx.compose.ui.geometry.RoundRect(r, CornerRadius(round * (1f - t) + 1f)))
+                shape.addRoundRect(androidx.compose.ui.geometry.RoundRect(r, CornerRadius(if (go <= 0f) round else round * (1f - go) + 1f)))
                 clipPath(shape) {
                     drawImage(
                         picture,
                         dstOffset = IntOffset(r.left.roundToInt(), r.top.roundToInt()),
-                        dstSize = IntSize(r.width.roundToInt(), r.height.roundToInt()),
+                        // (never squeezed: what the white takes at the foot is cut, not pressed together)
+                        dstSize = IntSize(r.width.roundToInt(), maxOf(r.height, r.width / aspect).roundToInt()),
                         filterQuality = FilterQuality.Medium
                     )
                 }
@@ -285,7 +294,7 @@ internal fun OsPausePrintLayer(print: OsPausePrint, onWay: (Float) -> Unit = {},
         androidx.compose.foundation.layout.Row(
             Modifier
                 .align(androidx.compose.ui.Alignment.TopEnd)
-                .padding(top = PRINT_TOP + highOf(picture.width.toFloat() / picture.height) + 40.dp + 14.dp, end = edge + 6.dp)
+                .padding(top = PRINT_TOP + highOf(picture.width.toFloat() / picture.height) + 40.dp + 9.dp, end = edge + 6.dp)
                 .graphicsLayer { alpha = ((fly.value - 0.8f) / 0.2f).coerceIn(0f, 1f) },
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {

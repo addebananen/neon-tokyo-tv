@@ -56,7 +56,7 @@ import kotlin.math.exp
 import kotlin.math.roundToInt
 
 /** The one who is not here: their light, pale beside the player's own. */
-private val Pale = Color(0xFFC3D3F2)
+internal val Pale = Color(0xFFC3D3F2)
 
 /**
  * The other player's page: two basses side by side. To the left the one these eight bars were played
@@ -175,7 +175,7 @@ private fun DuetHead(d: Duet) {
             val why = d.broke
             Say(
                 why ?: when (d.phase) {
-                    Duet.Phase.Kept -> "Come back tomorrow and answer it · +15 XP"
+                    Duet.Phase.Kept -> "Come back tomorrow and answer it · your belt has grown a little"
                     Duet.Phase.Done -> when {
                         d.mine.isEmpty() -> "Play after the four clicks"
                         d.kind == Duet.Kind.Listen -> "As it was played, nothing changed"
@@ -351,54 +351,4 @@ internal fun DuetMark(modifier: Modifier) {
     val bass = MyAxe.bass
     val plan = remember(bass) { AxePlan(false, bass) }
     Spacer(modifier.drawBehind { twoHeads(plan, Pale, Night) })
-}
-
-/** The other player in the Dojo's home, beside the lesson to go on with. */
-@Composable
-internal fun OtherCard(focused: Boolean, modifier: Modifier = Modifier) {
-    val own = accentOf(false)
-    val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 500f), label = "DojoOther")
-    val t = OtherPlayer.take
-    val waits = OtherPlayer.waits()
-    Row(
-        modifier.height(58.dp).gives(DojoNav.give, focused)
-            .graphicsLayer { val k = 1f + 0.03f * lit; scaleX = k; scaleY = k }
-            .drawBehind {
-                val r = CornerRadius(20.dp.toPx())
-                drawRoundRect(Brush.horizontalGradient(listOf(lerp(Color(0xFF16223D), own, 0.08f + 0.34f * lit), Color(0xFF0A1226))), cornerRadius = r)
-                ringFill(LetRing.fillOf(DojoNav.OTHER_STRING), own.copy(alpha = 0.55f), r.x)
-                drawRoundRect(Color.White.copy(alpha = 0.16f * (1f - lit)), cornerRadius = r, style = Stroke(1.dp.toPx()))
-                focusRim(lit, r.x)
-            }
-            .padding(start = 12.dp, end = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        DuetMark(Modifier.size(width = 38.dp, height = 44.dp))
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Say(if (t == null) "Other player" else OtherPlayer.who(t), 16.sp, font = Heavy)
-            Say(if (t == null) "Record eight bars" else if (waits) "is waiting for an answer" else "waits until tomorrow", 12.sp, color = if (waits) Pale else Soft)
-        }
-        LetRing.string(DojoNav.OTHER_STRING)?.let { StringTag(it, LetRing.fillOf(DojoNav.OTHER_STRING)); Spacer(Modifier.width(4.dp)) }
-    }
-}
-
-/** Under the skills while the other player is in focus. */
-@Composable
-internal fun OtherLine() {
-    val t = OtherPlayer.take
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(4.dp).height(34.dp).drawBehind { drawRoundRect(accentOf(false), cornerRadius = CornerRadius(2.dp.toPx())) })
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Say(if (t == null) "Play with yourself from yesterday" else "Eight bars at ${t.bpm.roundToInt()} BPM, ${t.notes.size} notes", 16.sp, font = Heavy)
-            Say(
-                if (t == null) "Record eight bars. Tomorrow they play them back, and you answer."
-                else if (t.number > 1) "You have answered yourself ${t.number - 1} ${if (t.number == 2) "time" else "times"} so far" else "Your answer is what waits the next time",
-                13.sp, color = Soft
-            )
-        }
-        RingHint(of = DojoNav.OTHER_STRING)
-        DojoKeys("OK" to if (t == null) "Record" else "Play", soundKeys())
-    }
 }

@@ -1095,7 +1095,7 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb logcat -d -s NeonLive:* | grep "score: " | tail -n 2 >> "$OUT/live-score-log.txt"
   grep -q "score: SHL: Luleå – Frölunda 2 – 1 live" "$OUT/live-score-log.txt" || echo "::warning::The hockey match on now never showed its score on the banner"
   grep -q "score: Goal for Luleå" "$OUT/live-score-log.txt" || echo "::warning::A goal while watching never said so"
-  sleep 6
+  sleep 9
   # Right brings the banner back over the running picture; Right again looks ahead: what comes
   # next on the channel, when, and "OK Remind me"
   adb logcat -c
@@ -1115,7 +1115,8 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   # Left back to now ("OK Start over": the channel keeps its past); OK plays what is on from its
   # start, off the archive: the banner says so, with the mark where the picture is and how far
   # behind live; Right goes back to live
-  key DPAD_LEFT; sleep 0.4
+  # (the banner gone and called up again: on now, however far ahead it was)
+  sleep 8; key INFO; sleep 0.4
   adb logcat -c
   key DPAD_CENTER; sleep 2.6
   lshot live-channel-from-start
@@ -1144,6 +1145,29 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb logcat -d -s NeonLive:* | grep "replay" | tail -n 5 > "$OUT/live-replay-log.txt"
   grep -q "replay: Hockey Live [5-9][0-9] s behind live" "$OUT/live-replay-log.txt" || echo "::warning::Rewind on the hockey channel never stepped back along its past"
   grep -q "replay: caught up, back to live" "$OUT/live-replay-log.txt" || echo "::warning::Fast-forward never brought the replayed channel back to live"
+  # Rewind on in the match: the steps stop just before Luleå's goal of a moment ago, the pill names
+  # it in their colour; Right goes back to live
+  adb logcat -c
+  for i in $(seq 1 12); do
+    key MEDIA_REWIND; sleep 0.5
+    adb logcat -d -s NeonLive:* | grep -q "stops before" && break
+  done
+  sleep 2.2
+  adb exec-out screencap -p > "$OUT/live-goal-stop.png"
+  adb logcat -d -s NeonLive:* | grep "replay" | tail -n 4 > "$OUT/live-goal-stop-log.txt"
+  grep -q "stops before" "$OUT/live-goal-stop-log.txt" || echo "::warning::Rewind in the match never stopped at the goal"
+  key DPAD_RIGHT; sleep 2.5
+  # OK held in the match: the goals so far, its start and now; OK on the first goes to just before it
+  adb shell input keyevent --longpress DPAD_CENTER; sleep 1.6
+  adb exec-out screencap -p > "$OUT/live-goals.png"
+  adb logcat -d -s NeonLive:* | grep "goals so far" | tail -n 2 > "$OUT/live-goals-log.txt"
+  if grep -q "goals so far" "$OUT/live-goals-log.txt"; then
+    key DPAD_CENTER; sleep 3
+    adb exec-out screencap -p > "$OUT/live-goals-on.png"
+    adb logcat -d -s NeonLive:* | grep "goals so far" | tail -n 3 > "$OUT/live-goals-log.txt"
+    grep -q "goals so far: on from" "$OUT/live-goals-log.txt" || echo "::warning::OK on a goal went nowhere"
+  else echo "::warning::holding OK in the match never listed its goals"; fi
+  key DPAD_RIGHT; sleep 2.5
   # Up zaps to the channel before it (Nordic Sport, the other one that plays); Play/Pause holds it
   # where it is (the pause mark and how long), Right goes back to live
   key DPAD_UP; sleep 3.5
@@ -1465,8 +1489,6 @@ adb reverse --remove tcp:8092 > /dev/null 2>&1
 [ -n "$LITE" ] || grep -q "on tv: Dune" "$OUT/on-tv-log.txt" || echo "::warning::Dune's page never said it is on TV"
 [ -n "$LITE" ] || grep -q "on tv: recording Dune" "$OUT/on-tv-log.txt" || echo "::warning::holding On TV recorded nothing"
 key BACK; sleep 1.5
-kill "$IPTV" 2> /dev/null
-adb reverse --remove tcp:8091 > /dev/null 2>&1
 # A title's page with no network: it says so in the look's light, with what is recorded on the box
 # to watch meanwhile (a bare cap; health's walk checks that it opens by itself afterwards)
 adb shell svc wifi disable; adb shell svc data disable; sleep 4
@@ -1485,8 +1507,27 @@ if [ -z "$LITE" ]; then
   focus_seek "Lule" DPAD_RIGHT 4 || focus_seek "Lule" DPAD_LEFT 4 || echo "::warning::the match watched on Live TV got no ticket"
   sleep 1; adb exec-out screencap -p > "$OUT/live-match-ticket.png"
   adb logcat -d -s NeonLive:I | grep "match ticket" | tail -n 3 > "$OUT/match-ticket.txt"
+  # (left midway: its menu plays it on from there, behind live, the score kept to itself)
+  key DPAD_CENTER; sleep 2
+  if focus_seek "Play on from" DPAD_DOWN 3; then
+    adb exec-out screencap -p > "$OUT/live-match-ask.png"
+    adb logcat -c
+    key DPAD_CENTER
+    for i in $(seq 1 30); do adb logcat -d -s NeonLive:I | grep -q " on from " && break; sleep 1; done
+    # (the test's archive is a few seconds long)
+    sleep 2
+    adb exec-out screencap -p > "$OUT/live-match-on.png"
+    adb logcat -d -s NeonLive:I | grep -E "replay|start over" | tail -n 4 >> "$OUT/match-ticket.txt"
+    grep -q " on from " "$OUT/match-ticket.txt" || echo "::warning::the match's ticket never played on from where it was left"
+  else
+    adb exec-out screencap -p > "$OUT/live-match-ask.png"
+    echo "::warning::the match's ticket had no Play on from"
+  fi
   key BACK; sleep 1
 fi
+# (the channels' server goes only now: the ticket plays on from it)
+kill "$IPTV" 2> /dev/null
+adb reverse --remove tcp:8091 > /dev/null 2>&1
 
 fi
 
@@ -1556,6 +1597,12 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   slow_caps slow-print 5
   adb shell settings put global animator_duration_scale 0; sleep 3
   pshot player-pause-info
+  # Left standing for minutes (seconds here) it is an interval: the house lights come up over it
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --el nt_interval 4000 > /dev/null 2>&1
+  for i in $(seq 1 24); do adb logcat -d -s NeonMoments:* | grep -q "interval: the house" && break; sleep 0.5; done
+  sleep 3
+  adb exec-out screencap -p > "$OUT/player-interval.png"
+  adb logcat -d -s NeonMoments:* | grep -q "interval: the house" || echo "::warning::A long pause never became an interval"
   # Up keeps the print in the album and the pause screen stays (a bare cap, logged); Up again is the
   # controls, as ever
   adb shell input keyevent DPAD_UP; sleep 2.5
@@ -1578,6 +1625,13 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
     echo "::warning::Picture & sound shows no Sound to row"
   fi
   adb shell input keyevent BACK; sleep 1.5
+  # ...and played on: the lights go down and the film goes on from a few seconds before
+  adb logcat -c
+  adb shell settings put global animator_duration_scale 6; sleep 0.5
+  adb shell input keyevent MEDIA_PLAY; slow_caps slow-interval 3
+  adb shell settings put global animator_duration_scale 0
+  adb logcat -d -s NeonMoments:* | grep "interval" | tail -n 2 > "$OUT/interval-log.txt"
+  grep -q "interval over" "$OUT/interval-log.txt" || echo "::warning::Played on after an interval the film did not go back a little"
   adb logcat -d | grep -iE "PlaybackException|ExoPlayerImpl|MediaCodecRenderer|ExoPlayerBackend|Codec.*error|NeonSignal|SeekThumbnailer" | tail -n 60 > "$OUT/player-errors.txt"
   sleep 3
   record_end player-controls
@@ -1928,6 +1982,42 @@ if focus_seek "Lule" DPAD_RIGHT 5 || focus_seek "Lule" DPAD_LEFT 5; then
 else
   echo "::warning::the match left midway had no ticket"
 fi
+# (two titles Sara folded the corner of: their row on the film home, the page with its corner and whose
+# hand it was, smooth the next time; then OK held on another folds one's own)
+adb logcat -c
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab home --ez nt_folds true > /dev/null 2>&1; sleep 9
+key DPAD_RIGHT; sleep 1
+# (Down keeps to its column, so the row's second title or its first)
+# (the rows a moment later than the rail on a slow machine: into them once more)
+focus_seek "The Bear" DPAD_DOWN 4 || { key DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 6; key DPAD_RIGHT; sleep 1.5; }
+if focus_seek "The Bear" DPAD_DOWN 4 && { key DPAD_LEFT; sleep 1; focus_seek "Arrival" DPAD_LEFT 1; }; then
+  sleep 1.5; adb exec-out screencap -p > "$OUT/fold-row.png"
+  adb shell settings put global animator_duration_scale 5; sleep 0.5
+  adb shell input keyevent DPAD_CENTER; sleep 3; slow_caps slow-fold 4
+  adb shell settings put global animator_duration_scale 0; sleep 6
+  adb exec-out screencap -p > "$OUT/fold-page.png"
+  key BACK; sleep 4
+  adb exec-out screencap -p > "$OUT/fold-row-after.png"
+  key DPAD_DOWN; sleep 1.5; key DPAD_RIGHT; sleep 1.5
+  hold_keys 23 1.4; sleep 2
+  focus_seek "Fold its corner" DPAD_DOWN 5 || echo "::warning::the title menu had no corner to fold"
+  adb exec-out screencap -p > "$OUT/fold-menu.png"
+  adb shell settings put global animator_duration_scale 3; sleep 0.5
+  adb shell input keyevent DPAD_CENTER; slow_caps slow-folding 3
+  adb shell settings put global animator_duration_scale 0; sleep 2
+  adb exec-out screencap -p > "$OUT/fold-mine.png"
+else
+  adb exec-out screencap -p > "$OUT/fold-row.png"
+  echo "::warning::the film home had no row of folded corners"
+fi
+adb logcat -d -s TitleMenu:* | grep -E "fold|corner" | tail -n 6 > "$OUT/fold-log.txt"
+# (one of this profile's own that Sara has answered: the corner in her colour, her word on its page)
+open_title movie tt0816692 "Interstellar"
+page_ready 20 || true
+sleep 2.5; adb exec-out screencap -p > "$OUT/fold-answer.png"
+key BACK; sleep 2
+grep -q "page corner: another" "$OUT/fold-log.txt" || echo "::warning::the folded title's page never showed its corner"
+grep -q "folded: " "$OUT/fold-log.txt" || echo "::warning::holding OK never folded a corner"
 # (three titles called Beautiful: the search offers them, in one's own word)
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search dune > /dev/null 2>&1; sleep 6
 for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.4; done; sleep 5
@@ -2002,11 +2092,13 @@ for i in $(seq 1 8); do
   sleep 6
   [ "$(adb logcat -d -s NeonHealth:* | grep -c "STALL")" = "$n" ] && [ "$i" -ge 4 ] && break
 done
-key DPAD_DOWN; sleep 2.5
+# (slowed down from before the first Down: with no time at all in its moves the name had lit and gone as the
+# card first stood whole)
+adb shell settings put global animator_duration_scale 5; sleep 0.5
+key DPAD_DOWN; sleep 4
 adb exec-out screencap -p > "$OUT/home-morning-stub-lifted.png"
 # (the next stands on the film that came: whole for the first time, its name lights, once)
-adb shell settings put global animator_duration_scale 5; sleep 0.5
-adb shell input keyevent DPAD_DOWN; sleep 0.6; slow_caps slow-here 7
+adb shell input keyevent DPAD_DOWN; sleep 0.6; slow_caps slow-here 9
 adb shell settings put global animator_duration_scale 0; sleep 3
 adb exec-out screencap -p > "$OUT/home-morning-stub-focus.png"
 # (beside it the match left midway, its stub face down: OK turns the result over. The film that came
@@ -2020,7 +2112,7 @@ grep -q "covered match: " "$OUT/covered-match-log.txt" || echo "::warning::the m
 # (and the film that came: the first card of them all; OK opens its page, which has a source now)
 key DPAD_UP; sleep 2.5
 adb exec-out screencap -p > "$OUT/home-its-here.png"
-key DPAD_CENTER; sleep 12
+key DPAD_CENTER; sleep 24
 adb exec-out screencap -p > "$OUT/home-its-here-page.png"
 adb logcat -d -s NeonFilm:* | grep "when it's here" | tail -n 6 > "$OUT/its-here-log.txt"
 grep -q "is here, " "$OUT/its-here-log.txt" || echo "::warning::the source that came was never found"
@@ -3227,6 +3319,14 @@ key DPAD_DOWN; sleep 0.6; key DPAD_DOWN; sleep 0.6
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 150000 > /dev/null 2>&1; sleep 4
 yt_log | grep "mark: " | tail -n 3 > "$OUT/ytm-mark.txt" 2>&1 || true
 grep -qE "mark: .* at [2-9][0-9]* of [1-9]" "$OUT/ytm-mark.txt" || echo "::warning::A record left partway kept no place in it"
+# (the bass in while the page is awake: the song's roots on their way along two strings under the bar,
+# and the chord card that lay over the sleeve has gone)
+J="adb shell am broadcast -a com.neontokyo.os.JAM"
+$J --es jam notes > /dev/null 2>&1; sleep 2; $J --es song demo --es roots play > /dev/null 2>&1
+sleep 22
+shot ytm-score; ycrash ytm-score
+sleep 1.1; shot ytm-score2
+$J --es song off --es roots off --es jam stop > /dev/null 2>&1; sleep 1
 # (and with no words to sing, the resting screen shows the back of the sleeve)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez no_words true --ez rest true > /dev/null 2>&1; sleep 13
 shot ytm-rest-record; ycrash ytm-rest-record
@@ -3240,6 +3340,13 @@ shot ytm-rest-roots; ycrash ytm-rest-roots
 sleep 2.7; shot ytm-rest-roots2; sleep 1.3; shot ytm-rest-roots3
 # (a song known by heart: the neck has let go of everything but the two strings and what is played)
 $J --ei help 3 > /dev/null 2>&1; sleep 7; shot ytm-rest-roots-heart; ycrash ytm-rest-roots-heart; $J --ei help -1 > /dev/null 2>&1
+# (every other round his: the strings in his bass's colour, thin and pale in the record's)
+$J --es lead turns > /dev/null 2>&1
+for _ in $(seq 1 30); do adb logcat -d -s TheirBass:I | grep -q "yours in" && break; sleep 1; done
+sleep 3.5; shot ytm-rest-yours; ycrash ytm-rest-yours
+adb logcat -d -s TheirBass:I | tail -n 12 > "$OUT/ytm-rest-lead.txt" 2>&1 || true
+grep -q "yours in" "$OUT/ytm-rest-lead.txt" || echo "::warning::In turns with the record no round was ever his"
+$J --es lead record > /dev/null 2>&1
 adb logcat -d -s JamRoots:I JamSong:I NeonJam:* JamDebug:I | tail -n 60 > "$OUT/ytm-rest-roots.txt" 2>&1 || true
 grep -q "4 in a row" "$OUT/ytm-rest-roots.txt" || echo "::warning::The roots under the resting record were not played four in a row by the demo bass"
 $J --es song off --es roots off --es jam stop > /dev/null 2>&1; sleep 2

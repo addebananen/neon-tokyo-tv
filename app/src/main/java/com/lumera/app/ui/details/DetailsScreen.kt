@@ -360,6 +360,10 @@ private fun DetailsScreenBody(
         val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 24 } }
         LaunchedEffect(scrolled) { OsPageTop.scrolled = scrolled }
         DisposableEffect(Unit) { onDispose { OsPageTop.scrolled = false } }
+        DisposableEffect(id) {
+            OsPageTop.title = id
+            onDispose { if (OsPageTop.title == id) OsPageTop.title = null }
+        }
     }
 
     val tmdbPending = state.tmdbEnabled && state.tmdbLoading
@@ -1038,7 +1042,7 @@ private fun DetailsScreenBody(
                     }
                     // (the word its ticket is stamped with, on the page too, critic film round 70: a series'
                     // here; a film's stands beside its buttons, where nothing of the picture is under it)
-                    if (com.lumera.app.os.NeonOs.active && type == "series") OsPageStamp(viewModel.osProfile, currentMovie.id, tall = false)
+                    if (com.lumera.app.os.NeonOs.active && type == "series") OsPageStamp(viewModel.osProfile, currentMovie.id, viewModel::seenAt, tall = false)
                 }
 
                 Spacer(modifier = Modifier.height(if (com.lumera.app.os.NeonOs.active) 16.dp else 24.dp))
@@ -1175,7 +1179,8 @@ private fun DetailsScreenBody(
                         }
                         ExpandableIconButton(
                             label = playLabel,
-                            alsoFits = tell?.second ?: playWord.takeIf { lookAgain },
+                            // (as wide for either word, whichever it opens on: the row stepped aside, critic film round 73)
+                            alsoFits = tell?.second ?: if (com.lumera.app.os.NeonOs.active) (if (lookAgain) playWord else "Look again") else null,
                             icon = osTellIcon(tell) ?: if (lookAgain) Icons.Rounded.Search else Icons.Default.PlayArrow,
                             alwaysLabel = com.lumera.app.os.NeonOs.active,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
@@ -1396,7 +1401,7 @@ private fun DetailsScreenBody(
                             )
                         } else ExpandableIconButton(
                             label = tell?.first ?: if (lookAgain) "Look again" else if (resumePlaybackId != null) "Resume" else "Play",
-                            alsoFits = tell?.second,
+                            alsoFits = tell?.second ?: if (com.lumera.app.os.NeonOs.active) "Look again" else null,
                             holdHint = OS_HOLD_LOOK.takeIf { tell != null },
                             icon = osTellIcon(tell) ?: if (lookAgain) Icons.Rounded.Search else Icons.Default.PlayArrow,
                             alwaysLabel = com.lumera.app.os.NeonOs.active,
@@ -1481,7 +1486,7 @@ private fun DetailsScreenBody(
                             viewModel.loadStreams(type, streamId, currentMovie.name, autoSelectSource = autoSelectSource, rememberSourceSelection = rememberSourceSelection)
                         }
 
-                        if (com.lumera.app.os.NeonOs.active) OsPageStamp(viewModel.osProfile, currentMovie.id)
+                        if (com.lumera.app.os.NeonOs.active) OsPageStamp(viewModel.osProfile, currentMovie.id, viewModel::seenAt)
 
                         // Works around a Compose focus-tree bug where requestFocus()
                         // silently fails when a container has a single focusable child.
@@ -2097,7 +2102,8 @@ private fun OsOnTvButton(title: String) {
     // airing read "Today 20:28" here and "Tonight 20:28" there, critic film round 38)
     // (and only while still to come: one on since 19:07 is "today", critic film round 39)
     val today = remember(show.start) { if (java.util.Calendar.getInstance().apply { timeInMillis = show.start }.get(java.util.Calendar.HOUR_OF_DAY) >= 17 && show.start >= System.currentTimeMillis()) "Tonight" else "Today" }
-    val whenWords = if (time.firstOrNull()?.isDigit() == true) "$today $time" else time
+    // ("This morning 05:01" before the night is out, as the banner says it, critic film round 73)
+    val whenWords = if (time.firstOrNull()?.isDigit() == true) "${if (today == "Today") com.lumera.app.livetv.osTodayWord(show.start, now) else today} $time" else time
     var reminded by remember(channel.id, show.start) { mutableStateOf(com.lumera.app.livetv.LiveReminders.has(channel.id, show.start)) }
     LaunchedEffect(channel.id, show.start) {
         android.util.Log.i("NeonFilm", "on tv: ${show.title} ${if (onNow) "now" else time} on ${channel.name}")
@@ -3372,7 +3378,7 @@ private const val OS_HOLD_LOOK = "Hold to look again"
  * saw it with: the page is theirs, not the catalogue's (critic film rounds 71 and 72).
  */
 @Composable
-private fun OsPageStamp(profile: Int?, id: String, /** Beside the buttons, as tall as they are; else within the line of facts. */ tall: Boolean = true) {
+private fun OsPageStamp(profile: Int?, id: String, seenAt: suspend (String) -> Long?, /** Beside the buttons, as tall as they are; else within the line of facts. */ tall: Boolean = true) {
     val context = LocalContext.current
     val said by androidx.compose.runtime.produceState<Triple<String, String?, Int?>?>(null, profile, id) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -3380,13 +3386,19 @@ private fun OsPageStamp(profile: Int?, id: String, /** Beside the buttons, as ta
             com.lumera.app.ui.watchlist.OsStamps.of(context, profile, id)?.let { Triple(it, t.with(context, profile, id), t.seat(context, profile, id)) }
         }
     }
+    // (and the evening it was: the stamp remembers, critic film round 73)
+    val day by androidx.compose.runtime.produceState<String?>(null, profile, id) {
+        value = seenAt(id)?.let { at -> val now = System.currentTimeMillis(); com.lumera.app.ui.search.OsCalled.seen(com.lumera.app.ui.watchlist.osWatchedWhen(at, now), at, now) }
+    }
     val (word, with, seat) = said ?: return
     Row(verticalAlignment = Alignment.CenterVertically, modifier = (if (tall) Modifier.height(40.dp) else Modifier).padding(start = 6.dp)) {
         com.lumera.app.ui.watchlist.OsStamp(word, lit = { 0f })
-        if (with != null) {
+        val whom = with?.let { "with " + if (it == com.lumera.app.ui.watchlist.OsTickets.GUEST) "a guest" else it }
+        val line = listOfNotNull(day, whom).joinToString(if (day?.startsWith("Seen in ") == true) ", " else " ")
+        if (line.isNotEmpty()) {
             Spacer(Modifier.width(12.dp))
             Text(
-                "with " + if (with == com.lumera.app.ui.watchlist.OsTickets.GUEST) "a guest" else with,
+                line,
                 style = MaterialTheme.typography.bodyMedium.copy(shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 8f)), color = Color.White.copy(alpha = 0.7f), maxLines = 1, softWrap = false
             )
             if (seat != null) Box(Modifier.padding(start = 7.dp).size(7.dp).background(com.lumera.app.launcher.SeatColours[seat % com.lumera.app.launcher.SeatColours.size], CircleShape))
@@ -3515,4 +3527,6 @@ internal object OsPageTop {
     var person by mutableStateOf(false)
     /** Play was pressed: the page's signs are going out, and the badge with them. */
     var dark by mutableStateOf(false)
+    /** The title whose page is open, for its corner ([com.lumera.app.ui.home.OsPageFold]). */
+    var title by mutableStateOf<String?>(null)
 }

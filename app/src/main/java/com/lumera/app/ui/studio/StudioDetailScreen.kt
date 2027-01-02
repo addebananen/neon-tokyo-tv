@@ -200,7 +200,7 @@ private fun OsStudioLight(film: TmdbMetaPreview?, bg: Color) {
         }
         Box(
             Modifier.fillMaxSize()
-                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to bg.copy(alpha = 0.94f), 0.38f to bg.copy(alpha = 0.76f), 0.72f to bg.copy(alpha = 0.26f), 1f to bg.copy(alpha = 0.12f)))
+                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to bg.copy(alpha = 0.96f), 0.36f to bg.copy(alpha = 0.92f), 0.56f to bg.copy(alpha = 0.78f), 0.76f to bg.copy(alpha = 0.3f), 1f to bg.copy(alpha = 0.12f)))
                 .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to bg.copy(alpha = 0.2f), 0.3f to Color.Transparent, 0.52f to bg.copy(alpha = 0.72f), 1f to bg.copy(alpha = 0.95f)))
         )
     }

@@ -133,8 +133,9 @@ fun PosterFlightLayer() {
                     shape = RoundedCornerShape(corner / s.coerceAtLeast(0.05f))
                     clip = true
                     // (OS: it lifts and gives way to its own light, gone a third larger: flown on
-                    // it lay half clear over the face in the page's picture, critic film round 66)
-                    alpha = if (NeonOs.active) (1f - (p - 0.04f) / 0.2f).coerceIn(0f, 1f)
+                    // it lay half clear over the face in the page's picture, critic film round 66; and over
+                    // the page's first words, round 72)
+                    alpha = if (NeonOs.active) (1f - (p - 0.02f) / 0.12f).coerceIn(0f, 1f)
                         else if (p < 0.4f) 1f else (1f - (p - 0.4f) / 0.6f).coerceIn(0f, 1f)
                 }
         )
@@ -162,7 +163,7 @@ private fun OsCurtain(flight: PosterFlight.Flight) {
     LaunchedEffect(flight.id) { ms.animateTo(GONE_MS, tween(GONE_MS.toInt(), easing = androidx.compose.animation.core.LinearEasing)) }
     val light = remember(flight.url) { PosterFlight.lightRequest(context, flight.url) }
     // (a little fuller than printed: a poster's middle tones alone make a grey room)
-    val fuller = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.45f) }) }
+    val fuller = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.25f) }) }
     AsyncImage(
         model = light,
         contentDescription = null,
@@ -173,7 +174,9 @@ private fun OsCurtain(flight: PosterFlight.Flight) {
             .fillMaxSize()
             // (its own layer only while it stands: some twenty-five frames)
             .graphicsLayer {
-                alpha = 0.92f * osCurtainAt(ms.value).second
+                // (a wash, not a wall: at nine tenths the page went orange from edge to edge between two dark
+                // pictures, critic film round 73)
+                alpha = 0.5f * osCurtainAt(ms.value).second
                 compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
             }
             .drawWithContent {

@@ -97,6 +97,10 @@ internal fun osGuideDayWord(at: Long, now: Long, zone: java.util.TimeZone = java
 }
 
 /** A place in a recording as a clock: "12:30", "1:02:30". */
+/** Today's own word for an airing still to come: "This morning" while it is the small hours, else "Today". */
+internal fun osTodayWord(at: Long, now: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String =
+    osDayWord(at, now, java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH), zone).takeIf { it == "This morning" } ?: "Today"
+
 internal fun clockOf(ms: Long): String {
     val s = (ms / 1000L).coerceAtLeast(0L)
     val h = s / 3600; val m = (s % 3600) / 60; val sec = s % 60

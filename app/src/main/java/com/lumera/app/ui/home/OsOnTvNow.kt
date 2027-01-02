@@ -327,7 +327,11 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
                 Text(
                     // (the hero over it has the name, in letters three times as large: with a goal to tell of
                     // the tile tells of that, critic film round 71)
-                    if (lastGoal != null) "Last goal  \u00B7  ${listOfNotNull(lastGoal.by?.short, hhmm(lastGoal.at)).joinToString(" ")}" else l.show.title,
+                    if (lastGoal != null) "Last goal  \u00B7  ${listOfNotNull(lastGoal.by?.let { com.lumera.app.livetv.OsLiveScore.spelt(it, l.show.title) }, hhmm(lastGoal.at)).joinToString(" ")}"
+                    // (and with none, when it runs: the name stood twice, critic film round 72)
+                    // (words, not two clock times: critic film round 73)
+                    else if (focused) "On until ${hhmm(l.show.stop)}"
+                    else l.show.title,
                     fontFamily = GlassFamily,
                     fontSize = 18.sp,
                     lineHeight = 23.sp,
@@ -344,9 +348,10 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
             }
             Spacer(Modifier.height(3.dp))
             Text(
-                "${hhmm(l.show.start)} \u2013 ${hhmm(l.show.stop)}" + when {
-                    !focused -> "  \u00B7  ${osLeftWords(l.show.stop, now)}"
-                    else -> ""
+                when {
+                    !focused -> "${hhmm(l.show.start)} \u2013 ${hhmm(l.show.stop)}  \u00B7  ${osLeftWords(l.show.stop, now)}"
+                    lastGoal != null -> "${hhmm(l.show.start)} \u2013 ${hhmm(l.show.stop)}"
+                    else -> "Began ${hhmm(l.show.start)}  \u00B7  ${com.lumera.app.livetv.behindOf(now - l.show.start)} ago"
                 },
                 fontFamily = GlassFamily,
                 fontSize = 13.sp,

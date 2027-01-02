@@ -1,5 +1,6 @@
 package com.lumera.app.ui.search
 
+import androidx.compose.material.icons.rounded.Check
 import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -947,7 +948,7 @@ private fun OsAppHits(apps: List<com.lumera.app.launcher.InstalledApp>, onOpen: 
 private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (com.lumera.app.launcher.AnyGame) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
         // (one heading style with People, Live TV and On TV below it: round 56 saw small caps here alone)
-        Text("Games", fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text("Games", fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 72.dp))
         Spacer(Modifier.width(14.dp))
         // (a row that scrolls with the focus: a chip that didn't fit was cut mid-word at the page's
         // margin, round 52; it melts out there, round 56; and ends at the margin, not the screen's
@@ -1553,7 +1554,8 @@ private fun OsPosterCell(
             title = m.name,
             posterUrl = m.poster,
             onClick = { onClick(m) },
-            isWatched = m.id in watchedIds,
+            // (watched says its tick before the caption: on the poster it lay over the title, critic film round 73)
+            foldId = m.id,
             // (one not out at home says so at its top, as the title page's rows do: "In cinemas")
             badge = (OsSearchAirs.chips[m.id] ?: com.lumera.app.os.OsComingSoon.searchChips[m.id]?.takeIf { it.isNotEmpty() })?.let { com.lumera.app.os.OsComingSoon.TOP + it },
             modifier = Modifier
@@ -1625,6 +1627,12 @@ private fun OsPosterCell(
             },
             modifier = Modifier.padding(horizontal = 2.dp)
         )
+        val seen = m.id in watchedIds || OsCalled.days[m.id] != null
+        Row(Modifier.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (seen) Icon(
+            Icons.Rounded.Check, contentDescription = "Watched", tint = com.lumera.app.os.OsOn.lit,
+            modifier = Modifier.padding(end = 3.dp).size(12.dp)
+        )
         Text(
             // (kind first, then year, as the top result and every facts line say it, round 6)
             // (in a person's row, their part in it, "Rue · 2019", as their page captions it)
@@ -1633,14 +1641,15 @@ private fun OsPosterCell(
             // (the kind only where the titles are of both: "Film · 2021" under every poster of a
             // Films search said nothing, critic film round 23)
             // (one's own stamped ones: the day they were seen, critic film round 72)
-            OsCalled.days[m.id] ?: (if (part != null) listOfNotNull(year, osShortPart(part, year))
+            // (after its tick the day alone: "Seen 10 M\u2026" did not fit beside it)
+            OsCalled.days[m.id]?.removePrefix("Seen ")?.removePrefix("in ")?.replaceFirstChar { it.uppercaseChar() } ?: (if (part != null) listOfNotNull(year, osShortPart(part, year))
             else listOfNotNull((if (m.type == "series" || m.type == "anime") "Series" else "Film").takeIf { kindShown || year == null }, year)).joinToString(" · "),
             overflow = TextOverflow.Ellipsis,
             fontFamily = GlassFamily, fontSize = 11.sp, lineHeight = 14.sp,
             color = Color.White.copy(alpha = if (focused) 0.7f else 0.48f),
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 2.dp)
+            maxLines = 1
         )
+        }
     }
 }
 

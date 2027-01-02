@@ -191,6 +191,7 @@ fun WatchlistScreen(
     }
     fun keepIdea(m: MetaItem, on: Boolean) {
         begun = begun.orEmpty().let { if (on) it + m.id else it - m.id }
+        if (on) viewModel.knowYear(m)
         onKeep?.invoke(m, on)
     }
     val recordingsNow = if (com.lumera.app.BuildConfig.NEON_OS) com.lumera.app.livetv.LiveRecordings.list else emptyList()
@@ -447,6 +448,12 @@ fun WatchlistScreen(
                 // for any of them, critic film round 70)
                 if ((movies.isNotEmpty() || series.isNotEmpty()) && !starting) {
                 var named by remember { mutableStateOf<MetaItem?>(null) }
+                // (and the year of the one the focus rests on, for its line: "Film" stood alone, critic film round 72)
+                if (com.lumera.app.os.NeonOs.active) LaunchedEffect(named?.id, savedMovies, savedSeries) {
+                    val at = named ?: return@LaunchedEffect
+                    kotlinx.coroutines.delay(300)
+                    viewModel.learnReleased((savedMovies + savedSeries).filter { it.id == at.id })
+                }
                 var inRows by remember { mutableStateOf(false) }
                 Column(Modifier.onFocusChanged { inRows = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (movies.isNotEmpty()) {
@@ -784,7 +791,11 @@ private fun OsWatchedRow(
             ticket = { stamp ->
                 Ticket(w, onClick = {}, stamp = stamp, held = true)
             },
-            onSay = { word -> OsStamps.set(context, profileId, w.item.id, word); said++ },
+            onSay = { word ->
+                OsStamps.set(context, profileId, w.item.id, word); said++
+                // (folded for them by someone at home: the word goes back)
+                com.lumera.app.ui.home.OsFolds.answered(context, w.item.id, profileId, admit.trim(), word)
+            },
             onClose = { wording = null }
         )
     }
@@ -807,6 +818,9 @@ private fun OsWatchedRow(
             choices = buildList<Pair<String, () -> Unit>> {
                 // (a match: seen again off the channel's archive while it keeps it, and how it ended only when asked)
                 matchOf[w.item.id]?.let { m ->
+                    // (left midway: on from there, its score kept hidden as the picture is behind live)
+                    if (again && !m.done && m.at > m.start + 5 * 60_000L)
+                        add("Play on from ${com.lumera.app.livetv.hhmm(m.at)}" to { com.lumera.app.livetv.LiveTv.wantAgain(m.channel, m.start, (m.at - 30_000L).coerceAtLeast(m.start)) })
                     if (again)
                         add("Watch it again" to { com.lumera.app.livetv.LiveTv.wantAgain(m.channel, m.start) })
                     if (!m.done && !m.told && com.lumera.app.livetv.OsMatchTickets.ended(m, games, System.currentTimeMillis()) != null)
@@ -906,7 +920,7 @@ private fun androidx.compose.foundation.layout.RowScope.OsRowNames(m: MetaItem?)
     if (m != null) last = m
     val lit = androidx.compose.animation.core.animateFloatAsState(if (m != null) 1f else 0f, androidx.compose.animation.core.tween(160), label = "rowNames")
     val it = last ?: return
-    val facts = listOfNotNull(if (it.type == "series") "Series" else "Film", it.releaseInfo?.let { r -> Regex("\\d{4}").find(r)?.value }).joinToString("  \u00B7  ")
+    val facts = listOfNotNull(if (it.type == "series") "Series" else "Film", (it.releaseInfo ?: it.released)?.let { r -> Regex("\\d{4}").find(r)?.value }).joinToString("  \u00B7  ")
     Text(
         it.name, color = Color.White.copy(alpha = 0.86f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp, fontWeight = FontWeight.Medium,
         maxLines = 1, overflow = TextOverflow.Ellipsis,
