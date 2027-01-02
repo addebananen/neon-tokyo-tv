@@ -548,7 +548,7 @@ internal fun dayTurned(opts: Map<String, String>, dial: String, step: Int, today
 }
 
 @Composable
-private fun CountdownSetUp(was: BoardItem, room: BoardRoom, fresh: Boolean, onDone: (BoardItem) -> Unit, onClose: () -> Unit) {
+internal fun CountdownSetUp(was: BoardItem, room: BoardRoom, fresh: Boolean, onDone: (BoardItem) -> Unit, onClose: () -> Unit) {
     // (turned here, and on the board only when it is said to be done: Back leaves everything as it was)
     var item by remember { mutableStateOf(was) }
     val photos = rememberPhotos()

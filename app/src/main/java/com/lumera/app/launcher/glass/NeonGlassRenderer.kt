@@ -1596,6 +1596,8 @@ uniform vec2 uEve;
 vec3 evening(vec3 c) {
     if (uEve.x + uEve.y < 0.004) return c;
     float l = dot(c, vec3(0.30, 0.59, 0.11));
+    // (a sun burnt out to white: let down with the rest it went grey, and it is warm light to the last, critic t17)
+    float sun = smoothstep(0.955, 0.995, l);
     vec3 gold = c * vec3(1.05, 0.92, 0.74) + (1.0 - l) * (1.0 - l) * vec3(0.012, 0.008, 0.045);
     c = mix(c, gold, uEve.x);
     l = dot(c, vec3(0.30, 0.59, 0.11));
@@ -1611,6 +1613,7 @@ vec3 evening(vec3 c) {
     vec3 part = c / max(c.r, 0.004);
     float khaki = smoothstep(0.56, 0.80, part.g) * (1.0 - smoothstep(0.97, 1.05, part.g)) * smoothstep(0.05, 0.30, part.g - part.b) * (1.0 - smoothstep(0.45, 0.85, c.r));
     c *= mix(vec3(1.0), vec3(1.06, 0.78, 0.90), khaki * min(1.0, 1.6 * max(uEve.x, uEve.y)));
+    c = mix(c, vec3(0.80, 0.74, 0.65), sun * uEve.y);
     return clamp(c, 0.0, 1.0);
 }"""
 

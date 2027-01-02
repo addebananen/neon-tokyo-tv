@@ -252,7 +252,7 @@ internal data class Countdown(val name: String, val day: Long, val days: Int, va
             return (y..y + 1).flatMap { year ->
                 listOf(
                     "New Year" to dayOf(year, 1, 1),
-                    "Valborg" to dayOf(year, 4, 30),
+                    "Walpurgis Night" to dayOf(year, 4, 30),
                     // (Midsummer's Eve is the Friday between the 19th and the 25th of June)
                     "Midsummer" to (19..25).map { dayOf(year, 6, it) }.first { Math.floorMod(it + 3, 7L) == 4L },
                     "Halloween" to dayOf(year, 10, 31),

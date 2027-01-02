@@ -1277,7 +1277,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             drawRect(breath)
                             // (a picture of one's own is dimmed where the words are and no further: round 67 found
                             // its sky mustard to the middle of the screen)
-                            nightLeft(0.66f * litSide, if (ownNight != null) 0.46f else 0.6f, ownNight ?: NightFrame.Night)
+                            // (Home gone quiet has no clock or tabs there: their night goes most of the way with them, critic t17)
+                            nightLeft(0.66f * litSide * (1f - 0.6f * maxOf(hush, clockHush)), if (ownNight != null) 0.46f else 0.6f, ownNight ?: NightFrame.Night)
                         }
                     })
                     // The remote's volume as the water's own level, behind all that stands on Home

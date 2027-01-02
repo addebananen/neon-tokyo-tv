@@ -181,9 +181,13 @@ internal object OsWelcome {
         if (step == null) return true
         if (made == null && !first) { step = null; return true }
         Log.i("OsWelcome", "Home pressed: it stays: not finished")
-        com.lumera.app.os.OsNote.say(context, "Home opens when the set-up is finished")
+        // (asked, not only told: a set-up that couldn't be left was the one place in the box Home didn't work, critic t17)
+        asking = true
         return false
     }
+
+    /** Home was pressed in a set-up that isn't finished: go on, or leave the rest of it for another day? */
+    var asking by mutableStateOf(false)
 
     /**
      * Somebody new: a profile of their own, on a Home with nothing on it but the apps, and the guide
@@ -217,6 +221,7 @@ internal object OsWelcome {
         forget(context)
         made = null
         step = null
+        asking = false
         Log.i("OsWelcome", "never mind")
     }
 
@@ -237,6 +242,7 @@ internal object OsWelcome {
         first = false
         step = null
         leaving = false
+        asking = false
     }
 
     /**
@@ -327,6 +333,14 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
         finish()
     }
 
+    if (OsWelcome.asking) LaterAsk(
+        onStay = { OsWelcome.asking = false },
+        onLater = {
+            Log.i("OsWelcome", "the rest later")
+            com.lumera.app.os.OsNote.say(context, "Go on any time: Settings \u203a Profiles \u203a Set up your Home again", long = true)
+            finish()
+        }
+    )
     Dialog(
         onDismissRequest = {
             when {
@@ -456,7 +470,7 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
                     val own = hands.ok
                     if (own != null) SheetHint("OK", own)
                     else when (step) {
-                        WelcomeStep.Practice -> SheetHint("\u25B6", "Skip this one")
+                        WelcomeStep.Practice -> SheetHint("\u25B6", hands.right ?: "Skip this one")
                         WelcomeStep.More -> { SheetHint("\u25B2 \u25BC", "Look around"); SheetHint("OK", "Play it again") }
                         else -> SheetHint("OK", when (step) {
                             WelcomeStep.Look -> if (WelcomeLookShown.key != null && WelcomeLookShown.theme == null) "Send a photo" else "Use this look"
@@ -478,6 +492,36 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
                 Modifier.align(Alignment.CenterEnd).padding(end = Side - 22.dp, bottom = 14.dp).wideLayer(80.dp) { alpha = rise.value * under }
             )
         }
+        }
+    }
+}
+
+/** Home pressed before the set-up is done: what is chosen stays either way. */
+@Composable
+private fun LaterAsk(onStay: () -> Unit, onLater: () -> Unit) {
+    Dialog(onDismissRequest = onStay, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
+        val view = LocalView.current
+        DisposableEffect(view) {
+            (view.parent as? DialogWindowProvider)?.window?.setDimAmount(0f)
+            onDispose { }
+        }
+        val stay = remember { FocusRequester() }
+        var has by remember { mutableStateOf(false) }
+        TakeFocus(stay, "later") { has }
+        val shape = RoundedCornerShape(26.dp)
+        Box(Modifier.fillMaxSize().background(Night.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.panelIn().width(470.dp).clip(shape).background(Brush.verticalGradient(listOf(Color(0xFF16305F), Color(0xFF0B1836)))).border(1.dp, Color.White.copy(alpha = 0.2f), shape).padding(horizontal = 34.dp, vertical = 28.dp)
+            ) {
+                BasicText("Finish this later?", style = TitleStyle.copy(fontSize = 27.sp))
+                Spacer(Modifier.height(8.dp))
+                BasicText("What you have chosen stays. You find the rest in Settings \u203a Profiles.", style = SubStyle.copy(fontSize = 15.sp, lineHeight = 21.sp))
+                Spacer(Modifier.height(22.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    WelcomeButton("Go on", Modifier.focusRequester(stay), primary = true, first = true, onFocus = { if (it) has = true }, onClick = onStay)
+                    WelcomeButton("Finish later", primary = true, onClick = onLater)
+                }
+            }
         }
     }
 }
@@ -571,7 +615,7 @@ internal fun LookLight(alpha: () -> Float, picture: @Composable () -> Unit) {
                     scale(sw / w, sh / h, pivot = androidx.compose.ui.geometry.Offset.Zero) { this@drawWithContent.drawContent() }
                 }
                 if (android.os.Build.VERSION.SDK_INT >= 31 && soft.renderEffect == null) {
-                    soft.renderEffect = androidx.compose.ui.graphics.BlurEffect(5f, 5f, androidx.compose.ui.graphics.TileMode.Clamp)
+                    soft.renderEffect = androidx.compose.ui.graphics.BlurEffect(10f, 10f, androidx.compose.ui.graphics.TileMode.Clamp)
                 }
                 soft.record(androidx.compose.ui.unit.IntSize(sw, sh)) { drawLayer(small) }
                 // (a little under full strength, so the night drawn over it keeps the words clear)
@@ -727,7 +771,7 @@ private fun NetworkStep(onNext: () -> Unit) {
                 NeonGlyph(Glyph.Sun, Faint, Modifier.size(16.dp), plain = true)
                 Spacer(Modifier.width(8.dp))
                 BasicText(
-                    "The weather and the sun follow $it. Change town in Settings \u203a General.",
+                    "Weather and daylight are for $it. Change town in Settings \u203a General.",
                     style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Faint),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1088,7 +1132,7 @@ private fun CatStep(onNext: () -> Unit) {
             BasicText(if (OsCat.name.isEmpty()) "And who is this?" else "This is ${OsCat.name}", style = TitleStyle, maxLines = 1)
             Spacer(Modifier.height(8.dp))
             BasicText(
-                "The cat before the TV is yours as well: you meet it in Settings. Give it its coat, and a name.".noWidow(),
+                "This cat lives in Settings. Choose its colour and its name.".noWidow(),
                 style = SubStyle, modifier = Modifier.widthIn(max = WelcomeWide)
             )
             Spacer(Modifier.height(30.dp))

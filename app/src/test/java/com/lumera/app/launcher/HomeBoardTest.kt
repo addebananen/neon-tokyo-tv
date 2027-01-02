@@ -403,7 +403,7 @@ class HomeBoardTest {
     fun `a new countdown offers a day nobody waits for yet`() {
         val today = Countdown.dayOf(2027, 1, 1)
         val first = nextDay(emptyList(), today)
-        assertEquals("Valborg", first["name"])
+        assertEquals("Walpurgis Night", first["name"])
         assertEquals("Midsummer", nextDay(listOf(BoardItem("a", BoardKind.Countdown, opts = first)), today)["name"])
     }
 

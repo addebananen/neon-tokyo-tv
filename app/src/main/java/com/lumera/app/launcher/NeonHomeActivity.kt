@@ -252,6 +252,9 @@ class NeonHomeActivity : ComponentActivity() {
                 androidx.compose.runtime.withFrameNanos { }
                 androidx.compose.runtime.withFrameNanos { }
                 shown()
+                // (for the CI: the emulator can take longer to draw the wake's first frame than to say it has begun)
+                repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+                android.util.Log.i("NeonHome", "os intro drawn")
             }
             val done = {
                 if (osIntro === view) { osIntro = null; osIntroEnd = null

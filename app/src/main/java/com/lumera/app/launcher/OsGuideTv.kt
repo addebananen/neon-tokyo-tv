@@ -39,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -113,12 +115,14 @@ internal class MiniFocus(val from: Int, val to: Int, val since: Float) {
     companion object {
         const val BEAT = 1.9f
         private val WALK = intArrayOf(0, 1, 2, 3, 2, 1)
+        private val NEAR = intArrayOf(0, 1)
 
-        /** Along the row and back again, a press every [BEAT] seconds. */
-        fun at(t: Float): MiniFocus {
+        /** Along the row and back again, a press every [BEAT] seconds; [near]: between the first two, where one stands too close to see more. */
+        fun at(t: Float, near: Boolean = false): MiniFocus {
+            val walk = if (near) NEAR else WALK
             val n = floor(t / BEAT).toInt().coerceAtLeast(0)
-            val to = WALK[n % WALK.size]
-            return MiniFocus(if (n == 0) to else WALK[(n - 1) % WALK.size], to, t - n * BEAT)
+            val to = walk[n % walk.size]
+            return MiniFocus(if (n == 0) to else walk[(n - 1) % walk.size], to, t - n * BEAT)
         }
 
         /** At rest on the first app. */
@@ -173,10 +177,11 @@ private class MiniPose {
     }
 }
 
-/** How far to the side the picture behind stands (-1..1) as the focus is at [f]. */
-private fun leanAt(f: MiniFocus): Float {
-    val a = f.from / 3f * 2f - 1f
-    val b = f.to / 3f * 2f - 1f
+/** How far to the side the picture behind stands (-1..1) as the focus is at [f] in a row of [n]: never past either end, or its edge comes into sight. */
+private fun leanAt(f: MiniFocus, n: Int): Float {
+    val last = (n - 1).coerceAtLeast(1)
+    val a = (f.from.toFloat() / last * 2f - 1f).coerceIn(-1f, 1f)
+    val b = (f.to.toFloat() / last * 2f - 1f).coerceIn(-1f, 1f)
     return a + (b - a) * guideOut(f.since / 0.8f)
 }
 
@@ -212,14 +217,15 @@ private object MiniAt {
  * added. [away] 0..1 takes all but the picture out of sight; [up] 0..1 carries the apps up for the widgets.
  * [spot]: the one place on it that is lit, all else a step back in the dark. [plus] 0..1: the plus that adds
  * a widget, after the last one, with the focus on it. [apps]: others than the ones on Home now. [names]: the
- * apps' names under them, this large (1: as the box writes them).
+ * apps' names under them, this large (1: as the box writes them). [lean] and [play]: the picture behind and the
+ * icons moving otherwise than [motion] has them.
  */
 @Composable
 internal fun MiniHome(
     profile: HomeProfile, motion: GuideMotion, focus: () -> MiniFocus,
     widgets: List<BoardItem> = emptyList(), look: String? = null, away: () -> Float = { 0f }, up: () -> Float = { 0f },
     lift: () -> Float = { 0f }, tint: IconTint = profile.tint, icons: IconPack = profile.icons, spot: GuideSpot? = null, plus: (() -> Float)? = null,
-    apps: List<HomeSlot>? = null, names: Float? = null
+    apps: List<HomeSlot>? = null, names: Float? = null, lean: HomeMotion.Lean = motion.lean, play: GuideMotion = motion
 ) {
     val row = apps ?: rememberMiniRow()
     val n = row.size.coerceAtLeast(1)
@@ -228,12 +234,12 @@ internal fun MiniHome(
     val wide = if (n > 4) (MiniAt.Tile * 4 + MiniAt.Gap * 3 - gap * (n - 1)) / n else MiniAt.Tile
     val strong = OsAccess.contrast
     val raised = animateFloatAsState(if (widgets.isEmpty()) 0f else 1f, spring(dampingRatio = 0.9f, stiffness = 260f), label = "MiniUp")
-    val reach = when (motion.lean) { HomeMotion.Lean.Off -> 0f; HomeMotion.Lean.Subtle -> 5f; HomeMotion.Lean.Normal -> 8f; HomeMotion.Lean.Strong -> 13f }
+    val reach = when (lean) { HomeMotion.Lean.Off -> 0f; HomeMotion.Lean.Subtle -> 5f; HomeMotion.Lean.Normal -> 8f; HomeMotion.Lean.Strong -> 13f }
     Box(Modifier.fillMaxSize().background(Color(0xFF040914))) {
         Box(Modifier.fillMaxSize().graphicsLayer {
             val k = 1f + 0.1f * reach / 13f + 0.01f
             scaleX = k; scaleY = k
-            translationX = -leanAt(focus()) * reach.dp.toPx()
+            translationX = -leanAt(seat(), n) * reach.dp.toPx()
         }) { HomePictureOf(profile, look) }
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - away() }) {
             Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(0f to Color(0x40040914), 0.4f to Color.Transparent, 1f to Color(0x8C040914))) })
@@ -291,7 +297,7 @@ internal fun MiniHome(
                     }
                     val at = remember { MiniPose() }
                     val moves = Modifier.align(Alignment.Center).graphicsLayer {
-                        val p = at.of(motion, i, seat())
+                        val p = at.of(play, i, seat())
                         translationY = -p.iconUp.dp.toPx(); translationX = p.iconSide.dp.toPx(); rotationZ = p.iconTurn
                     }
                     val known = slot.known
@@ -409,7 +415,7 @@ internal fun SmallStand(item: BoardItem, room: BoardRoom, k: Float, modifier: Mo
 
 // ---- the remote ----
 
-internal enum class RemoteKey { Left, Right, Up, Down, Ok, Back, Home }
+internal enum class RemoteKey { Left, Right, Up, Down, Ok, Back, Home, Mic }
 
 /**
  * A remote as most are, standing beside the TV: [key] is the button to press now, [down] how far it
@@ -441,15 +447,15 @@ internal fun GuideRemote(key: () -> RemoteKey?, down: () -> Float, modifier: Mod
         val at = when (now) {
             RemoteKey.Left -> ring + Offset(-15.2f * d, 0f); RemoteKey.Right -> ring + Offset(15.2f * d, 0f)
             RemoteKey.Up -> ring + Offset(0f, -15.2f * d); RemoteKey.Down -> ring + Offset(0f, 15.2f * d)
-            RemoteKey.Ok -> ring; RemoteKey.Back -> Offset(18f * d, 76f * d); RemoteKey.Home -> Offset(40f * d, 76f * d); null -> null
+            RemoteKey.Ok -> ring; RemoteKey.Back -> Offset(18f * d, 76f * d); RemoteKey.Home -> Offset(40f * d, 76f * d); RemoteKey.Mic -> Offset(40f * d, 101f * d); null -> null
         }
-        for (c in listOf(Offset(18f * d, 76f * d), Offset(40f * d, 76f * d))) {
+        for (c in listOf(Offset(18f * d, 76f * d), Offset(40f * d, 76f * d), Offset(40f * d, 101f * d))) {
             drawCircle(Color.White.copy(alpha = 0.1f), 8f * d, c)
             drawCircle(Color.White.copy(alpha = 0.16f), 8f * d, c, style = Stroke(0.8f * d))
         }
         if (at != null) {
             val cyan = Color(0xFF39C6FF)
-            val r = if (now == RemoteKey.Ok) 9.5f * d else if (now == RemoteKey.Home || now == RemoteKey.Back) 8f * d else 6f * d
+            val r = if (now == RemoteKey.Ok) 9.5f * d else if (now == RemoteKey.Home || now == RemoteKey.Back || now == RemoteKey.Mic) 8f * d else 6f * d
             drawCircle(Brush.radialGradient(listOf(cyan.copy(alpha = 0.55f + 0.35f * p), Color.Transparent), at, r * 2.6f), r * 2.6f, at)
             drawCircle(lerp(cyan.copy(alpha = 0.55f), Color.White, 0.75f * p), r * (1f - 0.1f * p), at)
             if (p > 0f) drawCircle(cyan.copy(alpha = 0.8f * (1f - p * 0.6f)), r * (1.2f + 1.1f * p), at, style = Stroke(1.6f * d))
@@ -460,9 +466,13 @@ internal fun GuideRemote(key: () -> RemoteKey?, down: () -> Float, modifier: Mod
         fun ink(k: RemoteKey) = if (now == k) Color(0xFF06121F) else Color.White.copy(alpha = 0.8f)
         drawPath(Path().apply { moveTo(20.5f * d, 72.6f * d); lineTo(15.5f * d, 76f * d); lineTo(20.5f * d, 79.4f * d) }, ink(RemoteKey.Back), style = line)
         drawPath(Path().apply { moveTo(35.8f * d, 76.2f * d); lineTo(40f * d, 72.4f * d); lineTo(44.2f * d, 76.2f * d); moveTo(37f * d, 75.6f * d); lineTo(37f * d, 79.6f * d); lineTo(43f * d, 79.6f * d); lineTo(43f * d, 75.6f * d) }, ink(RemoteKey.Home), style = line)
-        // and what every remote has below: the volume, two small buttons
+        // the microphone one holds and speaks to
+        val mic = ink(RemoteKey.Mic)
+        drawRoundRect(mic, Offset(38.2f * d, 96.4f * d), Size(3.6f * d, 6.2f * d), CornerRadius(1.8f * d))
+        drawArc(mic, 20f, 140f, false, Offset(36.4f * d, 97.4f * d), Size(7.2f * d, 7f * d), style = Stroke(1.1f * d, cap = StrokeCap.Round))
+        drawLine(mic, Offset(40f * d, 104.4f * d), Offset(40f * d, 106f * d), 1.1f * d, StrokeCap.Round)
+        // and what every remote has below: the volume
         drawRoundRect(Color.White.copy(alpha = 0.1f), Offset(11f * d, 92f * d), Size(14f * d, 32f * d), CornerRadius(7f * d))
-        drawRoundRect(Color.White.copy(alpha = 0.1f), Offset(33f * d, 92f * d), Size(14f * d, 32f * d), CornerRadius(7f * d))
         fun tick(c: Offset, plus: Boolean) {
             drawLine(Color.White.copy(alpha = 0.5f), c - Offset(2.4f * d, 0f), c + Offset(2.4f * d, 0f), 1.1f * d)
             if (plus) drawLine(Color.White.copy(alpha = 0.5f), c - Offset(0f, 2.4f * d), c + Offset(0f, 2.4f * d), 1.1f * d)
@@ -475,15 +485,15 @@ internal fun GuideRemote(key: () -> RemoteKey?, down: () -> Float, modifier: Mod
 
 /** A press being shown: [t] seconds into it. What the remote does and how far its answer has come, 0..1. */
 internal class PressShow(val press: GuidePress, val t: Float) {
-    val key: RemoteKey get() = when (press) { GuidePress.HoldOk -> RemoteKey.Ok; GuidePress.Down -> RemoteKey.Down; else -> RemoteKey.Home }
+    val key: RemoteKey get() = when (press) { GuidePress.HoldOk -> RemoteKey.Ok; GuidePress.Down -> RemoteKey.Down; GuidePress.Arrow -> RemoteKey.Right; GuidePress.HomeTwice, GuidePress.HoldHome -> RemoteKey.Home }
 
     val down: Float get() = when (press) {
-        GuidePress.Down -> bump(0.9f, 0.3f)
+        GuidePress.Down, GuidePress.Arrow -> bump(0.9f, 0.3f)
         GuidePress.HomeTwice -> maxOf(bump(0.8f, 0.2f), bump(1.12f, 0.2f))
         else -> guideSmooth((t - 0.8f) / 0.12f) * (1f - guideSmooth((t - 1.7f) / 0.15f))
     }
     /** When its answer begins. */
-    private val from: Float get() = when (press) { GuidePress.Down -> 1f; GuidePress.HomeTwice -> 1.25f; else -> 1.45f }
+    private val from: Float get() = when (press) { GuidePress.Down, GuidePress.Arrow -> 1f; GuidePress.HomeTwice -> 1.25f; else -> 1.45f }
     val answer: Float get() = guideSmooth((t - from) / 0.4f) * (1f - guideSmooth((t - (LENGTH - 0.9f)) / 0.4f))
 
     private fun bump(at: Float, long: Float) = if (t in at..(at + long)) sin((t - at) / long * PI.toFloat()) else 0f
@@ -504,7 +514,7 @@ internal fun PressOnTv(press: GuidePress, profile: HomeProfile, own: List<BoardI
     Box(Modifier.fillMaxSize()) {
         MiniHome(
             // (Down leaves the apps: the focus is on the plus then)
-            profile, GuideMotion.Calm, { answer().let { a -> if (press == GuidePress.Down && a > 0f) MiniFocus(0, -1, 0.2f * a) else MiniFocus.Rest } }, widgets = own,
+            profile, GuideMotion.Calm, { answer().let { a -> if (press == GuidePress.Down && a > 0f) MiniFocus(0, -1, 0.2f * a) else if (press == GuidePress.Arrow && a > 0f) MiniFocus(0, 1, 0.9f * a) else MiniFocus.Rest } }, widgets = own,
             plus = if (press == GuidePress.Down) answer else null,
             away = { if (press == GuidePress.HomeTwice) answer() else 0f },
             up = { if (press == GuidePress.Down) answer() else 0f },
@@ -512,7 +522,7 @@ internal fun PressOnTv(press: GuidePress, profile: HomeProfile, own: List<BoardI
         )
         when (press) {
             GuidePress.HoldOk -> HoldAnswer(if (own.isEmpty()) 62.dp else 40.dp, answer = answer)
-            GuidePress.Down -> Unit
+            GuidePress.Down, GuidePress.Arrow -> Unit
             GuidePress.HomeTwice -> SwitcherAnswer(profile, answer)
             GuidePress.HoldHome -> ControlAnswer(answer)
         }
@@ -532,12 +542,12 @@ private fun Modifier.plainPane(round: Dp, strong: Boolean) = if (strong) clip(Ro
 @Composable
 private fun BoxScope.HoldAnswer(top: Dp, /** Drawn as Increase contrast is now, where that is what is shown. */ plain: Boolean = false, answer: () -> Float) {
     Column(
-        Modifier.offset(x = 92.dp, y = top).graphicsLayer { val a = answer(); alpha = a; val k = 0.86f + 0.14f * a; scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0f, 0.5f) }.width(116.dp).then(if (plain) Modifier.plainPane(11.dp, OsAccess.contrast) else Modifier.guidePane(11.dp)).padding(6.dp),
+        Modifier.offset(x = if (plain) 80.dp else 92.dp, y = top).graphicsLayer { val a = answer(); alpha = a; val k = 0.86f + 0.14f * a; scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0f, 0.5f) }.width(if (plain) 108.dp else 116.dp).then(if (plain) Modifier.plainPane(11.dp, OsAccess.contrast) else Modifier.guidePane(11.dp)).padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         listOf(Glyph.Motion to "Move it", Glyph.Replay to "Swap it", Glyph.Sliders to "About the app").forEachIndexed { i, (g, words) ->
             Row(
-                Modifier.clip(RoundedCornerShape(7.dp)).background(if (i == 0) Color.White.copy(alpha = 0.92f) else Color.Transparent).padding(horizontal = 7.dp, vertical = 5.dp).width(104.dp),
+                Modifier.clip(RoundedCornerShape(7.dp)).background(if (i == 0) Color.White.copy(alpha = 0.92f) else Color.Transparent).padding(horizontal = 7.dp, vertical = 5.dp).width(if (plain) 96.dp else 104.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val ink = if (i == 0) Color(0xFF0A1222) else Color.White.copy(alpha = if (plain && !OsAccess.contrast) 0.8f else 1f)
@@ -550,24 +560,62 @@ private fun BoxScope.HoldAnswer(top: Dp, /** Drawn as Increase contrast is now, 
 }
 
 /**
- * What a row of Settings › Accessibility does, on the small Home as it is right now: it changes with the
- * switch (whole-OS critic round 70: one had to leave Settings to see what had happened). [size]: words that
- * large, for Text size; the small writing stands nearer, so it can be read from the sofa.
+ * What a row of Settings › Accessibility or of How Home moves does, on the small Home as it is right now: it
+ * changes with the switch (whole-OS critic round 70: one had to leave Settings to see what had happened), and
+ * with the value in focus in a row's own list ([value]). [size]: words that large, for Text size; the small
+ * writing stands nearer, so it can be read from the sofa.
  */
 @Composable
-internal fun EasyOnTv(profile: HomeProfile, row: String, size: Float?) {
+internal fun EasyOnTv(profile: HomeProfile, row: String, size: Float?, value: String? = null) {
     val still = OsAccess.still
-    val moves = row == "access:still" || row == "access:motion"
+    val icons = row == "motion:icons"
+    val moves = row == "access:still" || row == "access:motion" || row.startsWith("motion:")
     val context = androidx.compose.ui.platform.LocalContext.current
-    val worn = remember(still) { HomeMotion.load(context); if (still) GuideMotion.Still else GuideMotion.worn(profile) }
-    val t = rememberGuideClock(still to moves, 1f)
-    val near = animateFloatAsState(if (moves) 1f else 1.5f, tween(if (still) 1 else 420, easing = FastOutSlowInEasing), label = "EasyNear")
-    val now = LocalDensity.current.fontScale
-    val grown by animateFloatAsState((size ?: now) / now, if (still) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.7f, stiffness = 260f), label = "EasyWords")
+    remember { HomeMotion.load(context) }
+    // (a value looked at in its list is shown as it would be, also while Reduce motion holds Home)
+    val asked = value != null && row.startsWith("motion:")
+    val hold = still && !asked
+    val lean = HomeMotion.Lean.entries.firstOrNull { row == "motion:lean" && it.key == value } ?: HomeMotion.lean
+    val pop = HomeMotion.Pop.entries.firstOrNull { row == "motion:pop" && it.key == value } ?: HomeMotion.pop
+    val play = HomeMotion.Icons.entries.firstOrNull { icons && it.key == value } ?: HomeMotion.icons
+    val whole = GuideMotion.entries.firstOrNull { row == "motion:all" && it.name == value }
+    val worn = if (hold) GuideMotion.Still else whole ?: if (row == "motion:all") GuideMotion.worn(profile) else if (!row.startsWith("motion:")) GuideMotion.worn(profile)
+        else when (pop) { HomeMotion.Pop.Still -> GuideMotion.Still; HomeMotion.Pop.Soft -> GuideMotion.Calm; HomeMotion.Pop.Bouncy -> GuideMotion.Floating }
+    val t = rememberGuideClock(listOf(still, moves, icons, value), 1f)
+    val near = animateFloatAsState(if (icons || !moves) 1.5f else 1f, tween(if (still) 1 else 420, easing = FastOutSlowInEasing), label = "EasyNear")
+    val now = LocalDensity.current
+    val grown by animateFloatAsState((size ?: now.fontScale) / now.fontScale, if (still) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.7f, stiffness = 260f), label = "EasyWords")
     Box(Modifier.fillMaxSize().graphicsLayer { scaleX = near.value; scaleY = near.value; transformOrigin = TransformOrigin(0f, 0.78f) }) {
-        MiniHome(profile, worn, { if (moves) MiniFocus.at(t.floatValue) else MiniFocus.Rest }, names = grown)
+        // (all its words together, the clock and the tabs too: the names grew alone, critic t17)
+        androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(now.density, now.fontScale * grown)) {
+            MiniHome(
+                profile, worn, { if (moves) MiniFocus.at(t.floatValue, near = icons) else MiniFocus.Rest }, names = 1f,
+                lean = if (hold) HomeMotion.Lean.Off else if (row == "motion:all") worn.lean else if (row.startsWith("motion:")) lean else worn.lean,
+                play = if (hold) GuideMotion.Still else if (!row.startsWith("motion:") || row == "motion:all") worn else when (play) { HomeMotion.Icons.Off -> GuideMotion.Still; HomeMotion.Icons.Calm -> GuideMotion.Calm; HomeMotion.Icons.Full -> GuideMotion.Floating }
+            )
+        }
         val menu = animateFloatAsState(if (row == "access:contrast") 1f else 0f, tween(if (still) 1 else 200), label = "EasyMenu")
         if (row == "access:contrast" || menu.value > 0f) HoldAnswer(66.dp, plain = true) { menu.value }
+    }
+}
+
+/** Two looks on one TV with a line down the middle, as the picker sets them beside each other: the one worn, and another. */
+@Composable
+internal fun BesideOnTv(profile: HomeProfile) {
+    val t = rememberGuideClock(Unit, 1f)
+    val other = if (roomWallpaper(profile) == "sakuratree") "aurora" else "sakuratree"
+    // (the line goes a little to either side, as the arrows move it)
+    fun line(): Float = 0.5f + 0.16f * sin(t.floatValue * 0.7f)
+    Box(Modifier.fillMaxSize()) {
+        MiniHome(profile, GuideMotion.Calm, { MiniFocus.Rest })
+        Box(Modifier.fillMaxSize().drawWithContent { clipRect(left = size.width * line()) { this@drawWithContent.drawContent() } }) { MiniHome(profile, GuideMotion.Calm, { MiniFocus.Rest }, look = other, tint = IconTint.Own) }
+        Canvas(Modifier.fillMaxSize()) {
+            val x = size.width * line()
+            drawLine(Color.White.copy(alpha = 0.95f), Offset(x, 0f), Offset(x, size.height), 1.4.dp.toPx())
+            drawCircle(Color.White, 6.dp.toPx(), Offset(x, size.height * 0.62f))
+            val s = 2.dp.toPx()
+            for (w in intArrayOf(-1, 1)) drawPath(Path().apply { moveTo(x + w * s * 0.7f, size.height * 0.62f - s); lineTo(x + w * s * 1.7f, size.height * 0.62f); lineTo(x + w * s * 0.7f, size.height * 0.62f + s) }, Color(0xFF0A1222), style = Stroke(1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
     }
 }
 

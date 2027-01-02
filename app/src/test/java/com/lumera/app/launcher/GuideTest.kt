@@ -81,6 +81,12 @@ class GuideTest {
         assertEquals(-1, MiniFocus(0, -1, 1f).within(4).to)
     }
 
+    @Test fun aLineInTheGuideIsNeverCut() {
+        (OsGuide.looks.values + OsGuide.offered.map { it.says }).forEach { assertTrue("Too long for its line: $it", it.length <= 66) }
+        // (the first press somebody tries is the one everybody knows)
+        assertEquals(GuidePress.Arrow, GuidePress.entries.first())
+    }
+
     @Test fun aWalkAlongTheRowGoesOneStepAtATime() {
         for (n in 0..40) {
             val f = MiniFocus.at(n * MiniFocus.BEAT + 0.1f)

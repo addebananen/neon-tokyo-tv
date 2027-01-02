@@ -146,7 +146,7 @@ fun HomeProfilesDialog(
                         if (editing == null) androidx.compose.ui.graphics.Brush.verticalGradient(
                             0f to night.copy(alpha = 0.14f + more),
                             0.3f to night.copy(alpha = 0.2f + more),
-                            0.52f to night.copy(alpha = 0.62f + more),
+                            0.5f to night.copy(alpha = 0.66f + more),
                             0.74f to night.copy(alpha = 0.78f + more / 2f),
                             1f to night.copy(alpha = 0.86f + more / 2f)
                         ) else androidx.compose.ui.graphics.Brush.radialGradient(
@@ -223,9 +223,9 @@ private fun WhoWorld(key: String) {
             it, contentDescription = null, contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().graphicsLayer {
                 alpha = here
-                val k = 1.17f + 0.025f * drift.value
+                val k = 1.24f + 0.025f * drift.value
                 scaleX = k; scaleY = k
-                translationY = -0.075f * size.height
+                translationY = -0.112f * size.height
             }
         )
     }
@@ -267,9 +267,10 @@ private fun ProfileList(
     Column(
         modifier = Modifier
             .panelIn().then(if (OsPicker) Modifier else Modifier.homePanel(look, RoundedCornerShape(18.dp)))
-            .padding(horizontal = 30.dp, vertical = 24.dp),
+            // (low enough that the question stands under the picture's girl, never across her legs, critic t17)
+            .padding(start = 30.dp, end = 30.dp, top = 24.dp, bottom = if (OsPicker) 14.dp else 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(if (OsPicker) 20.dp else 18.dp)
+        verticalArrangement = Arrangement.spacedBy(if (OsPicker) 15.dp else 18.dp)
     ) {
         if (OsPicker) BasicText("Who\u2019s watching?", style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, color = Color.White))
         else PanelTitle("Who's home?", look)
@@ -516,6 +517,9 @@ fun ProfileFace(profile: HomeProfile, modifier: Modifier = Modifier, letterSize:
     Box(modifier.clip(CircleShape).background(androidx.compose.ui.graphics.Brush.linearGradient(fill)), contentAlignment = Alignment.Center) {
         if (photo != null) {
             Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else if (os && (profile.name.isBlank() || UnnamedProfile.matches(profile.name))) {
+            // (nobody's name yet: the sign of a person, not the P of "Profile 2", critic t17)
+            NeonGlyph(Glyph.Person, Color.White, Modifier.size(with(androidx.compose.ui.platform.LocalDensity.current) { (letterSize * 1.15f).toDp() }), plain = true)
         } else {
             BasicText(
                 profile.name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "\u2022",
@@ -525,6 +529,8 @@ fun ProfileFace(profile: HomeProfile, modifier: Modifier = Modifier, letterSize:
         }
     }
 }
+
+private val UnnamedProfile = Regex("Profile \\d+")
 
 /** Neon Tokyo OS: the colours of the [i]th profile's face (light top left, deep bottom right). */
 internal fun faceColours(i: Int): Pair<Color, Color> = when (i % 6) {
