@@ -360,16 +360,16 @@ internal fun RootsUnder(show: Boolean, modifier: Modifier = Modifier) {
         val now = here?.now
         // (in the place of what comes, for as long as it is said: under it, it was the one thing at the very
         // edge of the screen, critic 24)
-        val seen by animateFloatAsState(if (told > 0) 1f else 0f, tween(if (told > 0) 200 else 500), label = "rootsRow")
+        val seen by animateFloatAsState(if (told > 0) 1f else 0f, tween(if (told > 0) 260 else 500), label = "rootsRow")
         // whose round it is, in words the first times; after that the strings say it themselves
         val saying = remember { arrayOf(JamRoots.Whose.Record) }.also { if (whose != JamRoots.Whose.Unsaid) it[0] = whose }[0]
-        val say by animateFloatAsState(if (whose != JamRoots.Whose.Unsaid) 1f else 0f, tween(if (whose != JamRoots.Whose.Unsaid) 160 else 500), label = "rootsWhose")
+        val say by animateFloatAsState(if (whose != JamRoots.Whose.Unsaid) 1f else 0f, tween(if (whose != JamRoots.Whose.Unsaid) 240 else 500), label = "rootsWhose")
         Column(Modifier.offset(x = 96.dp, y = 12.dp).graphicsLayer { alpha = all.value }) {
             ChordName(now?.let { SongChord(it.root, it.q, JamSong.nameOf(it.root, it.q, key)) } ?: JamSong.held, (now?.let { JamSong.nameOf(it.root, it.q, key).length } ?: 1).let { if (it > 4) 23.sp else if (it > 2) 29.sp else 36.sp }, accent, tight = true)
             val next = here?.next
             BasicText(
                 if (next != null) "then ${JamSong.nameOf(next.root, next.q, key)}" else " ", maxLines = 1,
-                modifier = Modifier.graphicsLayer { alpha = coming.value * (1f - seen) * (1f - say) },
+                modifier = Modifier.graphicsLayer { alpha = coming.value * goes(seen) * goes(say) },
                 style = TextStyle(color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, fontFamily = Body)
             )
         }
@@ -382,13 +382,13 @@ internal fun RootsUnder(show: Boolean, modifier: Modifier = Modifier) {
         })
         if (say > 0f) BasicText(
             saying.said, maxLines = 1,
-            modifier = Modifier.offset(x = 96.dp, y = ROW_Y).graphicsLayer { alpha = say },
+            modifier = Modifier.offset(x = 96.dp, y = ROW_Y).graphicsLayer { alpha = comes(say) },
             style = TextStyle(color = if (saying == JamRoots.Whose.You || saying == JamRoots.Whose.YouNext) accent else Color.White, fontSize = 15.sp, fontFamily = Body)
         )
         val row = remember { intArrayOf(0) }.also { if (told > 0) it[0] = told }[0]
         if (seen > 0f) BasicText(
             "$row in a row", maxLines = 1,
-            modifier = Modifier.offset(x = 96.dp, y = ROW_Y).graphicsLayer { alpha = seen * (1f - say) },
+            modifier = Modifier.offset(x = 96.dp, y = ROW_Y).graphicsLayer { alpha = comes(seen) * goes(say) },
             style = TextStyle(color = accent, fontSize = 15.sp, fontFamily = Body)
         )
     }
@@ -399,6 +399,10 @@ private const val OVER_S = 0.9
 
 /** Where "then F" stands, and "8 in a row" in its place. */
 private val ROW_Y = 56.dp
+
+/** Words that share one place: the one there is gone by halfway, and only then the other comes (never both). */
+private fun goes(x: Float) = (1f - 2f * x).coerceIn(0f, 1f)
+private fun comes(x: Float) = (2f * x - 1f).coerceIn(0f, 1f)
 
 /** A part of the help, 1 there and 0 gone: it leaves slowly and is soon back. */
 @Composable
