@@ -223,6 +223,7 @@ internal fun DrawScope.pearl(c: Offset, r: Float, won: Boolean, onPlate: Float =
     if (!won) {
         drawCircle(lerp(Color.Black.copy(alpha = 0.5f), Color.Black.copy(alpha = 0.14f), onPlate), r, c, alpha = alpha)
         edge(0.55f * (1f - 0.5f * onPlate), 0.42f)
+        if (onPlate < 1f) drawCircle(Color.White.copy(alpha = 0.26f * (1f - onPlate)), r, c, alpha = alpha, style = Stroke((r * 0.07f).coerceAtLeast(1f)))
         if (onPlate > 0f) drawCircle(Color(0xFF0B0D12).copy(alpha = 0.3f * onPlate), r, c, alpha = alpha, style = Stroke((r * 0.07f).coerceAtLeast(1f)))
         return
     }

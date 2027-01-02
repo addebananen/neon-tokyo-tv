@@ -127,8 +127,11 @@ internal fun RootsScore(modifier: Modifier = Modifier, /** The page is awake; at
             val from = 26.dp.toPx(); val to = size.width
             val hit = from + 26.dp.toPx()
             val r = 12.5.dp.toPx()
-            fun strings(c: Color, a: Float) = Brush.horizontalGradient(0f to c.copy(alpha = a), 0.7f to c.copy(alpha = a * 0.7f), 1f to c.copy(alpha = 0f), startX = from, endX = to)
-            val pale = strings(Color.White, 0.42f); val own = strings(accent, 1f)
+            fun strings(c: Color, a: Float, end: Float) = Brush.horizontalGradient(0f to c.copy(alpha = a), 0.7f to c.copy(alpha = a * 0.7f), 1f to c.copy(alpha = 0f), startX = from, endX = end)
+            // (the whole way, and shorter while something is said at its end)
+            val short = to - 104.dp.toPx()
+            val pale = strings(Color.White, 0.42f, to); val own = strings(accent, 1f, to)
+            val paleShort = strings(Color.White, 0.42f, short); val ownShort = strings(accent, 1f, short)
             val asked = Stroke(2.2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.5.dp.toPx(), 3.5.dp.toPx())))
             val ring = Stroke(1.6.dp.toPx())
             val toYou = Brush.horizontalGradient(listOf(lerp(accent, Color.White, 0.5f), Color.Transparent), 0f, 110.dp.toPx())
@@ -146,8 +149,13 @@ internal fun RootsScore(modifier: Modifier = Modifier, /** The page is awake; at
                     val y = if (s == 0) yE else yA
                     val w = (if (s == 0) 2.4f else 1.6f).dp.toPx()
                     // (in the instrument's colour while the song's bass is the player's, as under the resting record)
-                    if (play.lead < 1f) drawLine(pale, Offset(from, y), Offset(end, y), w, StrokeCap.Round, alpha = 1f - play.lead)
-                    if (play.lead > 0f) drawLine(own, Offset(from, y), Offset(end, y), w, StrokeCap.Round, alpha = play.lead)
+                    for (k in 0..1) {
+                        val part = if (k == 0) 1f - say else say
+                        if (part <= 0f) continue
+                        val stop = if (k == 0) to else short
+                        if (play.lead < 1f) drawLine(if (k == 0) pale else paleShort, Offset(from, y), Offset(stop, y), w, StrokeCap.Round, alpha = (1f - play.lead) * part)
+                        if (play.lead > 0f) drawLine(if (k == 0) own else ownShort, Offset(from, y), Offset(stop, y), w, StrokeCap.Round, alpha = play.lead * part)
+                    }
                     word(names[s], 0, Offset(from - 16.dp.toPx(), y), 0.75f)
                     // (and the same light carries it over)
                     if (play.over > 0f && !still) {
