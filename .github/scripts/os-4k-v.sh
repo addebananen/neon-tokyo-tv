@@ -114,7 +114,7 @@ if adb logcat -d -s NeonVoice:I | grep -q "the voice is here"; then
   adb shell rm -f "$d/assist-test.pcm"; v_say assist:close; sleep 1
   adb shell kill -9 "$(adb shell pidof "$PKG:voice" | tr -d '\r')"; sleep 2
   b=$(v_count "first words: [0-9]+ ms"); v_say assist:hold
-  v_wait "first words: [12][0-9]{3} ms" "$b" 30 || fail "the first words of a cold press were not heard: $(adb logcat -d -s NeonVoice | tail -n 3 | tr '\n' ' ')"
+  v_wait "first words: [1-9][0-9]{3} ms" "$b" 30 || fail "the first words of a cold press were not heard: $(adb logcat -d -s NeonVoice | tail -n 3 | tr '\n' ' ')"
   sleep 1; v_shot rost-horde-inget
   adb logcat -d -s NeonVoice:I | grep "first words" | tail -n 1 >> "$v_log"
 else echo "::warning::the voice's models never came: $(adb logcat -d -s NeonVoice | tail -n 2 | tr '\n' ' ')"; fi

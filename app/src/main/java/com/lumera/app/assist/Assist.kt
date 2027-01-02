@@ -216,7 +216,7 @@ internal object Assist : VoiceHears {
             val ok = withContext(Dispatchers.IO) { VoiceLink.fetch(c) { x -> main.post { if (face is Face.Fetching) face = Face.Fetching(x) else fetched = x } } }
             val aside = fetched != null && Island.toldHere
             fetched = null
-            if (aside) com.lumera.app.os.OsNote.say(c, if (ok) "The voice is here. Hold the microphone and talk" else "The download stopped. Press again", long = true)
+            if (aside) com.lumera.app.os.OsNote.say(c, if (ok) "The voice is here. Hold the microphone and talk" else if (!VoiceLink.fits(c)) "There is no room for the voice. Take something away and press again" else "The download stopped. Press again", long = true)
             if (ok) { learn(); if (face is Face.Fetching) show(Reply(Glyph.Mic, if (sv) "Nu hör jag dig" else "I can hear you now", if (sv) "Håll knappen och säg till exempel ”sätt en timer på tio minuter”" else "Hold the button and say, for example, “set a timer for ten minutes”")) }
             else if (face is Face.Fetching) { face = Face.Fetching(0f, trouble = true, full = !VoiceLink.fits(c)); main.postDelayed({ if ((face as? Face.Fetching)?.trouble == true) close() }, 5_000L) }
         }
