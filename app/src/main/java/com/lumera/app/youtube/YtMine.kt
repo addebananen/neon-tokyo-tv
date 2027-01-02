@@ -31,7 +31,7 @@ internal object YtMine {
 
     fun init(context: Context) { if (app == null) app = context.applicationContext }
 
-    @Synchronized fun turned() { pages.clear(); atDoor = null; hung = null; covers = null; names = null; ownRow = null; leads = null; tints = null; news.value++ }
+    @Synchronized fun turned() { pages.clear(); atDoor = null; hung = null; covers = null; names = null; ownRow = null; leads = null; tints = null; largeNow = null; news.value++ }
 
     // ── The rows ──────────────────────────────────────────────────────────────────────
 
@@ -107,7 +107,7 @@ internal object YtMine {
     @Synchronized fun door(): List<YtVideo> = atDoor ?: read("door").also { if (app != null) atDoor = it }
 
     /** Whether [v] is something one goes back to and can be opened from its name alone: a channel, a show, a record, a list. */
-    fun doorFits(v: YtVideo): Boolean = !v.playable && !v.id.startsWith(YtWhen.FOLD) && v.id != YtSession.CARD && !v.id.startsWith(MusicDiary.CARD) &&
+    fun doorFits(v: YtVideo): Boolean = !v.playable && !v.id.startsWith(YtFrames.CARD) && !v.id.startsWith(YtWhen.FOLD) && v.id != YtSession.CARD && !v.id.startsWith(MusicDiary.CARD) &&
         (v.id.startsWith(YtShows.CARD) || KeptPages.opens(v))
 
     fun byDoor(id: String): Boolean = door().any { it.id == id }
@@ -224,11 +224,21 @@ internal object YtMine {
     const val ROW_ID = "own-row"
     fun rowName(): String = calls(ROW_ID) ?: ROW
 
+    private var largeNow: Boolean? = null
+    /** Its cards larger than the other rows', by one's own choice. */
+    @Synchronized fun large(): Boolean = largeNow ?: (prefs()?.getBoolean("row_large", false) == true).also { if (app != null) largeNow = it }
+    @Synchronized fun setLarge(on: Boolean) {
+        largeNow = on
+        runCatching { prefs()?.edit()?.putBoolean("row_large", on)?.apply() }
+        news.value++
+        Log.i("NeonYouTube", "mine: your row in ${if (on) "larger" else "the other rows'"} cards")
+    }
+
     /** [ids] with [id] carried [by] places along; null: it stands at the end already, or isn't there. */
-    fun stepped(ids: List<String>, id: String, by: Int): List<String>? {
+    fun stepped(ids: List<String>, id: String, by: Int, /** those of them the row shows: what leads Home stands in it unseen, and a step past it moved nothing (critic round 79) */ shown: List<String> = ids): List<String>? {
         val at = ids.indexOf(id)
-        val to = at + by
-        if (at < 0 || to !in ids.indices) return null
+        val to = shown.getOrNull(shown.indexOf(id) + by)?.let { ids.indexOf(it) } ?: -1
+        if (at < 0 || id !in shown || to < 0) return null
         return ids.toMutableList().apply { add(to, removeAt(at)) }
     }
 

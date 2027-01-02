@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -79,6 +80,8 @@ internal fun NameTyping(
     ideas: List<String> = emptyList(),
     /** stands between the name and the keys, and takes the focus with Up from them (the colours of [YtTints]) */
     over: (@Composable () -> Unit)? = null,
+    /** with names ready over the keys: each row a little lower, so the buttons stand whole under them */
+    tight: Boolean = false,
     onDone: (String?) -> Unit
 ) {
     var name by remember { mutableStateOf(was) }
@@ -105,6 +108,9 @@ internal fun NameTyping(
     if (active) com.lumera.app.remote_input.phone.PhoneTypes(name, hint = hint, app = "YouTube", onSubmit = { finish() }) { set(it) }
     DisposableEffect(Unit) { onDispose { YtNaming.closed++ } }
 
+    val tall = if (tight) 33.dp else KEY_TALL
+    // (the chips carry air under them for a chosen one's dot, which none here has)
+    val chips = if (tight) Modifier.height(42.dp).wrapContentHeight(Alignment.Top, unbounded = true) else Modifier
     Column(
         Modifier
             .onFocusChanged { inside = it.hasFocus }
@@ -125,7 +131,7 @@ internal fun NameTyping(
     ) {
         NameBox(name, hint)
         if (note != null) Text(note, style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(top = 8.dp))
-        if (ideas.isNotEmpty()) Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (ideas.isNotEmpty()) Row(Modifier.padding(top = 12.dp).then(chips), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ideas.forEachIndexed { i, idea ->
                 TextChip(idea, modifier = Modifier.focusProperties {
                     up = FocusRequester.Cancel
@@ -141,7 +147,7 @@ internal fun NameTyping(
                     row.forEachIndexed { c, k ->
                         val i = r * 6 + c
                         val shown = if (caps && !signs) k.uppercase() else k
-                        KbKey(shown, keys[i], { last = i }, tall = KEY_TALL, edge = Modifier.focusProperties {
+                        KbKey(shown, keys[i], { last = i }, tall = tall, edge = Modifier.focusProperties {
                             if (c == 0) left = FocusRequester.Cancel
                             if (c == row.lastIndex) right = FocusRequester.Cancel
                             if (r == 0 && ideas.isEmpty() && over == null) up = FocusRequester.Cancel
@@ -152,15 +158,15 @@ internal fun NameTyping(
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 val low = Modifier.focusProperties { down = doneChip }
                 KbKey(null, keys[SHIFT], { last = SHIFT }, icon = Icons.Rounded.KeyboardCapslock, label = "Capital letter", weight = 1.2f, lit = caps && !signs,
-                    tall = KEY_TALL, edge = Modifier.focusProperties { down = doneChip; left = FocusRequester.Cancel }) { if (signs) signs = false else caps = !caps }
-                KbKey(if (signs) "ABC" else "&123", keys[SIGNS], { last = SIGNS }, weight = 1.4f, small = true, tall = KEY_TALL, edge = low) { signs = !signs }
-                KbKey(null, keys[SPACE], { last = SPACE }, icon = Icons.Rounded.SpaceBar, label = "Space", weight = 2.6f, tall = KEY_TALL, edge = low) { byHand[0] = false; space() }
-                KbKey(null, keys[DELETE], { last = DELETE }, icon = Icons.AutoMirrored.Rounded.Backspace, label = "Delete", weight = 1.2f, tall = KEY_TALL, edge = low) { byHand[0] = false; set(name.dropLast(1)) }
+                    tall = tall, edge = Modifier.focusProperties { down = doneChip; left = FocusRequester.Cancel }) { if (signs) signs = false else caps = !caps }
+                KbKey(if (signs) "ABC" else "&123", keys[SIGNS], { last = SIGNS }, weight = 1.4f, small = true, tall = tall, edge = low) { signs = !signs }
+                KbKey(null, keys[SPACE], { last = SPACE }, icon = Icons.Rounded.SpaceBar, label = "Space", weight = 2.6f, tall = tall, edge = low) { byHand[0] = false; space() }
+                KbKey(null, keys[DELETE], { last = DELETE }, icon = Icons.AutoMirrored.Rounded.Backspace, label = "Delete", weight = 1.2f, tall = tall, edge = low) { byHand[0] = false; set(name.dropLast(1)) }
                 KbKey(null, keys[CLEAR], { last = CLEAR }, icon = Icons.Rounded.Clear, label = "Clear", weight = 1.2f,
-                    tall = KEY_TALL, edge = Modifier.focusProperties { down = doneChip; right = FocusRequester.Cancel }) { byHand[0] = false; set("") }
+                    tall = tall, edge = Modifier.focusProperties { down = doneChip; right = FocusRequester.Cancel }) { byHand[0] = false; set("") }
             }
         }
-        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.padding(top = 12.dp).then(chips), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TextChip(done, lit = name.isNotBlank(), modifier = Modifier.focusRequester(doneChip).focusProperties { left = FocusRequester.Cancel; down = FocusRequester.Cancel; up = keys[SHIFT] }) { finish() }
             TextChip("Cancel", modifier = Modifier.focusProperties { right = FocusRequester.Cancel; down = FocusRequester.Cancel; up = keys[SIGNS] }) { onDone(null) }
         }
@@ -200,19 +206,22 @@ private val TINTS = listOf(Color(0xFF58C7C0), Color(0xFFF2B056), Color(0xFFB48CF
  * 77: he could move and name things, and make none of them look his).
  */
 @Composable
-internal fun YtTints(card: com.lumera.app.youtube.YtVideo) {
+internal fun YtTints(card: com.lumera.app.youtube.YtVideo, /** it has a picture to take one from (a row has none) */ pictured: Boolean = true) {
     val mine = com.lumera.app.youtube.YtMine
     val id = remember(card) { mine.idOf(card) }
     val news by mine.news.collectAsState()
     val now = remember(id, news) { mine.tint(id)?.let { Color(it) } }
     val context = androidx.compose.ui.platform.LocalContext.current
     val its by androidx.compose.runtime.produceState<Color?>(null, card.thumb) {
-        value = runCatching { ambientOf(context, card.thumb) }.getOrNull()?.takeIf { it.alpha > 0f }?.let { c -> androidx.compose.ui.graphics.lerp(c, Color.White, 0.18f).copy(alpha = 1f) }
+        if (pictured) value = runCatching { ambientOf(context, card.thumb) }.getOrNull()?.takeIf { it.alpha > 0f }?.let { c -> androidx.compose.ui.graphics.lerp(c, Color.White, 0.18f).copy(alpha = 1f) }
     }
     // (its place kept from the start: found a moment later, it pushed another colour in under the focus; critic round 78)
-    val all = listOf<Color?>(null, its) + TINTS
-    val called = listOf("YouTube\u2019s red", "From its picture", "Sea", "Amber", "Violet")
+    val all = (if (pictured) listOf<Color?>(null, its) else listOf<Color?>(null)) + TINTS
+    val called = if (pictured) listOf("YouTube\u2019s red", "From its picture", "Sea", "Amber", "Violet") else listOf("As the others", "Sea", "Amber", "Violet")
     var held by remember { mutableIntStateOf(-1) }
+    // (pressed before the picture's colour is known: taken as it comes, not a press that did nothing; critic round 79)
+    var wanted by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(its, wanted) { its?.let { c -> if (wanted) { wanted = false; mine.setTint(id, c.toArgb()) } } }
     Row(Modifier.padding(top = 12.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         all.forEachIndexed { i, c ->
             var here by remember { mutableStateOf(false) }
@@ -224,9 +233,9 @@ internal fun YtTints(card: com.lumera.app.youtube.YtVideo) {
                     .drawBehind {
                         if (here) drawCircle(Color.White, size.minDimension / 2f + 4.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx()))
                         if (i > 0 && c == null) drawCircle(Color.White, size.minDimension / 2f - 1.dp.toPx(), alpha = 0.28f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())) else drawCircle(c ?: LitRed)
-                        if (on) drawCircle(Yt.Night, 4.dp.toPx())
+                        if (on || (c == null && i == 1 && wanted)) drawCircle(if (c == null && i == 1) Color.White else Yt.Night, 4.dp.toPx())
                     }
-                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClickLabel = called[i]) { if (i == 0 || c != null) mine.setTint(id, c?.toArgb()) }
+                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClickLabel = called[i]) { if (i == 0 || c != null) { wanted = false; mine.setTint(id, c?.toArgb()) } else wanted = true }
             )
         }
         // (each says its name; what is chosen shows on its cards and by its name everywhere)

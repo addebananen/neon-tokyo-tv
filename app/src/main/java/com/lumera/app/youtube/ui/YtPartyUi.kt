@@ -754,18 +754,18 @@ private fun PartyLately(info: YtParty.Info) {
     }
 }
 
-/** Neon Tokyo OS: before anyone has come, the places they will have: four chairs in the room, the first of them pulled out. */
+/** Neon Tokyo OS: before anyone has come, the place the first of them will have. */
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.EmptyChairs() {
-    Column(Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        for (i in 0 until 4) Row(Modifier.graphicsLayer { alpha = 1f - 0.24f * i }, verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).border(1.5.dp, Color.White.copy(alpha = if (i == 0) 0.5f else 0.2f), CircleShape))
+    // (one ring and two lines: three ghosts under it read as guests still loading; looks critics round 78 and 79)
+    Column(Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).border(1.5.dp, Color.White.copy(alpha = 0.5f), CircleShape))
             Spacer(Modifier.width(14.dp))
-            if (i == 0) Column {
+            Column {
                 Text("The first one in sits here", style = Yt.body(16.sp, Yt.Text, FontWeight.Medium), maxLines = 1)
                 Text("Their name, and the song they picked", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
             }
-            else Box(Modifier.width((150 - 22 * i).dp).height(9.dp).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.08f)))
         }
     }
 }
@@ -794,7 +794,7 @@ private fun BigCode(info: YtParty.Info) {
         Text(info.shortUrl.replaceFirst(".io/", ".io/\u200B"), style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
     }
 }
-private val BIG_QR = 192.dp
+private val BIG_QR = 168.dp
 
 /** How the room is doing, in a word: during its last round it read "open", with nothing more to put in (looks critic round 48). */
 internal fun partyWord(info: YtParty.Info): String = "PARTY \u00B7 " + when {

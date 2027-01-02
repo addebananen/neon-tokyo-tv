@@ -397,6 +397,8 @@ fun YtMusicScreen(
                         val way = when (e.key) { Key.DirectionLeft -> -1; Key.DirectionRight -> 1; else -> 0 }
                         if (way != 0 || ok || e.key == Key.DirectionUp || e.key == Key.DirectionDown) {
                             if (e.type == KeyEventType.KeyDown && way != 0) YtRestLook.turn(way)
+                            // (one's own wall hangs three ways: Up and Down go through them)
+                            if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0 && (e.key == Key.DirectionUp || e.key == Key.DirectionDown)) YtRestLook.hangAnew(if (e.key == Key.DirectionDown) 1 else -1)
                             // (on the lift, which would wake the screen it is kept for)
                             if (e.type == KeyEventType.KeyUp && ok) YtRestLook.keep(context)
                             return@onPreviewKeyEvent true

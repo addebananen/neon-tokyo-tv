@@ -48,22 +48,39 @@ internal object KeptPages {
     /** Home as it was kept, read while the box came up ([ahead]); good for the first opening alone. */
     private class Ahead(val page: Page, val written: Long)
     @Volatile private var first: Ahead? = null
+    /** Counted down once [ahead] is through: an opening a moment before it waits that moment ([takeAhead]). */
+    private val aheadDone = java.util.concurrent.CountDownLatch(1)
+    @Volatile private var aheadGoing = false
 
-    /** From the worker that warms the box as it starts: YouTube's first frame has its rows, not the one after the disk answered (critic round 78). */
+    /**
+     * As the box's app starts, on a thread of its own: YouTube's first frame has its rows, not the one after the disk
+     * answered (critic round 78). Known to be on its way before any screen is made, so one that opens at once waits for it.
+     */
     fun ahead(context: Context) {
+        aheadGoing = true
+        kotlin.concurrent.thread(name = "neon-youtube-home", isDaemon = true) { try { runCatching { readAhead(context) } } finally { aheadDone.countDown() } }
+    }
+
+    private fun readAhead(context: Context) {
         init(context)
         // (a guest's box, or one where nobody has been: nothing to have ready)
         if (context.getSharedPreferences("yt_guest", Context.MODE_PRIVATE).getBoolean("on", false)) return
         val f = file("home")?.takeIf { it.isFile } ?: return
         val at = f.lastModified()
+        // (its pictures beside it, both there when it is taken: one after the other took twice as long; critic round 79)
+        val pictures = f.parentFile?.let { d -> kotlin.concurrent.thread(name = "neon-youtube-pictures", isDaemon = true) { YtSmall.read(d) } }
         first = read("home")?.let { Ahead(it, at) }
+        pictures?.join(400)
         if (first != null) Log.i("NeonYouTube", "home ready from disk as the box came up")
     }
 
     /** [ahead]'s page, once: null when it was written anew since, or a guest has the TV. */
     fun takeAhead(tab: String): Page? {
-        val a = first ?: return null
         if (tab != "home") return null
+        // (YouTube is what started the box's app: the page is being read this very moment. A few
+        // hundredths before the window's first frame, rather than a first frame of the rail alone)
+        if (aheadGoing && aheadDone.count > 0) runCatching { aheadDone.await(250, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        val a = first ?: return null
         first = null
         return a.page.takeIf { !YtGuest.has() && file(tab)?.lastModified() == a.written }
     }
@@ -109,9 +126,19 @@ internal object KeptPages {
         if (written.put(tab, sum) != sum) Log.i("NeonYouTube", "$tab kept on disk: ${rows.length()} rows, ${extras.length()} beside them")
     }
 
+    /** Home's pictures kept small beside it, once they have come (off the main thread). */
+    suspend fun keepPictures(page: Page, lead: YtVideo?) {
+        val ctx = app ?: return
+        YtSmall.keep(ctx, File(ctx.filesDir, DIR), page, lead)
+    }
+
+    /** ... and read again where [ahead] was not there to do it. */
+    fun readPictures() { app?.let { YtSmall.read(File(it.filesDir, DIR)) } }
+
     /** Every tab's page thrown away (another account). */
     @Synchronized fun clear() {
         written.clear()
+        YtSmall.clear()
         app?.let { runCatching { File(it.filesDir, DIR).deleteRecursively() } }
     }
 

@@ -168,6 +168,16 @@ class YtSettings private constructor(private val own: SharedPreferences, private
         get() = prefs.getString("rest_look", null) ?: "sleeve"
         set(value) = prefs.edit().putString("rest_look", value).apply()
 
+    /** Neon Tokyo OS: how one's own wall of sleeves hangs ([com.lumera.app.youtube.ui.WallHang]'s key). */
+    var wallHang: String
+        get() = prefs.getString("wall_hang", null) ?: "even"
+        set(value) = prefs.edit().putString("wall_hang", value).apply()
+
+    /** Neon Tokyo OS: how often Play of a paused video has said that holding it keeps the frame, and whether one has. */
+    var frameHints: Int
+        get() = prefs.getInt("frame_hints", 0)
+        set(value) = prefs.edit().putInt("frame_hints", value).apply()
+
     /** Neon Tokyo OS: which way the music's radio leans ([YtSteer], as its place in it). */
     var radioLeans: Int
         get() = prefs.getInt("radio_leans", 0)

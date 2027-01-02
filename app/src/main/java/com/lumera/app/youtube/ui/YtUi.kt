@@ -443,6 +443,29 @@ internal suspend fun restThenWarm(v: YtVideo, page: Boolean = false, rest: Long 
     while (!(if (page) com.lumera.app.youtube.YtPagesKept.warm(v) else com.lumera.app.youtube.YtPlayback.warm(v))) delay(1_500)
 }
 
+/** [b] over the whole of it, its middle kept, as a picture that is cropped to its card. */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStamp(b: androidx.compose.ui.graphics.ImageBitmap) {
+    val k = minOf(b.width / size.width, b.height / size.height)
+    val w = (size.width * k).toInt().coerceIn(1, b.width)
+    val h = (size.height * k).toInt().coerceIn(1, b.height)
+    drawImage(b, androidx.compose.ui.unit.IntOffset((b.width - w) / 2, (b.height - h) / 2), androidx.compose.ui.unit.IntSize(w, h),
+        dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt() + 1, size.height.toInt() + 1), filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
+}
+
+/**
+ * The colours of the picture at [url] and nothing of what is written in it: sixteen dots by nine, grown
+ * soft. What stands at once where a picture is on its way and words lie over it (looks critic round 79).
+ */
+@Composable
+internal fun YtWash(url: String?, alpha: Float, modifier: Modifier = Modifier) {
+    if (url.isNullOrBlank()) return
+    val context = LocalContext.current
+    AsyncImage(
+        remember(url) { ImageRequest.Builder(context).data(url).size(16, 9).memoryCacheKey("lead-soft:$url").noBars().build() }, null,
+        contentScale = ContentScale.Crop, modifier = modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }
+    )
+}
+
 /**
  * A YouTube card: 16:9 picture (square for music, round for channels), title and channel under it.
  * Focus lifts it with a spring and lights a neon edge; the picture zooms in slowly behind the edge.
@@ -515,6 +538,9 @@ fun YtCard(
     // (where the picture lies in memory: the card grows into the player with it, see [YtFlight])
     val picKey = remember(request.data) { arrayOfNulls<coil.memory.MemoryCache.Key>(1) }
     val waitBreath = if (com.lumera.app.os.NeonOs.active && !picCame) loadingBreath() else null
+    // (what it looked like when Home was kept, a stamp of it: drawn large it is the picture out of focus, and
+    // the sharp one comes in over it; every cold start stood on flat plates; critic round 79)
+    val stamp = if (com.lumera.app.os.NeonOs.active && !picCame && !channel && !vertical) remember(video.id) { com.lumera.app.youtube.YtSmall.of(video.id) } else null
     val waitTint = if (com.lumera.app.os.NeonOs.active) remember(video.channel, video.title) {
         androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(video.channel.ifBlank { video.title }.ifBlank { "?" }), Yt.Raised, 0.8f)
     } else Yt.Raised
@@ -551,7 +577,7 @@ fun YtCard(
                     scaleX = s; scaleY = s
                 }
                 .ytFocusRing(Color.White, if (channel) width / 2 else Yt.CardCorner) { if (com.lumera.app.os.NeonOs.active) (if (focused) 1f else 0f) else ringed }
-                .then(if (tint != null || (!(com.lumera.app.os.NeonOs.active && !YtLooks.current.thread) && !square && !vertical && !channel && video.kind == YtVideo.Kind.Video)) Modifier.ytThread(tint ?: LitRed) { lift } else Modifier)
+                .then(if (tint != null || (!(com.lumera.app.os.NeonOs.active && !YtLooks.current.thread) && !square && !vertical && !channel && video.kind == YtVideo.Kind.Video)) Modifier.ytThread(tint ?: LitRed) { /* gone with the focus: the row had moved on with a red line left under the old card; looks critic round 79 */ if (!com.lumera.app.os.NeonOs.active || focused) lift else 0f } else Modifier)
                 // (Play from its menu: the record's songs are on their way, and its card says so; critic round 74)
                 .then(if (asksNow) Modifier.ytThread { 1f } else Modifier)
                 .clip(cardShape)
@@ -561,6 +587,7 @@ fun YtCard(
                 // reads as cards on their way, not empty navy squares: looks critic round 22)
                 .then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind {
                     drawRect(Yt.Raised)
+                    if (stamp != null) { drawStamp(stamp); return@drawBehind }
                     drawRect(waitTint, alpha = waitBreath?.value ?: 1f)
                     // (a sleeve still to come is a plain breathing plate: a row of play marks on grey
                     // read as pictures that failed; looks critic round 40, m-144)
@@ -1112,7 +1139,7 @@ fun YtRowView(
         val give = remember { androidx.compose.animation.core.Animatable(0f) }
         // (in the OS where there is more than the row shows without a step: two lists had a tile for "all" of
         // them, and one video had one as large as itself; looks critics round 75 and 76)
-        val seeAllShown = onSeeAll != null && if (com.lumera.app.os.NeonOs.active) row.canGrow || row.items.size > 4 else row.items.size > 1
+        val seeAllShown = onSeeAll != null && if (com.lumera.app.os.NeonOs.active) row.canGrow || row.items.size > 4 || (row.title == com.lumera.app.youtube.YtFrames.ROW && row.raw == null && row.items.size > 1) else row.items.size > 1
         val giving = rememberCoroutineScope()
         LazyRow(
             state = state,
@@ -1311,6 +1338,14 @@ fun YtSkeletonRows(
     }
 }
 
+/** Nothing at first, and there only once the wait is one: what is mostly quicker than that never shows as grey plates. */
+@Composable
+internal fun Modifier.lateIn(afterMs: Long = 900): Modifier {
+    val late = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { delay(afterMs); late.animateTo(1f, tween(260)) }
+    return graphicsLayer { alpha = late.value }
+}
+
 /** Neon Tokyo OS: a row of cards on their way, as the cards will stand. */
 @Composable
 internal fun CardsComing(modifier: Modifier = Modifier, square: Boolean = false) {
@@ -1360,7 +1395,7 @@ internal fun AlbumWaiting(title: String, eyebrow: String) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { listOf(96, 88, 80, 72).forEach { bar(it.dp, 43.dp) } }
             }
         }
-        repeat(6) { i -> bar(listOf(280, 220, 250, 190, 160, 210)[i].dp, 11.dp, Modifier.padding(start = 20.dp, top = 13.dp, bottom = 13.dp)) }
+        SongsComing()
     }
 }
 

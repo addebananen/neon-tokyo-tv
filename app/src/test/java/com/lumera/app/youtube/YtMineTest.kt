@@ -42,6 +42,9 @@ class YtMineTest {
         assertEquals(listOf("a", "c", "b"), YtMine.stepped(row, "c", -1))
         assertEquals(null, YtMine.stepped(row, "c", 1))
         assertEquals(null, YtMine.stepped(row, "x", 1))
+        // (one of them leads Home and isn't seen in the row: a step goes past it)
+        assertEquals(listOf("b", "c", "a"), YtMine.stepped(row, "a", 1, listOf("a", "c")))
+        assertEquals(null, YtMine.stepped(row, "c", 1, listOf("a", "c")))
     }
 
     @Test fun `what is hung by hand stays put and nothing else takes its place`() {

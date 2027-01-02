@@ -1543,7 +1543,7 @@ private fun SearchResults(
                             is Hit.Channel -> ChannelHit(h.video, m, onFocused = { onFocused(h.video) }) { open(h.video, h.row, false) }
                             is Hit.Top -> TopHit(h.video, m, onFocused = { onFocused(h.video) }) { open(h.video, h.row, false) }
                             is Hit.Series -> SeriesHit(h.video, h.show, m, onFocused = { onFocused(h.video) }) { open(h.video, h.row, false) }
-                            is Hit.Card -> if (h.video.id.startsWith(COMING)) CardComing(rememberOsBreath()) else YtCard(
+                            is Hit.Card -> if (h.video.id.startsWith(COMING)) CardComing(rememberOsBreath(), Modifier.lateIn()) else YtCard(
                                 h.video,
                                 onClick = { open(h.video, h.row, h.video.kind == YtVideo.Kind.Music) },
                                 onFocused = { onFocused(h.video) },
@@ -1573,7 +1573,7 @@ private fun SearchResults(
                     part(shortsAt, hits.size)
                     // (more of it is on its way: its places, so Down never meets the page's bare end)
                     if (com.lumera.app.os.NeonOs.active && hits.size > 2 && results.rows.any { it.canGrow }) {
-                        items(if (sleeves) 4 else 3, key = { "more-coming$it" }) { CardComing(rememberOsBreath(), square = sleeves) }
+                        items(if (sleeves) 4 else 3, key = { "more-coming$it" }) { CardComing(rememberOsBreath(), Modifier.lateIn(1_200), square = sleeves) }
                     }
                 }
             }
@@ -1601,7 +1601,7 @@ private fun HitsComing(modifier: Modifier = Modifier, wide: Boolean = false, squ
                 OsGhostLine(breath, 140.dp, 11.dp, Modifier.padding(top = 12.dp))
             }
         }
-        repeat(lines) { Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { repeat(if (square) 4 else 3) { CardComing(breath, Modifier.weight(1f), square) } } }
+        repeat(lines) { Row(Modifier.lateIn(), horizontalArrangement = Arrangement.spacedBy(16.dp)) { repeat(if (square) 4 else 3) { CardComing(breath, Modifier.weight(1f), square) } } }
     }
 }
 private val TOP_HIT = 132.dp
@@ -1617,7 +1617,7 @@ private fun ShelvesComing(inset: androidx.compose.ui.unit.Dp, wide: Boolean, mod
         }
         repeat(2) {
             OsGhostLine(breath, 120.dp, 13.dp, Modifier.padding(start = inset, top = 24.dp, bottom = 14.dp))
-            CardsComing(Modifier.padding(start = inset), square = true)
+            CardsComing(Modifier.padding(start = inset).lateIn(), square = true)
         }
     }
 }

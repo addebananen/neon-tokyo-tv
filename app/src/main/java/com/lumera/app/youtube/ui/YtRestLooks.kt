@@ -79,6 +79,36 @@ internal enum class RestLook(val key: String, val title: String, /** the sleeve 
     }
 }
 
+/** How one's own wall hangs. */
+internal enum class WallHang(val key: String, val title: String) {
+    /** All of a size, in lines. */
+    Even("even", "Even"),
+    /** Large ones among small. */
+    Mixed("mixed", "Large and small"),
+    /** The whole of it a little aslant. */
+    Tilted("tilted", "Tilted");
+
+    companion object { fun of(key: String?): WallHang = entries.firstOrNull { it.key == key } ?: Even }
+}
+
+/** A place on the wall: its left and its top in sleeves from the one that plays (three by three, at 0, 0), and how many wide it is. */
+internal class WallSpot(val c: Float, val r: Float, val s: Float = 1f)
+
+/** The places of a wall hung [how], none of them over the sleeve that plays. */
+internal fun wallSpots(how: WallHang): List<WallSpot> {
+    val (cols, rows) = if (how == WallHang.Tilted) (-2..8) to (-2..4) else (-1..7) to (-1..3)
+    val cells = rows.flatMap { r -> cols.map { c -> c to r } }.filterNot { (c, r) -> c in 0..2 && r in 0..2 }
+    if (how != WallHang.Mixed) return cells.map { (c, r) -> WallSpot(c.toFloat(), r.toFloat()) }
+    // (four in one where there is room for it, one in four round the sleeve; the same wall every time)
+    val large = listOf(3 to -1, 5 to 0, 3 to 1, 6 to 2)
+    val under = large.flatMapTo(HashSet()) { (c, r) -> listOf(c to r, c + 1 to r, c to r + 1, c + 1 to r + 1) }
+    val small = setOf(0 to -1, 2 to -1, -1 to 1, 1 to 3, -1 to 3, 5 to -1, 7 to 1)
+    return large.map { (c, r) -> WallSpot(c.toFloat(), r.toFloat(), 2f) } + cells.filterNot { it in under }.flatMap { (c, r) ->
+        if (c to r !in small) listOf(WallSpot(c.toFloat(), r.toFloat()))
+        else listOf(0f to 0f, 0.5f to 0f, 0f to 0.5f, 0.5f to 0.5f).map { (x, y) -> WallSpot(c + x, r + y, 0.5f) }
+    }
+}
+
 /** The look at rest, and whether it is being chosen now. */
 internal object YtRestLook {
     private var read by mutableStateOf<RestLook?>(null)
@@ -90,12 +120,22 @@ internal object YtRestLook {
         private set
     val now: RestLook get() = trying ?: read ?: RestLook.Sleeve
     val choosing: Boolean get() = trying != null
+    /** How the wall hangs, and how it is being tried. */
+    private var hangRead by mutableStateOf(WallHang.Even)
+    private var hangTrying by mutableStateOf<WallHang?>(null)
+    val hang: WallHang get() = hangTrying ?: hangRead
+    fun hangAnew(by: Int) {
+        if (!choosing || now != RestLook.Wall) return
+        hangTrying = WallHang.entries[(hang.ordinal + by).mod(WallHang.entries.size)]
+        android.util.Log.i("NeonYouTube", "rest look: the wall hung ${hang.key}")
+    }
 
     fun init(context: android.content.Context) {
         if (read != null) return
         val s = YtSettings.get(context)
         unchosen = !s.restLookChosen
         read = RestLook.of(s.restLook)
+        hangRead = WallHang.of(s.wallHang)
     }
     /** So many covers of one's own are known now. */
     fun filled(covers: Int) {
@@ -106,8 +146,11 @@ internal object YtRestLook {
     }
     fun choose() { trying = now }
     fun turn(by: Int) { with(RestLook) { trying = now.step(by) }; android.util.Log.i("NeonYouTube", "rest look: ${now.key}") }
-    fun keep(context: android.content.Context) { trying?.let { set(context, it) }; trying = null }
-    fun leave() { trying = null }
+    fun keep(context: android.content.Context) {
+        trying?.let { set(context, it) }; trying = null
+        hangTrying?.let { hangRead = it; YtSettings.get(context).wallHang = it.key }; hangTrying = null
+    }
+    fun leave() { trying = null; hangTrying = null }
     fun set(context: android.content.Context, look: RestLook) {
         read = look
         unchosen = false
@@ -139,7 +182,7 @@ internal fun RestLookBar(modifier: Modifier) {
                     )
                 }
             }
-            Text("While your music plays. OK keeps it", style = Yt.body(13.sp, Color.White.copy(alpha = 0.72f), FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 10.dp))
+            Text(if (YtRestLook.now == RestLook.Wall) "${YtRestLook.hang.title}. Up and Down hang it another way, OK keeps it" else "While your music plays. OK keeps it", style = Yt.body(13.sp, Color.White.copy(alpha = 0.72f), FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 10.dp))
         }
     }
 }
@@ -349,13 +392,19 @@ private const val WALL_MOST = 90
 @Composable
 internal fun RestWall(covers: List<String>, /** the one playing: large in the middle, so nowhere else */ playing: String?, light: androidx.compose.ui.graphics.ColorFilter?, left: Dp, top: Dp, side: Dp, shown: () -> Float, /** how clear its lowest row is */ foot: () -> Float = { 1f }, place: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit) {
     if (covers.isEmpty()) return
+    // (hung another way while it is chosen: the one goes as the other comes)
+    Crossfade(YtRestLook.hang, animationSpec = tween(360), label = "wallHang") { how -> Hung(how, covers, playing, light, left, top, side, shown, foot, place) }
+}
+
+@Composable
+private fun Hung(how: WallHang, covers: List<String>, playing: String?, light: androidx.compose.ui.graphics.ColorFilter?, left: Dp, top: Dp, side: Dp, shown: () -> Float, foot: () -> Float, place: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit) {
     val gap = 8.dp
     val tile = (side - gap * 2) / 3
-    val spots = remember { (-1..3).flatMap { row -> (-1..7).map { col -> col to row } }.filterNot { (c, r) -> c in 0..2 && r in 0..2 } }
+    val spots = remember(how) { wallSpots(how) }
     // (which cover hangs where: each once while there are enough of them, never the same beside itself)
     // (those hung by hand, the first of them, in the places nearest the sleeve, and there they stay)
-    val mine = remember(covers) { com.lumera.app.youtube.YtMine.wall().count { h -> covers.any { coverOf(it) == coverOf(h.cover) } }.coerceAtMost(spots.count { it.first <= 2 }) }
-    val stays = remember(mine) { spots.indices.sortedBy { i -> spots[i].let { (c, r) -> kotlin.math.hypot(c - 1.0, r - 1.0) + (if (c > 2) 10 else 0) } }.take(mine) }
+    val mine = remember(covers) { com.lumera.app.youtube.YtMine.wall().count { h -> covers.any { coverOf(it) == coverOf(h.cover) } }.coerceAtMost(spots.count { it.c < 3f }) }
+    val stays = remember(mine) { spots.indices.sortedBy { i -> spots[i].let { kotlin.math.hypot(it.c + (it.s - 1f) / 2 - 1.0, it.r + (it.s - 1f) / 2 - 1.0) + (if (it.c >= 3f) 10 else 0) } }.take(mine) }
     val hung = remember(covers) { androidx.compose.runtime.mutableStateListOf<Int>().apply { addAll(wallHung(spots.size, covers.size, stays)) } }
     LaunchedEffect(covers) {
         if (OsAccess.still || covers.size < 3) return@LaunchedEffect
@@ -364,16 +413,20 @@ internal fun RestWall(covers: List<String>, /** the one playing: large in the mi
         while (true) {
             com.lumera.app.youtube.delayInFront(6_000)
             // (seen ones only: not those under the words)
-            val at = spots.indices.filter { spots[it].first <= 3 && it !in stays }.randomOrNull(r) ?: return@LaunchedEffect
+            val at = spots.indices.filter { spots[it].c < 4f && it !in stays }.randomOrNull(r) ?: return@LaunchedEffect
             var pick = next++ % covers.size
             if (pick in hung) pick = covers.indices.firstOrNull { it !in hung } ?: (stays.size until covers.size).randomOrNull(r) ?: pick
             hung[at] = pick
         }
     }
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown(); place() }) {
-        spots.forEachIndexed { i, (col, row) ->
-            val near = if (col <= 2) 0.62f else 0.17f
-            Box(Modifier.offset(left + (tile + gap) * col, top + (tile + gap) * row).size(tile).graphicsLayer { alpha = if (row == 3) near * foot() else near; shape = RoundedCornerShape(8.dp); clip = true }.background(Yt.Raised)) {
+    Box(Modifier.fillMaxSize().graphicsLayer {
+        alpha = shown(); place()
+        // (about the middle of the sleeve that plays, which hangs straight)
+        if (how == WallHang.Tilted) { rotationZ = -6f; transformOrigin = androidx.compose.ui.graphics.TransformOrigin((left + side / 2).toPx() / size.width, (top + side / 2).toPx() / size.height) }
+    }) {
+        spots.forEachIndexed { i, at ->
+            val near = if (at.c < 3f) 0.62f else 0.17f
+            Box(Modifier.offset(left + (tile + gap) * at.c, top + (tile + gap) * at.r).size((tile + gap) * at.s - gap).graphicsLayer { alpha = if (at.r >= 3f) near * foot() else near; shape = RoundedCornerShape(8.dp); clip = true }.background(Yt.Raised)) {
                 // (its place taken by one that hangs nowhere, so no song's turn moves the whole wall)
                 val here = covers[hung[i].coerceIn(covers.indices)]
                 val shows = if (playing == null || coverOf(here) != playing) here else covers.indices.firstOrNull { it !in hung && coverOf(covers[it]) != playing }?.let { covers[it] }
