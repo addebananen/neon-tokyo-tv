@@ -324,8 +324,13 @@ internal object Assist : VoiceHears {
         return Reply(Glyph.Undo, if (sv) "Ångrat" else "Undone")
     }
 
-    /** Shows [r], says it where it should be heard, and goes when it has been read. */
+    /** The one who is only being met just now, whoever this profile talks with. */
+    var guest: AssistVoice? = null
+        private set
+
+    /** Shows [said], says it where it should be heard, and goes when it has been read. */
     fun show(said: Reply, by: AssistVoice? = null) {
+        guest = by
         val c = box ?: return
         val r = AssistDo.fits(said).let { if (it == said.act) said else said.copy(act = it) }
         main.removeCallbacks(goes)

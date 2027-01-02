@@ -70,7 +70,7 @@ internal class IslandKeeper(private val service: Context, private val handler: H
         val profile = HomeProfiles.get(service).active()
         if (profile.id != whose) { whose = profile.id; told.clear(); Calendars.refresh(service, profile.id, force = true, now = now) } else Calendars.refresh(service, profile.id, now = now)
         Island.accent = profile.style.look.accent
-        AssistPrefs.voice(service, profile.id).let { if (it != Island.voice) Island.voice = it }
+        (Assist.guest ?: AssistPrefs.voice(service, profile.id)).let { if (it != Island.voice) Island.voice = it }
         val home = NeonOverlayService.screenInFront?.endsWith("NeonHomeActivity") == true
         val drops = ArrayList<Drop>()
         for (t in AssistTimers.timers) {

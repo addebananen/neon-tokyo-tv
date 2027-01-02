@@ -103,7 +103,7 @@ if adb logcat -d -s NeonVoice:I | grep -q "the voice is here"; then
   for who in Bluey Hana; do
     b=$(v_count "speaks after"); v_say assist:close; sleep 2; v_say assist:meet "$who"
     v_wait "speaks after" "$b" 90 || fail "$who never spoke: $(adb logcat -d -s NeonVoice | tail -n 3 | tr '\n' ' ')"
-    for i in 1 2 3; do v_shot "rost-$who-talar-$i"; done; sleep 6
+    v_shot "rost-$who-talar"; sleep 8
   done
   adb logcat -d -s NeonVoice:I | grep -q "sounds on its lips" || fail "no lips were found for what was said: $(adb logcat -d -s NeonVoice | tail -n 3 | tr '\n' ' ')"
   adb shell dumpsys meminfo "$PKG:voice" | grep -E "TOTAL PSS|TOTAL:" | head -n 1 >> "$v_log"

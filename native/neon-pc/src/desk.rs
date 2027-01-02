@@ -132,7 +132,7 @@ fn words(f: &Face, games: usize) -> Words {
     }
 }
 /// How it looks at each: about it for the TV, down at the digits, up at the TV, glad, asleep as the TV is.
-fn look(f: &Face) -> Look { match f { Face::Looking => Look::At(if LEFT.load(Ordering::Relaxed) { -0.85 } else { 0.85 }, -0.12), Face::Same(_) => Look::At(0., 0.85), Face::Waits => Look::At(0., -0.75), Face::Linked => Look::Glad, Face::Away => Look::Shut } }
+fn look(f: &Face) -> Look { match f { Face::Looking => if LEFT.load(Ordering::Relaxed) { Look::Left } else { Look::Right }, Face::Same(_) => Look::Down, Face::Waits => Look::Up, Face::Linked => Look::Glad, Face::Away => Look::Shut } }
 static LEFT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /** Each button's place, in the window's own measure. */
