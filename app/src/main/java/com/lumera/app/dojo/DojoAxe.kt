@@ -156,18 +156,3 @@ internal fun OwnBass(focused: Boolean, modifier: Modifier = Modifier) {
         }.padding(horizontal = 8.dp, vertical = 3.dp)
     ) { LiveAxe(false, Modifier.width(150.dp).aspectRatio(AxePlan.WIDE / AxePlan.HIGH), glow = 0.5f) }
 }
-
-/** Under the skills while the bass is in focus. */
-@Composable
-internal fun OwnBassLine() {
-    val a = MyAxe.bass
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(4.dp).height(34.dp).drawBehind { drawRoundRect(accentOf(false), cornerRadius = CornerRadius(2.dp.toPx())) })
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Say(ownerOf(false), 16.sp, font = Heavy)
-            Say(MyAxe.story(false) ?: "${a.finish.label} · ${MyAxe.shapes(false)[a.shape].lowercase()} body · ${a.board.label.lowercase()} neck · ${a.strings} strings", 13.sp, color = Soft)
-        }
-        DojoKeys("OK" to "Change it", soundKeys())
-    }
-}

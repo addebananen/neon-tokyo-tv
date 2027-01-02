@@ -107,6 +107,19 @@ class SongRoundTest {
         assertEquals(turn, r.at(16.9)!!.turn)
     }
 
+    @Test fun `what comes is known each at its time`() {
+        val r = played(8)
+        val h = r.at(15.0)!!
+        val a = r.ahead(15.0, 15.0 + 10)
+        assertEquals(h.now.root, a[0].step.root); assertEquals(h.turn, a[0].turn)
+        assertEquals(h.next!!.root, a[1].step.root); assertEquals(h.nextAt!!, a[1].at, 1e-6)
+        for (i in 1 until a.size) { assertEquals(2.0, a[i].at - a[i - 1].at, 0.1); assertEquals(a[i - 1].turn + 1, a[i].turn) }
+        assertEquals(a[0].step.root, a[4].step.root)
+        // (on the next chord's time the same ones, one further on)
+        val b = r.ahead(a[1].at + 0.1, a[1].at + 6)
+        assertEquals(a[1].turn, b[0].turn); assertEquals(a[2].at, b[1].at, 1e-6)
+    }
+
     @Test fun `another part takes the round away`() {
         val r = played(8)
         for ((i, root) in listOf(2, 4, 11, 6, 1).withIndex()) r.heard(root, 1, 16.0 + i * 2)
