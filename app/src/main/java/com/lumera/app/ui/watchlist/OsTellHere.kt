@@ -103,7 +103,16 @@ internal object OsTellHere {
     private var loaded = false
 
     /** The CI's OS pass ("nt_here"): asks at once, whenever it was asked last. */
-    @Volatile var now = false
+    var now: Boolean
+        get() = atOnce.value
+        set(v) { atOnce.value = v }
+    private val atOnce = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /** Until the sources are to be asked again, [ms] on, or at once when the CI says so. */
+    suspend fun rest(ms: Long) {
+        delay(5_000L)
+        kotlinx.coroutines.withTimeoutOrNull(ms.coerceAtLeast(55_000L)) { atOnce.first { it } }
+    }
 
     fun load(context: Context) {
         if (loaded) return
@@ -157,7 +166,6 @@ internal object OsTellHere {
         if (due.isEmpty()) return next()
         // (no network is no answer: asked again soon)
         if (!Online.connected(context)) return 10 * 60_000L
-        now = false
         val addons = EntryPointAccessors.fromApplication(context.applicationContext, Sources::class.java).addons()
         // (one at a time: nobody waits for it, and Home has the box to itself)
         for (a in due) {
@@ -174,6 +182,8 @@ internal object OsTellHere {
             if (labels == null) continue
             OsNotices.add(context, Glyph.Ticket, "It\u2019s here: ${a.name}", "You asked to hear when it could be played \u00B7 ${if (a.type == "series") "Series" else "Films"}")
         }
+        // (only now: Home left in the middle of it asks again when it is back, run 1164)
+        now = false
         show(mine?.id)
         return next()
     }

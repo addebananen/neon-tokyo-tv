@@ -120,7 +120,7 @@ internal object OsMorningStub {
             owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // (Home comes up first)
                 delay(4_000L)
-                while (true) delay(OsTellHere.look(context, profile).coerceAtLeast(60_000L))
+                while (true) OsTellHere.rest(OsTellHere.look(context, profile))
             }
         }
         // (one list for the whole box: another profile's ticket is not theirs)
