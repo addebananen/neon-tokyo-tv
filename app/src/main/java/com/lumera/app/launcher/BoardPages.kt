@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -87,10 +88,12 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
     val over = ui.gallery || ui.setUp != null || ui.panel != null
     val was = remember { booleanArrayOf(false) }
     LaunchedEffect(over) {
-        if (over) { was[0] = true; return@LaunchedEffect }
+        if (over) { was[0] = true; HomeSheets.walked = false; return@LaunchedEffect }
         if (!was[0]) return@LaunchedEffect
         was[0] = false
         ui.goes = ui.from
+        // (an arrow pressed as the page left has taken the focus on)
+        if (HomeSheets.walked) return@LaunchedEffect
         // (what it stood on may be gone: a note answered, a board made anew)
         val id = ui.focused?.takeIf { f -> f == BoardRules.PLUS || ui.shown.any { it.id == f } } ?: ui.places.firstOrNull()?.id ?: BoardRules.PLUS
         for (n in 0 until 20) {
@@ -151,7 +154,7 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
             val days = rememberWeek(room)
             val bits = days.flatMap { it.bits }
             WeekPage(
-                days, own = remember { !HomeBoard.untouched(context, room.profile.id) }, onMake = if (!WeekRules.known(bits)) null else ({
+                days, names = rememberWeekNames(room), own = remember { !HomeBoard.untouched(context, room.profile.id) }, onMake = if (!WeekRules.known(bits)) null else ({
                     // (the day waited for and the city of somebody stay as they were told)
                     val day = items.firstOrNull { it.kind == BoardKind.Countdown }?.opts.orEmpty()
                     val home = items.firstOrNull { it.kind == BoardKind.City && it.opts["who"] != null }
@@ -160,7 +163,14 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
                     else anew(HomeBoard.ofWeek(context, bits, day, home?.let { BoardCity.of(it.opts["city"]) }).map { if (home != null && it.kind == BoardKind.City) it.copy(id = home.id, opts = home.opts) else it })
                     ui.panel = null
                 }),
-                onForget = { HomeWeek.forget(context, room.profile.id); ui.panel = null }, onClose = { ui.panel = null }
+                onForget = { HomeWeek.forget(context, room.profile.id); ui.panel = null }, onClose = { ui.panel = null },
+                onLook = { n ->
+                    ui.panel = null
+                    if (n.kind == WeekKind.Films) openSearch(context, n.name)
+                    else HomeApps.start(context, android.content.Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
+                        .putExtra(com.lumera.app.youtube.YouTubeActivity.EXTRA_FIND, n.name)
+                        .putExtra(com.lumera.app.youtube.YouTubeActivity.EXTRA_FIND_MUSIC, n.kind == WeekKind.Music))
+                }
             )
         }
         BoardPanel.Evening -> EveningPage(room, onClose = { ui.panel = null })
@@ -212,6 +222,9 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
                 LaunchedEffect(Unit) { if (!hushed) { withTimeoutOrNull(400L) { snapshotFlow { HomeSheets.hushed }.first { it } }; hushed = true } }
                 if (hushed) OsNameSheet(
                     title = "Who lives in ${BoardCity.of(item.opts["city"]).title}?", initial = item.opts["who"].orEmpty(), face = null, maxLength = 12, mark = Glyph.Person, night = true, blank = true,
+                    likely = listOf("Mum", "Dad", "Sister", "Brother", "Friend"),
+                    // (the tile itself stands on the room's TV, and says each name as it is come to: h18)
+                    onTv = { name -> TileOnTv(item.with("who", name.trim().ifBlank { null }), room) },
                     onDone = { name -> keep(items.map { if (it.id == p.id) it.with("who", name.ifBlank { null }) else it }); ui.panel = null },
                     onClose = { ui.panel = null }
                 )
@@ -248,13 +261,14 @@ internal fun BoxScope.BoardTitle(words: String) = BoardWords(words, 21f, Modifie
 
 /** A full page over Home blurred to light, its keys all taken by [onKey] (down and up, true when used). */
 @Composable
-internal fun BoardPage(label: String, onClose: () -> Unit, covered: Boolean = false, onKey: (KeyEvent, Boolean) -> Boolean, content: @Composable BoxScope.() -> Unit) {
-    VeilsHome()
+internal fun BoardPage(label: String, onClose: () -> Unit, covered: Boolean = false, /** What Back does first, true when that was all. */ back: () -> Boolean = { false }, onKey: (KeyEvent, Boolean) -> Boolean, content: @Composable BoxScope.() -> Unit) {
+    val leaving = rememberLeaving(onClose)
     val from0 = LocalPageFrom.current
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
+    Dialog(onDismissRequest = { if (!back()) leaving.go() }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
         val view = LocalView.current
         DisposableEffect(view) {
             (view.parent as? DialogWindowProvider)?.window?.let { w ->
+                leaving.window = w
                 w.setDimAmount(0f)
                 // (the page's own way in is the only one)
                 w.setWindowAnimations(0)
@@ -285,11 +299,11 @@ internal fun BoardPage(label: String, onClose: () -> Unit, covered: Boolean = fa
             Modifier
                 .fillMaxSize()
                 .drawBehind {
-                    drawRect(Color(0xFF050B1E), alpha = (if (OsAccess.contrast) 0.66f else 0.5f) * (if (from == null) 1f else grow.value))
+                    drawRect(Color(0xFF050B1E), alpha = (if (OsAccess.contrast) 0.66f else 0.5f) * (if (from == null) 1f else grow.value) * leaving.left)
                     from?.let { growing(it, grow.value, corner.toPx(), 0.8f * (1f - grow.value)) }
                 }
                 .graphicsLayer {
-                    alpha = rise.value * out
+                    alpha = rise.value * out * leaving.left
                     if (!OsAccess.still) { scaleX = 0.94f + 0.06f * rise.value; scaleY = scaleX }
                     from?.let { transformOrigin = TransformOrigin(it.center.x, it.center.y) }
                 }
@@ -301,6 +315,13 @@ internal fun BoardPage(label: String, onClose: () -> Unit, covered: Boolean = fa
             content = content
         )
     }
+}
+
+/** A widget as it will stand on Home, on the TV of the room names are written in. */
+@Composable
+private fun TileOnTv(item: BoardItem, room: BoardRoom) = Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF16307A), Color(0xFF0A1538)))), contentAlignment = Alignment.Center) {
+    val (w, _) = boardDims(item.size)
+    Box(Modifier.requiredSize(w, boardDims(item.size).second).graphicsLayer { val k = 236.dp / w; scaleX = k; scaleY = k }) { BoardStand(item, room) }
 }
 
 /** A widget shown on a page: a pane of night glass of its own, as a page is a window Home's glass doesn't reach. */
@@ -445,7 +466,7 @@ private fun BoardGallery(room: BoardRoom, items: List<BoardItem>, onAdd: (BoardI
                     val near by animateFloatAsState(if (i == at) 1f else 0f, tween(120), label = "GalleryName")
                     val ink = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.72f), Color(0xFF0A1530), near)
                     Column(Modifier.width(cell).height(58.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        NeonGlyph(glyphOf(o.kind), ink, Modifier.size(24.dp), plain = true)
+                        NeonGlyph(if (o.opts["key"] == "dojo") Glyph.Note else glyphOf(o.kind), ink, Modifier.size(24.dp), plain = true)
                         BoardWords(titleOf(o), 12.5f, Modifier.padding(top = 3.dp), color = ink.copy(alpha = 1f), alpha = 0.72f + 0.28f * near)
                     }
                 }
@@ -600,6 +621,7 @@ private fun CountdownSetUp(was: BoardItem, room: BoardRoom, fresh: Boolean, onDo
     }
     if (naming) OsNameSheet(
         title = "What are you waiting for?", initial = if (fresh && item.opts["name"] == was.opts["name"]) "" else item.opts["name"].orEmpty(), face = null, maxLength = 22, extra = "0123456789", mark = Glyph.Calendar, night = true, words = true,
+        onTv = { name -> TileOnTv(item.copy(opts = item.opts + ("name" to name.ifBlank { "\u2026" }) + ("day" to "$told")), room) },
         onDone = { name ->
             item = item.copy(opts = item.opts + ("name" to name) + ("day" to "$told") + ("since" to (item.opts["since"] ?: "$today")) + ("yearly" to (item.opts["yearly"] ?: "0")))
             naming = false

@@ -124,6 +124,8 @@ RULES = [
       "app/src/main/AndroidManifest.xml", "app/src/os/*", "app/src/main/res/*", "app/src/main/assets/*", "app/src/tv/*",
       "app/libs/*", "third_party/*"], "k:a1 m:b1"),
     (["native/siri-remote/*"], ""),
+    # (the phones' own app: walked on test phones by phone-card.yml)
+    (["phone/*"], ""),
     # the walks' own scripts: the part whose lines changed (see walk_parts), these where that can't be told
     ([".github/scripts/os-4k-h.sh"], "k:h"),
     ([".github/scripts/os-4k-g.sh"], "k:g"),
@@ -140,7 +142,7 @@ FULL = {"os": {"k": "a,b2,c,g,t,u,h,j,o", "m": "a,b,c,l,m"}, "tv": {"k": "a,b,c"
 # (what those show is in these of its own)
 TV_PARTS = {"k": {"a1", "a2", "a3", "b1", "b2", "c1", "c2"}, "m": {"a", "b1", "b2", "b3", "b4", "c1", "c2", "c3", "l"}}
 TV_FOR = {"k": {"t1": "a2", "t2": "b1", "t3": "a2", "t4": "a2", "u": "b1", "h1": "c1", "h2": "c1"}, "m": {"m1": "c2", "m2": "c3"}}
-APK_PATHS = ["app", "native", "third_party", "web/remote", "gradle", "gradle.properties", "build.gradle.kts", "settings.gradle.kts"]
+APK_PATHS = ["app", "native", "third_party", "web/remote", "phone/android", "gradle", "gradle.properties", "build.gradle.kts", "settings.gradle.kts"]
 BUILT_BY = "2"  # raise when a workflow builds the APK another way, so that no earlier one is taken
 
 

@@ -134,6 +134,7 @@ internal object JamSong {
         heard.clear()
         loop = null
         keepRound()
+        JamSongs.plays(null, "", "", "")
         song = null
         round.clear()
         clock.clear()
@@ -206,13 +207,15 @@ internal object JamSong {
     /** For pictures: where the song stands. */
     var posed: SongRound.Here? = null
 
-    /** The song whose chords these are, and what its round was the last time it was played. */
-    private var song: String? = null
+    /** The song whose chords these are (its YouTube id), and what its round was the last time it was played. */
+    var song by mutableStateOf<String?>(null)
+        private set
 
     private fun songOf(id: String?) {
         if (id == song) return
         keepRound()
         song = id
+        JamSongs.plays(id?.takeIf { it != "demo" }, "", "", "")
         // (the last song's round says nothing of this one)
         round.clear(); clock.clear(); heard.clear(); loop = null; astray = 0; next = null
         val c = app ?: return
@@ -227,6 +230,7 @@ internal object JamSong {
         val id = song?.takeIf { it != "demo" } ?: return
         val k = round.kept() ?: return
         val c = app ?: return
+        JamSongs.chords(k.chords, key?.root ?: -1)
         val line = k.chords.indices.joinToString(",") { "${k.chords[it].first}:${k.chords[it].second}:${"%.2f".format(java.util.Locale.ROOT, k.secs[it])}" }
         Jam.onEngine {
             val sp = rounds(c)
@@ -254,7 +258,11 @@ internal object JamSong {
     private fun took(out: FloatArray) {
         if (!listening) return
         out.copyInto(lookOut)
-        songOf(if (demo) "demo" else com.lumera.app.youtube.YtPlayback.state.value.video?.id)
+        val playing = com.lumera.app.youtube.YtPlayback.state.value
+        songOf(if (demo) "demo" else playing.video?.id)
+        if (!demo) playing.video?.let { v ->
+            JamSongs.named(playing.title.ifBlank { v.title }, playing.channel.ifBlank { v.channel }, com.lumera.app.youtube.CoverArt.known(v) ?: v.thumb.orEmpty())
+        }
         clock.read(android.os.SystemClock.uptimeMillis() / 1000.0, out[15].toDouble())
         val kr = out[2].toInt()
         val k = if (kr in 0..11) SongKey(kr, out[3] > 0.5f, keyName(kr, out[3] > 0.5f)) else null
@@ -273,6 +281,7 @@ internal object JamSong {
                 held = c
                 heard(c)
                 round.heard(c.root, c.q, out[14].toDouble())
+                round.kept()?.let { JamSongs.chords(it.chords, key?.root ?: -1) }
             }
             changedAt = android.os.SystemClock.uptimeMillis()
             JamWidgets.publish()

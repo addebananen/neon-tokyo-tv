@@ -492,11 +492,13 @@ internal fun TodayRow(
         if (panel != null) return@LaunchedEffect
         val back = opener ?: return@LaunchedEffect
         opener = null
+        if (com.lumera.app.os.NeonOs.active && HomeSheets.walked) return@LaunchedEffect
         withFrameNanos { }
         runCatching { requesters[back]?.requestFocus() }
     }
     fun open(key: String, next: TodayPanel) {
         opener = key
+        HomeSheets.walked = false
         panel = next
     }
     var lightsBump by remember { mutableStateOf(0) }
@@ -839,7 +841,7 @@ internal fun SkyPanel(sky: SkyDay, onDismiss: () -> Unit) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            PanelButton("Done", look, primary = true, modifier = Modifier.focusRequester(first), onClick = onDismiss)
+            PanelButton("Done", look, primary = true, modifier = Modifier.focusRequester(first), onClick = leaveOr(onDismiss))
             Spacer(Modifier.weight(1f))
             PanelNote(
                 if (sky.sea) "Deep Blue follows the sun and the seasons"
@@ -1045,7 +1047,7 @@ internal fun WeatherPanel(forecast: Forecast, onDismiss: () -> Unit) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            PanelButton("Done", look, primary = true, modifier = Modifier.focusRequester(first), onClick = onDismiss)
+            PanelButton("Done", look, primary = true, modifier = Modifier.focusRequester(first), onClick = leaveOr(onDismiss))
             Spacer(Modifier.weight(1f))
             PanelNote(if (com.lumera.app.os.NeonOs.active) "Source: Open-Meteo  ·  Change town in Settings › General" else "Open-Meteo · the town is set in the profile menu, Today", look)
         }
@@ -1434,15 +1436,15 @@ internal fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (os && upNext != null) {
                 val doneFirst = !liveTv && !remember { HomeApps.isInstalled(context, HomeCatalog.Tv4Play) }
-                PanelButton("Done", look, primary = doneFirst, modifier = if (doneFirst) firstAt else Modifier, onClick = onDismiss)
+                PanelButton("Done", look, primary = doneFirst, modifier = if (doneFirst) firstAt else Modifier, onClick = leaveOr(onDismiss))
             } else if (liveTv && current != null) {
                 PanelButton(if (current.mode == HockeyNow.Mode.Live) "● Watch now" else "Find it on Live TV", look, primary = true, modifier = firstAt) {
                     watchGame(context, current.game)
                     onDismiss()
                 }
-                PanelButton("Done", look, onClick = onDismiss)
+                PanelButton("Done", look, onClick = leaveOr(onDismiss))
             } else {
-                PanelButton("Done", look, primary = true, modifier = firstAt, onClick = onDismiss)
+                PanelButton("Done", look, primary = true, modifier = firstAt, onClick = leaveOr(onDismiss))
             }
             Spacer(Modifier.weight(1f))
             PanelNote(if (com.lumera.app.os.NeonOs.active) "Source: SHL  ·  Change team in Settings › General" else "From shl.se · the team is set in the profile menu, Today", look)
@@ -1626,7 +1628,7 @@ internal fun ListenPanel(onDismiss: () -> Unit) {
                     if (NowPlaying.allow(context)) { HomeToday.changed(); onDismiss() } else note = "The TV said no"
                 } else if (!NowPlaying.openSettings(context)) note = "This TV has no such page: use the line above from the PC"
             }
-            PanelButton("Not now", look, onClick = onDismiss)
+            PanelButton("Not now", look, onClick = leaveOr(onDismiss))
         }
     }
     LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
@@ -1782,7 +1784,7 @@ private fun LightPanel(
             PanelButton(if (current.on) "Turn off" else "Turn on", look, primary = !current.dimmable, modifier = if (current.dimmable) Modifier else Modifier.focusRequester(first)) {
                 change(current.copy(on = !current.on), on = !current.on)
             }
-            PanelButton("Done", look, onClick = onDismiss)
+            PanelButton("Done", look, onClick = leaveOr(onDismiss))
         }
     }
     LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
@@ -1901,15 +1903,17 @@ private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, gap: Dp = 16.
 internal fun HomePanelDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     // Neon Tokyo OS: Home blurs into light behind the panel, as behind Settings (round 26: a
     // panel over Home dimmed to near black read as a different, heavier way of opening something)
-    if (com.lumera.app.os.NeonOs.active) { VeilsHome(); com.lumera.app.assist.IslandAside() }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    if (com.lumera.app.os.NeonOs.active) com.lumera.app.assist.IslandAside()
+    val leaving = if (com.lumera.app.os.NeonOs.active) rememberLeaving(onDismiss) else null
+    Dialog(onDismissRequest = { leaving?.go() ?: onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) { androidx.compose.runtime.CompositionLocalProvider(LocalLeave provides leaving) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = leaving?.left ?: 1f }, contentAlignment = Alignment.Center) {
             // Neon Tokyo OS: a dialog is a window of its own, which NeonGlass doesn't draw under,
             // so it brings its own night: the blurred home behind steps back and the panel is dark smoked glass
             if (com.lumera.app.os.NeonOs.active) {
                 val view = androidx.compose.ui.platform.LocalView.current
                 androidx.compose.runtime.DisposableEffect(view) {
                     (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { window ->
+                        leaving?.window = window
                         window.setDimAmount(0f)
                         // The whole screen, so the panel stands in its middle with the night all
                         // round it (round 28: the window took the top half, and the hockey panel
@@ -1930,7 +1934,7 @@ internal fun HomePanelDialog(onDismiss: () -> Unit, content: @Composable () -> U
             }
             content()
         }
-    }
+    } }
 }
 
 /** What lies under a panel's glass on the box: deep enough that nothing behind reads through its words. */
@@ -2046,7 +2050,7 @@ internal fun HomeTodayDialog(profile: HomeProfile, onDismiss: () -> Unit) {
                 }
                 note?.let { PanelNote(it, look) }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PanelButton("Done", look, primary = true, onClick = onDismiss)
+                    PanelButton("Done", look, primary = true, onClick = leaveOr(onDismiss))
                     PanelButton("Set up from phone", look) { phone = true }
                     Spacer(Modifier.weight(1f))
                     PanelNote("Back closes", look)
@@ -2109,7 +2113,7 @@ private fun TodayPhoneDialog(onDismiss: () -> Unit) {
                 if (saved > 0) Words("✓ Saved on the TV", 12.sp, color = look.accent)
             }
         }
-        PanelButton("Done", look, primary = true, modifier = Modifier.focusRequester(first), onClick = onDismiss)
+        PanelButton("Done", look, primary = true, modifier = Modifier.focusRequester(first), onClick = leaveOr(onDismiss))
     }
     LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
 }

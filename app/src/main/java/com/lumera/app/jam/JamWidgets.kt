@@ -244,12 +244,11 @@ private fun TodayCard(modifier: Modifier) {
                 return@Row
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                CardWords(if (Jam.guitar) "Guitar" else "Bass", 13.sp, bold = true)
-                run {
-                    CardWords(Jam.problem?.title ?: if (Jam.waking) Jam.current?.name ?: "" else "Sound card ready", 11.sp, alpha = 0.75f)
-                    Spacer(Modifier.height(3.dp))
-                    CardWords(if (Jam.waking) "Starting" else "OK to play", 10.sp, color = accent, alpha = 0.95f)
-                }
+                // (theirs by name, and the sound it was left on: with "Bass" and "Sound card ready" it
+                // said nothing of whose it is or what comes when they play, round 68)
+                CardWords(ownerOf(Jam.guitar), 13.sp, bold = true)
+                CardWords(Jam.problem?.title ?: Jam.current?.name ?: "", if (Jam.problem != null) 11.sp else 17.sp, alpha = if (Jam.problem != null) 0.75f else 1f)
+                CardWords(if (Jam.waking) "Starting" else "OK to play", 11.sp, color = accent, alpha = 0.95f)
             }
         }
     }

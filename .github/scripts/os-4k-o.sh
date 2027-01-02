@@ -119,6 +119,17 @@ r0=$(o_count AlbumPage "shelf")
 key DPAD_LEFT
 o_wait AlbumPage "shelf" "$r0" 10 || fail "a press didn't bring the page back"
 
+# Watched: Play/Pause holds it still, and OK held takes the picture in front to what can be done with it
+key MEDIA_PLAY_PAUSE
+sleep 8
+key MEDIA_PLAY_PAUSE
+SHOT_NOW=1 shot album-held
+sleep 3
+adb shell input keyevent --longpress KEYCODE_DPAD_CENTER
+o_wait AlbumPage "this one" 0 10 || fail "OK held while watching didn't take the picture in front"
+sleep 8
+shot album-this-one
+
 # ---- Its pictures ----
 o_page --es tab photos --ei rest 3000
 sleep 16
@@ -259,6 +270,26 @@ sleep 15
 shot album-saver-other
 key DPAD_CENTER
 sleep 6
+
+# One the phone has sent, put on Home from the phone: also a moment after its page on the box was closed
+o_page --ez add true
+address2=""
+for _ in $(seq 1 30); do
+  ui_dump /sdcard/ui.xml > /dev/null 2>&1
+  address2=$(adb shell cat /sdcard/ui.xml 2>/dev/null | grep -oE '[0-9.]+:80[89][0-9]/[A-Za-z0-9]+' | head -n 1)
+  [ -n "$address2" ] && break; sleep 2
+done
+port=$(echo "$address2" | sed -E 's/.*:([0-9]+)\/.*/\1/'); token=${address2##*/}
+adb forward tcp:18090 tcp:"${port:-8080}" > /dev/null
+id=$(o_send "$first" 0 | sed -nE 's/.*"id":"([^"]+)".*/\1/p')
+o_home() { curl -s -m 100 -X POST -H "Content-Length: 0" -H "X-Photo: $1" "http://127.0.0.1:18090/$token/home"; }
+o_home "$id" | grep -q '"ok"' || fail "a picture couldn't be put on Home from the phone"
+sleep 2
+shot album-home-from-phone
+key DPAD_CENTER
+sleep 6
+o_home "$id" | grep -q '"ok"' || fail "the phone was no longer answered once the page on the box was closed"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -m 20 -X POST -H "Content-Length: 0" -H "X-Photo: nobody" "http://127.0.0.1:18090/$token/home")" = 404 ] || fail "a picture that isn't there was put on Home"
 adb logcat -d -s Album:I PlaneSurface:I NeonGlass:I AlbumPage:I AlbumUpload:W AndroidRuntime:E > "$OUT/album-log.txt" 2>&1
 grep -q "FATAL" "$OUT/album-log.txt" && fail "the album crashed: $(grep -A3 FATAL "$OUT/album-log.txt" | head -n 4 | tr '\n' ' ')"
 adb forward --remove tcp:18090 > /dev/null 2>&1

@@ -84,19 +84,19 @@ private fun heldLong(at: Long): Boolean {
 @Composable
 internal fun AxeRows(editor: AxeEditor, guitar: Boolean, big: Boolean, modifier: Modifier = Modifier) {
     val glow = accentOf(guitar)
-    Column(modifier, verticalArrangement = if (big) Arrangement.spacedBy(5.dp) else Arrangement.SpaceEvenly) {
+    Column(modifier, verticalArrangement = if (big) Arrangement.spacedBy(3.dp) else Arrangement.SpaceEvenly) {
         for (row in editor.rows(guitar)) {
             val here = editor.row == row
             val lit by animateFloatAsState(if (here) 1f else 0f, spring(dampingRatio = 1f, stiffness = 900f), label = "AxeRow")
             val (all, now) = editor.choices(row, guitar)
-            Row(Modifier.fillMaxWidth().height(if (big) 36.dp else 28.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(if (big) 32.dp else 28.dp), verticalAlignment = Alignment.CenterVertically) {
                 PanelWords(row.label, if (big) 15.sp else 12.sp, Color.White.copy(alpha = 0.62f + 0.38f * lit), Modifier.width(if (big) 92.dp else 54.dp))
                 if (row == AxeRow.Finish) {
                     AxeFinish.values().forEachIndexed { i, f ->
                         val on = chosen(i == now)
                         Box(
-                            Modifier.width(if (big) 44.dp else 22.5.dp).height(if (big) 36.dp else 28.dp).drawBehind {
-                                val r = (if (big) 13f else 8f).dp.toPx() * (1f + 0.12f * on * lit)
+                            Modifier.width(if (big) 44.dp else 22.5.dp).height(if (big) 32.dp else 28.dp).drawBehind {
+                                val r = (if (big) 12f else 8f).dp.toPx() * (1f + 0.12f * on * lit)
                                 if (on > 0.01f) {
                                     // (the plate round the one worn: white where the focus is, its own light elsewhere)
                                     drawCircle(lerp(f.glow, Color.White, lit).copy(alpha = on), r + (if (big) 4.5f else 2.8f).dp.toPx(), style = Stroke((if (big) 2.6f else 1.8f).dp.toPx()))
@@ -113,7 +113,7 @@ internal fun AxeRows(editor: AxeEditor, guitar: Boolean, big: Boolean, modifier:
                     val on = chosen(i == now)
                     val plate = on * lit
                     Box(
-                        Modifier.height(if (big) 34.dp else 26.dp).graphicsLayer { val s = 1f + 0.05f * plate; scaleX = s; scaleY = s }.drawBehind {
+                        Modifier.height(if (big) 30.dp else 26.dp).graphicsLayer { val s = 1f + 0.05f * plate; scaleX = s; scaleY = s }.drawBehind {
                             val r = CornerRadius(size.height / 2f)
                             // (on the Dojo's floor a dark bed first: its lines ran through the words)
                             if (big) drawRoundRect(Color(0xFF050B18).copy(alpha = 0.6f), cornerRadius = r)

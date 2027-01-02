@@ -229,7 +229,7 @@ internal fun TopShelf(
                                     // still for them: a video's always steps all the way, its letters
                                     // at the left gone under the clock's side)
                                     if (video) drawRect(
-                                        Brush.horizontalGradient(0.2f to Color.Transparent, 0.3f to Color.Black.copy(alpha = 0.4f), 0.4f to Color.Black),
+                                        Brush.horizontalGradient(0.27f to Color.Transparent, 0.35f to Color.Black.copy(alpha = 0.4f), 0.43f to Color.Black),
                                         blendMode = BlendMode.DstIn
                                     )
                                     // the words' own side: the picture is gone where they start

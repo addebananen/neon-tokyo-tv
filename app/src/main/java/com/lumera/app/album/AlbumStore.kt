@@ -125,6 +125,11 @@ internal object AlbumStore {
     /** All there is to know of [photo] is known after this, before it is put somewhere. Not for the main thread. */
     fun know(photo: Photo) { if (photo.finder < AlbumFaces.FINDER) lookInto(photo, AlbumFolk()) }
 
+    /** Where On This Day goes on, and whether an evening has opened on it today. */
+    fun dayAt(context: Context): Pair<Int, Boolean> = prefs(context).let { p -> p.getInt("day_at", 0).coerceAtLeast(0) to (p.getLong("day_on", -1L) == dayNow()) }
+    fun keepDay(context: Context, at: Int, seen: Boolean) = prefs(context).edit().putInt("day_at", at).apply { if (seen) putLong("day_on", dayNow()) }.apply()
+    private fun dayNow() = java.util.Calendar.getInstance().let { it.get(java.util.Calendar.YEAR) * 400L + it.get(java.util.Calendar.DAY_OF_YEAR) }
+
     fun set(context: Context, change: (AlbumSetup) -> AlbumSetup) {
         load(context)
         val now = AlbumWallpaper.changesDaily(context)
