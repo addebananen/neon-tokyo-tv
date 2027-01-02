@@ -586,7 +586,7 @@ internal object AssistDo {
     }
 
     private var hub: NowPlaying? = null
-    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
     private val lets = Runnable { hub?.stop(); hub = null }
     private suspend fun playing(c: Context): Pair<NowPlaying, com.lumera.app.launcher.Track>? {
         val p = hub ?: NowPlaying(c).also { it.start(); hub = it }
