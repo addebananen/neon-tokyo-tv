@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.focus.FocusRequester
 import com.lumera.app.dream.NeonDreamStyle
 import com.lumera.app.os.NeonOs
 
@@ -40,6 +39,7 @@ internal object OsGuide {
         GuideWidget(BoardKind.Music, "What\u2019s playing", "The song that is on. OK pauses it and starts it again.", true),
         GuideWidget(BoardKind.Household, "The others here", "What everyone else on this TV watched last."),
         GuideWidget(BoardKind.Week, "My week", "A small house with a window lit for every half hour you spent here."),
+        GuideWidget(BoardKind.Agenda, "What comes", "The next thing in your calendar, and how long there is until then."),
         GuideWidget(BoardKind.Note, "A note", "A few words for whoever sits down next."),
         GuideWidget(BoardKind.Lights, "The lamps", "The lamps at home, all out in one press."),
         GuideWidget(BoardKind.Sky, "Sun and moon", "The sun\u2019s way over the day, and tonight\u2019s moon."),
@@ -72,7 +72,7 @@ internal object OsGuide {
     /** The pages of Settings: the line in [more] that leads there, the guide's own step, or "plain" for what needs no showing. */
     val pages: Map<String, String> = mapOf(
         "General" to "plain", "Profiles" to "step:You", "Look" to "step:Look", "Video" to "plain", "Network" to "step:Network",
-        "Phone" to "phone", "Remotes" to "step:Controllers", "Games" to "games", "Access" to "access", "Notices" to "plain",
+        "Phone" to "phone", "Voice" to "step:Voice", "Remotes" to "step:Controllers", "Games" to "games", "Access" to "access", "Notices" to "plain",
         "System" to "plain", "Rest" to "sleep", "DayNight" to "daynight", "Cat" to "step:Cat", "Motion" to "step:Motion",
         "Versions" to "versions", "Profile" to "step:You"
     )
@@ -93,7 +93,9 @@ internal object OsGuide {
         GuideMore("youtube", Glyph.YouTube, "YouTube, calmer", "Its own looks, no clutter, and the sound goes on when the picture rests.", where = "YouTube, among your apps", scene = RoomScene(RoomAct.Tube)),
         GuideMore("sleep", Glyph.Hourglass, "Fall asleep to it", "The TV turns itself off after a while, slowly and quietly.", keys = listOf("Hold Home"), where = "then the moon", scene = RoomScene(RoomAct.Sleep)),
         GuideMore("access", Glyph.Access, "Easier to see and hear", "Larger text, stronger contrast, captions, and a Home that stands still.", where = "Settings \u203a Accessibility", scene = RoomScene(RoomAct.Text)),
-        GuideMore("versions", Glyph.Restart, "Go back in time", "Don\u2019t like an update? The one before it is a press away.", where = "Settings \u203a System \u203a Earlier versions", box = true, scene = RoomScene(RoomAct.Undo))
+        GuideMore("versions", Glyph.Restart, "Go back in time", "Don\u2019t like an update? The one before it is a press away.", where = "Settings \u203a System \u203a Earlier versions", box = true, scene = RoomScene(RoomAct.Undo)),
+        GuideMore("ask", Glyph.Mic, "Just ask for it", "A film, a game, the weather, a timer or the lamps, in your own words.", keys = listOf("Hold the microphone"), where = "and say it", box = true, scene = RoomScene(RoomAct.Find), since = 2),
+        GuideMore("calendar", Glyph.Calendar, "Your day, told in time", "A small drop at the top before something in your calendar. It makes no sound.", where = "Settings \u203a Voice & calendar", box = true, scene = RoomScene(RoomAct.Banner), since = 2)
     )
 
     /** What [more] shows on this box. */
@@ -114,11 +116,8 @@ internal object OsGuide {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("more:$profile", NEWEST).apply()
     }
 
-    /**
-     * The voice assistant's own step, between the widgets and the buttons: not there until it is
-     * given. Gets the profile, what takes the focus as the step opens, and the way on.
-     */
-    var voice: (@Composable (profile: HomeProfile, first: FocusRequester, onNext: () -> Unit) -> Unit)? by mutableStateOf(null)
+    /** The assistant's own step, between the widgets and the buttons: only where there is one who answers. */
+    val voice: Boolean get() = com.lumera.app.assist.Assist.can
 }
 
 /** The places on Home the guide points at. */

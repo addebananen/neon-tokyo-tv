@@ -2,6 +2,8 @@ package com.lumera.app.launcher
 
 import android.util.Log
 import android.view.KeyEvent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -67,6 +69,13 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface
 import com.lumera.app.album.AlbumActivity
 import com.lumera.app.album.AlbumStore
+import com.lumera.app.assist.Assist
+import com.lumera.app.assist.AssistPrefs
+import com.lumera.app.assist.AssistVoice
+import com.lumera.app.assist.VoiceFace
+import com.lumera.app.assist.VoiceInPerson
+import com.lumera.app.assist.VoiceLink
+import com.lumera.app.assist.lightOf
 import com.lumera.app.dream.NeonDreamStyle
 import com.lumera.app.os.OsAccess
 import com.lumera.app.os.OsRest
@@ -474,6 +483,78 @@ private fun WidgetCard(w: GuideWidget, /** As it stands on Home, once it does. *
 
 private val OfferWide = 136.dp
 private val OfferRound = RoundedCornerShape(12.dp)
+
+// ---- who answers ----
+
+/**
+ * The one to talk to: four of them, each met up at the TV as it is looked at. OK takes one, and it
+ * comes down and says hello. What it needs to hear and speak is asked for here, in one press, or left
+ * for later: nothing is fetched and no microphone is on without that press.
+ */
+@Composable
+internal fun VoiceStep(profile: HomeProfile, hands: GuideHands, onNext: () -> Unit) {
+    val context = LocalContext.current
+    var mine by remember { mutableStateOf(AssistPrefs.voice(context, profile.id)) }
+    // (Bluey has two voices: the one this profile has stands for both here)
+    val offers = remember { AssistVoice.entries.filter { it.title != mine.title || it == mine }.distinctBy { it.title } }
+    val first = remember { FocusRequester() }
+    val onward = remember { FocusRequester() }
+    var at by remember { mutableStateOf<AssistVoice?>(null) }
+    var has by remember { mutableStateOf(false) }
+    var met by remember { mutableIntStateOf(0) }
+    WelcomeFocus(first, "voice") { has }
+    val shown = at ?: mine
+    val name = AssistPrefs.name(context, profile.id)
+    val here = remember(Assist.fetched) { VoiceLink.here(context) }
+    val may = remember { context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+    val coming = Assist.fetched != null
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onNext() }
+    hands.Says(if (has && at == null) "Continue" else null)
+    Row(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            BasicText("Someone to talk to", style = WelcomeTitle)
+            Spacer(Modifier.height(8.dp))
+            BasicText("Ask for a film, a timer or the lamps. Who answers?", maxLines = 1, style = WelcomeWords, modifier = Modifier.widthIn(max = WelcomeWide))
+            Spacer(Modifier.height(14.dp))
+            offers.chunked(2).forEachIndexed { r, pair ->
+                if (r > 0) Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    pair.forEach { v ->
+                        GuideCard(
+                            v.title, inUse = v == mine, modifier = if (v == mine) Modifier.focusRequester(first) else Modifier, waiting = v == mine && !has,
+                            onFocus = { has = true; at = v },
+                            onPick = {
+                                mine = v; met++
+                                AssistPrefs.setVoice(context, profile.id, v)
+                                Assist.meet(v, AssistPrefs.swedishBefore(context))
+                                Log.i("OsGuide", "answers: ${v.name}")
+                                runCatching { onward.requestFocus() }
+                            }
+                        ) { VoiceFace(v) }
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val set = (here || coming) && may
+                WelcomeButton(if (set) "Continue with $name" else "Let $name hear and speak", Modifier.focusRequester(onward), primary = true, onFocus = { if (it) { has = true; at = null } }) {
+                    if (!here && !coming) Assist.fetchNow()
+                    if (may) onNext() else runCatching { ask.launch(android.Manifest.permission.RECORD_AUDIO) }.onFailure { onNext() }
+                }
+                if (!set) WelcomeButton("Later", onFocus = { if (it) { has = true; at = null } }, onClick = onNext)
+            }
+            Spacer(Modifier.height(WelcomeFoot))
+        }
+        Column {
+            AtTheTv(1.08f, lightOf(shown), shown) { VoiceInPerson(shown, met) }
+            Spacer(Modifier.height(6.dp))
+            BasicText(
+                at?.let { "${it.says}." } ?: if (here) "Hold the microphone on the remote, and say it." else "Fetched once, 820 MB. What you say never leaves the box.",
+                style = guideWords(13f, 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(350.dp)
+            )
+        }
+    }
+}
 
 // ---- what is where ----
 

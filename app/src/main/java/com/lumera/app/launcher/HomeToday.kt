@@ -1903,6 +1903,7 @@ private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, gap: Dp = 16.
 internal fun HomePanelDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     // Neon Tokyo OS: Home blurs into light behind the panel, as behind Settings (round 26: a
     // panel over Home dimmed to near black read as a different, heavier way of opening something)
+    if (com.lumera.app.os.NeonOs.active) com.lumera.app.assist.IslandAside()
     val leaving = if (com.lumera.app.os.NeonOs.active) rememberLeaving(onDismiss) else null
     Dialog(onDismissRequest = { leaving?.go() ?: onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) { androidx.compose.runtime.CompositionLocalProvider(LocalLeave provides leaving) {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = leaving?.left ?: 1f }, contentAlignment = Alignment.Center) {

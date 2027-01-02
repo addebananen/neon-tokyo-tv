@@ -118,6 +118,7 @@ internal enum class OsSetPage(val title: String, val glyph: Glyph, val blurb: St
     Video("Video & audio", Glyph.TvScreen, "Resolution, frame rate and where the sound goes"),
     Network("Network", Glyph.Wifi, osTv("How the box is connected, and to which network")),
     Phone("Phone & sharing", Glyph.Phone, osTv("Share a phone’s screen, the phone remote, links sent to the box")),
+    Voice("Voice & calendar", Glyph.Mic, "Talk to the box: whose voice, what it is called, and the calendars it knows"),
     Remotes("Remotes & controllers", Glyph.Gamepad, "Pair, test and look after your controllers"),
     Games("Games", Glyph.Arcade, "Game mode and what the Guide button does"),
     Access("Accessibility", Glyph.Access, osTv("Motion, contrast, captions and sounds, box-wide")),
@@ -145,7 +146,7 @@ internal enum class OsSetPage(val title: String, val glyph: Glyph, val blurb: St
         fun of(name: String?): OsSetPage? = entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
 
         /** Pages only the SK3 box has (its controllers and games); the TCL edition leaves them out. */
-        val boxOnly = setOf(Remotes, Games)
+        val boxOnly = setOf(Remotes, Games, Voice)
     }
 }
 
@@ -274,6 +275,8 @@ private data class Shown(
     val version: com.lumera.app.os.OsVersions.Version? = null,
     // (the cat's own portrait, in this coat)
     val cat: CatCoat? = null,
+    // (the one whose voice it is, in person)
+    val voice: com.lumera.app.assist.AssistVoice? = null,
     // (what the room acts for this row, where it has no picture of its own)
     val scene: RoomScene = RoomScene(RoomAct.Home)
 ) {
@@ -285,6 +288,7 @@ private data class Shown(
         version != null -> "version"
         face != null -> "face:${face.id}"
         cat != null -> "cat"
+        voice != null -> "voice"
         else -> null
     }
 }
@@ -312,6 +316,7 @@ internal fun OsSettingsSheet(
     onDone: () -> Unit
 ) {
     val context = LocalContext.current
+    com.lumera.app.assist.IslandAside()
     var page by remember { mutableStateOf(start) }
     // The row whose values are listed in place of the page (tvOS's value lists), and its name
     var choosing by remember { mutableStateOf<String?>(null) }
@@ -344,6 +349,7 @@ internal fun OsSettingsSheet(
     // The box's own name being typed (General › Name)
     var namingBox by remember { mutableStateOf(false) }
     var namingCat by remember { mutableStateOf(false) }
+    var namingVoice by remember { mutableStateOf(false) }
     remember { OsCat.load(context) }
     var namingLook by remember { mutableStateOf(false) }
     // Find a setting: the words typed, and the keys to type them on
@@ -562,7 +568,8 @@ internal fun OsSettingsSheet(
                             nameBox = { namingBox = true },
                             saveLook = { namingLook = true },
                             find = { finding = true },
-                            nameCat = { namingCat = true }
+                            nameCat = { namingCat = true },
+                            nameVoice = { namingVoice = true }
                         ) }
                         val pageRows = rowsFor(p).map { r ->
                             // A row with values to choose from opens their list
@@ -669,6 +676,7 @@ internal fun OsSettingsSheet(
                                     },
                                     version = r.version ?: chooser?.version,
                                     cat = if (about.startsWith("cat:") || about == "page:Cat") (if (about == "cat:coat" && value.isNotEmpty()) CatCoat.of(value) else OsCat.coat) else null,
+                                    voice = if (about == "voice:who" || about == "voice:name") com.lumera.app.assist.AssistVoice.of(value.ifEmpty { com.lumera.app.assist.Island.voice.name }) else null,
                                     // (a switch just pressed: the room shows its new side at once)
                                     scene = roomOf(
                                         about,
@@ -755,6 +763,7 @@ internal fun OsSettingsSheet(
         onDone = { n -> nameBoxAs(context, n); namingBox = false; tick++ },
         onClose = { namingBox = false }
     )
+    if (namingVoice) AssistNameSheet(HomeProfiles.get(context).active().id) { namingVoice = false; tick++ }
     if (namingCat) CatNameSheet { namingCat = false; tick++ }
     // Find a setting: a word typed, then every row that has it (an idea from round t3)
     if (finding) OsNameSheet(
@@ -869,7 +878,8 @@ private fun rowsOf(
     nameBox: () -> Unit,
     saveLook: () -> Unit,
     find: () -> Unit = {},
-    nameCat: () -> Unit = {}
+    nameCat: () -> Unit = {},
+    nameVoice: () -> Unit = {}
 ): List<OsSetRow> {
     // (read so that a change made here is shown at once)
     @Suppress("UNUSED_VARIABLE") val t = tick
@@ -945,6 +955,7 @@ private fun rowsOf(
                 OsSetPage.Network -> if (link.link != BoxLink.None && !link.online) "$linkName · no internet" else linkName
                 OsSetPage.Phone -> if (com.lumera.app.os.NeonOs.lite) (if (com.lumera.app.remote_input.phone.PhoneRemote.isOn(context)) "Phone remote on" else "Phone remote off")
                     else if (com.lumera.app.os.share.ScreenShare.isOn(context)) "Screen sharing on" else "Screen sharing off"
+                OsSetPage.Voice -> active?.let { com.lumera.app.assist.AssistPrefs.name(context, it.id) }
                 OsSetPage.Remotes -> when (pads.size) { 0 -> "None connected"; 1 -> "1 controller"; else -> "${pads.size} controllers" }
                 OsSetPage.Games -> if (gameMode == OsGames.Mode.Auto) "Game mode on · low latency" else "Game mode off"
                 OsSetPage.Access -> when {
@@ -1341,6 +1352,7 @@ private fun rowsOf(
             // the box's own receivers are the SK3's alone)
             ).filter { com.lumera.app.os.NeonOs.box || it.key !in PhoneBoxRows }
         }
+        OsSetPage.Voice -> if (active == null) emptyList() else voiceRows(context, active, tick, changed, nameVoice)
         OsSetPage.Remotes -> pads.map { pad ->
             OsSetRow(
                 "pad:${pad.id}", OsGames.shortName(pad),
@@ -1936,6 +1948,7 @@ private fun OnRoomTv(s: Shown, sitting: HomeProfile?) {
         s.tint != null -> Color(0xFFB9A4FF)
         s.card?.first == "Wake" -> Color(0xFF3EF0FF)
         s.cat != null -> CatLight
+        s.voice != null -> com.lumera.app.assist.lightOf(s.voice)
         else -> worn
     }
     // (the one on the cushion wears the coat in focus too, until the list is left)
@@ -1944,10 +1957,10 @@ private fun OnRoomTv(s: Shown, sitting: HomeProfile?) {
         OsCat.trying = coat
         onDispose { OsCat.trying = null }
     }
-    RoomFront(light, Triple(s.near, s.size, s.cat)) {
+    RoomFront(light, Triple(s.near, s.size, s.cat ?: s.voice)) {
         AnimatedContent(
             targetState = s,
-            contentKey = { it.near to it.cat },
+            contentKey = { Triple(it.near, it.cat, it.voice) },
             transitionSpec = { fadeIn(tween(if (OsAccess.still) 100 else 150)) togetherWith fadeOut(tween(if (OsAccess.still) 100 else 150)) using null },
             label = "OnRoomTv"
         ) { t ->
@@ -1963,6 +1976,7 @@ private fun OnRoomTv(s: Shown, sitting: HomeProfile?) {
                     t.version != null -> HomesInDepth(t.version)
                     t.face != null -> PersonOnTv(t.face)
                     t.cat != null -> CatOnTv(t.cat, OsCat.name)
+                    t.voice != null -> com.lumera.app.assist.VoiceInPerson(t.voice)
                 }
             }
         }

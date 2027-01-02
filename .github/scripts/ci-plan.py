@@ -59,6 +59,9 @@ RULES = [
     ([J + "youtube/ui/YtLooks*", J + "youtube/YtCast*"], "k:c2"),
     ([J + "youtube/YouTubeActivity.kt", J + "youtube/YtModel.kt", J + "youtube/ui/YtUi.kt", J + "youtube/YtEngine.kt"], "m:c1,c2"),
     ([J + "youtube/*", "third_party/smarttube/*"], "m:c2"),
+    # the assistant: its island, the calendar's widget, its page in Settings, its ears and voice
+    ([J + "assist/*", "app/src/os/java/com/lumera/app/assist/*", "app/src/os/assets/assist/*", "app/src/tv/java/com/lumera/app/assist/*", J + "launcher/BoardAgenda*", J + "launcher/OsVoice*",
+      ".github/scripts/os-4k-v.sh", ".github/scripts/voice-fixture.pcm"], "k:v"),
     # live TV
     ([J + "livetv/*", "native/neon-jni/*", J + "fast/*"], "m:b2"),
     # the film player

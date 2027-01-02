@@ -36,6 +36,7 @@ enum class BoardKind(val title: String, val says: String, val first: BoardSize, 
     Sky("Sky", "The sun's way over the day, and tonight's moon", BoardSize.Wide),
     Weather("Weather", "Now, the hours to come and the days after", BoardSize.Small),
     Hockey("Hockey", "The next match of the team you follow", BoardSize.Wide),
+    Agenda("What comes", "Your calendars and reminders in one place, and how long is left", BoardSize.Wide),
     /** A card another part of the OS lends the board ([TodayExtra]): the Bass Dojo's day. */
     Extra("", "", BoardSize.Wide, sizes = listOf(BoardSize.Wide))
 }
@@ -295,6 +296,9 @@ internal object HomeBoard {
             "days" -> BoardSetup(listOf(
                 i(BoardKind.Weather, BoardSize.Large), i(BoardKind.Hockey, BoardSize.Large), i(BoardKind.Sky, BoardSize.Wide), i(BoardKind.Countdown, BoardSize.Wide, "day" to day, "name" to "S\u00e4len")
             ))
+            "agenda" -> BoardSetup(listOf(
+                i(BoardKind.Agenda, BoardSize.Large), i(BoardKind.Weather, BoardSize.Wide), i(BoardKind.Lights, BoardSize.Wide), i(BoardKind.Tonight, BoardSize.Wide), i(BoardKind.Music, BoardSize.Wide)
+            ), inSight = true)
             else -> null
         }
     }

@@ -39,6 +39,7 @@ internal object OsStates {
         // (every other one of the kind, by where it lives: run 1113 ended on one that a worker made as Home
         // came up, and any of them could be the next. OsStatesTest says which is missing)
         val more = listOf<Any>(
+            com.lumera.app.assist.Assist, com.lumera.app.assist.AssistTimers, com.lumera.app.assist.Calendars, com.lumera.app.assist.Island, com.lumera.app.assist.PcLink,
             com.lumera.app.control.CcShown,
             com.lumera.app.dojo.DojoProgress, com.lumera.app.dojo.DojoSongs, com.lumera.app.dojo.LetRing,
             com.lumera.app.jam.Jam, com.lumera.app.jam.JamEcho, com.lumera.app.jam.JamRoots, com.lumera.app.jam.JamSongHud, com.lumera.app.jam.MyAxe,

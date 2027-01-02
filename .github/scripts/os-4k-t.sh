@@ -477,7 +477,13 @@ n0=$(t_count OsGuide "asks Countdown"); key DPAD_RIGHT DPAD_CENTER; t_wait OsGui
 sleep 2; key DPAD_RIGHT; sleep 4; shot guide-widgets-day; key DPAD_CENTER; sleep 3
 n0=$(t_count OsGuide "asks City"); key DPAD_DOWN DPAD_CENTER; t_wait OsGuide "asks City" "$n0" 15 || fail "the guide never asked which city"
 sleep 4; shot guide-widgets-city; key DPAD_CENTER; sleep 4; shot guide-widgets-three
-g0=$(t_count OsWelcome "in focus tour"); key DPAD_DOWN; sleep 3; shot guide-widgets-on; key DPAD_CENTER; t_focus tour "$g0"; sleep 1
+g0=$(t_count OsWelcome "in focus voice"); key DPAD_DOWN; sleep 3; shot guide-widgets-on; key DPAD_CENTER; t_focus voice "$g0"; sleep 5
+shot guide-voice
+key DPAD_RIGHT; sleep 4; shot guide-voice-hana
+n0=$(t_count OsGuide "answers: Bluey"); key DPAD_LEFT; sleep 1; key DPAD_CENTER; t_wait OsGuide "answers: Bluey" "$n0" 10 || fail "the guide never took Bluey"
+sleep 2; SHOT_NOW=1 shot guide-voice-says-hello; sleep 6; shot guide-voice-onward
+# (nothing is fetched here: Later, the one beside it)
+g0=$(t_count OsWelcome "in focus tour"); key DPAD_RIGHT; sleep 1; key DPAD_CENTER; t_focus tour "$g0"; sleep 1
 SHOT_NOW=1 shot guide-tour
 n0=$(t_count OsGuide "shows Widgets"); t_wait OsGuide "shows Widgets" "$n0" 30 || echo "::warning::the tour of Home never came to the widgets"
 sleep 1; SHOT_NOW=1 shot guide-tour-widgets

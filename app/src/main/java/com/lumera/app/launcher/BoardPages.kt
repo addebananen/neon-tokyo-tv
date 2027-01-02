@@ -142,6 +142,7 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
         BoardPanel.Weather -> boardForecast()?.let { WeatherPanel(it, onDismiss = { ui.panel = null }) }
         BoardPanel.Sky -> rememberSky(room.sea)?.let { SkyPanel(it, onDismiss = { ui.panel = null }) }
         BoardPanel.Hockey -> boardHockey()?.let { HockeyPanel(it.games, it.team, onDismiss = { ui.panel = null }) }
+        BoardPanel.Agenda -> AgendaPage(onClose = { ui.panel = null })
         BoardPanel.Listen -> ListenPanel(onDismiss = { ui.panel = null })
         is BoardPanel.Hue -> HuePairPanel(p.ip, onDone = { ui.panel = null })
         BoardPanel.Note -> OsNameSheet(
@@ -380,6 +381,7 @@ internal fun glyphOf(kind: BoardKind): Glyph = when (kind) {
     BoardKind.Sky -> Glyph.Sun
     BoardKind.Weather -> Glyph.Cloud
     BoardKind.Hockey -> Glyph.Match
+    BoardKind.Agenda -> Glyph.Calendar
     BoardKind.Extra -> Glyph.Sparkle
 }
 
