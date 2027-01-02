@@ -267,7 +267,8 @@ shot themes-looks
 n0=$(t_count OsThemes "beside ")
 adb shell input keyevent --longpress DPAD_CENTER
 t_wait OsThemes "beside " "$n0" 60 || echo "::warning::the look never stood beside the one worn"
-sleep 4
+# (said as the line sets off from the right, since run 1159: it has to come to the middle)
+sleep 10
 shot themes-look-beside
 quick DPAD_LEFT DPAD_LEFT DPAD_LEFT
 sleep 4
@@ -506,13 +507,14 @@ t_wait NeonHome "unveiled" "$u0" 20; sleep 20
 shot guide-home
 # (a new profile thought better of: Back on its first page, and who was there before is back)
 g0=$(t_count OsWelcome "in focus person"); t_home --es guide new; t_focus person "$g0"; sleep 2
-# (the plug pulled on its second page: it goes on there, and Home pressed in it doesn't end it)
+# (the plug pulled on its second page: it goes on there, and Home pressed in it doesn't end it; started
+# as the box starts Home, since without the category it is only a preview, which begins no guide, run 1159)
 g0=$(t_count OsWelcome "in focus you"); key DPAD_CENTER; t_focus you "$g0"; sleep 3
 adb shell am force-stop "$PKG"; sleep 2; g0=$(t_count OsWelcome "in focus you")
-n0=$(t_count OsWelcome "begins: Person, at .* again"); t_home --es guide resume
+n0=$(t_count OsWelcome "begins: Person, at .* again"); adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es guide resume > /dev/null 2>&1
 t_wait OsWelcome "begins: Person, at .* again" "$n0" 30 || fail "a guide cut off didn't go on where it was"
 t_focus you "$g0"; sleep 4; shot guide-resumed
-n0=$(t_count OsWelcome "stays: not finished"); t_home; t_wait OsWelcome "stays: not finished" "$n0" 15 || echo "::warning::Home in the unfinished guide was not heard"
+n0=$(t_count OsWelcome "stays: not finished"); adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; t_wait OsWelcome "stays: not finished" "$n0" 15 || echo "::warning::Home in the unfinished guide was not heard"
 sleep 1; SHOT_NOW=1 shot guide-home-pressed
 g0=$(t_count OsWelcome "in focus person"); key BACK; t_focus person "$g0"; sleep 2
 n0=$(t_count OsWelcome "never mind"); key BACK; t_wait OsWelcome "never mind" "$n0" 15 || fail "Back didn't take the new profile away again"
