@@ -107,5 +107,13 @@ if adb logcat -d -s NeonVoice:I | grep -q "the voice is here"; then
   done
   adb logcat -d -s NeonVoice:I | grep -q "sounds on its lips" || fail "no lips were found for what was said: $(adb logcat -d -s NeonVoice | tail -n 3 | tr '\n' ' ')"
   adb shell dumpsys meminfo "$PKG:voice" | grep -E "TOTAL PSS|TOTAL:" | head -n 1 >> "$v_log"
+  # (held with the voice's process gone: what is said in the second it takes to come is heard beside it,
+  # handed over and read; the emulator hears silence, so it says that it heard nothing)
+  adb shell rm -f "$d/assist-test.pcm"; v_say assist:close; sleep 1
+  adb shell kill -9 "$(adb shell pidof "$PKG:voice" | tr -d '\r')"; sleep 2
+  b=$(v_count "first words: [0-9]+ ms"); v_say assist:hold
+  v_wait "first words: [12][0-9]{3} ms" "$b" 30 || fail "the first words of a cold press were not heard: $(adb logcat -d -s NeonVoice | tail -n 3 | tr '\n' ' ')"
+  sleep 1; v_shot rost-horde-inget
+  adb logcat -d -s NeonVoice:I | grep "first words" | tail -n 1 >> "$v_log"
 else echo "::warning::the voice's models never came: $(adb logcat -d -s NeonVoice | tail -n 2 | tr '\n' ' ')"; fi
 adb logcat -d -s NeonAssist NeonVoice | tail -n 120 >> "$v_log"

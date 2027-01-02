@@ -29,16 +29,19 @@ internal class IslandKeeper(private val service: Context, private val handler: H
     @Volatile private var keyAt = 0L
     private val told = HashMap<String, Long>()
     private var whose: String? = null
-    private var readAt = 0L
+    @Volatile private var knew: List<Event> = emptyList()
+    /** What the processor is woken for now, 0 for nothing. */
+    private var rungAt = 0L
     private val alarms = service.getSystemService(AlarmManager::class.java)
     private val tick = Runnable { look() }
-    private val rings = AlarmManager.OnAlarmListener { look() }
+    private val rings = AlarmManager.OnAlarmListener { rungAt = 0L; look() }
 
     fun start() {
         Assist.attach(service)
         PcLink.start(service)
         AssistTimers.onChange = { soon() }
-        Calendars.onChange = { soon(); if (Calendars.readAt != readAt) { readAt = Calendars.readAt; Assist.learnSoon() } }
+        // (read every quarter of an hour: the ears only hear of it when something new stands there)
+        Calendars.onChange = { soon(); val e = Calendars.events; if (e != knew) { knew = e; Assist.learnSoon() } }
         watch = scope.launch { snapshotFlow { Assist.face }.collect { look() } }
         handler.postDelayed(tick, 6_000L)
     }
@@ -48,6 +51,7 @@ internal class IslandKeeper(private val service: Context, private val handler: H
         Calendars.onChange = null
         handler.removeCallbacks(tick)
         runCatching { alarms?.cancel(rings) }
+        rungAt = 0L
         watch?.cancel()
         window?.close()
         window = null
@@ -114,9 +118,12 @@ internal class IslandKeeper(private val service: Context, private val handler: H
         }
         handler.postDelayed(tick, wait)
         // (a sleeping box is woken for it: a handler's clock sleeps with the processor)
-        runCatching {
+        val at = AssistTimers.all.firstOrNull()?.at ?: 0L
+        // (set once, not anew at each second it counts)
+        if (at != rungAt) runCatching {
             alarms?.cancel(rings)
-            AssistTimers.all.firstOrNull()?.let { alarms?.setExact(AlarmManager.RTC_WAKEUP, it.at, "neon-island", rings, handler) }
+            if (at > 0L) alarms?.setExact(AlarmManager.RTC_WAKEUP, at, "neon-island", rings, handler)
+            rungAt = at
         }
     }
 

@@ -18,10 +18,12 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
+import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import java.io.File
+import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
@@ -37,10 +39,16 @@ import kotlin.concurrent.thread
  */
 class VoiceService : Service() {
     private val main = Handler(Looper.getMainLooper())
-    private val mind = Executors.newSingleThreadExecutor { r -> Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY); r.run() }, "voice-mind") }
-    private val throat = HandlerThread("voice-mouth", Process.THREAD_PRIORITY_DISPLAY).apply { start() }
+    private val mind = Executors.newSingleThreadExecutor { r -> Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT); r.run() }, "voice-mind") }
+    private val throat = HandlerThread("voice-mouth", Process.THREAD_PRIORITY_DEFAULT).apply { start() }
     private val throatH by lazy { Handler(throat.looper) }
     private var to: Messenger? = null
+
+    /** Ahead of other work only while somebody waits for it: opening the models (and the threads that start there, for good) is nobody's hurry, and ran beside Home's own drawing. */
+    private inline fun prompt(work: () -> Unit) {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY)
+        try { work() } finally { Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT) }
+    }
 
     @Volatile private var ears: Ears? = null
     @Volatile private var mouth: Mouth? = null
@@ -59,7 +67,7 @@ class VoiceService : Service() {
         m.replyTo?.let { to = it }
         when (m.what) {
             WARM -> warm()
-            LISTEN -> listen(m.arg1 == 1)
+            LISTEN -> listen(m.arg1 == 1, @Suppress("DEPRECATION") m.peekData()?.getParcelable(FIRST))
             STOP -> stopped = true
             TAPPED -> holding = false
             CANCEL -> { turn++; saying++ }
@@ -118,14 +126,14 @@ class VoiceService : Service() {
 
     private fun names(lines: List<String>) = lines.filter { '\t' in it }.groupBy({ it.substringBefore('\t') }, { it.substringAfter('\t') })
 
-    private fun listen(hold: Boolean) {
+    private fun listen(hold: Boolean, first: ParcelFileDescriptor?) {
         val me = ++turn
         saying++
         stopped = false
         holding = hold
         unfinished = false
         mind.execute { ready() }
-        thread(name = "voice-ear") { hear(me) }
+        thread(name = "voice-ear") { try { hear(me, first) } finally { runCatching { first?.close() } } }
     }
 
     @SuppressLint("MissingPermission")
@@ -134,7 +142,8 @@ class VoiceService : Service() {
     /** What was read so far ends in a word that leads on ("sätt en timer på ..."): it waits a little longer. */
     @Volatile private var unfinished = false
 
-    private fun hear(me: Int) {
+    /** [first]: the sound of this listening from its first word, heard where the button was pressed ([FirstWords]); null: heard here. */
+    private fun hear(me: Int, first: ParcelFileDescriptor?) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val fake = File(filesDir, TEST_FILE).takeIf { it.exists() }
         if (fake == null && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return fail(me, VoiceTrouble.NotAllowed)
@@ -143,18 +152,32 @@ class VoiceService : Service() {
         val end = Ending()
         val step = RATE / 10
         // (the CI has no microphone to speak into: a sound file in its place)
-        val from: (ShortArray) -> Int
-        val rec: AudioRecord?
+        var from: (ShortArray) -> Int
+        var rec: AudioRecord? = null
+        fun open(): AudioRecord? = runCatching {
+            AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), RATE))
+                .also { it.startRecording() }.takeIf { it.recordingState == AudioRecord.RECORDSTATE_RECORDING }
+        }.getOrNull()
+        // (true while it comes from there: it ends where that ends, also when the button is let go)
+        var piped = false
         if (fake != null) {
-            rec = null
+            runCatching { first?.close() }
             val b = ByteBuffer.wrap(fake.readBytes()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
             from = { s -> Thread.sleep(100); val n = minOf(s.size, b.remaining()); b.get(s, 0, n); s.fill(0, n); s.size }
+        } else if (first != null) {
+            piped = true
+            val i = FileInputStream(first.fileDescriptor)
+            val b = ByteArray(step * 2)
+            from = { s ->
+                var n = 0
+                while (n < s.size * 2) { val k = runCatching { i.read(b, n, s.size * 2 - n) }.getOrDefault(-1); if (k <= 0) break; n += k }
+                ByteBuffer.wrap(b, 0, n / 2 * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(s, 0, n / 2)
+                n / 2
+            }
         } else {
-            rec = runCatching {
-                AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), RATE))
-                    .also { it.startRecording() }.takeIf { it.recordingState == AudioRecord.RECORDSTATE_RECORDING }
-            }.getOrNull() ?: return fail(me, VoiceTrouble.NoMicrophone)
-            from = { s -> rec.read(s, 0, s.size) }
+            val r = open() ?: return fail(me, VoiceTrouble.NoMicrophone)
+            rec = r
+            from = { s -> r.read(s, 0, s.size) }
         }
         // what has been read so far: its sound, and how much of the recording it is of
         var read: Ears.Heard? = null
@@ -169,7 +192,7 @@ class VoiceService : Service() {
             mind.execute {
                 if (turn == me) {
                     val e = ready()
-                    if (e != null) {
+                    if (e != null) prompt {
                         val h = e.hear(sound, n, cue)
                         if (partial && turn == me) {
                             val text = e.read(h, lm, 3).firstOrNull()?.text
@@ -186,13 +209,15 @@ class VoiceService : Service() {
         try {
             var early = -1
             while (turn == me && size + step <= sound.size) {
-                val n = from(buf)
+                var n = from(buf)
+                // (the microphone would not open there: here, then)
+                if (n <= 0 && piped && size == 0) { piped = false; val r = open() ?: return fail(me, VoiceTrouble.NoMicrophone); rec = r; from = { s -> r.read(s, 0, s.size) }; n = from(buf) }
                 if (n <= 0) { if (size == 0) return fail(me, VoiceTrouble.NoMicrophone); break }
                 for (i in 0 until n) sound[size + i] = buf[i] / 32768f
                 val level = end.step(sound, size, size + n)
                 size += n
                 tell(LEVEL, (level * 1000).toInt())
-                if (stopped) break
+                if (stopped && !piped) break
                 // (held, but the remote never said that it was let go: three seconds of quiet are enough)
                 if (if (holding) end.began && end.silence >= 30 else end.over && (!end.began || !unfinished || end.silence >= 17)) break
                 val idle = synchronized(lock) { !busy }
@@ -210,14 +235,16 @@ class VoiceService : Service() {
             if (turn != me) return@execute
             val t = SystemClock.elapsedRealtime()
             val e = ready() ?: return@execute fail(me, VoiceTrouble.Engine)
-            val h = synchronized(lock) { read?.takeIf { readTo >= spokenTo + step } } ?: e.hear(sound, size, cue)
-            val best = e.read(h, lm)
-            val free = e.read(h, null, 2).firstOrNull()?.text
-            Log.i(TAG, "read ${size / (RATE / 1000)} ms of sound in ${SystemClock.elapsedRealtime() - t} ms")
-            if (turn == me) tell(HEARD) {
-                putStringArray("text", best.map { it.text }.toTypedArray())
-                putFloatArray("sure", best.map { it.sure }.toFloatArray())
-                putString("free", free)
+            prompt {
+                val h = synchronized(lock) { read?.takeIf { readTo >= spokenTo + step } } ?: e.hear(sound, size, cue)
+                val best = e.read(h, lm)
+                val free = e.read(h, null, 2).firstOrNull()?.text
+                Log.i(TAG, "read ${size / (RATE / 1000)} ms of sound in ${SystemClock.elapsedRealtime() - t} ms")
+                if (turn == me) tell(HEARD) {
+                    putStringArray("text", best.map { it.text }.toTypedArray())
+                    putFloatArray("sure", best.map { it.sure }.toFloatArray())
+                    putString("free", free)
+                }
             }
         }
     }
@@ -234,6 +261,7 @@ class VoiceService : Service() {
             var wrote = 0
             var clock: Thread? = null
             val t = SystemClock.elapsedRealtime()
+            Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY)
             runCatching {
                 m.say(text, Mouth.Who(who), swedish, small) { x, lips ->
                     if (saying != me) return@say false
@@ -253,6 +281,7 @@ class VoiceService : Service() {
             }.onFailure { Log.w(TAG, "could not say it", it) }
             clock?.interrupt(); runCatching { clock?.join(200) }
             track?.runCatching { if (saying != me) pause(); stop(); release() }
+            Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
             if (saying == me) tell(SPOKE)
         }
     }
@@ -289,6 +318,8 @@ class VoiceService : Service() {
         const val LIPS = 18
         const val CLOCK = 19
         const val NAMES_FILE = "assist-names.tsv"
+        /** The pipe of [FirstWords] in a [LISTEN]. */
+        const val FIRST = "first"
         const val TEST_FILE = "assist-test.pcm"
         private const val RATE = 16_000
         private const val MOST_S = 16

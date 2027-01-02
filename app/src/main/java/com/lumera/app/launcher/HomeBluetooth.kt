@@ -368,6 +368,12 @@ class HomeBluetooth(private val context: Context) {
         }.onFailure { Log.i(TAG, "The TV keeps connecting to itself: ${it.javaClass.simpleName}") }.getOrDefault(false)
     }
 
+    /** Waits for [address] to be connected: false when it never was. */
+    suspend fun came(address: String): Boolean = kotlinx.coroutines.withTimeoutOrNull(ANSWERS_MS) {
+        while (true) { refresh(); if (_devices.value.any { it.address == address && it.connected }) break; kotlinx.coroutines.delay(1_000L) }
+        true
+    } ?: false
+
     private fun nameOf(device: BluetoothDevice): String =
         runCatching { (if (Build.VERSION.SDK_INT >= 30) device.alias else null) ?: device.name }.getOrNull()
             ?.takeIf { it.isNotBlank() } ?: device.address
@@ -474,6 +480,8 @@ class HomeBluetooth(private val context: Context) {
 
         /** How long after Connect the home screen leaves the radio alone: a page to the device would cut in on the TV's link. */
         private const val HUSH_MS = 30_000L
+        /** As long as headphones that are on take to answer, and some. */
+        private const val ANSWERS_MS = 12_000L
 
         /** Shared by the home screen and the Control Center, which each have their own [HomeBluetooth]. */
         @Volatile

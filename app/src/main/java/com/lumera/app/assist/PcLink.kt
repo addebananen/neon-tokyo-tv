@@ -62,7 +62,8 @@ internal object PcLink {
     private var shout: DatagramSocket? = null
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
-    private fun store(c: Context) = SecureStore.open(c.applicationContext, "neon_pc_link")
+    @Volatile private var kept: android.content.SharedPreferences? = null
+    private fun store(c: Context) = kept ?: synchronized(this) { kept ?: SecureStore.open(c.applicationContext, "neon_pc_link").also { kept = it } }
     private val me: String by lazy { val s = store(box!!); s.getString("me", null) ?: PcTalk.hex(PcTalk.random(8)).also { s.edit().putString("me", it).apply() } }
 
     fun start(c: Context) {

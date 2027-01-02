@@ -20,6 +20,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
@@ -229,6 +230,10 @@ internal fun AssistIslandUi(shown: Boolean) {
                     }
             )
             val tint = if (face is Face.Ringing || kind == Kind.Rest && first?.late == true) Warm else accent
+            // (at rest the water steps with its clock, a hair a second: gliding there drew the glass anew sixty
+            // times a second for as long as a timer ran, over a film too; it glides only from what was said)
+            var glides by remember { mutableStateOf(false) }
+            LaunchedEffect(spoken) { if (spoken) glides = true else { kotlinx.coroutines.delay(900L); glides = false } }
             val fill by animateFloatAsState(
                 when (face) {
                     is Face.Ringing -> 1.04f
@@ -236,7 +241,7 @@ internal fun AssistIslandUi(shown: Boolean) {
                     is Face.Answer -> about?.share ?: 0f
                     Face.None -> first?.share ?: 0f
                     else -> 0f
-                }, if (spoken) spring(0.8f, 120f) else tween(900), label = "fill"
+                }, if (spoken || glides) spring(0.8f, 120f) else snap(), label = "fill"
             )
             val rim by animateFloatAsState(if (kind == Kind.Rest && first?.late == true) 1f else 0f, tween(500), label = "rim")
             AnimatedVisibility(
@@ -268,7 +273,7 @@ internal fun AssistIslandUi(shown: Boolean) {
                     exit = fadeOut(tween(120)) + shrinkHorizontally(spring(1f, 500f), clip = false) + scaleOut(tween(140), 0.4f, TransformOrigin(0f, 0.5f))
                 ) {
                     if (d != null) {
-                        val f by animateFloatAsState(d.share, tween(900), label = "fill2")
+                        val f by animateFloatAsState(d.share, snap(), label = "fill2")
                         val edge by animateFloatAsState(if (d.late) 1f else 0f, tween(500), label = "rim2")
                         Box(Modifier.padding(start = 7.dp).drawBehind { drop(f, if (d.late) Warm else accent, 0f, edge) }) { RestUi(d, accent, small = true) }
                     }
@@ -327,7 +332,7 @@ private fun Leaf(date: Int, tint: Color) {
 
 @Composable
 private fun ClockMark(share: Float, tint: Color, size: Dp, seen: () -> Boolean = { true }) {
-    val s by animateFloatAsState(share, tween(900), label = "clock")
+    val s by animateFloatAsState(share, snap(), label = "clock")
     Spacer(Modifier.size(size).drawBehind { if (seen()) BuddyProps.face(this, center, this.size.minDimension / 2, s, tint, lerp(tint, Color(0xFF0A2A6A), 0.55f)) })
 }
 
@@ -355,7 +360,7 @@ private fun FetchingUi(f: Face.Fetching, lead: Dp) {
     val sv = Assist.sv
     Column(Modifier.heightIn(min = OPEN).padding(start = lead, end = 26.dp, top = 7.dp, bottom = 8.dp), verticalArrangement = Arrangement.Center) {
         Text(if (f.trouble) (if (sv) "Hämtningen avbröts" else "The download stopped") else (if (sv) "Hämtar rösten, " else "Fetching the voice, ") + "${(f.share * 100).toInt()} %", style = style(17), color = Ink)
-        Text(if (f.trouble) (if (sv) "Kolla nätet och tryck igen" else "Check the network and press again") else if (sv) "En gång bara. Gör annat så länge." else "Only this once. Carry on meanwhile.", style = style(15, FontWeight.Normal), color = Ink.copy(alpha = 0.92f))
+        Text(if (f.trouble && f.full) (if (sv) "Det behövs ungefär 1 GB ledigt på boxen" else "It needs about 1 GB free on the box") else if (f.trouble) (if (sv) "Kolla nätet och tryck igen" else "Check the network and press again") else if (sv) "En gång bara. Gör annat så länge." else "Only this once. Carry on meanwhile.", style = style(15, FontWeight.Normal), color = Ink.copy(alpha = 0.92f))
     }
 }
 

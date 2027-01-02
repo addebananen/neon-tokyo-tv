@@ -23,11 +23,14 @@ internal fun VoiceInPerson(voice: AssistVoice, /** Waves each time this goes up:
     val buddy = remember(voice) { Buddy(voice.kin()) }
     val frame = remember { mutableIntStateOf(0) }
     val still = OsAccess.still
-    LaunchedEffect(buddy) {
-        if (still) { repeat(90) { buddy.step(1 / 60f) }; buddy.begin(Act.Rest); repeat(40) { buddy.step(1 / 60f) }; frame.intValue++; return@LaunchedEffect }
-        var last = withFrameNanos { it }; var all = 0f
-        while (true) withFrameNanos { now ->
-            val dt = ((now - last) / 1e9f).coerceIn(0f, 0.05f); last = now; val was = all; all += dt
+    val since = remember(buddy) { floatArrayOf(0f) }
+    LaunchedEffect(buddy, hello) {
+        if (still) { if (since[0] > 0f) return@LaunchedEffect; since[0] = 1f; repeat(90) { buddy.step(1 / 60f) }; buddy.begin(Act.Rest); repeat(40) { buddy.step(1 / 60f) }; frame.intValue++; return@LaunchedEffect }
+        if (hello > 0) buddy.begin(Act.Hello)
+        var last = withFrameNanos { it }; val from = since[0]
+        // (left standing it comes to rest and costs nothing, until it is chosen again)
+        while (since[0] - from < RESTS_S || buddy.act != Act.Rest) withFrameNanos { now ->
+            val dt = ((now - last) / 1e9f).coerceIn(0f, 0.05f); last = now; val was = since[0]; val all = was + dt; since[0] = all
             buddy.step(dt)
             // (it says hello once, and is then just there; now and then it shows that it is)
             if (was < 0.6f && all >= 0.6f) buddy.begin(Act.Me)
@@ -36,7 +39,6 @@ internal fun VoiceInPerson(voice: AssistVoice, /** Waves each time this goes up:
             frame.intValue++
         }
     }
-    LaunchedEffect(hello) { if (hello > 0 && !still) buddy.begin(Act.Hello) }
     val kin = buddy.kin
     Canvas(Modifier.fillMaxSize()) {
         frame.intValue
@@ -46,6 +48,9 @@ internal fun VoiceInPerson(voice: AssistVoice, /** Waves each time this goes up:
         buddy.draw(this, c, size.height * 0.235f, ceiling = 0f)
     }
 }
+
+/** How long it moves while nobody does anything. */
+private const val RESTS_S = 40f
 
 /** The same one at rest, for a card: a picture, nothing in it moves. */
 @Composable

@@ -39,23 +39,44 @@ internal object VoiceModels {
     /** All there, by size: the sums were checked as they came. */
     fun here(context: Context): Boolean = dir(context).let { d -> parts.all { File(d, it.path).length() == it.bytes } }
 
+    /** There is room for what is still to come (what a cut fetch left is there already), and some over. */
+    fun fits(context: Context): Boolean {
+        val d = dir(context).apply { mkdirs() }
+        val had = parts.sumOf { p -> File(d, p.path).let { f -> if (f.length() == p.bytes) p.bytes else File(f.path + ".part").length().coerceAtMost(p.bytes) } }
+        return d.usableSpace >= total - had + 300_000_000L
+    }
+
+    /** The box has a network that leads somewhere. */
+    private fun online(c: Context): Boolean = runCatching {
+        val cm = c.getSystemService(android.net.ConnectivityManager::class.java)
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    }.getOrDefault(true)
+
     /** Fetches what is missing; [at] hears how far it is, 0..1. False: no network, or no room. */
     @Synchronized
     fun fetch(context: Context, at: (Float) -> Unit): Boolean {
         val d = dir(context)
         var had = parts.filter { File(d, it.path).length() == it.bytes }.sumOf { it.bytes }
         d.mkdirs()
-        if (d.usableSpace < total - had + 300_000_000L) { Log.w(TAG, "no room for the voice: ${d.usableSpace / 1_000_000} MB free"); return false }
+        if (!fits(context)) { Log.w(TAG, "no room for the voice: ${d.usableSpace / 1_000_000} MB free"); return false }
         for (p in parts) {
             val to = File(d, p.path)
             if (to.length() == p.bytes) continue
             to.parentFile?.mkdirs()
             val half = File(to.path + ".part")
             var ok = false
-            for (attempt in 0 until 4) {
+            // (a network that goes for a while is waited for, and the fetch goes on by itself where it
+            // was; four tries that brought nothing, with the network there, are the end of it)
+            var barren = 0
+            var waited = 0
+            while (barren < 4) {
+                val before = half.length()
                 ok = runCatching { get(p, half) { at((had + it).toFloat() / total) } }.onFailure { Log.w(TAG, "${p.path}: $it") }.getOrDefault(false)
                 if (ok) break
-                Thread.sleep(1500L * (attempt + 1))
+                if (half.length() > before) { barren = 0; waited = 0 } else barren++
+                while (!online(context) && waited < AWAY_S) { Thread.sleep(3_000L); waited += 3; barren = 0 }
+                if (waited >= AWAY_S) break
+                Thread.sleep(1500L * (barren + 1))
             }
             if (!ok) return false
             if (sum(half) != p.sum) { Log.w(TAG, "${p.path} is not what it should be"); half.delete(); return false }
@@ -106,5 +127,7 @@ internal object VoiceModels {
 
     fun forget(context: Context) { dir(context).deleteRecursively() }
 
+    /** So long a network may be gone before the fetch is given up, in seconds. */
+    private const val AWAY_S = 15 * 60
     private const val TAG = "NeonVoice"
 }
