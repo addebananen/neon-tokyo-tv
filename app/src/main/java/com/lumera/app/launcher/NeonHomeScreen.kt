@@ -1481,9 +1481,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 )
                 // (the lights are out on the board too, and the line that says why is gone with the date: h19)
                 if (com.lumera.app.os.NeonOs.active && board?.up == true && tab == HomeTab.Home) OffGridSign(
-                    Modifier.align(Alignment.TopEnd).padding(end = Side, top = tabsTop + 7.dp)
-                        .offset { IntOffset(0, (drop.value - rise.value).roundToInt()) }
-                        .graphicsLayer { alpha = shown() * (1f - maxOf(ccHush, switchBack)) * tabsLeft() }
+                    // (it keeps its light and its place at the top as the tabs go out past the edge)
+                    Modifier.align(Alignment.TopEnd).padding(end = Side)
+                        .offset { IntOffset(0, (tabsTop.toPx() + 7.dp.toPx() + drop.value - rise.value).coerceAtLeast(22.dp.toPx()).roundToInt()) }
+                        .graphicsLayer { alpha = shown() * (1f - maxOf(ccHush, switchBack)) * (1f - boardDim) }
                 )
 
                 AnimatedContent(

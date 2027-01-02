@@ -1174,8 +1174,12 @@ private fun StationFace(app: SwitcherEntry) {
     if (extra != null) return ExtraIcon(extra, StationSign)
     if (app.packageName == RecentApps.NEON_YOUTUBE) return YouTubePlate(StationSign)
     val art = remember(app.packageName) { artOf(context, app.packageName) }
-    val icon by produceState(art?.let { AppArt.cached(it, false) }, art) { if (value == null && art != null) value = AppArt.load(context, art, banner = false) }
-    icon?.let { Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(StationSign).clip(RoundedCornerShape(3.dp))) }
+    var told by remember(art) { mutableStateOf(false) }
+    val icon by produceState(art?.let { AppArt.cached(it, false) }, art) { if (value == null && art != null) value = AppArt.load(context, art, banner = false); told = true }
+    val sign = icon
+    if (sign != null) Image(sign, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(StationSign).clip(RoundedCornerShape(3.dp)))
+    // (an app with no icon at all: the letter its card stands under)
+    else if (told) BasicText(app.label.take(1).uppercase(), style = TextStyle(fontFamily = LocalHomeLook.current.font, fontWeight = FontWeight.SemiBold, fontSize = 9.sp, color = Color.White))
 }
 
 /** The colour an app goes by on the line: its icon's once that is read, and until then the sign it is always lit by. */
