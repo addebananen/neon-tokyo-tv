@@ -1137,6 +1137,7 @@ object YtPlayback {
     /** Neon Tokyo OS: the name of a video sent from a phone, found out while it opens; what is known already stays. */
     fun sentName(videoId: String, title: String, channel: String) {
         _state.update { if (it.video?.id == videoId && it.title.isBlank()) it.copy(title = title, channel = it.channel.ifBlank { channel }) else it }
+        app?.let { com.lumera.app.launcher.NowPlayingHub.get(it).named() }
     }
 
     /** The last start came from [startAt] (a phone, a retry), not from where the video was left. */
@@ -2867,8 +2868,8 @@ object YtPlayback {
             .setMediaId(video.id)
             .setMediaMetadata(
                 MediaMetadata.Builder()
-                    .setTitle(formats.title ?: video.title)
-                    .setArtist(formats.author ?: video.channel)
+                    .setTitle(formats.title?.ifBlank { null } ?: video.title.ifBlank { _state.value.title })
+                    .setArtist(formats.author?.ifBlank { null } ?: video.channel.ifBlank { _state.value.channel })
                     .setArtworkUri(artOf(video))
                     .build()
             )
