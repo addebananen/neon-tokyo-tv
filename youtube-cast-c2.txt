@@ -1,0 +1,17 @@
+--------- beginning of main
+12-31 12:49:59.053  3752  4046 I DialServer: SSDP listening as Neon Tokyo
+12-31 12:49:59.087  3752  4045 I DialServer: HTTP listening on 56790
+12-31 12:49:59.125  3752  3752 I YtCast  : ready as Neon Tokyo
+Application-URL: http://10.0.2.15:56790/apps/
+<friendlyName>Neon Tokyo</friendlyName>
+<state>stopped</state>
+launch: 201
+<state>running</state>
+--------- beginning of main
+12-31 12:49:59.053  3752  4046 I DialServer: SSDP listening as Neon Tokyo
+12-31 12:49:59.087  3752  4045 I DialServer: HTTP listening on 56790
+12-31 12:49:59.125  3752  3752 I YtCast  : ready as Neon Tokyo
+12-31 12:54:02.153  3752  6207 I DialServer: YouTube launched from a phone, pairing code sent
+12-31 12:54:02.197  3752  6208 I YtCast  : phone joined from Cast
+12-31 12:54:03.753  3752  5295 I YtCast  : pairing code shown
+12-31 12:54:03.753  3752  3752 I YtCast  : link screen drawn

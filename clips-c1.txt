@@ -1,0 +1,4 @@
+12-31 12:59:23.173  2396  2539 I ActivityTaskManager: START u0 {cmp=com.android.systemui/.media.MediaProjectionPermissionActivity} from uid 10105
+12-31 12:59:25.089  3778  3778 I GameClips: allowed (test)
+12-31 12:59:25.918  3778  3778 I GameClips: recording 960x540 at 30 with sound
+12-31 12:59:57.777  3778  7467 I GameClips: kept Super Mario World 28.0 s

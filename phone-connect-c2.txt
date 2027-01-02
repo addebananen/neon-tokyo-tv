@@ -1,0 +1,49 @@
+--- neontokyo.local
+--------- beginning of main
+12-31 12:49:43.197  3752  3828 I LocalName: answering for neontokyo.local (10.0.2.15)
+answer from the shell: 
+12-31 12:56:23.800  3752  3828 I LocalName: told 10.0.2.16 where neontokyo.local is
+12-31 12:51:58.595  3752  5283 I PhoneRemote: sent from the share menu
+12-31 12:51:58.596  3752  5098 I PhoneRemote: link opened: Opening the channel on YouTube
+12-31 12:52:08.920  3752  5357 I PhoneRemote: sent from the share menu
+12-31 12:56:08.169  3752  3752 I PhoneConnect: open
+12-31 12:56:15.481  3752  3752 I PhoneConnect: drawn
+12-31 12:56:28.409  3752  3752 I PhoneConnect: drawn, a phone joined
+in front for the bridge: mResumedActivity: ActivityRecord{72dfee4 u0 com.android.settings/.homepage.SettingsHomepageActivity t16}
+{"result":"none"}
+{"result":"ok"}
+{"result":"ok"}
+{"result":"ok"}
+Neon Tokyo Siri Remote bridge 1 running (pid 8804) in simulation
+key 20 from the phone: ok
+key 20 from the phone: ok
+key 20 from the phone: ok
+key 19 from the phone: ok
+{"result":"keys"}
+{"result":"keys"}
+type from the phone (4 letters, 0 deletes): ok
+type from the phone (0 letters, 4 deletes): ok
+{"result":"ok"}
+wake: asleep as 'Asleep', after a key from the phone 'Awake' ({"result":"ok"})
+12-31 12:51:58.816  3752  3752 I WakeTv  : screen on for a video from a phone
+12-31 12:52:24.501  3752  3752 I WakeTv  : screen on for screen sharing
+12-31 12:57:12.941  3752  3803 I WakeTv  : woke for the phone's up (bridge)
+share from an Android phone: {"name":"Neon Tokyo","result":"none","how":"This TV can't show an Android phone's screen yet. In YouTube tap Cast and pick Neon Tokyo, or send a link here"}
+share from an iPhone: {"name":"Neon Tokyo","result":"ok","how":"Open Control Center, tap Screen Mirroring and pick Neon Tokyo"}
+a picture for the wall: 00-1123199.jpg {"result":"ok","id":"7116ce5e43b736c22cc406b821562208"}
+{"result":"ok"}
+taken down: {"result":"ok"}
+--------- beginning of main
+12-31 12:57:47.056  3752  9145 I PhotoArrival: on the wall: true, seen on Home
+12-31 12:59:33.224  3752  9483 I PhotoArrival: off the wall: true
+on the table: {"result":"ok","id":"7116ce5e43b736c22cc406b821562208","twice":true,"table":true}
+--------- beginning of main
+12-31 12:59:39.605  3752  3752 I PhotoTable: laid 4032x2688 from seat 0, 1 there
+12-31 12:59:39.678  3752  3752 I PhotoTable: the table is up
+12-31 12:59:48.583  3752  3752 I PhotoTable: laid 2688x4032 from seat 1, 2 there
+12-31 12:59:48.584  3752  3752 I PhotoTable: laid 1600x1200 from seat 2, 3 there
+12-31 12:59:48.584  3752  3752 I PhotoTable: laid 1920x1080 from seat 0, 4 there
+12-31 12:59:48.585  3752  3752 I PhotoTable: laid 2681x4032 from seat 1, 5 there
+12-31 12:59:56.036  3752  3752 I PhotoTable: in place: 5 pictures, over the whole screen
+12-31 13:00:13.616  3752  3752 I PhotoTable: laid 2688x4032 from seat 2, 6 there
+12-31 13:00:17.658  3752  3752 I PhotoTable: in place: 6 pictures, over the whole screen

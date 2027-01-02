@@ -1,0 +1,87 @@
+--------- beginning of main
+12-31 12:51:15.210  3764  3764 I OsThemes: trying deepblue
+12-31 12:51:16.773  3764  3764 I OsThemes: shown
+12-31 12:51:25.451  3764  3764 I OsThemes: the day passes
+12-31 12:52:18.998  3764  3764 I OsThemes: the day is back at now
+12-31 12:52:41.335  3764  3764 I OsThemes: trying deepblue:night
+12-31 12:52:48.997  3764  3764 I OsThemes: trying deepblue:dawn
+12-31 12:52:56.736  3764  3764 I OsThemes: trying deepblue:golden
+12-31 12:53:09.250  3764  3764 I OsThemes: trying deepblue:dusk
+12-31 12:53:15.947  3764  3764 I OsThemes: trying deepblue:winter
+12-31 12:53:21.748  3764  3764 I OsThemes: trying deepblue:sakura
+12-31 12:53:29.694  3764  3764 I OsThemes: trying deepblue:holiday
+12-31 12:53:36.582  3764  3764 I OsThemes: trying deepblue:newyear
+12-31 12:53:43.011  3764  3764 I OsThemes: trying deepblue:moon
+12-31 12:53:50.285  3764  3764 I OsThemes: trying deepblue:aurora
+12-31 12:54:03.366  3764  3764 I OsThemes: trying deepblue:day
+12-31 12:54:06.906  3764  3764 I OsThemes: trying icelake
+12-31 12:54:14.240  3764  3764 I OsThemes: trying falls
+12-31 12:54:27.867  3764  3764 I OsThemes: trying sakuratree
+12-31 12:54:31.669  3764  3764 I OsThemes: trying blocksunset
+12-31 12:54:35.067  3764  3764 I OsThemes: trying synthwave
+12-31 12:54:48.412  3764  3764 I OsThemes: trying blocksunset
+12-31 12:54:52.628  3764  3764 I OsThemes: trying falls
+12-31 12:54:55.179  3764  3764 I OsThemes: trying falls
+12-31 12:54:59.226  3764  3764 I OsThemes: trying icelake
+12-31 12:55:05.768  3764  3764 I OsThemes: trying deepblue:aurora
+12-31 12:55:18.529  3764  3764 I OsThemes: trying glass:liquid
+12-31 12:55:26.726  3764  3764 I OsThemes: trying glass:soft
+12-31 12:55:50.210  3764  3764 I OsThemes: trying icons:original:own
+12-31 12:55:57.101  3764  3764 I OsThemes: trying icons:original:vivid
+12-31 12:56:13.908  3764  3764 I OsThemes: trying motion:depth
+12-31 12:56:21.252  3764  3764 I OsThemes: trying motion:glow
+12-31 12:57:00.973  3764  3764 I OsThemes: trying clock:classic
+12-31 12:57:09.386  3764  3764 I OsThemes: trying clock:neon
+12-31 12:57:23.561  3764  3764 I OsThemes: trying dream:home
+12-31 12:57:32.325  3764  3764 I OsThemes: trying dream:skyline
+12-31 12:57:39.191  3764  3764 I OsThemes: watching screensaver skyline
+12-31 12:58:29.709  3764  3764 I OsThemes: trying wake:neon
+12-31 12:58:32.679  3764  3764 I OsThemes: shown
+12-31 12:58:40.973  3764  3764 I OsThemes: trying wake:tide
+12-31 12:58:44.821  3764  3764 I OsThemes: trying wake:crt
+12-31 12:59:06.701  3764  3764 I OsThemes: playing wake crt
+12-31 12:59:37.574  3764  3764 I OsThemes: trying wake:day
+12-31 12:59:46.899  3764  3764 I OsThemes: trying wake:off
+12-31 12:59:54.046  3764  3764 I OsThemes: trying sound:soft
+12-31 13:00:04.254  3764  3764 I OsThemes: trying sound:wood
+12-31 13:00:44.208  3764  3764 I OsThemes: trying youtube:deep_blue
+12-31 13:00:51.965  3764  3764 I OsThemes: trying youtube:classic
+12-31 13:00:59.212  3764  3764 I OsThemes: trying youtube:oled
+12-31 13:01:03.832  3764  3764 I OsThemes: trying youtube:synthwave
+12-31 13:01:05.306  3764  3764 I OsThemes: trying youtube:theatre
+12-31 13:01:08.464  3764  3764 I OsThemes: trying youtube:ambient
+12-31 13:01:47.975  3764  3764 I OsThemes: trying films:deep_blue
+12-31 13:01:50.363  3764  3764 I OsThemes: shown
+12-31 13:01:58.089  3764  3764 I OsThemes: trying films:glass_midnight
+12-31 13:01:59.397  3764  3764 I OsThemes: trying films:glass_ice
+12-31 13:02:04.727  3764  3764 I OsThemes: trying films:glass_aurora
+12-31 13:02:05.482  3764  3764 I OsThemes: trying films:glass_ember
+12-31 13:02:14.204  3764  3764 I OsThemes: trying films:glass_sakura
+12-31 13:02:15.724  3764  3764 I OsThemes: trying films:glass_neon_night
+12-31 13:02:17.616  3764  3764 I OsThemes: trying films:follow_day
+12-31 13:02:19.475  3764  3764 I OsThemes: trying films:follow_day
+12-31 13:03:17.405  3764  3764 I OsThemes: trying look:neontokyo
+12-31 13:03:20.177  3764  3764 I OsThemes: shown
+12-31 13:03:28.454  3764  3764 I OsThemes: trying look:still
+12-31 13:03:49.303  3764  3764 I OsThemes: trying look:daynight
+12-31 13:04:35.854  3764  3764 I OsThemes: trying look:neontokyo
+12-31 13:04:37.358  3764  3764 I OsThemes: shown
+12-31 13:04:45.673  3764  3764 I OsThemes: trying look:dealt
+12-31 13:04:53.147  3764  3764 I OsThemes: trying look:mix
+12-31 13:05:10.292  3764  3764 I OsThemes: dealt Golden Christmas: deepblue:holiday
+12-31 13:05:11.600  3764  3764 I OsThemes: trying look:mix
+12-31 13:05:21.045  3764  3764 I OsThemes: trying look:dealt
+12-31 13:05:52.090  3764  3764 I OsThemes: trying look:mix
+12-31 13:05:52.090  3764  3764 I OsThemes: dealt again Amber Christmas: deepblue:holiday
+12-31 13:05:54.690  3764  3764 I OsThemes: trying look:dealt
+12-31 13:06:48.358  3764  3764 I OsThemes: chose mine:mix
+12-31 13:07:22.211  3764  3764 I OsThemes: trying mine:1
+12-31 13:07:25.539  3764  3764 I OsThemes: shown
+12-31 13:08:27.141  3764  3764 I OsThemes: trying mine:1
+12-31 13:08:29.152  3764  3764 I OsThemes: shown
+12-31 13:08:39.005  3764  3764 I OsThemes: trying look:mix
+12-31 13:08:44.983  3764  3764 I OsThemes: trying look:dealt
+12-31 13:08:50.819  3764  3764 I OsThemes: trying look:neontokyo
+12-31 13:08:53.212  3764  3764 I OsThemes: chose look:neontokyo
+12-31 13:09:19.699  3764  3764 I OsThemes: trying wake:neon
+12-31 13:09:21.871  3764  3764 I OsThemes: shown

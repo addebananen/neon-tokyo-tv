@@ -1,0 +1,55 @@
+ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)
+Last Timestamp of Persistence Into Persistent Storage: 1970-01-01 00:00:00.000
+  package: com.neontokyo.os
+    Historical Process Exit for uid=10105
+        ApplicationExitInfo #0:
+          timestamp=2027-01-02 12:22:27.483
+          pid=11639
+          realUid=10105
+          packageUid=10105
+          definingUid=10105
+          user=0
+          process=com.neontokyo.os
+          reason=10 (USER REQUESTED)
+          subreason=0 (UNKNOWN)
+          status=0
+          importance=100
+          pss=152MB
+          rss=271MB
+          description=stop com.neontokyo.os due to from pid 12403
+          state=empty
+          trace=null
+        ApplicationExitInfo #1:
+          timestamp=2027-01-02 12:20:08.477
+          pid=10982
+          realUid=10105
+          packageUid=10105
+          definingUid=10105
+          user=0
+          process=com.neontokyo.os
+          reason=10 (USER REQUESTED)
+          subreason=0 (UNKNOWN)
+          status=0
+          importance=100
+          pss=142MB
+          rss=261MB
+          description=stop com.neontokyo.os due to from pid 11630
+          state=empty
+          trace=null
+        ApplicationExitInfo #2:
+          timestamp=2027-01-02 12:18:41.796
+          pid=3769
+          realUid=10105
+          packageUid=10105
+          definingUid=10105
+          user=0
+          process=com.neontokyo.os
+          reason=10 (USER REQUESTED)
+          subreason=0 (UNKNOWN)
+          status=0
+          importance=125
+          pss=189MB
+          rss=311MB
+          description=stop com.neontokyo.os due to from pid 10974
+          state=empty
+          trace=null

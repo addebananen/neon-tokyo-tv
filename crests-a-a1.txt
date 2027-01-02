@@ -1,0 +1,3 @@
+--------- beginning of main
+01-02 11:54:24.370  3712  3712 I HockeyCrest: LHF 175x176 from NETWORK
+01-02 11:54:24.371  3712  3712 I HockeyCrest: IFB 176x176 from NETWORK
