@@ -212,6 +212,7 @@ class NeonOverlayService : AccessibilityService() {
                 }
                 // Neon Tokyo OS: a sentence to the assistant as text, and its faces, for the CI
                 "assist:say" -> com.lumera.app.assist.Assist.told(intent.getStringExtra("text").orEmpty())
+                "assist:meet" -> com.lumera.app.assist.Assist.meet(com.lumera.app.assist.AssistVoice.of(intent.getStringExtra("text")), swedish = true)
                 "assist:press" -> com.lumera.app.assist.Assist.begin()
                 "assist:close" -> com.lumera.app.assist.Assist.close()
                 "assist:face" -> com.lumera.app.assist.AssistDemo.show(this@NeonOverlayService, intent.getStringExtra("text").orEmpty())

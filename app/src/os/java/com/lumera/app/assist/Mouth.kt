@@ -63,6 +63,7 @@ internal class Mouth(dir: File, threads: Int, private val ear: LipEar?) : AutoCl
             // (a box with much else to do says it with fewer passes rather than late)
             val took = (System.nanoTime() - began) / 1e9f / (x.size / RATE.toFloat() / small).coerceAtLeast(0.3f); steps = if (took > 0.8f) FEW else if (took < 0.45f) MANY else steps
             val said = if (ear == null) null else runCatching { ear.hear(x, RATE, part, swedish) }.onFailure { android.util.Log.w("NeonVoice", "no lips", it) }.getOrNull()
+            android.util.Log.i("NeonVoice", "said %.1f s in %.1f s, %d passes, %s".format(x.size / RATE.toFloat() / small, (System.nanoTime() - began) / 1e9f, steps, if (said == null) "no lips" else "${said.size} sounds on its lips"))
             // (the air before and after it is not waited for)
             val loud = x.maxOf { kotlin.math.abs(it) } * 0.02f; val a = (x.indexOfFirst { kotlin.math.abs(it) > loud } - RATE / 25).coerceAtLeast(0) / (RATE / 100); val b = minOf(x.size, x.indexOfLast { kotlin.math.abs(it) > loud } + RATE / 7)
             val y = x.copyOfRange(a * (RATE / 100), b.coerceAtLeast(a * (RATE / 100) + 1))

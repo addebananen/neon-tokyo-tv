@@ -99,6 +99,13 @@ if adb logcat -d -s NeonVoice:I | grep -q "the voice is here"; then
   v_say assist:press; sleep 3; v_shot rost-hor-pa-riktigt
   v_wait "Play in " "$b" 150 || fail "a recorded sentence was not understood: $(adb logcat -d -s NeonVoice NeonAssist | tail -n 3 | tr '\n' ' ')"
   sleep 12; v_shot rost-hord-och-oppnad
+  # (and it says who it is, aloud, with its lips by what is heard; the emulator has all day to make it)
+  for who in Bluey Hana; do
+    b=$(v_count "speaks after"); v_say assist:close; sleep 2; v_say assist:meet "$who"
+    v_wait "speaks after" "$b" 90 || fail "$who never spoke: $(adb logcat -d -s NeonVoice | tail -n 3 | tr '\n' ' ')"
+    for i in 1 2 3; do v_shot "rost-$who-talar-$i"; done; sleep 6
+  done
+  adb logcat -d -s NeonVoice:I | grep -q "sounds on its lips" || fail "no lips were found for what was said: $(adb logcat -d -s NeonVoice | tail -n 3 | tr '\n' ' ')"
   adb shell dumpsys meminfo "$PKG:voice" | grep -E "TOTAL PSS|TOTAL:" | head -n 1 >> "$v_log"
 else echo "::warning::the voice's models never came: $(adb logcat -d -s NeonVoice | tail -n 2 | tr '\n' ' ')"; fi
 adb logcat -d -s NeonAssist NeonVoice | tail -n 120 >> "$v_log"

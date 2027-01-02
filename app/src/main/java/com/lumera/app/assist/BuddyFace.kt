@@ -29,7 +29,7 @@ internal class BuddyFace(private val kin: Kin) {
 
     /** Where its eyes were drawn last: what it wears sits on them. */
     var left = Offset.Zero; var right = Offset.Zero
-    private val tongue = Spr(0f, 420f, 0.8f); private val wink = Spr(0f, 420f, 0.9f); private val peek = Spr(0f, 300f, 0.9f); private val bow = Spr(0f, 200f, 0.7f); private val aside = Spr(0f, 200f, 0.8f)
+    private val tongue = Spr(0f, 420f, 0.8f); private val wink = Spr(0f, 420f, 0.9f); private val peek = Spr(0f, 300f, 0.9f); private val bow = Spr(0f, 200f, 0.7f); private val aside = Spr(0f, 200f, 0.8f); private val shh = Spr(0f, 300f, 0.9f)
 
     private val m = MouthShape(); private var talks = 0f
 
@@ -43,7 +43,7 @@ internal class BuddyFace(private val kin: Kin) {
 
     fun step(g: Aim, dt: Float) {
         lookX.to(g.lookX, dt); lookY.to(g.lookY, dt); open.to(g.open, dt); happy.to(g.happy, dt); wide.to(g.wide, dt); odd.to(g.odd, dt)
-        mouth.to(g.mouth, dt); smile.to(g.smile, dt); blush.to(g.blush, dt); stars.to(g.stars, dt); sleepy.to(g.sleepy, dt); tongue.to(g.tongue, dt); wink.to(g.wink, dt); peek.to(g.peek, dt); bow.to(g.bow, dt); aside.to(g.aside, dt)
+        mouth.to(g.mouth, dt); smile.to(g.smile, dt); blush.to(g.blush, dt); stars.to(g.stars, dt); sleepy.to(g.sleepy, dt); tongue.to(g.tongue, dt); wink.to(g.wink, dt); peek.to(g.peek, dt); bow.to(g.bow, dt); aside.to(g.aside, dt); shh.to(g.hush, dt)
     }
 
     /** At [c] in a body of radius [r]; [spin]: how far it has turned round itself; [night] 0..1: its own light is out. */
@@ -105,7 +105,7 @@ internal class BuddyFace(private val kin: Kin) {
         if (lick > 0.1f && m < 0.3f) { val w = r * (0.085f + 0.035f * lick); val h = r * 0.13f * lick; val x = p.x + r * 0.01f
             val b = Path().apply { moveTo(x - w * 0.9f, p.y); lineTo(x + w * 0.9f, p.y); lineTo(x + w, p.y + h * 0.5f); cubicTo(x + w, p.y + h * 1.15f, x - w, p.y + h * 1.15f, x - w, p.y + h * 0.5f); close() }
             drawPath(b, Color(0xFFFF8FA8), alpha = seen); drawLine(Color(0xFFD9557A).copy(alpha = 0.8f * seen), Offset(x, p.y + h * 0.1f), Offset(x, p.y + h * 0.62f), r * 0.022f, StrokeCap.Round) }
-        if (m < 0.12f) { val w = r * (0.060f + 0.045f * abs(sm)) * k; val dip = r * 0.085f * sm
+        if (m < 0.12f) { val w = r * (0.060f + 0.045f * abs(sm) + 0.11f * shh.v) * k; val dip = r * 0.085f * sm
             drawPath(Path().apply { moveTo(p.x - w, p.y - dip * 0.3f); cubicTo(p.x - w * 0.5f, p.y + dip * 0.9f, p.x + w * 0.5f, p.y + dip * 0.9f, p.x + w, p.y - dip * 0.3f) }, ink, alpha = seen, style = Stroke(r * 0.050f, cap = StrokeCap.Round)) }
         else {
             val w = r * (0.075f + 0.055f * sm.coerceAtLeast(0f) + 0.02f * m + 0.09f * (m - 1.2f).coerceAtLeast(0f)) * k; val h = r * (0.03f + 0.17f * m); val top = p.y - r * 0.03f; val flat = (0.55f * sm.coerceIn(0f, 1f))

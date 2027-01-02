@@ -94,7 +94,7 @@ internal class Aim {
     /** A hat is on (what it has on its head lies down under it); it blows; a fan, a large glass, a tongue; what hangs, hangs. */
     var hat = 0f; var wind = 0f; var fan = 0f; var glass = 0f; var tongue = 0f; var down = 0f
     /** A finger up (or a thumb) on its right hand; one eye shut, glad; one eye open though the other is not; its face gone down with a bow; its mouth to one side. */
-    var finger = 0f; var wink = 0f; var peek = 0f; var bow = 0f; var aside = 0f
+    var finger = 0f; var wink = 0f; var peek = 0f; var bow = 0f; var aside = 0f; var hush = 0f
     /** What it stands on, lower where something is to have room over it; and not moving at all. */
     var floor = 0f; var frozen = false
     /** Its glasses pushed down. */
@@ -103,7 +103,7 @@ internal class Aim {
     var spin = 0f
     var handL = 0f; var handR = 0f; var lx = -0.9f; var ly = 0.35f; var rx = 0.9f; var ry = 0.35f
     var dim = 0f; var arm = 0f; var armAt = -PI.toFloat() / 2; var stir = 0f; var tip = 0f; var hard = 1f; var turn = 0f; var size = 1f
-    fun rest() { finger = 0f; wink = 0f; peek = 0f; bow = 0f; aside = 0f; floor = 0f; frozen = false; drop = 0f; x = 0f; y = 0f; tall = 1f; lean = 0f; lookX = 0f; lookY = 0f; open = 1f; happy = 0f; wide = 0f; odd = 0f; glow = 0.35f; boxy = 0f; dim = 0f; arm = 0f; armAt = -PI.toFloat() / 2; stir = 0f; tip = 0f; hard = 1f; turn = 0f; size = 1f; mouth = 0f; smile = 0.6f; blush = 0.55f; stars = 0f; sleepy = 0f; hat = 0f; wind = 0f; fan = 0f; glass = 0f; tongue = 0f; down = 0f; spin = 0f; handL = 0f; handR = 0f; lx = -0.9f; ly = 0.35f; rx = 0.9f; ry = 0.35f }
+    fun rest() { finger = 0f; wink = 0f; peek = 0f; bow = 0f; aside = 0f; hush = 0f; floor = 0f; frozen = false; drop = 0f; x = 0f; y = 0f; tall = 1f; lean = 0f; lookX = 0f; lookY = 0f; open = 1f; happy = 0f; wide = 0f; odd = 0f; glow = 0.35f; boxy = 0f; dim = 0f; arm = 0f; armAt = -PI.toFloat() / 2; stir = 0f; tip = 0f; hard = 1f; turn = 0f; size = 1f; mouth = 0f; smile = 0.6f; blush = 0.55f; stars = 0f; sleepy = 0f; hat = 0f; wind = 0f; fan = 0f; glass = 0f; tongue = 0f; down = 0f; spin = 0f; handL = 0f; handR = 0f; lx = -0.9f; ly = 0.35f; rx = 0.9f; ry = 0.35f }
 }
 
 /** How long an act lasts before it is itself again; the ones that go on while the answer stands: null. */
@@ -321,7 +321,7 @@ internal class Buddy(val kin: Kin) {
         if (props) { if (act == Act.Ring || act == Act.LightsOut) besideWords(this, home) { behind(this, c, still, r, fade) } else behind(this, c, still, r, fade) }
         if (kin.crown == Crown.Leaf && boxy.v < 0.6f && hat.v < 0.5f) leaf(this, c, r, fade * (1f - smooth(0.2f, 0.6f, boxy.v)))
         // (what its hands do is seen: in front of the clock it winds and the leaf it taps; and what it swings up over its head goes up behind it)
-        val over = (act == Act.Timer || act == Act.Alarm) && s in 0.45f..1.40f || act == Act.Calendar && s in 0.80f..1.42f; val under = act == Act.Game && (s in 2.13f..2.36f || s > 2.80f)
+        val over = (act == Act.Timer || act == Act.Alarm) && s in 0.45f..2.25f || act == Act.Calendar && s in 0.80f..1.42f; val under = act == Act.Game && (s in 2.13f..2.36f || s > 2.80f)
         if (under && props) { BuddyThings.under(this, act, s, t, pose(c, still, r, fade), turns); hands(this, c, r, fade) }
         val alone = outline(c, r)
         val union = androidx.compose.ui.graphics.PathOperation.Union
