@@ -579,7 +579,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     // (the picture held over what opens, from when it fills the TV and the game has been asked for)
     LaunchedEffect(starting) {
         if (!starting || (OsGames.demo && HomeGamesHook.channelFails)) return@LaunchedEffect
-        while (lift.value < 0.98f || !sent()) delay(30)
+        // (at its very end: what is held stands exactly where the channel has it)
+        while (lift.value < 0.999f || !sent()) delay(16)
         hold()
     }
     LaunchedEffect(starting) {

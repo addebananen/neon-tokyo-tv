@@ -270,12 +270,13 @@ s0=$(g_said "lifted"); key DPAD_CENTER; g_wait "lifted" "$s0" 30; sleep 5
 SHOT_NOW=1 shot channel-start-pc-said
 sleep 16
 # The game's own picture held over its player's black start, until the player draws
-s0=$(g_said "showing "); h0=$(said GameHold "held"); l0=$(said GameHold "lifted after")
+s0=$(g_said "showing "); h0=$(said GameHold "held"); d0=$(said GameHold "stands after"); l0=$(said GameHold "lifted after")
 adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Super Mario World'" --ef holdfor 24 > /dev/null 2>&1
 g_wait "showing " "$s0" 80; sleep 4; key DPAD_CENTER
 said_after GameHold "held" "$h0" 60 || fail "a game's picture never stood over its start"
 # (its window is drawn by the same thread that puts the channel away: seconds on the emulator)
-sleep 9; SHOT_NOW=1 shot game-held
+said_after GameHold "stands after" "$d0" 40 || fail "a game's picture was held and never drawn"
+sleep 3; SHOT_NOW=1 shot game-held
 said_after GameHold "lifted after" "$l0" 60 || fail "a game's picture never left its game"
 sleep 4; key BACK; sleep 3
 # Left alone, the room plays itself: last evening's pictures on the large screen; a press brings it back
