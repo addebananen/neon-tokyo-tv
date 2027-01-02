@@ -1,0 +1,52 @@
+--------- beginning of main
+01-02 12:37:18.241  3743  3786 I PcLibrary: games 10 on 1 PC (demo)
+01-02 12:37:18.372  3743  4004 I RetroLibrary: demo 12 games, 6 consoles, 0 sent
+01-02 12:37:18.996  3743  4105 I RetroLibrary: scene for Super Mario World (256x224)
+01-02 12:37:18.996  3743  4105 I RetroLibrary: boxes by their own names: 1 of 1
+01-02 12:37:18.996  3743  4105 I RetroLibrary: art for 1 of 1
+01-02 12:37:20.475  3743  3786 I SteamArt: Baldur's Gate 3 -> 1086940 cover=true hero=true logo=true
+01-02 12:37:20.722  3743  4391 I RetroLibrary: scene for Mario Kart 64 (320x240)
+01-02 12:37:20.725  3743  4004 I RetroLibrary: boxes by their own names: 2 of 11
+01-02 12:37:21.533  3743  3786 I SteamArt: Cyberpunk 2077 -> 1091500 cover=true hero=true logo=true
+01-02 12:37:22.206  3743  3786 I SteamArt: Elden Ring -> 1245620 cover=true hero=true logo=true
+01-02 12:37:23.285  3743  3786 I SteamArt: Forza Horizon 5 -> 1551360 cover=true hero=true logo=true
+01-02 12:37:24.110  3743  3786 I SteamArt: Hades II -> 1145350 cover=true hero=true logo=true
+01-02 12:37:25.551  3743  3786 I SteamArt: Hollow Knight -> 367520 cover=true hero=true logo=true
+01-02 12:37:26.713  3743  3786 I SteamArt: It Takes Two -> 1426210 cover=true hero=true logo=true
+01-02 12:37:26.797  3743  3786 I SteamArt: Rocket League: not on Steam
+01-02 12:37:48.615  3743  4004 I RetroCovers: Nintendo - Game Boy Color: 2421 games, 2446 dumps in libretro's list
+01-02 12:38:08.225  3743  4004 I RetroCovers: Sega - Mega Drive - Genesis: 2788 games, 2800 dumps in libretro's list
+01-02 12:43:09.220  3743  6059 I PcLibrary: games 10 on 1 PC (demo)
+01-02 12:43:09.220  3743  4107 I RetroLibrary: demo 12 games, 6 consoles, 0 sent
+01-02 12:43:27.398  3743  4107 I RetroCovers: Nintendo - Super Nintendo Entertainment System: 3742 games, 3746 dumps in libretro's list
+01-02 12:45:17.990  3743  3743 I AllGames: play Starlight Arcade (Classic)
+01-02 12:45:17.990  3743  3743 I RetroLibrary: play Starlight Arcade (SNES, demo)
+01-02 12:46:15.401  3743  4004 I RetroCovers: Nintendo - Nintendo Entertainment System: 6629 games, 13296 dumps in libretro's list
+01-02 12:46:18.881  3743  4004 I RetroLibrary: scene for Alter Ego (256x240)
+01-02 12:46:19.377  3743  6799 I PcLibrary: games 10 on 1 PC (demo)
+01-02 12:46:19.542  3743  6799 I RetroLibrary: demo 12 games, 6 consoles, 0 sent
+01-02 12:46:19.546  3743  6799 I AllGames: open 22 games (pc 10, classic 12, box 0)
+01-02 12:46:20.861  3743  4004 I RetroLibrary: scene for Blade Buster (256x240)
+01-02 12:46:20.914  3743  3743 I AllGames: drawn
+01-02 12:46:22.145  3743  4004 I RetroLibrary: scene for Nova the Squirrel (256x240)
+01-02 12:46:23.462  3743  3743 I AllGames: in focus Starlight Arcade
+01-02 12:46:27.832  3743  4004 I RetroCovers: Nintendo - Nintendo 64: 1150 games, 2263 dumps in libretro's list
+01-02 12:46:40.894  3743  3743 I AllGames: showing Starlight Arcade
+01-02 12:46:45.461  3743  3743 I AllGames: in focus Super Mario World
+01-02 12:46:54.061  3743  3743 I AllGames: showing Super Mario World
+01-02 12:47:07.215  3743  3743 I AllGames: shelf Pc
+01-02 12:47:11.768  3743  3743 I AllGames: in focus Baldur's Gate 3
+01-02 12:47:23.945  3743  3743 I AllGames: showing Baldur's Gate 3
+01-02 12:47:32.654  3743  3743 I AllGames: in focus Cyberpunk 2077
+01-02 12:47:42.444  3743  3743 I AllGames: showing Cyberpunk 2077
+01-02 12:47:58.337  3743  3743 I AllGames: shelf Classic
+01-02 12:48:03.521  3743  3743 I AllGames: in focus Starlight Arcade
+01-02 12:48:11.833  3743  3743 I AllGames: showing Starlight Arcade
+01-02 12:48:19.327  3743  3743 I AllGames: in focus Super Mario World
+01-02 12:48:29.811  3743  3743 I AllGames: showing Super Mario World
+01-02 12:48:41.690  3743  3743 I AllGames: in focus Starlight Arcade
+01-02 12:48:49.806  3743  3743 I AllGames: showing Starlight Arcade
+01-02 12:48:54.177  3743  3743 I AllGames: options for Starlight Arcade
+01-02 12:49:30.420  3743  3743 I AllGames: play Starlight Arcade (Classic, goes on)
+01-02 12:49:30.421  3743  3743 I RetroLibrary: play Starlight Arcade (SNES, demo)
+01-02 12:49:33.225  3743  4004 I RetroCovers: Sony - PlayStation: 10159 games, 10168 dumps in libretro's list

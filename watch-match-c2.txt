@@ -1,0 +1,32 @@
+from the phone remote: {"result":"ok","url":"http://10.0.2.15:8111/3k44g"}
+01-01 00:00:24.294  3708  3708 I WatchMatch: sheet: open http://10.0.2.15:8111/3k44g
+01-01 00:00:56.289  3708  3708 I WatchMatch: mood Comedy
+01-01 00:00:57.442  3708 11217 I WatchMatch: from the film app's Home rows: 16
+01-01 00:00:57.442  3708 11217 I WatchMatch: pile: 108 (movie, Comedy)
+pile starts: tt11995650 tt39396318 tt0319343 tt39313557
+  I Play Rocky 2026 ['Biography', 'Drama'] 
+  Permafrost 2026 ['Action', 'Comedy'] 5.9
+  Elf 2003 ['Adventure', 'Comedy', 'Family'] 7.1
+  Bara till jul 2026 ['Comedy', 'Romance'] 
+poster through the box: 200 161188
+undo gave back: tt0319343
+match for the phones: Elf
+{"ok":true}
+12-31 23:46:09.818  3708  3708 I HandoffOpen: page of tt0816692 waits for a profile (none in use yet)
+12-31 23:52:04.214  3708  3708 I HandoffOpen: page of tt0816692 shown (was menu)
+01-01 00:01:37.391  3708  3708 I HandoffOpen: page of tt0319343 (movie) opened
+01-01 00:01:40.542  3708  3708 I HandoffOpen: page of tt0319343 shown (was menu)
+01-01 00:01:06.506  3708 11787 I WatchMatch: Sara joined (2 in the room)
+01-01 00:01:06.546  3708 11788 I WatchMatch: Mia joined (3 in the room)
+01-01 00:01:07.259  3708  3708 I WatchMatch: sky: 2 stars
+01-01 00:01:07.288  3708  3708 I WatchMatch: sheet: 3 phones, 2 swiped, 0 close
+01-01 00:01:12.268  3708  3708 I WatchMatch: sky: 6 stars
+01-01 00:01:12.327  3708  3708 I WatchMatch: sheet: 3 phones, 8 swiped, 3 close
+01-01 00:01:19.863  3708 11876 I WatchMatch: a swipe taken back
+01-01 00:01:19.960  3708 11880 I WatchMatch: match: Elf (tt0319343)
+01-01 00:01:22.298  3708  3708 I WatchMatch: sky: 7 stars
+01-01 00:01:23.590  3708  3708 I WatchMatch: sheet: 3 phones, 9 swiped, 2 close
+01-01 00:01:23.591  3708  3708 I WatchMatch: match drawn Elf
+01-01 00:01:25.897  3708  3708 I WatchMatch: match lit
+01-01 00:01:37.327  3708  3708 I WatchMatch: open Elf on the TV
+01-01 00:01:37.599  3708  3708 I WatchMatch: sheet: closed

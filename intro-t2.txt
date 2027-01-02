@@ -1,0 +1,16 @@
+12-31 12:55:29.606  3779  3779 I NeonHome: os intro: neon GOOD AFTERNOON, ADRIAN
+12-31 12:55:41.617  3779  3779 I NeonHome: os intro done
+12-31 12:55:45.178  3779  3779 I NeonHome: os intro: neon GOOD AFTERNOON, ADRIAN
+12-31 12:55:57.179  3779  3779 I NeonHome: os intro done
+12-31 12:55:59.393  3779  3779 I NeonHome: os intro: tide GOOD AFTERNOON, ADRIAN
+12-31 12:56:11.451  3779  3779 I NeonHome: os intro done
+12-31 12:56:32.664  3779  3779 I NeonHome: os intro: tide GOOD AFTERNOON, ADRIAN
+12-31 12:56:44.668  3779  3779 I NeonHome: os intro done
+12-31 12:56:57.645  3779  3779 I NeonHome: os intro: crt GOOD AFTERNOON, ADRIAN
+12-31 12:57:17.626  3779  3779 I NeonHome: os intro done
+12-31 12:57:32.445  3779  3779 I NeonHome: os intro: crt GOOD AFTERNOON, ADRIAN
+12-31 12:57:43.451  3779  3779 I NeonHome: os intro done
+12-31 12:57:55.170  3779  3779 I NeonHome: os intro: crt GOOD AFTERNOON, ADRIAN
+12-31 12:58:10.105  3779  3779 I NeonHome: os intro done
+12-31 12:58:23.970  3779  3779 I NeonHome: os intro: crt GOOD AFTERNOON, ADRIAN
+12-31 12:58:36.259  3779  3779 I NeonHome: os intro done

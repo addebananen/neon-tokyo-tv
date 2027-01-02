@@ -1,0 +1,5 @@
+OK down: 10 presses, half within 42 ms, 95 of 100 within 675, slowest 675 on MainActivity (its own work: half 0, 95 of 100 within 0), its frame begun: half 20, 95 of 100 within 278, nothing changed after 2 more (last on MainActivity), no button gave under 5
+OK up: 3 presses, half within 411 ms, 95 of 100 within 470, slowest 470 on MainActivity (its own work: half 1, 95 of 100 within 1), its frame begun: half 308, 95 of 100 within 340
+arrow: 120 presses, half within 501 ms, 95 of 100 within 2513, slowest 3980 on NeonHomeActivity (its own work: half 1, 95 of 100 within 6), its frame begun: half 96, 95 of 100 within 724
+Back: 77 presses, half within 481 ms, 95 of 100 within 2087, slowest 3158 on NeonHomeActivity (its own work: half 0, 95 of 100 within 8), its frame begun: half 237, 95 of 100 within 814 (5 more than were seen drawn)
+5 buttons gave under a press

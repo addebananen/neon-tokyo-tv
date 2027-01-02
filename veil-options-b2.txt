@@ -1,0 +1,6 @@
+01-02 12:53:55.754  3743  3743 I NeonHome: sheet over Home: false
+01-02 12:54:09.036  3743  3743 I NeonHome: unveiled
+01-02 12:55:10.684  3743  3743 I NeonHome: sheet over Home: true
+01-02 12:55:24.864  3743  3743 I NeonHome: veiled
+01-02 12:55:45.335  3743  3743 I NeonHome: sheet over Home: false
+01-02 12:55:57.307  3743  3743 I NeonHome: unveiled

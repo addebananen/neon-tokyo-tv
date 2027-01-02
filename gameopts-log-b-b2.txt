@@ -1,0 +1,60 @@
+01-02 12:45:45.303  3743  3743 I NeonHome: unveiled
+01-02 12:46:13.140  3743  3743 I HomeVeil: sheets open: 1
+01-02 12:46:23.462  3743  3743 I NeonHome: sheet over Home: true
+01-02 12:46:35.100  3743  3743 I NeonHome: veiled
+01-02 12:46:35.102  3743  3743 I NeonHome: tide still winter
+01-02 12:46:42.434  3743  3743 I HomeVeil: still 960x540 in 3930 ms (main held 999 ms)
+01-02 12:48:54.190  3743  3743 I HomeVeil: sheets open: 2
+01-02 12:48:54.268  3743  3743 I GameOptions: in focus classic:play
+01-02 12:48:55.802  3743  3743 I GameOptions: open classic Starlight Arcade
+01-02 12:48:57.132  3743  3743 I GameOptions: drawn
+01-02 12:48:59.544  3743  3743 I GameOptions: risen
+01-02 12:49:08.955  3743  3743 I GameOptions: closed
+01-02 12:49:12.038  3743  3743 I HomeVeil: sheets open: 2
+01-02 12:49:41.285  3743  3743 I HomeVeil: sheets open: 1
+01-02 12:49:43.612  3743  3743 I NeonHome: sheet over Home: false
+01-02 12:50:00.483  3743  3743 I NeonHome: unveiled
+01-02 12:50:00.484  3743  3743 I NeonHome: sheet over Home: true
+01-02 12:50:00.650  3743  3743 I HomeVeil: sheets open: 2
+01-02 12:50:18.762  3743  3743 I NeonHome: veiled
+01-02 12:50:18.768  3743  3743 I NeonHome: tide still winter
+01-02 12:50:33.287  3743  3743 I HomeVeil: still 960x540 in 2497 ms (main held 114 ms)
+01-02 12:50:47.587  3743  3743 I NeonHome: sheet over Home: false
+01-02 12:51:00.393  3743  3743 I NeonHome: unveiled
+01-02 12:51:08.561  3743  3743 I HomeVeil: sheets open: 1
+01-02 12:51:22.729  3743  3743 I NeonHome: sheet over Home: true
+01-02 12:51:31.473  3743  3743 I NeonHome: veiled
+01-02 12:51:31.476  3743  3743 I NeonHome: tide still winter
+01-02 12:51:35.869  3743  3743 I HomeVeil: still 960x540 in 3198 ms (main held 1384 ms)
+01-02 12:52:09.799  3743  3743 I NeonHome: sheet over Home: false
+01-02 12:52:22.418  3743  3743 I NeonHome: unveiled
+01-02 12:52:48.669  3743  3743 I HomeVeil: sheets open: 1
+01-02 12:52:53.319  3743  3743 I NeonHome: sheet over Home: true
+01-02 12:53:02.227  3743  3743 I NeonHome: veiled
+01-02 12:53:02.229  3743  3743 I NeonHome: tide still winter
+01-02 12:53:09.987  3743  3743 I HomeVeil: still 960x540 in 5385 ms (main held 1651 ms)
+01-02 12:53:13.484  3743  3743 I NeonHome: sheet over Home: false
+01-02 12:53:20.007  3743  3743 I NeonHome: unveiled
+01-02 12:53:27.278  3743  3743 I HomeVeil: sheets open: 1
+01-02 12:53:40.830  3743  3743 I NeonHome: sheet over Home: true
+01-02 12:53:40.869  3743  3743 I NeonHome: veiled
+01-02 12:53:40.873  3743  3743 I NeonHome: tide still winter
+01-02 12:53:50.853  3743  3743 I HomeVeil: still 960x540 in 1592 ms (main held 1079 ms)
+01-02 12:53:55.754  3743  3743 I NeonHome: sheet over Home: false
+01-02 12:54:09.036  3743  3743 I NeonHome: unveiled
+01-02 12:54:53.980  3743  3743 I HomeVeil: sheets open: 1
+01-02 12:55:10.684  3743  3743 I NeonHome: sheet over Home: true
+01-02 12:55:24.864  3743  3743 I NeonHome: veiled
+01-02 12:55:24.872  3743  3743 I NeonHome: tide still winter
+01-02 12:55:35.107  3743  3743 I HomeVeil: still 960x540 in 7156 ms (main held 1596 ms)
+01-02 12:55:45.335  3743  3743 I NeonHome: sheet over Home: false
+01-02 12:55:57.307  3743  3743 I NeonHome: unveiled
+01-02 12:56:45.666  3743  3743 I HomeVeil: sheets open: 1
+01-02 12:56:53.175  3743  3743 I GameOptions: in focus fav:app:com.retroarch
+01-02 12:56:59.569  3743  3743 I GameOptions: open com.retroarch
+01-02 12:57:07.097  3743  3743 I GameOptions: drawn
+01-02 12:57:08.341  3743  3743 I GameOptions: risen
+01-02 12:57:08.343  3743  3743 I NeonHome: sheet over Home: true
+01-02 12:57:23.091  3743  3743 I NeonHome: veiled
+01-02 12:57:23.092  3743  3743 I NeonHome: tide still winter
+01-02 12:57:29.630  3743  3743 I HomeVeil: still 960x540 in 3947 ms (main held 890 ms)

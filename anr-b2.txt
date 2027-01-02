@@ -1,0 +1,4 @@
+12:40:26 answered Wait anr_2027-01-02-12-39-41-455 app draw -
+12:41:44 answered Wait anr_2027-01-02-12-41-18-980 other - -
+12:41:55 answered Wait anr_2027-01-02-12-41-18-980 other - -
+12:50:28 answered Wait anr_2027-01-02-12-49-59-101 app draw -

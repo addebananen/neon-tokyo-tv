@@ -1,0 +1,53 @@
+--- neontokyo.local
+12-31 23:50:32.974  3708  3779 W LocalName: stopped: Socket closed
+12-31 23:50:33.976  3708  3779 I LocalName: answering for neontokyo.local (10.0.2.15)
+12-31 23:50:38.074  3708  3779 W LocalName: stopped: Socket closed
+12-31 23:50:39.075  3708  3779 I LocalName: answering for neontokyo.local (10.0.2.15)
+12-31 23:50:41.914  3708  3779 W LocalName: stopped: Socket closed
+12-31 23:50:42.917  3708  3779 I LocalName: answering for neontokyo.local (10.0.2.15)
+12-31 23:50:47.215  3708  3779 W LocalName: stopped: Socket closed
+12-31 23:50:48.222  3708  3779 I LocalName: answering for neontokyo.local (10.0.2.15)
+answer from the shell: 
+12-31 23:53:21.836  3708  3779 I LocalName: told 10.0.2.16 where neontokyo.local is
+12-31 23:45:46.148  3708  5541 I PhoneRemote: link opened: Opening the channel on YouTube
+12-31 23:46:06.172  3708  5541 I PhoneRemote: link opened: Opening the film in Neon Tokyo
+12-31 23:46:34.168  3708  6018 I PhoneRemote: sent from the share menu
+12-31 23:52:54.964  3708  3708 I PhoneConnect: open
+12-31 23:53:06.134  3708  3708 I PhoneConnect: drawn
+12-31 23:53:26.065  3708  3708 I PhoneConnect: drawn, a phone joined
+in front for the bridge: mResumedActivity: ActivityRecord{75348fb u0 com.android.settings/.homepage.SettingsHomepageActivity t16}
+{"result":"ok"}
+{"result":"ok"}
+{"result":"ok"}
+Neon Tokyo Siri Remote bridge 1 running (pid 9904) in simulation
+key 20 from the phone: ok
+key 20 from the phone: ok
+key 19 from the phone: ok
+{"result":"keys"}
+{"result":"keys"}
+type from the phone (4 letters, 0 deletes): ok
+type from the phone (0 letters, 4 deletes): ok
+{"result":"ok"}
+wake: asleep as 'Asleep', after a key from the phone 'Awake' ({"result":"ok"})
+12-31 23:46:06.548  3708  3708 I WakeTv  : screen on for the page of tt0816692
+12-31 23:47:01.233  3708  3708 I WakeTv  : screen on for screen sharing
+12-31 23:54:09.592  3708  3759 I WakeTv  : woke for the phone's up (bridge)
+share from an Android phone: {"name":"Neon Tokyo","result":"none","how":"This TV can't show an Android phone's screen yet. In YouTube tap Cast and pick Neon Tokyo, or send a link here"}
+share from an iPhone: {"name":"Neon Tokyo","result":"ok","how":"Open Control Center, tap Screen Mirroring and pick Neon Tokyo"}
+a picture for the wall: 00-1123199.jpg {"result":"ok","id":"478970772b52716fdb4f3ca6f5a00105"}
+{"result":"ok"}
+taken down: {"result":"ok"}
+--------- beginning of main
+12-31 23:55:13.213  3708 10301 I PhotoArrival: on the wall: true, seen on Home
+12-31 23:57:46.178  3708 10689 I PhotoArrival: off the wall: true
+on the table: {"result":"ok","id":"478970772b52716fdb4f3ca6f5a00105","twice":true,"table":true}
+--------- beginning of main
+12-31 23:58:12.233  3708  3708 I PhotoTable: laid 4032x2688 from seat 0, 1 there
+12-31 23:58:17.219  3708  3708 I PhotoTable: the table is up
+12-31 23:58:21.418  3708  3708 I PhotoTable: laid 2688x4032 from seat 1, 2 there
+12-31 23:58:22.338  3708  3708 I PhotoTable: laid 1600x1200 from seat 2, 3 there
+12-31 23:58:23.602  3708  3708 I PhotoTable: laid 1920x1080 from seat 0, 4 there
+12-31 23:58:26.356  3708  3708 I PhotoTable: laid 2681x4032 from seat 1, 5 there
+12-31 23:58:38.368  3708  3708 I PhotoTable: in place: 5 pictures, over the whole screen
+12-31 23:59:03.318  3708  3708 I PhotoTable: laid 2688x4032 from seat 2, 6 there
+12-31 23:59:08.249  3708  3708 I PhotoTable: in place: 6 pictures, over the whole screen

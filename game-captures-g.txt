@@ -1,0 +1,33 @@
+--------- beginning of main
+01-02 13:15:28.939  3745 15199 I HomeCaptures: hung 24
+01-02 13:15:30.243  3745 15199 I HomeCaptures: shapes of 24
+01-02 13:15:37.354  3745  3745 I HomeGames: sign lit Nintendo 64
+01-02 13:16:59.603  3745  3745 I HomeCaptures: developing held
+01-02 13:17:45.040  3745  3745 I HomeCaptures: developed
+01-02 13:17:58.980  3745  3745 I HomeCaptures: wall of 24
+01-02 13:18:50.757  3745  3745 I HomeCaptures: open 1 from the wall
+01-02 13:18:51.331  3745  3745 I HomeCaptures: viewing 24
+01-02 13:18:52.221  3745  3745 I HomeCaptures: shown 1
+01-02 13:19:02.072  3745  3745 I HomeCaptures: row Home
+01-02 13:19:05.370  3745  3745 I HomeCaptures: home on 1
+01-02 13:19:10.244  3745 16990 I CaptureUse: on Home: Alter Ego
+01-02 13:19:11.122  3745  3745 I HomeCaptures: row Face
+01-02 13:19:15.604  3745  3745 I HomeCaptures: row Album
+01-02 13:19:18.463  3745  3745 I HomeCaptures: album on 1
+01-02 13:19:20.482  3745 16990 I CaptureUse: in the album: Alter Ego
+01-02 13:20:37.208  3745  3745 I HomeCaptures: wall of 24
+01-02 13:20:45.167  3745  3745 I HomeCaptures: open 1 from the wall
+01-02 13:20:47.237  3745  3745 I HomeCaptures: viewing 24
+01-02 13:20:49.743  3745  3745 I HomeCaptures: shown 1
+01-02 13:20:54.120  3745  3745 I HomeCaptures: row Home
+01-02 13:20:56.976  3745  3745 I HomeCaptures: home off 1
+01-02 13:20:56.976  3745 16990 I CaptureUse: off Home
+01-02 13:20:58.547  3745  3745 I HomeCaptures: row Face
+01-02 13:21:01.597  3745  3745 I HomeCaptures: face on 1
+01-02 13:21:01.669  3745 16990 I GameFaces: Alter Ego: picture of one's own (960x720)
+01-02 13:21:04.987  3745  3745 I HomeCaptures: face off 1
+01-02 13:21:04.988  3745 16990 I GameFaces: Alter Ego: its own picture again
+01-02 13:22:26.666  3745  3745 I HomeGames: sign lit Super Nintendo
+01-02 13:23:54.120  3745  3745 I GamePictures: open Super Mario World
+01-02 13:24:20.383  3745  3745 I GamePictures: picture: content://media/external
+01-02 13:24:20.487  3745 16990 I GameFaces: Super Mario World: picture of one's own (961x720)

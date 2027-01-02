@@ -1,0 +1,66 @@
+12-31 12:51:16.257  3746  3746 I ControlCenter: open Main, still false, playing null
+12-31 12:52:14.713  3746  3746 I ControlCenter: open Main, still false, playing Midnight Expressway
+12-31 12:53:08.164  3746  3746 I ControlCenter: open Main, still false, playing Tokyo after midnight: a walk through Shinjuku in the rain
+12-31 12:54:07.320  3746  3746 I ControlCenter: open Playing, still false, playing Midnight Expressway
+12-31 12:55:31.679  3746  3746 I ControlCenter: open Playing, still false, playing Tokyo after midnight: a walk through Shinjuku in the rain
+12-31 12:56:12.137  3746  3746 I ControlCenter: now playing: Play
+12-31 12:56:24.644  3746  3746 I ControlCenter: now playing: Sound
+12-31 12:56:55.096  3746  3746 I ControlCenter: open Playing, still false, playing Tokyo after midnight: a walk through Shinjuku in the rain
+12-31 12:57:46.012  3746  3746 I ControlCenter: now playing: Scrub
+12-31 12:57:59.145  3746  3746 I ControlCenter: now playing: seek ahead
+12-31 12:58:02.880  3746  3746 I ControlCenter: now playing: seek ahead
+12-31 12:58:05.508  3746  3746 I ControlCenter: now playing: seek ahead
+12-31 12:58:35.894  3746  3746 I ControlCenter: open Playing, still false, playing Midnight Expressway
+12-31 12:59:05.689  3746  3746 I ControlCenter: now playing: ExtraB
+12-31 12:59:05.689  3746  3746 I ControlCenter: now playing: Like
+12-31 12:59:24.289  3746  3746 I ControlCenter: now playing: UpNext
+12-31 12:59:38.220  3746  3746 I ControlCenter: now playing: queue Last Train to Odaiba
+posting:
+  Notification(channel=shell_cmd shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x0 color=0x00000000 vis=PRIVATE)
+--------- beginning of main
+12-31 13:00:14.688  3746  3746 I OsAppNotices: kept from com.android.shell: Download finished (banner)
+posting:
+  Notification(channel=shell_cmd shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x0 color=0x00000000 vis=PRIVATE)
+12-31 13:02:59.973  3746  3746 I ControlCenter: notice AirPods Pro -> Sound
+--------- beginning of main
+12-31 13:00:14.688  3746  3746 I OsAppNotices: kept from com.android.shell: Download finished (banner)
+12-31 13:00:59.865  3746  3746 I OsAppNotices: kept from com.android.shell: New episode (banner)
+0|com.android.shell|2020|nt-dl|2000
+0|com.android.shell|2020|nt-ep|2000
+-1|android|55|null|1000
+0|com.neontokyo.os|1|null|10105
+12-31 13:04:02.710  3746  3746 I ControlCenter: notice cleared New episode
+12-31 13:04:07.854  3746  3746 I ControlCenter: notice restored New episode
+12-31 13:05:12.882  3746  3746 I ControlCenter: banners off for com.android.shell
+posting:
+  Notification(channel=shell_cmd shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x0 color=0x00000000 vis=PRIVATE)
+12-31 13:05:27.568  3746  3746 I OsAppNotices: kept from com.android.shell: Quiet one
+12-31 13:06:16.802  3746  3746 I ControlCenter: notices cleared 4
+12-31 13:06:23.030  3746  3746 I ControlCenter: notices restored 4
+12-31 13:07:11.450  3746  3746 I ControlCenter: sound: bt:00:00:00:00:00:01 asked
+12-31 13:07:25.454  3746  3746 I ControlCenter: sound: bt:00:00:00:00:00:01 done
+12-31 13:12:50.995 10545 10545 I TopShelf: showing Sintel - Third Open Movie by Blender Foundation
+12-31 13:13:02.658 10545 10545 I TopShelf: showing Tears of Steel - Blender VFX Open Movie
+12-31 13:13:13.318 10545 10545 I TopShelf: showing Spring - Blender Open Movie
+12-31 13:13:16.903 10545 10545 I TopShelf: showing Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film
+12-31 13:14:17.109 10545 10545 I TopShelf: play Tears of Steel - Blender VFX Open Movie
+--------- beginning of main
+12-31 13:17:03.443 12163 12163 I HomeBoard: up, photo1 Large, tonight1 Wide, city1 Small, countdown1 Small, note1 Wide, household1 Wide
+12-31 13:17:32.219 12163 12163 I HomeBoard: tools for photo1
+12-31 13:17:46.625 12163 12163 I HomeBoard: tool Move on photo1
+12-31 13:18:18.402 12163 12163 I HomeBoard: put down
+12-31 13:18:55.723 12163 12163 I HomeBoard: tool Remove on photo1
+12-31 13:19:24.250 12163 12163 I HomeBoard: tool Undo on city1
+12-31 13:19:33.312 12163 12163 I HomeBoard: tools away
+12-31 13:19:24.250 12163 12163 I HomeBoard: tool Undo on city1
+12-31 13:19:33.312 12163 12163 I HomeBoard: tools away
+12-31 13:20:14.114 13078 13078 I HomeBoard: up, tonight1 Large, city1 Large, lights1 Wide, music1 Wide
+12-31 13:21:13.537 13563 13563 I HomeBoard: up, tonight1 Large, city1 Large, lights1 Wide, music1 Wide
+12-31 13:21:37.344 13563 13563 I HomeBoard: OK on tonight1
+12-31 13:21:39.075 13563 13563 I HomeBoard: evening, Breaking Bad 13:28, The Shawshank Redemption 14:39, Interstellar 15:27, bed 16:30
+12-31 13:23:39.110 14571 14571 I HomeBoard: up, sky1 Wide, tonight1 Wide, city1 Small
+12-31 13:24:46.321 15013 15013 I HomeBoard: up, weather1 Large, hockey1 Large, sky1 Wide, countdown1 Wide
+12-31 13:26:09.986 15529 15529 I HomeBoard: up, tonight1 Wide, city1 Small
+12-31 13:26:42.077 15529 15529 I HomeBoard: OK on city1
+12-31 13:27:23.058 15529 15529 I HomeBoard: gallery, 11 to choose from
+12-31 13:28:37.424 15529 15529 I HomeBoard: added countdown1 Small

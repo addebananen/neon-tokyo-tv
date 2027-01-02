@@ -1,0 +1,12 @@
+01-02 12:37:20.725  3743  4004 I RetroLibrary: boxes by their own names: 2 of 11
+01-02 12:43:09.220  3743  4107 I RetroLibrary: demo 12 games, 6 consoles, 0 sent
+01-02 12:43:37.436  3743  3743 I ClassicGames: open 12 games
+01-02 12:43:47.158  3743  3743 I ClassicGames: drawn
+01-02 12:43:58.938  3743  3743 I ClassicGames: in focus Tobu Tobu Girl
+01-02 12:44:18.329  3743  3743 I ClassicGames: console GB Color
+01-02 12:44:21.840  3743  3743 I ClassicGames: console Mega Drive
+01-02 12:44:32.293  3743  3743 I ClassicGames: console NES
+01-02 12:44:35.145  3743  3743 I ClassicGames: console N64
+01-02 12:44:37.442  3743  3743 I ClassicGames: console PlayStation
+01-02 12:44:39.607  3743  3743 I ClassicGames: console SNES
+01-02 12:45:17.990  3743  3743 I RetroLibrary: play Starlight Arcade (SNES, demo)

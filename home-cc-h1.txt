@@ -1,0 +1,41 @@
+01-01 07:12:08.272  3699  3699 I ControlCenter: open Main, still false, playing null
+01-01 07:12:57.090  3699  3699 I ControlCenter: open Main, still false, playing Midnight Expressway
+01-01 07:14:01.957  3699  3699 I ControlCenter: open Main, still false, playing Tokyo after midnight: a walk through Shinjuku in the rain
+01-01 07:15:01.866  3699  3699 I ControlCenter: open Playing, still false, playing Midnight Expressway
+01-01 07:16:05.326  3699  3699 I ControlCenter: open Playing, still false, playing Tokyo after midnight: a walk through Shinjuku in the rain
+01-01 07:16:49.985  3699  3699 I ControlCenter: now playing: Play
+01-01 07:17:01.876  3699  3699 I ControlCenter: now playing: Sound
+01-01 07:17:29.838  3699  3699 I ControlCenter: open Playing, still false, playing Tokyo after midnight: a walk through Shinjuku in the rain
+01-01 07:18:10.643  3699  3699 I ControlCenter: now playing: Scrub
+01-01 07:18:21.516  3699  3699 I ControlCenter: now playing: seek ahead
+01-01 07:18:23.601  3699  3699 I ControlCenter: now playing: seek ahead
+01-01 07:18:25.628  3699  3699 I ControlCenter: now playing: seek ahead
+01-01 07:18:50.699  3699  3699 I ControlCenter: open Playing, still false, playing Midnight Expressway
+01-01 07:19:35.391  3699  3699 I ControlCenter: now playing: ExtraB
+01-01 07:19:35.391  3699  3699 I ControlCenter: now playing: Like
+01-01 07:19:51.350  3699  3699 I ControlCenter: now playing: UpNext
+01-01 07:20:04.550  3699  3699 I ControlCenter: now playing: queue Last Train to Odaiba
+posting:
+  Notification(channel=shell_cmd shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x0 color=0x00000000 vis=PRIVATE)
+--------- beginning of main
+01-01 07:20:27.873  3699  3699 I OsAppNotices: kept from com.android.shell: Download finished (banner)
+posting:
+  Notification(channel=shell_cmd shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x0 color=0x00000000 vis=PRIVATE)
+01-01 07:23:14.201  3699  3699 I ControlCenter: notice AirPods Pro -> Sound
+--------- beginning of main
+01-01 07:20:27.873  3699  3699 I OsAppNotices: kept from com.android.shell: Download finished (banner)
+01-01 07:21:01.981  3699  3699 I OsAppNotices: kept from com.android.shell: New episode (banner)
+0|com.android.shell|2020|nt-dl|2000
+0|com.android.shell|2020|nt-ep|2000
+-1|android|55|null|1000
+0|com.neontokyo.os|1|null|10105
+01-01 07:24:16.868  3699  3699 I ControlCenter: notice cleared New episode
+01-01 07:24:21.726  3699  3699 I ControlCenter: notice restored New episode
+01-01 07:25:33.644  3699  3699 I ControlCenter: banners off for com.android.shell
+posting:
+  Notification(channel=shell_cmd shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x0 color=0x00000000 vis=PRIVATE)
+01-01 07:25:48.636  3699  3699 I OsAppNotices: kept from com.android.shell: Quiet one
+01-01 07:26:51.359  3699  3699 I ControlCenter: notices cleared 4
+01-01 07:26:57.274  3699  3699 I ControlCenter: notices restored 4
+01-01 07:27:56.928  3699  3699 I ControlCenter: sound: bt:00:00:00:00:00:01 asked
+01-01 07:28:10.929  3699  3699 I ControlCenter: sound: bt:00:00:00:00:00:01 done
