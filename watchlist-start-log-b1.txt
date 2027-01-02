@@ -1,0 +1,10 @@
+12-31 23:53:57.294  3540  3540 I NeonFilm: watchlist start: 12 ideas, first The Murder of JonBenét Ramsey
+12-31 23:54:15.073  3540  3540 I NeonFilm: watchlist start: keep Permafrost
+12-31 23:54:15.194  3540 13553 I TitleMenu: my list add tt39396318
+12-31 23:54:26.901  3540  3540 I NeonFilm: watchlist start: keep The Further Mis-Adventures of Cliff Booth
+12-31 23:54:26.934  3540  3639 I TitleMenu: my list add tt36408401
+12-31 23:54:32.544  3540  3540 I NeonFilm: watchlist start: off The Further Mis-Adventures of Cliff Booth
+12-31 23:54:32.558  3540  6367 I TitleMenu: my list remove tt36408401
+12-31 23:54:35.106  3540  3540 I NeonFilm: watchlist start: keep The Further Mis-Adventures of Cliff Booth
+12-31 23:54:35.129  3540 12341 I TitleMenu: my list add tt36408401
+12-31 23:54:39.748  3540  3540 I NeonFilm: watchlist start: see the list, 2

@@ -1,0 +1,6 @@
+--------- beginning of main
+--------- beginning of system
+12-31 12:58:09.131  3399  3399 I NeonSubs: phone code shown
+12-31 12:58:09.131  3399  3399 I NeonSubs: phone page :8095/2knwsm
+12-31 12:58:11.597  3399 16741 I NeonSubs: phone subtitle: 70 bytes, srt, en
+12-31 12:58:11.598  3399  3399 I NeonSubs: phone subtitle added: true

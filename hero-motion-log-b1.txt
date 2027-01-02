@@ -1,0 +1,2 @@
+12-31 23:43:19.574  3540  3540 I NeonFilm: hero trailer: none found
+12-31 23:44:25.058  3540  3540 I NeonFilm: hero trailer: none found

@@ -1,0 +1,17 @@
+Dune (film): 319 subtitles, swe 3, eng 16
+    swe 8844391 https://subs5.strem.io/en/download/subencoding-stremio-utf8/src-api/file/1957410223
+    swe 8849725 https://subs5.strem.io/en/download/subencoding-stremio-utf8/src-api/file/1957415447
+    swe 8896628 https://subs5.strem.io/en/download/subencoding-stremio-utf8/src-api/file/1957462701
+    eng 8849760 https://subs5.strem.io/en/download/subencoding-stremio-utf8/src-api/file/1957415482
+    eng 8849694 https://subs5.strem.io/en/download/subencoding-stremio-utf8/src-api/file/1957415427
+    eng 8849693 https://subs5.strem.io/en/download/subencoding-stremio-utf8/src-api/file/1957415428
+Breaking Bad S1E1: 297 subtitles, swe 3, eng 16
+    swe 3289916 https://subs5.strem.io/en/download/subencoding-stremio-utf8/src-api/file/1951876456
+    swe 8172734 https://subs5.strem.io/en/download/subencoding-stremio-utf8/src-api/file/1956741132
+    swe 10241269 https://subs5.strem.io/en/download/subencoding-stremio-utf8/src-api/file/1958812471
+    eng 4290586 https://subs5.strem.io/en/download/subencoding-stremio-utf8/src-api/file/1952160592
+    eng 4414598 https://subs5.strem.io/en/download/subencoding-stremio-utf8/src-api/file/1952971152
+    eng 4008868 https://subs5.strem.io/en/download/subencoding-stremio-utf8/src-api/file/1952682431
+Frieren S1E1 (anime): 30 subtitles, swe 0, eng 2
+    eng 9732531 https://subs5.strem.io/en/download/subencoding-stremio-utf8/src-api/file/1958299561
+    eng 12804678 https://subs5.strem.io/en/download/subencoding-stremio-utf8/src-api/file/1961381575

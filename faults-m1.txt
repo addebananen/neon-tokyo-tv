@@ -1,0 +1,38 @@
+--------- beginning of main
+--------- beginning of system
+12-31 12:50:43.527  3256  3256 W NeonHealth: the fault watch begins
+12-31 12:51:21.457  3872  3872 W NeonHealth: arrow answered in 654 ms (4 ms its own work) on YouTubeActivity
+12-31 12:51:23.548  3872  3872 W NeonHealth: OK down answered in 757 ms (5 ms its own work) on YouTubeActivity
+12-31 12:52:58.454  3872  3872 W NeonHealth: arrow answered in 1020 ms (1 ms its own work) on YouTubeActivity
+12-31 12:56:04.078  3872  3872 W NeonHealth: OK up answered in 1119 ms (1 ms its own work) on YouTubeActivity
+12-31 12:56:16.047  3872  3872 W NeonHealth: OK up answered in 793 ms (0 ms its own work) on YouTubeActivity
+12-31 12:56:55.719  3872  3872 W NeonHealth: arrow answered in 783 ms (1 ms its own work) on YouTubeActivity
+12-31 12:57:03.878  3872  3872 W NeonHealth: arrow answered in 1023 ms (0 ms its own work) on YouTubeActivity
+12-31 12:57:16.029  3872  3872 W NeonHealth: arrow answered in 403 ms (1 ms its own work) on YouTubeActivity
+12-31 12:57:32.750  3872  3872 W NeonHealth: arrow answered in 664 ms (0 ms its own work) on YouTubeActivity
+12-31 12:57:40.243  3872  3872 W NeonHealth: arrow answered in 826 ms (0 ms its own work) on YouTubeActivity
+12-31 12:57:59.767  3872  3872 W NeonHealth: arrow answered in 646 ms (0 ms its own work) on YouTubeActivity
+12-31 12:58:37.791  3872  3872 W NeonHealth: arrow answered in 542 ms (1 ms its own work) on YouTubeActivity
+12-31 12:58:39.942  3872  3872 W NeonHealth: arrow answered in 626 ms (0 ms its own work) on YouTubeActivity
+12-31 12:58:43.281  3872  3872 W NeonHealth: OK up answered in 781 ms (0 ms its own work) on YouTubeActivity
+12-31 12:58:46.151  3872  3872 W NeonHealth: arrow answered in 867 ms (0 ms its own work) on YouTubeActivity
+12-31 12:59:23.779  3872  3872 W NeonHealth: arrow answered in 495 ms (1 ms its own work) on YouTubeActivity
+12-31 13:00:17.439  3872  3872 W NeonHealth: arrow answered in 613 ms (1 ms its own work) on YouTubeActivity
+12-31 13:01:14.623  3872  3872 W NeonHealth: arrow answered in 502 ms (1 ms its own work) on YouTubeActivity
+12-31 13:03:07.737  3872  3872 W NeonHealth: arrow answered in 648 ms (1 ms its own work) on YouTubeActivity
+12-31 13:04:10.391  3872  3872 W NeonHealth: arrow answered in 778 ms (0 ms its own work) on YouTubeActivity
+12-31 13:04:18.164  3872  3872 W NeonHealth: arrow answered in 524 ms (0 ms its own work) on YouTubeActivity
+12-31 13:04:20.880  3872  3872 W NeonHealth: arrow answered in 669 ms (0 ms its own work) on YouTubeActivity
+12-31 13:04:23.680  3872  3872 W NeonHealth: OK down answered in 823 ms (0 ms its own work) on YouTubeActivity
+12-31 13:04:26.868  3872  3872 W NeonHealth: OK down answered in 802 ms (0 ms its own work) on YouTubeActivity
+12-31 13:04:33.321  3872  3872 W NeonHealth: OK down answered in 794 ms (0 ms its own work) on YouTubeActivity
+12-31 13:04:39.923  3872  3872 W NeonHealth: OK down answered in 675 ms (0 ms its own work) on YouTubeActivity
+12-31 13:05:11.680  3872  3872 W NeonHealth: arrow answered in 828 ms (1 ms its own work) on YouTubeActivity
+12-31 13:06:59.563 12431 12431 W NeonHealth: OK up answered in 768 ms (7 ms its own work) on YouTubeActivity
+12-31 13:07:33.903 12431 12431 W NeonHealth: Back answered in 629 ms (1 ms its own work) on YouTubeActivity
+12-31 13:07:42.012 12431 12431 W NeonHealth: arrow answered in 925 ms (0 ms its own work) on YouTubeActivity
+12-31 13:07:43.695 12431 12431 W NeonHealth: arrow answered in 458 ms (5 ms its own work) on YouTubeActivity
+12-31 13:07:49.013 12431 12431 W NeonHealth: arrow answered in 781 ms (3 ms its own work) on YouTubeActivity
+12-31 13:07:53.455 12431 12431 W NeonHealth: OK up answered in 1295 ms (0 ms its own work) on YouTubeActivity
+12-31 13:09:01.333 12431 12431 W NeonHealth: Back answered in 728 ms (410 ms its own work) on YouTubeActivity
+12-31 13:09:04.579 13599 13599 W NeonHealth: the fault watch ends
