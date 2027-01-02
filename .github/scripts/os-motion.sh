@@ -2981,6 +2981,9 @@ key DPAD_DOWN DPAD_DOWN DPAD_CENTER; sleep 1.5
 yshot yt-frames-let-go
 [ "$(yt_log | grep -c "frames: .* let go" || true)" -gt "$fn" ] || echo "::warning::A kept frame could not be let go from its menu"
 key BACK; sleep 1
+# (what one is in the middle of keeps its last picture, for its card and for coming back; critic round 80)
+yt_log | grep "its picture kept" | tail -n 4 > "$OUT/yt-left.txt" 2>&1 || true
+[ -s "$OUT/yt-left.txt" ] || echo "::warning::No video begun kept the picture it was left at"
 # Library signed out: what this TV kept, the videos begun here first (function critic round 18)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab library > /dev/null 2>&1
 sleep 5
@@ -4087,6 +4090,21 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
       echo "::warning::Home could not be given back what leads it"; fi
   else
     echo "::warning::No channel in the subscriptions could be let lead Home ($(menu_rows | cut -c1-240))"
+  fi
+  # (a frame kept out of a video hung over the whole of Home, then Home chooses again; critic round 80)
+  yta --ei frames_seed 6; for i in $(seq 1 15); do sleep 1; yt_log | grep -q "there for the test" && break; done
+  yta --ez frames_page true; sleep 3
+  if card_menu "Open Home on this picture" 2 DPAD_RIGHT && mark_pick "Open Home on this picture"; then
+    yshot yt-frame-lead-menu
+    key DPAD_CENTER; sleep 1.5; key BACK; sleep 1
+    yta --es tab home; sleep 6; for i in $(seq 1 12); do quick DPAD_UP; done; sleep 1.5
+    yshot yt-frame-leads
+    yt_log | grep "home leads with" | tail -n 1 | grep -q "neon-frame" || echo "::warning::A kept frame did not lead Home ($(yt_log | grep "home leads with" | tail -n 1 | cut -c1-200))"
+    yta --ez frames_page true; sleep 3
+    if card_menu "Let Home choose" 2 DPAD_RIGHT && mark_pick "Let Home choose"; then key DPAD_CENTER; sleep 1; else echo "::warning::Home could not be given back what leads it from a kept frame"; fi
+    key BACK; sleep 1
+  else
+    echo "::warning::A kept frame could not be let lead Home ($({ menu_rows; menu_marks; } | tr '\n' ' ' | cut -c1-240))"
   fi
   yta --es tab library; sleep 7
   key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 2

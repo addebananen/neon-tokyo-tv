@@ -927,7 +927,9 @@ object YtPlayback {
             if ((shortsNow || os && formats?.isLive != true) && formats != null && !formats.isUnplayable && formats.containsMedia() && fullQuality(formats)) {
                 warmed.remove(video.id)
                 warmed[video.id] = Prefetched(video.id, formats, System.currentTimeMillis())
-                while (warmed.size > WARM_KEPT) warmed.remove(warmed.keys.first())
+                // (never what comes next, as in [warm])
+                val next = _state.value.upNext.firstOrNull()?.id
+                while (warmed.size > WARM_KEPT) warmed.remove(warmed.keys.firstOrNull { it != next } ?: break)
             }
             if (formats == null || formats.isUnplayable || !formats.containsMedia()) {
                 // (Neon Tokyo OS: a song read ahead plays though YouTube didn't answer for it now)
@@ -2326,7 +2328,7 @@ object YtPlayback {
         } else {
             // (Neon Tokyo OS: Next in the middle of a video began from nothing: what comes next is asked
             // for three seconds in, once; critics round 73 and 77)
-            if (com.lumera.app.os.NeonOs.active && !com.lumera.app.os.NeonOs.lite && !s.songMode && nextWarmed != next.id && player.isPlaying && player.currentPosition > 3_000 && warmJob?.isActive != true) {
+            if (com.lumera.app.os.NeonOs.active && !com.lumera.app.os.NeonOs.lite && nextWarmed != next.id && player.isPlaying && player.currentPosition > 3_000 && warmJob?.isActive != true) {
                 // (done once they are here, not once they are asked for: a card rested on meanwhile ends that ask;
                 // twice at most for one YouTube doesn't give; critic round 74)
                 if (warmed.containsKey(next.id)) nextWarmed = next.id
@@ -2336,7 +2338,7 @@ object YtPlayback {
                     else if (warm(next)) nextTried = next.id to nextTried.second + 1
                 }
                 // (and the channel's page beside it, once: the rows under the video have it at once)
-                if (channelWarmedFor != s.video?.id) { channelWarmedFor = s.video?.id; s.channelId?.let { YtPagesKept.warmChannel(it) } }
+                if (!s.songMode && channelWarmedFor != s.video?.id) { channelWarmedFor = s.video?.id; s.channelId?.let { YtPagesKept.warmChannel(it) } }
             }
             val duration = player.duration
             if (duration == C.TIME_UNSET || duration <= 0 || duration - player.currentPosition > 25_000) return
@@ -3268,6 +3270,11 @@ object YtPlayback {
                     else if (blended > 0) "music radio from ${video.id}: ${list.size} songs blended with $blended more guests' songs' radios (party mix)"
                     else if (stand) "music radio for ${video.id}: ${list.size} songs from a search for its artist and this TV's songs, YouTube Music's radio refused"
                     else "music radio from ${video.id}: ${list.size} songs from YouTube Music")
+                // (the song was over before the radio had come: it goes on by itself, where it stood silent; critic round 80)
+                val p = exo
+                if (com.lumera.app.os.NeonOs.active && used && p?.playbackState == Player.STATE_ENDED && p.playWhenReady) app?.let { c ->
+                    if (_state.value.let { it.upNext.isNotEmpty() && (it.queued > 0 || goesOn(c, it)) }) { Log.i("NeonYouTube", "music radio: come after the song's end, the next one starts"); next(c, auto = true) }
+                }
                 if (used && keep.isNotEmpty()) Log.i("NeonYouTube", "music radio: ${keep.size} songs of the radio before it kept ahead of the new one")
             }
             // (Neon Tokyo OS, a party with two or more guests' songs: what plays after the queue
@@ -3704,7 +3711,10 @@ object YtPlayback {
             if (takeGuess("Next pressed")) next(context) else nextOnceFound(context)
             return
         }
-        val nextVideo = s.upNext.firstOrNull() ?: return
+        val nextVideo = s.upNext.firstOrNull() ?: run {
+            if (com.lumera.app.os.NeonOs.active && !auto && !skipped && s.songMode && s.video != null) say("Nothing comes after this song yet")
+            return
+        }
         // (what stood after it goes on standing after the next: a second Next on its heels was a dead press)
         if (com.lumera.app.os.NeonOs.active && !s.songMode) around = s.upNext.drop(maxOf(s.queued, 1))
         val by = s.addedBy
@@ -6226,7 +6236,10 @@ object YtPlayback {
                 LocalResume.finish(known, played)
                 // (an episode seen to its end: the next one takes its place in Continue watching)
                 if (played >= 10_000L) YtSeries.finished(known, seriesAfter(id).firstOrNull())
-            } else LocalResume.put(known, pos, played)
+            } else {
+                LocalResume.put(known, pos, played)
+                if (_state.value.showVideo) YtLastFrame.note(id, pos, now = !player.isPlaying)
+            }
         }
         // (slept through: where a key was last pressed is kept instead, [YtNight])
         if (com.lumera.app.os.NeonOs.active && YtNight.keepsNoPlace(id)) return

@@ -31,6 +31,8 @@ internal object YtSmall {
     private const val A_ROW = 7
 
     private val stamps = ConcurrentHashMap<String, ImageBitmap>()
+    /** The same as they lie in the file: one more card is one more picture read, not all ninety again. */
+    private val packed = ConcurrentHashMap<String, ByteArray>()
     private val frames = ConcurrentHashMap<String, String>()
     /** What the file holds, in order: an unchanged Home is not written again. */
     @Volatile private var held: List<String> = emptyList()
@@ -59,7 +61,7 @@ internal object YtSmall {
                 repeat(s.readInt().coerceIn(0, MOST)) {
                     val id = s.readUTF()
                     val b = ByteArray(s.readInt().coerceIn(0, 64 * 1024)).also { s.readFully(it) }
-                    BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 })?.let { stamps[id] = it.asImageBitmap(); all += id }
+                    BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 })?.let { stamps[id] = it.asImageBitmap(); packed[id] = b; all += id }
                 }
                 held = all
             }
@@ -94,14 +96,18 @@ internal object YtSmall {
                 b.compress(if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP, 62, o)
             }.toByteArray()
             got += key to bytes
+            packed[key] = bytes
             stamps[key] = b.copy(Bitmap.Config.RGB_565, false)?.asImageBitmap() ?: return
         }
         lead?.let { l -> frames["${l.id}|large"]?.takeIf { it.isNotEmpty() }?.let { take(leadKey(l.id), stamp(it)) } }
-        cards.forEach { v -> take(v.id, stamp(v.thumb!!)) }
-        if (got.size < minOf(4, cards.size)) return
+        var fresh = got.size
+        // (those one is in the middle of stand on the picture they were left on, another each time: [YtLastFrame])
+        val begun = page.extras["resume"]?.items.orEmpty().mapNotNull { v -> YtLastFrame.of(v.id)?.let { v.id to it } }.toMap()
+        cards.forEach { v -> val own = begun[v.id]; if (own != null) { val b4 = packed[v.id]; take(v.id, stamp(own)); if (b4 == null || got.lastOrNull()?.second?.contentEquals(b4) != true) fresh++; return@forEach }; val was = packed[v.id]?.takeIf { stamps.containsKey(v.id) }; if (was != null) got += v.id to was else { take(v.id, stamp(v.thumb!!)); if (got.lastOrNull()?.first == v.id) fresh++ } }
+        if (got.size < minOf(4, cards.size) || (fresh == 0 && got.map { it.first } == held)) return
         // (only what the page still shows stays in memory)
         val now = got.map { it.first }.toSet()
-        stamps.keys.retainAll(now)
+        stamps.keys.retainAll(now); packed.keys.retainAll(now)
         runCatching {
             dir.mkdirs()
             val part = File(dir, "$FILE.part")
@@ -114,10 +120,10 @@ internal object YtSmall {
             val f = file(dir)
             if (!part.renameTo(f)) { f.delete(); part.renameTo(f) }
             // (one whose picture had not come yet is looked for again at the next writing)
-            held = if (got.size == keys.size) keys else emptyList()
-            Log.i("NeonYouTube", "home's pictures kept small: ${got.size} of ${keys.size}, ${f.length() / 1024} kB")
+            held = got.map { it.first }
+            Log.i("NeonYouTube", "home's pictures kept small: ${got.size} of ${keys.size}, $fresh of them new, ${f.length() / 1024} kB")
         }.onFailure { Log.w("NeonYouTube", "home's small pictures not kept", it) }
     }
 
-    fun clear() { stamps.clear(); frames.clear(); held = emptyList() }
+    fun clear() { stamps.clear(); packed.clear(); frames.clear(); held = emptyList() }
 }

@@ -162,7 +162,11 @@ internal fun OsPartySheet(
                         // looks critic round 32, m-137)
                         style = Yt.body(14.sp, Yt.Muted).let { if (os) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)
                     )
-                    party?.let { if (empty) BigCode(it) else CodeCard(it, events = !os) } ?: (if (os) {
+                    party?.let { p0 ->
+                        // (the first guest in: one card gives way to the other, it was a cut; looks critic round 80)
+                        if (os) AnimatedContent(empty, transitionSpec = { fadeIn(tween(200, 60)) togetherWith fadeOut(tween(120)) using null }, label = "partyCode") { big -> if (big) BigCode(p0) else CodeCard(p0, events = false) }
+                        else CodeCard(p0, events = true)
+                    } ?: (if (os) {
                         // (its card with the square's place in it, from the first frame)
                         val breath = com.lumera.app.os.rememberOsBreath()
                         Box(Modifier.fillMaxWidth().height(BIG_QR + 66.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.07f)).padding(18.dp), contentAlignment = Alignment.CenterStart) { Box(Modifier.size(BIG_QR).osGhost(breath, 12.dp)) }
@@ -468,7 +472,7 @@ private fun AddingWays(p: YtParty.Info?, height: androidx.compose.ui.unit.Dp, no
 private val ASK_ROW = 44.dp
 
 /** Neon Tokyo OS: the party sheet's height inside its edges, so it is 480 dp whoever is in. */
-private val SHEET_ROOM = 434.dp
+private val SHEET_ROOM = 454.dp
 
 /** Neon Tokyo OS: the QR while the party goes on, as large as the party wall's: at 104 dp a phone on the sofa didn't read it (looks critic round 66). */
 private val CODE_QR = 148.dp

@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -82,39 +83,39 @@ internal class FrameKeeper {
     val way = Animatable(0f)
     val out = Animatable(1f)
     private var busy = false
+    private var busyOn = "" to 0L
+    private var back = false
+    /** The last one kept here, small enough to hold on to. */
+    private var taken: Pair<Long, ImageBitmap>? = null
 
     suspend fun press(video: YtVideo, title: String, channel: String, atMs: Long) {
-        if (busy) return
-        // (the same picture, asked for again: taken back)
+        // (the same picture, asked for again: taken back, on its way there still or not)
+        if (busy) { if (flying != null && video.id == busyOn.first && kotlin.math.abs(busyOn.second - atMs) < SAME_MS) { back = true; words = "Let go" }; return }
         val last = flying?.frame ?: YtFrames.now().firstOrNull()
-        if (last != null && last.video.id == video.id && kotlin.math.abs(last.atMs - atMs) < SAME_MS) {
-            YtFrames.drop(last.key)
-            words = "Let go"
-            if (flying != null) out.animateTo(0f, tween(220)) else YtPlayback.say("That frame is let go")
-            flying = null
-            return
-        }
-        busy = true
+        if (last != null && last.video.id == video.id && kotlin.math.abs(last.atMs - atMs) < SAME_MS) { letGo(last); return }
+        busy = true; back = false; busyOn = video.id to atMs
         var mine: Flying? = null
         try {
             if (YtFrames.now().size >= YtFrames.MOST) { YtPlayback.say("${YtFrames.MOST} frames are kept. Let one go in the Library first"); return }
-            val taken = take()
-            if (taken == null) { YtPlayback.say("That picture couldn\u2019t be kept"); return }
+            val took = pictureNow(YtFrames.WIDE)
+            if (took == null) { YtPlayback.say("That picture couldn\u2019t be kept"); return }
             words = "Kept"
             way.snapTo(0f); out.snapTo(1f)
-            val picture = taken.asImageBitmap()
+            val picture = took.asImageBitmap()
             mine = Flying(picture, null)
             flying = mine
             // (on its way at the press; the disk behind it)
             val kept = kotlinx.coroutines.coroutineScope {
-                val written = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { YtFrames.keep(video, title, channel, atMs, taken) }
+                val written = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { YtFrames.keep(video, title, channel, atMs, took) }
                 if (OsAccess.still) way.snapTo(1f) else way.animateTo(1f, tween(320, easing = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)))
                 written.await()
             }
             if (kept == null) { flying = null; YtPlayback.say("No room to keep that frame"); return }
             mine = Flying(picture, kept)
+            taken = kept.key to runCatching { Bitmap.createScaledBitmap(took, 336, (336L * took.height / took.width).toInt().coerceAtLeast(1), true).asImageBitmap() }.getOrDefault(picture)
             flying = mine
         } finally { busy = false }
+        if (back) { back = false; mine?.frame?.let { letGo(it) }; return }
         delay(1_700)
         // (another one kept meanwhile has its own time)
         if (flying !== mine) return
@@ -122,19 +123,20 @@ internal class FrameKeeper {
         if (flying === mine) flying = null
     }
 
-    private suspend fun take(): Bitmap? {
-        val s = YtPicture.surface ?: return null
-        if (s.width < 2 || s.height < 2 || !s.holder.surface.isValid || !YtPicture.drawn) return null
-        val w = minOf(s.width, YtFrames.WIDE)
-        val h = (w.toLong() * s.height / s.width).toInt().coerceAtLeast(1)
-        return kotlinx.coroutines.withTimeoutOrNull(800) {
-            suspendCancellableCoroutine { c ->
-                runCatching {
-                    val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                    PixelCopy.request(s, b, { r -> if (c.isActive) c.resume(b.takeIf { r == PixelCopy.SUCCESS }) }, Handler(Looper.getMainLooper()))
-                }.onFailure { if (c.isActive) c.resume(null) }
-            }
+    /** Said where it hangs, for a moment, and gone: it was a chip at the screen's top (looks critic round 80). */
+    private suspend fun letGo(f: YtFrames.Frame) {
+        YtFrames.drop(f.key)
+        words = "Let go"
+        val it = flying ?: run {
+            // (its picture gone from the screen by now: the same one again, dimmed, where it hung)
+            val was = taken?.takeIf { t -> t.first == f.key }?.second ?: run { YtPlayback.say("That frame is let go"); return }
+            way.snapTo(1f); out.snapTo(1f)
+            Flying(was, null).also { n -> flying = n }
         }
+        delay(600)
+        if (flying !== it) return
+        out.animateTo(0f, tween(220))
+        if (flying === it) flying = null
     }
 
     companion object {
@@ -144,6 +146,52 @@ internal class FrameKeeper {
         const val TOLD = 5
     }
 }
+
+/** The film's own picture as it stands, [wide] at most, with nothing of what lies over it; null where there is none. */
+internal suspend fun pictureNow(wide: Int): Bitmap? {
+    val s = YtPicture.surface ?: return null
+    if (s.width < 2 || s.height < 2 || !s.holder.surface.isValid || !YtPicture.drawn) return null
+    val w = minOf(s.width, wide)
+    val h = (w.toLong() * s.height / s.width).toInt().coerceAtLeast(1)
+    return kotlinx.coroutines.withTimeoutOrNull(800) {
+        suspendCancellableCoroutine { c ->
+            runCatching {
+                val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                PixelCopy.request(s, b, { r -> if (c.isActive) c.resume(b.takeIf { r == PixelCopy.SUCCESS }) }, Handler(Looper.getMainLooper()))
+            }.onFailure { if (c.isActive) c.resume(null) }
+        }
+    }
+}
+
+/**
+ * YouTube come back to with its video paused: the picture it was left on, until the film has drawn its own
+ * again. The screen was black until a decoder had been started anew (critic round 80).
+ */
+@Composable
+internal fun ReturnStill(player: androidx.media3.common.Player, id: String?, modifier: Modifier) {
+    val now by androidx.compose.runtime.rememberUpdatedState(id)
+    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var shot by remember { mutableStateOf<com.lumera.app.youtube.YtLastFrame.Shot?>(null) }
+    androidx.compose.runtime.DisposableEffect(player, life) {
+        val kept = com.lumera.app.youtube.YtLastFrame
+        val onLife = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            val v = now
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_PAUSE && v != null) kept.note(v, player.currentPosition, now = true, leaving = true)
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_START) shot = kept.shot?.takeIf { it.id == v && kotlin.math.abs(it.atMs - player.currentPosition) < 1_500L }
+        }
+        val onFrame = object : androidx.media3.common.Player.Listener {
+            override fun onRenderedFirstFrame() { if (shot != null) android.util.Log.i("NeonYouTube", "left: come back to on its own picture"); shot = null; kept.shot = null }
+        }
+        life.addObserver(onLife); player.addListener(onFrame)
+        onDispose { life.removeObserver(onLife); player.removeListener(onFrame) }
+    }
+    // (never over a film that plays without saying so)
+    LaunchedEffect(shot) { if (shot != null) { delay(2_500); shot = null; com.lumera.app.youtube.YtLastFrame.shot = null } }
+    shot?.let { Box(modifier.background(Color.Black)) { Image(it.picture, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) } }
+}
+
+/** How far down a kept frame hangs: clear of the middle of the picture and of the deck. */
+private val LANDS = 230.dp
 
 /** The kept frame on its way, over the player: drawn from the layer alone. */
 @Composable
@@ -163,17 +211,20 @@ internal fun FrameKept(keeper: FrameKeeper) {
                 transformOrigin = TransformOrigin(0f, 0f)
                 scaleX = s; scaleY = s
                 translationX = androidx.compose.ui.util.lerp(((wide - fullW) / 2).toPx(), 55.dp.toPx(), p)
-                translationY = androidx.compose.ui.util.lerp(((high - fullH) / 2).toPx(), (high * 0.34f).toPx(), p)
+                translationY = androidx.compose.ui.util.lerp(((high - fullH) / 2).toPx(), LANDS.toPx(), p)
                 alpha = (if (OsAccess.still) 1f else (p * 6f).coerceIn(0f, 1f)) * keeper.out.value
                 this.shape = RoundedCornerShape((8.dp.toPx() / s) * p)
                 shadowElevation = 14.dp.toPx() * p * keeper.out.value
                 clip = true
             }
         )
-        Text(
-            keeper.words, style = Yt.body(15.sp, Color.White, FontWeight.SemiBold).copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 12f)), maxLines = 1,
-            modifier = Modifier.padding(start = 55.dp, top = high * 0.34f + smallH + 8.dp).graphicsLayer { alpha = ((keeper.way.value - 0.7f) / 0.3f).coerceIn(0f, 1f) * keeper.out.value }
-        )
+        // (what became of it, inside it at its foot: under it the word lay on a bright cloud; looks critic round 80)
+        Box(
+            Modifier.padding(start = 55.dp, top = LANDS).size(smallH * shape, smallH)
+                .graphicsLayer { alpha = ((keeper.way.value - 0.7f) / 0.3f).coerceIn(0f, 1f) * keeper.out.value; this.shape = RoundedCornerShape(8.dp); clip = true }
+                .drawBehind { val h = 36.dp.toPx(); drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.78f), startY = size.height - h, endY = size.height)) },
+            contentAlignment = Alignment.BottomStart
+        ) { Text(keeper.words, style = Yt.body(14.sp, Color.White, FontWeight.SemiBold), maxLines = 1, modifier = Modifier.padding(start = 10.dp, bottom = 7.dp)) }
     }
 }
 
@@ -206,9 +257,11 @@ internal fun YtFramesPage(model: YtModel, open: OpenCard) {
         val width = maxWidth - YtPageGutter - 55.dp
         val lines = remember(all, width) { YtFrames.hung(all.map { it.shape }, width.value, 236f, 8f) }
         Column(Modifier.fillMaxSize()) {
-            AnimatedContent(said, contentKey = { it?.key }, transitionSpec = { fadeIn(tween(110, 30)) togetherWith fadeOut(tween(60)) using null }, label = "frameSaid", modifier = Modifier.padding(start = YtPageGutter, top = 26.dp, end = 55.dp).fillMaxWidth().height(58.dp)) { f ->
+            // (which page this is, over what the picture in focus is from; looks critic round 80)
+            Text(YtFrames.ROW.uppercase(), style = YtType.eyebrow(11.sp, Yt.Muted), maxLines = 1, modifier = Modifier.padding(start = YtPageGutter, top = 20.dp).height(15.dp))
+            AnimatedContent(said, contentKey = { it?.key }, transitionSpec = { fadeIn(tween(110, 30)) togetherWith fadeOut(tween(60)) using null }, label = "frameSaid", modifier = Modifier.padding(start = YtPageGutter, top = 3.dp, end = 55.dp).fillMaxWidth().height(58.dp)) { f ->
                 Column {
-                    Text(if (f == null) YtFrames.ROW else remember(f.video.title) { playerTitle(f.video.title) }, style = Yt.body(24.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (f == null) "" else remember(f.video.title) { playerTitle(f.video.title) }, style = Yt.body(24.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(if (f == null) "" else listOf(YtFrames.at(f), f.video.channel).filter { it.isNotBlank() }.joinToString("  \u00B7  "), style = Yt.body(14.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                 }
             }

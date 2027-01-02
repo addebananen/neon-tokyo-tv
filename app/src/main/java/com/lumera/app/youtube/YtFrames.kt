@@ -4,7 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -51,6 +52,9 @@ internal object YtFrames {
         }
     }.getOrDefault(emptyList())
 
+    /** Its files, written and let go of one at a time, and to the end whatever screen asked for it has gone. */
+    private val work = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
     @Synchronized private fun put(l: List<Frame>) {
         all = l
         val a = JSONArray()
@@ -63,23 +67,25 @@ internal object YtFrames {
     fun fits(video: YtVideo?): Boolean = video != null && video.playable && video.id.length == 11 && !video.isLive && YtPlayback.picture.value?.hdr != true
 
     /** [picture] of [video] at [atMs], written down; null where it couldn't be. */
-    suspend fun keep(video: YtVideo, title: String, channel: String, atMs: Long, picture: Bitmap): Frame? = withContext(Dispatchers.IO) {
-        val c = app ?: return@withContext null
-        if (now().size >= MOST) return@withContext null
+    suspend fun keep(video: YtVideo, title: String, channel: String, atMs: Long, picture: Bitmap): Frame? = work.async {
+        val c = app ?: return@async null
+        if (now().size >= MOST) return@async null
         val key = System.currentTimeMillis()
         val f = File(dir(c), named(key))
         val wrote = runCatching { f.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 88, it) } }.getOrDefault(false)
-        if (!wrote) { f.delete(); return@withContext null }
+        if (!wrote) { f.delete(); return@async null }
         val frame = Frame(key, video.copy(raw = null, title = title.ifBlank { video.title }, channel = channel.ifBlank { video.channel }, playlistId = null, playlistIndex = -1), atMs, picture.width, picture.height, f.path)
-        put(listOf(frame) + now())
+        add(frame)
         Log.i("NeonYouTube", "frames: ${video.id} at ${atMs / 1000} s kept, ${picture.width}x${picture.height}, ${f.length() / 1024} kB, ${now().size} there")
         frame
-    }
+    }.await()
 
-    fun drop(key: Long) {
+    @Synchronized private fun add(f: Frame) = put(listOf(f) + now())
+
+    @Synchronized fun drop(key: Long) {
         val f = now().firstOrNull { it.key == key } ?: return
         put(now() - f)
-        runCatching { File(f.file).delete() }
+        work.launch { runCatching { File(f.file).delete() } }
         Log.i("NeonYouTube", "frames: ${f.video.id} at ${f.atMs / 1000} s let go, ${now().size} there")
     }
 

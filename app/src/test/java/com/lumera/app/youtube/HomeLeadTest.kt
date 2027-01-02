@@ -35,6 +35,16 @@ class HomeLeadTest {
     }
 
     @Test
+    fun aFrameOneKeptHangsOverHomeEvenOverWhatIsBegun() {
+        val kept = YtVideo.bare(YtFrames.CARD + "7").copy(title = "A walk by the harbour", channel = "4:02")
+        val half = v("r", 50, min = 28)
+        val l = lead(listOf(row("Recommended", v("a"))), HomeExtras(resume = row("Continue watching", half), chosen = kept to kept))!!
+        assertEquals(kept.id, l.video.id)
+        assertEquals("You kept this", l.why)
+        assertTrue(l.hand)
+    }
+
+    @Test
     fun whatOneLetLeadComesFirstWhileThereIsSomethingNew() {
         val rows = listOf(row("Recommended", v("a"), v("b")))
         val card = YtVideo.bare("UCharbour").copy(title = "Harbour Days", channelId = "UCharbour", kind = YtVideo.Kind.Channel)

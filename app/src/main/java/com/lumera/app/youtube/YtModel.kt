@@ -576,6 +576,9 @@ class YtModel(private val scope: CoroutineScope) {
         else -> null
     }
 
+    /** Neon Tokyo OS: which set of the tabs' places counts: a fresh start, or another account, begins them all from their tops. */
+    val places = androidx.compose.runtime.mutableIntStateOf(0)
+
     /** To [t], from wherever one is but the menu: its page takes the focus as it stands. */
     fun goTab(t: YtTab) {
         val another = tab.value != t
@@ -662,6 +665,13 @@ class YtModel(private val scope: CoroutineScope) {
         chosenJob?.cancel()
         val card = YtMine.leadsHome()
         if (card == null) { homeExtras.update { it.copy(chosen = null) }; return }
+        // (a frame one kept: itself, for as long as it is kept)
+        if (card.id.startsWith(YtFrames.CARD)) {
+            val f = YtFrames.of(card.id)
+            if (f == null) YtMine.letLead(null)
+            homeExtras.update { it.copy(chosen = f?.let { k -> YtFrames.card(k).let { c -> c to c.copy(channel = listOf(YtFrames.at(k), k.video.channel).filter { s -> s.isNotBlank() }.joinToString("  \u00B7  ")) } }) }
+            return
+        }
         chosenJob = scope.launch {
             fun of(l: List<YtVideo>) = l.firstOrNull { it.playable && it.kind == YtVideo.Kind.Video && it.id.length == 11 && !it.isShorts && !it.isUpcoming && it.watchedPercent < 5 && !LocalResume.seen(it.id) }
             val id = card.channelId ?: card.id
@@ -1444,6 +1454,7 @@ class YtModel(private val scope: CoroutineScope) {
      * opened, not the page a search was left on last night (gap critic, 25 Dec).
      */
     fun freshStart() {
+        places.intValue++
         stack.value = emptyList()
         tab.value = YtTab.Home
         pendingAdd.value = null
@@ -1541,6 +1552,7 @@ class YtModel(private val scope: CoroutineScope) {
 
     /** Throws away everything, for a new account. */
     fun resetAll() {
+        places.intValue++
         listOf(home, music, library, subscriptions, explore, searchResults).forEach { jobs[it]?.cancel(); it.value = Feed() }
         homeExtras.value = HomeExtras()
         pastJob?.cancel(); past.value = emptyList(); hand.value = null
@@ -1893,12 +1905,20 @@ class YtModel(private val scope: CoroutineScope) {
             // (Music first; no Trending: YouTube retired that page in 2025 and it gave nothing, while
             // Live now waited on it; Live now is asked with the rest; function critic rounds 13, 14)
             val live = async { runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtEngine.liveNow() } }.getOrNull() }
-            val pages = listOf<Pair<String, () -> Flow<List<YtRow>>>>(
-                // (the news of the day first, and music last, in one row: it has a tab of its own, and its
-                // three rows stood over all the rest; critic of finding something to watch, 26 Dec)
-                "News" to { YtEngine.news() }, "Sports" to { YtEngine.sports() },
-                "Gaming" to { YtEngine.gaming() }, "Music" to { YtEngine.music() }
-            ).map { (name, page) ->
+            // (two of tonight's subjects first, those this TV watches most among them, then YouTube's own pages and
+            // the news of the day last: it opened on politics and live sport; looks critic round 80)
+            val tonight = YtShelves.tonight(YtShelves.ALL.filterNot { it.second in setOf("Music videos", "Trailers", "Gaming", "News", "Sports", "Live") }, 2)
+            val subjects = tonight.map { it.second }
+            fun most(name: String) = if (name == "Music" || name in subjects) 1 else 3
+            fun least(name: String) = if (name == "Music" || name in subjects) 1 else 2
+            val pages = (tonight.map { (query, name) ->
+                name to { YtEngine.search(query).map { rs -> rs.take(1).map { r -> r.copy(items = r.items.filter { v -> !v.isShorts && (v.durationMs == 0L || v.durationMs > 61_000L) }) } } }
+            } + listOf<Pair<String, () -> Flow<List<YtRow>>>>(
+                // (music in one row: it has a tab of its own, and its three rows stood over all the rest; critic
+                // of finding something to watch, 26 Dec)
+                "Gaming" to { YtEngine.gaming() }, "Music" to { YtEngine.music() },
+                "Sports" to { YtEngine.sports() }, "News" to { YtEngine.news() }
+            )).map { (name, page) ->
                 name to async {
                     runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { page().catch { }.firstOrNull() } }
                         .onFailure { if (it is kotlinx.coroutines.CancellationException && it !is kotlinx.coroutines.TimeoutCancellationException) throw it }.getOrNull().orEmpty()
@@ -1911,7 +1931,7 @@ class YtModel(private val scope: CoroutineScope) {
                 .onFailure { if (it is kotlinx.coroutines.CancellationException && it !is kotlinx.coroutines.TimeoutCancellationException) throw it }.getOrNull().orEmpty()
             // (asked for as soon as the page is known to be thin, not when its turn comes: critic round 73)
             val fills = pages.associate { (name, job) ->
-                name to async { if (job.await().count { r -> r.items.count { it.playable } >= 4 } < (if (name == "Music") 1 else 2)) stand[name]?.let { filler(it) } else null }
+                name to async { if (job.await().count { r -> r.items.count { it.playable } >= 4 } < least(name)) stand[name]?.let { filler(it) } else null }
             }
             var liveDone = false
             // (what each page itself has, first, and a page that is slow passed by after a moment and laid as it
@@ -1925,21 +1945,20 @@ class YtModel(private val scope: CoroutineScope) {
                 val here = HashSet(seen)
                 var kept = emptyList<YtRow>()
                 for (r in rows) {
-                    if (kept.size >= (if (name == "Music") 1 else 3)) break
+                    if (kept.size >= most(name)) break
                     val left = r.items.filter { v -> v.playable && v.id !in here }.distinctBy { it.id }
                     if (left.size < 4) continue
                     here += left.map { it.id }
                     kept = kept + r.copy(items = left)
                 }
-                if (kept.size < (if (name == "Music") 1 else 2)) thin += name to kept
+                if (kept.size < least(name)) thin += name to kept
                 Log.i("NeonYouTube", "explore: $name ${kept.size} rows of ${rows.size}")
                 kept.flatMap { it.items }.forEach { seen += it.id }
                 // (a page's later rows under their own names, not "Music · ..." again: the dot read
                 // as a sort as on a channel's rows, looks critic round 16, m-113)
                 if (kept.isNotEmpty()) emit(kept.mapIndexed { i, r -> if (i == 0) r.copy(title = name) else r.copy(title = if (r.title.isBlank() || r.title == "More") "More ${name.lowercase()}" else r.title) })
             }
-            // (what streams live now right after the news, less what a page above already showed; after
-            // the next page, or last, when its answer is slow: no page waits for it)
+            // (what streams live now under the pages and over the news, less what a page above already showed)
             suspend fun layLive() {
                 if (liveDone) return
                 liveDone = true
@@ -1952,14 +1971,20 @@ class YtModel(private val scope: CoroutineScope) {
             // (a second and a half for them all together: each had its own, and four slow ones held the
             // first row that had come back for six; speed critic, round 29)
             val until = android.os.SystemClock.elapsedRealtime() + 1_500
+            var laid = 0
             for ((name, job) in pages) {
+                // (the news waits for the pages still to come over it, unless there is nothing else yet)
+                if (name == "News" && laid > 0 && late.isNotEmpty()) { late += name to job; continue }
+                if (name == "News" && live.isCompleted) layLive()
                 if (!job.isCompleted && kotlinx.coroutines.withTimeoutOrNull((until - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(1)) { job.join(); true } == null) { late += name to job; continue }
                 lay(name, job.await())
-                if (live.isCompleted) layLive()
+                laid++
             }
             while (late.isNotEmpty()) {
-                val next = kotlinx.coroutines.selects.select<Pair<String, kotlinx.coroutines.Deferred<List<YtRow>>>> { late.forEach { p -> p.second.onJoin { p } } }
+                val of = late.filter { it.first != "News" }.ifEmpty { late }
+                val next = kotlinx.coroutines.selects.select<Pair<String, kotlinx.coroutines.Deferred<List<YtRow>>>> { of.forEach { p -> p.second.onJoin { p } } }
                 late.remove(next)
+                if (next.first == "News" && live.isCompleted) layLive()
                 lay(next.first, next.second.await())
             }
             layLive()

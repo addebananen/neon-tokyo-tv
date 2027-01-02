@@ -65,11 +65,17 @@ internal object KeptPages {
         init(context)
         // (a guest's box, or one where nobody has been: nothing to have ready)
         if (context.getSharedPreferences("yt_guest", Context.MODE_PRIVATE).getBoolean("on", false)) return
+        // (the pictures one kept, and those videos were left on: which there are, read here and not on the page's first frame)
+        YtFrames.init(context); YtLastFrame.init(context); YtLastFrame.ready()
         val f = file("home")?.takeIf { it.isFile } ?: return
         val at = f.lastModified()
         // (its pictures beside it, both there when it is taken: one after the other took twice as long; critic round 79)
         val pictures = f.parentFile?.let { d -> kotlin.concurrent.thread(name = "neon-youtube-pictures", isDaemon = true) { YtSmall.read(d) } }
         first = read("home")?.let { Ahead(it, at) }
+        // (an opening has what it waits for: a thumbnail late is a thumbnail late, the page isn't; critic round 80)
+        pictures?.join(60)
+        aheadDone.countDown()
+        runCatching { YtFrames.now() }
         pictures?.join(400)
         if (first != null) Log.i("NeonYouTube", "home ready from disk as the box came up")
     }
