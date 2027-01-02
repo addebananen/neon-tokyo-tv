@@ -1,5 +1,6 @@
 package com.lumera.app.launcher
 
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.animation.core.animateFloatAsState
@@ -127,6 +128,12 @@ private fun standing(aspect: Float, of: DpSize, on: Dp): DpSize {
     return DpSize(h * aspect, h)
 }
 
+/** The size [g]'s own box stands at, as far as its picture is at hand: what its place on a shelf is measured by, so the gaps are even. */
+internal fun standsAs(g: AnyGame, on: Dp = ShelfTall): DpSize {
+    val kept = boxSize(g, on)
+    return g.classic?.let(com.lumera.app.os.RetroLibrary::cachedArt)?.let { standing(it.width / it.height.toFloat(), kept, on) } ?: kept
+}
+
 /** The screen [g] plays on: a PC's wide, an old TV's, a handheld's own. */
 internal fun screenSize(g: AnyGame): DpSize = DpSize(
     PlayedTall * when (g.classic?.console?.short) {
@@ -201,7 +208,7 @@ private fun DrawScope.rim(lit: Float, corner: Dp) {
  * Where it touches the glass, and what the glass gives back of its foot ([foot], [footOf]): soft, and gone within
  * the glass's depth. (Drawn in slices it lay there as hard stripes, a bright box's as a bar of its own; whole-OS 71.)
  */
-private fun DrawScope.onGlass(foot: ImageBitmap?, color: Color, lit: Float) {
+internal fun DrawScope.onGlass(foot: ImageBitmap?, color: Color, lit: Float) {
     val d = ShelfUnder.toPx()
     // (under the glass's bright edge, never over it)
     val edge = 1.4.dp.toPx()
@@ -216,7 +223,7 @@ private fun DrawScope.onGlass(foot: ImageBitmap?, color: Color, lit: Float) {
 
 /** What the glass gives back of [art]'s foot, made once behind. */
 @Composable
-private fun rememberFoot(art: ImageBitmap?): ImageBitmap? = androidx.compose.runtime.key(art) {
+internal fun rememberFoot(art: ImageBitmap?): ImageBitmap? = androidx.compose.runtime.key(art) {
     produceState<ImageBitmap?>(null, art) { if (art != null) value = withContext(Dispatchers.Default) { runCatching { footOf(art) }.getOrNull() } }.value
 }
 
@@ -258,7 +265,7 @@ private fun footOf(art: ImageBitmap): ImageBitmap {
 @Composable
 internal fun BoxOnShelf(
     g: AnyGame, modifier: Modifier, waiting: Boolean, starred: Boolean, onFocus: () -> Unit, onPlay: (Rect?) -> Unit, onHold: () -> Unit, placed: ((Rect) -> Unit)? = null, bias: Float = 0f,
-    /** How tall the shelf it stands on is. */ tall: Dp = ShelfTall
+    /** How tall the shelf it stands on is. */ tall: Dp = ShelfTall, /** How much night lies over it while it isn't the one in focus. */ shade: () -> Float = { 0.2f }
 ) {
     val art = rememberCover(g)
     val foot = rememberFoot(art)
@@ -280,11 +287,11 @@ internal fun BoxOnShelf(
             drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.3f), 0.3f to Color.White.copy(alpha = 0.06f), 1f to Color.Transparent), Offset(w / 2f, w / 2f), Size(this.size.width - w, this.size.height - w), CornerRadius(corner.toPx()), style = Stroke(w))
             // (just come, never started: in its film still)
             if (isNew) shrinkWrap(this.size.width, this.size.height, 0f)
-            if (lit() < 1f) drawRect(Night.copy(alpha = 0.2f * (1f - lit())))
+            if (lit() < 1f) drawRect(Night.copy(alpha = shade() * (1f - lit())))
             rim(lit(), corner)
         }) {
             if (art != null) Image(art, g.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            else PlainBox(color, g.title, g.classic?.console?.name ?: if (g.pc != null) "PC" else "Game", if (wayIn) (if (g.title.contains("desktop", ignoreCase = true)) Glyph.Pc else Glyph.TvScreen) else null, Modifier.fillMaxSize())
+            else PlainBox(color, g.title, g.classic?.console?.let { if (size.width < 120.dp) it.short else it.name } ?: if (g.pc != null) "PC" else "Game", if (wayIn) (if (g.title.contains("desktop", ignoreCase = true)) Glyph.Pc else Glyph.TvScreen) else null, Modifier.fillMaxSize(), low = size.height < 115.dp)
         }
         // (a small star on a disc of night, so it reads over any box)
         if (starred) Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(24.dp).background(Night.copy(alpha = 0.78f), CircleShape), contentAlignment = Alignment.Center) {
@@ -319,8 +326,8 @@ internal fun QuietShelf(games: List<AnyGame>, tall: Dp, light: Color, modifier: 
  * A page's own light, for one that opens over a dark room (a game's channel), where there is nothing of Home's
  * to shine through: [color] from over its left, and a violet breath from under its right. [a] is its rise.
  */
-internal fun DrawScope.pageLight(a: Float, color: Color = Color(0xFF2F6BFF)) {
-    drawRect(Brush.radialGradient(0f to color.copy(alpha = 0.4f * a), 0.42f to color.copy(alpha = 0.17f * a), 1f to color.copy(alpha = 0f), center = Offset(size.width * 0.3f, -size.height * 0.08f), radius = size.width * 0.66f))
+internal fun DrawScope.pageLight(a: Float, color: Color = Color(0xFF2F6BFF), /** Where it comes from. */ from: Offset = Offset(size.width * 0.3f, -size.height * 0.08f)) {
+    drawRect(Brush.radialGradient(0f to color.copy(alpha = 0.4f * a), 0.42f to color.copy(alpha = 0.17f * a), 1f to color.copy(alpha = 0f), center = from, radius = size.width * 0.66f))
     drawRect(Brush.radialGradient(0f to Color(0xFF7B5CFF).copy(alpha = 0.2f * a), 1f to Color(0xFF7B5CFF).copy(alpha = 0f), center = Offset(size.width * 0.96f, size.height * 1.02f), radius = size.width * 0.44f))
 }
 
@@ -461,10 +468,10 @@ private fun busiestPart(pic: ImageBitmap): Float = runCatching {
  * picture that hadn't come.) With a [glyph] it is a way in, not a game.
  */
 @Composable
-internal fun PlainBox(color: Color, title: String, console: String, glyph: Glyph?, modifier: Modifier, /** Whose sun it is, where its name isn't written on it. */ of: String = title) {
+internal fun PlainBox(color: Color, title: String, console: String, glyph: Glyph?, modifier: Modifier, /** Whose sun it is, where its name isn't written on it. */ of: String = title, /** A low box: its name smaller, so two lines stay on the water. */ low: Boolean = false) {
     val seed = remember(of) { seaOf(of) }
     val c = remember(color) { shadeOf(color) }
-    Box(modifier.drawBehind { ownSea(c, seed, sun = glyph == null) }) {
+    Box(modifier.drawBehind { ownSea(c, seed, sun = glyph == null, head = if (console.isEmpty()) 0f else 24.dp.toPx()) }) {
         if (console.isNotEmpty()) BasicText(
             console.uppercase(), style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 9.sp, letterSpacing = 1.1.sp, color = Color.White.copy(alpha = 0.8f)),
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp, end = 8.dp, top = 10.dp)
@@ -472,7 +479,7 @@ internal fun PlainBox(color: Color, title: String, console: String, glyph: Glyph
         if (glyph != null) NeonGlyph(glyph, Color.White.copy(alpha = 0.86f), Modifier.align(Alignment.Center).padding(bottom = 26.dp).size(50.dp), plain = true, lines = true)
         if (title.isNotEmpty()) BasicText(
             remember(title) { keepLastWord(title) },
-            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 17.sp, color = Color.White, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.SemiBold, fontSize = if (low) 13.sp else 15.sp, lineHeight = if (low) 15.sp else 17.sp, color = Color.White, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
             maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 8.dp, bottom = 10.dp)
         )
     }
@@ -482,7 +489,7 @@ internal fun PlainBox(color: Color, title: String, console: String, glyph: Glyph
 internal fun seaOf(title: String): Int = title.fold(7) { h, c -> h * 31 + c.code } and 0x7fffffff
 
 /** [PlainBox]'s picture: the sky going from night to [c], the sun cut by its bands, and its light lying on the sea. */
-internal fun DrawScope.ownSea(c: Color, seed: Int, sun: Boolean = true) {
+internal fun DrawScope.ownSea(c: Color, seed: Int, sun: Boolean = true, /** What is written over the sky, px: the sun stands clear of it. */ head: Float = 0f) {
     val w = size.width
     val h = size.height
     val horizon = h * 0.6f
@@ -491,7 +498,7 @@ internal fun DrawScope.ownSea(c: Color, seed: Int, sun: Boolean = true) {
     drawRect(Brush.verticalGradient(0f to lerp(c, Night, 0.56f), 0.3f to lerp(c, Night, 0.76f), 1f to lerp(c, Night, 0.9f), startY = horizon, endY = h), Offset(0f, horizon), Size(w, h - horizon))
     if (!sun) return
     val r = minOf(w, h) * (0.25f + 0.05f * (seed % 5) / 4f)
-    val at = Offset(w * (0.36f + 0.28f * (seed / 7 % 9) / 8f), horizon - r * (0.34f + 0.5f * (seed / 63 % 6) / 5f))
+    val at = Offset(w * (0.36f + 0.28f * (seed / 7 % 9) / 8f), (horizon - r * (0.34f + 0.5f * (seed / 63 % 6) / 5f)).coerceAtLeast((head + r).coerceAtMost(horizon)))
     drawCircle(Brush.radialGradient(0f to warm.copy(alpha = 0.6f), 1f to warm.copy(alpha = 0f), center = at, radius = r * 2.3f), r * 2.3f, at)
     clipPath(Path().apply { addRect(Rect(0f, 0f, w, horizon)) }) {
         clipPath(Path().apply {
@@ -599,7 +606,12 @@ private val Folds = listOf(
 internal fun DrawScope.glassShelf(y: Float, left: Float, right: Float, color: Color, light: Float?, k: Float) {
     val w = right - left
     val thin = 1.4.dp.toPx()
-    drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.05f), 1f to Color.Transparent, startY = y, endY = y + ShelfUnder.toPx()), Offset(left, y), Size(w, ShelfUnder.toPx()))
+    // (its body a pool as well, gone before its ends: as a band it was cut off square at the page's edge; visual critic 19)
+    clipRect(left, y, right, y + ShelfUnder.toPx()) {
+        drawContext.transform.translate(left + w / 2f, y)
+        drawContext.transform.scale(1f, ShelfUnder.toPx() / (w / 2f), Offset.Zero)
+        drawCircle(Brush.radialGradient(0f to Color.White.copy(alpha = 0.06f), 0.7f to Color.White.copy(alpha = 0.035f), 1f to Color.White.copy(alpha = 0f), center = Offset.Zero, radius = w / 2f), w / 2f, Offset.Zero)
+    }
     drawRect(
         Brush.horizontalGradient(0f to lerp(color, Color.White, 0.3f).copy(alpha = 0.46f), 0.6f to lerp(color, Color.White, 0.4f).copy(alpha = 0.2f), 1f to Color.White.copy(alpha = 0f), startX = left, endX = right),
         Offset(left, y), Size(w, thin)

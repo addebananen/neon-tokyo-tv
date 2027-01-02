@@ -160,7 +160,14 @@ internal fun GamePictures(g: AnyGame, onDone: () -> Unit) {
                 Modifier.fillMaxSize().graphicsLayer { alpha = rise.value; if (!OsAccess.still) translationY = (1f - rise.value) * 18.dp.toPx() }
                     .padding(start = Side, top = 44.dp)
             ) {
-                Column(Modifier.width(356.dp).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                Column(Modifier.width(356.dp).fillMaxHeight(), verticalArrangement = Arrangement.Top) {
+                    // (the page's name where every page has it, and its picture level with the first of the frames)
+                    BasicText(
+                        g.title,
+                        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = if (g.title.length > 22) 22.sp else 28.sp, lineHeight = 36.sp, color = Color.White),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(36.dp)
+                    )
+                    Spacer(Modifier.height(24.dp))
                     Preview(g, slot, shown)
                     Spacer(Modifier.height(18.dp))
                     BasicText(
@@ -174,20 +181,13 @@ internal fun GamePictures(g: AnyGame, onDone: () -> Unit) {
                         },
                         style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, lineHeight = 19.sp, color = Color.White.copy(alpha = 0.76f)), maxLines = 2
                     )
-                    Spacer(Modifier.height(58.dp))
                 }
                 Spacer(Modifier.width(40.dp))
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    BasicText(
-                        g.title,
-                        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 28.sp, color = Color.White),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = Side)
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.height(36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         for (s in GameFaces.Slot.entries) SlotPill(if (s == GameFaces.Slot.Picture) "Picture" else "Cover", s == slot) { if (slot != s) { slot = s; shown = null } }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(18.dp))
                     val cover = slot == GameFaces.Slot.Cover
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(if (cover) (if (boxSize(g).let { it.width > it.height * 1.2f }) 3 else if (boxSize(g).let { it.width > it.height * 0.9f }) 4 else 5) else 3),

@@ -1,5 +1,7 @@
 package com.lumera.app.launcher
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
 import android.util.Log
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -347,9 +349,27 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
             // edge across the covers)
             // (round 47: 30 dp shorter with the words over it, so the next row's heading peeks)
             val heroHeight = maxHeight * 0.43f
-            Crossfade(hero, animationSpec = tween(if (OsAccess.still) 0 else 420), label = "AllGamesHero", modifier = Modifier.fillMaxWidth().height(heroHeight).graphicsLayer { alpha = rise.value }) { g ->
+            // (past the first shelf the picture and the words give their room to the boxes: one shelf at a time was
+            // seen however many games there were; visual critic 19. By the row of the one in focus, never by how far
+            // it is scrolled: the room it gives would scroll it back)
+            val grid = rememberLazyGridState()
+            var deep by remember { mutableStateOf(false) }
+            LaunchedEffect(focused?.key) {
+                val key = focused?.key ?: return@LaunchedEffect
+                deep = androidx.compose.runtime.snapshotFlow { grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.row }.filterNotNull().first() > 1
+            }
+            val low = animateFloatAsState(if (deep) 1f else 0f, tween(if (OsAccess.still) 0 else 260, easing = FastOutSlowInEasing), label = "AllGamesLow")
+            val lowLight = androidx.compose.animation.animateColorAsState(focused?.color?.let { ownLight(it, it) } ?: PcBlue, tween(320), label = "AllGamesLowLight")
+            Crossfade(hero, animationSpec = tween(if (OsAccess.still) 0 else 420), label = "AllGamesHero", modifier = Modifier.fillMaxWidth().height(heroHeight).graphicsLayer { alpha = rise.value * (1f - low.value); if (!OsAccess.still) translationY = -24.dp.toPx() * low.value }) { g ->
                 if (g != null) HeroPicture(g)
             }
+            // (its light stays over the top)
+            Box(Modifier.fillMaxWidth().height(heroHeight).drawBehind {
+                val k = low.value * rise.value
+                if (k > 0f) drawRect(Brush.radialGradient(
+                    0f to lowLight.value.copy(alpha = 0.3f * k), 0.5f to lowLight.value.copy(alpha = 0.1f * k), 1f to lowLight.value.copy(alpha = 0f), center = Offset(size.width * 0.72f, 0f), radius = size.width * 0.5f
+                ))
+            })
             Column(
                 Modifier
                     .fillMaxSize()
@@ -369,8 +389,23 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                 // (round 48: the next row showed only its heading in All and Classic: 12 dp less again)
                 // (round 52: its eyebrow stood at y 28 of 720, over the title-safe line: the words
                 // 16 dp lower, the room taken from inside them, so the covers stay where they were)
-                Box(Modifier.fillMaxWidth().height(152.dp).padding(start = Side, end = Side, top = 28.dp)) {
-                    hero?.let { g -> HeroWords(g, finder.found.toList(), pads) }
+                Box(Modifier.fillMaxWidth().layout { m, c ->
+                    val tall = androidx.compose.ui.util.lerp(152.dp.toPx(), 72.dp.toPx(), low.value).toInt()
+                    val p = m.measure(c.copy(minHeight = 152.dp.roundToPx(), maxHeight = 152.dp.roundToPx()))
+                    layout(p.width, tall) { p.place(0, 0) }
+                }.padding(start = Side, end = Side, top = 28.dp)) {
+                    hero?.let { g -> Box(Modifier.graphicsLayer { alpha = (1f - 2f * low.value).coerceIn(0f, 1f) }) { HeroWords(g, finder.found.toList(), pads) } }
+                    hero?.let { g ->
+                        val facts = remember(g.key) { factsOf(context, g) }
+                        Row(Modifier.height(34.dp).graphicsLayer { alpha = (2f * low.value - 1f).coerceIn(0f, 1f) }, verticalAlignment = Alignment.Bottom) {
+                            BasicText(g.title, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 24.sp, lineHeight = 28.sp, color = Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).alignByBaseline())
+                            Spacer(Modifier.width(16.dp))
+                            BasicText(
+                                listOf(g.pc?.pcName ?: g.classic?.console?.name ?: "On the box", facts).filter { it.isNotEmpty() }.joinToString("  \u00B7  "),
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White.copy(alpha = 0.72f)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.alignByBaseline()
+                            )
+                        }
+                    }
                 }
                 // The shelves, and what the keys do
                 Row(
@@ -415,7 +450,6 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                 LaunchedEffect(favourites) {
                     if (landed && inCovers && focused != null && shown.none { it.key == focused?.key }) runCatching { first.requestFocus() }
                 }
-                val grid = rememberLazyGridState()
                 // How wide a shelf is, with what each box keeps free round it
                 val across = this@BoxWithConstraints.maxWidth - (Side - BoxSide) * 2
                 // The focus on the wall at the first shelf's end, not on a game
@@ -469,8 +503,8 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                 val density = androidx.compose.ui.platform.LocalDensity.current
                 // The light on the shelf: it slides along under the box in focus, and takes that game's colour
                 val pool = remember { Animatable(0f) }
-                val poolColor = androidx.compose.animation.animateColorAsState(focused?.color?.let { com.lumera.app.os.glowOf(it, it) } ?: PcBlue, tween(260), label = "ShelfPool")
-                val shelfLight = remember(groups) { HashMap<String, Color>().apply { for ((_, l) in groups) for (g in l) put(g.key, com.lumera.app.os.glowOf(g.color, g.color)) } }
+                val poolColor = androidx.compose.animation.animateColorAsState(focused?.color?.let { ownLight(it, it) } ?: PcBlue, tween(260), label = "ShelfPool")
+                val shelfLight = remember(groups) { HashMap<String, Color>().apply { for ((_, l) in groups) for (g in l) put(g.key, ownLight(g.color, g.color)) } }
                 LaunchedEffect(focused?.key) {
                     val key = focused?.key ?: return@LaunchedEffect
                     androidx.compose.runtime.snapshotFlow { grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.let { it.offset.x + it.size.width / 2f } }.collect { x ->
@@ -530,6 +564,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                                 }
                                 .focusGroup()
                         ) {
+                            RetroLibrary.artCame
                             var index = 0
                             groups.forEach { (group, list) ->
                                 item(key = "head:$group", span = { GridItemSpan(maxLineSpan) }, contentType = "head") {
@@ -554,7 +589,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                                 // (a shelf goes from edge to edge of the page: what a whole number of boxes leaves is
                                 // shared between them; the first stands at its start, the last at its end)
                                 val columns = (across / CellUnit).toInt().coerceAtLeast(1)
-                                val wides = list.map { spanFor(if (screen) screenSize(it).width else boxSize(it).width).coerceAtMost(columns) }
+                                val wides = list.map { spanFor(if (screen) screenSize(it).width else standsAs(it).width).coerceAtMost(columns) }
                                 val alone = group == groups.keys.first() && wallThere
                                 val each = when {
                                     screen -> if (alone || list.size < 3) 0 else list.size

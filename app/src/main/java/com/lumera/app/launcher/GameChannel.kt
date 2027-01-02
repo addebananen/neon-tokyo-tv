@@ -859,7 +859,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                         .background(Night)
                 ) {
                     // (one dusk for all of them: it doesn't begin anew with every game turned to)
-                    val sun = rememberDusk()
+                    var lowPad by remember { mutableStateOf<OsGames.Pad?>(null) }
+                    val sun = rememberDusk { lowPad = it }
                     AnimatedContent(
                         at,
                         transitionSpec = {
@@ -873,6 +874,15 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                         modifier = Modifier.fillMaxSize()
                     ) { i ->
                         ChannelFace(games[i], dusk = sun, onAwake = { if (i == at) awake[0] = it }, waking = i == at && waking?.sure == true, night = { if (i == at) { clock.floatValue; dusk.value * (1f - (waking?.along() ?: 0f)) } else 0f }, over = (played?.picture ?: looking?.picture ?: opening).takeIf { i == at }, film = played?.c?.takeIf { i == at && it.clip }, kept = played?.c.takeIf { i == at }, reel = { if (i == at) reeling else 0f }, first = !turned, lift = { lift.value }, leave = { leave.value }, aside = { aside }, lit = { if (turned || still) 1f else ((settle.value - 0.8f) / 0.2f).coerceIn(0f, 1f) }, clock = { clock.floatValue }, beat = { beat.floatValue }, torn = { if (i == at) tear.value else 0f })
+                    }
+                    // (the dusk says what it is as it falls, and leaves the room to itself again)
+                    LaunchedEffect(lowPad) { if (lowPad != null) { delay(6_000); lowPad = null } }
+                    val pad = remember { arrayOfNulls<OsGames.Pad>(1) }.also { if (lowPad != null) it[0] = lowPad }[0]
+                    val told by animateFloatAsState(if (lowPad != null && !starting) 1f else 0f, tween(if (lowPad != null) 420 else 260), label = "DuskSaid")
+                    if (pad != null && told > 0f) Row(Modifier.align(Alignment.BottomEnd).padding(end = Side, bottom = 58.dp).graphicsLayer { alpha = told }, verticalAlignment = Alignment.CenterVertically) {
+                        BatteryMark(pad.battery ?: 0, false)
+                        Spacer(Modifier.width(9.dp))
+                        BasicText("${OsGames.shortName(pad)} ${pad.battery}%", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White.copy(alpha = 0.86f)), maxLines = 1)
                     }
                     ChannelControls(
                         game, games.getOrNull(at - 1), games.getOrNull(at + 1), color, player,
@@ -966,7 +976,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                 if (slow) Row(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 22.dp)) { SheetHint("Back", "Cancel") }
             }
             // Whose turn it became: their face goes from its corner to the middle, and out into the night as the game comes
-            theirs?.takeIf { starting }?.let { s -> TurnFace(s) { lift.value } }
+            val turnDensity = androidx.compose.ui.platform.LocalDensity.current
+            theirs?.takeIf { starting }?.let { s -> TurnFace(s, at = { sz, l -> with(turnDensity) { frame(sz) }?.center?.let { c -> androidx.compose.ui.geometry.lerp(c, Offset(sz.width / 2f, sz.height / 2f), (l / 0.72f).coerceAtMost(1f)) } ?: Offset(sz.width / 2f, sz.height / 2f) }) { lift.value } }
             // (never over the channel come back: the reason stands there then; visual critic 15)
             if (starting && word > 0f && art?.hero == null && moment == null) Box(Modifier.fillMaxSize().graphicsLayer { alpha = word }, contentAlignment = Alignment.Center) { StartingWord("Starting ${game.title}", color, cancel = slow) { clock.floatValue } }
         }
@@ -1011,14 +1022,14 @@ private fun DrawScope.duskTube(r: Rect, corner: Float, sun: Float, a: Float) {
     if (k <= 0.01f) return
     val up = (sun - 1f).coerceIn(0f, 1f)
     // (how high it reaches: under half of it at dusk, over its top at sunrise)
-    val top = r.bottom - r.height * (0.44f + 1.3f * up)
+    val top = r.bottom - r.height * (0.6f + 1.2f * up)
     val amber = lerp(Color(0xFFFF7A3C), Color(0xFFFFD27A), up)
     fun line(w: Float, of: Color) = drawRoundRect(
         Brush.verticalGradient(0f to of.copy(alpha = 0f), 0.55f to of.copy(alpha = of.alpha * 0.55f), 1f to of, startY = top, endY = r.bottom), r.topLeft, r.size, CornerRadius(corner), style = Stroke(w)
     )
     for (i in 8 downTo 1) line((4.6f * i).dp.toPx(), amber.copy(alpha = 0.56f * (17 - 2 * i) / 64f * k))
-    line(3.2.dp.toPx(), lerp(amber, Color.White, 0.42f).copy(alpha = k))
-    onFloor(Offset(r.center.x, r.bottom + 28.dp.toPx()), r.width * 0.8f, 52.dp.toPx(), amber.copy(alpha = 0.5f * k))
+    line(3.2.dp.toPx(), lerp(amber, Color.White, 0.12f + 0.4f * up).copy(alpha = k))
+    onFloor(Offset(r.center.x, r.bottom + 28.dp.toPx()), r.width * 0.8f, 52.dp.toPx(), amber.copy(alpha = 0.78f * k))
 }
 
 /** What a screen's own glass does to its picture: faint lines across it, dimmer to its corners, a soft light across its top. */
@@ -1349,7 +1360,7 @@ private fun lightNow(g: AnyGame): Color {
  * [c] as the light of a room: the OS's thin washes turn a gold to coral so it never goes brown on the night, but
  * a tube and a start of a yellow game's were red (visual critic 17). Here it stays gold, a strong amber of it.
  */
-private fun ownLight(c: Color, fallback: Color): Color {
+internal fun ownLight(c: Color, fallback: Color): Color {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(c.toArgb(), hsv)
     if (hsv[0] !in 15f..78f || hsv[1] < 0.25f || hsv[2] < 0.14f) return glowOf(c, fallback)
@@ -1479,10 +1490,10 @@ internal fun GameScreen(scene: ImageBitmap, color: Color, beat: () -> Float, lit
             .drawBehind {
                 val b = beat()
                 neonTube(Rect(Offset.Zero, size), 20.dp.toPx(), color, (0.62f + 0.38f * b) * lit())
+                // (its light on the floor under it, which gives way to the dusk's: the two together were a grey fog; visual critic 19)
                 val sun = dusk()
+                onFloor(Offset(size.width / 2f, size.height + 28.dp.toPx()), size.width * 0.7f, 40.dp.toPx(), color.copy(alpha = (0.36f + 0.22f * b) * lit() * (1f - 0.85f * sun.coerceAtMost(1f) * (1f - ((sun - 1.55f) / 0.45f).coerceIn(0f, 1f)))))
                 if (sun > 0f) duskTube(Rect(Offset.Zero, size), 20.dp.toPx(), sun, lit())
-                // (its light on the floor under it)
-                onFloor(Offset(size.width / 2f, size.height + 28.dp.toPx()), size.width * 0.7f, 40.dp.toPx(), color.copy(alpha = (0.36f + 0.22f * b) * lit()))
             }
             .padding(3.dp)
             .clip(RoundedCornerShape(17.dp))

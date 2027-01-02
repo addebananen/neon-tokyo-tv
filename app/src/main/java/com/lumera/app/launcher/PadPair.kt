@@ -308,6 +308,8 @@ internal fun PadPair(over: Boolean = false, onClose: () -> Unit) {
                         Spacer(Modifier.height(18.dp))
                         SheetButton("Bluetooth settings") { openPairing(context) }
                         Spacer(Modifier.weight(1f))
+                        BasicText("PLAYERS", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
+                        Spacer(Modifier.height(10.dp))
                         PadSeats(pads, finder.near)
                     }
                 }
@@ -561,6 +563,15 @@ private fun StateMark(state: NearPad.State, lit: Float, again: Boolean) {
 
 // ── The drawing: a controller seen from the front, the buttons to hold pulsing ──
 
+/** A pad's outline: its middle and two grips as one piece, the corner where a grip leaves it filled as it is on a cast shell. [p]: its 720 wide units. */
+internal fun padShell(body: Path, gripL: Path, gripR: Path, p: (Float, Float) -> Offset): Path {
+    fun fillet(x: (Float) -> Float) = Path().apply {
+        val a = p(x(136f), 92f); val m = p(x(130f), 124f); val b = p(x(104f), 146f); val c = p(x(180f), 160f)
+        moveTo(a.x, a.y); quadraticTo(m.x, m.y, b.x, b.y); lineTo(c.x, c.y); close()
+    }
+    return listOf(gripL, gripR, fillet { it }, fillet { 720f - it }).fold(body) { all, one -> Path().apply { op(all, one, PathOperation.Union) } }
+}
+
 private fun DrawScope.drawHow(how: PairHow, t: Float, measurer: TextMeasurer) {
     // (the same body as the controller test's, smaller: 720 x 390 units)
     val u = min(size.width / 720f, size.height / 390f)
@@ -577,7 +588,7 @@ private fun DrawScope.drawHow(how: PairHow, t: Float, measurer: TextMeasurer) {
     val body = Path().apply { addRoundRect(RoundRect(r(130f, 52f, 590f, 306f), CornerRadius(70f * u))) }
     val gripL = Path().apply { addRoundRect(RoundRect(r(78f, 112f, 262f, 376f), CornerRadius(92f * u, 112f * u))) }
     val gripR = Path().apply { addRoundRect(RoundRect(r(458f, 112f, 642f, 376f), CornerRadius(92f * u, 112f * u))) }
-    val shell = Path().apply { op(body, gripL, PathOperation.Union) }.let { a -> Path().apply { op(a, gripR, PathOperation.Union) } }
+    val shell = padShell(body, gripL, gripR, ::p)
     // (filled as the controller test draws it, so the two read as one pad: round 22 saw a
     // filled pad there and a grey outline here)
     drawPath(shell, Brush.verticalGradient(listOf(Color(0xFF1A2648), Color(0xFF0B1228)), startY = 52f * u, endY = 376f * u))

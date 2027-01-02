@@ -168,26 +168,28 @@ internal fun SavesSheet(/** The game it was asked for from: first among a day's.
                 BasicText("Your saves, somewhere else too", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 BasicText("Every classic game\u2019s saves as one file, GameCube and Wii too. Should the box break or start over, they come back from it.", style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft))
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.height(24.dp))
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     // (the phone's way steps back while a day is chosen)
                     val phoneLit by androidx.compose.animation.core.animateFloatAsState(if (picking) 0.35f else 1f, tween(200), label = "SavesPhone")
-                    Column(Modifier.width(412.dp).fillMaxHeight()) {
+                    Column(Modifier.width(400.dp).fillMaxHeight()) {
                         Row(Modifier.graphicsLayer { alpha = phoneLit }, verticalAlignment = Alignment.Top) {
-                            Box(Modifier.size(144.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).padding(10.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(148.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).padding(10.dp), contentAlignment = Alignment.Center) {
                                 if (qr != null) Image(qr.asImageBitmap(), "Code for the page", modifier = Modifier.fillMaxSize()) else if (!noNetwork) LookingDot()
                             }
                             Spacer(Modifier.width(22.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 BasicText("On your phone", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 18.sp, color = Color.White))
-                                BasicText("Scan to keep a copy there, and to put it back any day. Nothing here is written over.", style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, lineHeight = 19.sp, color = Soft))
+                                BasicText("Scan to keep a copy, and to put it back any day.", style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, lineHeight = 19.sp, color = Soft))
                                 BasicText(
                                     when {
                                         noNetwork -> "Connect the box to your network first"
-                                        address != null -> "On a computer: " + address!!.removePrefix("http://")
+                                        address != null -> "Or on a computer"
                                         else -> " "
                                     }, style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, lineHeight = 17.sp, color = Faint)
                                 )
+                                // (on a line of its own: it is read off the TV and typed)
+                                address?.let { BasicText(it.removePrefix("http://"), style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White), maxLines = 1) }
                             }
                         }
                         // What there is to keep: the very games, on a shelf of their own

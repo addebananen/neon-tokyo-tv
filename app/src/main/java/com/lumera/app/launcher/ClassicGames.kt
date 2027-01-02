@@ -1,5 +1,6 @@
 package com.lumera.app.launcher
 
+import androidx.compose.ui.layout.boundsInWindow
 import android.util.Log
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -209,7 +210,7 @@ internal fun ClassicCard(
 /** The whole library over Home: the consoles on the left, their games' boxes in a grid on the right. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun ClassicLibrary(startAt: String? = null, onDone: () -> Unit) {
+internal fun ClassicLibrary(startAt: String? = null, /** The sign on the street that was pressed, in the window: its mark leaves it and becomes the room's own. */ sign: androidx.compose.ui.geometry.Rect? = null, onDone: () -> Unit) {
     val context = LocalContext.current
     val library = RetroLibrary.now
     // null = every console
@@ -250,17 +251,23 @@ internal fun ClassicLibrary(startAt: String? = null, onDone: () -> Unit) {
         }
         val rise = remember { Animatable(0f) }
         LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 160 else 240, easing = FastOutSlowInEasing)) }
+        // The mark's way from the sign on the street to the head of its room
+        val flight = remember { Animatable(if (sign == null || OsAccess.still) 1f else 0f) }
+        LaunchedEffect(Unit) { if (flight.value < 1f) { flight.animateTo(1f, tween(420, easing = FastOutSlowInEasing)); Log.i("ClassicGames", "the sign is the room") } }
+        val mark = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
         val told = remember { booleanArrayOf(false) }
         // (the library steps back while a game's options stand over it, as the view of every game does)
         val away by animateFloatAsState(if (held != null || adding) 0f else 1f, tween(if (held != null || adding) 120 else 260), label = "ClassicAway")
         val console = library.consoles.firstOrNull { it.short == chosen }
         // The room's light: the console's own, from the far corner over its shelves
-        val light by androidx.compose.animation.animateColorAsState(console?.color?.let { com.lumera.app.os.glowOf(it, it) } ?: Color.Transparent, tween(if (OsAccess.still) 0 else 420), label = "ClassicRoom")
+        val light by androidx.compose.animation.animateColorAsState(console?.color?.let { ownLight(it, it) } ?: Color.Transparent, tween(if (OsAccess.still) 0 else 420), label = "ClassicRoom")
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = away }.drawBehind {
             sheetNight(rise.value)
-            if (light.alpha > 0f) drawRect(Brush.radialGradient(
-                0f to light.copy(alpha = 0.34f * light.alpha * rise.value), 0.45f to light.copy(alpha = 0.13f * light.alpha * rise.value), 1f to light.copy(alpha = 0f),
-                center = Offset(size.width * 0.86f, 0f), radius = size.width * 0.62f
+            // (over the shelves themselves: from the far corner alone a blue console's room was Home's own blue; visual critic 19)
+            val k = light.alpha * rise.value * ((flight.value - 0.5f) / 0.5f).coerceIn(0f, 1f)
+            if (k > 0f) drawRect(Brush.radialGradient(
+                0f to light.copy(alpha = 0.5f * k), 0.45f to light.copy(alpha = 0.22f * k), 1f to light.copy(alpha = 0f),
+                center = Offset(size.width * 0.66f, size.height * 0.12f), radius = size.width * 0.8f
             ))
             if (!told[0] && rise.value >= 1f) { told[0] = true; Log.i("ClassicGames", "drawn") }
         }) {
@@ -332,7 +339,7 @@ internal fun ClassicLibrary(startAt: String? = null, onDone: () -> Unit) {
                 var focused by remember { mutableStateOf<RetroLibrary.Game?>(null) }
                 GameAhead(focused != null && channel == null, focused?.name, focused?.console?.short, focused)
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    ConsoleHead(shown, console, focused, Modifier.padding(start = BoxSide).fillMaxWidth().height(44.dp))
+                    ConsoleHead(shown, console, focused, { mark[0] = it }, { if (flight.value >= 1f) 1f else 0f }, Modifier.padding(start = BoxSide).fillMaxWidth().height(44.dp))
                     Spacer(Modifier.height(8.dp))
                     ConsoleShelves(
                         shown, console, channel, first, landed, { own[chosen] ?: FocusRequester.Default },
@@ -347,6 +354,14 @@ internal fun ClassicLibrary(startAt: String? = null, onDone: () -> Unit) {
                     )
                 }
             }
+            if (sign != null && flight.value < 1f) Box(Modifier.fillMaxSize().drawBehind {
+                val t = flight.value
+                val to = mark[0]?.takeIf { it.isAttached }?.boundsInWindow() ?: return@drawBehind
+                if (t >= 1f || console == null) return@drawBehind
+                // (where the sign has its mark: 14 in, 29 across)
+                val from = androidx.compose.ui.geometry.Rect(Offset(sign.left + 14.dp.toPx(), sign.center.y - 14.5f.dp.toPx()), androidx.compose.ui.geometry.Size(29.dp.toPx(), 29.dp.toPx()))
+                neonMark(consoleGlyph(console).path, console.color, androidx.compose.ui.geometry.lerp(from, to, t), 1f)
+            })
         }
     }
 }

@@ -93,7 +93,7 @@ internal fun ClassicOptions(game: com.lumera.app.os.RetroLibrary.Game, onPlay: (
     val context = LocalContext.current
     val cover = rememberClassicArt(game)
     val face: @Composable (Modifier) -> Unit = { m ->
-        CoverFace(game.console.color, null, cartridgeTag(game.console), consoleGlyph(game.console), game.name, lit = 0f, modifier = m)
+        PlainBox(game.console.color, game.name, game.console.name, null, m)
     }
     var pictures by remember { mutableStateOf(false) }
     // (a game put back from a copy: its channel, at its saves)
@@ -102,7 +102,7 @@ internal fun ClassicOptions(game: com.lumera.app.os.RetroLibrary.Game, onPlay: (
     if (HomeGamesHook.savesAway) SavesSheet(game, onOpen = { back = ChannelAsk(anyGameOf(it), listOf(anyGameOf(it)), null, cover = true).also { a -> a.saves = true }; HomeGamesHook.savesAway = false }) { HomeGamesHook.savesAway = false }
     back?.let { GameChannel(it, onStarted = { back = null; onDone() }, onDone = { back = null }) }
     val line = "${game.console.name}  \u00B7  ${com.lumera.app.os.RetroLibrary.engineName(game)}"
-    OptionsSheet(game.name, Glyph.Gamepad, "open classic ${game.name}", onDone, cover, face, restLine = line, covered = pictures || HomeGamesHook.savesAway) { _, changed ->
+    OptionsSheet(game.name, Glyph.Gamepad, "open classic ${game.name}", onDone, cover, face, restLine = line, covered = pictures || HomeGamesHook.savesAway, faceSize = boxSize(anyGameOf(game))) { _, changed ->
         classicRows(context, game, onPlay, changed, onDone, onFresh) { pictures = true }
     }
 }
@@ -355,6 +355,8 @@ private fun OptionsSheet(
     restLine: String? = null,
     /** Another sheet stands over it: only its night is left, or the two are read through one another. */
     covered: Boolean = false,
+    /** The shape of [face]: its own box's, as on the shelves. */
+    faceSize: androidx.compose.ui.unit.DpSize? = null,
     rowsOf: (tick: Int, changed: () -> Unit) -> List<OsSetRow>
 ) {
     var tick by remember { mutableIntStateOf(0) }
@@ -405,7 +407,7 @@ private fun OptionsSheet(
                     when {
                         // (a game's sheet keeps its status line under the cover; the rows say what they do)
                         cover != null -> CoverShowcase(cover, restLine ?: focusedNote?.second ?: title)
-                        face != null -> FaceShowcase(restLine ?: focusedNote?.second ?: title, face)
+                        face != null -> FaceShowcase(restLine ?: focusedNote?.second ?: title, faceSize, face)
                         else -> Showcase(focusedNote ?: (glyph to title))
                     }
                     // The keys at the foot on the left, as on every sheet

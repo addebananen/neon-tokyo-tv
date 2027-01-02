@@ -253,7 +253,7 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
                     // (over Settings, whose own night is already there, none of its own)
                     if (over) return@drawBehind
                     drawRect(Color(0xFF060C1E).copy(alpha = rise.value))
-                    pageLight(rise.value, light.value)
+                    pageLight(rise.value, light.value, Offset(size.width * 0.5f, size.height * 0.1f))
                     drawRect(Brush.radialGradient(0f to Color(0xFF050A1A).copy(alpha = 0.62f * rise.value), 1f to Color.Transparent, center = Offset(size.width / 2f, size.height * 0.56f), radius = size.width * 0.4f))
                 }
                 .focusRequester(focus)
@@ -320,7 +320,7 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
                 val measurer = rememberTextMeasurer()
                 // (sized to leave room for the words under it on a 540-high screen: run 162 pushed them off)
                 Canvas(Modifier.width(540.dp).height(300.dp)) {
-                    drawPad(axes, down, seen, ps, nintendo, hold.value, measurer, PadTestGuide.down, PadTestGuide.seen)
+                    drawPad(axes, down, seen, ps, nintendo, hold.value, measurer, PadTestGuide.down, PadTestGuide.seen, light.value.takeIf { ps })
                 }
                 Spacer(Modifier.height(10.dp))
                 // Each stick says how it rests under itself; a drift is told in full here too
@@ -418,7 +418,8 @@ private fun DrawScope.drawPad(
     hold: Float,
     measurer: androidx.compose.ui.text.TextMeasurer,
     guideDown: Boolean,
-    guideSeen: Boolean
+    guideSeen: Boolean,
+    /** Its light bar's colour, on a pad that has one. */ bar: Color?
 ) {
     val u = size.width / 720f
     fun p(x: Float, y: Float) = Offset(x * u, y * u)
@@ -436,8 +437,7 @@ private fun DrawScope.drawPad(
     val body = Path().apply { addRoundRect(RoundRect(r(130f, 55f, 590f, 306f), CornerRadius(70f * u))) }
     val gripL = Path().apply { addRoundRect(RoundRect(r(78f, 112f, 262f, 376f), CornerRadius(92f * u, 112f * u))) }
     val gripR = Path().apply { addRoundRect(RoundRect(r(458f, 112f, 642f, 376f), CornerRadius(92f * u, 112f * u))) }
-    val both = Path().apply { op(body, gripL, PathOperation.Union) }
-    val shape = Path().apply { op(both, gripR, PathOperation.Union) }
+    val shape = padShell(body, gripL, gripR, ::p)
     // The lit look of a part: down = lit with a glow, tested once = a faint lit edge
     // (games critic round 2: a button tested once looked as one never pressed: now it keeps a
     // cyan wash and a clear cyan edge, so the count under the drawing can be read off it)
@@ -473,6 +473,10 @@ private fun DrawScope.drawPad(
     // hung loose above it, visual critic 12)
     drawPath(shape, Brush.verticalGradient(listOf(Color(0xFF1A2648), Color(0xFF0B1228)), startY = 50f * u, endY = 380f * u))
     drawPath(shape, Color.White.copy(alpha = 0.2f), style = Stroke(1.5f * u))
+
+    // The light bar down either side of the touchpad, as it burns on the pad in hand
+    if (bar != null) for (x in listOf(312f, 408f)) for ((w, k) in listOf(18f to 0.1f, 11f to 0.2f, 3.4f to 1f))
+        drawLine(if (k == 1f) androidx.compose.ui.graphics.lerp(bar, Color.White, 0.35f) else bar.copy(alpha = k), p(x, 76f), p(x, 134f), strokeWidth = w * u, cap = StrokeCap.Round)
 
     // The D-pad: one cross, its four arms lit by keys or the hat (four boxes with a line round each
     // crossed one another in the middle; visual critic 12)

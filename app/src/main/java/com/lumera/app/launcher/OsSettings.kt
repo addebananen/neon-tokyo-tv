@@ -2163,14 +2163,14 @@ internal fun CoverShowcase(cover: androidx.compose.ui.graphics.ImageBitmap, line
  * (round 46: a square of glass with a pad mark read as a different thing from the grid's cover).
  */
 @Composable
-internal fun FaceShowcase(line: String, face: @Composable (Modifier) -> Unit) {
+internal fun FaceShowcase(line: String, /** Its shape, fitted to the room; null: a cover's. */ of: androidx.compose.ui.unit.DpSize? = null, face: @Composable (Modifier) -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         face(
             Modifier
-                .size(width = (280f * 2f / 3f).dp, height = 280.dp)
+                .then(if (of == null) Modifier.size(width = (280f * 2f / 3f).dp, height = 280.dp) else minOf(260.dp / of.width, 280.dp / of.height).let { k -> Modifier.size(of.width * k, of.height * k) })
                 .graphicsLayer {
                     shadowElevation = 28.dp.toPx()
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(if (of == null) 14.dp else 8.dp)
                     clip = true
                 }
         )

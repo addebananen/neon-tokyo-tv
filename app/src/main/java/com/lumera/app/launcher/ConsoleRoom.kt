@@ -1,5 +1,8 @@
 package com.lumera.app.launcher
 
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -72,7 +75,7 @@ import kotlinx.coroutines.withContext
 /** The place that waits at the end of a console's shelf for its next game. */
 private const val ADD = "add"
 /** A console's shelves where its games don't all stand on one tall one. */
-private val LowShelf = 150.dp
+private val LowShelf = 146.dp
 
 /**
  * Neon Tokyo OS: a console's own room, the right of the classic library. Its games stand on lit glass in
@@ -101,30 +104,38 @@ internal fun ConsoleShelves(
             if (console == null) emptyList()
             else onOneShelf(any.map { it to playedAt(context, it) }.filter { it.second > 0L }.sortedByDescending { it.second }.map { it.first }, across)
         }
+        // (those are not boxes under it once more)
+        val rest = remember(any, played) { any.filterNot { it in played } }
         val ghost = boxSize(console?.short ?: "", "", ShelfTall)
         // (all on one shelf: a tall one; else low ones, two of which are seen whole)
-        val tall = if (played.isEmpty() && any.sumOf { spanFor(boxSize(it).width) } + spanFor(ghost.width) <= columns) ShelfTall else LowShelf
+        val tall = if (played.isEmpty() && any.sumOf { spanFor(standsAs(it).width) } + spanFor(ghost.width) <= columns) ShelfTall else LowShelf
         val key = console?.short
         val grid = androidx.compose.runtime.key(key) { rememberLazyGridState() }
         var at by remember(key) { mutableStateOf<String?>(null) }
         var inside by remember { mutableStateOf(false) }
         val back = remember { FocusRequester() }
 
+        // What the screens leave of their shelf
+        val free = columns - played.sumOf { spanFor(screenSize(it).width) }
+        val fills = played.isNotEmpty() && free > 0
         // The box turned to in the channel takes the focus behind it
         val landing = remember { FocusRequester() }
         val turned = channel?.turnedTo
         LaunchedEffect(turned?.own) {
-            val i = any.indexOfFirst { it.own == turned?.own }
-            if (turned == null || i < 0) return@LaunchedEffect
-            if (grid.layoutInfo.visibleItemsInfo.none { it.index == played.size + i }) grid.scrollToItem(played.size + i)
+            if (turned == null) return@LaunchedEffect
+            // (its screen among those, else its box under them, after what the screens' shelf leaves free)
+            val i = played.indexOfFirst { it.own == turned.own }.takeIf { it >= 0 }
+                ?: rest.indexOfFirst { it.own == turned.own }.takeIf { it >= 0 }?.let { it + played.size + (if (fills) 1 else 0) } ?: return@LaunchedEffect
+            if (grid.layoutInfo.visibleItemsInfo.none { it.index == i }) grid.scrollToItem(i)
             com.lumera.app.os.OsFocus.whenThere(landing)
         }
 
         // The light on the glass: under the box in focus, in its colour
         val pool = remember { Animatable(0f) }
-        val lights = remember(any) { HashMap<String, Color>().apply { any.forEach { val c = glowOf(it.color, it.color); put(it.key, c); put("left:${it.key}", c) } } }
-        val own = console?.color?.let { glowOf(it, it) } ?: OsChosen
-        val poolColor = androidx.compose.animation.animateColorAsState(lights[at] ?: own, tween(260), label = "RoomPool")
+        val lights = remember(any) { HashMap<String, Color>().apply { any.forEach { put(it.key, it.color); put("left:${it.key}", it.color) } } }
+        // (the console's very own, as on its sign: through the floor for colour a Game Boy Color's gold room was an NES's red; visual critic 19)
+        val own = console?.color ?: OsChosen
+        val poolColor = androidx.compose.animation.animateColorAsState((lights[at] ?: own).let { ownLight(it, it) }, tween(260), label = "RoomPool")
         LaunchedEffect(at, key) {
             val k = at ?: return@LaunchedEffect
             snapshotFlow { grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == k }?.let { it.offset.x + it.size.width / 2f } }.collect { x ->
@@ -132,6 +143,8 @@ internal fun ConsoleShelves(
                 if (pool.value == 0f || OsAccess.still) pool.snapTo(x) else if (x != pool.targetValue) pool.animateTo(x, tween(220, easing = FastOutSlowInEasing))
             }
         }
+        // (the boxes stand in the light while the list is chosen from, and step back for the one in focus)
+        val shade = animateFloatAsState(if (inside) 0.2f else 0.04f, tween(200), label = "RoomShade")
         // (another console: its shelves come up from a breath lower, there from their first frame)
         val come = remember(key) { Animatable(if (landed) 0.4f else 1f) }
         LaunchedEffect(key) { come.animateTo(1f, tween(if (OsAccess.still) 0 else 220)) }
@@ -175,29 +188,28 @@ internal fun ConsoleShelves(
                     .then(if (n == 0) Modifier.focusRequester(first) else Modifier)
                     .then(if (k == at) Modifier.focusRequester(back) else Modifier)
                     .then(if (lands) Modifier.focusRequester(landing) else Modifier)
+                RetroLibrary.artCame
                 played.forEachIndexed { n, g ->
                     val k = "left:${g.key}"
+                    val lands = turned != null && g.own == turned.own
                     item(key = k, span = { GridItemSpan(spanFor(screenSize(g).width).coerceAtMost(maxLineSpan)) }, contentType = "screen") {
-                        PlayedScreen(g, spot(k, n, false), waiting = n == 0 && !landed, { at = k; g.classic?.let(onFocus) }, { r -> g.classic?.let { onPlay(it, r) } }, { g.classic?.let(onHold) })
+                        PlayedScreen(g, spot(k, n, lands), waiting = n == 0 && !landed, { at = k; g.classic?.let(onFocus) }, { r -> g.classic?.let { onPlay(it, r) } }, { g.classic?.let(onHold) }, placed = if (lands) { r -> channel?.land(turned!!, r) } else null)
                     }
                 }
                 // (the screens have their own shelf, however few they are)
-                if (played.isNotEmpty()) {
-                    val rest = columns - played.sumOf { spanFor(screenSize(it).width) }
-                    if (rest > 0) item(key = "left:", span = { GridItemSpan(rest) }, contentType = "room") { Spacer(Modifier.height(1.dp)) }
-                }
-                any.forEachIndexed { n, g ->
+                if (fills) item(key = "left:", span = { GridItemSpan(free) }, contentType = "room") { Spacer(Modifier.height(1.dp)) }
+                rest.forEachIndexed { n, g ->
                     val lands = turned != null && g.own == turned.own
-                    item(key = g.key, span = { GridItemSpan(spanFor(boxSize(g, tall).width).coerceAtMost(maxLineSpan)) }, contentType = "box") {
+                    item(key = g.key, span = { GridItemSpan(spanFor(standsAs(g, tall).width).coerceAtMost(maxLineSpan)) }, contentType = "box") {
                         BoxOnShelf(
                             g, spot(g.key, played.size + n, lands), waiting = played.isEmpty() && n == 0 && !landed, starred = false,
                             { at = g.key; g.classic?.let(onFocus) }, { r -> g.classic?.let { onPlay(it, r) } }, { g.classic?.let(onHold) },
-                            placed = if (lands) { r -> channel?.land(turned!!, r) } else null, tall = tall
+                            placed = if (lands) { r -> channel?.land(turned!!, r) } else null, tall = tall, shade = { shade.value }
                         )
                     }
                 }
                 item(key = ADD, span = { GridItemSpan(spanFor(boxSize(console?.short ?: "", "", tall).width).coerceAtMost(maxLineSpan)) }, contentType = ADD) {
-                    NextBox(own, boxSize(console?.short ?: "", "", tall), tall, spot(ADD, played.size + any.size, false), { at = ADD; onFocus(null) }, onAdd)
+                    NextBox(own, boxSize(console?.short ?: "", "", tall), tall, spot(ADD, played.size + rest.size, false), { at = ADD; onFocus(null) }, onAdd)
                 }
             }
         }
@@ -233,6 +245,15 @@ private fun NextBox(color: Color, size: androidx.compose.ui.unit.DpSize, tall: D
     }
 }
 
+/** A console's [mark] as a neon tube in [at]. */
+internal fun DrawScope.neonMark(mark: androidx.compose.ui.graphics.Path, color: Color, at: Rect, a: Float) {
+    val k = minOf(at.width, at.height) / 100f
+    withTransform({ translate(at.left, at.top); scale(k, k, Offset.Zero) }) {
+        fun tube(w: Float, c: Color) = drawPath(mark, c, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        tube(20f, color.copy(alpha = 0.14f * a)); tube(12f, color.copy(alpha = 0.3f * a)); tube(5.4f, lerp(color, Color.White, 0.8f).copy(alpha = a))
+    }
+}
+
 private fun lerpF(a: Float, b: Float, t: Float) = a + (b - a) * t
 
 /** A shelf further down melts into the night over the foot, and one scrolled by at the top; only where there is one. */
@@ -253,7 +274,7 @@ private fun Modifier.meltsAtEnds(grid: LazyGridState): Modifier = drawWithConten
  * ([game]) that game, where it is from and when it was played last.
  */
 @Composable
-internal fun ConsoleHead(shown: List<RetroLibrary.Game>, console: RetroLibrary.Console?, game: RetroLibrary.Game?, modifier: Modifier) {
+internal fun ConsoleHead(shown: List<RetroLibrary.Game>, console: RetroLibrary.Console?, game: RetroLibrary.Game?, /** Where its mark stands, told once it is laid out. */ onMark: (androidx.compose.ui.layout.LayoutCoordinates) -> Unit, /** How far its mark is there itself. */ markLit: () -> Float, modifier: Modifier) {
     val context = LocalContext.current
     val played = OsGames.played
     val month = produceState(0, shown, played) {
@@ -261,7 +282,7 @@ internal fun ConsoleHead(shown: List<RetroLibrary.Game>, console: RetroLibrary.C
         else withContext(Dispatchers.Default) { OsGames.monthMinutes(context, shown.map { OsGames.classicKey(it.path) }) }
     }.value
     val of = game?.console ?: console
-    val color = remember(of) { of?.color?.let { glowOf(it, it) } ?: OsChosen }
+    val color = remember(of) { of?.color ?: OsChosen }
     val mark = (of?.let(::consoleGlyph) ?: Glyph.Gamepad).path
     val title = game?.name ?: console?.name ?: "All games"
     val line = if (game != null) {
@@ -272,13 +293,7 @@ internal fun ConsoleHead(shown: List<RetroLibrary.Game>, console: RetroLibrary.C
         when { month >= 60 -> "${(month + 30) / 60} h this month"; month >= 10 -> "$month min this month"; else -> null }
     )
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Spacer(Modifier.size(36.dp).drawBehind {
-            val k = size.minDimension / 100f
-            withTransform({ scale(k, k, Offset.Zero) }) {
-                fun tube(w: Float, c: Color) = drawPath(mark, c, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                tube(20f, color.copy(alpha = 0.14f)); tube(12f, color.copy(alpha = 0.3f)); tube(5.4f, lerp(color, Color.White, 0.8f))
-            }
-        })
+        Spacer(Modifier.size(36.dp).onGloballyPositioned(onMark).drawBehind { if (markLit() > 0f) neonMark(mark, color, Rect(Offset.Zero, size), markLit()) })
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             BasicText(title, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 22.sp, lineHeight = 26.sp, color = Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis)

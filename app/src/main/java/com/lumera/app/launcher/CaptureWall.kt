@@ -273,7 +273,7 @@ internal fun WallCover(captures: List<GameCapture.Capture>, wide: androidx.compo
     val some = remember(captures) { captures.filter { !it.clip }.take(8) }
     Standing(
         Modifier.onFocusChanged { onFocus(it.isFocused) }, PlayedRoom + PlayedTall + PlayedTag, androidx.compose.ui.unit.DpSize(wide, PlayedTall), PlayedTag, false, {}, { onClick() }, null, null,
-        under = {},
+        under = { onGlass(null, Color(0xFF9FB4DA), it) },
         over = {
             Column(Modifier.align(Alignment.BottomStart).height(PlayedTag - ShelfUnder), verticalArrangement = Arrangement.Center) {
                 BasicText("Capture wall", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 17.sp, color = Color.White), maxLines = 1)

@@ -276,9 +276,12 @@ internal fun GamesTab(
     (allGames ?: askedView)?.let { s -> AllGamesView(apps, s, onDone = { allGames = null; HomeGamesHook.allGames = null }) }
     val gameCount = pcLibrary.games.count { !it.isFrontEnd } + classics.games.size + games.count { it.packageName !in OsGames.services.flatMap { s -> s.packages } }
     var library by remember { mutableStateOf(false) }
+    // (the sign in focus on the street: its mark goes with the one who goes in)
+    var signAt by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val signSpot = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
     // (a console's sign pressed: its own games)
     var console by remember { mutableStateOf<String?>(null) }
-    if (library || console != null || (HomeGamesHook.classic && !classics.isEmpty)) ClassicLibrary(console, onDone = { library = false; console = null; HomeGamesHook.classic = false })
+    if (library || console != null || (HomeGamesHook.classic && !classics.isEmpty)) ClassicLibrary(console, signAt.takeIf { console != null }, onDone = { library = false; console = null; signAt = null; HomeGamesHook.classic = false })
     var adding by remember { mutableStateOf(false) }
     if (adding || HomeGamesHook.gameDrop) GameDropSheet(onClose = { adding = false; HomeGamesHook.gameDrop = false })
     var pcSetup by remember { mutableStateOf(false) }
@@ -426,7 +429,8 @@ internal fun GamesTab(
         if (signs.size > 1) item(key = "street") {
             Section("Consoles") {
                 items(signs, key = { "sign:${it.key}" }) { s ->
-                    NeonSign(s, lastSeen[s.key], shape, onFocusColor, onSpot) {
+                    NeonSign(s, lastSeen[s.key], shape, onFocusColor, { signSpot[0] = it.bounds; onSpot(it) }) {
+                        signAt = signSpot[0]
                         android.util.Log.i("HomeGames", "sign ${s.name}")
                         console = s.key
                     }

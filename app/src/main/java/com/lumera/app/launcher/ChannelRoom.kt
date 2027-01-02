@@ -141,9 +141,9 @@ internal fun MyScreen(picture: ImageBitmap?, /** What it opens with, for one who
     }
 }
 
-/** Whose turn it became ([start]: how far the start has come): their face from beside the buttons to the middle of the TV, then out with the light. */
+/** Whose turn it became ([start]: how far the start has come): their face from beside the buttons to the middle of the game's screen, and along with it, then out with the light. */
 @Composable
-internal fun TurnFace(seat: Seat, start: () -> Float) {
+internal fun TurnFace(seat: Seat, /** Where the game's screen has its middle now, from its middle, px. */ at: (Size, Float) -> Offset, start: () -> Float) {
     Box(Modifier.fillMaxSize().graphicsLayer {
         val l = start()
         val go = (l / 0.42f).coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) * (1f - it) }
@@ -151,7 +151,9 @@ internal fun TurnFace(seat: Seat, start: () -> Float) {
         if (OsAccess.still) return@graphicsLayer
         val s = 0.26f + 0.74f * go
         scaleX = s; scaleY = s
-        translationX = 150.dp.toPx() * (1f - go); translationY = 176.dp.toPx() * (1f - go) + 23.dp.toPx() * go
+        // (to the middle of the TV it lay between the screen and the room: games visual critic 19)
+        val to = at(size, l)
+        translationX = (to.x - size.width / 2f) * go + 150.dp.toPx() * (1f - go); translationY = (to.y - size.height / 2f) * go + 176.dp.toPx() * (1f - go) + 23.dp.toPx() * go
     }, contentAlignment = Alignment.Center) {
         // (in a pool of night: the name was lost over a bright picture)
         Column(Modifier.drawBehind {
@@ -161,7 +163,8 @@ internal fun TurnFace(seat: Seat, start: () -> Float) {
         }, horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(100.dp).background(Color(0xFF050A1A), CircleShape), contentAlignment = Alignment.Center) { FaceOf(seat, 92.dp, 40.sp) }
             Spacer(Modifier.height(16.dp))
-            BasicText("${seat.name}\u2019s turn", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 24.sp, color = Color.White, shadow = Shadow(Color(0xE0000000), blurRadius = 24f)), maxLines = 1)
+            BasicText("${seat.name}\u2019s turn", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 24.sp, color = Color.White), maxLines = 1,
+                modifier = Modifier.background(Color(0xFF050A1A).copy(alpha = 0.78f), CircleShape).padding(horizontal = 18.dp, vertical = 7.dp))
         }
     }
 }
@@ -286,7 +289,7 @@ internal fun alike(a: Long, b: Long): Boolean = java.lang.Long.bitCount(a xor b)
  * sun coming up once over the whole screen, and it is day again.
  */
 @Composable
-internal fun rememberDusk(): () -> Float {
+internal fun rememberDusk(/** The one that just ran low, for a word about it. */ onLow: (com.lumera.app.os.OsGames.Pad) -> Unit = {}): () -> Float {
     val context = LocalContext.current
     val sun = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) {
@@ -297,6 +300,7 @@ internal fun rememberDusk(): () -> Float {
             if (now != low) {
                 val charged = low && pads.any { it.charging }
                 low = now
+                if (now) pads.firstOrNull { !it.charging && (it.battery ?: 100) in 1..15 }?.let(onLow)
                 android.util.Log.i("GameChannel", if (now) "dusk" else if (charged) "sunrise" else "day")
                 when {
                     now -> { if (sun.value > 1f) sun.snapTo(0f); sun.animateTo(1f, tween(if (OsAccess.still) 0 else 1400)) }

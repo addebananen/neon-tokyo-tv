@@ -394,9 +394,15 @@ private fun ArrivalBox(a: GameDropServer.Arrival, size: androidx.compose.ui.unit
     val art = if (game != null) rememberClassicArt(game) else null
     val color = console?.color ?: Color(0xFF6C7FA8)
     val part by animateFloatAsState(if (a.done) 1f else if (a.total > 0) (a.got.toFloat() / a.total).coerceIn(0f, 1f) else 0f, tween(240), label = "ArrivalFill")
-    // (it is in: it sets itself down on the glass)
-    val down by animateFloatAsState(if (a.done) 0f else 1f, if (com.lumera.app.os.OsAccess.still) tween(0) else androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 340f), label = "ArrivalDown")
-    Box(Modifier.size(size.width, size.height).graphicsLayer { translationY = -5.dp.toPx() * down }.drawWithContent {
+    // (it is in: it lifts off the glass and sets itself down)
+    val hop = remember { androidx.compose.animation.core.Animatable(0f) }
+    val was = remember { booleanArrayOf(a.done) }
+    LaunchedEffect(a.done) {
+        if (a.done && !was[0] && !com.lumera.app.os.OsAccess.still) hop.animateTo(0f, androidx.compose.animation.core.keyframes { durationMillis = 260; 0f at 0; -6f at 110; 0f at 260 })
+        was[0] = a.done
+    }
+    val foot = rememberFoot(art)
+    Box(Modifier.size(size.width, size.height).graphicsLayer { translationY = hop.value.dp.toPx() }.drawBehind { if (part > 0f) onGlass(foot, color, 0.3f) }.clip(RoundedCornerShape(5.dp)).drawWithContent {
         val y = this.size.height * (1f - part)
         clipRect(top = y) { this@drawWithContent.drawContent() }
         if (part >= 1f) shrinkWrap(this.size.width, this.size.height, 0f)
@@ -404,9 +410,9 @@ private fun ArrivalBox(a: GameDropServer.Arrival, size: androidx.compose.ui.unit
             boxOutline(Color.White.copy(alpha = 0.4f))
             if (part > 0f) drawRect(Color.White.copy(alpha = 0.9f), androidx.compose.ui.geometry.Offset(0f, y), Size(this.size.width, 1.4.dp.toPx()))
         }
-    }.clip(RoundedCornerShape(5.dp))) {
+    }) {
         if (art != null) Image(art, name, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        else PlainBox(color, name, console?.name.orEmpty(), null, Modifier.fillMaxSize())
+        else PlainBox(color, name, console?.let { if (size.width < 120.dp) it.short else it.name }.orEmpty(), null, Modifier.fillMaxSize(), low = size.height < 115.dp)
     }
 }
 
@@ -442,7 +448,7 @@ private fun ArrivalRow(a: GameDropServer.Arrival) {
                 // (cut off on its way: the phone's page sends the rest when it finds the box again)
                 a.problem ?: if (a.done) (if (a.console == GameDrop.BIOS_FOLDER) "Installed" else "In Games")
                 else if (a.paused) "Paused at ${(part * 100).toInt()}%" else "${(part * 100).toInt()}%",
-                style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (a.problem != null) Warm else if (a.done) Good else Faint),
+                style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (a.problem != null) Warm else if (a.done) Good else Faint, textAlign = androidx.compose.ui.text.style.TextAlign.End),
                 modifier = Modifier.widthIn(min = 56.dp)
             )
         }

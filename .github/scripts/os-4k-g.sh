@@ -326,6 +326,8 @@ sleep 9; shot saves-stick
 s0=$(said RetroStick "sheet:"); key DPAD_DOWN; sleep 2
 # (the days on it, the newest first, and a copy from a box before this one beside them)
 adb shell "run-as $PKG sh -c 'cd files/stick-demo/*/ && cp Saves*.zip \"Saves 2026-12-28 (box 0b1e, 61 games).zip\"'" || adb shell "su 0 sh -c 'cd /data/data/$PKG/files/stick-demo/*/ && cp Saves*.zip \"Saves 2026-12-28 (box 0b1e, 61 games).zip\"'"
+# (and this game's own gone from the box since: it is the one that comes back)
+adb shell "run-as $PKG sh -c 'rm -f cache/saves/demo/SNES/Super*'" || adb shell "su 0 sh -c 'rm -f /data/data/$PKG/cache/saves/demo/SNES/Super*'"
 sleep 6; d0=$(said RetroStick "days:"); key DPAD_CENTER
 said_after RetroStick "days:" "$d0" 30 || fail "the days on the stick were never shown"
 sleep 4; shot saves-stick-days
@@ -337,6 +339,8 @@ key DPAD_DOWN; sleep 2; key DPAD_CENTER
 said_after RetroStick "sheet:" "$s0" 120 || fail "the stick's copy was never put back"
 adb logcat -d -s RetroStick:I | grep "sheet:" | tail -n 1 | grep -q "already as it was\|is back\|set under" || fail "one game alone was never put back from the stick"
 sleep 6; shot saves-stick-back
+# (on from it: that game's channel with its saves beside it)
+key DPAD_CENTER; sleep 8; shot saves-stick-onward; key BACK; sleep 2
 adb logcat -d -s RetroStick:V | tail -n 20
 adb logcat -d -s RetroBags:V RetroStick:V GameHold:V >> "$OUT/saves-away.txt" 2>&1
 key BACK; sleep 2; key BACK; sleep 3
