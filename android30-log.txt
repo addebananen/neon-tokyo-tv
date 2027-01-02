@@ -1,0 +1,288 @@
+01-02 09:53:57.359  3409  3409 D AndroidRuntime: Shutting down VM
+01-02 09:53:57.728  1512  3331 I ChromeSync: [Sync,SyncIntentOperation] Handling the intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.neontokyo.remote flg=0x4000010 cmp=com.google.android.gms/.chimera.GmsIntentOperationService (has extras) }.
+01-02 09:53:57.789  1512  3435 I FontsPackageChangeOp: Package com.neontokyo.remote has no metadata
+01-02 09:53:57.996  1512  3331 I ChromeSync: [Persistence,AffiliationManager] One of affiliation or grouping data for android://JuEsCSXy8-uZgptdckRNHSEzcciTIiEi0P-Nw1AP2_NkWJGVyrW1u_uqPbUp3-JTvbCVd_8H9XhLM3SFQgtF_g==@com.neontokyo.remote/ was not found. Marking affiliation data as stale...
+01-02 09:53:59.520   523  2017 I ActivityTaskManager: START u0 {act=android.intent.action.VIEW dat=neonremote://join?h=10.0.2.2:8231&k=testkey flg=0x10000000 pkg=com.neontokyo.remote cmp=com.neontokyo.remote/.RemoteActivity} from uid 2000
+01-02 09:53:59.807  3351  3351 I TetheringManager: registerTetheringEventCallback:com.neontokyo.remote
+01-02 09:53:59.918  3351  3351 E chromium: [ERROR:filesystem_posix.cc(62)] mkdir /data/user/0/com.neontokyo.remote/cache/WebView/Crashpad: No such file or directory (2)
+01-02 09:53:59.926   523   570 I ActivityManager: Start proc 3704:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {com.neontokyo.remote/org.chromium.content.app.SandboxedProcessService0:0}
+01-02 09:54:00.182   523   848 D ConnectivityService: requestNetwork for uid/pid:10167/3351 NetworkRequest [ TRACK_DEFAULT id=31, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: com.neontokyo.remote] ]
+01-02 09:54:00.182  1125  1125 D PhoneSwitcherNetworkRequstListener: got request NetworkRequest [ TRACK_DEFAULT id=31, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: com.neontokyo.remote] ] with score 60 and providerId 3
+01-02 09:54:00.182   523   692 D WifiNetworkFactory: got request NetworkRequest [ TRACK_DEFAULT id=31, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: com.neontokyo.remote] ] with score 60 and providerId 3
+01-02 09:54:00.182   523   692 D UntrustedWifiNetworkFactory: got request NetworkRequest [ TRACK_DEFAULT id=31, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: com.neontokyo.remote] ] with score 60 and providerId 3
+01-02 09:54:00.794   523   568 D ArtManagerInternalImpl: /data/misc/iorapd/com.neontokyo.remote/29/com.neontokyo.remote.RemoteActivity/compiled_traces/compiled_trace.pb doesn't exist
+01-02 09:54:00.948   523   568 I ActivityTaskManager: Displayed com.neontokyo.remote/.RemoteActivity: +1s224ms
+01-02 09:54:01.016   744   744 D AvrcpMediaPlayerList: onActiveSessionsChanged: controller: com.neontokyo.remote
+01-02 09:54:01.017   744   744 I AvrcpMediaPlayerList: Adding wrapped media player: com.neontokyo.remote at key: 1
+01-02 09:54:01.021   765   765 D InterruptionStateProvider: No bubble up: not allowed to bubble: 0|com.neontokyo.remote|1|null|10167
+01-02 09:54:01.021   765   765 D InterruptionStateProvider: No heads up: unimportant notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:54:01.043  3351  3351 V MR2     : Transferring to route: MediaRoute2Info{ id=com.neontokyo.remote/.TvRoute:tv, name=TV, features=[com.neontokyo.remote.TV], iconUri=null, description=null, connectionState=0, clientPackageName=null, volumeHandling=1, volumeMax=25, volume=0, providerId=com.neontokyo.remote/.TvRoute }
+01-02 09:54:01.047  3351  3351 I NeonRemote: the TV is a place to play to
+01-02 09:54:01.237   765   765 D InterruptionStateProvider: No bubble up: not allowed to bubble: 0|com.neontokyo.remote|1|null|10167
+01-02 09:54:01.238   765   765 D InterruptionStateProvider: No heads up: unimportant notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:54:01.345   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:54:01.347   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:54:01.476   765   765 D MediaResumeListener: Checking for service component for com.neontokyo.remote
+01-02 09:54:01.699   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:54:01.699   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:54:01.748   523   685 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.neontokyo.remote flg=0x4000010 (has extras) } to com.google.android.packageinstaller/com.android.packageinstaller.PackageInstalledReceiver
+01-02 09:54:01.749   523   569 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.neontokyo.remote flg=0x4000010 (has extras) } to com.google.android.gms/.games.chimera.GamesSystemBroadcastReceiverProxy
+01-02 09:54:01.749   523   569 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.neontokyo.remote flg=0x4000010 (has extras) } to com.google.android.gms/.gass.chimera.PackageChangeBroadcastReceiver
+01-02 09:54:01.749   523   569 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.neontokyo.remote flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+01-02 09:54:01.749   523   569 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.neontokyo.remote flg=0x4000010 (has extras) } to com.google.android.googlequicksearchbox/com.google.android.apps.gsa.googlequicksearchbox.GelStubAppWatcher
+01-02 09:54:01.749   523   569 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.neontokyo.remote flg=0x4000010 (has extras) } to com.google.android.ims/.receivers.RcsAutoStartReceiver
+01-02 09:54:03.922   744   744 D AvrcpMediaPlayerList: onActiveSessionsChanged: controller: com.neontokyo.remote
+01-02 09:54:03.922   744   744 D AvrcpMediaPlayerList: Already have a controller for the player: com.neontokyo.remote, updating instead
+01-02 09:54:06.217   744   744 D AvrcpMediaPlayerList: onActiveSessionsChanged: controller: com.neontokyo.remote
+01-02 09:54:06.217   744   744 D AvrcpMediaPlayerList: Already have a controller for the player: com.neontokyo.remote, updating instead
+01-02 09:54:10.710   523  2165 I ActivityTaskManager: START u0 {act=android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS dat=package:com.neontokyo.remote cmp=com.android.settings/.fuelgauge.RequestIgnoreBatteryOptimizations} from uid 10167
+01-02 09:54:10.986   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:54:10.986   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:54:11.221   523   563 W ActivityTaskManager: Activity top resumed state loss timeout for ActivityRecord{ec9162c u0 com.neontokyo.remote/.RemoteActivity t9}
+01-02 09:54:11.224   523   563 W ActivityTaskManager: Activity pause timeout for ActivityRecord{ec9162c u0 com.neontokyo.remote/.RemoteActivity t9}
+01-02 09:54:12.828   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:54:12.828   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:54:16.400   744   744 D AvrcpMediaPlayerList: onActiveSessionsChanged: controller: com.neontokyo.remote
+01-02 09:54:16.400   744   744 D AvrcpMediaPlayerList: Already have a controller for the player: com.neontokyo.remote, updating instead
+01-02 09:54:21.462  5657  5657 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:54:21.466  5657  5657 I AndroidRuntime: Using default boot image
+01-02 09:54:21.466  5657  5657 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:54:21.590  5657  5657 D AndroidRuntime: Calling main entry UiDump
+01-02 09:54:21.995  5657  5657 I AndroidRuntime: VM exiting with result code 0.
+01-02 09:54:22.832  5780  5780 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:54:22.844  5780  5780 I AndroidRuntime: Using default boot image
+01-02 09:54:22.844  5780  5780 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:54:22.943  5780  5780 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+01-02 09:54:22.948  5780  5780 D AndroidRuntime: Shutting down VM
+01-02 09:54:25.747  5850  5850 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:54:25.767  5850  5850 I AndroidRuntime: Using default boot image
+01-02 09:54:25.767  5850  5850 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:54:25.941  5850  5850 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+01-02 09:54:25.948  5850  5850 D AndroidRuntime: Shutting down VM
+01-02 09:54:26.516   523   563 W ActivityTaskManager: Activity top resumed state loss timeout for ActivityRecord{ec9162c u0 com.neontokyo.remote/.RemoteActivity t9}
+01-02 09:54:34.455  5982  5982 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:54:34.457  5982  5982 I AndroidRuntime: Using default boot image
+01-02 09:54:34.457  5982  5982 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:54:34.525  5982  5982 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+01-02 09:54:34.528  5982  5982 D AndroidRuntime: Shutting down VM
+01-02 09:54:39.118  6058  6058 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:54:39.120  6058  6058 I AndroidRuntime: Using default boot image
+01-02 09:54:39.120  6058  6058 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:54:39.200  6058  6058 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+01-02 09:54:39.205  6058  6058 D AndroidRuntime: Shutting down VM
+01-02 09:54:39.990   744   744 D AvrcpMediaPlayerList: onActiveSessionsChanged: controller: com.neontokyo.remote
+01-02 09:54:39.990   744   744 D AvrcpMediaPlayerList: Already have a controller for the player: com.neontokyo.remote, updating instead
+01-02 09:54:45.283  6221  6221 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:54:45.285  6221  6221 I AndroidRuntime: Using default boot image
+01-02 09:54:45.285  6221  6221 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:54:45.355  6221  6221 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+01-02 09:54:45.512   523  1255 D MediaSessionService: Adjusting com.neontokyo.remote/NeonRemote (userId=0) by 1. flags=4113, suggestedStream=-2147483648, preferSuggestedStream=false
+01-02 09:54:45.514   523  2183 D MediaSessionService: Adjusting com.neontokyo.remote/NeonRemote (userId=0) by 0. flags=4116, suggestedStream=-2147483648, preferSuggestedStream=false
+01-02 09:54:45.514  6221  6221 D AndroidRuntime: Shutting down VM
+01-02 09:54:46.338   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:54:46.339   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:54:48.224  6264  6264 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:54:48.229  6264  6264 I AndroidRuntime: Using default boot image
+01-02 09:54:48.229  6264  6264 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:54:48.405  6264  6264 D AndroidRuntime: Calling main entry UiDump
+01-02 09:54:49.338  6264  6264 I AndroidRuntime: VM exiting with result code 0.
+01-02 09:54:55.547  6287  6287 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:54:55.548  6287  6287 I AndroidRuntime: Using default boot image
+01-02 09:54:55.549  6287  6287 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:54:55.621  6287  6287 D AndroidRuntime: Calling main entry UiDump
+01-02 09:54:55.968  6287  6287 I AndroidRuntime: VM exiting with result code 0.
+01-02 09:54:56.174  6310  6310 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:54:56.176  6310  6310 I AndroidRuntime: Using default boot image
+01-02 09:54:56.176  6310  6310 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:54:56.236  6310  6310 D AndroidRuntime: Calling main entry UiDump
+01-02 09:54:56.589  6310  6310 I AndroidRuntime: VM exiting with result code 0.
+01-02 09:54:56.761  6330  6330 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:54:56.764  6330  6330 I AndroidRuntime: Using default boot image
+01-02 09:54:56.764  6330  6330 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:54:56.841  6330  6330 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+01-02 09:54:56.847  6330  6330 D AndroidRuntime: Shutting down VM
+01-02 09:54:57.008   765   765 V MediaTimeout: schedule timeout for 0|com.neontokyo.remote|1|null|10167
+01-02 09:54:57.550   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:54:57.663   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:54:58.936  6354  6354 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:54:58.938  6354  6354 I AndroidRuntime: Using default boot image
+01-02 09:54:58.938  6354  6354 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:54:59.018  6354  6354 D AndroidRuntime: Calling main entry UiDump
+01-02 09:54:59.478  6354  6354 I AndroidRuntime: VM exiting with result code 0.
+01-02 09:54:59.686  6381  6381 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:54:59.688  6381  6381 I AndroidRuntime: Using default boot image
+01-02 09:54:59.700  6381  6381 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:54:59.775  6381  6381 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+01-02 09:54:59.781  6381  6381 D AndroidRuntime: Shutting down VM
+01-02 09:55:00.368   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:55:00.369   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:55:00.646   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:55:00.647   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:55:02.287   765   765 V MediaTimeout: media timeout cancelled for  0|com.neontokyo.remote|1|null|10167, reason: playback started - PlaybackState {state=3, position=83001, buffered position=0, speed=1.0, updated=108853, actions=878, custom actions=[], active item id=-1, error=null}, 0|com.neontokyo.remote|1|null|10167
+01-02 09:55:02.492   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:55:02.492   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:55:03.113   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:55:03.114   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:55:08.807  6474  6474 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:55:08.809  6474  6474 I AndroidRuntime: Using default boot image
+01-02 09:55:08.809  6474  6474 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:55:08.881  6474  6474 D AndroidRuntime: Calling main entry UiDump
+01-02 09:55:09.229  6474  6474 I AndroidRuntime: VM exiting with result code 0.
+01-02 09:55:09.441  6495  6495 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:55:09.456  6495  6495 I AndroidRuntime: Using default boot image
+01-02 09:55:09.456  6495  6495 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:55:09.522  6495  6495 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+01-02 09:55:09.528  6495  6495 D AndroidRuntime: Shutting down VM
+01-02 09:55:17.359  6523  6523 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:55:17.361  6523  6523 I AndroidRuntime: Using default boot image
+01-02 09:55:17.361  6523  6523 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:55:17.428  6523  6523 D AndroidRuntime: Calling main entry UiDump
+01-02 09:55:17.818  6523  6523 I AndroidRuntime: VM exiting with result code 0.
+01-02 09:55:18.030  6547  6547 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:55:18.034  6547  6547 I AndroidRuntime: Using default boot image
+01-02 09:55:18.034  6547  6547 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:55:18.104  6547  6547 D AndroidRuntime: Calling main entry UiDump
+01-02 09:55:18.475  6547  6547 I AndroidRuntime: VM exiting with result code 0.
+01-02 09:55:18.679  6571  6571 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:55:18.681  6571  6571 I AndroidRuntime: Using default boot image
+01-02 09:55:18.681  6571  6571 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:55:18.755  6571  6571 D AndroidRuntime: Calling main entry UiDump
+01-02 09:55:19.103  6571  6571 I AndroidRuntime: VM exiting with result code 0.
+01-02 09:55:19.296  6592  6592 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:55:19.301  6592  6592 I AndroidRuntime: Using default boot image
+01-02 09:55:19.301  6592  6592 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:55:19.380  6592  6592 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+01-02 09:55:19.404  6592  6592 D AndroidRuntime: Shutting down VM
+01-02 09:55:19.945  6676  6676 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:55:19.950  6676  6676 I AndroidRuntime: Using default boot image
+01-02 09:55:19.950  6676  6676 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:55:20.111  6676  6676 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+01-02 09:55:20.344  6676  6676 D AndroidRuntime: Shutting down VM
+01-02 09:55:20.348   523  2156 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.neontokyo.remote/.CardRemote (has extras)} from uid 10167
+01-02 09:55:20.668   523  1763 V WindowManager: Orientation start waiting for draw, mDrawState=DRAW_PENDING in Window{1a73892 u0 com.neontokyo.remote/com.neontokyo.remote.CardRemote}, surfaceController Surface(name=com.neontokyo.remote/com.neontokyo.remote.CardRemote)/@0xa82d3d5
+01-02 09:55:21.359   523   568 D ArtManagerInternalImpl: /data/misc/iorapd/com.neontokyo.remote/29/com.neontokyo.remote.CardRemote/compiled_traces/compiled_trace.pb doesn't exist
+01-02 09:55:21.415   523   568 I ActivityTaskManager: Displayed com.neontokyo.remote/.CardRemote: +704ms
+01-02 09:55:28.798  6772  6772 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:55:28.800  6772  6772 I AndroidRuntime: Using default boot image
+01-02 09:55:28.800  6772  6772 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:55:28.940  6772  6772 D AndroidRuntime: Calling main entry UiDump
+01-02 09:55:29.838  6772  6772 I AndroidRuntime: VM exiting with result code 0.
+01-02 09:55:30.205  6795  6795 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:55:30.207  6795  6795 I AndroidRuntime: Using default boot image
+01-02 09:55:30.207  6795  6795 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:55:30.426  6795  6795 D AndroidRuntime: Calling main entry UiDump
+01-02 09:55:30.855  6795  6795 I AndroidRuntime: VM exiting with result code 0.
+01-02 09:55:33.274  6820  6820 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:55:33.276  6820  6820 I AndroidRuntime: Using default boot image
+01-02 09:55:33.276  6820  6820 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:55:33.401  6820  6820 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+01-02 09:55:33.422  6820  6820 D AndroidRuntime: Shutting down VM
+01-02 09:55:34.976   523  2183 I ActivityTaskManager: Activity reported stop, but no longer stopping: ActivityRecord{270bf21 u0 com.neontokyo.remote/.CardRemote t10 f}}
+01-02 09:55:42.020  6846  6846 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:55:42.022  6846  6846 I AndroidRuntime: Using default boot image
+01-02 09:55:42.022  6846  6846 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:55:42.093  6846  6846 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+01-02 09:55:42.095  6846  6846 D AndroidRuntime: Shutting down VM
+01-02 09:55:42.184   765   765 D InterruptionStateProvider: No bubble up: not allowed to bubble: 0|com.neontokyo.remote|1|null|10167
+01-02 09:55:42.184   765   765 D InterruptionStateProvider: No heads up: unimportant notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:55:46.636  6865  6865 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 09:55:46.639  6865  6865 I AndroidRuntime: Using default boot image
+01-02 09:55:46.639  6865  6865 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:55:46.707  6865  6865 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+01-02 09:55:46.711  6865  6865 D AndroidRuntime: Shutting down VM
+01-02 09:55:52.717   744   744 D AvrcpMediaPlayerList: onActiveSessionsChanged: controller: com.neontokyo.remote
+01-02 09:55:52.717   744   744 D AvrcpMediaPlayerList: Already have a controller for the player: com.neontokyo.remote, updating instead
+01-02 09:55:52.719  3351  3351 V MR2     : Transferring to route: MediaRoute2Info{ id=com.neontokyo.remote/.TvRoute:tv, name=Living room, features=[com.neontokyo.remote.TV], iconUri=null, description=null, connectionState=0, clientPackageName=null, volumeHandling=1, volumeMax=25, volume=9, providerId=com.neontokyo.remote/.TvRoute }
+01-02 09:55:52.723  3351  3351 I NeonRemote: the TV is a place to play to
+01-02 09:55:52.927   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:55:52.928   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:55:52.932   765   765 D MediaResumeListener: Checking for service component for com.neontokyo.remote
+01-02 09:55:52.990   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:55:52.990   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:55:53.868   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:55:53.868   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:55:55.457   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:55:55.457   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:01.961   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:01.961   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:02.141   523  2176 D ConnectivityService: ConnectivityService NetworkRequestInfo binderDied(NetworkRequest [ TRACK_DEFAULT id=31, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: com.neontokyo.remote] ], android.os.BinderProxy@46d3324)
+01-02 09:56:02.142   523  1539 D ConnectivityService: ConnectivityService NetworkRequestInfo binderDied(NetworkRequest [ LISTEN id=33, [ Transports: WIFI Capabilities: NOT_RESTRICTED&TRUSTED&NOT_VPN&FOREGROUND Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: com.neontokyo.remote] ], android.os.BinderProxy@a31b842)
+01-02 09:56:02.142   523   634 I ActivityManager: Process com.neontokyo.remote (pid 3351) has died: vis FGS 
+01-02 09:56:02.142   523  1657 I WindowManager: WIN DEATH: Window{9d3594a u0 com.neontokyo.remote/com.neontokyo.remote.RemoteActivity}
+01-02 09:56:02.142   523  1657 W InputDispatcher: Attempted to unregister already unregistered input channel '9d3594a com.neontokyo.remote/com.neontokyo.remote.RemoteActivity (server)'
+01-02 09:56:02.143   523   696 D ConnectivityService: releasing NetworkRequest [ TRACK_DEFAULT id=31, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: com.neontokyo.remote] ] (release request)
+01-02 09:56:02.146   523  1255 D ConnectivityService: ConnectivityService NetworkRequestInfo binderDied(NetworkRequest [ LISTEN id=32, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&FOREGROUND Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: com.neontokyo.remote] ], android.os.BinderProxy@9ebee8d)
+01-02 09:56:02.154   523   634 W ActivityManager: Scheduling restart of crashed service com.neontokyo.remote/.CardService in 1000ms for start-requested
+01-02 09:56:02.154   523   634 W ActivityManager: Scheduling restart of crashed service com.neontokyo.remote/.TvRoute in 11000ms for connection
+01-02 09:56:03.164   523   570 I ActivityManager: Start proc 6913:com.neontokyo.remote/u0a167 for service {com.neontokyo.remote/com.neontokyo.remote.CardService}
+01-02 09:56:03.187  6913  6913 I TetheringManager: registerTetheringEventCallback:com.neontokyo.remote
+01-02 09:56:03.387   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:03.390   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:04.206   744   744 D AvrcpMediaPlayerList: onActiveSessionsChanged: controller: com.neontokyo.remote
+01-02 09:56:04.206   744   744 D AvrcpMediaPlayerList: Already have a controller for the player: com.neontokyo.remote, updating instead
+01-02 09:56:04.210  6913  6913 V MR2     : Transferring to route: MediaRoute2Info{ id=com.neontokyo.remote/.TvRoute:tv, name=TV, features=[com.neontokyo.remote.TV], iconUri=null, description=null, connectionState=0, clientPackageName=null, volumeHandling=1, volumeMax=25, volume=0, providerId=com.neontokyo.remote/.TvRoute }
+01-02 09:56:04.212  6913  6913 I NeonRemote: the TV is a place to play to
+01-02 09:56:04.410   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:04.430   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:04.459   765   765 D MediaResumeListener: Checking for service component for com.neontokyo.remote
+01-02 09:56:04.525   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:04.525   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:05.332   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:05.332   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:06.415  6956  6956 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+01-02 09:56:06.420  6956  6956 I AndroidRuntime: Using default boot image
+01-02 09:56:06.420  6956  6956 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:56:06.496  6956  6956 D AndroidRuntime: Calling main entry UiDump
+01-02 09:56:06.841  6956  6956 I AndroidRuntime: VM exiting with result code 0.
+01-02 09:56:06.968   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:06.968   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:08.216   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:08.220   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:10.738  6985  6985 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+01-02 09:56:10.740  6985  6985 I AndroidRuntime: Using default boot image
+01-02 09:56:10.740  6985  6985 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:56:10.823  6985  6985 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+01-02 09:56:10.831  6985  6985 D AndroidRuntime: Shutting down VM
+01-02 09:56:11.402  7003  7003 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+01-02 09:56:11.405  7003  7003 I AndroidRuntime: Using default boot image
+01-02 09:56:11.405  7003  7003 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:56:11.594  7003  7003 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+01-02 09:56:11.616  7003  7003 D AndroidRuntime: Shutting down VM
+01-02 09:56:14.633   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:14.633   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:15.266  7031  7031 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+01-02 09:56:15.267  7031  7031 I AndroidRuntime: Using default boot image
+01-02 09:56:15.267  7031  7031 I AndroidRuntime: Leaving lock profiling enabled
+01-02 09:56:15.350  7031  7031 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+01-02 09:56:15.353  7031  7031 D AndroidRuntime: Shutting down VM
+01-02 09:56:23.203   523  1650 I ActivityManager: Force stopping com.neontokyo.remote appid=10167 user=0: from pid 7066
+01-02 09:56:23.203   523  1650 I ActivityManager: Killing 6913:com.neontokyo.remote/u0a167 (adj 100): stop com.neontokyo.remote due to from pid 7066
+01-02 09:56:23.209   523  1650 I WindowManager:   Force finishing activity ActivityRecord{ec9162c u0 com.neontokyo.remote/.RemoteActivity t9}
+01-02 09:56:23.220   523   634 D ConnectivityService: ConnectivityService NetworkRequestInfo binderDied(NetworkRequest [ LISTEN id=43, [ Transports: WIFI Capabilities: NOT_RESTRICTED&TRUSTED&NOT_VPN&FOREGROUND Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: com.neontokyo.remote] ], android.os.BinderProxy@e1202ff)
+01-02 09:56:23.294   523   570 I ActivityManager: Start proc 7069:com.neontokyo.remote/u0a167 for service {com.neontokyo.remote/com.neontokyo.remote.TvRoute}
+01-02 09:56:25.257   523  1650 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.neontokyo.remote/.RemoteActivity} from uid 0
+01-02 09:56:25.456  7069  7069 I TetheringManager: registerTetheringEventCallback:com.neontokyo.remote
+01-02 09:56:25.667   765   765 D InterruptionStateProvider: No bubble up: not allowed to bubble: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:25.667   765   765 D InterruptionStateProvider: No heads up: unimportant notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:26.203   523   568 D ArtManagerInternalImpl: /data/misc/iorapd/com.neontokyo.remote/29/com.neontokyo.remote.RemoteActivity/compiled_traces/compiled_trace.pb doesn't exist
+01-02 09:56:26.211   523   568 I ActivityTaskManager: Displayed com.neontokyo.remote/.RemoteActivity: +939ms
+01-02 09:56:26.394   523   570 I ActivityManager: Start proc 7120:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0i1 for  {com.neontokyo.remote/org.chromium.content.app.SandboxedProcessService0:0}
+01-02 09:56:26.439   523   634 D ConnectivityService: requestNetwork for uid/pid:10167/7069 NetworkRequest [ TRACK_DEFAULT id=45, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: com.neontokyo.remote] ]
+01-02 09:56:26.440   523   692 D WifiNetworkFactory: got request NetworkRequest [ TRACK_DEFAULT id=45, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: com.neontokyo.remote] ] with score 60 and providerId 3
+01-02 09:56:26.440   523   692 D UntrustedWifiNetworkFactory: got request NetworkRequest [ TRACK_DEFAULT id=45, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: com.neontokyo.remote] ] with score 60 and providerId 3
+01-02 09:56:26.440  1125  1125 D PhoneSwitcherNetworkRequstListener: got request NetworkRequest [ TRACK_DEFAULT id=45, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: com.neontokyo.remote] ] with score 60 and providerId 3
+01-02 09:56:26.823   744   744 D AvrcpMediaPlayerList: onActiveSessionsChanged: controller: com.neontokyo.remote
+01-02 09:56:26.823   744   744 D AvrcpMediaPlayerList: Already have a controller for the player: com.neontokyo.remote, updating instead
+01-02 09:56:26.902  7069  7069 V MR2     : Transferring to route: MediaRoute2Info{ id=com.neontokyo.remote/.TvRoute:tv, name=TV, features=[com.neontokyo.remote.TV], iconUri=null, description=null, connectionState=0, clientPackageName=null, volumeHandling=1, volumeMax=25, volume=0, providerId=com.neontokyo.remote/.TvRoute }
+01-02 09:56:26.910  7069  7069 I NeonRemote: the TV is a place to play to
+01-02 09:56:27.161   765   765 D InterruptionStateProvider: No bubble up: not allowed to bubble: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:27.161   765   765 D InterruptionStateProvider: No heads up: unimportant notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:27.240   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:27.303   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:27.401   765   765 D MediaResumeListener: Checking for service component for com.neontokyo.remote
+01-02 09:56:27.556   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:27.556   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:30.786   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:30.787   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:36.107   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
+01-02 09:56:36.107   765   765 D InterruptionStateProvider: No alerting: filtered notification: 0|com.neontokyo.remote|1|null|10167
