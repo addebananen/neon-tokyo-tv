@@ -1,0 +1,17 @@
+--------- beginning of main
+01-01 23:58:53.609  3800  4223 I DialServer: HTTP listening on 56790
+01-01 23:58:53.627  3800  4224 I DialServer: SSDP listening as Neon Tokyo
+01-01 23:58:53.646  3800  3800 I YtCast  : ready as Neon Tokyo
+Application-URL: http://10.0.2.15:56790/apps/
+<friendlyName>Neon Tokyo</friendlyName>
+<state>stopped</state>
+launch: 201
+<state>running</state>
+--------- beginning of main
+01-01 23:58:53.609  3800  4223 I DialServer: HTTP listening on 56790
+01-01 23:58:53.627  3800  4224 I DialServer: SSDP listening as Neon Tokyo
+01-01 23:58:53.646  3800  3800 I YtCast  : ready as Neon Tokyo
+01-02 00:06:26.520  3800  7643 I DialServer: YouTube launched from a phone, pairing code sent
+01-02 00:06:26.588  3800  7644 I YtCast  : phone joined from Cast
+01-02 00:06:30.166  3800  4516 I YtCast  : pairing code shown
+01-02 00:06:30.167  3800  3800 I YtCast  : link screen drawn

@@ -1,0 +1,22 @@
+{"ok":true,"console":"GBA"}
+{"ok":true,"console":"BIOS"}
+{"ok":true,"console":"SNES"}
+12-31 13:06:05.414  3780  4207 I RetroLibrary: scene for Alter Ego (256x240)
+12-31 13:06:08.356  3780  4207 I RetroLibrary: scene for Blade Buster (256x240)
+12-31 13:06:11.044  3780  4207 I RetroLibrary: scene for Nova the Squirrel (256x240)
+12-31 13:06:14.432  3780  3780 I GameDrop: page opened
+12-31 13:06:14.621  3780  7194 I GameDrop: kept Pocket Demo (World).zip as GBA (256 KB)
+12-31 13:06:14.797  3780  7196 I GameDrop: kept scph5501.bin as BIOS (512 KB)
+12-31 13:06:14.918  3780  7197 I GameDrop: kept Neon Test Cart (World).sfc as SNES (512 KB)
+12-31 13:06:15.463  3780  3780 I GameDrop: sheet: 3 arriving, 0 in
+12-31 13:06:16.914  3780  3780 I GameDrop: sheet: 3 arriving, 3 in
+12-31 13:06:17.485  3780  7204 I RetroLibrary: demo 14 games, 7 consoles, 2 sent
+12-31 13:06:17.485  3780  7204 I RetroLibrary: sent games now 2
+12-31 13:06:18.628  3780  7204 I RetroLibrary: boxes by their own names: 0 of 2
+cut the send at 5 MB
+have after the cut: {"have":false,"console":null,"from":5242880}
+{"ok":true,"console":"SNES"}
+md5 box 6859aff4aa0b23973dad7bc25d5df5a6 here 6859aff4aa0b23973dad7bc25d5df5a6
+12-31 13:06:24.355  3780  7270 I GameDrop: kept 5120 KB of Neon Test Cart (World).sfc to go on from
+12-31 13:06:26.696  3780  7285 I GameDrop: going on with SNES/Neon Test Cart (World).sfc from 5120 KB of 6144 KB
+page after the sheet closed: 200

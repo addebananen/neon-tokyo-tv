@@ -1,0 +1,23 @@
+{"name":"Neon Tokyo","paired":true,"pairing":true,"version":"0.2.0-nt.1160","links":true,"watch":true,"share":true,"os":true,"find":true,"invite":true,"photos":true,"timer":true,"sound":true,"card":true,"app":"app/neon-remote.apk","local":"neontokyo.local:8765"}
+send: {"result":"ok","did":"Playing it on the TV"}
+01-02 00:01:47.219  3800  3800 I OsBanner: shown From your phone · Playing it on the TV
+01-02 00:01:50.203  3800  3800 I OsBanner: drawn From your phone
+the phone's card of the video: data: {"name":"Neon Tokyo","volume":{"level":5,"max":15,"muted":false}}
+send a channel: {"result":"ok","did":"Opening the channel on YouTube"}
+hand over a film: {"result":"ok","did":"Opening the film in Neon Tokyo"}
+01-02 00:02:24.427  3800  3800 I OsBanner: drawn From your phone
+01-02 00:02:36.659  3800  3800 I OsBanner: shown From Adrian · Interstellar
+01-02 00:02:37.076  3800  3800 I OsBanner: drawn From Adrian
+01-02 00:02:38.085  3800  3800 I OsBanner: picture up Interstellar
+send text: {"did":"Searching Neon Tokyo for “not a link at all”","result":"ok"}
+find: {"q":"interstellar","apps":[],"games":[],"channels":[],"shows":[],"titles":[{"id":"tt0816692","type":"movie","name":"Interstellar","year":"2014","poster":"https://wsrv.nl/?url=images.metahub.space%2Fposter%2Fsmall%2Ftt0816692%2Fimg&w=200&output=jpg","link":"stremio:///detail/movie/tt0816692"},{"id":"tt26699362","type":"series","name":"Interstellar Ella","year":"2022","poster":"https://wsrv.nl/?url=images.metahub.space%2Fposter%2Fsmall%2Ftt26699362%2Fimg&w=200&output=jpg","link":"stremio:///detail/series/tt26699362"},{"id":"tt5083736","type":"movie","name":"Interstellar Wars","year":"2016","pos
+find quick: 39 ms {"q":"interstellar","local":true,"apps":[],"games":[],"channels":[],"shows":[]}
+remind (no such programme): {"result":"none"}
+--------- beginning of main
+01-01 23:58:20.682  3800  3852 I PhoneRemote: Phone remote on port 8765
+01-02 00:01:43.602  3800  5704 I PhoneRemote: sent from the share menu
+01-02 00:01:44.210  3800  5705 I PhoneRemote: link opened: Playing it on the TV
+01-02 00:02:22.165  3800  5964 I PhoneRemote: sent from the share menu
+01-02 00:02:22.166  3800  5705 I PhoneRemote: link opened: Opening the channel on YouTube
+01-02 00:02:36.665  3800  5705 I PhoneRemote: link opened: Opening the film in Neon Tokyo
+01-02 00:03:16.133  3800  6375 I PhoneRemote: sent from the share menu

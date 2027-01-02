@@ -1,0 +1,166 @@
+01-02 08:05:08.081  2245  2376 W NeonHealth: STALL 8812 ms (seen 1 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.view.Choreographer.doFrame(Choreographer.java:780)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.os.Handler.handleCallback(Handler.java:938)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.os.Handler.dispatchMessage(Handler.java:99)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.os.Looper.loopOnce(Looper.java:201)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.os.Looper.loop(Looper.java:288)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.app.ActivityThread.main(ActivityThread.java:7839)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at java.lang.reflect.Method.invoke(Native Method)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+01-02 08:05:08.081  2245  2376 W NeonHealth: beside it: thread NeonGlass (RUNNABLE)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.graphics.SurfaceTexture.nativeUpdateTexImage(Native Method)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.graphics.SurfaceTexture.updateTexImage(SurfaceTexture.java:249)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at com.lumera.app.launcher.glass.NeonGlassRenderer.tick(Unknown Source:30)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at com.lumera.app.launcher.glass.NeonGlassRenderer.access$tick(Unknown Source:0)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at com.lumera.app.launcher.glass.NeonGlassRenderer$frameCallback$1.doFrame(Unknown Source:34)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1035)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.view.Choreographer.doFrame(Choreographer.java:775)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.os.Handler.handleCallback(Handler.java:938)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.os.Handler.dispatchMessage(Handler.java:99)
+01-02 08:05:08.081  2245  2376 W NeonHealth:     at android.os.Looper.loopOnce(Looper.java:201)
+01-02 08:05:28.607  2663  2800 W NeonHealth: freeze: full thread dump asked of Android (SIGQUIT)
+01-02 08:05:30.300  2663  2800 W NeonHealth: STALL 6711 ms (seen 1 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at android.view.Choreographer.doFrame(Choreographer.java:780)
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at android.os.Handler.handleCallback(Handler.java:938)
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at android.os.Handler.dispatchMessage(Handler.java:99)
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at android.os.Looper.loopOnce(Looper.java:201)
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at android.os.Looper.loop(Looper.java:288)
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at android.app.ActivityThread.main(ActivityThread.java:7839)
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at java.lang.reflect.Method.invoke(Native Method)
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+01-02 08:05:30.300  2663  2800 W NeonHealth:     at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+01-02 08:05:30.302  2663  2800 W NeonHealth: beside it: thread NeonGlass (RUNNABLE)
+01-02 08:05:30.302  2663  2800 W NeonHealth:     at android.graphics.SurfaceTexture.nativeUpdateTexImage(Native Method)
+01-02 08:05:30.302  2663  2800 W NeonHealth:     at android.graphics.SurfaceTexture.updateTexImage(SurfaceTexture.java:249)
+01-02 08:05:30.302  2663  2800 W NeonHealth:     at com.lumera.app.launcher.glass.NeonGlassRenderer.tick(Unknown Source:30)
+01-02 08:05:30.302  2663  2800 W NeonHealth:     at com.lumera.app.launcher.glass.NeonGlassRenderer.access$tick(Unknown Source:0)
+01-02 08:05:30.302  2663  2800 W NeonHealth:     at com.lumera.app.launcher.glass.NeonGlassRenderer$frameCallback$1.doFrame(Unknown Source:34)
+01-02 08:05:30.302  2663  2800 W NeonHealth:     at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1035)
+01-02 08:05:30.302  2663  2800 W NeonHealth:     at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+01-02 08:05:30.302  2663  2800 W NeonHealth:     at android.view.Choreographer.doFrame(Choreographer.java:775)
+01-02 08:05:30.302  2663  2800 W NeonHealth:     at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+01-02 08:05:30.302  2663  2800 W NeonHealth:     at android.os.Handler.handleCallback(Handler.java:938)
+01-02 08:05:30.302  2663  2800 W NeonHealth:     at android.os.Handler.dispatchMessage(Handler.java:99)
+01-02 08:05:30.302  2663  2800 W NeonHealth:     at android.os.Looper.loopOnce(Looper.java:201)
+01-02 08:05:55.009  3044  3123 W NeonHealth: freeze: full thread dump asked of Android (SIGQUIT)
+01-02 08:05:55.553  3044  3123 W NeonHealth: STALL 5582 ms (seen 1 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at android.view.Choreographer.doFrame(Choreographer.java:780)
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at android.os.Handler.handleCallback(Handler.java:938)
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at android.os.Handler.dispatchMessage(Handler.java:99)
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at android.os.Looper.loopOnce(Looper.java:201)
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at android.os.Looper.loop(Looper.java:288)
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at android.app.ActivityThread.main(ActivityThread.java:7839)
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at java.lang.reflect.Method.invoke(Native Method)
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+01-02 08:05:55.553  3044  3123 W NeonHealth:     at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+01-02 08:06:18.203  3391  3512 W NeonHealth: freeze: full thread dump asked of Android (SIGQUIT)
+01-02 08:06:19.022  3391  3512 W NeonHealth: STALL 5868 ms (seen 1 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at android.view.Choreographer.doFrame(Choreographer.java:780)
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at android.os.Handler.handleCallback(Handler.java:938)
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at android.os.Handler.dispatchMessage(Handler.java:99)
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at android.os.Looper.loopOnce(Looper.java:201)
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at android.os.Looper.loop(Looper.java:288)
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at android.app.ActivityThread.main(ActivityThread.java:7839)
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at java.lang.reflect.Method.invoke(Native Method)
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+01-02 08:06:19.022  3391  3512 W NeonHealth:     at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+01-02 08:06:19.024  3391  3512 W NeonHealth: beside it: thread NeonGlass (RUNNABLE)
+01-02 08:06:19.024  3391  3512 W NeonHealth:     at android.graphics.SurfaceTexture.nativeUpdateTexImage(Native Method)
+01-02 08:06:19.024  3391  3512 W NeonHealth:     at android.graphics.SurfaceTexture.updateTexImage(SurfaceTexture.java:249)
+01-02 08:06:19.024  3391  3512 W NeonHealth:     at com.lumera.app.launcher.glass.NeonGlassRenderer.tick(Unknown Source:30)
+01-02 08:06:19.024  3391  3512 W NeonHealth:     at com.lumera.app.launcher.glass.NeonGlassRenderer.access$tick(Unknown Source:0)
+01-02 08:06:19.024  3391  3512 W NeonHealth:     at com.lumera.app.launcher.glass.NeonGlassRenderer$frameCallback$1.doFrame(Unknown Source:34)
+01-02 08:06:19.024  3391  3512 W NeonHealth:     at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1035)
+01-02 08:06:19.024  3391  3512 W NeonHealth:     at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+01-02 08:06:19.024  3391  3512 W NeonHealth:     at android.view.Choreographer.doFrame(Choreographer.java:775)
+01-02 08:06:19.024  3391  3512 W NeonHealth:     at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+01-02 08:06:19.024  3391  3512 W NeonHealth:     at android.os.Handler.handleCallback(Handler.java:938)
+01-02 08:06:19.024  3391  3512 W NeonHealth:     at android.os.Handler.dispatchMessage(Handler.java:99)
+01-02 08:06:19.024  3391  3512 W NeonHealth:     at android.os.Looper.loopOnce(Looper.java:201)
+01-02 08:08:27.780  3391  3391 W NeonHealth: arrow answered in 1809 ms (1 ms its own work) on NeonHomeActivity
+01-02 08:08:31.870  3391  3391 W NeonHealth: arrow answered in 5101 ms (0 ms its own work) on NeonHomeActivity
+01-02 08:08:35.005  3391  3391 W NeonHealth: arrow answered in 3083 ms (12 ms its own work) on NeonHomeActivity
+01-02 08:08:38.702  3391  3391 W NeonHealth: arrow answered in 4245 ms (2 ms its own work) on NeonHomeActivity
+01-02 08:08:42.382  3391  3391 W NeonHealth: arrow answered in 2961 ms (1 ms its own work) on NeonHomeActivity
+01-02 08:08:46.048  3391  3391 W NeonHealth: arrow answered in 4121 ms (2 ms its own work) on NeonHomeActivity
+01-02 08:09:00.402  3391  3391 W NeonHealth: arrow answered in 751 ms (1 ms its own work) on NeonHomeActivity
+01-02 08:09:01.002  3391  3391 W NeonHealth: arrow answered in 471 ms (1 ms its own work) on NeonHomeActivity
+01-02 08:09:01.988  3391  3391 W NeonHealth: Back answered in 587 ms (0 ms its own work) on NeonHomeActivity
+01-02 08:09:23.725  3391  3391 W NeonHealth: arrow answered in 548 ms (2 ms its own work) on MainActivity
+01-02 08:09:24.697  3391  3391 W NeonHealth: arrow answered in 612 ms (5 ms its own work) on MainActivity
+01-02 08:09:25.484  3391  3391 W NeonHealth: arrow answered in 502 ms (6 ms its own work) on MainActivity
+01-02 08:09:28.375  3391  3391 W NeonHealth: OK down answered in 557 ms (1 ms its own work) on MainActivity
+01-02 08:09:36.107  3391  3391 W NeonHealth: arrow answered in 1337 ms (4 ms its own work) on MainActivity
+01-02 08:09:38.086  3391  3391 W NeonHealth: Back answered in 1117 ms (8 ms its own work) on MainActivity
+01-02 08:10:14.689  3391  3391 W NeonHealth: Back answered in 614 ms (1 ms its own work) on MainActivity
+01-02 08:10:19.738  3391  3391 W NeonHealth: Back answered in 773 ms (1 ms its own work) on MainActivity
+01-02 08:10:24.638  3391  3391 W NeonHealth: Back answered in 840 ms (2 ms its own work) on MainActivity
+01-02 08:10:29.369  3391  3391 W NeonHealth: Back answered in 632 ms (3 ms its own work) on MainActivity
+01-02 08:10:40.197  3391  3391 W NeonHealth: arrow answered in 524 ms (1 ms its own work) on YouTubeActivity
+01-02 08:10:55.666  3391  3391 W NeonHealth: arrow answered in 3251 ms (4 ms its own work) on NeonHomeActivity
+01-02 08:10:57.779  3391  3391 W NeonHealth: Back answered in 2773 ms (4 ms its own work) on NeonHomeActivity
+01-02 08:11:13.935  3391  3391 W NeonHealth: arrow answered in 1443 ms (1 ms its own work) on NeonHomeActivity
+01-02 08:11:19.758  3391  3391 W NeonHealth: arrow answered in 5724 ms (0 ms its own work) on NeonHomeActivity
+01-02 08:11:24.601  3391  3391 W NeonHealth: arrow answered in 3706 ms (1 ms its own work) on NeonHomeActivity
+01-02 08:11:28.551  3391  3391 W NeonHealth: arrow answered in 3180 ms (0 ms its own work) on NeonHomeActivity
+01-02 08:11:30.866  3391  3391 W NeonHealth: arrow answered in 2854 ms (0 ms its own work) on NeonHomeActivity
+01-02 08:11:47.068  3391  3391 W NeonHealth: arrow answered in 581 ms (1 ms its own work) on NeonHomeActivity
+01-02 08:11:48.286  3391  3391 W NeonHealth: Back answered in 677 ms (1 ms its own work) on NeonHomeActivity
+01-02 08:11:57.246  3391  3391 W NeonHealth: arrow answered in 497 ms (1 ms its own work) on NeonHomeActivity
+01-02 08:12:12.819  3391  3391 W NeonHealth: arrow answered in 691 ms (9 ms its own work) on MainActivity
+01-02 08:12:15.787  3391  3391 W NeonHealth: OK down answered in 482 ms (0 ms its own work) on MainActivity
+01-02 08:12:22.764  3391  3391 W NeonHealth: arrow answered in 488 ms (0 ms its own work) on MainActivity
+01-02 08:12:24.986  3391  3391 W NeonHealth: Back answered in 928 ms (8 ms its own work) on MainActivity
+01-02 08:13:01.011  3391  3391 W NeonHealth: Back answered in 480 ms (3 ms its own work) on MainActivity
+01-02 08:13:05.912  3391  3391 W NeonHealth: Back answered in 856 ms (0 ms its own work) on MainActivity
+01-02 08:13:10.523  3391  3391 W NeonHealth: Back answered in 743 ms (2 ms its own work) on MainActivity
+01-02 08:13:15.882  3391  3391 W NeonHealth: Back answered in 1370 ms (0 ms its own work) on MainActivity
+01-02 08:13:26.253  3391  3391 W NeonHealth: arrow answered in 414 ms (3 ms its own work) on YouTubeActivity
+01-02 08:13:41.658  3391  3391 W NeonHealth: arrow answered in 3070 ms (0 ms its own work) on NeonHomeActivity

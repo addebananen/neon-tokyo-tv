@@ -1,0 +1,157 @@
+2026-12-31 12:49:56 v0.2.0-nt.1017 start pid 3711 com.neontokyo.os
+2026-12-31 12:50:13 v0.2.0-nt.1017 STALL 6018 ms (seen 1 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+    at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+    at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+    at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+    at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+    at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+    at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+    at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+    at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+    at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+    at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+    at android.view.Choreographer.doFrame(Choreographer.java:780)
+    at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+    at android.os.Handler.handleCallback(Handler.java:938)
+    at android.os.Handler.dispatchMessage(Handler.java:99)
+    at android.os.Looper.loopOnce(Looper.java:201)
+    at android.os.Looper.loop(Looper.java:288)
+    at android.app.ActivityThread.main(ActivityThread.java:7839)
+    at java.lang.reflect.Method.invoke(Native Method)
+    at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+    at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+2026-12-31 12:50:59 v0.2.0-nt.1017 OK down answered in 1471 ms (2 ms its own work) on AlbumActivity
+2026-12-31 12:51:46 v0.2.0-nt.1017 arrow answered in 5374 ms (1 ms its own work) on AlbumActivity
+2026-12-31 12:52:35 v0.2.0-nt.1017 Back answered in 1737 ms (0 ms its own work) on AlbumActivity
+2026-12-31 12:52:42 v0.2.0-nt.1017 arrow answered in 4018 ms (1 ms its own work) on AlbumActivity
+2026-12-31 12:53:45 v0.2.0-nt.1017 arrow answered in 2919 ms (1 ms its own work) on AlbumActivity
+2026-12-31 12:54:36 v0.2.0-nt.1017 Back answered in 2292 ms (0 ms its own work) on AlbumActivity
+2026-12-31 12:54:42 v0.2.0-nt.1017 arrow answered in 5007 ms (0 ms its own work) on AlbumActivity
+2026-12-31 12:57:13 v0.2.0-nt.1017 Back answered in 4282 ms (0 ms its own work) on AlbumActivity
+2026-12-31 12:57:18 v0.2.0-nt.1017 arrow answered in 5819 ms (0 ms its own work) on AlbumActivity
+2026-12-31 12:57:18 v0.2.0-nt.1017 STALL 5569 ms (seen 2 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+    at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+    at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+    at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+    at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+    at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+    at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+    at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+    at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+    at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+    at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+    at android.view.Choreographer.doFrame(Choreographer.java:780)
+    at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+    at android.os.Handler.handleCallback(Handler.java:938)
+    at android.os.Handler.dispatchMessage(Handler.java:99)
+    at android.os.Looper.loopOnce(Looper.java:201)
+    at android.os.Looper.loop(Looper.java:288)
+    at android.app.ActivityThread.main(ActivityThread.java:7839)
+    at java.lang.reflect.Method.invoke(Native Method)
+    at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+    at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+2026-12-31 12:58:40 v0.2.0-nt.1017 Back answered in 3771 ms (0 ms its own work) on AlbumActivity
+2026-12-31 12:58:47 v0.2.0-nt.1017 arrow answered in 6307 ms (0 ms its own work) on AlbumActivity
+2026-12-31 12:59:51 v0.2.0-nt.1017 Back answered in 5373 ms (0 ms its own work) on AlbumActivity
+2026-12-31 12:59:56 v0.2.0-nt.1017 arrow answered in 4087 ms (0 ms its own work) on AlbumActivity
+2026-12-31 13:00:03 v0.2.0-nt.1017 arrow answered in 3518 ms (0 ms its own work) on AlbumActivity
+2026-12-31 13:00:07 v0.2.0-nt.1017 arrow answered in 7166 ms (1 ms its own work) on AlbumActivity
+2026-12-31 13:00:15 v0.2.0-nt.1017 OK up answered in 6848 ms (3 ms its own work) on AlbumActivity
+2026-12-31 13:00:57 v0.2.0-nt.1017 arrow answered in 3077 ms (0 ms its own work) on AlbumActivity
+2026-12-31 13:01:05 v0.2.0-nt.1017 arrow answered in 5231 ms (0 ms its own work) on AlbumActivity
+2026-12-31 13:01:05 v0.2.0-nt.1017 STALL 5140 ms (seen 3 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+    at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+    at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+    at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+    at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+    at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+    at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+    at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+    at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+    at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+    at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+    at android.view.Choreographer.doFrame(Choreographer.java:780)
+    at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+    at android.os.Handler.handleCallback(Handler.java:938)
+    at android.os.Handler.dispatchMessage(Handler.java:99)
+    at android.os.Looper.loopOnce(Looper.java:201)
+    at android.os.Looper.loop(Looper.java:288)
+    at android.app.ActivityThread.main(ActivityThread.java:7839)
+    at java.lang.reflect.Method.invoke(Native Method)
+    at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+    at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+2026-12-31 13:01:21 v0.2.0-nt.1017 arrow answered in 2920 ms (0 ms its own work) on AlbumActivity
+2026-12-31 13:01:26 v0.2.0-nt.1017 arrow answered in 2444 ms (0 ms its own work) on AlbumActivity
+2026-12-31 13:01:32 v0.2.0-nt.1017 arrow answered in 4719 ms (1 ms its own work) on AlbumActivity
+2026-12-31 13:01:51 v0.2.0-nt.1017 OK down answered in 1573 ms (0 ms its own work) on AlbumActivity
+2026-12-31 13:02:03 v0.2.0-nt.1017 Back answered in 2326 ms (0 ms its own work) on AlbumActivity
+2026-12-31 13:02:11 v0.2.0-nt.1017 OK down answered in 4959 ms (0 ms its own work) on AlbumActivity
+2026-12-31 13:02:31 v0.2.0-nt.1017 OK down answered in 2799 ms (0 ms its own work) on AlbumActivity
+2026-12-31 13:02:59 v0.2.0-nt.1017 OK down answered in 2013 ms (0 ms its own work) on AlbumActivity
+2026-12-31 13:03:19 v0.2.0-nt.1017 OK down answered in 3933 ms (1 ms its own work) on AlbumActivity
+2026-12-31 13:03:25 v0.2.0-nt.1017 arrow answered in 3240 ms (1 ms its own work) on AlbumActivity
+2026-12-31 13:03:31 v0.2.0-nt.1017 OK down answered in 4869 ms (1 ms its own work) on AlbumActivity
+2026-12-31 13:03:45 v0.2.0-nt.1017 OK down answered in 3760 ms (1 ms its own work) on AlbumActivity
+2026-12-31 13:04:12 v0.2.0-nt.1017 OK down answered in 3102 ms (5 ms its own work) on AlbumActivity
+2026-12-31 13:04:31 v0.2.0-nt.1017 STALL 5082 ms (seen 1 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+    at android.graphics.HardwareRenderer.nSetStopped(Native Method)
+    at android.graphics.HardwareRenderer.setStopped(HardwareRenderer.java:498)
+    at android.view.ViewRootImpl.setWindowStopped(ViewRootImpl.java:1876)
+    at android.view.WindowManagerGlobal.setStoppedState(WindowManagerGlobal.java:661)
+    at android.app.Activity.performStop(Activity.java:8275)
+    at android.app.ActivityThread.callActivityOnStop(ActivityThread.java:5148)
+    at android.app.ActivityThread.performStopActivityInner(ActivityThread.java:5128)
+    at android.app.ActivityThread.handleStopActivity(ActivityThread.java:5193)
+    at android.app.servertransaction.TransactionExecutor.performLifecycleSequence(TransactionExecutor.java:234)
+    at android.app.servertransaction.TransactionExecutor.cycleToPath(TransactionExecutor.java:201)
+    at android.app.servertransaction.TransactionExecutor.executeLifecycleState(TransactionExecutor.java:173)
+    at android.app.servertransaction.TransactionExecutor.execute(TransactionExecutor.java:97)
+    at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2210)
+    at android.os.Handler.dispatchMessage(Handler.java:106)
+    at android.os.Looper.loopOnce(Looper.java:201)
+    at android.os.Looper.loop(Looper.java:288)
+    at android.app.ActivityThread.main(ActivityThread.java:7839)
+    at java.lang.reflect.Method.invoke(Native Method)
+    at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+    at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+2026-12-31 13:06:09 v0.2.0-nt.1017 OK down answered in 3222 ms (1 ms its own work) on AlbumActivity
+2026-12-31 13:06:16 v0.2.0-nt.1017 OK up answered in 7954 ms (0 ms its own work) on AlbumActivity
+2026-12-31 13:07:22 v0.2.0-nt.1017 STALL 6506 ms (seen 10 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+    at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+    at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+    at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+    at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+    at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+    at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+    at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+    at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+    at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+    at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+    at android.view.Choreographer.doFrame(Choreographer.java:780)
+    at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+    at android.os.Handler.handleCallback(Handler.java:938)
+    at android.os.Handler.dispatchMessage(Handler.java:99)
+    at android.os.Looper.loopOnce(Looper.java:201)
+    at android.os.Looper.loop(Looper.java:288)
+    at android.app.ActivityThread.main(ActivityThread.java:7839)
+    at java.lang.reflect.Method.invoke(Native Method)
+    at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+    at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+2026-12-31 13:08:13 v0.2.0-nt.1017 STALL 9271 ms (seen 1 x) (on a core 1 % of it, in the queue for one 0 %) main thread at:
+    at android.graphics.HardwareRenderer.nPause(Native Method)
+    at android.graphics.HardwareRenderer.pause(HardwareRenderer.java:479)
+    at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:2814)
+    at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+    at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+    at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+    at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+    at android.view.Choreographer.doFrame(Choreographer.java:780)
+    at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+    at android.os.Handler.handleCallback(Handler.java:938)
+    at android.os.Handler.dispatchMessage(Handler.java:99)
+    at android.os.Looper.loopOnce(Looper.java:201)
+    at android.os.Looper.loop(Looper.java:288)
+    at android.app.ActivityThread.main(ActivityThread.java:7839)
+    at java.lang.reflect.Method.invoke(Native Method)
+    at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+    at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)

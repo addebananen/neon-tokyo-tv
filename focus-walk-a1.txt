@@ -1,0 +1,4 @@
+focus top: none
+focus top: none
+focus top: 836
+focus top: 100

@@ -1,0 +1,32 @@
+from the phone remote: {"result":"ok","url":"http://10.0.2.15:8111/teyfr"}
+01-02 00:21:00.354  3800  3800 I WatchMatch: sheet: open http://10.0.2.15:8111/teyfr
+01-02 00:21:23.903  3800  3800 I WatchMatch: mood Comedy
+01-02 00:21:24.377  3800 12610 I WatchMatch: from the film app's Home rows: 16
+01-02 00:21:24.377  3800 12610 I WatchMatch: pile: 108 (movie, Comedy)
+pile starts: tt7131622 tt6611324 tt45368240 tt2709692
+  Once Upon a Time in... Hollywood 2019 ['Comedy', 'Drama'] 7.6
+  The Bodyguard 2026 ['Comedy', 'Drama', 'Romance'] 
+  You Can See Everything 2026 ['Documentary', 'Biography'] 7.9
+  The Grinch 2018 ['Animation', 'Comedy', 'Family'] 6.4
+poster through the box: 200 344150
+undo gave back: tt45368240
+match for the phones: You Can See Everything
+{"ok":true}
+01-02 00:02:50.682  3800  3800 I HandoffOpen: page of tt0816692 shown (was menu)
+01-02 00:02:59.648  3800  3800 I HandoffOpen: page up: tt0816692
+01-02 00:21:57.377  3800  3800 I HandoffOpen: page of tt45368240 (movie) opened
+01-02 00:21:59.280  3800  3800 I HandoffOpen: page of tt45368240 shown (was menu)
+01-02 00:21:30.103  3800 13081 I WatchMatch: page opened
+01-02 00:21:30.129  3800 13082 I WatchMatch: Adrian joined (1 in the room)
+01-02 00:21:30.148  3800 13083 I WatchMatch: Sara joined (2 in the room)
+01-02 00:21:30.167  3800 13084 I WatchMatch: Mia joined (3 in the room)
+01-02 00:21:34.807  3800  3800 I WatchMatch: sky: 6 stars
+01-02 00:21:34.838  3800  3800 I WatchMatch: sheet: 3 phones, 8 swiped, 3 close
+01-02 00:21:40.667  3800 13163 I WatchMatch: a swipe taken back
+01-02 00:21:40.732  3800 13167 I WatchMatch: match: You Can See Everything (tt45368240)
+01-02 00:21:44.814  3800  3800 I WatchMatch: sky: 7 stars
+01-02 00:21:45.701  3800  3800 I WatchMatch: sheet: 3 phones, 9 swiped, 2 close
+01-02 00:21:45.701  3800  3800 I WatchMatch: match drawn You Can See Everything
+01-02 00:21:46.973  3800  3800 I WatchMatch: match lit
+01-02 00:21:57.353  3800  3800 I WatchMatch: open You Can See Everything on the TV
+01-02 00:21:57.424  3800  3800 I WatchMatch: sheet: closed

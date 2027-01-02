@@ -1,0 +1,45 @@
+01-01 03:08:04.920  4181  4181 I TopShelf: showing Sintel - Third Open Movie by Blender Foundation
+01-01 03:08:17.996  4181  4181 I TopShelf: showing Tears of Steel - Blender VFX Open Movie
+01-01 03:08:38.344  4181  4181 I TopShelf: showing Spring - Blender Open Movie
+01-01 03:08:44.527  4181  4181 I TopShelf: showing Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film
+01-01 03:09:36.693  4181  4181 I TopShelf: play Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film
+--------- beginning of main
+01-01 03:12:24.920  5967  5967 I HomeBoard: up, photo1 Large, tonight1 Wide, city1 Small, countdown1 Small, note1 Wide, household1 Wide
+01-01 03:12:50.350  5967  5967 I HomeBoard: tools for photo1
+01-01 03:13:11.848  5967  5967 I HomeBoard: tool Move on photo1
+01-01 03:13:55.073  5967  5967 I HomeBoard: put down
+01-01 03:14:42.097  5967  5967 I HomeBoard: tool Remove on photo1
+01-01 03:15:27.683  5967  5967 I HomeBoard: tool Undo on city1
+01-01 03:15:40.685  5967  5967 I HomeBoard: tools away
+01-01 03:13:55.073  5967  5967 I HomeBoard: put down
+01-01 03:14:42.097  5967  5967 I HomeBoard: tool Remove on photo1
+01-01 03:15:27.683  5967  5967 I HomeBoard: tool Undo on city1
+01-01 03:15:40.685  5967  5967 I HomeBoard: tools away
+01-01 03:16:33.342  6924  6924 I HomeBoard: up, tonight1 Large, city1 Large, lights1 Wide, music1 Wide
+01-01 03:17:38.148  7456  7456 I HomeBoard: up, tonight1 Large, city1 Large, lights1 Wide, music1 Wide
+01-01 03:17:57.388  7456  7456 I HomeBoard: OK on tonight1
+01-01 03:18:11.362  7456  7456 I HomeBoard: evening, Breaking Bad 03:24, The Shawshank Redemption 04:35, Interstellar 05:23, bed 06:30
+01-01 03:19:51.587  8160  8160 I HomeBoard: up, guest-note Wide, tonight1 Wide, city1 Small, countdown1 Small
+01-01 03:20:17.170  8160  8160 I HomeBoard: OK on guest-note
+01-01 03:20:27.939  8160  8160 I HomeBoard: mail from Sara, 5 answers
+01-01 03:20:49.774  8160  8160 I HomeBoard: answered Coming
+01-01 03:21:46.000  8874  8874 I HomeBoard: up, sky1 Wide, tonight1 Wide, city1 Small, countdown1 Small
+01-01 03:22:58.853  9398  9398 I HomeBoard: up, weather1 Large, hockey1 Large, sky1 Wide, countdown1 Wide
+01-01 03:24:54.069  9884  9884 I HomeBoard: up, tonight1 Wide, city1 Small, countdown1 Small
+01-01 03:25:30.475  9884  9884 I HomeBoard: OK on city1
+01-01 03:25:40.892  9884  9884 I HomeBoard: hours, Tokyo best 08:00, 1 good
+01-01 03:26:05.826  9884  9884 I HomeBoard: call Tokyo 09:00
+01-01 03:27:02.550  9884  9884 I HomeBoard: start, tonight1, city1, countdown1, sky1
+01-01 03:27:45.348  9884  9884 I HomeBoard: started anew, tonight1 Wide, music1 Wide, city1 Small, countdown1 Small, sky1 Wide
+01-01 03:21:46.000  8874  8874 I HomeBoard: up, sky1 Wide, tonight1 Wide, city1 Small, countdown1 Small
+01-01 03:22:58.853  9398  9398 I HomeBoard: up, weather1 Large, hockey1 Large, sky1 Wide, countdown1 Wide
+01-01 03:24:54.069  9884  9884 I HomeBoard: up, tonight1 Wide, city1 Small, countdown1 Small
+01-01 03:25:30.475  9884  9884 I HomeBoard: OK on city1
+01-01 03:25:40.892  9884  9884 I HomeBoard: hours, Tokyo best 08:00, 1 good
+01-01 03:26:05.826  9884  9884 I HomeBoard: call Tokyo 09:00
+01-01 03:27:02.550  9884  9884 I HomeBoard: start, tonight1, city1, countdown1, sky1
+01-01 03:27:45.348  9884  9884 I HomeBoard: started anew, tonight1 Wide, music1 Wide, city1 Small, countdown1 Small, sky1 Wide
+01-01 03:28:39.350 11297 11297 I HomeBoard: up, tonight1 Wide, city1 Small, countdown1 Small
+01-01 03:29:04.308 11297 11297 I HomeBoard: OK on tonight1
+01-01 03:29:12.231 11297 11297 I HomeBoard: evening, bed 04:00, An episode 04:19, A film 05:24
+01-01 03:29:41.266 11297 11297 I HomeBoard: evening starts A film

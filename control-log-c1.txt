@@ -1,0 +1,30 @@
+12-31 12:56:13.112  2396  2835 W InputManager-JNI: Input channel object 'dd8de9c NeonOverlay (client)' was disposed without first being removed with the input manager!
+12-31 12:56:22.047  3778  3778 I ControlCenter: open Sleep, still false, playing null
+12-31 12:56:32.430  3778  3778 I ControlCenter: drawn Sleep
+12-31 12:56:59.193  3778  3778 I ControlCenter: close Sleep
+12-31 12:57:04.382  2396  2539 W InputManager-JNI: Input channel object 'e0002ad NeonOverlay (client)' was disposed without first being removed with the input manager!
+12-31 12:57:17.306  3778  3859 W NeonHealth:     at com.lumera.app.overlay.NeonOverlayService.present(Unknown Source:80)
+12-31 12:57:17.306  3778  3859 W NeonHealth:     at com.lumera.app.overlay.NeonOverlayService.showBanner$app_release(Unknown Source:109)
+12-31 12:57:17.306  3778  3859 W NeonHealth:     at com.lumera.app.overlay.NeonOverlayService.showBanner$app_release$default(Unknown Source:11)
+12-31 12:57:17.306  3778  3859 W NeonHealth:     at com.lumera.app.overlay.NeonOverlayService$fromAdb$1.onReceive(Unknown Source:761)
+12-31 12:57:55.717  2396  2836 W InputManager-JNI: Input channel object 'b1c2389 NeonOverlay (client)' was disposed without first being removed with the input manager!
+12-31 12:59:07.409  2396  2896 W InputManager-JNI: Input channel object '11933 NeonOverlay (client)' was disposed without first being removed with the input manager!
+12-31 12:59:30.327  3778  3778 I ControlCenter: open Main, still false, playing null
+12-31 12:59:42.162  3778  3778 I ControlCenter: drawn Main
+12-31 12:59:43.201  3778  3778 I ControlCenter: close Main
+12-31 12:59:55.031  2396  3520 W InputManager-JNI: Input channel object '6861b78 NeonOverlay (client)' was disposed without first being removed with the input manager!
+12-31 12:59:55.547  2396  3520 W InputManager-JNI: Input channel object 'd351f0d NeonOverlay (client)' was disposed without first being removed with the input manager!
+12-31 13:00:05.618  3778  3859 W NeonHealth:     at com.lumera.app.overlay.NeonOverlayService.present(Unknown Source:80)
+12-31 13:00:05.618  3778  3859 W NeonHealth:     at com.lumera.app.overlay.NeonOverlayService.showBanner$app_release(Unknown Source:109)
+12-31 13:00:05.618  3778  3859 W NeonHealth:     at com.lumera.app.overlay.NeonOverlayService.showBanner$app_release$default(Unknown Source:11)
+12-31 13:00:05.618  3778  3859 W NeonHealth:     at com.lumera.app.overlay.NeonOverlayService.clipGame$lambda$79$lambda$78(Unknown Source:43)
+12-31 13:00:05.618  3778  3859 W NeonHealth:     at com.lumera.app.overlay.NeonOverlayService.$r8$lambda$UQfI3uCllT9JyMDB9xm0tQgszHM(Unknown Source:0)
+12-31 13:00:05.618  3778  3859 W NeonHealth:     at com.lumera.app.overlay.NeonOverlayService$$ExternalSyntheticLambda9.invoke(Unknown Source:12)
+12-31 13:01:07.697  2396  2895 W InputManager-JNI: Input channel object '5df4f7c NeonOverlay (client)' was disposed without first being removed with the input manager!
+12-31 13:04:32.502  3778  3778 I ControlCenter: open Main, still false, playing null
+12-31 13:04:43.477  3778  3778 I ControlCenter: drawn Main
+12-31 13:05:19.213  3778  3778 I ControlCenter: close Main
+12-31 13:05:28.489  2396  2538 W InputManager-JNI: Input channel object '3181e14 NeonOverlay (client)' was disposed without first being removed with the input manager!
+12-31 13:05:39.012  3778  3778 I ControlCenter: open Notices, still false, playing null
+12-31 13:05:51.899  3778  3778 I ControlCenter: drawn Notices
+12-31 13:06:26.714  3778  3778 I ControlCenter: close Notices
