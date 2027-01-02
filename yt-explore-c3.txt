@@ -1,0 +1,7 @@
+01-01 15:38:24.406 15938 15938 I NeonYouTube: explore: News 2 rows of 4
+01-01 15:38:24.407 15938 15938 I NeonYouTube: explore: Sports 3 rows of 4
+01-01 15:38:24.407 15938 15938 I NeonYouTube: explore: Gaming 1 rows of 2
+01-01 15:38:24.710 15938 15938 I NeonYouTube: explore: Music 1 rows of 4
+01-01 15:38:25.976 15938 15938 I NeonYouTube: explore: Gaming given a second row from a search
+01-01 15:38:43.831 15938 15938 I NeonYouTube: Nature, All: 56 in The ocean, Documentaries, Wildlife
+01-01 15:38:59.497 15938 15938 I NeonYouTube: Nature, Long: 56 in The ocean, Documentaries, Wildlife

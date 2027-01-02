@@ -1,0 +1,22 @@
+--------- beginning of main
+--------- beginning of system
+01-01 15:31:14.223  3414  3414 W NeonHealth: the fault watch begins
+01-01 15:32:40.570  3523  3523 W NeonHealth: arrow answered in 870 ms (1 ms its own work) on MainActivity
+01-01 15:32:47.199  3523  3523 W NeonHealth: OK down answered in 832 ms (4 ms its own work) on MainActivity
+01-01 15:33:11.550  3523  3523 W NeonHealth: arrow answered in 450 ms (2 ms its own work) on MainActivity
+01-01 15:33:12.172  3523  3523 W NeonHealth: arrow answered in 1036 ms (10 ms its own work) on MainActivity
+01-01 15:33:14.981  3523  3523 W NeonHealth: arrow answered in 1014 ms (2 ms its own work) on MainActivity
+01-01 15:33:27.903  3523  3523 W NeonHealth: arrow answered in 884 ms (0 ms its own work) on MainActivity
+01-01 15:33:30.683  3523  3523 W NeonHealth: arrow answered in 1139 ms (4 ms its own work) on MainActivity
+01-01 15:33:46.098  3523  3523 W NeonHealth: OK down answered in 764 ms (4 ms its own work) on MainActivity
+01-01 15:35:30.795  3523  3523 W NeonHealth: Back answered in 431 ms (1 ms its own work) on MainActivity
+01-01 15:35:33.586  3523  3523 W NeonHealth: Back answered in 1031 ms (1 ms its own work) on MainActivity
+01-01 15:36:05.869  3523  3523 W NeonHealth: Back answered in 564 ms (0 ms its own work) on MainActivity
+01-01 15:36:08.499  3523  3523 W NeonHealth: Back answered in 1125 ms (1 ms its own work) on MainActivity
+01-01 15:36:46.665  3523  3523 W NeonHealth: Back answered in 837 ms (1 ms its own work) on MainActivity
+01-01 15:37:18.807  3523  3523 W NeonHealth: arrow answered in 555 ms (1 ms its own work) on MainActivity
+01-01 15:38:09.213  3523  3523 W NeonHealth: OK down answered in 650 ms (6 ms its own work) on MainActivity
+01-01 15:39:33.724  3523  3523 W NeonHealth: arrow answered in 768 ms (1 ms its own work) on MainActivity
+01-01 15:39:56.388  3523  3523 W NeonHealth: Back answered in 1213 ms (18 ms its own work) on MainActivity
+01-01 15:39:59.623  3523  3523 W NeonHealth: Back answered in 884 ms (7 ms its own work) on MainActivity
+01-01 15:40:06.090 20595 20595 W NeonHealth: the fault watch ends

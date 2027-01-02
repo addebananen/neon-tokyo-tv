@@ -1,0 +1,2 @@
+01-02 10:12:54.673  3402  3402 I NeonLive: goals so far: 1 on Hockey Live
+01-02 10:12:57.869  3402  3402 I NeonLive: goals so far: on from 10:11

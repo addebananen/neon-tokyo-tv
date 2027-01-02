@@ -1,0 +1,3 @@
+01-02 10:20:59.264  3402  3402 I OsSearch: channels: News 24
+01-02 10:20:59.540  3402  3402 I OsSearch: programmes: News at Eight 09:59 on News 24, Sport News 12:29 on Nordic Sport, Night News 13:59 on News 24
+01-02 10:21:06.613  3402  3402 I OsSearch: on tv today: On TV 11:29

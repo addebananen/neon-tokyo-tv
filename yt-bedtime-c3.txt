@@ -1,0 +1,6 @@
+01-01 15:36:27.219 10970 10970 I NeonYouTube: sleep timer: 15 min
+01-01 15:36:30.204 10970 10970 I NeonYouTube: sleep timer: 30 min
+01-01 15:36:31.852 10970 10970 I NeonYouTube: sleep timer: 45 min
+01-01 15:36:33.511 10970 10970 I NeonYouTube: sleep timer: 60 min
+01-01 15:36:35.164 10970 10970 I NeonYouTube: sleep timer: end of this song
+01-01 15:36:36.806 10970 10970 I NeonYouTube: sleep timer: off

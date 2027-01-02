@@ -1,0 +1,18 @@
+01-02 11:33:08.918  3418  3678 I NeonYouTube: left: dQw4w9WgXcQ at 51 s, its picture kept, 1280x720, 38 kB, 1 there
+01-02 11:33:10.860  3418  3678 I NeonYouTube: left: dQw4w9WgXcQ at 52 s, its picture kept, 1280x720, 37 kB, 1 there
+01-02 11:33:13.461  3418  3678 I NeonYouTube: left: dQw4w9WgXcQ at 54 s, its picture kept, 1280x720, 37 kB, 1 there
+01-02 11:33:16.320  3418  3677 I NeonYouTube: left: dQw4w9WgXcQ at 56 s, its picture kept, 1280x720, 37 kB, 1 there
+01-02 11:33:18.845  3418  3611 I NeonYouTube: left: dQw4w9WgXcQ at 58 s, its picture kept, 1280x720, 37 kB, 1 there
+01-02 11:33:21.515  3418  3676 I NeonYouTube: left: dQw4w9WgXcQ at 60 s, its picture kept, 1280x720, 38 kB, 1 there
+01-02 11:33:24.734  3418  3611 I NeonYouTube: left: dQw4w9WgXcQ at 61 s, its picture kept, 1280x720, 38 kB, 1 there
+01-02 11:33:26.640  3418  3678 I NeonYouTube: left: dQw4w9WgXcQ at 63 s, its picture kept, 1280x720, 38 kB, 1 there
+01-02 11:33:30.380  3418  3677 I NeonYouTube: left: dQw4w9WgXcQ at 65 s, its picture kept, 1280x720, 37 kB, 1 there
+01-02 11:33:33.073  3418  3676 I NeonYouTube: left: dQw4w9WgXcQ at 97 s, its picture kept, 1280x720, 38 kB, 1 there
+01-02 11:33:36.236  3418  3676 I NeonYouTube: left: dQw4w9WgXcQ at 99 s, its picture kept, 1280x720, 37 kB, 1 there
+01-02 11:33:38.700  3418  3676 I NeonYouTube: left: dQw4w9WgXcQ at 101 s, its picture kept, 1280x720, 37 kB, 1 there
+01-02 11:33:40.179  3418  3677 I NeonYouTube: left: dQw4w9WgXcQ at 102 s, its picture kept, 1280x720, 37 kB, 1 there
+01-02 11:33:43.231  3418  3611 I NeonYouTube: left: dQw4w9WgXcQ at 104 s, its picture kept, 1280x720, 38 kB, 1 there
+--------- beginning of main
+--------- beginning of system
+01-02 11:28:50.189  3418  3418 I NeonMode: youtube 59.999992fps dv=false: 60.000004Hz -> 60.000004Hz (1920x1080)
+--------- beginning of crash

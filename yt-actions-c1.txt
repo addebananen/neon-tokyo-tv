@@ -1,0 +1,7 @@
+01-02 11:28:28.416  3418  3418 I NeonYouTube: card menu: Video 4kdaKZnRtLQ (Card)
+01-02 11:28:28.809  3418  3418 I NeonYouTube: card menu marks: Move this row|Put in your row
+01-02 11:28:28.809  3418  3418 I NeonYouTube: card menu rows: Play|Play next|Save to Watch later|More like this|Not interested|Don't recommend SZA|Go to SZA|Add to queue|Save to a playlist on this TV|Listen (sound only)|Share|Leave out “Music videos”
+01-02 11:28:32.480  3418  3418 I NeonYouTube: card menu: closed by Back
+01-02 11:28:43.322  3418  3418 I NeonYouTube: up next: looked for while dQw4w9WgXcQ plays, its details not come
+01-02 11:36:05.556  3418  3418 I NeonYouTube: up next in 9 s, over the video's end: D4i1J90oNEg
+01-02 11:36:22.507  3418  3418 I NeonYouTube: up next: playing D4i1J90oNEg

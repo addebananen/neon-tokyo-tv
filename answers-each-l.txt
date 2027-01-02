@@ -1,0 +1,126 @@
+01-01 20:12:23.588  3208  3208 I NeonAnswer: arrow answered in 5642 ms, 6 of them its own work, NeonHomeActivity
+01-01 20:12:29.998  3208  3208 I NeonAnswer: arrow answered in 7678 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:12:37.134  3208  3208 I NeonAnswer: arrow answered in 7990 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:12:44.817  3208  3208 I NeonAnswer: arrow answered in 6008 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:12:49.352  3208  3208 I NeonAnswer: arrow answered in 6781 ms, 3 of them its own work, NeonHomeActivity
+01-01 20:13:00.215  3208  3208 I NeonAnswer: arrow answered in 8241 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:13:07.581  3208  3208 I NeonAnswer: arrow answered in 5926 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:13:10.831  3208  3208 I NeonAnswer: arrow answered in 3553 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:13:17.202  3208  3208 I NeonAnswer: arrow answered in 4630 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:13:21.270  3208  3208 I NeonAnswer: arrow answered in 4633 ms, 4 of them its own work, NeonHomeActivity
+01-01 20:13:33.153  3208  3208 I NeonAnswer: arrow answered in 8190 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:13:36.827  3208  3208 I NeonAnswer: arrow answered in 4208 ms, 4 of them its own work, NeonHomeActivity
+01-01 20:13:44.033  3208  3208 I NeonAnswer: arrow answered in 9260 ms, 2 of them its own work, NeonHomeActivity
+01-01 20:13:49.972  3208  3208 I NeonAnswer: arrow answered in 6428 ms, 6 of them its own work, NeonHomeActivity
+01-01 20:13:54.450  3208  3208 I NeonAnswer: arrow answered in 7059 ms, 5 of them its own work, NeonHomeActivity
+01-01 20:14:04.911  3208  3208 I NeonAnswer: arrow answered in 5274 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:14:11.243  3208  3208 I NeonAnswer: arrow answered in 7156 ms, 3 of them its own work, NeonHomeActivity
+01-01 20:14:16.989  3208  3208 I NeonAnswer: arrow answered in 8787 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:14:22.630  3208  3208 I NeonAnswer: arrow answered in 4041 ms, 0 of them its own work, NeonHomeActivity
+01-01 20:14:35.314  3208  3208 I NeonAnswer: arrow answered in 7572 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:14:41.063  3208  3208 I NeonAnswer: arrow answered in 7319 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:14:45.486  3208  3208 I NeonAnswer: arrow answered in 6129 ms, 0 of them its own work, NeonHomeActivity
+01-01 20:14:52.863  3208  3208 I NeonAnswer: arrow answered in 6188 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:14:56.552  3208  3208 I NeonAnswer: arrow answered in 4315 ms, 0 of them its own work, NeonHomeActivity
+01-01 20:15:00.070  3208  3208 I NeonAnswer: arrow answered in 4172 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:15:11.683  3208  3208 I NeonAnswer: arrow answered in 6554 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:15:15.274  3208  3208 I NeonAnswer: arrow answered in 4233 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:15:18.839  3208  3208 I NeonAnswer: arrow answered in 3855 ms, 0 of them its own work, NeonHomeActivity
+01-01 20:15:22.180  3208  3208 I NeonAnswer: arrow answered in 3585 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:15:27.166  3208  3208 I NeonAnswer: arrow answered in 5247 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:15:32.016  3208  3208 I NeonAnswer: arrow answered in 3594 ms, 0 of them its own work, NeonHomeActivity
+01-01 20:15:36.878  3208  3208 I NeonAnswer: arrow answered in 5111 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:15:42.164  3208  3208 I NeonAnswer: arrow answered in 5250 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:15:45.327  3208  3208 I NeonAnswer: arrow answered in 4996 ms, 8 of them its own work, NeonHomeActivity
+01-01 20:15:50.639  3208  3208 I NeonAnswer: arrow answered in 3934 ms, 0 of them its own work, NeonHomeActivity
+01-01 20:15:53.866  3208  3208 I NeonAnswer: arrow answered in 3907 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:15:59.061  3208  3208 I NeonAnswer: arrow answered in 3620 ms, 5 of them its own work, NeonHomeActivity
+01-01 20:16:04.057  3208  3208 I NeonAnswer: arrow answered in 5463 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:16:09.219  3208  3208 I NeonAnswer: arrow answered in 3603 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:16:12.763  3208  3208 I NeonAnswer: arrow answered in 3630 ms, 0 of them its own work, NeonHomeActivity
+01-01 20:16:16.026  3208  3208 I NeonAnswer: arrow answered in 3362 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:16:24.366  3208  3208 I NeonAnswer: arrow answered in 5109 ms, 0 of them its own work, NeonHomeActivity
+01-01 20:16:27.562  3208  3208 I NeonAnswer: arrow answered in 3492 ms, 0 of them its own work, NeonHomeActivity
+01-01 20:16:30.845  3208  3208 I NeonAnswer: arrow answered in 3491 ms, 0 of them its own work, NeonHomeActivity
+01-01 20:16:37.156  3208  3208 I NeonAnswer: arrow answered in 6536 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:16:40.271  3208  3208 I NeonAnswer: arrow answered in 5083 ms, 5 of them its own work, NeonHomeActivity
+01-01 20:16:43.759  3208  3208 I NeonAnswer: arrow answered in 3677 ms, 0 of them its own work, NeonHomeActivity
+01-01 20:16:50.048  3208  3208 I NeonAnswer: arrow answered in 3464 ms, 2 of them its own work, NeonHomeActivity
+01-01 20:16:58.054  3208  3208 I NeonAnswer: arrow answered in 6597 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:17:04.474  3208  3208 I NeonAnswer: arrow answered in 5064 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:17:07.934  3208  3208 I NeonAnswer: arrow answered in 3663 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:17:16.350  3208  3208 I NeonAnswer: arrow answered in 7090 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:17:25.969  3208  3208 I NeonAnswer: arrow answered in 5033 ms, 7 of them its own work, NeonHomeActivity
+01-01 20:17:34.357  3208  3208 I NeonAnswer: arrow answered in 6837 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:17:39.123  3208  3208 I NeonAnswer: arrow answered in 4773 ms, 0 of them its own work, NeonHomeActivity
+01-01 20:17:45.122  3208  3208 I NeonAnswer: arrow answered in 4708 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:17:48.953  3208  3208 I NeonAnswer: arrow answered in 4123 ms, 2 of them its own work, NeonHomeActivity
+01-01 20:17:55.623  3208  3208 I NeonAnswer: arrow answered in 5682 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:17:58.847  3208  3208 I NeonAnswer: arrow answered in 3572 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:18:05.696  3208  3208 I NeonAnswer: arrow answered in 5485 ms, 2 of them its own work, NeonHomeActivity
+01-01 20:18:10.533  3208  3208 I NeonAnswer: arrow answered in 5308 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:18:15.378  3208  3208 I NeonAnswer: arrow answered in 4872 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:18:22.495  3208  3208 I NeonAnswer: arrow answered in 5713 ms, 3 of them its own work, NeonHomeActivity
+01-01 20:18:39.890  3208  3208 I NeonAnswer: arrow answered in 2699 ms, 1 of them its own work, the Control Center
+01-01 20:18:40.819  3208  3208 I NeonAnswer: arrow answered in 762 ms, 1 of them its own work, the Control Center
+01-01 20:18:42.258  3208  3208 I NeonAnswer: arrow answered in 515 ms, 1 of them its own work, the Control Center
+01-01 20:18:43.275  3208  3208 I NeonAnswer: arrow answered in 570 ms, 0 of them its own work, the Control Center
+01-01 20:18:44.050  3208  3208 I NeonAnswer: arrow answered in 534 ms, 1 of them its own work, the Control Center
+01-01 20:18:44.888  3208  3208 I NeonAnswer: arrow answered in 561 ms, 4 of them its own work, the Control Center
+01-01 20:18:45.665  3208  3208 I NeonAnswer: arrow answered in 491 ms, 0 of them its own work, the Control Center
+01-01 20:18:46.419  3208  3208 I NeonAnswer: arrow answered in 464 ms, 0 of them its own work, the Control Center
+01-01 20:18:47.191  3208  3208 I NeonAnswer: arrow answered in 464 ms, 0 of them its own work, the Control Center
+01-01 20:18:47.974  3208  3208 I NeonAnswer: OK down answered in 456 ms, 1 of them its own work, the Control Center
+01-01 20:18:49.360  3208  3208 I NeonAnswer: OK down answered in 45 ms, 1 of them its own work, the Control Center
+01-01 20:18:51.693  3208  3208 I NeonAnswer: Back answered in 343 ms, 1 of them its own work, the Control Center
+01-01 20:19:10.947  3208  3208 I NeonAnswer: arrow answered in 478 ms, 4 of them its own work, NeonHomeActivity
+01-01 20:19:12.750  3208  3208 I NeonAnswer: arrow answered in 864 ms, 0 of them its own work, NeonHomeActivity
+01-01 20:19:14.682  3208  3208 I NeonAnswer: arrow answered in 904 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:19:16.630  3208  3208 I NeonAnswer: arrow answered in 973 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:19:18.653  3208  3208 I NeonAnswer: OK down answered in 922 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:19:21.519  3208  3208 I NeonAnswer: arrow answered in 829 ms, 2 of them its own work, NeonHomeActivity
+01-01 20:19:23.424  3208  3208 I NeonAnswer: arrow answered in 850 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:19:25.320  3208  3208 I NeonAnswer: arrow answered in 791 ms, 0 of them its own work, NeonHomeActivity
+01-01 20:19:27.684  3208  3208 I NeonAnswer: Back answered in 1379 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:19:30.539  3208  3208 I NeonAnswer: arrow answered in 954 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:19:33.062  3208  3208 I NeonAnswer: Back answered in 1466 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:20:22.013  3208  3208 I NeonAnswer: arrow answered in 548 ms, 10 of them its own work, MainActivity
+01-01 20:20:24.327  3208  3208 I NeonAnswer: arrow answered in 924 ms, 6 of them its own work, MainActivity
+01-01 20:20:26.593  3208  3208 I NeonAnswer: arrow answered in 1152 ms, 2 of them its own work, MainActivity
+01-01 20:20:28.621  3208  3208 I NeonAnswer: arrow answered in 1060 ms, 8 of them its own work, MainActivity
+01-01 20:20:30.878  3208  3208 I NeonAnswer: arrow answered in 1469 ms, 2 of them its own work, MainActivity
+01-01 20:20:33.195  3208  3208 I NeonAnswer: arrow answered in 1622 ms, 12 of them its own work, MainActivity
+01-01 20:20:34.788  3208  3208 I NeonAnswer: arrow answered in 1398 ms, 8 of them its own work, MainActivity
+01-01 20:20:36.653  3208  3208 I NeonAnswer: arrow answered in 1538 ms, 7 of them its own work, MainActivity
+01-01 20:20:38.244  3208  3208 I NeonAnswer: arrow answered in 1254 ms, 3 of them its own work, MainActivity
+01-01 20:20:40.356  3208  3208 I NeonAnswer: arrow answered in 1063 ms, 1 of them its own work, MainActivity
+01-01 20:20:47.067  3208  3208 I NeonAnswer: OK down answered in 683 ms, 1 of them its own work, MainActivity
+01-01 20:20:57.328  3208  3208 I NeonAnswer: Back answered in 698 ms, 2 of them its own work, MainActivity
+01-01 20:21:01.652  3208  3208 I NeonAnswer: arrow answered in 480 ms, 2 of them its own work, MainActivity
+01-01 20:21:01.652  3208  3208 I NeonAnswer: arrow answered in 480 ms, 2 of them its own work, MainActivity
+01-01 20:21:09.399  3208  3208 I NeonAnswer: OK down: nothing changed after it, MainActivity
+01-01 20:21:09.840  3208  3208 I NeonAnswer: OK up answered in 955 ms, 0 of them its own work, MainActivity
+01-01 20:21:25.394  3208  3208 I NeonAnswer: arrow answered in 718 ms, 1 of them its own work, MainActivity
+01-01 20:21:27.152  3208  3208 I NeonAnswer: arrow answered in 974 ms, 1 of them its own work, MainActivity
+01-01 20:21:29.431  3208  3208 I NeonAnswer: Back answered in 936 ms, 9 of them its own work, MainActivity
+01-01 20:21:34.088  3208  3208 I NeonAnswer: arrow answered in 667 ms, 2 of them its own work, MainActivity
+01-01 20:21:34.552  3208  3208 I NeonAnswer: OK up answered in 994 ms, 0 of them its own work, MainActivity
+01-01 20:21:50.451  3208  3208 I NeonAnswer: arrow answered in 983 ms, 3 of them its own work, MainActivity
+01-01 20:21:53.004  3208  3208 I NeonAnswer: arrow answered in 1892 ms, 2 of them its own work, MainActivity
+01-01 20:21:55.380  3208  3208 I NeonAnswer: arrow answered in 19 ms, 4 of them its own work, MainActivity
+01-01 20:21:59.739  3208  3208 I NeonAnswer: OK down answered in 30 ms, 1 of them its own work, MainActivity
+01-01 20:22:06.616  3208  3208 I NeonAnswer: Back answered in 55 ms, 0 of them its own work, MainActivity
+01-01 20:22:30.441  3208  3208 I NeonAnswer: arrow answered in 41 ms, 2 of them its own work, YouTubeActivity
+01-01 20:22:32.515  3208  3208 I NeonAnswer: arrow answered in 692 ms, 2 of them its own work, YouTubeActivity
+01-01 20:22:34.215  3208  3208 I NeonAnswer: arrow answered in 618 ms, 1 of them its own work, YouTubeActivity
+01-01 20:22:36.116  3208  3208 I NeonAnswer: arrow answered in 606 ms, 3 of them its own work, YouTubeActivity
+01-01 20:22:38.329  3208  3208 I NeonAnswer: arrow answered in 973 ms, 2 of them its own work, YouTubeActivity
+01-01 20:22:39.769  3208  3208 I NeonAnswer: arrow answered in 669 ms, 3 of them its own work, YouTubeActivity
+01-01 20:22:42.515  3208  3208 I NeonAnswer: arrow: nothing changed after it, YouTubeActivity
+01-01 20:22:42.534  3208  3208 I NeonAnswer: arrow answered in 20 ms, 1 of them its own work, YouTubeActivity
+01-01 20:22:43.757  3208  3208 I NeonAnswer: OK down answered in 41 ms, 0 of them its own work, YouTubeActivity
+01-01 20:22:49.002  3208  3208 I NeonAnswer: Back answered in 57 ms, 0 of them its own work, YouTubeActivity
+01-01 20:23:03.091  3208  3208 I NeonAnswer: OK down: nothing changed after it, NeonHomeActivity
+01-01 20:23:05.863  3208  3208 I NeonAnswer: OK up answered in 3732 ms, 10 of them its own work, NeonHomeActivity
+01-01 20:23:22.412  3208  3208 I NeonAnswer: arrow answered in 5255 ms, 1 of them its own work, NeonHomeActivity
+01-01 20:23:26.590  3208  3208 I NeonAnswer: OK down answered in 4362 ms, 1 of them its own work, NeonHomeActivity

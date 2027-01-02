@@ -1,0 +1,4 @@
+--------- beginning of system
+01-02 10:09:41.823  3402  3402 I NeonGuide: connect ok
+01-02 10:09:42.288  3402  3402 I NeonGuide: your team leads: [Hockey Live]
+01-02 10:10:33.015  3402  3402 I NeonGuide: later: +2 h

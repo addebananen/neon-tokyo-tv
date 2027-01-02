@@ -1,0 +1,2 @@
+arrow: 11 presses, half within 5033 ms, 95 of 100 within 6837, slowest 6837 on NeonHomeActivity (its own work: half 1, 95 of 100 within 7), its frame begun: half 2039, 95 of 100 within 2856
+0 buttons gave under a press

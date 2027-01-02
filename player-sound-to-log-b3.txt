@@ -1,0 +1,1 @@
+01-01 15:34:28.209  3523  3523 I NeonFilm: sound to: TV, the only output

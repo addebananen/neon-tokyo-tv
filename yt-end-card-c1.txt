@@ -1,0 +1,6 @@
+01-02 11:36:28.190  3418  3418 I NeonYouTube: autoplay off (test hook)
+01-02 11:36:36.812  3418  3418 I NeonYouTube: end card: D4i1J90oNEg ended with Autoplay off
+01-02 11:36:36.906  3418  3418 I NeonYouTube: end card: next video shown with its still (9qoERxna3_E, 25:53), 4 more under it
+01-02 11:36:51.223  3418  3418 I NeonYouTube: end card: Play pressed the chip in focus
+01-02 11:36:51.223  3418  3418 I NeonYouTube: end card: Play on the "Play now" chip
+01-02 11:36:51.223  3418  3418 I NeonYouTube: end card: playing 9qoERxna3_E

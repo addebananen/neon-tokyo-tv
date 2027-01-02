@@ -1,0 +1,2 @@
+01-02 08:39:33.763  4195  4195 I NeonYouTube: door: MPREb_nXWYOwDSfGr from 102,160
+01-02 08:39:34.393  4195  4195 I NeonYouTube: door: held at 0.35

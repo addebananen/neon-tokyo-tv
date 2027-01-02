@@ -1,0 +1,53 @@
+    mResumedActivity: ActivityRecord{b97bc24 u0 com.neontokyo.os/com.lumera.app.MainActivity t5}
+  ResumedActivity: ActivityRecord{b97bc24 u0 com.neontokyo.os/com.lumera.app.MainActivity t5}
+on screen: text="Tokyo Nights" text="SD" text="1:28" text="Ends at 03:54" text="−4:31" text="▼  Scenes" 
+01-02 03:47:27.175 10123 10123 I AndroidRuntime: VM exiting with result code 0.
+01-02 03:47:27.318 10151 10151 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 03:47:27.319 10151 10151 I AndroidRuntime: Using default boot image
+01-02 03:47:27.319 10151 10151 I AndroidRuntime: Leaving lock profiling enabled
+01-02 03:47:27.359 10151 10151 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+01-02 03:47:27.361 10151 10151 D AndroidRuntime: Shutting down VM
+01-02 03:47:28.836 10170 10170 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 03:47:28.837 10170 10170 I AndroidRuntime: Using default boot image
+01-02 03:47:28.837 10170 10170 I AndroidRuntime: Leaving lock profiling enabled
+01-02 03:47:28.884 10170 10170 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+01-02 03:47:28.896 10170 10170 D AndroidRuntime: Shutting down VM
+01-02 03:47:29.410  3452  3452 I ExoPlayerImpl: Release f86b54a [AndroidXMedia3/1.10.0-beta01] [generic_x86, AOSP TV on x86, Google, 30] [media3.common, media3.exoplayer, media3.decoder, media3.datasource.okhttp, media3.datasource, media3.extractor, media3.decoder.ffmpeg, media3.decoder.iamf, media3.decoder.mpegh, media3.session, media3.ui]
+01-02 03:47:30.357   500  2527 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.neontokyo.os/com.lumera.app.MainActivity (has extras)} from uid 2000
+01-02 03:47:30.396  3452  3452 I NeonStart: title line 'TOKYO NIGHTS' size 151 total 1374 start 273 ink 278..1644 shift -0.9
+01-02 03:47:30.420  3452  3452 I ExoPlayerImpl: Init bc3f5d1 [AndroidXMedia3/1.10.0-beta01] [generic_x86, AOSP TV on x86, Google, 30]
+01-02 03:47:32.904  3452  3452 I Choreographer: Skipped 39 frames!  The application may be doing too much work on its main thread.
+01-02 03:47:33.813  3452 10207 I Choreographer: Skipped 35 frames!  The application may be doing too much work on its main thread.
+01-02 03:47:36.402  3452  3452 I Choreographer: Skipped 43 frames!  The application may be doing too much work on its main thread.
+01-02 03:47:38.078  3452  3452 I Choreographer: Skipped 34 frames!  The application may be doing too much work on its main thread.
+01-02 03:47:40.219  3452  3452 I Choreographer: Skipped 84 frames!  The application may be doing too much work on its main thread.
+01-02 03:47:41.034  3452  3452 I Choreographer: Skipped 37 frames!  The application may be doing too much work on its main thread.
+01-02 03:47:41.086  3452  3452 I NeonStart: tag line ネオン東京 | · | NEON TOKYO ink -65..66, -2..2, -118..118 total 431
+01-02 03:47:42.788  3452  3452 I Choreographer: Skipped 31 frames!  The application may be doing too much work on its main thread.
+01-02 03:47:44.473  3452  3452 I Choreographer: Skipped 79 frames!  The application may be doing too much work on its main thread.
+01-02 03:47:45.619  3452  3452 I Choreographer: Skipped 33 frames!  The application may be doing too much work on its main thread.
+01-02 03:47:46.590  3452  3452 I Choreographer: Skipped 33 frames!  The application may be doing too much work on its main thread.
+01-02 03:47:48.000  3452  3452 I Choreographer: Skipped 55 frames!  The application may be doing too much work on its main thread.
+01-02 03:47:50.107  3452  3452 I Choreographer: Skipped 35 frames!  The application may be doing too much work on its main thread.
+01-02 03:47:52.500  3452  3452 I Choreographer: Skipped 90 frames!  The application may be doing too much work on its main thread.
+01-02 03:47:53.798  3452  3452 I Choreographer: Skipped 40 frames!  The application may be doing too much work on its main thread.
+01-02 03:47:54.325  3452  3452 I Choreographer: Skipped 31 frames!  The application may be doing too much work on its main thread.
+01-02 03:47:55.302  3452  3452 I Choreographer: Skipped 36 frames!  The application may be doing too much work on its main thread.
+01-02 03:47:56.370  3452  3452 I Choreographer: Skipped 63 frames!  The application may be doing too much work on its main thread.
+01-02 03:47:56.452  3452  3452 I NeonStart: done scene 2.20 s in 25.95 s real, 69 frames
+01-02 03:48:03.875 12097 12097 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 03:48:03.893 12097 12097 I AndroidRuntime: Using default boot image
+01-02 03:48:03.893 12097 12097 I AndroidRuntime: Leaving lock profiling enabled
+01-02 03:48:03.984 12097 12097 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+01-02 03:48:03.995 12097 12097 D AndroidRuntime: Shutting down VM
+01-02 03:48:04.000   500   536 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0x10000100 cmp=com.google.android.tvlauncher/.MainActivity (has extras)} from uid 0
+01-02 03:48:04.459   500   543 D ArtManagerInternalImpl: /data/misc/iorapd/com.google.android.tvlauncher/1010908465/com.google.android.tvlauncher.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+01-02 03:50:14.811   500  3739 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LEANBACK_LAUNCHER] flg=0x10200000 cmp=com.neontokyo.os/com.lumera.app.MainActivity} from uid 2000
+01-02 03:50:14.850   500   543 D ArtManagerInternalImpl: /data/misc/iorapd/com.neontokyo.os/11760/com.lumera.app.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+01-02 03:50:15.897  3452  3452 I Choreographer: Skipped 63 frames!  The application may be doing too much work on its main thread.
+01-02 03:50:16.720   361  1059 E BufferQueueProducer: [SurfaceView - com.neontokyo.os/com.lumera.app.MainActivity#1](id:16900000015,api:0,p:-1,c:361) disconnect: not connected (req=1)
+01-02 03:50:23.138 12636 12636 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 03:50:23.139 12636 12636 I AndroidRuntime: Using default boot image
+01-02 03:50:23.139 12636 12636 I AndroidRuntime: Leaving lock profiling enabled
+01-02 03:50:23.170 12636 12636 D AndroidRuntime: Calling main entry UiDump
+01-02 03:50:23.539 12636 12636 I AndroidRuntime: VM exiting with result code 0.

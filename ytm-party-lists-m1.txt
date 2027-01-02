@@ -1,0 +1,5 @@
+01-02 08:45:44.548  4195  4195 I NeonYouTube: party: one song each, 1 set aside
+01-02 08:45:46.895  4195  4195 I NeonYouTube: party: 1 songs back in the line
+01-02 08:45:57.619  4195 10493 I NeonYouTube: spotify playlist: 32 of 40 songs on YouTube Music, 100 in all, 8 without an answer
+01-02 08:46:14.232  4195  4195 I NeonYouTube: party: one song each, 1 set aside
+01-02 08:46:16.770  4195  4195 I NeonYouTube: party: 1 songs back in the line

@@ -1,0 +1,5 @@
+01-01 15:38:33.282  3523  3523 I NeonMoments: film end: credits scenes none
+01-01 15:38:33.781  3523  3523 I NeonMoments: film end: 12 titles like it
+01-01 15:38:56.593  3523  3523 I NeonMoments: film end shown: 12 to offer
+--------- beginning of system
+01-01 15:39:07.119  3523  3523 I NeonRatings: rated movie (no id): Love it, not kept

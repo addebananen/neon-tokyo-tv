@@ -1,0 +1,5 @@
+01-02 10:18:06.211  3402  3402 I NeonLive: preview: playing Nordic Sport
+01-02 10:18:09.561  3402  3402 I NeonLive: preview: goes on over the whole screen
+01-02 10:18:10.026  3402  3402 I LiveTvPlayer: tuned to Nordic Sport
+01-02 10:18:12.403  3402  3402 I NeonLive: Nordic Sport: the stream ended, asked for again in 1 s
+01-02 10:18:18.667  3402  3402 I NeonLive: Nordic Sport: the stream ended, asked for again in 2 s

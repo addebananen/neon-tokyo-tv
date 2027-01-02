@@ -1,0 +1,9 @@
+Starting: Intent { cmp=com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity }
+Status: ok
+LaunchState: WARM
+Activity: com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity
+TotalTime: 410
+WaitTime: 415
+Complete
+Home's main made a dump of its screen (yes) 3 s after its first frame
+its RenderThread at rest (yes, 27075 ticks) 51 s after its first frame

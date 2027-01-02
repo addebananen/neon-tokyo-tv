@@ -1,0 +1,6 @@
+--------- beginning of main
+--------- beginning of system
+01-02 08:37:58.296  4195  4195 I TheirBass: the record's bass: Turns
+01-02 08:37:58.851  4195  4195 I TheirBass: yours in 0.1 s
+01-02 08:38:05.677  4195  4195 I TheirBass: the record's in 1.2 s
+01-02 08:38:06.153  4195  4195 I TheirBass: the record's in 0.7 s

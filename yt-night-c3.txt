@@ -1,0 +1,5 @@
+01-01 15:35:44.229 10970 10970 I NeonYouTube: night: tested
+01-01 15:35:54.095 10970 10970 I NeonYouTube: night: asked after 300 min with no key, 0 begun by themselves
+01-01 15:36:09.890 10970 10970 I NeonYouTube: night: Continue watching holds aqz-KE-bpKQ at 27 s, where a key was last pressed
+01-01 15:36:09.890 10970 10970 I NeonYouTube: night: dark (no answer)
+01-01 15:36:13.937 10970 10970 I NeonYouTube: night: awake again

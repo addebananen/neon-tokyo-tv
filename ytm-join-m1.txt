@@ -1,0 +1,4 @@
+01-02 08:47:50.317  4195  4195 I NeonYouTube: gapless: into GHdj-vZQXl0
+01-02 08:47:54.727  4195  4195 I NeonYouTube: gapless: LPK0Wgv0kYw waits behind GHdj-vZQXl0
+01-02 08:47:59.860  4195  5484 I NeonYouTube: join: 3.0 s over each other, 4.5 s of silence left out
+01-02 08:48:02.668  4195  4195 I NeonYouTube: gapless: into LPK0Wgv0kYw

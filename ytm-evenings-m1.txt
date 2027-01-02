@@ -1,0 +1,8 @@
+01-02 08:35:08.732  4195  4279 I NeonYouTube: diary: 0 plays, 0 songs, 0 ms
+01-02 08:35:09.523  4195  4282 I NeonYouTube: diary: 0 evenings
+01-02 08:50:56.189 12246 12331 I NeonYouTube: diary: 7 plays, 6 songs, 52 ms
+01-02 08:50:56.366 12246 12331 I NeonYouTube: diary: 0 evenings
+01-02 08:51:41.280 12246 12424 I NeonYouTube: diary: 0 evenings
+01-02 08:51:43.930 12246 12354 I NeonYouTube: diary: tested with 64 songs
+01-02 08:51:47.544 12903 12936 I NeonYouTube: diary: 62 plays, 30 songs, 2 ms
+01-02 08:51:48.090 12903 13010 I NeonYouTube: diary: 4 evenings, one a year ago

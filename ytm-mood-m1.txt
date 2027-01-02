@@ -1,0 +1,4 @@
+01-02 08:35:10.475  4195  4282 I NeonYouTube: music moods: 12 (New releases, Charts, Energize, Workout, Feel good, Relax, Party, Commute, Romance, Sad, Focus, Sleep)
+01-02 08:35:25.833  4195  4195 I NeonYouTube: music moods: focused
+01-02 08:35:29.927  4195  4195 I NeonYouTube: music mood: New releases
+01-02 08:35:30.437  4195  4282 I NeonYtMusic: home (New releases): 3 shelves (Albums & singles, Music videos, New releases)

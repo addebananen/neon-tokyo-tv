@@ -1,0 +1,8 @@
+--------- beginning of main
+--------- beginning of system
+01-02 10:17:30.943  3402  3402 I NeonRecord: every: Football Tonight on Nordic Sport
+01-02 10:17:30.946  3402  3402 I NeonRecord: set: Football Tonight on Nordic Sport now
+01-02 10:17:30.948  3402  3402 I NeonRecord: set: Football Tonight on Nordic Sport at 2027-01-02 12.59
+01-02 10:17:30.951  3402  3815 I NeonRecord: recording: Football Tonight on Nordic Sport
+01-02 10:17:30.987  3402  3815 I NeonRecord: Football Tonight: the whole file is kept
+01-02 10:17:30.988  3402  3815 I NeonRecord: kept: Football Tonight, 2 MB

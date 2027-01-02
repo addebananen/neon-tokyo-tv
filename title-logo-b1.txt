@@ -1,0 +1,8 @@
+--------- beginning of main
+--------- beginning of system
+01-02 08:35:42.620  3440  3863 I TitleLogo: 500x88: dark false, half clear false, gain 1.00
+01-02 08:35:44.402  3440  3848 I TitleLogo: 498x105: dark false, half clear false, gain 1.00
+01-02 08:35:49.570  3440  3850 I TitleLogo: 499x279: dark false, half clear false, gain 1.12
+01-02 08:35:51.805  3440  3857 I TitleLogo: 500x81: dark false, half clear false, gain 1.00
+01-02 08:35:55.257  3440  3845 I TitleLogo: 500x151: dark true, half clear false, gain 1.00
+--------- beginning of crash

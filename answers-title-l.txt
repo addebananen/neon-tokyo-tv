@@ -1,0 +1,5 @@
+OK down: 2 presses, half within 683 ms, 95 of 100 within 683, slowest 683 on MainActivity (its own work: half 1, 95 of 100 within 1), its frame begun: half 179, 95 of 100 within 179, nothing changed after 1 more (last on MainActivity), no button gave under 1
+OK up: 2 presses, half within 994 ms, 95 of 100 within 994, slowest 994 on MainActivity (its own work: half 0, 95 of 100 within 0), its frame begun: half 925, 95 of 100 within 925
+arrow: 7 presses, half within 718 ms, 95 of 100 within 1892, slowest 1892 on MainActivity (its own work: half 2, 95 of 100 within 4), its frame begun: half 107, 95 of 100 within 1325
+Back: 3 presses, half within 698 ms, 95 of 100 within 936, slowest 936 on MainActivity (its own work: half 2, 95 of 100 within 9), its frame begun: half 654, 95 of 100 within 776
+1 buttons gave under a press

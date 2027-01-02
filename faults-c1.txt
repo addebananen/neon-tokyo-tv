@@ -1,0 +1,70 @@
+--------- beginning of main
+01-02 11:27:46.056  3216  3216 W NeonHealth: the fault watch begins
+--------- beginning of system
+01-02 11:28:03.761  3418  3418 W NeonHealth: arrow answered in 1454 ms (9 ms its own work) on YouTubeActivity
+01-02 11:28:13.545  3418  3418 W NeonHealth: arrow answered in 1197 ms (13 ms its own work) on YouTubeActivity
+01-02 11:28:20.736  3418  3418 W NeonHealth: arrow answered in 1292 ms (5 ms its own work) on YouTubeActivity
+01-02 11:28:23.387  3418  3418 W NeonHealth: arrow answered in 1126 ms (2 ms its own work) on YouTubeActivity
+01-02 11:28:27.713  3418  3418 W NeonHealth: OK down answered in 1060 ms (10 ms its own work) on YouTubeActivity
+01-02 11:28:30.031  3418  3418 W NeonHealth: OK up answered in 3378 ms (1 ms its own work) on YouTubeActivity
+01-02 11:28:43.321  3418  3418 W NeonHealth: arrow answered in 2373 ms (0 ms its own work) on YouTubeActivity
+01-02 11:28:43.351  3418  3490 W NeonHealth: STALL 5977 ms (seen 1 x) (on a core 1 % of it, in the queue for one 6 %) main thread at:
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at android.os.BinderProxy.transactNative(Native Method)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at android.os.BinderProxy.transact(BinderProxy.java:540)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at android.app.IActivityManager$Stub$Proxy.setServiceForeground(IActivityManager.java:6849)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at android.app.Service.startForeground(Service.java:744)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.core.content.ContextCompat$$ExternalSyntheticApiModelOutline0.m(SourceFile:16)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.common.util.Util$Api29.startForeground(Unknown Source:0)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.common.util.Util.setForegroundServiceNotification(Unknown Source:6)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.session.MediaNotificationManager.startForeground(Unknown Source:16)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.session.MediaNotificationManager.updateNotificationInternal(Unknown Source:17)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.session.MediaNotificationManager.lambda$updateNotification$6(Unknown Source:0)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.session.MediaNotificationManager.$r8$lambda$AzrVnmAxGUFQ2OSu9vRBG9qKwQ4(Unknown Source:0)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.session.MediaSessionImpl$$ExternalSyntheticLambda28.run(Unknown Source:19)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.common.util.Util.postOrRun(SourceFile:4)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.session.MediaNotificationManager.lambda$new$0(Unknown Source:2)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.session.MediaNotificationManager.$r8$lambda$9fOKMTiks0_4ZzQSTUbzHSzLJKQ(Unknown Source:0)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.session.MediaSessionImpl$$ExternalSyntheticLambda36.execute(Unknown Source:9)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.session.MediaNotificationManager.lambda$updateNotification$7(Unknown Source:29)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.session.MediaNotificationManager.$r8$lambda$buumm_xVh6KuEzVTNi7Lz3qTH48(Unknown Source:0)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.session.MediaSessionImpl$1$$ExternalSyntheticLambda0.run(Unknown Source:45)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.common.util.Util.postOrRun(SourceFile:4)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.session.MediaNotificationManager.updateNotification(Unknown Source:60)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.session.MediaSessionService.onUpdateNotification(SourceFile:4)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.session.MediaSessionService.onUpdateNotificationInternal(Unknown Source:8)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.session.MediaSessionService$MediaSessionListener.onNotificationRefreshRequired(Unknown Source:3)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.session.MediaSessionImpl.lambda$onNotificationRefreshRequired$20(Unknown Source:6)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.session.MediaSessionImpl.$r8$lambda$A_692H_O8CO8U8CXGFBfJ9-6W1U(Unknown Source:0)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.session.MediaSessionImpl$$ExternalSyntheticLambda1.run(Unknown Source:19)
+01-02 11:28:43.351  3418  3490 W NeonHealth:     at androidx.media3.common.util.Util.postOrRun(SourceFile:4)
+01-02 11:29:03.518  3418  3418 W NeonHealth: OK up answered in 1435 ms (1 ms its own work) on YouTubeActivity
+01-02 11:29:09.396  3418  3418 W NeonHealth: OK up answered in 1284 ms (1 ms its own work) on YouTubeActivity
+01-02 11:29:45.937  3418  3418 W NeonHealth: arrow answered in 1104 ms (1 ms its own work) on YouTubeActivity
+01-02 11:29:48.634  3418  3418 W NeonHealth: arrow answered in 1187 ms (1 ms its own work) on YouTubeActivity
+01-02 11:30:34.938  3418  3418 W NeonHealth: arrow answered in 1107 ms (1 ms its own work) on YouTubeActivity
+01-02 11:30:38.201  3418  3418 W NeonHealth: OK down answered in 962 ms (1 ms its own work) on YouTubeActivity
+01-02 11:30:48.609  3418  3418 W NeonHealth: OK up answered in 1206 ms (2 ms its own work) on YouTubeActivity
+01-02 11:30:59.232  3418  3418 W NeonHealth: Back answered in 992 ms (0 ms its own work) on YouTubeActivity
+01-02 11:31:02.121  3418  3418 W NeonHealth: Back answered in 1093 ms (0 ms its own work) on YouTubeActivity
+--------- beginning of crash
+01-02 11:31:20.610  3418  3418 W NeonHealth: arrow answered in 789 ms (2 ms its own work) on YouTubeActivity
+01-02 11:31:22.035  3418  3418 W NeonHealth: arrow answered in 615 ms (2 ms its own work) on YouTubeActivity
+01-02 11:31:49.014  3418  3418 W NeonHealth: arrow answered in 875 ms (2 ms its own work) on YouTubeActivity
+01-02 11:31:50.206  3418  3418 W NeonHealth: arrow answered in 571 ms (1 ms its own work) on YouTubeActivity
+01-02 11:31:51.893  3418  3418 W NeonHealth: arrow answered in 771 ms (14 ms its own work) on YouTubeActivity
+01-02 11:31:59.154  3418  3418 W NeonHealth: Back answered in 562 ms (2 ms its own work) on YouTubeActivity
+01-02 11:32:11.387  3418  3418 W NeonHealth: OK down answered in 487 ms (1 ms its own work) on YouTubeActivity
+01-02 11:33:08.152  3418  3418 W NeonHealth: Back answered in 469 ms (0 ms its own work) on YouTubeActivity
+01-02 11:33:32.709  3418  3418 W NeonHealth: OK down answered in 580 ms (1 ms its own work) on YouTubeActivity
+01-02 11:34:21.176  3418  3418 W NeonHealth: arrow answered in 746 ms (2 ms its own work) on YouTubeActivity
+01-02 11:34:22.616  3418  3418 W NeonHealth: arrow answered in 805 ms (1 ms its own work) on YouTubeActivity
+01-02 11:34:25.456  3418  3418 W NeonHealth: arrow answered in 1267 ms (1 ms its own work) on YouTubeActivity
+01-02 11:34:31.816  3418  3418 W NeonHealth: arrow answered in 891 ms (1 ms its own work) on YouTubeActivity
+01-02 11:34:34.181  3418  3418 W NeonHealth: arrow answered in 1419 ms (1 ms its own work) on YouTubeActivity
+01-02 11:34:37.251  3418  3418 W NeonHealth: arrow answered in 961 ms (1 ms its own work) on YouTubeActivity
+01-02 11:34:49.704  3418  3418 W NeonHealth: arrow answered in 554 ms (2 ms its own work) on YouTubeActivity
+01-02 11:34:53.971  3418  3418 W NeonHealth: arrow answered in 836 ms (3 ms its own work) on YouTubeActivity
+01-02 11:35:22.920  3418  3418 W NeonHealth: arrow answered in 527 ms (1 ms its own work) on YouTubeActivity
+01-02 11:35:32.986  3418  3418 W NeonHealth: arrow answered in 745 ms (3 ms its own work) on YouTubeActivity
+01-02 11:35:40.794  3418  3418 W NeonHealth: Back answered in 830 ms (0 ms its own work) on YouTubeActivity
+01-02 11:36:57.512 26314 26314 W NeonHealth: the fault watch ends

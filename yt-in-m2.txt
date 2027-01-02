@@ -1,0 +1,82 @@
+01-02 11:28:19.883  3355  3355 I NeonYouTube: stand-in account: being made
+01-02 11:28:23.140  3355  3355 W NeonYouTube: focus: nothing had it on the Home tab, its first card now does
+01-02 11:28:23.579  3355  3355 I NeonYouTube: stand-in account: 136 videos found
+01-02 11:28:25.962  3355  3355 I NeonYouTube: stand-in account: 136 videos, 10 channels, 4 playlists
+01-02 11:28:26.523  3355  3355 I NeonYouTube: stand-in account: ready
+01-02 11:28:45.299  3355  3355 I NeonYouTube: card menu rows: Play|Remove from Continue watching|Play next|Remove from History|Save to Watch later|More like this|Don't recommend rainbeary|Go to rainbeary|Add to queue|Save to playlist|Listen (sound only)|Share|Leave out “Continue watching”
+01-02 11:30:32.399  3355  3355 I NeonYouTube: card menu rows: Open the channel|Unsubscribe|Tell me when live|Your own name and colour
+01-02 11:30:38.269  3355  3355 I NeonYouTube: mine: UCxZK6iN6TXV69GeDQODVg6A chooses what leads Home
+01-02 11:31:27.574  3355  3355 I NeonYouTube: card menu rows: Open the channel|Unsubscribe|Tell me when live|Your own name and colour
+01-02 11:31:33.147  3355  3355 I NeonYouTube: mine: Home itself chooses what leads Home
+01-02 11:31:40.060  3355  3355 I NeonYouTube: card menu rows: Play from here|Put among your photos|Let it go
+01-02 11:31:45.130  3355  3355 I NeonYouTube: mine: neon-frame:1798889495784 chooses what leads Home
+01-02 11:32:14.357  3355  3355 I NeonYouTube: card menu rows: Play from here|Put among your photos|Let it go
+01-02 11:32:18.707  3355  3355 I NeonYouTube: mine: Home itself chooses what leads Home
+01-02 11:32:43.712  3355  3355 I NeonYouTube: card menu rows: Open the playlist|Play all|Shuffle|Leave out “Playlists”
+01-02 11:32:50.968  3355  3355 I NeonYouTube: card menu rows: Open the playlist|Play all|Shuffle|Leave out “Playlists”
+01-02 11:32:58.220  3355  3355 I NeonYouTube: card menu rows: Open the playlist|Play all|Shuffle|Rename|Delete the playlist “Harbour Days”|Leave out “Playlists”
+01-02 11:33:11.200  3355  6367 I NeonYouTube: account: PLstandin0harbourdays has another name
+01-02 11:33:16.521  3355  3355 I NeonYouTube: card menu rows: Open the playlist|Play all|Shuffle|Rename|Delete the playlist “Harbour Days2”|Leave out “Playlists”
+01-02 11:33:35.663  3355  3355 I NeonYouTube: card menu rows: Play|Play next|Remove from “Harbour Days2”|Save to Watch later|More like this|Don't recommend Chill City Pop|Go to Chill City Pop|Add to queue|Save to playlist|Listen (sound only)|Share
+01-02 11:33:40.348  3355  6367 I NeonYouTube: account: PLstandin0harbourdays off UtoIt_avo3M
+01-02 11:33:53.053  3355  3355 I NeonYouTube: card menu rows: Open the playlist|Play all|Shuffle|Rename|Delete the playlist “Harbour Days2”|Leave out “Playlists”
+01-02 11:34:00.022  3355  3355 I NeonYouTube: card menu rows: Play|Play next|Remove from Watch later|Clear watched · 3|More like this|Don't recommend Beat Flickers City Pop びーふりちゃんねる|Go to Beat Flickers City Pop びーふりちゃんねる|Add to queue|Save to playlist|Listen (sound only)|Share|Leave out “Watch later”
+01-02 11:34:09.452  3355  6367 I NeonYouTube: account: WL off FJiZDOSvLC0
+01-02 11:34:09.454  3355  6367 I NeonYouTube: account: WL off 3E9NNRo1op8
+01-02 11:34:09.454  3355  6368 I NeonYouTube: account: WL off qInwsbB5lPU
+01-02 11:34:10.090  3355  3355 I NeonYouTube: focus: lost as the rows changed, given to the row nearest it
+01-02 11:34:18.952  3355  3355 I NeonYouTube: card menu rows: Play|Play next|Remove from Watch later|More like this|Don't recommend DJ HASEBE|Go to DJ HASEBE|Add to queue|Save to playlist|Listen (sound only)|Share|Leave out “Watch later”
+01-02 11:34:54.877  3355  6368 I NeonYouTube: new playlist "DJ HASEBE" with CAyfKK1dEYE: made
+01-02 11:34:54.877  3355  6368 I NeonYouTube: account: its playlists changed
+01-02 11:35:05.095  3355  3355 I NeonYouTube: card menu rows: Play|Play next|Remove from Watch later|More like this|Don't recommend DJ HASEBE|Go to DJ HASEBE|Add to queue|Save to playlist|Listen (sound only)|Share|Leave out “Watch later”
+01-02 11:35:15.815  3355  3355 I NeonYouTube: account: Accounts
+01-02 11:35:25.554  3355  3355 I NeonYouTube: account: Phone
+01-02 11:35:27.939  3355  3355 I NeonYouTube: account: History
+01-02 11:35:32.786  3355  6368 I NeonYouTube: account: history paused: refused
+01-02 11:35:40.303  3355  6368 I NeonYouTube: account: history cleared: refused
+01-02 11:35:43.398  3355  3355 I NeonYouTube: stand-in account: being made
+01-02 11:35:44.227  3355  3355 I NeonYouTube: stand-in account: 139 videos found
+01-02 11:35:44.896  3355  3355 I NeonYouTube: stand-in account: 139 videos, 10 channels, 4 playlists
+01-02 11:35:44.901  3355  3355 I NeonYouTube: stand-in account: ready
+01-02 11:35:44.943  3355  3355 I NeonYouTube: on this TV: new playlist 'Slow evenings' (p1)
+01-02 11:35:45.065  3355  3355 I NeonYouTube: move in: asked, 4 videos in Watch later, 3 likes, 1 playlist
+01-02 11:35:57.693  3355  3355 I NeonYouTube: account: Accounts
+01-02 11:36:10.992  3355  3355 I NeonYouTube: move in: 10 things
+01-02 11:36:10.993  3355  8884 I NeonYouTube: account: WL on 1EQdOo6esq8
+01-02 11:36:11.691  3355  8884 I NeonYouTube: account: WL on 0zpVK97fX7Y
+01-02 11:36:12.234  3355  8872 I NeonYouTube: account: WL on uBiC75zccQE
+01-02 11:36:12.586  3355  8872 I NeonYouTube: account: WL on KzxaTIQyJn4
+01-02 11:36:12.937  3355  8872 I NeonYouTube: account: aovqcpHVPZc liked
+01-02 11:36:13.289  3355  8872 I NeonYouTube: account: o6__EfGzF5w liked
+01-02 11:36:13.641  3355  8872 I NeonYouTube: account: WGaKkESNJiA liked
+01-02 11:36:13.995  3355  8872 I NeonYouTube: new playlist "Slow evenings" with MLBkvBJN1b8: made
+01-02 11:36:13.995  3355  8872 I NeonYouTube: account: its playlists changed
+01-02 11:36:14.347  3355  8884 I NeonYouTube: account: PLstandin525464115748 on 2zr1YoFHoW0
+01-02 11:36:14.698  3355  8884 I NeonYouTube: account: PLstandin525464115748 on HZcCVYHoISs
+01-02 11:36:15.050  3355  3355 I NeonYouTube: move in: 10 of 10 taken
+01-02 11:36:31.431  3355  3355 I NeonYouTube: stand-in account: ready
+01-02 11:37:12.842  3355  3355 I NeonYouTube: card menu rows: Play|Play next|Save to Watch later|More like this|Not interested|Don't recommend Star Wars and 2 more|Go to Star Wars and 2 more|Add to queue|Save to a playlist on this TV|Listen (sound only)|Share|Leave out “Trailers”
+01-02 11:37:17.661  3355  3355 I NeonYouTube: mine: "trailers" taken up, row 2 of 10
+01-02 11:37:27.456  3355  3355 I NeonYouTube: mine: home, "trailers" put down as row 1
+01-02 11:37:33.751  3355  3355 I NeonYouTube: card menu rows: Play|Play next|Save to Watch later|More like this|Not interested|Don't recommend Star Wars and 2 more|Go to Star Wars and 2 more|Add to queue|Save to a playlist on this TV|Listen (sound only)|Share|Leave out “Trailers”
+01-02 11:37:48.272  3355  3355 I NeonYouTube: mine: home, "trailers" left out
+01-02 11:38:59.758  3355  3355 I NeonYouTube: mine: told that "music videos" can be moved or left out
+01-02 11:39:04.915  3355  3355 I NeonYouTube: mine: told that "gaming" can be moved or left out
+01-02 11:39:08.819  3355  3355 I NeonYouTube: card menu rows: Play|Play next|Save to Watch later|More like this|Not interested|Don't recommend NBA|Go to NBA|Add to queue|Save to a playlist on this TV|Listen (sound only)|Share|Leave out “Gaming”|Bring back the row left out
+01-02 11:39:14.764  3355  3355 I NeonYouTube: mine: 5SHSHMKjrSw in your row, 1 there
+01-02 11:39:38.168  3355  3355 I NeonYouTube: card menu rows: Play|Play next|Save to Watch later|More like this|Not interested|Don't recommend Nocturnal Records|Go to Nocturnal Records|Add to queue|Save to a playlist on this TV|Listen (sound only)|Share|Leave out “Music videos”|Bring back the row left out
+01-02 11:39:43.855  3355  3355 I NeonYouTube: mine: uVGslYOB4XY in your row, 2 there
+01-02 11:39:58.900  3355  3355 I NeonYouTube: card menu rows: Play|Play next|Save to Watch later|More like this|Not interested|Don't recommend NBA|Go to NBA|Add to queue|Save to a playlist on this TV|Listen (sound only)|Share|Move it along the row|Larger cards in this row|Its name and colour|Leave out “Your row”|Bring back the row left out
+01-02 11:40:12.766  3355  3355 I NeonYouTube: mine: 5SHSHMKjrSw taken up in your row
+01-02 11:40:20.215  3355  3355 I NeonYouTube: mine: your row in its own order, 2 there
+01-02 11:40:26.032  3355  3355 I NeonYouTube: card menu rows: Play|Play next|Save to Watch later|More like this|Not interested|Don't recommend NBA|Go to NBA|Add to queue|Save to a playlist on this TV|Listen (sound only)|Share|Move it along the row|Larger cards in this row|Its name and colour|Leave out “Your row”|Bring back the row left out
+01-02 11:40:40.730  3355  3355 I NeonYouTube: mine: your row in larger cards
+01-02 11:40:46.841  3355  3355 I NeonYouTube: card menu rows: Play|Play next|Save to Watch later|More like this|Not interested|Don't recommend NBA|Go to NBA|Add to queue|Save to a playlist on this TV|Listen (sound only)|Share|Move it along the row|Smaller cards in this row|Its name and colour|Leave out “Your row”|Bring back the row left out
+01-02 11:41:10.822  3355  3355 I NeonYouTube: mine: own-row has a name of one's own
+01-02 11:41:31.849  3355  3355 I NeonYouTube: card menu rows: Open the playlist|Play|Shuffle|Play next|Add to queue|Start radio|Save on this TV|Your own name and colour|Leave out “Today's biggest hits”
+01-02 11:41:39.185  3355  3355 I NeonYouTube: mine: VLRDCLAK5uy_lh9j06SFv0SNONsFwBtUqWDyqFZLIfMAE on the wall, 1 hang there
+01-02 11:41:43.558  3355  3355 I NeonYouTube: card menu rows: Open the playlist|Play|Shuffle|Play next|Add to queue|Start radio|Save on this TV|Your own name and colour|Leave out “Today's biggest hits”
+01-02 11:41:49.262  3355  3355 I NeonYouTube: mine: VLRDCLAK5uy_lh9j06SFv0SNONsFwBtUqWDyqFZLIfMAE by the door, 1 there
+01-02 11:42:40.158  3355  3355 I NeonYouTube: card menu rows: Open the playlist|Play|Shuffle|Play next|Add to queue|Start radio|Save on this TV|Your own name and colour|Leave out “Today's biggest hits”
+01-02 11:42:56.530  3355  3355 I NeonYouTube: mine: VLRDCLAK5uy_lh9j06SFv0SNONsFwBtUqWDyqFZLIfMAE has a colour of one's own
+01-02 11:43:08.467  3355  3355 I NeonYouTube: mine: VLRDCLAK5uy_lh9j06SFv0SNONsFwBtUqWDyqFZLIfMAE has a name of one's own

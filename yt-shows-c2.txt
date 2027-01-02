@@ -1,0 +1,9 @@
+01-02 02:48:44.723  3235  3235 I NeonYouTube: home leads with Pick ETnhTEOJ3qQ, Picked for you
+01-02 02:51:16.445  3235  3235 I NeonYouTube: show: page of "Crash Course Computer Science", 1 known, on O5nskjZ_GoI
+01-02 02:51:17.774  3235  3235 I NeonYouTube: show: a wide picture, 1280 x 720
+01-02 02:51:18.846  3235  3235 I NeonYouTube: show: a wide picture, 1280 x 720
+01-02 02:51:21.818  3235  6618 I NeonYouTube: show: 2 numbers were missing, 0 still are
+01-02 02:51:21.819  3235  6618 I NeonYouTube: show: 40 episodes of "Crash Course Computer Science" in 6 pages, 5169 ms
+01-02 02:51:38.404 12174 12174 I NeonYouTube: home leads with Next LN0ucKNX0hc, Next episode
+01-02 02:51:46.637 12174 12174 I NeonYouTube: your series: 1 on Home
+01-02 02:51:47.373 12174 12288 I NeonYouTube: because you watched: 0 rows from 1 videos, too few fit: O5nskjZ_GoI 0 of 30

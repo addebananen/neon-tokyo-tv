@@ -1,0 +1,8 @@
+--------- beginning of system
+--------- beginning of crash
+01-02 08:38:24.116  3440  3440 I NeonMore: focus Dune: Part Two
+01-02 08:38:27.796  3440  3440 I NeonMore: open Dune: Part Two
+01-02 08:38:24.116  3440  3440 I NeonMore: focus Dune: Part Two
+01-02 08:38:27.796  3440  3440 I NeonMore: open Dune: Part Two
+01-02 08:38:53.141  3440  3440 I NeonMore: focus Timothée Chalamet
+01-02 08:38:55.721  3440  3440 I NeonMore: open Timothée Chalamet

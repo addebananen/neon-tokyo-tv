@@ -1,0 +1,4 @@
+01-02 10:12:41.265  3402  3402 I NeonLive: replay: Hockey Live 60 s behind live
+01-02 10:12:43.247  3402  3402 I NeonLive: replay: Hockey Live 90 s behind live
+01-02 10:12:45.270  3402  3402 I NeonLive: replay: stops before Lulea's goal, 93 s behind live
+01-02 10:12:45.272  3402  3402 I NeonLive: replay: Hockey Live 93 s behind live

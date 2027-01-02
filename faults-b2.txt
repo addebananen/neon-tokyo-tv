@@ -1,0 +1,73 @@
+--------- beginning of main
+--------- beginning of system
+01-02 10:08:48.398  3190  3190 W NeonHealth: the fault watch begins
+01-02 10:10:13.871  3402  3402 W NeonHealth: arrow answered in 402 ms (1 ms its own work) on MainActivity
+01-02 10:10:56.631  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:10:57.387  3402  3402 W NeonHealth: OK up answered in 808 ms (1 ms its own work) on MainActivity
+01-02 10:10:58.351  3402  3402 W NeonHealth: OK up answered in 917 ms (1 ms its own work) on MainActivity
+01-02 10:11:02.250  3402  3402 W NeonHealth: arrow answered in 552 ms (1 ms its own work) on MainActivity
+01-02 10:11:04.524  3402  3402 W NeonHealth: arrow answered in 458 ms (2 ms its own work) on MainActivity
+01-02 10:11:19.236  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:11:54.749  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:11:55.731  3402  3402 W NeonHealth: OK up answered in 951 ms (0 ms its own work) on MainActivity
+01-02 10:12:54.692  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:12:55.152  3402  3402 W NeonHealth: OK up answered in 885 ms (1 ms its own work) on MainActivity
+01-02 10:13:27.888  3402  3402 W NeonHealth: OK down answered in 409 ms (1 ms its own work) on MainActivity
+01-02 10:13:58.254  3402  3402 W NeonHealth: arrow answered in 402 ms (0 ms its own work) on MainActivity
+01-02 10:14:05.102  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:14:05.501  3402  3402 W NeonHealth: OK up answered in 408 ms (0 ms its own work) on MainActivity
+01-02 10:14:10.944  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:14:14.040  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:14:23.687  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:14:24.579  3402  3402 W NeonHealth: OK up answered in 866 ms (0 ms its own work) on MainActivity
+01-02 10:14:44.190  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:14:44.600  3402  3402 W NeonHealth: OK up answered in 420 ms (0 ms its own work) on MainActivity
+01-02 10:14:45.739  3402  3402 W NeonHealth: OK up answered in 722 ms (0 ms its own work) on MainActivity
+01-02 10:14:54.115  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:14:54.833  3402  3402 W NeonHealth: OK up answered in 706 ms (0 ms its own work) on MainActivity
+01-02 10:14:55.982  3402  3402 W NeonHealth: OK up answered in 1004 ms (0 ms its own work) on MainActivity
+01-02 10:14:58.790  3402  3402 W NeonHealth: arrow answered in 524 ms (1 ms its own work) on MainActivity
+01-02 10:15:00.970  3402  3402 W NeonHealth: arrow answered in 577 ms (3 ms its own work) on MainActivity
+01-02 10:15:05.203  3402  3402 W NeonHealth: arrow answered in 495 ms (0 ms its own work) on MainActivity
+01-02 10:15:11.369  3402  3402 W NeonHealth: arrow answered in 669 ms (1 ms its own work) on MainActivity
+01-02 10:15:14.021  3402  3402 W NeonHealth: arrow answered in 569 ms (0 ms its own work) on MainActivity
+01-02 10:15:21.951  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:15:22.787  3402  3402 W NeonHealth: OK up answered in 894 ms (0 ms its own work) on MainActivity
+01-02 10:15:27.298  3402  3402 W NeonHealth: arrow answered in 487 ms (0 ms its own work) on MainActivity
+01-02 10:15:31.464  3402  3402 W NeonHealth: arrow answered in 460 ms (1 ms its own work) on MainActivity
+01-02 10:15:35.343  3402  3402 W NeonHealth: arrow answered in 445 ms (0 ms its own work) on MainActivity
+01-02 10:15:39.825  3402  3402 W NeonHealth: arrow answered in 492 ms (1 ms its own work) on MainActivity
+01-02 10:15:42.269  3402  3402 W NeonHealth: arrow answered in 469 ms (0 ms its own work) on MainActivity
+01-02 10:15:46.996  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:15:47.899  3402  3402 W NeonHealth: OK up answered in 849 ms (0 ms its own work) on MainActivity
+01-02 10:15:51.805  3402  3402 W NeonHealth: arrow answered in 565 ms (0 ms its own work) on MainActivity
+01-02 10:15:53.689  3402  3402 W NeonHealth: arrow answered in 447 ms (1 ms its own work) on MainActivity
+01-02 10:15:56.475  3402  3402 W NeonHealth: arrow answered in 466 ms (1 ms its own work) on MainActivity
+01-02 10:15:58.637  3402  3402 W NeonHealth: arrow answered in 516 ms (0 ms its own work) on MainActivity
+01-02 10:16:18.375  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:16:19.096  3402  3402 W NeonHealth: OK up answered in 768 ms (0 ms its own work) on MainActivity
+01-02 10:16:23.008  3402  3402 W NeonHealth: arrow answered in 405 ms (0 ms its own work) on MainActivity
+01-02 10:16:25.676  3402  3402 W NeonHealth: arrow answered in 541 ms (0 ms its own work) on MainActivity
+01-02 10:16:27.412  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:16:46.577  3402  3402 W NeonHealth: OK up answered in 703 ms (0 ms its own work) on MainActivity
+01-02 10:17:02.437  3402  3402 W NeonHealth: OK up answered in 494 ms (0 ms its own work) on MainActivity
+01-02 10:17:05.905  3402  3402 W NeonHealth: OK down answered in 520 ms (0 ms its own work) on MainActivity
+01-02 10:17:26.169  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:17:27.152  3402  3402 W NeonHealth: OK up answered in 989 ms (0 ms its own work) on MainActivity
+01-02 10:17:27.824  3402  3402 W NeonHealth: OK up answered in 972 ms (0 ms its own work) on MainActivity
+01-02 10:17:34.415  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:17:35.291  3402  3402 W NeonHealth: OK up answered in 882 ms (0 ms its own work) on MainActivity
+01-02 10:17:42.022  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:18:09.830  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:18:34.994  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:18:45.870  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:19:04.718  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:19:18.418  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:19:32.100  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:19:43.802  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:20:02.255  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:20:32.468  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:21:32.267  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:22:21.369  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:22:26.323  3402  3402 I NeonFocus: a sheet's keys are guarded
+01-02 10:22:36.712  3321  3321 W NeonHealth: the fault watch ends

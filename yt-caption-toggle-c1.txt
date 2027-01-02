@@ -1,0 +1,2 @@
+01-02 11:32:10.908  3418  3418 I NeonYouTube: note: Captions off
+01-02 11:32:15.336  3418  3418 I NeonYouTube: note: English captions · hold OK for languages and size

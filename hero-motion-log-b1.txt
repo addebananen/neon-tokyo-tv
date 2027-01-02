@@ -1,0 +1,2 @@
+01-02 08:36:59.745  3440  3440 I NeonFilm: hero trailer: none found
+01-02 08:38:10.216  3440  3440 I NeonFilm: hero trailer: none found

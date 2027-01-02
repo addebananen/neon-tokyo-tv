@@ -1,0 +1,7 @@
+--------- beginning of main
+--------- beginning of system
+01-01 15:38:20.220  3523  3523 I NeonSubs: phone code shown
+01-01 15:38:20.220  3523  3523 I NeonSubs: phone page :8095/bqzwa3
+01-01 15:38:22.468  3523 17408 I NeonSubs: phone subtitle: 70 bytes, srt, en
+01-01 15:38:22.469  3523  3523 I NeonSubs: phone subtitle added: true
+01-01 15:38:22.472  3523  3523 I NeonSubs: beside the film: 1 lines, it plays on

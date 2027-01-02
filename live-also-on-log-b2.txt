@@ -1,0 +1,2 @@
+01-02 10:19:40.346  3402  3402 I NeonLive: also on: SHL: Luleå – Frölunda 13:34 on Hockey Live, reminder set
+01-02 10:19:51.725  3402  3402 I NeonLive: also on: SHL: Luleå – Frölunda 13:34 on Hockey Live, reminder off
