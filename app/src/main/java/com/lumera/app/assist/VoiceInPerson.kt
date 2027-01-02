@@ -19,7 +19,7 @@ internal fun lightOf(v: AssistVoice): Color = lerp(v.kin().light, v.kin().deep, 
 
 /** The one with this voice, in person and up close: it comes down as it is looked at, and greets. */
 @Composable
-internal fun VoiceInPerson(voice: AssistVoice) {
+internal fun VoiceInPerson(voice: AssistVoice, /** Waves each time this goes up: it was chosen. */ hello: Int = 0) {
     val buddy = remember(voice) { Buddy(voice.kin()) }
     val frame = remember { mutableIntStateOf(0) }
     val still = OsAccess.still
@@ -36,6 +36,7 @@ internal fun VoiceInPerson(voice: AssistVoice) {
             frame.intValue++
         }
     }
+    LaunchedEffect(hello) { if (hello > 0 && !still) buddy.begin(Act.Hello) }
     val kin = buddy.kin
     Canvas(Modifier.fillMaxSize()) {
         frame.intValue

@@ -498,6 +498,7 @@ internal fun VoiceStep(profile: HomeProfile, hands: GuideHands, onNext: () -> Un
     val onward = remember { FocusRequester() }
     var at by remember { mutableStateOf<AssistVoice?>(null) }
     var has by remember { mutableStateOf(false) }
+    var met by remember { mutableIntStateOf(0) }
     WelcomeFocus(first, "voice") { has }
     val shown = at ?: mine
     val name = AssistPrefs.name(context, profile.id)
@@ -510,7 +511,7 @@ internal fun VoiceStep(profile: HomeProfile, hands: GuideHands, onNext: () -> Un
         Column(Modifier.weight(1f).fillMaxHeight()) {
             BasicText("Someone to talk to", style = WelcomeTitle)
             Spacer(Modifier.height(8.dp))
-            BasicText("Ask for a film, a game, a timer or the lamps. Who would you like to answer?", style = WelcomeWords, modifier = Modifier.widthIn(max = WelcomeWide))
+            BasicText("Ask for a film, a timer or the lamps. Who answers?", maxLines = 1, style = WelcomeWords, modifier = Modifier.widthIn(max = WelcomeWide))
             Spacer(Modifier.height(14.dp))
             offers.chunked(2).forEachIndexed { r, pair ->
                 if (r > 0) Spacer(Modifier.height(8.dp))
@@ -520,7 +521,7 @@ internal fun VoiceStep(profile: HomeProfile, hands: GuideHands, onNext: () -> Un
                             v.title, inUse = v == mine, modifier = if (v == mine) Modifier.focusRequester(first) else Modifier, waiting = v == mine && !has,
                             onFocus = { has = true; at = v },
                             onPick = {
-                                mine = v
+                                mine = v; met++
                                 AssistPrefs.setVoice(context, profile.id, v)
                                 Assist.meet(v, AssistPrefs.swedishBefore(context))
                                 Log.i("OsGuide", "answers: ${v.name}")
@@ -531,11 +532,6 @@ internal fun VoiceStep(profile: HomeProfile, hands: GuideHands, onNext: () -> Un
                 }
             }
             Spacer(Modifier.weight(1f))
-            BasicText(
-                (at?.let { "${it.says}." } ?: if (here) "Hold the microphone on the remote and say what you want." else "Its voice and ears are fetched once, 820 MB. Nothing you say leaves the box.").noWidow(),
-                style = guideWords(13f, 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = WelcomeWide)
-            )
-            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val set = (here || coming) && may
                 WelcomeButton(if (set) "Continue with $name" else "Let $name hear and speak", Modifier.focusRequester(onward), primary = true, onFocus = { if (it) { has = true; at = null } }) {
@@ -546,7 +542,14 @@ internal fun VoiceStep(profile: HomeProfile, hands: GuideHands, onNext: () -> Un
             }
             Spacer(Modifier.height(WelcomeFoot))
         }
-        AtTheTv(1.08f, lightOf(shown), shown) { VoiceInPerson(shown) }
+        Column {
+            AtTheTv(1.08f, lightOf(shown), shown) { VoiceInPerson(shown, met) }
+            Spacer(Modifier.height(6.dp))
+            BasicText(
+                at?.let { "${it.says}." } ?: if (here) "Hold the microphone on the remote, and say it." else "Fetched once, 820 MB. What you say never leaves the box.",
+                style = guideWords(13f, 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(350.dp)
+            )
+        }
     }
 }
 
