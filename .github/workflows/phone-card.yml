@@ -6,7 +6,8 @@ name: Phone card
 
 on:
   push:
-    branches: ['claude/**']
+    # (the OS's own branch: every other one got its phone/ by merging that, and walked the same again)
+    branches: ['claude/project-thread-a33w5v']
     paths:
       - 'phone/**'
       - '.github/workflows/phone-card.yml'
