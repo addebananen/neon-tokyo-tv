@@ -71,7 +71,7 @@ internal object BuddyProps {
                 val high = c.y - r * (high * 1.02f - 1f); val p = Offset(c.x + r * (-1.7f * (1f - come) + 0.03f * sin(t * 2f) * (1 - sit) + 2.3f * off), high - r * (1.62f - 0.56f * sit + 0.9f * off + 0.05f * sin(t * 1.6f) * (1f - sit)))
                 cloud(this, c + Offset(r * (1.55f - 0.10f * (s % 9f) * 0.5f), -r * 0.86f), r * 0.24f * smooth(0f, 0.5f, s) * (1f - smooth(2.7f, 3.0f, k) * (1f - smooth(4.6f, 5.2f, k))), 0.80f * fade)
                 if (al > 0.01f) { rotate(14f * off, p) { cloud(this, p, r * (0.52f + 0.16f * sit * (1f - off)) * there, al, locks = sit * (1f - smooth(0f, 0.12f, off))) } }
-                val b = (k - 2.52f) / 0.5f; if (b in 0f..1f) for (e in 0 until 3) { val o = c + Offset(r * (0.04f + 0.05f * e + 0.10f * b), r * (0.12f - 0.28f * e - 0.45f * b)); drawCircle(Color.White.copy(alpha = 0.9f * fade), r * 0.09f * (1f - b), o) } }
+                val b = (k - 2.52f) / 0.5f; if (b in 0f..1f) for (e in 0 until 3) { val o = c + Offset(r * (0.02f + 0.02f * e + 0.10f * b), r * (-0.02f - 0.20f * e - 0.45f * b)); drawCircle(Color.White.copy(alpha = 0.9f * fade), r * 0.075f * smooth(0f, 0.15f, b) * (1f - b), o) } }
             Act.Coin -> {
                 val u = ((s - 0.16f) / 0.9f).coerceIn(0f, 1f); val h = 4 * u * (1 - u); val land = smooth(1.06f, 1.2f, s); val off = smooth(2.18f, 2.50f, s); val p = c + Offset(r * (1.06f * (1f - u) + 1.15f * off), r * (0.14f * (1f - u) - 1.05f * u - 1.34f * h - 0.5f * off * (1f - off) * 2f + 1.3f * off * off))
                 val q = smooth(0.0f, 0.06f, s) * fade; val z = 1f - smooth(2.34f, 2.52f, s); if (z < 0.02f) return@with; val w = if (land > 0f) 1f else abs(cos(u * 5.5f * TAU / 2)).coerceAtLeast(0.10f); val rr = r * 0.40f * z
@@ -126,7 +126,7 @@ internal object BuddyProps {
         // (the thread, until it is let go of)
         val th = 1f - smooth(0.72f, 0.84f, s); if (th > 0f) drawLine(kin.light.copy(alpha = 0.7f * th * al), Offset(p.x, p.y - q), Offset(p.x - r * 0.1f, p.y - q - r * 4f), r * 0.05f)
         rotate(swing, p - Offset(0f, q)) {
-            if (rings > 0.1f) for (side in intArrayOf(-1, 1)) for (i in 0 until 3) { val an = -PI.toFloat() / 2 + side * (0.75f + 0.34f * i); val v = Offset(cos(an), sin(an)); drawLine(Gold.copy(alpha = 0.95f * rings * al), p + v * (q * 1.34f), p + v * (q * (1.56f + 0.10f * sin(s * 60f + i))), q * 0.10f, StrokeCap.Round) }
+            if (rings > 0.1f) for (side in intArrayOf(-1, 1)) for (i in 0 until 3) { val an = -PI.toFloat() / 2 + side * (0.14f + 0.22f * i); val v = Offset(cos(an), sin(an)); drawLine(Gold.copy(alpha = 0.95f * rings * al), p + v * (q * 1.34f), p + v * (q * (1.56f + 0.10f * sin(s * 60f + i))), q * 0.10f, StrokeCap.Round) }
             if (bells) for (side in intArrayOf(-1, 1)) drawCircle(Brush.verticalGradient(listOf(Gold, Color(0xFFD98A2B)), p.y - q * 1.2f, p.y - q * 0.5f), q * 0.30f * (1 - tuck), p + Offset(side * q * 0.62f, -q * 0.84f), alpha = al)
             drawCircle(Color.Black.copy(alpha = 0.28f * al * (1 - tuck)), q * 1.04f, p + Offset(0f, r * 0.07f))
             face(this, p, q, smooth(0.72f, 1.32f, s), kin.light, kin.deep, al, 1f - tuck)
