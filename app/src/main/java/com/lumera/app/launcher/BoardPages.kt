@@ -380,7 +380,7 @@ internal fun glyphOf(kind: BoardKind): Glyph = when (kind) {
     BoardKind.Lights -> Glyph.Bulb
     BoardKind.Sky -> Glyph.Sun
     BoardKind.Weather -> Glyph.Cloud
-    BoardKind.Agenda -> Glyph.Calendar
+    BoardKind.Agenda -> Glyph.Clock
     BoardKind.Hockey -> Glyph.Hockey
     BoardKind.Extra -> Glyph.Sparkle
 }

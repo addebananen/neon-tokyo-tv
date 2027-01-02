@@ -198,11 +198,12 @@ private fun DrawScope.rim(lit: Float, corner: Dp) {
  */
 private fun DrawScope.onGlass(art: ImageBitmap?, color: Color, lit: Float) {
     val d = ShelfUnder.toPx() * 0.86f
-    val k = 0.34f + 0.3f * lit
+    // (a bright picture came back as a bar of its own colour, round 71)
+    val k = 0.22f + 0.16f * lit
     // (under the glass's bright edge, never over it)
     val edge = 1.4.dp.toPx()
     if (art != null) {
-        val steps = 8
+        val steps = 12
         val slice = (art.height * 0.09f).toInt().coerceAtLeast(steps)
         drawContext.canvas.save()
         drawContext.transform.translate(0f, size.height * 2f + edge)

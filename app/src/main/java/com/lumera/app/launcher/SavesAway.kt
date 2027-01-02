@@ -223,9 +223,10 @@ internal fun SavesSheet(onClose: () -> Unit) {
                             }
                         }
                         Spacer(Modifier.height(18.dp))
+                        // (a copy just taken is said by the row above it, once)
                         // (three lines' room kept for it, as long as what came of a file can be: nothing moves as the phone begins)
                         Box(Modifier.height(64.dp), contentAlignment = Alignment.TopStart) {
-                            Crossfade(if (stickAt != null) stickAt!! else if (busy && waits) "At it with your phone" else said.orEmpty().ifEmpty { if (opened && !busy) "The page is open on your phone" else "" }, animationSpec = tween(220), label = "SavesSaid") { w ->
+                            Crossfade(if (stickAt != null) stickAt!! else if (busy && waits) "At it with your phone" else (if (on && !badly && said == "A copy is on ${st?.stick?.label}. New ones come by themselves after you play") "" else said.orEmpty()).ifEmpty { if (opened && !busy) "The page is open on your phone" else "" }, animationSpec = tween(220), label = "SavesSaid") { w ->
                                 if (w.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (busy || stickAt != null) { LookingDot(); Spacer(Modifier.width(10.dp)) }
                                     // (bad news is not in the colour of good news)

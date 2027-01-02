@@ -170,7 +170,12 @@ internal object Assist : VoiceHears {
         work?.cancel()
         hush()
         quiet()
-        if (!VoiceLink.here(c)) return fetch(c)
+        if (!VoiceLink.here(c)) {
+            // (already on its way behind a page: it is shown again, never fetched twice)
+            val on = fetched ?: return fetch(c)
+            if (!Island.toldHere) { fetched = null; face = Face.Fetching(on) }
+            return
+        }
         listen(hold)
         // (the calendar is read again as one begins to speak: it is there when it is asked for)
         Calendars.refresh(c, profile)
@@ -191,10 +196,13 @@ internal object Assist : VoiceHears {
     private val tooLong = Runnable { if (face is Face.Listening || face is Face.Thinking) { Log.w(TAG, "nothing came back"); close() } }
 
     private fun fetch(c: Context) {
-        face = Face.Fetching(0f)
+        // (the page that tells of it itself is open: nothing stands over it, and Back belongs to the page)
+        if (Island.toldHere) fetched = 0f else face = Face.Fetching(0f)
         scope.launch {
             val ok = withContext(Dispatchers.IO) { VoiceLink.fetch(c) { x -> main.post { if (face is Face.Fetching) face = Face.Fetching(x) else fetched = x } } }
+            val aside = fetched != null && Island.toldHere
             fetched = null
+            if (aside) com.lumera.app.os.OsNote.say(c, if (ok) "The voice is here. Hold the microphone and talk" else "The download stopped. Press again", long = true)
             if (ok) { learn(); if (face is Face.Fetching) show(Reply(Glyph.Mic, if (sv) "Nu hör jag dig" else "I can hear you now", if (sv) "Håll knappen och säg till exempel ”sätt en timer på tio minuter”" else "Hold the button and say, for example, “set a timer for ten minutes”")) }
             else if (face is Face.Fetching) { face = Face.Fetching(0f, trouble = true); main.postDelayed({ if ((face as? Face.Fetching)?.trouble == true) close() }, 5_000L) }
         }
@@ -203,6 +211,9 @@ internal object Assist : VoiceHears {
     /** How much of it is here while it is fetched behind another screen (Settings says it). */
     var fetched by mutableStateOf<Float?>(null)
         private set
+
+    /** What is being fetched goes on behind the page that tells of it. */
+    fun aside() { (face as? Face.Fetching)?.let { if (!it.trouble) { fetched = it.share; face = Face.None } } }
 
     fun fetchNow() { box?.let { if (!VoiceLink.here(it) && face !is Face.Fetching && fetched == null) fetch(it) } }
 
@@ -213,7 +224,7 @@ internal object Assist : VoiceHears {
         scope.launch { var x = 0f; while (face is Face.Listening) { x += 0.35f; level.floatValue = (0.5f + 0.45f * kotlin.math.sin(x)) * (0.6f + 0.4f * kotlin.math.sin(x * 2.7f)); delay(33) } }
     }
 
-    internal fun pretendFetching(x: Float) { face = Face.Fetching(x) }
+    internal fun pretendFetching(x: Float) { if (Island.toldHere) fetched = x else face = Face.Fetching(x) }
 
     /** It speaks Swedish now: as it was last spoken to. */
     internal val sv get() = box?.let { AssistPrefs.swedishBefore(it) } ?: true

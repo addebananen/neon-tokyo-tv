@@ -12,10 +12,12 @@ v_wait() { local i; for i in $(seq 1 $(($3 * 2))); do [ "$(v_count "$1")" -gt "$
 v_shot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%d-%s" "$step" "$1").png"; echo "step $step $1"; }
 # v_ask WORDS KIND NAME: said as text; the kind it was taken for is in the log, the picture as it answers
 v_ask() {
-  local b; b=$(v_count "$2 in ")
+  local b w; b=$(v_count "$2 in "); w=$(v_count "the words stand")
   v_say assist:say "$1"
   v_wait "$2 in " "$b" 20 || fail "\"$1\" was not taken for $2: $(adb logcat -d -s NeonAssist:I | tail -n 1)"
-  sleep "${4:-3}"
+  # (the words come after what it does first; told in the log as they stand)
+  v_wait "the words stand" "$w" 12 || echo "::warning::no words stood for \"$1\""
+  sleep "${4:-2}"
   [ -n "${3:-}" ] && v_shot "$3"
   return 0
 }
@@ -29,7 +31,7 @@ for _ in $(seq 1 30); do adb logcat -d -s NeonOverlay:I | grep -q Connected && b
 sleep 4
 v_say assist:face "day 12"; sleep 9
 v_shot rost-hem-med-kalender
-v_say assist:face "listen Jag vill se Interst"; sleep 2; v_shot rost-lyssnar
+v_say assist:face "listen Jag vill se Interst"; sleep 5; v_shot rost-lyssnar
 v_say assist:close; sleep 1
 v_ask "sätt en timer på tio minuter för äggen" Timer rost-timer-svar
 sleep 4; v_shot rost-timer-droppen
