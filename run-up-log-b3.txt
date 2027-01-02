@@ -1,0 +1,2 @@
+01-02 14:18:25.324  3338  3338 I NeonMoments: run-up: small till 200 s
+01-02 14:19:34.079  3338  3338 I NeonMoments: run-up: whole from 197 s

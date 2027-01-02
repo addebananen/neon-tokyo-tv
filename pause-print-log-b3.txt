@@ -1,0 +1,2 @@
+01-02 14:15:42.498  3338  3338 I NeonFilm: pause print: 1920x1080
+01-02 14:16:09.013  3338  3755 I NeonFilm: pause print: kept in the album, YES

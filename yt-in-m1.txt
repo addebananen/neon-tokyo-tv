@@ -1,0 +1,6 @@
+12-31 12:55:11.918  3872  3872 I NeonYouTube: card menu rows: Start radio from this song|Listen together|Dislike|Save to a playlist on this TV|Go to album|Go to Queen|Sleep timer|Screen while it plays: Sleeve|Fade between songs: Off|Radio plays: As it comes|Share|Clear this queue|Save queue as a playlist on this TV
+12-31 12:56:03.536  3872  3872 I NeonYouTube: card menu rows: Play now|Move it|Remove from queue|Like|Start radio from this song|Save to a playlist on this TV|Go to album|Go to Electric Light Orchestra|Share
+12-31 12:56:15.891  3872  3872 I NeonYouTube: card menu rows: Play now|Play next|Move it|Remove from queue|Like|Start radio from this song|Save to a playlist on this TV|Go to album|Go to Electric Light Orchestra|Share
+12-31 13:04:33.320  3872  3872 I NeonYouTube: on this TV: new playlist 'Party, 31 Dec' (p1)
+12-31 13:06:59.482 12431 12431 I NeonYouTube: card menu rows: Play|Play next|Add to queue|Like|Save to a playlist on this TV|Start radio|More from Queen|Less of Queen|Share
+12-31 13:07:53.043 12431 12431 I NeonYouTube: card menu rows: Open the artist|More of Queen|Less of Queen|Forget what was played

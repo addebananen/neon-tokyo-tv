@@ -1,0 +1,2 @@
+01-02 14:18:46.250  3448  3448 I NeonLive: score: scores hidden
+01-02 14:19:11.311  3448  3448 I NeonLive: score: scores shown

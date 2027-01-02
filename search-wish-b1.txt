@@ -1,0 +1,5 @@
+01-02 14:26:01.275  3259  3259 I OsSearch: wish 1980s · Films: 20 titles, first Back to the Future
+01-02 14:27:02.514  3259  3259 I OsSearch: wish Comedy · 1990s · Under 2 h · Films: 20 titles, first The Truman Show
+01-02 14:27:02.514  3259  3259 I OsSearch: wish Comedy · 1990s · Under 2 h · Films: 20 titles, first The Truman Show
+01-02 14:27:23.943  3259  3259 I OsSearch: wish without 1990s
+01-02 14:27:23.978  3259  3259 I OsSearch: wish Comedy · Under 2 h · Films: 20 titles, first Deadpool

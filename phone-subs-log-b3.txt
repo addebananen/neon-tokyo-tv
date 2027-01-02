@@ -1,0 +1,7 @@
+--------- beginning of main
+--------- beginning of system
+01-02 14:22:46.773  3338  3338 I NeonSubs: phone code shown
+01-02 14:22:46.773  3338  3338 I NeonSubs: phone page :8095/2xpm7f
+01-02 14:22:49.757  3338 22028 I NeonSubs: phone subtitle: 70 bytes, srt, en
+01-02 14:22:49.758  3338  3338 I NeonSubs: phone subtitle added: true
+01-02 14:22:49.772  3338  3338 I NeonSubs: beside the film: 1 lines, it plays on

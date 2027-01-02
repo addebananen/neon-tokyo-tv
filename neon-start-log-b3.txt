@@ -1,0 +1,2 @@
+01-02 14:13:35.125  3338  3338 I NeonStart: title line 'TOKYO NIGHTS' size 151 total 1374 start 273 ink 278..1644 shift -0.9
+01-02 14:14:00.971  3338  3338 I NeonStart: done scene 0.77 s in 25.67 s real, 23 frames

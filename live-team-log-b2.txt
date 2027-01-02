@@ -1,0 +1,2 @@
+01-02 14:21:55.750  3448  3448 I NeonLive: teams: follow Luleå, 2 reminders
+01-02 14:22:13.290  3448  3448 I NeonLive: teams: stop Luleå, 2 reminders off

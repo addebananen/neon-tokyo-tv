@@ -1,0 +1,40 @@
+12-31 13:06:51.169 12431 12615 W NeonYtMusic: search: HTTP 403
+12-31 13:06:51.169 12431 12648 W NeonYtMusic: search 'Toto Africa' (Songs): YouTube Music didn't answer
+12-31 13:06:52.110 12431 12650 W NeonYtMusic: search: HTTP 403
+12-31 13:06:52.111 12431 12648 W NeonYtMusic: search 'Electric Light Orchestra' (Songs): YouTube Music didn't answer
+12-31 13:06:52.538 12431 12616 W NeonYtMusic: search: HTTP 403
+12-31 13:06:52.538 12431 12543 W NeonYtMusic: search 'Electric Light Orchestra Mr. Blue Sky' (Songs): YouTube Music didn't answer
+12-31 13:06:52.718 12431 12612 W NeonYtMusic: search: HTTP 403
+12-31 13:06:52.719 12431 12543 W NeonYtMusic: search 'TOTO' (Songs): YouTube Music didn't answer
+12-31 13:06:52.916 12431 12649 W NeonYtMusic: search: HTTP 403
+12-31 13:06:52.917 12431 12648 W NeonYtMusic: search 'Queen' (Songs): YouTube Music didn't answer
+12-31 13:06:54.043 12431 12621 W NeonYtMusic: search: HTTP 403
+12-31 13:06:54.043 12431 12648 W NeonYtMusic: search 'Queen Bohemian Rhapsody' (Songs): YouTube Music didn't answer
+12-31 13:07:29.533 12431 12621 W NeonYtMusic: search: HTTP 403
+12-31 13:07:30.366 12431 12649 W NeonYtMusic: search: HTTP 403
+12-31 13:07:30.366 12431 12546 W NeonYtMusic: search 'String back gloves in my automo-love': YouTube Music answered neither ask
+12-31 13:07:35.677 12431 12651 W NeonYtMusic: search: HTTP 403
+12-31 13:07:35.677 12431 12538 W NeonYtMusic: search 'Queen Radio Ga Ga' (Songs): YouTube Music didn't answer
+12-31 13:07:46.902 12431 12649 W NeonYtMusic: search: HTTP 403
+12-31 13:07:48.174 12431 12651 W NeonYtMusic: search: HTTP 403
+12-31 13:07:48.175 12431 12541 W NeonYtMusic: search 'String back gloves in my automo-love': YouTube Music answered neither ask
+12-31 13:08:08.037 12431 12621 W NeonYtMusic: search: HTTP 403
+12-31 13:08:08.037 12431 12462 W NeonYtMusic: search 'Toto Africa' (Songs): YouTube Music didn't answer
+12-31 13:08:08.596 12431 12649 W NeonYtMusic: search: HTTP 403
+12-31 13:08:08.596 12431 12462 W NeonYtMusic: search 'Queen Bohemian Rhapsody' (Songs): YouTube Music didn't answer
+12-31 13:08:09.583 12431 13241 W NeonYtMusic: search: HTTP 403
+12-31 13:08:09.712 12431 12645 W NeonYtMusic: search 'Electric Light Orchestra Mr. Blue Sky' (Songs): YouTube Music didn't answer
+12-31 13:08:27.538 12431 13240 W NeonYtMusic: search: HTTP 403
+12-31 13:08:27.538 12431 12462 W NeonYtMusic: search 'Electric Light Orchestra Mr. Blue Sky' (Songs): YouTube Music didn't answer
+12-31 13:08:27.858 12431 13246 W NeonYtMusic: search: HTTP 403
+12-31 13:08:27.858 12431 12645 W NeonYtMusic: search 'Queen' (Songs): YouTube Music didn't answer
+12-31 13:08:27.863 12431 12649 W NeonYtMusic: search: HTTP 403
+12-31 13:08:27.863 12431 12645 W NeonYtMusic: search 'TOTO' (Songs): YouTube Music didn't answer
+12-31 13:08:28.079 12431 12621 W NeonYtMusic: search: HTTP 403
+12-31 13:08:28.080 12431 12645 W NeonYtMusic: search 'Aerosmith' (Songs): YouTube Music didn't answer
+12-31 13:08:28.352 12431 13241 W NeonYtMusic: search: HTTP 403
+12-31 13:08:28.352 12431 12645 W NeonYtMusic: search 'Electric Light Orchestra' (Songs): YouTube Music didn't answer
+12-31 13:08:28.554 12431 12651 W NeonYtMusic: search: HTTP 403
+12-31 13:08:28.555 12431 12462 W NeonYtMusic: search 'Toto Africa' (Songs): YouTube Music didn't answer
+12-31 13:08:28.988 12431 13245 W NeonYtMusic: search: HTTP 403
+12-31 13:08:28.988 12431 12644 W NeonYtMusic: search 'Queen Bohemian Rhapsody' (Songs): YouTube Music didn't answer

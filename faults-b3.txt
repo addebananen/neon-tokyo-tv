@@ -1,0 +1,34 @@
+--------- beginning of main
+01-02 14:12:45.239  3124  3124 W NeonHealth: the fault watch begins
+--------- beginning of system
+01-02 14:14:13.067  3338  3338 W NeonHealth: arrow answered in 1276 ms (110 ms its own work) on MainActivity
+01-02 14:14:21.276  3338  3338 W NeonHealth: OK down answered in 617 ms (2 ms its own work) on MainActivity
+01-02 14:14:28.043  3338  3338 W NeonHealth: arrow answered in 403 ms (2 ms its own work) on MainActivity
+01-02 14:14:36.769  3338  3338 W NeonHealth: Back answered in 1171 ms (0 ms its own work) on MainActivity
+01-02 14:14:50.700  3338  3338 W NeonHealth: arrow answered in 820 ms (1 ms its own work) on MainActivity
+01-02 14:14:51.537  3338  3338 W NeonHealth: arrow answered in 1530 ms (1 ms its own work) on MainActivity
+01-02 14:14:52.490  3338  3338 W NeonHealth: arrow answered in 1658 ms (1 ms its own work) on MainActivity
+01-02 14:14:55.116  3338  3338 W NeonHealth: arrow answered in 868 ms (1 ms its own work) on MainActivity
+01-02 14:15:01.040  3338  3338 W NeonHealth: OK down answered in 1095 ms (3 ms its own work) on MainActivity
+01-02 14:15:10.782  3338  3338 W NeonHealth: arrow answered in 1557 ms (4 ms its own work) on MainActivity
+01-02 14:15:13.706  3338  3338 W NeonHealth: arrow answered in 1028 ms (0 ms its own work) on MainActivity
+01-02 14:16:46.601  3338  3338 W NeonHealth: Back answered in 1058 ms (1 ms its own work) on MainActivity
+01-02 14:16:49.533  3338  3338 W NeonHealth: Back answered in 1205 ms (1 ms its own work) on MainActivity
+01-02 14:17:39.931  3338  3338 W NeonHealth: Back answered in 725 ms (0 ms its own work) on MainActivity
+01-02 14:17:42.920  3338  3338 W NeonHealth: Back answered in 1164 ms (1 ms its own work) on MainActivity
+01-02 14:18:16.668  3338  3338 W NeonHealth: Back answered in 729 ms (0 ms its own work) on MainActivity
+01-02 14:20:04.209  3338  3338 W NeonHealth: arrow answered in 446 ms (1 ms its own work) on MainActivity
+01-02 14:20:12.706  3338  3338 W NeonHealth: arrow answered in 497 ms (0 ms its own work) on MainActivity
+01-02 14:20:22.042  3338  3338 W NeonHealth: Back answered in 437 ms (0 ms its own work) on MainActivity
+01-02 14:20:25.391  3338  3338 W NeonHealth: OK down answered in 1046 ms (3 ms its own work) on MainActivity
+01-02 14:20:27.728  3338  3338 W NeonHealth: Back answered in 506 ms (0 ms its own work) on MainActivity
+01-02 14:20:30.352  3338  3338 W NeonHealth: Back answered in 596 ms (0 ms its own work) on MainActivity
+01-02 14:21:11.570  3338  3338 W NeonHealth: Back answered in 999 ms (2 ms its own work) on MainActivity
+01-02 14:21:44.658  3338  3338 W NeonHealth: arrow answered in 680 ms (2 ms its own work) on MainActivity
+01-02 14:21:54.531  3338  3338 W NeonHealth: Back answered in 836 ms (0 ms its own work) on MainActivity
+01-02 14:22:00.091  3338  3338 W NeonHealth: Back answered in 528 ms (0 ms its own work) on MainActivity
+01-02 14:22:32.057  3338  3338 W NeonHealth: arrow answered in 506 ms (0 ms its own work) on MainActivity
+01-02 14:23:42.399  3338  3338 W NeonHealth: Back answered in 496 ms (0 ms its own work) on MainActivity
+01-02 14:24:27.567  3338  3338 W NeonHealth: Back answered in 1836 ms (0 ms its own work) on MainActivity
+01-02 14:24:31.673  3338  3338 W NeonHealth: Back answered in 1705 ms (2 ms its own work) on MainActivity
+01-02 14:24:37.971 25169 25169 W NeonHealth: the fault watch ends

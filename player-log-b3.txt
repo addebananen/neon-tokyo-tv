@@ -1,0 +1,4 @@
+01-02 14:13:36.997  3338  3338 I NeonSignal: format video=H.264 960x540 fps=24.0 hdr=sdr bits=8 decoder=OMX.google.h264.decoder tunneled=false audio=null ch=0 passthrough=null
+01-02 14:13:36.997  3338  3338 I NeonSignal: format video=H.264 960x540 fps=24.0 hdr=sdr bits=8 decoder=OMX.google.h264.decoder tunneled=false audio=AAC ch=1 passthrough=null
+01-02 14:13:37.752  3338  3338 I NeonSignal: format video=H.264 960x540 fps=24.0 hdr=sdr bits=8 decoder=OMX.google.h264.decoder tunneled=false audio=AAC ch=1 passthrough=false
+01-02 14:14:01.035  3338  3338 I NeonMoments: advisory: PG-13

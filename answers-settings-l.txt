@@ -1,0 +1,4 @@
+OK down: 1 presses, half within 582 ms, 95 of 100 within 582, slowest 582 on NeonHomeActivity (its own work: half 1, 95 of 100 within 1), its frame begun: half 258, 95 of 100 within 258
+arrow: 8 presses, half within 682 ms, 95 of 100 within 1058, slowest 1058 on NeonHomeActivity (its own work: half 1, 95 of 100 within 2), its frame begun: half 352, 95 of 100 within 703
+Back: 2 presses, half within 928 ms, 95 of 100 within 928, slowest 928 on NeonHomeActivity (its own work: half 1, 95 of 100 within 1), its frame begun: half 604, 95 of 100 within 604
+1 buttons gave under a press

@@ -1,0 +1,2 @@
+01-02 14:13:53.438  3448  3448 I NeonGuide: page down: News 24
+01-02 14:13:56.245  3448  3448 I NeonGuide: page up: Hockey Live

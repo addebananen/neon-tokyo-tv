@@ -1,0 +1,9 @@
+01-02 14:20:33.873  3344  3344 I NeonMoments: corner film: into the corner
+01-02 14:20:34.005  3344  3344 I NeonMoments: corner film: playing in the corner (Tokyo Nights)
+01-02 14:20:37.212  3344  3344 I NeonMoments: corner film: the page has the focus
+01-02 14:21:01.496  3344  3344 I NeonMoments: corner film: full screen
+01-02 14:21:21.288  3344  3344 I NeonMoments: corner film: into the corner
+01-02 14:21:21.370  3344  3344 I NeonMoments: corner film: playing in the corner (Tokyo Nights)
+01-02 14:21:22.800  3344  3344 I NeonMoments: corner film: the page has the focus
+01-02 14:21:26.733  3344  3344 I NeonMoments: corner film: stopped (Back held)
+01-02 14:21:26.733  3344  3344 I NeonMoments: corner film: notice stopped at 0:55

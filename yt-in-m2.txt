@@ -1,0 +1,49 @@
+12-31 12:51:07.031  3242  3242 I NeonYouTube: stand-in account: being made
+12-31 12:51:11.217  3242  3242 I NeonYouTube: stand-in account: 127 videos found
+12-31 12:51:13.066  3242  3242 I NeonYouTube: stand-in account: 127 videos, 10 channels, 4 playlists
+12-31 12:51:13.555  3242  3242 I NeonYouTube: stand-in account: ready
+12-31 12:51:33.238  3242  3242 I NeonYouTube: card menu rows: Play|Remove from Continue watching|Play next|Remove from History|Save to Watch later|More like this|Don't recommend Humano Studios|Go to Humano Studios|Add to queue|Save to playlist|Listen (sound only)|Share
+12-31 12:53:08.937  3242  3242 I NeonYouTube: card menu rows: Open the playlist|Play all|Shuffle
+12-31 12:53:16.289  3242  3242 I NeonYouTube: card menu rows: Open the playlist|Play all|Shuffle
+12-31 12:53:23.782  3242  3242 I NeonYouTube: card menu rows: Open the playlist|Play all|Shuffle|Rename|Delete the playlist “Harbour Days”
+12-31 12:53:36.992  3242  3468 I NeonYouTube: account: PLstandin0harbourdays has another name
+12-31 12:53:42.017  3242  3242 I NeonYouTube: card menu rows: Open the playlist|Play all|Shuffle|Rename|Delete the playlist “Harbour Days2”
+12-31 12:54:04.926  3242  3242 I NeonYouTube: card menu rows: Play|Play next|Remove from “Harbour Days2”|Save to Watch later|More like this|Don't recommend Humano Studios|Go to Humano Studios|Add to queue|Save to playlist|Listen (sound only)|Share
+12-31 12:54:09.596  3242  3468 I NeonYouTube: account: PLstandin0harbourdays off OIvGy0wM5_s
+12-31 12:54:17.153  3242  3242 W NeonYouTube: focus: nothing had it on the Library tab, its first card now does
+12-31 12:54:21.019  3242  3242 I NeonYouTube: card menu rows: Play|Remove from Continue watching|Play next|Remove from History|Save to Watch later|More like this|Don't recommend EleonorArts|Go to EleonorArts|Add to queue|Save to playlist|Listen (sound only)|Share
+12-31 12:54:29.167  3242  3242 I NeonYouTube: card menu rows: Open the playlist|Play all|Shuffle|Rename|Delete the playlist “Harbour Days2”
+12-31 12:54:37.385  3242  3242 I NeonYouTube: card menu rows: Play|Play next|Remove from Watch later|Clear watched · 3|More like this|Don't recommend Chill City Pop|Go to Chill City Pop|Add to queue|Save to playlist|Listen (sound only)|Share
+12-31 12:54:46.642  3242  3468 I NeonYouTube: account: WL off h-CVw6OXHiY
+12-31 12:54:46.644  3242  3468 I NeonYouTube: account: WL off I9gLrRwLFCs
+12-31 12:54:46.644  3242  3468 I NeonYouTube: account: WL off bw1mee0WPpA
+12-31 12:54:55.702  3242  3242 I NeonYouTube: card menu rows: Play|Play next|Remove from Watch later|More like this|Don't recommend Chill City Pop|Go to Chill City Pop|Add to queue|Save to playlist|Listen (sound only)|Share
+12-31 12:55:31.248  3242  3468 I NeonYouTube: new playlist "Chill City Pop" with UtoIt_avo3M: made
+12-31 12:55:31.248  3242  3468 I NeonYouTube: account: its playlists changed
+12-31 12:55:41.502  3242  3242 I NeonYouTube: card menu rows: Play|Play next|Remove from Watch later|More like this|Don't recommend Chill City Pop|Go to Chill City Pop|Add to queue|Save to playlist|Listen (sound only)|Share
+12-31 12:55:52.178  3242  3242 I NeonYouTube: account: Accounts
+12-31 12:56:01.861  3242  3242 I NeonYouTube: account: Phone
+12-31 12:56:04.246  3242  3242 I NeonYouTube: account: History
+12-31 12:56:09.068  3242  3468 I NeonYouTube: account: history paused: refused
+12-31 12:56:16.085  3242  3382 I NeonYouTube: account: history cleared: refused
+12-31 12:56:19.155  3242  3242 I NeonYouTube: stand-in account: being made
+12-31 12:56:20.561  3242  3242 I NeonYouTube: stand-in account: 128 videos found
+12-31 12:56:21.326  3242  3242 I NeonYouTube: stand-in account: 128 videos, 10 channels, 4 playlists
+12-31 12:56:21.326  3242  3242 I NeonYouTube: stand-in account: ready
+12-31 12:56:21.333  3242  3242 I NeonYouTube: on this TV: new playlist 'Slow evenings' (p1)
+12-31 12:56:21.407  3242  3242 I NeonYouTube: move in: asked, 4 videos in Watch later, 3 likes, 1 playlist
+12-31 12:56:33.799  3242  3242 I NeonYouTube: account: Accounts
+12-31 12:56:47.484  3242  3242 I NeonYouTube: move in: 10 things
+12-31 12:56:47.485  3242  7419 I NeonYouTube: account: WL on 8Aw1Lfxh9Nw
+12-31 12:56:48.163  3242  7434 I NeonYouTube: account: WL on fHDl99pZ26w
+12-31 12:56:48.679  3242  7419 I NeonYouTube: account: WL on oZS7oTemT_E
+12-31 12:56:49.030  3242  7419 I NeonYouTube: account: WL on bENOneW3U0w
+12-31 12:56:49.381  3242  7419 I NeonYouTube: account: I3KeLK5ATO0 liked
+12-31 12:56:49.732  3242  7419 I NeonYouTube: account: _qi6fuRXDek liked
+12-31 12:56:50.083  3242  7419 I NeonYouTube: account: 5IUGayWabG8 liked
+12-31 12:56:50.436  3242  7419 I NeonYouTube: new playlist "Slow evenings" with 3ep3_xf0XHc: made
+12-31 12:56:50.436  3242  7419 I NeonYouTube: account: its playlists changed
+12-31 12:56:50.789  3242  7419 I NeonYouTube: account: PLstandin394943238019 on 7v-hf5hAToY
+12-31 12:56:51.142  3242  7419 I NeonYouTube: account: PLstandin394943238019 on aYYrog5rcYA
+12-31 12:56:51.493  3242  3242 I NeonYouTube: move in: 10 of 10 taken
+12-31 12:57:06.432  3242  3242 I NeonYouTube: stand-in account: ready

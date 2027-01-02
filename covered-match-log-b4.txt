@@ -1,0 +1,2 @@
+01-02 14:27:21.662 19842 19842 I NeonFilm: covered match: Luleå – Skellefteå
+01-02 14:31:22.964 19842 19842 I NeonFilm: covered match: turned over

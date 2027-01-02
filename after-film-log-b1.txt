@@ -1,0 +1,10 @@
+round 1: page after the film mean light 71 of 255, lights out 1, up again 1, focus bounds="[96,643][377,745]" -> bounds="[380,643][614,745]"
+round 1: film ahead: its screen came 1006 ms after the press
+round 1: film: let go in 0 ms
+round 1: film: its first picture 7326 ms after Play
+round 1: film: let go in 0 ms
+round 2: page after the film mean light 71 of 255, lights out 1, up again 1, focus bounds="[96,643][377,745]" -> bounds="[380,643][614,745]"
+round 2: film ahead: its screen came 777 ms after the press
+round 2: film: let go in 0 ms
+round 2: film: its first picture 5107 ms after Play
+round 2: film: let go in 0 ms

@@ -1,0 +1,2 @@
+01-02 14:15:03.976  3448  3448 I NeonLive: score: SHL: Luleå – Frölunda 2 – 1 live
+01-02 14:15:16.020  3448  3448 I NeonLive: score: Goal for Luleå  ·  3 – 1 on Hockey Live

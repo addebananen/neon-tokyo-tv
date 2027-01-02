@@ -1,0 +1,10 @@
+01-02 14:16:35.846  3448  3448 I NeonLive: goals so far: on from 14:14
+01-02 14:16:41.340  3448  3448 I NeonLive: back to live Hockey Live
+01-02 14:16:41.375  3448  3448 I NeonLive: score: SHL: Luleå – Frölunda 3 – 1 live
+01-02 14:16:50.187  3448  3448 I NeonLive: pause Nordic Sport
+01-02 14:16:54.502  3448  3448 I NeonLive: back to live Nordic Sport
+01-02 14:16:58.893  3448  3448 I NeonLive: list: open at Nordic Sport
+01-02 14:17:04.334  3448  3448 I NeonLive: list: tune Hockey Live
+01-02 14:17:04.406  3448  3448 I NeonLive: score: SHL: Luleå – Frölunda 3 – 1 live
+01-02 14:17:10.077  3448  3448 I NeonLive: digits: 4 -> Hockey Live
+01-02 14:17:13.818  3448  3448 I NeonLive: last channel: Nordic Sport

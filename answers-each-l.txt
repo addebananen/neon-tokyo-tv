@@ -1,0 +1,125 @@
+12-31 12:50:28.999  3393  3393 I NeonAnswer: arrow answered in 1384 ms, 39 of them its own work, NeonHomeActivity
+12-31 12:50:34.063  3393  3393 I NeonAnswer: arrow answered in 4491 ms, 4 of them its own work, NeonHomeActivity
+12-31 12:51:05.395  3393  3393 I NeonAnswer: arrow: nothing changed after it, NeonHomeActivity
+12-31 12:51:07.918  3393  3393 I NeonAnswer: arrow answered in 7692 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:51:12.236  3393  3393 I NeonAnswer: arrow answered in 2570 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:51:24.623  3393  3393 I NeonAnswer: arrow answered in 3002 ms, 15 of them its own work, NeonHomeActivity
+12-31 12:51:30.731  3393  3393 I NeonAnswer: arrow answered in 3464 ms, 2 of them its own work, NeonHomeActivity
+12-31 12:51:37.878  3393  3393 I NeonAnswer: arrow answered in 4953 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:51:40.574  3393  3393 I NeonAnswer: arrow answered in 3638 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:51:44.551  3393  3393 I NeonAnswer: arrow answered in 4174 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:51:50.893  3393  3393 I NeonAnswer: arrow answered in 3596 ms, 11 of them its own work, NeonHomeActivity
+12-31 12:51:57.616  3393  3393 I NeonAnswer: arrow answered in 1483 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:52:02.975  3393  3393 I NeonAnswer: arrow answered in 3332 ms, 70 of them its own work, NeonHomeActivity
+12-31 12:52:09.316  3393  3393 I NeonAnswer: arrow answered in 4519 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:52:11.395  3393  3393 I NeonAnswer: arrow answered in 3184 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:52:13.638  3393  3393 I NeonAnswer: arrow answered in 2081 ms, 6 of them its own work, NeonHomeActivity
+12-31 12:52:20.310  3393  3393 I NeonAnswer: arrow answered in 4309 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:52:24.678  3393  3393 I NeonAnswer: arrow answered in 1301 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:52:34.911  3393  3393 I NeonAnswer: arrow answered in 8465 ms, 2 of them its own work, NeonHomeActivity
+12-31 12:52:39.378  3393  3393 I NeonAnswer: arrow answered in 4285 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:52:45.986  3393  3393 I NeonAnswer: arrow answered in 3843 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:52:51.477  3393  3393 I NeonAnswer: arrow answered in 4755 ms, 3 of them its own work, NeonHomeActivity
+12-31 12:52:57.488  3393  3393 I NeonAnswer: arrow answered in 4422 ms, 0 of them its own work, NeonHomeActivity
+12-31 12:53:06.073  3393  3393 I NeonAnswer: arrow answered in 4741 ms, 0 of them its own work, NeonHomeActivity
+12-31 12:53:09.965  3393  3393 I NeonAnswer: arrow answered in 2313 ms, 14 of them its own work, NeonHomeActivity
+12-31 12:53:12.287  3393  3393 I NeonAnswer: arrow answered in 2450 ms, 8 of them its own work, NeonHomeActivity
+12-31 12:53:15.831  3393  3393 I NeonAnswer: arrow answered in 3078 ms, 0 of them its own work, NeonHomeActivity
+12-31 12:53:20.648  3393  3393 I NeonAnswer: arrow answered in 2262 ms, 0 of them its own work, NeonHomeActivity
+12-31 12:53:26.276  3393  3393 I NeonAnswer: arrow answered in 3603 ms, 0 of them its own work, NeonHomeActivity
+12-31 12:53:35.938  3393  3393 I NeonAnswer: arrow answered in 3933 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:53:38.509  3393  3393 I NeonAnswer: arrow answered in 3098 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:53:44.805  3393  3393 I NeonAnswer: arrow answered in 4385 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:53:46.701  3393  3393 I NeonAnswer: arrow answered in 2025 ms, 0 of them its own work, NeonHomeActivity
+12-31 12:53:52.941  3393  3393 I NeonAnswer: arrow answered in 3305 ms, 10 of them its own work, NeonHomeActivity
+12-31 12:53:59.345  3393  3393 I NeonAnswer: arrow answered in 4523 ms, 0 of them its own work, NeonHomeActivity
+12-31 12:54:06.286  3393  3393 I NeonAnswer: arrow answered in 3080 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:54:15.614  3393  3393 I NeonAnswer: arrow answered in 4340 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:54:19.945  3393  3393 I NeonAnswer: arrow answered in 2047 ms, 0 of them its own work, NeonHomeActivity
+12-31 12:54:28.264  3393  3393 I NeonAnswer: arrow answered in 4208 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:54:34.074  3393  3393 I NeonAnswer: arrow answered in 3613 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:54:40.897  3393  3393 I NeonAnswer: arrow answered in 2333 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:54:46.784  3393  3393 I NeonAnswer: arrow answered in 4953 ms, 6 of them its own work, NeonHomeActivity
+12-31 12:54:50.660  3393  3393 I NeonAnswer: arrow answered in 3149 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:54:55.621  3393  3393 I NeonAnswer: arrow answered in 3179 ms, 2 of them its own work, NeonHomeActivity
+12-31 12:55:02.297  3393  3393 I NeonAnswer: arrow answered in 3633 ms, 15 of them its own work, NeonHomeActivity
+12-31 12:55:08.766  3393  3393 I NeonAnswer: arrow answered in 4619 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:55:16.925  3393  3393 I NeonAnswer: arrow answered in 4006 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:55:25.563  3393  3393 I NeonAnswer: arrow answered in 5948 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:55:31.173  3393  3393 I NeonAnswer: arrow answered in 3227 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:55:36.473  3393  3393 I NeonAnswer: arrow answered in 4901 ms, 0 of them its own work, NeonHomeActivity
+12-31 12:55:38.892  3393  3393 I NeonAnswer: arrow answered in 2500 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:55:50.913  3393  3393 I NeonAnswer: arrow answered in 3278 ms, 11 of them its own work, NeonHomeActivity
+12-31 12:55:57.539  3393  3393 I NeonAnswer: arrow answered in 3999 ms, 3 of them its own work, NeonHomeActivity
+12-31 12:56:02.076  3393  3393 I NeonAnswer: arrow answered in 2184 ms, 4 of them its own work, NeonHomeActivity
+12-31 12:56:09.187  3393  3393 I NeonAnswer: arrow answered in 5083 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:56:14.563  3393  3393 I NeonAnswer: arrow answered in 2722 ms, 0 of them its own work, NeonHomeActivity
+12-31 12:56:21.218  3393  3393 I NeonAnswer: arrow answered in 5481 ms, 3 of them its own work, NeonHomeActivity
+12-31 12:56:24.201  3393  3393 I NeonAnswer: arrow answered in 4211 ms, 0 of them its own work, NeonHomeActivity
+12-31 12:56:30.135  3393  3393 I NeonAnswer: arrow answered in 5738 ms, 3 of them its own work, NeonHomeActivity
+12-31 12:56:34.318  3393  3393 I NeonAnswer: arrow answered in 2920 ms, 0 of them its own work, NeonHomeActivity
+12-31 12:56:37.946  3393  3393 I NeonAnswer: arrow answered in 2354 ms, 4 of them its own work, NeonHomeActivity
+12-31 12:56:42.239  3393  3393 I NeonAnswer: arrow answered in 4318 ms, 6 of them its own work, NeonHomeActivity
+12-31 12:56:58.092  3393  3393 I NeonAnswer: arrow answered in 603 ms, 1 of them its own work, the Control Center
+12-31 12:56:58.695  3393  3393 I NeonAnswer: arrow answered in 397 ms, 0 of them its own work, the Control Center
+12-31 12:56:59.286  3393  3393 I NeonAnswer: arrow answered in 169 ms, 1 of them its own work, the Control Center
+12-31 12:56:59.867  3393  3393 I NeonAnswer: arrow answered in 17 ms, 0 of them its own work, the Control Center
+12-31 12:57:01.473  3393  3393 I NeonAnswer: arrow answered in 378 ms, 0 of them its own work, the Control Center
+12-31 12:57:02.411  3393  3393 I NeonAnswer: arrow answered in 404 ms, 0 of them its own work, the Control Center
+12-31 12:57:03.011  3393  3393 I NeonAnswer: arrow answered in 182 ms, 1 of them its own work, the Control Center
+12-31 12:57:03.763  3393  3393 I NeonAnswer: arrow answered in 187 ms, 0 of them its own work, the Control Center
+12-31 12:57:04.318  3393  3393 I NeonAnswer: arrow answered in 10 ms, 1 of them its own work, the Control Center
+12-31 12:57:05.189  3393  3393 I NeonAnswer: OK down answered in 100 ms, 3 of them its own work, the Control Center
+12-31 12:57:06.880  3393  3393 I NeonAnswer: OK down answered in 35 ms, 1 of them its own work, the Control Center
+12-31 12:57:10.081  3393  3393 I NeonAnswer: Back answered in 1241 ms, 1 of them its own work, the Control Center
+12-31 12:57:25.173  3393  3393 I NeonAnswer: arrow answered in 682 ms, 2 of them its own work, NeonHomeActivity
+12-31 12:57:26.879  3393  3393 I NeonAnswer: arrow answered in 640 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:57:28.761  3393  3393 I NeonAnswer: arrow answered in 766 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:57:30.663  3393  3393 I NeonAnswer: arrow answered in 872 ms, 0 of them its own work, NeonHomeActivity
+12-31 12:57:32.171  3393  3393 I NeonAnswer: OK down answered in 582 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:57:35.603  3393  3393 I NeonAnswer: arrow answered in 1058 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:57:37.385  3393  3393 I NeonAnswer: arrow answered in 679 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:57:39.096  3393  3393 I NeonAnswer: arrow answered in 585 ms, 0 of them its own work, NeonHomeActivity
+12-31 12:57:41.301  3393  3393 I NeonAnswer: Back answered in 904 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:57:43.671  3393  3393 I NeonAnswer: arrow answered in 449 ms, 1 of them its own work, NeonHomeActivity
+12-31 12:57:45.807  3393  3393 I NeonAnswer: Back answered in 928 ms, 0 of them its own work, NeonHomeActivity
+12-31 12:58:07.660  3393  3393 I NeonAnswer: OK down answered in 77 ms, 0 of them its own work, MainActivity
+12-31 12:58:15.447  3393  3393 I NeonAnswer: OK down answered in 54 ms, 0 of them its own work, MainActivity
+12-31 12:58:19.305  3393  3393 I NeonAnswer: OK down answered in 35 ms, 1 of them its own work, MainActivity
+12-31 12:58:22.633  3393  3393 I NeonAnswer: OK down answered in 14 ms, 0 of them its own work, MainActivity
+12-31 12:58:28.001  3393  3393 I NeonAnswer: OK down answered in 25 ms, 1 of them its own work, MainActivity
+12-31 12:58:45.852  3393  3393 I NeonAnswer: arrow answered in 672 ms, 7 of them its own work, MainActivity
+12-31 12:58:47.826  3393  3393 I NeonAnswer: arrow answered in 950 ms, 2 of them its own work, MainActivity
+12-31 12:58:49.639  3393  3393 I NeonAnswer: arrow answered in 758 ms, 2 of them its own work, MainActivity
+12-31 12:58:52.129  3393  3393 I NeonAnswer: arrow answered in 1266 ms, 9 of them its own work, MainActivity
+12-31 12:58:53.489  3393  3393 I NeonAnswer: arrow answered in 404 ms, 2 of them its own work, MainActivity
+12-31 12:58:55.449  3393  3393 I NeonAnswer: arrow answered in 720 ms, 21 of them its own work, MainActivity
+12-31 12:58:57.000  3393  3393 I NeonAnswer: arrow answered in 719 ms, 5 of them its own work, MainActivity
+12-31 12:58:58.926  3393  3393 I NeonAnswer: arrow answered in 820 ms, 9 of them its own work, MainActivity
+12-31 12:59:00.168  3393  3393 I NeonAnswer: arrow answered in 546 ms, 1 of them its own work, MainActivity
+12-31 12:59:01.824  3393  3393 I NeonAnswer: arrow answered in 703 ms, 4 of them its own work, MainActivity
+12-31 12:59:08.239  3393  3393 I NeonAnswer: OK down answered in 682 ms, 1 of them its own work, MainActivity
+12-31 12:59:18.309  3393  3393 I NeonAnswer: Back answered in 746 ms, 13 of them its own work, MainActivity
+12-31 12:59:22.524  3393  3393 I NeonAnswer: arrow answered in 470 ms, 4 of them its own work, MainActivity
+12-31 12:59:22.524  3393  3393 I NeonAnswer: arrow answered in 470 ms, 4 of them its own work, MainActivity
+12-31 12:59:29.976  3393  3393 I NeonAnswer: OK down answered in 877 ms, 1 of them its own work, MainActivity
+12-31 12:59:45.421  3393  3393 I NeonAnswer: arrow answered in 579 ms, 0 of them its own work, MainActivity
+12-31 12:59:47.082  3393  3393 I NeonAnswer: arrow answered in 632 ms, 0 of them its own work, MainActivity
+12-31 12:59:49.022  3393  3393 I NeonAnswer: Back answered in 843 ms, 5 of them its own work, MainActivity
+12-31 12:59:53.720  3393  3393 I NeonAnswer: arrow answered in 698 ms, 10 of them its own work, MainActivity
+12-31 12:59:54.267  3393  3393 I NeonAnswer: OK up answered in 823 ms, 1 of them its own work, MainActivity
+12-31 13:00:09.855  3393  3393 I NeonAnswer: arrow answered in 928 ms, 2 of them its own work, MainActivity
+12-31 13:00:12.049  3393  3393 I NeonAnswer: arrow answered in 1174 ms, 2 of them its own work, MainActivity
+12-31 13:00:15.826  3393  3393 I NeonAnswer: arrow: nothing changed after it, MainActivity
+12-31 13:00:18.671  3393  3393 I NeonAnswer: OK down answered in 25 ms, 0 of them its own work, MainActivity
+12-31 13:00:25.597  3393  3393 I NeonAnswer: Back answered in 48 ms, 0 of them its own work, MainActivity
+12-31 13:00:49.170  3393  3393 I NeonAnswer: arrow answered in 18 ms, 1 of them its own work, YouTubeActivity
+12-31 13:00:50.859  3393  3393 I NeonAnswer: arrow answered in 322 ms, 0 of them its own work, YouTubeActivity
+12-31 13:00:52.649  3393  3393 I NeonAnswer: arrow answered in 547 ms, 7 of them its own work, YouTubeActivity
+12-31 13:00:54.566  3393  3393 I NeonAnswer: arrow answered in 674 ms, 8 of them its own work, YouTubeActivity
+12-31 13:00:56.731  3393  3393 I NeonAnswer: arrow answered in 988 ms, 2 of them its own work, YouTubeActivity
+12-31 13:00:58.140  3393  3393 I NeonAnswer: arrow answered in 573 ms, 0 of them its own work, YouTubeActivity
+12-31 13:01:00.501  3393  3393 I NeonAnswer: arrow: nothing changed after it, YouTubeActivity
+12-31 13:01:00.518  3393  3393 I NeonAnswer: arrow answered in 18 ms, 1 of them its own work, YouTubeActivity
+12-31 13:01:01.671  3393  3393 I NeonAnswer: OK down answered in 47 ms, 1 of them its own work, YouTubeActivity
+12-31 13:01:06.596  3393  3393 I NeonAnswer: Back answered in 44 ms, 0 of them its own work, YouTubeActivity

@@ -1,0 +1,4 @@
+01-02 14:16:01.315  3448  3448 I NeonLive: replay: Hockey Live 30 s behind live
+01-02 14:16:03.234  3448  3448 I NeonLive: replay: Hockey Live 60 s behind live
+01-02 14:16:13.789  3448  3448 I NeonLive: replay: Hockey Live 28 s behind live
+01-02 14:16:15.816  3448  3448 I NeonLive: replay: caught up, back to live Hockey Live

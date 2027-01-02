@@ -1,0 +1,5 @@
+01-02 14:17:19.382  3448  3448 I NeonLive: handed back to the guide
+01-02 14:17:19.657  3448  3448 I NeonLive: back in the guide on Nordic Sport
+01-02 14:17:19.733  3448  3448 I NeonLive: preview: goes on in the guide's window
+01-02 14:17:19.866  3448  3448 I NeonLive: preview: playing 
+handed over: 0
