@@ -172,6 +172,10 @@ jam --es mode bass:2
 j_show --es page main --ei focus 3
 sleep 8
 j_shot jam-panel-pedals
+# (the music's line: how loud it is, and who plays its bass)
+jam --es lead turns; j_show --es page main --ei focus 4
+j_shot jam-panel-lead
+jam --es lead record
 p0=$(p_drawn); jam --es page board --ei focus 0; p_wait "$p0"
 j_shot jam-board
 p0=$(p_drawn); jam --es key DPAD_RIGHT; sleep 1; jam --es key DPAD_CENTER; p_wait "$p0"
@@ -361,6 +365,11 @@ sleep 14
 j_shot dojo-songs
 adb shell input keyevent 22; sleep 7
 j_shot dojo-songs-heart
+# (Down from the records: who plays their bass. Right: the record and the player in turns)
+adb shell input keyevent 20; sleep 1; adb shell input keyevent 22; sleep 6
+j_shot dojo-songs-lead
+adb logcat -d -s TheirBass:I | grep -q "the record's bass: Turns" || fail "Bass Dojo: who plays the bass did not go over to Turns"
+jam --es lead record
 jam --es songs none
 dojo --es open levels --es skill notes --ei level 2
 sleep 6
@@ -373,7 +382,8 @@ dojo --es open home --ei focus 2
 sleep 6
 # (the remote along the skills and into one and back)
 j_answers_from
-for k in DPAD_RIGHT DPAD_DOWN DPAD_LEFT DPAD_UP DPAD_LEFT DPAD_CENTER DPAD_DOWN DPAD_UP BACK DPAD_RIGHT; do timeout 20 adb shell input keyevent "$k"; sleep 1; done
+# (from Groove on the neck: along it, up to the doors, down again to where it came from, in and out)
+for k in DPAD_RIGHT DPAD_LEFT DPAD_LEFT DPAD_UP DPAD_RIGHT DPAD_LEFT DPAD_DOWN DPAD_CENTER DPAD_DOWN DPAD_UP BACK DPAD_RIGHT; do timeout 20 adb shell input keyevent "$k"; sleep 1; done
 j_answers dojo "Bass Dojo"
 dojo --es open levels --es skill notes --ei level 2
 sleep 6

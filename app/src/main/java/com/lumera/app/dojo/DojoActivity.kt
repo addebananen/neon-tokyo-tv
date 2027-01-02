@@ -47,6 +47,8 @@ internal object DojoNav {
     var homeFocus by mutableIntStateOf(-1)
     /** The skill in focus before Up went to Continue: Down comes back to it. */
     var homeLast = 1
+    /** The door that was gone up to from there. */
+    var homeDoor = CONTINUE
     const val CONTINUE = -1
     /** The player's own bass, at the head of the page. */
     const val BASS = -2
@@ -86,11 +88,10 @@ internal object DojoNav {
         }
         val practise = lesson.nextDrill?.let { d -> d.name to { DojoActivity.current?.practise(lesson, d); Unit } }
         val nextOpen = lesson.index + 1 < lesson.skill.levels.size && DojoProgress.levelOpen(lesson.skill, lesson.index + 1)
-        if (r.stars > 0 && nextOpen) out += (if (practise != null) "Next level" else "Next: ${lesson.skill.levels[lesson.index + 1].name}") to { DojoActivity.current?.play(lesson.skill, lesson.index + 1) }
+        if (r.stars > 0 && nextOpen) out += "Next: ${lesson.skill.levels[lesson.index + 1].name}" to { DojoActivity.current?.play(lesson.skill, lesson.index + 1) }
         // (what went wrong, a press away: a line of words said it, and left the player to it)
         if (practise != null) out += practise
-        // (four of them, each with its string: short, or the last was cut off, round 22)
-        out += (if (out.size == 2) "Again" else "Play again") to again
+        out += "Again" to again
         out += levels
         return out
     }
@@ -272,7 +273,7 @@ class DojoActivity : ComponentActivity() {
     }
 
     /** The player's own songs, the latest in front. */
-    fun songs() { DojoSongs.front = null; DojoSongs.gone = null; DojoNav.screen = DojoNav.Screen.Songs }
+    fun songs() { DojoSongs.front = null; DojoSongs.low = false; DojoSongs.gone = null; DojoNav.screen = DojoNav.Screen.Songs }
 
     private fun bassDone() { com.lumera.app.jam.JamKnock.leave(); com.lumera.app.jam.MyAxe.keepSet(); DojoNav.homeFocus = DojoNav.BASS; DojoNav.screen = DojoNav.Screen.Home }
 
@@ -374,7 +375,9 @@ class DojoActivity : ComponentActivity() {
                             return true
                         }
                         KeyEvent.KEYCODE_DPAD_UP -> { DojoNav.homeFocus = DojoNav.BASS; snd(OsSounds.Kind.Move); return true }
-                        KeyEvent.KEYCODE_DPAD_DOWN -> { DojoNav.homeFocus = DojoNav.homeLast.coerceIn(0, minOf(4, n - 1)); snd(OsSounds.Kind.Move); return true }
+                        KeyEvent.KEYCODE_DPAD_DOWN -> {
+                            // (back to where Up came from; from another door, to what lies under it)
+                            DojoNav.homeFocus = (if (f == DojoNav.homeDoor) DojoNav.homeLast else when (f) { DojoNav.SONGS -> 3; DojoNav.OTHER -> 5; else -> 1 }).coerceIn(0, n - 1); snd(OsSounds.Kind.Move); return true }
                     }
                     if (ok && repeat == 0) {
                         when {
@@ -387,14 +390,15 @@ class DojoActivity : ComponentActivity() {
                     }
                     return false
                 }
+                // (one row: the neck. Up goes to the door that was left, or to the one over it)
                 val to = when (code) {
-                    KeyEvent.KEYCODE_DPAD_LEFT -> if (f % 5 > 0) f - 1 else -1
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> if (f % 5 < 4 && f + 1 < n) f + 1 else -1
-                    KeyEvent.KEYCODE_DPAD_DOWN -> if (f + 5 < n) f + 5 else if (f < 5 && n > 5) n - 1 else -1
-                    KeyEvent.KEYCODE_DPAD_UP -> if (f >= 5) f - 5 else -3
+                    KeyEvent.KEYCODE_DPAD_LEFT -> if (f > 0) f - 1 else -1
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> if (f + 1 < n) f + 1 else -1
+                    KeyEvent.KEYCODE_DPAD_DOWN -> -1
+                    KeyEvent.KEYCODE_DPAD_UP -> -3
                     else -> -2
                 }
-                if (to == -3) { DojoNav.homeLast = f; DojoNav.homeFocus = if (f < 2) DojoNav.doors()[0] else if (f == 2) DojoNav.SONGS else DojoNav.OTHER; snd(OsSounds.Kind.Move); return true }
+                if (to == -3) { DojoNav.homeLast = f; DojoNav.homeFocus = if (f < 3) DojoNav.doors()[0] else if (f < 5) DojoNav.SONGS else DojoNav.OTHER; DojoNav.homeDoor = DojoNav.homeFocus; snd(OsSounds.Kind.Move); return true }
                 if (to >= 0) { DojoNav.homeFocus = to; snd(OsSounds.Kind.Move); return true }
                 if (to == -1) { snd(OsSounds.Kind.Edge); return true }
                 if (ok && repeat == 0) {
@@ -427,11 +431,18 @@ class DojoActivity : ComponentActivity() {
             }
             is DojoNav.Screen.Songs -> {
                 when (code) {
-                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    // (under the records: who plays their bass)
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> if (DojoSongs.low) {
+                        snd(if (DojoSongs.lead(if (code == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1)) OsSounds.Kind.Move else OsSounds.Kind.Edge)
+                    } else {
                         snd(if (DojoSongs.step(if (code == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1)) OsSounds.Kind.Move else OsSounds.Kind.Edge)
                     }
                     KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { DojoNav.homeFocus = DojoNav.SONGS; DojoNav.screen = DojoNav.Screen.Home; snd(OsSounds.Kind.Back) }
-                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> snd(OsSounds.Kind.Edge)
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        val to = code == KeyEvent.KEYCODE_DPAD_DOWN && com.lumera.app.jam.JamSongs.all.isNotEmpty()
+                        snd(if (to != DojoSongs.low) OsSounds.Kind.Move else OsSounds.Kind.Edge)
+                        DojoSongs.low = to
+                    }
                     else -> { if (!ok) return false; if (repeat == 0) DojoSongs.okDown() else if (DojoSongs.held()) snd(OsSounds.Kind.Back) }
                 }
                 return true

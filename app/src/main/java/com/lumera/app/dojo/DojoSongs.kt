@@ -75,6 +75,17 @@ internal object DojoSongs {
     /** The one just taken out, and where it stood: for a few seconds OK puts it back. */
     var gone by mutableStateOf<Pair<JamTune, Int>?>(null)
 
+    /** Under the records, the remote on who plays the bass of them. */
+    var low by mutableStateOf(false)
+    /** Left or right there. */
+    fun lead(d: Int): Boolean {
+        val l = com.lumera.app.jam.Lead.entries
+        val t = JamSongs.all.getOrNull(at) ?: return false
+        val to = l.getOrNull(com.lumera.app.jam.TheirBass.leadOf(t.id).ordinal + d) ?: return false
+        com.lumera.app.jam.TheirBass.pick(to, t.id)
+        return true
+    }
+
     fun step(d: Int): Boolean {
         gone = null
         val to = at + d
@@ -88,7 +99,7 @@ internal object DojoSongs {
     /** OK is still down: after a moment the record in front is taken out (true as it goes). */
     fun held(): Boolean {
         val t = JamSongs.all.getOrNull(at)
-        if (downAt == 0L || gone != null || t == null || android.os.SystemClock.uptimeMillis() - downAt < 600L) return false
+        if (downAt == 0L || low || gone != null || t == null || android.os.SystemClock.uptimeMillis() - downAt < 600L) return false
         downAt = 0L
         val i = at
         JamSongs.takeOut(t)
@@ -179,15 +190,17 @@ internal fun SongsScreen() {
                     13.sp, color = Soft
                 )
             }
-            Box(Modifier.align(Alignment.TopEnd).padding(end = SIDE, top = 4.dp)) { InPill() }
+            Box(Modifier.align(Alignment.TopEnd).padding(end = SIDE, top = 11.dp)) { InPill() }
             Crate(all, at, Modifier.padding(top = 70.dp))
             if (t != null) Row(Modifier.padding(start = SIDE, end = SIDE, top = 284.dp).fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).padding(end = 24.dp)) {
                     Say(t.title, 24.sp, font = Heavy)
                     Say(listOf(t.by, "${longOf(t.ms)} played along", if (t.best >= 4) "${t.best} roots in a row" else "").filter { it.isNotBlank() }.joinToString(" · "), 13.sp, color = Soft)
                     Spacer(Modifier.height(7.dp))
                     Say(DojoSongs.help(t), 14.sp, color = if (t.stage == 3) own else Color.White, font = Heavy)
                 }
+                // (clear of the strings under the sleeves)
+                Box(Modifier.padding(top = 10.dp)) { LeadPick(t.id, DojoSongs.low) }
             }
             RoundStrings(t, Modifier.padding(top = 372.dp).fillMaxWidth().height(92.dp))
             Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = SIDE, end = SIDE, bottom = 24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -197,12 +210,14 @@ internal fun SongsScreen() {
                         gone != null -> "Taken out: ${gone.first.title}"
                         t == null -> "Forty-five seconds of playing is enough"
                         sits == null || sits.second == 0 -> "Play it once more and its chords show here"
-                        sits.first == sits.second -> "You know every root"
+                        t.led > 0 -> "You have been its bass for ${if (t.led == 1) "a round" else "${t.led} rounds"}"
+                        sits.first == sits.second -> if (t.stage == 3) "" else "You know every root"
                         sits.first == 0 -> "${sits.second} roots to find"
                         else -> "You know ${sits.first} of ${sits.second} roots"
                     }, 13.sp, Modifier.weight(1f), color = Soft
                 )
                 if (gone != null) DojoKeys("OK" to "Put it back", "Back" to "Dojo")
+                else if (DojoSongs.low) DojoKeys("\u2039 \u203A" to "Who plays", "OK" to if (live) "Play along" else "Play", "Back" to "Dojo")
                 else if (t == null) DojoKeys("OK" to "YouTube Music", "Back" to "Dojo")
                 else {
                     RingHint(of = 0)
@@ -211,6 +226,36 @@ internal fun SongsScreen() {
                 }
             }
         }
+    }
+}
+
+/** Who plays the bass of the record in front, kept with the song: three words on one line, the one that holds on a plate. */
+@Composable
+private fun LeadPick(song: String, focused: Boolean) {
+    val own = accentOf(false)
+    val l = com.lumera.app.jam.TheirBass.leadOf(song)
+    val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 1f, stiffness = 700f), label = "DojoLead")
+    val at by animateFloatAsState(l.ordinal.toFloat(), spring(dampingRatio = 0.9f, stiffness = 900f), label = "DojoLeadAt")
+    Column(Modifier.width(330.dp), horizontalAlignment = Alignment.End) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Say("Bass on this song", 13.sp, color = androidx.compose.ui.graphics.lerp(Soft, Color.White, lit), font = Heavy)
+            Spacer(Modifier.width(12.dp))
+            Box(Modifier.width(198.dp).height(34.dp).drawBehind {
+                val r = CornerRadius(size.height / 2f)
+                drawRoundRect(Color.White.copy(alpha = 0.09f), cornerRadius = r)
+                val w = size.width / 3f
+                drawRoundRect(androidx.compose.ui.graphics.lerp(own.copy(alpha = 0.36f), Color.White, lit), Offset(w * at + 3.dp.toPx(), 3.dp.toPx()), Size(w - 6.dp.toPx(), size.height - 6.dp.toPx()), r)
+            }) {
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    for (o in com.lumera.app.jam.Lead.entries) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Say(o.label, 13.sp, color = if (o == l) androidx.compose.ui.graphics.lerp(Color.White, Ink, lit) else Soft, font = Heavy)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+        // (with no bass in nothing is left out: the words say what it waits for)
+        Say(if (com.lumera.app.jam.TheirBass.can || l == com.lumera.app.jam.Lead.Record) l.says else "With your bass plugged in", 12.sp, color = Soft)
     }
 }
 
@@ -248,8 +293,9 @@ private fun Crate(all: List<JamTune>, at: Int, modifier: Modifier) {
             }
             val front = i == at
             val lit by animateFloatAsState(if (front) 1f else 0f, tween(160), label = "DojoSleeve")
+            val rim by animateFloatAsState(if (front && !DojoSongs.low) 1f else 0f, tween(120), label = "DojoSleeveRim")
             Box(
-                Modifier.record(null).gives(DojoNav.give, front).drawBehind { focusRim(lit, 16.dp.toPx()) }
+                Modifier.record(null).gives(DojoNav.give, front).drawBehind { focusRim(rim, 16.dp.toPx()) }
                     .graphicsLayer { alpha = 0.62f + 0.38f * lit }
             ) { Sleeve(t, Modifier.fillMaxSize(), 16.dp) }
             // (the strings: the low E rings on the one in front until it goes on, A the next, D the one before)
@@ -338,59 +384,21 @@ private fun RoundStrings(t: JamTune?, modifier: Modifier) {
     }
 }
 
-/** The songs' door on the Dojo's home: three sleeves out of the crate. */
+/** The songs' sign on their door: three sleeves out of the crate. */
 @Composable
-internal fun SongsCard(focused: Boolean, modifier: Modifier = Modifier) {
+internal fun SongsSign() {
     val own = accentOf(false)
-    val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 500f), label = "DojoSongsCard")
     val all = JamSongs.all
-    val s = DojoNav.SONGS_STRING
-    Row(
-        modifier.height(58.dp).gives(DojoNav.give, focused)
-            .graphicsLayer { val k = 1f + 0.03f * lit; scaleX = k; scaleY = k }
-            .drawBehind {
-                val r = CornerRadius(20.dp.toPx())
-                drawRoundRect(Brush.horizontalGradient(listOf(lerp(Color(0xFF16223D), own, 0.08f + 0.34f * lit), Color(0xFF0A1226))), cornerRadius = r)
-                ringFill(LetRing.fillOf(s), own.copy(alpha = 0.55f), r.x)
-                drawRoundRect(Color.White.copy(alpha = 0.16f * (1f - lit)), cornerRadius = r, style = Stroke(1.dp.toPx()))
-                focusRim(lit, r.x)
-            }
-            .padding(start = 12.dp, end = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(width = 52.dp, height = 36.dp)) {
-            for (i in 2 downTo 0) {
-                val t = all.getOrNull(i)
-                val m = Modifier.offset(x = (i * 11).dp, y = (i * 2.5f).dp).size((34 - i * 5).dp)
-                // (each sleeve whole, with a dark edge of its own: seen through each other, the ones behind were one blot)
-                if (t != null) Sleeve(t, m.drawBehind { drawRoundRect(Color(0xFF0A1226), Offset(-1.5.dp.toPx(), -1.5.dp.toPx()), Size(size.width + 3.dp.toPx(), size.height + 3.dp.toPx()), CornerRadius(7.dp.toPx())) }, 6.dp, letter = i == 0)
-                else if (all.isEmpty()) Spacer(m.drawBehind {
-                    drawRoundRect(lerp(Color(0xFF16223D), own, 0.10f), cornerRadius = CornerRadius(6.dp.toPx()))
-                    drawRoundRect(own.copy(alpha = 0.8f - 0.25f * i), cornerRadius = CornerRadius(6.dp.toPx()), style = Stroke(1.4.dp.toPx()))
-                })
-            }
+    Box(Modifier.size(width = 52.dp, height = 36.dp)) {
+        for (i in 2 downTo 0) {
+            val t = all.getOrNull(i)
+            val m = Modifier.offset(x = (i * 11).dp, y = (i * 2.5f).dp).size((34 - i * 5).dp)
+            // (each sleeve whole, with a dark edge of its own: seen through each other, the ones behind were one blot)
+            if (t != null) Sleeve(t, m.drawBehind { drawRoundRect(Color(0xFF0A1226), Offset(-1.5.dp.toPx(), -1.5.dp.toPx()), Size(size.width + 3.dp.toPx(), size.height + 3.dp.toPx()), CornerRadius(7.dp.toPx())) }, 6.dp, letter = i == 0)
+            else if (all.isEmpty()) Spacer(m.drawBehind {
+                drawRoundRect(lerp(Color(0xFF16223D), own, 0.10f), cornerRadius = CornerRadius(6.dp.toPx()))
+                drawRoundRect(own.copy(alpha = 0.8f - 0.25f * i), cornerRadius = CornerRadius(6.dp.toPx()), style = Stroke(1.4.dp.toPx()))
+            })
         }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Say("Your songs", 16.sp, font = Heavy)
-            Say(if (all.isEmpty()) "None yet" else all.size.let { if (it == 1) "1 song" else "$it songs" }, 12.sp, color = Soft)
-        }
-        LetRing.string(s)?.let { StringTag(it, LetRing.fillOf(s)); Spacer(Modifier.width(4.dp)) }
-    }
-}
-
-/** Under the skills while the songs are in focus. */
-@Composable
-internal fun SongsLine() {
-    val t = JamSongs.all.firstOrNull()
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(4.dp).height(34.dp).drawBehind { drawRoundRect(accentOf(false), cornerRadius = CornerRadius(2.dp.toPx())) })
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Say(if (t == null) "The records you play along to, kept with their roots" else "Last: ${t.title}", 16.sp, font = Heavy)
-            Say(if (t == null) "They gather by themselves as you play to music on YouTube" else DojoSongs.help(t), 13.sp, color = Soft)
-        }
-        RingHint(of = DojoNav.SONGS_STRING)
-        DojoKeys("OK" to "Open", soundKeys())
     }
 }

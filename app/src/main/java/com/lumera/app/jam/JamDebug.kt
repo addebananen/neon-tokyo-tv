@@ -112,6 +112,7 @@ internal object JamDebug {
         // the roots under the resting record: `--es roots play`, the demo bass (`--es jam notes`) plays each one
         intent.getStringExtra("roots")?.let { JamRoots.selfPlay = it == "play" }
         // how much of the neck's help has gone, held for a picture: `--ei help 2`, -1 as it is
+        intent.getStringExtra("lead")?.let { l -> Lead.entries.firstOrNull { it.name.equals(l, true) }?.let { TheirBass.pick(it) } }
         if (intent.hasExtra("help")) JamRoots.posed = intent.getIntExtra("help", -1).coerceIn(-1, 3)
         // the songs played along to: `--es songs "id~title~artist~minutes~clean rounds~0:0,9:1,5:0,7:0~0,7|…"`
         // (the chords, then the roots that sit), or `none`

@@ -48,6 +48,8 @@ internal data class JamTune(
     val chords: List<Pair<Int, Int>> = emptyList(),
     /** Each root (0 = C): how often it was played as it came, and how often it came. */
     val roots: Map<Int, Pair<Int, Int>> = emptyMap(),
+    /** Whole rounds played while the record left its own bass out. */
+    val led: Int = 0,
 ) {
     /** This root is known: played most of the times it comes, or the whole round played right over and over (the
      *  line over it then says they know what comes: the two said different things, critic 24). */
@@ -118,6 +120,8 @@ internal object JamSongs {
     fun played(more: Long) { change { it.copy(ms = it.ms + more) } }
     /** A root came and was played, or not. */
     fun root(pc: Int, met: Boolean) = change { t -> val (g, o) = t.roots[pc] ?: (0 to 0); t.copy(roots = t.roots + (pc to fade(g + if (met) 1 else 0, o + 1))) }
+    /** A whole round as the song's own bass. */
+    fun led() = change { it.copy(led = it.led + 1) }
     fun row(n: Int) { if (n > (now?.best ?: 0)) change { it.copy(best = n) } }
     fun clean(n: Int, onGuitar: Boolean) {
         if (!onGuitar) { if (n != now?.clean) change { it.copy(clean = n) }; return }
@@ -166,7 +170,7 @@ internal object JamSongs {
     private var posed = false
 
     private fun write(l: List<JamTune>) = JSONArray().also { a ->
-        for (t in l) a.put(JSONObject().put("id", t.id).put("t", t.title).put("b", t.by).put("c", t.cover).put("ms", t.ms).put("at", t.at).put("n", t.best).put("k", t.clean)
+        for (t in l) a.put(JSONObject().put("id", t.id).put("t", t.title).put("b", t.by).put("c", t.cover).put("ms", t.ms).put("at", t.at).put("n", t.best).put("k", t.clean).put("l", t.led)
             .put("ch", t.chords.joinToString(",") { "${it.first}:${it.second}" }).put("r", t.roots.entries.joinToString(",") { "${it.key}:${it.value.first}:${it.value.second}" }))
     }.toString()
 
@@ -177,7 +181,7 @@ internal object JamSongs {
             val o = a.optJSONObject(i) ?: return@mapNotNull null
             val id = o.optString("id").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             JamTune(id, o.optString("t"), o.optString("b"), o.optString("c"), o.optLong("ms"), o.optLong("at"), o.optInt("n"), o.optInt("k"),
-                nums(o.optString("ch"), 2).map { it[0] to it[1] }, nums(o.optString("r"), 3).associate { it[0] to (it[1] to it[2]) })
+                nums(o.optString("ch"), 2).map { it[0] to it[1] }, nums(o.optString("r"), 3).associate { it[0] to (it[1] to it[2]) }, o.optInt("l"))
         }
     }
 
