@@ -49,7 +49,8 @@ data class OsRunUp(
     companion object {
         /** Away this long and the scene is forgotten; before it ten seconds back is enough. */
         const val AFTER_MS = 3L * 24 * 60 * 60_000L
-        const val LONG_MS = 15_000L
+        /** Some three of them pass under the neon start, which tears open over a film already playing. */
+        const val LONG_MS = 18_000L
         /** A film hardly begun has nothing to remind of. */
         private const val SEEN_MS = 4 * 60_000L
 

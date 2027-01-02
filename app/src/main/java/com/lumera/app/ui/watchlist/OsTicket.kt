@@ -41,7 +41,9 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -188,6 +190,7 @@ internal fun OsTicket(
     var focused by remember { mutableStateOf(false) }
     val litNow = animateFloatAsState(if (focused || held) 1f else 0f, tween(if (focused) 180 else 150), label = "ticketLit")
     val anchor = remember { PosterFlight.Anchor() }
+    val standsAt = remember { androidx.compose.runtime.mutableFloatStateOf(Float.MAX_VALUE) }
     val light = com.lumera.app.ui.motion.OsLookLight.ring
     val torn = w.left == null
     Row(
@@ -198,11 +201,14 @@ internal fun OsTicket(
             // (the first grows from the page's own line, the rest from their middle: grown to the
             // right, a ticket stood 7 px from the next and 28 from the one before, critic film
             // round 67)
+            // (and so does any that stands at that line once the row has moved: 13 px left of it, critic film round 74)
+            .onGloballyPositioned { c -> standsAt.floatValue = c.positionInRoot().x }
             .graphicsLayer {
                 val s = 1f + 0.045f * litNow.value
                 scaleX = s
                 scaleY = s
-                transformOrigin = TransformOrigin(if (first) 0f else 0.5f, 0.5f)
+                val off = ((standsAt.floatValue - 120.dp.toPx()) / 48.dp.toPx()).coerceIn(0f, 1f)
+                transformOrigin = TransformOrigin(if (first) 0f else 0.5f * off, 0.5f)
             }
             .onFocusChanged { focused = it.isFocused }
             // (the release of a held OK comes here too, as the menu's window takes the keys: left to

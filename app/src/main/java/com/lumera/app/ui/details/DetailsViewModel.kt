@@ -895,7 +895,7 @@ class DetailsViewModel @Inject constructor(
         prefetchedStreams = null
         prefetchedSubtitles = null
         prefetchedSelectionId = selectionId
-        _state.update { now -> now.copy(bestSource = null, findingBestSource = true, sourcesNone = false, noneLast = false) }
+        _state.update { now -> now.copy(bestSource = null, findingBestSource = true, sourcesNone = false, noneLast = com.lumera.app.os.NeonOs.active && OsSourceNews.noneKnown(key)) }
         if (com.lumera.app.os.NeonOs.active) viewModelScope.launch {
             val likely = withContext(Dispatchers.IO) { OsSourceNews.likely(appContext, key) }
             val none = withContext(Dispatchers.IO) { OsSourceNews.noneLast(appContext, key) }

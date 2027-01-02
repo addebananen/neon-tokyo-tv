@@ -60,6 +60,8 @@ class TitleAhead @Inject constructor(
         card?.let { DetailsHint.card(key, it) }
         rested.on(key) {
             val began = android.os.SystemClock.elapsedRealtime()
+            // (whether nobody had it last time: the page's button opens on that word)
+            runCatching { OsSourceNews.noneLast(context, key) }
             // (and the poster's light, for the curtain a press draws from it)
             poster?.takeIf { it.isNotBlank() }?.let { coil.Coil.imageLoader(context).enqueue(com.lumera.app.ui.components.PosterFlight.lightRequest(context, it)) }
             // ([profileId]: the profile the card opens the film app in, where it isn't the one there now)

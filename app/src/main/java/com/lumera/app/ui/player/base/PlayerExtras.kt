@@ -289,6 +289,8 @@ internal fun CinematicPauseOverlay(
     interval: Boolean = false,
     /** OS: which of the faces is asked about, -1 for none, and where the viewer knows each from ([com.lumera.app.ui.player.os.OsWhoIsIt]). */
     who: Int = -1,
+    /** And which of their titles has the focus, -1 for the face itself. */
+    whoTitle: Int = -1,
     from: (Int) -> List<com.lumera.app.ui.player.os.OsWhoIsIt.From>? = { null }
 ) {
     val context = LocalContext.current
@@ -332,21 +334,20 @@ internal fun CinematicPauseOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer { alpha = steps[0].value.coerceIn(0f, 1f) }
-            .background(
-                Brush.horizontalGradient(
-                    // (with the print over it a lighter one, so the film stays there behind)
-                    0f to Color.Black.copy(alpha = if (print == null) 0.88f else 0.7f),
-                    0.45f to Color.Black.copy(alpha = if (print == null) 0.62f else 0.48f),
-                    1f to Color.Black.copy(alpha = if (print == null) 0.18f else 0.26f)
+            .graphicsLayer { alpha = if (print != null) 1f else steps[0].value.coerceIn(0f, 1f) }
+            .drawBehind {
+                // (with a print the veil alone fades in: the paper over it is whole from the first)
+                val k = if (print != null) steps[0].value.coerceIn(0f, 1f) else 1f
+                drawRect(
+                    Brush.horizontalGradient(
+                        // (with the print over it a lighter one, so the film stays there behind)
+                        0f to Color.Black.copy(alpha = if (print == null) 0.88f else 0.7f),
+                        0.45f to Color.Black.copy(alpha = if (print == null) 0.62f else 0.48f),
+                        1f to Color.Black.copy(alpha = if (print == null) 0.18f else 0.26f)
+                    ), alpha = k
                 )
-            )
-            .background(
-                Brush.verticalGradient(
-                    0.55f to Color.Transparent,
-                    1f to Color.Black.copy(alpha = 0.55f)
-                )
-            )
+                drawRect(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f)), alpha = k)
+            }
     ) {
         print?.invoke { way.floatValue = it }
         Text(
@@ -375,7 +376,7 @@ internal fun CinematicPauseOverlay(
             if (asked != null) last[0] = asked
             val told = last[0]
             if (told != null && (asked != null || filmGone.value > 0.01f)) com.lumera.app.ui.player.os.OsWhoBlock(
-                told.name, told.part, from(info.cast.indexOf(told)),
+                told.name, told.part, info.title, from(info.cast.indexOf(told)), whoTitle,
                 Modifier.align(Alignment.BottomStart).padding(start = PlayerEdge, bottom = 116.dp).width(430.dp)
                     .graphicsLayer { alpha = filmGone.value; translationY = (1f - filmGone.value) * 14.dp.toPx() }
             )
@@ -385,8 +386,14 @@ internal fun CinematicPauseOverlay(
             ) {
                 if (asked == null) com.lumera.app.os.OsKeyHint("\u25BC", "Who is it?", small = true)
                 else {
-                    if (info.cast.size > 1) com.lumera.app.os.OsKeyHint("\u25C0 \u25B6", "Who", small = true)
-                    com.lumera.app.os.OsKeyHint("OK", "Play on", small = true)
+                    val theirs = from(who).orEmpty()
+                    val title = theirs.getOrNull(whoTitle)
+                    if (title != null) com.lumera.app.os.OsKeyHint("OK", if (title.kept) "Take it off the Watchlist" else "Keep for later", small = true)
+                    else {
+                        if (info.cast.size > 1) com.lumera.app.os.OsKeyHint("\u25C0 \u25B6", "Who", small = true)
+                        if (theirs.isNotEmpty()) com.lumera.app.os.OsKeyHint("OK", "Their titles", small = true)
+                    }
+                    com.lumera.app.os.OsKeyHint("Back", if (title != null) "The faces" else "The film", small = true)
                 }
             }
         }

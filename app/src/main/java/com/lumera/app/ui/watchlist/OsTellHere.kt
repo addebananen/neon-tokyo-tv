@@ -306,7 +306,8 @@ private fun HereCard(a: OsTellHere.Ask, modifier: Modifier) {
                 BoardWords(name, 19f, bold = true)
                 // (the tube's light in the air, close round it, and the tube itself)
                 if (!whole) for ((ink, blur) in listOf(NeonPalette.Cyan to 64f, NeonPalette.Cyan to 26f, Color(0xFFD9F8FF) to 9f)) BasicText(
-                    name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = glow.floatValue },
+                    // (no layer of its own: that cut the glow in a straight box round the name, critic film round 74)
+                    name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = glow.floatValue; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha },
                     style = TextStyle(
                         fontFamily = LocalHomeLook.current.font, fontWeight = FontWeight.SemiBold, fontSize = 19.sp,
                         color = ink, shadow = Shadow(NeonPalette.Cyan, blurRadius = blur)

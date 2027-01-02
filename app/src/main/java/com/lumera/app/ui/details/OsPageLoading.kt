@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -153,9 +154,11 @@ internal fun OsPageLoading(card: MetaItem, resume: String?, waits: Boolean, earl
         ) {
             val at = remember(resume) { resume?.let { parseSeasonEpisodeFromPlaybackId(it) } }
             val word = if (resume != null || card.progress > 0f) "Resume" else "Play"
+            // (nobody had it at the last visit: the page's own first word, critic film round 74)
+            val nobody = remember(card.id) { !series && OsSourceNews.noneKnown("${card.type}:${card.id}") }
             ExpandableIconButton(
-                label = if (series && at != null) "$word S${at.first} E${at.second}" else word,
-                icon = Icons.Default.PlayArrow,
+                label = if (nobody) "Look again" else if (series && at != null) "$word S${at.first} E${at.second}" else word,
+                icon = if (nobody) Icons.Rounded.Search else Icons.Default.PlayArrow,
                 alwaysLabel = true,
                 pinLeft = true,
                 modifier = Modifier.focusRequester(play),

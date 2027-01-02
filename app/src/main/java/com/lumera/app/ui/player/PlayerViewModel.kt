@@ -8,6 +8,7 @@ import com.lumera.app.data.trakt.TraktScrobbleManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -38,8 +39,32 @@ class PlayerViewModel @Inject constructor(
     private val traktScrobbleManager: TraktScrobbleManager,
     private val tmdbService: com.lumera.app.data.tmdb.TmdbService,
     private val tmdbMetadata: com.lumera.app.data.tmdb.TmdbMetadataService,
-    private val ratings: com.lumera.app.data.ratings.TitleRatings
+    private val ratings: com.lumera.app.data.ratings.TitleRatings,
+    private val traktSync: com.lumera.app.data.trakt.TraktSyncManager
 ) : ViewModel() {
+
+    private val keeping = kotlinx.coroutines.sync.Mutex()
+
+    /** Neon Tokyo OS: [title], met among a paused film's faces, onto the Watchlist or off it, as its own page does it. */
+    internal fun keepForLater(title: com.lumera.app.ui.player.os.OsWhoIsIt.From, on: Boolean) {
+        // (one after the other: on and off in a hurry ends as the last press said)
+        viewModelScope.launch(NonCancellable) { keeping.withLock { kotlinx.coroutines.withContext(Dispatchers.IO) {
+            runCatching {
+                val type = if (title.series) "series" else "movie"
+                val key = com.lumera.app.ui.player.os.OsWhoIsIt.key(type, title.name)
+                if (on) {
+                    val id = tmdbService.tmdbToImdb(title.tmdbId, if (title.series) "tv" else "movie") ?: "tmdb:${title.tmdbId}"
+                    val entity = com.lumera.app.data.model.WatchlistEntity(id = id, type = type, title = title.name, poster = title.poster, addedAt = System.currentTimeMillis())
+                    dao.addToWatchlist(entity)
+                    traktSync.pushAdd(entity)
+                } else dao.getWatchlistOnce().filter { com.lumera.app.ui.player.os.OsWhoIsIt.key(it.type, it.title) == key }.forEach {
+                    dao.removeFromWatchlist(it.id)
+                    traktSync.pushRemove(it.id, it.type)
+                }
+                android.util.Log.i("NeonMoments", "who is it: ${title.name} ${if (on) "kept for later" else "off the list"}")
+            }.onFailure { android.util.Log.w("NeonMoments", "who is it: not kept, ${it.message}") }
+        } } }
+    }
 
     /**
      * Neon Tokyo OS: where this profile knows [personId] from ([com.lumera.app.ui.player.os.OsWhoIsIt]):
@@ -48,15 +73,17 @@ class PlayerViewModel @Inject constructor(
      */
     internal suspend fun whereFrom(personId: Int?, not: String, made: List<com.lumera.app.data.tmdb.TmdbMetaPreview>? = null): List<com.lumera.app.ui.player.os.OsWhoIsIt.From> = withContext(Dispatchers.IO) {
         val credits = made ?: personId?.let { tmdbMetadata.fetchPersonDetail(it) }?.let { it.movieCredits + it.tvCredits } ?: return@withContext emptyList()
-        val rows = seenRows ?: runCatching { dao.getRecentHistory(4_000).first() }.getOrDefault(emptyList()).let { com.lumera.app.ui.watchlist.osWatchedLately(it, max = Int.MAX_VALUE) }.also { seenRows = it }
+        val rows = seenRows?.takeIf { System.currentTimeMillis() - it.first < 60_000L }?.second ?: runCatching { dao.getRecentHistory(4_000).first() }.getOrDefault(emptyList()).let { com.lumera.app.ui.watchlist.osWatchedLately(it, max = Int.MAX_VALUE) }.also { seenRows = System.currentTimeMillis() to it }
         val now = System.currentTimeMillis()
-        com.lumera.app.ui.player.os.OsWhoIsIt.from(credits, rows, not, now) { at ->
+        val kept = runCatching { dao.getWatchlistOnce() }.getOrDefault(emptyList()).mapTo(HashSet()) { com.lumera.app.ui.player.os.OsWhoIsIt.key(it.type, it.title) }
+        com.lumera.app.ui.player.os.OsWhoIsIt.from(credits, rows, not, now, kept) { at ->
             // (the tickets' own words for a day, the year only once the day could be another year's)
             com.lumera.app.ui.search.OsCalled.seen(com.lumera.app.ui.watchlist.osWatchedWhen(at, now), at, now)
                 .removePrefix("Seen ").removePrefix("in ").replaceFirstChar { it.uppercaseChar() }
         }
     }
-    @Volatile private var seenRows: List<com.lumera.app.ui.watchlist.OsWatched>? = null
+    // (for one pause's faces; kept longer it missed what was seen since, run 1210)
+    @Volatile private var seenRows: Pair<Long, List<com.lumera.app.ui.watchlist.OsWatched>>? = null
 
     /** Neon Tokyo OS: what the profile thought of [id] (-1 not for it, 1 liked, 2 loved, 0 unsaid). */
     fun ratingOf(id: String): Int = ratings.of(id)?.key ?: 0

@@ -330,7 +330,8 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
                     if (lastGoal != null) "Last goal  \u00B7  ${listOfNotNull(lastGoal.by?.let { com.lumera.app.livetv.OsLiveScore.spelt(it, l.show.title) }, hhmm(lastGoal.at)).joinToString(" ")}"
                     // (and with none, when it runs: the name stood twice, critic film round 72)
                     // (words, not two clock times: critic film round 73)
-                    else if (focused) "On until ${hhmm(l.show.stop)}"
+                    // (then what comes after: "On until 13:58" over "Next 13:58" said one time twice, critic film round 74)
+                    else if (focused) l.next?.let { "Then ${it.title}" } ?: "On until ${hhmm(l.show.stop)}"
                     else l.show.title,
                     fontFamily = GlassFamily,
                     fontSize = 18.sp,
@@ -351,6 +352,7 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
                 when {
                     !focused -> "${hhmm(l.show.start)} \u2013 ${hhmm(l.show.stop)}  \u00B7  ${osLeftWords(l.show.stop, now)}"
                     lastGoal != null -> "${hhmm(l.show.start)} \u2013 ${hhmm(l.show.stop)}"
+                    l.next != null -> "${hhmm(l.next.start)}  \u00B7  in ${osLeftWords(l.show.stop, now).removeSuffix(" left")}"
                     else -> "Began ${hhmm(l.show.start)}  \u00B7  ${com.lumera.app.livetv.behindOf(now - l.show.start)} ago"
                 },
                 fontFamily = GlassFamily,
@@ -365,7 +367,8 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
             l.next?.let { n ->
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Next ${hhmm(n.start)}  \u00B7  ${n.title}",
+                    if (focused && lastGoal == null) "Began ${hhmm(l.show.start)}  \u00B7  ${com.lumera.app.livetv.behindOf(now - l.show.start)} ago"
+                    else "Next ${hhmm(n.start)}  \u00B7  ${n.title}",
                     fontFamily = GlassFamily,
                     fontSize = 13.sp,
                     lineHeight = 17.sp,

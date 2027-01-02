@@ -270,7 +270,8 @@ fun PlayerScreen(
             ?.let { at ->
                 if (com.lumera.app.os.OsPlayerPreview.runUp) {
                     runUp = com.lumera.app.ui.player.os.OsRunUp(at, System.currentTimeMillis() - 5L * 24 * 60 * 60_000L)
-                    at - com.lumera.app.ui.player.os.OsRunUp.LONG_MS
+                    // (sooner than in use: the slow emulator plays the neon start over the film for half a minute)
+                    at - 45_000L
                 } else at
             }
             // (a kept Live TV recording picks up where it was left, critic film round 27)
@@ -561,6 +562,7 @@ fun PlayerScreen(
                 val made = com.lumera.app.os.OsPlayerPreview.testFile?.takeIf { com.lumera.app.os.NeonOs.active && it == videoUrl }?.let { madeCredits(face.name) }
                 viewModel.whereFrom(face.tmdbId, pauseInfo.title, made)
             },
+            onKeep = { title, on -> viewModel.keepForLater(title, on) },
             cinemaLightsAvailable = lightsAvailable,
             cinemaLightsOn = lightsOn,
             onCinemaLightsChange = { on ->
@@ -632,7 +634,7 @@ private fun madeCredits(name: String): List<com.lumera.app.data.tmdb.TmdbMetaPre
     )
     val all = listOf(
         film(157336, "Interstellar", "tt0816692", "2014", "Brand", 38_000), film(27205, "Inception", "tt1375666", "2010", "Ariadne", 37_000),
-        film(693134, "Dune - Part Two", "tt15239678", "2024", "Chani", 7_000), film(329865, "Arrival", "tt2543164", "2016", "Louise", 18_000),
+        film(693134, "Dune: Part Two", "tt15239678", "2024", "Chani", 7_000), film(329865, "Arrival", "tt2543164", "2016", "Louise", 18_000),
         film(95396, "Severance", "tt11280740", "2022", "Helly", 1_800, "tv"), film(335984, "Blade Runner 2049", "tt1856101", "2017", "Joi", 14_000),
         film(152601, "Her", "tt1798709", "2013", "Samantha", 14_500), film(153, "Lost in Translation", "tt0335266", "2003", "Charlotte", 7_500)
     )

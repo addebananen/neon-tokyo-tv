@@ -1030,7 +1030,13 @@ fun LiveTvPlayer(
                 }
                 ChoiceDialog(
                     title = match,
-                    subtitle = if (shown.isEmpty()) null else if (shown.size == 1) "One goal so far" else "The goals so far, the last one first",
+                    // (the box lists the goals it saw fall itself: "One goal so far" stood in a match at 3 – 1, critic film round 74)
+                    subtitle = if (shown.isEmpty()) null else {
+                        val all = score?.takeIf { it.live && behindMs <= 1_000L && !OsLiveScore.hidden }
+                        val fell = all?.let { it.first + it.second } ?: shown.size
+                        if (all != null && fell > shown.size) "${all.words}  \u00B7  ${if (shown.size == 1) "One goal" else "${shown.size} goals"} to see again, the ones before from the start"
+                        else if (shown.size == 1) "One goal so far" else "The goals so far, the last one first"
+                    },
                     logo = channel.logo,
                     logoName = channel.name,
                     choices = buildList<Pair<String, () -> Unit>> {
@@ -1126,6 +1132,17 @@ fun LiveTvPlayer(
                 exit = fadeOut(androidx.compose.animation.core.tween(260)),
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 44.dp)
             ) { score?.let { OsScoreChip(it, goalBy = goalBy) } }
+            // (the banner up with another programme, looking ahead: the light went round and nothing said whose
+            // goal it was, critic film round 74)
+            AnimatedVisibility(
+                visible = os && goalBy != null && score != null && !goalsMenu && ((banner && ahead > 0) || listOpen),
+                enter = fadeIn(androidx.compose.animation.core.tween(160)), exit = fadeOut(androidx.compose.animation.core.tween(260)),
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp)
+            ) {
+                // (its words while it goes: the name is gone before it)
+                val said = remember { goalBy to score }
+                said.second?.let { OsScoreChip(it, goalBy = said.first) }
+            }
 
             AnimatedVisibility(
                 // (the goals so far lay over the match's own name and score)

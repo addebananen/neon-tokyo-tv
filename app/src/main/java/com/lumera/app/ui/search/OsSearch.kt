@@ -1642,10 +1642,10 @@ private fun OsPosterCell(
         )
         val seen = m.id in watchedIds || OsCalled.days[m.id] != null
         Row(Modifier.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (seen) Icon(
-            Icons.Rounded.Check, contentDescription = "Watched", tint = com.lumera.app.os.OsOn.lit,
-            modifier = Modifier.padding(end = 3.dp).size(12.dp)
-        )
+        // (a tick before the day it was seen, and after the year it was made: "\u2713 2026" and "\u2713 1990" side by
+        // side were a day seen and a film's age, critic film round 74)
+        val day = OsCalled.days[m.id]
+        if (day != null) SeenTick(Modifier.padding(end = 3.dp))
         Text(
             // (kind first, then year, as the top result and every facts line say it, round 6)
             // (in a person's row, their part in it, "Rue · 2019", as their page captions it)
@@ -1655,16 +1655,21 @@ private fun OsPosterCell(
             // Films search said nothing, critic film round 23)
             // (one's own stamped ones: the day they were seen, critic film round 72)
             // (after its tick the day alone: "Seen 10 M\u2026" did not fit beside it)
-            OsCalled.days[m.id]?.removePrefix("Seen ")?.removePrefix("in ")?.replaceFirstChar { it.uppercaseChar() } ?: (if (part != null) listOfNotNull(year, osShortPart(part, year))
+            day?.removePrefix("Seen ")?.replaceFirstChar { it.uppercaseChar() } ?: (if (part != null) listOfNotNull(year, osShortPart(part, year))
             else listOfNotNull((if (m.type == "series" || m.type == "anime") "Series" else "Film").takeIf { kindShown || year == null }, year)).joinToString(" · "),
             overflow = TextOverflow.Ellipsis,
             fontFamily = GlassFamily, fontSize = 11.sp, lineHeight = 14.sp,
             color = Color.White.copy(alpha = if (focused) 0.7f else 0.48f),
-            maxLines = 1
+            maxLines = 1,
+            modifier = Modifier.weight(1f, fill = false)
         )
+        if (seen && day == null) SeenTick(Modifier.padding(start = 5.dp))
         }
     }
 }
+
+@Composable
+private fun SeenTick(modifier: Modifier) = Icon(Icons.Rounded.Check, contentDescription = "Watched", tint = com.lumera.app.os.OsOn.lit, modifier = modifier.size(12.dp))
 
 /** Neon Tokyo OS: which of the results are on the household's channels today, by id: "On TV 21:00", "On TV now". */
 internal object OsSearchAirs {

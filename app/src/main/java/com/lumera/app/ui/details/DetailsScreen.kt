@@ -52,6 +52,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.HistoryToggleOff
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.RadioButtonChecked
@@ -1525,7 +1526,8 @@ private fun DetailsScreenBody(
                             told = com.lumera.app.os.NeonOs.active && state.sourcesNone && com.lumera.app.ui.watchlist.OsTellHere.has(viewModel.osProfile, viewModel.osAskedFor.orEmpty()),
                             likely = state.likelySource,
                             airing = airing,
-                            short = state.left?.id == resumePlaybackId && resumePlaybackId != null
+                            short = state.left?.id == resumePlaybackId && resumePlaybackId != null,
+                            button = if (resumePlaybackId != null) "Resume" else "Play"
                         )
                         }
                     }
@@ -1942,32 +1944,19 @@ private val osOnTvMenu = androidx.compose.runtime.mutableStateOf(false)
 /** What a hold on the On TV button does, by its state: [osHoldWho]'s words while it has the focus. */
 private val OS_ON_TV_HOLDS = setOf("Hold to record or remind", "Hold to cancel or remind", "Hold to stop recording")
 
-/**
- * The remote's round OK key in a whole thin ring; held, the ring fills with cyan as the button
- * does (three quarters of a ring at rest read as a loading spinner, critic film round 22).
- */
+/** The OS's "Hold OK" keycap; held, it fills with cyan from the left as the button does. */
 @Composable
 private fun OsHoldOkMark() {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(26.dp)
-            .drawBehind {
-                val ring = 1.5.dp.toPx()
-                val inset = androidx.compose.ui.geometry.Offset(ring / 2f, ring / 2f)
-                val box = androidx.compose.ui.geometry.Size(size.width - ring, size.height - ring)
-                drawCircle(Color(0xFF2B3446), radius = size.minDimension / 2f - ring * 1.6f)
-                drawCircle(Color.White.copy(alpha = 0.3f), radius = (size.minDimension - ring) / 2f, style = androidx.compose.ui.graphics.drawscope.Stroke(ring))
-                val held = osHoldShown.floatValue
-                if (held > 0f) drawArc(
-                    com.lumera.app.os.OsOn.lit, startAngle = -90f, sweepAngle = 360f * held, useCenter = false,
-                    topLeft = inset, size = box,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(ring * 1.4f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                )
+    com.lumera.app.os.OsKeycap(
+        "Hold OK", small = true, shadow = true,
+        modifier = Modifier.drawWithContent {
+            drawContent()
+            val held = osHoldShown.floatValue.coerceIn(0f, 1f)
+            if (held > 0f) clipRect(right = size.width * held) {
+                drawRoundRect(com.lumera.app.os.OsOn.lit, cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()), alpha = 0.42f)
             }
-    ) {
-        Text("OK", color = Color.White.copy(alpha = 0.92f), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)
-    }
+        }
+    )
 }
 
 /**
@@ -3248,7 +3237,9 @@ private fun BestSourceLine(
     /** OS: the On TV button has the focus: its channel and times, in place of Play's source */
     airing: String? = null,
     /** OS: where Resume picks up stands before it: no add-on's name then, six facts were too many for one line (whole-OS round 66) */
-    short: Boolean = false
+    short: Boolean = false,
+    /** OS: the word on the button over it, which starts the source once it is found */
+    button: String = "Play"
 ) {
     val shade = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 8f)
     if (airing != null) {
@@ -3296,7 +3287,7 @@ private fun BestSourceLine(
                 BreathingDot(accent)
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = if (noneLast) "Asking your add-ons again\u2026" else "Finding the best source…",
+                    text = "Finding the best source…",
                     style = MaterialTheme.typography.bodyMedium.copy(shadow = shade),
                     color = textColor.copy(alpha = 0.6f),
                     maxLines = 1
@@ -3304,7 +3295,7 @@ private fun BestSourceLine(
                 // (what Play does meanwhile: it shone over a line that said there was nothing yet,
                 // whole-OS critic round 66)
                 if (com.lumera.app.os.NeonOs.active && !noneLast) Text(
-                    text = "  \u00B7  Play starts it once found",
+                    text = "  \u00B7  $button starts it once found",
                     style = MaterialTheme.typography.bodyMedium.copy(shadow = shade),
                     color = textColor.copy(alpha = 0.6f),
                     maxLines = 1
@@ -3366,7 +3357,7 @@ private fun BestSourceLine(
                 who.isEmpty() -> null
                 // (every hold hint in one form, "Hold to …" in sentence case: "Hold for all 5 sources" and
                 // "Hold for Record or Remind" stood beside "Hold to show stories", critic film round 50)
-                who == OS_HOLD_SOURCES -> if (best.count > 1) (if (short) "Hold for all ${best.count}" else "Hold to see all ${best.count} sources") else null
+                who == OS_HOLD_SOURCES -> if (best.count > 1) (if (short) "All ${best.count}" else "All ${best.count} sources") else null
                 else -> who
             }
             if (com.lumera.app.os.NeonOs.active && osHoldWords != null) OsHoldWords(osHoldWords, textColor, shade)
@@ -3382,7 +3373,7 @@ private fun BestSourceLine(
     }
 }
 
-private const val OS_HOLD_LOOK = "Hold to look again"
+private const val OS_HOLD_LOOK = "Look again"
 
 /**
  * Neon Tokyo OS: the one word this viewer stamped on the title's ticket, on its page too, and whom they
@@ -3507,9 +3498,14 @@ private fun OsHoldWords(words: String, textColor: Color, shade: Shadow) {
         Spacer(Modifier.width(16.dp))
         Box(Modifier.size(width = 1.dp, height = 16.dp).background(textColor.copy(alpha = 0.28f)))
         Spacer(Modifier.width(16.dp))
+        // (the hold in the one keycap of the whole OS: a round OK here and "Hold OK" further down one page
+        // were two keys, critic film round 74)
         OsHoldOkMark()
         Spacer(Modifier.width(8.dp))
-        Text(words, style = MaterialTheme.typography.bodyMedium.copy(shadow = shade), color = textColor.copy(alpha = 0.7f), maxLines = 1)
+        Text(
+            words.removePrefix("Hold to ").removePrefix("Hold for ").replaceFirstChar { it.uppercaseChar() },
+            style = MaterialTheme.typography.bodyMedium.copy(shadow = shade), color = textColor.copy(alpha = 0.7f), maxLines = 1
+        )
     }
 }
 

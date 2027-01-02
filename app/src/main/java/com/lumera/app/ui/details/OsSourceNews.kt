@@ -85,10 +85,20 @@ object OsSourceNews {
     private const val NONE = "neon_source_none"
 
     /** No add-on had [key] the last time it was looked for. */
-    fun noneLast(context: Context, key: String): Boolean = context.getSharedPreferences(NONE, Context.MODE_PRIVATE).contains(key)
+    fun noneLast(context: Context, key: String): Boolean {
+        val all = context.getSharedPreferences(NONE, Context.MODE_PRIVATE).all.keys.toSet()
+        nobody = all
+        return key in all
+    }
+
+    /** The same from what has been read already, for the page's very first picture: its button opened as "Play"
+     *  and "Look again" was drawn over it, critic film round 74. */
+    fun noneKnown(key: String): Boolean = key in nobody
+    @Volatile private var nobody: Set<String> = emptySet()
 
     fun none(context: Context, key: String, none: Boolean) {
         val p = context.getSharedPreferences(NONE, Context.MODE_PRIVATE)
+        nobody = if (none) nobody + key else nobody - key
         if (p.contains(key) == none) return
         // (a few hundred at most; past that it begins again)
         p.edit().apply { if (!none) remove(key) else { if (p.all.size >= KEEP) clear(); putBoolean(key, true) } }.apply()

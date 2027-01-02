@@ -121,7 +121,10 @@ internal class OsPausePrint {
         android.util.Log.i("NeonFilm", "pause print: ${made.width}x${made.height}")
     }
 
-    fun letGo() { picture = null; taken = null; kept = Kept.NO }
+    /** How far it has come: the inset film's own outline goes as its print leaves it. */
+    val way = androidx.compose.runtime.mutableFloatStateOf(0f)
+
+    fun letGo() { way.floatValue = 0f; picture = null; taken = null; kept = Kept.NO }
 
     /** Into the album: said at the press, written behind it, and taken back if it could not be. */
     fun keep(context: Context, title: String, then: (photo: String) -> Unit = {}) {
@@ -196,17 +199,18 @@ private val PAPER_INK = Color(0xFF1B2333)
  * the upper right, 600 ms, and the word under it.
  */
 @Composable
-internal fun OsPausePrintLayer(print: OsPausePrint, onWay: (Float) -> Unit = {}, title: String, at: String, shrunk: Float, edge: Dp, tint: () -> Color?) {
+internal fun OsPausePrintLayer(print: OsPausePrint, /** The faces are asked about: its key steps back. */ quiet: Boolean = false, onWay: (Float) -> Unit = {}, title: String, at: String, shrunk: Float, edge: Dp, tint: () -> Color?) {
     val root = LocalView.current
     LaunchedEffect(Unit) { print.take(root) }
     val picture = print.picture ?: return
     val still = !com.lumera.app.ui.motion.NeonMotion.enabled
     val fly = remember(picture) { Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(picture) { fly.animateTo(1f, tween(600, easing = CubicBezierEasing(0.3f, 0f, 0.12f, 1f))) { onWay(value) }; onWay(1f) }
+    LaunchedEffect(picture) { fly.animateTo(1f, tween(600, easing = CubicBezierEasing(0.3f, 0f, 0.12f, 1f))) { onWay(value); print.way.floatValue = value }; onWay(1f); print.way.floatValue = 1f }
     // (kept: the print is pressed flat, its corner gets the OS's mark)
     val press = remember(picture) { Animatable(0f) }
     val held = print.kept == OsPausePrint.Kept.YES || print.kept == OsPausePrint.Kept.ALREADY
     LaunchedEffect(held) { if (held) { if (still) press.snapTo(1f) else press.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 420f)) } else press.snapTo(0f) }
+    val hush = androidx.compose.animation.core.animateFloatAsState(if (quiet && !held) 1f else 0f, tween(180), label = "printHush")
     val measurer = rememberTextMeasurer(8)
     val shape = remember { androidx.compose.ui.graphics.Path() }
     val day = remember { SimpleDateFormat("d MMM yyyy", Locale.ENGLISH).format(Date()) }
@@ -249,7 +253,7 @@ internal fun OsPausePrintLayer(print: OsPausePrint, onWay: (Float) -> Unit = {},
                 val round = 3.dp.toPx() + 25.dp.toPx() * (1f - go)
                 drawRoundRect(PAPER, topLeft = paper.topLeft, size = paper.size, cornerRadius = CornerRadius(round), alpha = if (t > 0f) 1f else 0f)
                 shape.rewind()
-                shape.addRoundRect(androidx.compose.ui.geometry.RoundRect(r, CornerRadius(if (go <= 0f) round else round * (1f - go) + 1f)))
+                shape.addRoundRect(androidx.compose.ui.geometry.RoundRect(r, CornerRadius(28.dp.toPx() * (1f - turn) + 1f)))
                 clipPath(shape) {
                     drawImage(
                         picture,
@@ -295,7 +299,7 @@ internal fun OsPausePrintLayer(print: OsPausePrint, onWay: (Float) -> Unit = {},
             Modifier
                 .align(androidx.compose.ui.Alignment.TopEnd)
                 .padding(top = PRINT_TOP + highOf(picture.width.toFloat() / picture.height) + 40.dp + 9.dp, end = edge + 6.dp)
-                .graphicsLayer { alpha = ((fly.value - 0.8f) / 0.2f).coerceIn(0f, 1f) },
+                .graphicsLayer { alpha = ((fly.value - 0.8f) / 0.2f).coerceIn(0f, 1f) * (1f - hush.value) },
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {
             when (print.kept) {

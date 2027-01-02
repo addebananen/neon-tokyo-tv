@@ -198,6 +198,11 @@ internal fun OsPageFailed(
                 )
             }
         }
+        // (its poster, which the box keeps: the page was words on an empty wash, critic film round 74)
+        if (picture != null) coil.compose.AsyncImage(
+            model = picture, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 120.dp).size(width = 212.dp, height = 318.dp).osArrive().clip(RoundedCornerShape(16.dp))
+        )
         if (kept.isNotEmpty() && playKept != null) Column(
             Modifier.align(Alignment.BottomStart).padding(start = 48.dp, end = 48.dp, bottom = 40.dp).osArrive()
         ) {

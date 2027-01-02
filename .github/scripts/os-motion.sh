@@ -1678,7 +1678,7 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
     sleep 3
     adb exec-out screencap -p > "$OUT/player-run-up.png"
     adb shell settings put global animator_duration_scale 8
-    moment "run-up: whole from" 40 && slow_caps slow-run-up 4
+    moment "run-up: whole from" 60 && slow_caps slow-run-up 4
     adb shell settings put global animator_duration_scale 0
     sleep 3
     adb exec-out screencap -p > "$OUT/player-run-up-whole.png"
@@ -1692,7 +1692,20 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   adb exec-out screencap -p > "$OUT/player-who.png"
   adb shell input keyevent DPAD_RIGHT; sleep 3
   adb exec-out screencap -p > "$OUT/player-who-next.png"
-  adb logcat -d -s NeonMoments:I | grep "who is it" | tail -n 6 > "$OUT/who-log.txt"
+  # (OK goes on among their titles, and on one of them keeps it for later; Back is the face again)
+  adb shell input keyevent DPAD_CENTER; sleep 1
+  adb shell input keyevent DPAD_RIGHT; sleep 1
+  adb shell input keyevent DPAD_RIGHT; sleep 2
+  adb exec-out screencap -p > "$OUT/player-who-title.png"
+  adb shell input keyevent DPAD_CENTER
+  moment "kept for later" 8 || echo "::warning::A title met among the faces was not kept for later"
+  sleep 1
+  adb exec-out screencap -p > "$OUT/player-who-kept.png"
+  adb shell input keyevent DPAD_CENTER
+  moment "off the list" 8 || echo "::warning::A title met among the faces did not come off the Watchlist again"
+  adb logcat -d -s NeonMoments:I | grep "who is it" | tail -n 8 > "$OUT/who-log.txt"
+  adb shell input keyevent BACK; sleep 1.5
+  adb exec-out screencap -p > "$OUT/player-who-back.png"
   adb shell input keyevent BACK; sleep 1.5
   adb exec-out screencap -p > "$OUT/player-who-left.png"
   adb shell input keyevent DPAD_CENTER; sleep 2

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,8 +30,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.rounded.Bookmark
 import coil.compose.AsyncImage
 import com.lumera.app.data.tmdb.TmdbMetaPreview
+import com.lumera.app.ui.motion.osNeonRim
 import com.lumera.app.ui.theme.GlassFamily
 import com.lumera.app.ui.watchlist.OsWatched
 
@@ -44,7 +47,15 @@ object OsWhoIsIt {
     const val MOST = 4
 
     /** One title they are in: [seen] is the day this profile saw it ("16 Dec"), null when it hasn't. */
-    data class From(val name: String, val poster: String?, val seen: String?, val year: String?, val part: String?)
+    data class From(
+        val name: String, val poster: String?, val seen: String?, val year: String?, val part: String?,
+        val tmdbId: Int = 0, val series: Boolean = false,
+        /** It is on this profile's Watchlist. */
+        val kept: Boolean = false
+    )
+
+    /** One title whatever its number is: its kind and its plain name. */
+    fun key(type: String, name: String): String = (if (type == "tv" || type == "series") "series" else "movie") + plain(name)
 
     /** Letters and figures alone: "Dune: Part Two" is "Dune - Part Two". */
     fun plain(t: String): String = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD)
@@ -54,7 +65,7 @@ object OsWhoIsIt {
      * What to show of [credits]: the titles in [watched] first, last seen first, then what they are best
      * known for. [not] is the film on now. [day] writes when one was seen.
      */
-    fun from(credits: List<TmdbMetaPreview>, watched: List<OsWatched>, not: String, now: Long, day: (Long) -> String): List<From> {
+    fun from(credits: List<TmdbMetaPreview>, watched: List<OsWatched>, not: String, now: Long, /** What is on the Watchlist, by [key]. */ kept: Set<String> = emptySet(), day: (Long) -> String): List<From> {
         fun kind(t: String) = if (t == "tv" || t == "series") "series" else "movie"
         val here = plain(not)
         val theirs = credits.filter { plain(it.name).let { n -> n.isNotEmpty() && n != here } }.distinctBy { kind(it.type) + plain(it.name) }
@@ -70,8 +81,11 @@ object OsWhoIsIt {
         val known = theirs.filter { c -> c.tmdbId !in ids && !self(c) && c.poster != null && (c.releaseInfo?.take(4)?.toIntOrNull() ?: 9999) <= year }
             .sortedByDescending { com.lumera.app.ui.cast.osKnownFor(it.votes, it.billing) }
             .take(MOST - seen.size)
-        return seen.map { (c, w) -> From(c.name, c.poster ?: w.item.poster, day(w.at), null, part(c)) } +
-            known.map { From(it.name, it.poster, null, it.releaseInfo?.take(4), part(it)) }
+        fun of(c: TmdbMetaPreview, seen: String?, poster: String?) = From(
+            c.name, c.poster ?: poster, seen, c.releaseInfo?.take(4).takeIf { seen == null }, part(c),
+            c.tmdbId, kind(c.type) == "series", key(c.type, c.name) in kept
+        )
+        return seen.map { (c, w) -> of(c, day(w.at), w.item.poster) } + known.map { of(it, null, null) }
     }
 
     private fun part(c: TmdbMetaPreview): String? = c.role?.substringBefore(" / ")?.replace(Regex("\\s*\\((?:voice|uncredited)[^)]*\\)", RegexOption.IGNORE_CASE), "")?.trim()?.takeIf { it.isNotEmpty() }
@@ -89,7 +103,7 @@ object OsWhoIsIt {
  * [from] is null while it is being asked.
  */
 @Composable
-internal fun OsWhoBlock(name: String, part: String?, from: List<OsWhoIsIt.From>?, modifier: Modifier = Modifier) {
+internal fun OsWhoBlock(name: String, part: String?, film: String, from: List<OsWhoIsIt.From>?, /** The title in focus, -1 while the face has it. */ at: Int = -1, modifier: Modifier = Modifier) {
     AnimatedContent(
         name, modifier = modifier,
         transitionSpec = { (fadeIn(tween(200, delayMillis = 40))) togetherWith fadeOut(tween(110)) }, label = "who"
@@ -101,11 +115,11 @@ internal fun OsWhoBlock(name: String, part: String?, from: List<OsWhoIsIt.From>?
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             if (who == name && !part.isNullOrBlank()) Text(
-                "plays ${part.substringBefore(" / ")}", color = Color.White.copy(alpha = 0.72f), fontFamily = GlassFamily, fontSize = 15.sp, lineHeight = 20.sp,
+                part.substringBefore(" / ") + if (film.isBlank()) "" else " in $film", color = Color.White.copy(alpha = 0.72f), fontFamily = GlassFamily, fontSize = 15.sp, lineHeight = 20.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(16.dp))
-            if (who == name) Titles(from)
+            if (who == name) Titles(from, at)
         }
     }
 }
@@ -114,7 +128,7 @@ private val POSTER_W = 86.dp
 private val POSTER_H = 129.dp
 
 @Composable
-private fun Titles(from: List<OsWhoIsIt.From>?) {
+private fun Titles(from: List<OsWhoIsIt.From>?, at: Int) {
     val come by animateFloatAsState(if (from == null) 0f else 1f, tween(220), label = "whoTitles")
     Column {
         Text(
@@ -129,13 +143,31 @@ private fun Titles(from: List<OsWhoIsIt.From>?) {
             repeat(from?.size ?: OsWhoIsIt.MOST) { i ->
                 val t = from?.getOrNull(i)
                 Column(Modifier.width(POSTER_W)) {
+                    val on = animateFloatAsState(if (i == at) 1f else 0f, tween(if (i == at) 180 else 140), label = "whoTitle")
                     Box(
-                        Modifier.size(POSTER_W, POSTER_H).clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.07f))
+                        Modifier
+                            .graphicsLayer {
+                                val s = 1f + 0.08f * on.value
+                                scaleX = s; scaleY = s
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (i == 0) 0f else 0.5f, 1f)
+                            }
+                            .osNeonRim(9.dp) { on.value }
+                            .size(POSTER_W, POSTER_H).clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.07f))
                     ) {
                         if (t != null && !t.poster.isNullOrBlank()) AsyncImage(
                             model = t.poster, contentDescription = t.name, contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = come }
                         )
+                        // (on the Watchlist: the mark its button has everywhere)
+                        if (t?.kept == true) Box(
+                            Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(5.dp).size(20.dp).background(Color(0xCC07101F), androidx.compose.foundation.shape.CircleShape),
+                            contentAlignment = androidx.compose.ui.Alignment.Center
+                        ) {
+                            androidx.compose.material3.Icon(
+                                androidx.compose.material.icons.Icons.Rounded.Bookmark, contentDescription = "On your Watchlist",
+                                tint = com.lumera.app.os.OsOn.lit, modifier = Modifier.size(13.dp)
+                            )
+                        }
                     }
                     Spacer(Modifier.height(7.dp))
                     if (t != null) {

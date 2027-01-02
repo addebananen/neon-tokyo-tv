@@ -46,5 +46,11 @@ class OsWhoIsItTest {
         assertEquals("WHERE YOU HAVE SEEN THEM", OsWhoIsIt.heading(got))
     }
 
+    @Test fun `what is on the Watchlist is marked, a film never for a series of its name`() {
+        val kept = setOf(OsWhoIsIt.key("series", "Fargo"), OsWhoIsIt.key("movie", "Dune - Part Two"))
+        val got = OsWhoIsIt.from(listOf(credit(1, "Fargo", 9_000), credit(2, "Fargo", 8_000, "tv"), credit(3, "Dune: Part Two", 7_000)), emptyList(), "Tokyo Nights", now, kept) { "" }
+        assertEquals(setOf(2, 3), got.filter { it.kept }.map { it.tmdbId }.toSet())
+    }
+
     @Test fun `letters and figures alone`() = assertEquals("amelie2", OsWhoIsIt.plain("Amélie: 2!"))
 }

@@ -119,7 +119,7 @@ class WatchlistViewModel @Inject constructor(
             com.lumera.app.ui.player.os.OsFilmColours.keep(context, profile, id, com.lumera.app.ui.player.os.OsFilmColours.made(i * 3 + 1, upTo))
         }
         OsTickets.setWith(context, profile, "tt0099785", OsTickets.GUEST)
-        OsTickets.setWith(context, profile, "tt15239678", "Sara", seat = 1)
+        OsTickets.setWith(context, profile, "tt15239678", "Sara", seat = 3)
         viewModelScope.launch(Dispatchers.IO) {
             val now = System.currentTimeMillis()
             fun row(id: String, title: String, tt: String, type: String, hoursAgo: Int, share: Float, min: Int) = com.lumera.app.data.model.WatchHistoryEntity(

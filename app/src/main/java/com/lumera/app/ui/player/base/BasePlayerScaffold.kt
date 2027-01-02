@@ -249,6 +249,8 @@ fun BasePlayerScaffold(
     runUp: com.lumera.app.ui.player.os.OsRunUp? = null,
     /** Neon Tokyo OS: where the viewer knows a face on the pause screen from. */
     whereFrom: (suspend (PauseCast) -> List<com.lumera.app.ui.player.os.OsWhoIsIt.From>)? = null,
+    /** OS: one of their titles onto the Watchlist, or off it. */
+    onKeep: (com.lumera.app.ui.player.os.OsWhoIsIt.From, Boolean) -> Unit = { _, _ -> },
     /** Neon Tokyo OS: what to offer when a film's credits roll, and opening one of them. */
     filmEndItems: List<com.lumera.app.data.tmdb.TmdbMetaPreview> = emptyList(),
     /** Neon Tokyo OS: a scene the film keeps in or after its credits, said at its end. */
@@ -403,10 +405,12 @@ fun BasePlayerScaffold(
     var showPauseOverlay by remember { mutableStateOf(false) }
     // (Neon Tokyo OS: which face of the paused film is asked about, and what is known of each)
     var whoAt by remember { mutableStateOf(-1) }
+    // (and which of their titles, in the posters beside them)
+    var whoTitle by remember { mutableStateOf(-1) }
     val whoFrom = remember(pauseInfo?.cast) { androidx.compose.runtime.mutableStateMapOf<Int, List<com.lumera.app.ui.player.os.OsWhoIsIt.From>>() }
     val faces = if (com.lumera.app.os.NeonOs.osPlayer && !isTrailer && whereFrom != null) pauseInfo?.cast.orEmpty() else emptyList()
     LaunchedEffect(showPauseOverlay, faces) {
-        if (!showPauseOverlay) { whoAt = -1; return@LaunchedEffect }
+        if (!showPauseOverlay) { whoAt = -1; whoTitle = -1; return@LaunchedEffect }
         // (read while the pause screen stands, one after another: there at the press on Down)
         delay(700L)
         for ((i, f) in faces.withIndex()) {
@@ -810,7 +814,7 @@ fun BasePlayerScaffold(
         LaunchedEffect(runUp, playbackController, curtainLifted) {
             if (!curtainLifted) return@LaunchedEffect
             // (there; or it took far too long, a slow line or a phone that moved it elsewhere: it is over)
-            kotlinx.coroutines.withTimeoutOrNull(com.lumera.app.ui.player.os.OsRunUp.LONG_MS * 5 / 2) {
+            kotlinx.coroutines.withTimeoutOrNull(com.lumera.app.ui.player.os.OsRunUp.LONG_MS * 7 / 2) {
                 androidx.compose.runtime.snapshotFlow { liveUiState.value }.first { s ->
                     !runningUp || s.positionMs >= runUp.upTo - 300L || !s.errorMessage.isNullOrBlank()
                 }
@@ -910,6 +914,7 @@ fun BasePlayerScaffold(
                 showSubtitleColorBar = false
             }
             // (out from among the faces first)
+            showPauseOverlay && whoTitle >= 0 -> whoTitle = -1
             showPauseOverlay && whoAt >= 0 -> whoAt = -1
             showPauseOverlay -> {
                 markInteraction()
@@ -1138,7 +1143,35 @@ fun BasePlayerScaffold(
                 }
 
                 // (the paused film's faces: Down goes in among them, Left and Right along them, Up out again;
-                // OK plays on, as it does on the whole pause screen)
+                // OK, or Left from the first, goes on into their titles, where OK keeps one for later: four posters
+                // that could not be reached were a picture of a list, critic film round 74)
+                if (showPauseOverlay && whoAt >= 0) {
+                    val code = keyEvent.nativeKeyEvent.keyCode
+                    val theirs = whoFrom[whoAt].orEmpty()
+                    val ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
+                    val arrow = code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN
+                    val goesIn = whoTitle < 0 && theirs.isNotEmpty() && (ok || (whoAt == 0 && code == KeyEvent.KEYCODE_DPAD_LEFT))
+                    if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN && (goesIn || (whoTitle >= 0 && (ok || arrow)))) {
+                        val first = keyEvent.nativeKeyEvent.repeatCount == 0
+                        var sound = com.lumera.app.os.OsSounds.Kind.Move
+                        when {
+                            goesIn -> if (first) whoTitle = if (ok) 0 else theirs.lastIndex else return@onPreviewKeyEvent true
+                            ok -> if (first) theirs.getOrNull(whoTitle)?.let { t ->
+                                // (its mark at the press, the list behind it)
+                                whoFrom[whoAt] = theirs.mapIndexed { i, o -> if (i == whoTitle) o.copy(kept = !t.kept) else o }
+                                onKeep(t, !t.kept)
+                            }
+                            code == KeyEvent.KEYCODE_DPAD_LEFT -> if (whoTitle > 0) whoTitle-- else sound = com.lumera.app.os.OsSounds.Kind.Edge
+                            code == KeyEvent.KEYCODE_DPAD_RIGHT && whoTitle < theirs.lastIndex -> whoTitle++
+                            // (past the last, up or down: back to the face)
+                            else -> whoTitle = -1
+                        }
+                        com.lumera.app.os.OsSounds.play(sound)
+                        whoKey = true
+                        return@onPreviewKeyEvent true
+                    }
+                    if (whoKey && keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP) { whoKey = false; return@onPreviewKeyEvent true }
+                }
                 if (showPauseOverlay && faces.isNotEmpty()) {
                     val down = keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN
                     val to = when (keyEvent.nativeKeyEvent.keyCode) {
@@ -1491,7 +1524,7 @@ fun BasePlayerScaffold(
                     // (a whole thin rim, faint: a bright one read as a bezel, critic film round 3,
                     // and with none a dark line stood along the top edge alone, round 65)
                     drawRoundRect(
-                        Color.White.copy(alpha = 0.12f * recede.coerceIn(0f, 1f)),
+                        Color.White.copy(alpha = 0.12f * recede.coerceIn(0f, 1f) * (1f - pausePrint.way.floatValue)),
                         topLeft = Offset(left, top), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = r,
                         style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())
                     )
@@ -1501,7 +1534,9 @@ fun BasePlayerScaffold(
 
         AnimatedVisibility(
             visible = showPauseOverlay,
-            enter = fadeIn(animationSpec = tween(320)),
+            // (a print is paper from its first frame, and the veil comes by itself: faded in with the rest it
+            // was see-through on its way, critic film round 74)
+            enter = if (pauseInfo != null && com.lumera.app.os.NeonOs.box && com.lumera.app.os.NeonOs.osPlayer && !isTrailer) androidx.compose.animation.EnterTransition.None else fadeIn(animationSpec = tween(320)),
             exit = fadeOut(animationSpec = tween(220))
         ) {
             if (pauseInfo != null) {
@@ -1511,12 +1546,12 @@ fun BasePlayerScaffold(
                     durationMs = uiState.durationMs,
                     accent = accent,
                     interval = interval,
-                    who = whoAt,
+                    who = whoAt, whoTitle = whoTitle,
                     from = { whoFrom[it] },
                     print = if (!com.lumera.app.os.NeonOs.box || !com.lumera.app.os.NeonOs.osPlayer || isTrailer) null else ({ onWay ->
                         androidx.compose.runtime.DisposableEffect(Unit) { onDispose { pausePrint.letGo() } }
                         com.lumera.app.ui.player.os.OsPausePrintLayer(
-                            pausePrint, onWay = onWay, title = pauseInfo.title, at = remember { formatTime(liveUiState.value.positionMs) },
+                            pausePrint, quiet = whoAt >= 0, onWay = onWay, title = pauseInfo.title, at = remember { formatTime(liveUiState.value.positionMs) },
                             shrunk = 1f - OS_RECEDE, edge = PlayerEdge, tint = { filmSample?.color }
                         )
                     })
