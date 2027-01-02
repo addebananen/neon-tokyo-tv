@@ -12,7 +12,7 @@ import org.json.JSONObject
 
 /**
  * Neon Tokyo OS: what each person's Home is beside its picture and its glass: how it moves, what plays
- * when the box rests, the clock, the sounds, the wake, and the apps' looks. All of these are kept
+ * when the box rests, the clock, the sounds, the wake, the apps on it, and the apps' looks. All of these are kept
  * once for the box, each by its own part, so one person's choice was everybody's (Adrian, 1 Jan: a
  * new profile is to feel like their own). As the person changes, what stands is put away under who
  * leaves, and what was theirs comes back for who sits down. Somebody with nothing of their own yet
@@ -76,6 +76,7 @@ internal object ProfileOwn {
             .put("wake", HomeMotion.wake)
             .put("dream", NeonDreamStyle.get(app)).put("clock", QuietClock.face)
             .put("sound", OsSounds.voice.key)
+            .put("apps", HomeRowKept.keys(app).joinToString("\n"))
             .put("youtube", OsAppLooks.youTube.value).put("film", OsAppLooks.film.value)
             .put("light", com.lumera.app.launcher.glass.DeepBlueTide.hold)
             .put("dayNight", OsDayNight.on(app))
@@ -93,6 +94,7 @@ internal object ProfileOwn {
         text("wake")?.let { if (it != HomeMotion.wake) HomeMotion.setWake(app, it) }
         text("dream")?.let { if (it != NeonDreamStyle.get(app)) NeonDreamStyle.set(app, it) }
         text("clock")?.let { if (it != QuietClock.face) QuietClock.choose(app, it) }
+        text("apps")?.let { a -> a.split('\n').filter { it.isNotEmpty() }.let { if (it != HomeRowKept.keys(app)) HomeRowKept.put(app, it) } }
         text("sound")?.let { if (it != OsSounds.voice.key) OsSounds.choose(app, OsSounds.Voice.of(it)) }
         text("youtube")?.let { if (it != OsAppLooks.youTube.value) OsAppLooks.chooseYouTube(app, it) }
         text("film")?.let { if (it != OsAppLooks.film.value) OsAppLooks.chooseFilm(app, it) }

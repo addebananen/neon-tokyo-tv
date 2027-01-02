@@ -1002,8 +1002,6 @@ welcome_step 0 hello; sleep 4
 shot welcome-hello
 welcome_step 1 network; sleep 4
 shot welcome-network
-welcome_step 2 controllers; sleep 4
-shot welcome-controllers
 # (the look in focus is tried on Home behind: a moment for the film to change under it)
 welcome_step 3 look; sleep 7
 shot welcome-look

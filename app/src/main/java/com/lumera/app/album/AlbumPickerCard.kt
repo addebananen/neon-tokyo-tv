@@ -105,7 +105,9 @@ internal fun OwnPhotoCard() {
     val app = LocalContext.current.applicationContext
     val on = onHome(app)
     val photos by AlbumStore.photos.collectAsState()
-    FromFile(on ?: photos.firstOrNull()?.id, on?.let(AlbumCards::small)) { withContext(Dispatchers.IO) { ownPicture(app, on) } }
+    // (no photo at all is known at once: its card stood empty while that was read, whole-OS round 70)
+    val bare = remember(on, photos) { on == null && photos.isEmpty() && !AlbumStore.any(app) }
+    FromFile(on ?: photos.firstOrNull()?.id, on?.let(AlbumCards::small), bare) { withContext(Dispatchers.IO) { ownPicture(app, on) } }
 }
 
 private fun onHome(context: Context): String? = HomeProfiles.get(context).active().background?.takeIf { it.endsWith(".jpg") }
@@ -117,7 +119,7 @@ private fun ownPicture(context: Context, on: String?): Bitmap? =
         ?: AlbumStore.load(context).let { all -> all.firstOrNull { AlbumWallpaper.fills(it) } ?: all.firstOrNull() }?.let { BitmapFactory.decodeFile(AlbumStore.thumb(context, it).path) }
 
 @Composable
-private fun FromFile(of: Any?, ready: Bitmap?, read: suspend () -> Bitmap?) {
+private fun FromFile(of: Any?, ready: Bitmap?, bare: Boolean = false, read: suspend () -> Bitmap?) {
     var picture by remember { mutableStateOf(ready?.asImageBitmap()) }
     // (the plain prints say that there are no pictures: never while they are only being read)
     var none by remember { mutableStateOf(false) }
@@ -128,7 +130,7 @@ private fun FromFile(of: Any?, ready: Bitmap?, read: suspend () -> Bitmap?) {
     }
     val p = picture
     if (p != null) Image(p, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-    else if (none) Blank() else Box(Modifier.fillMaxSize().background(Table))
+    else if (none || bare) Blank() else Box(Modifier.fillMaxSize().background(Table))
 }
 
 /** The table the prints lie on, there from the first frame: a picture still being read was a black hole in the row. */

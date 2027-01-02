@@ -202,7 +202,7 @@ internal object OsLookMix {
      * Home, and everything else of the tone that goes with it. [resting]: the album is its
      * screensaver, else the photo alone. The same [random] gives the same look.
      */
-    fun round(light: String, name: String, photo: String, album: String, resting: Boolean, random: kotlin.random.Random): OsMyLooks.Saved {
+    fun round(light: String, name: String, photo: String, album: String, resting: Boolean, random: kotlin.random.Random, /** Taken in the warm half of the year: no frost on its films (June wore snowflakes, whole-OS round 70). */ mild: Boolean = false): OsMyLooks.Saved {
         val tone = tones[light] ?: tones.getValue("blue")
         // (never neon signs or the icons as drawn: the photo's own colour is to be seen in them)
         val icons = tone.icons.filter { it != "Neon" && it != "Own" }.random(random)
@@ -217,7 +217,7 @@ internal object OsLookMix {
             dream = if (resting) com.lumera.app.dream.NeonDreamStyle.ALBUM else com.lumera.app.dream.NeonDreamStyle.HOME,
             wake = tone.wakes.random(random), sound = tone.sounds.random(random),
             // (the apps' nearest to its light, never another of them: a golden beach had a crimson YouTube, critic t14)
-            yt = tone.yt.first(), film = tone.film.first(),
+            yt = tone.yt.first(), film = if (mild && light == "ice") "deep_blue" else tone.film.first(),
             photo = photo, album = album
         )
     }
