@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -204,7 +203,7 @@ internal fun SkyPage(sea: Boolean, onClose: () -> Unit) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 if (down && (e.repeatCount == 0 || e.eventTime - moved[0] >= 260L)) {
                     moved[0] = e.eventTime
-                    val to = (months + if (e.keyCode == KeyEvent.KEYCODE_DPAD_UP) 1 else -1).coerceIn(0, SkyWalk.MONTHS)
+                    val to = (months + if (e.keyCode == KeyEvent.KEYCODE_DPAD_UP) 1 else -1).coerceIn(-SkyWalk.MONTHS, SkyWalk.MONTHS)
                     if (e.repeatCount == 0) OsSounds.play(if (to == months) OsSounds.Kind.Edge else OsSounds.Kind.Move)
                     months = to
                 }
@@ -235,8 +234,8 @@ internal fun SkyPage(sea: Boolean, onClose: () -> Unit) {
         }
         // The hour, what its light is called, and what the sun does next
         Column(Modifier.align(Alignment.TopStart).padding(start = 55.dp, top = 34.dp)) {
-            // (ten minutes at a time on the way, the very minute where it stops)
-            val clock by remember { derivedStateOf { here().let { t -> if (hand.isRunning) t / 600_000L * 600_000L else t }.let { boardClock(it) } } }
+            // (the hour come to, at the press: only the sun travels; on its way the clock went back before it went on, h20)
+            val clock = remember(target) { boardClock(target) }
             BoardWords(walk.day(target), 16f, alpha = 0.86f, shade = true)
             BoardWords(clock, 62f, bold = true, shade = true)
             AnimatedContent(look, transitionSpec = { fadeIn(tween(170, delayMillis = 30)) togetherWith fadeOut(tween(80)) using null }, label = "SkyLook") {
@@ -260,7 +259,7 @@ internal fun SkyPage(sea: Boolean, onClose: () -> Unit) {
             }
             Spacer(Modifier.height(13.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Canvas(Modifier.size(22.dp)) { moon(center, 10.dp.toPx(), DeepBlueTide.moonLit(target).toFloat()) }
+                Canvas(Modifier.size(22.dp)) { moon(center, 10.dp.toPx(), DeepBlueTide.moonLit(target).toFloat(), DeepBlueTide.moonWanes(target)) }
                 Spacer(Modifier.width(9.dp))
                 BoardWords(remember(target) { walk.moon(target) }, 14.5f, alpha = 0.84f, shade = true)
             }

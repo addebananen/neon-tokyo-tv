@@ -663,11 +663,14 @@ private object TrimBars : coil.transform.Transformation {
 
 /** Neon Tokyo OS: the same picture as its colours alone, for under the rows. */
 private fun shelfSoft(context: android.content.Context, url: String): ImageRequest =
-    ImageRequest.Builder(context).data(url).size(320, 180).transformations(if (url.contains("ytimg.com")) listOf(TrimBars, SoftArt) else listOf(SoftArt)).crossfade(false).build()
+    ImageRequest.Builder(context).data(url).size(320, 180).transformations(if (url.contains("ytimg.com")) listOf(TrimBars, SoftVideo) else listOf(SoftArt)).crossfade(false).build()
 
-/** A picture's light and colours without its shapes: down to 24 x 14, then up again in steps. */
-private object SoftArt : coil.transform.Transformation {
-    override val cacheKey = "shelf-soft-v2"
+private val SoftArt = Soft("shelf-soft-v2", null)
+/** A video's thumbnail wears its title in letters as tall as a quarter of it: those stood as grey ghosts under the clock until its copy was softer still (h20). */
+private val SoftVideo = Soft("shelf-soft-video-v1", 9 to 5)
+
+/** A picture's light and colours without its shapes: down to 24 x 14 (and to [less]), then up again in steps. */
+private class Soft(override val cacheKey: String, private val less: Pair<Int, Int>?) : coil.transform.Transformation {
     override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
         var w = 24
         var h = 14
@@ -679,6 +682,7 @@ private object SoftArt : coil.transform.Transformation {
             r += android.graphics.Color.red(p); g += android.graphics.Color.green(p); bl += android.graphics.Color.blue(p); n++
         }
         val shade = Color((r / n).toInt(), (g / n).toInt(), (bl / n).toInt())
+        less?.let { (sw, sh) -> w = sw; h = sh; b = android.graphics.Bitmap.createScaledBitmap(b, w, h, true) }
         while (w < 384) {
             w *= 2; h *= 2
             b = android.graphics.Bitmap.createScaledBitmap(b, w, h, true)

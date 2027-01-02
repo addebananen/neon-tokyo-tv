@@ -152,7 +152,8 @@ internal fun rememberEvening(room: BoardRoom): Evening {
     val saved = room.watching?.saved.orEmpty()
     val entries = if (TopShelfDemo.on || HomeBoard.demo || (room.sample && real.isEmpty() && saved.isEmpty())) BoardSamples.evening else real
     return remember(entries, saved, minute, hockey) {
-        val match = hockey?.let { h -> HomeHockey.pick(h.games, h.team, minute) }?.game?.takeIf { it.coming }
+        val match = hockey?.let { h -> HomeHockey.pick(h.games, h.team, minute) }?.game?.takeIf { it.coming && (entries.isNotEmpty() || saved.isNotEmpty()) }
+        // (a game alone is no evening's line: its own widget says it already, h20)
         // (nothing begun yet: how late a film and an episode would make it, h14)
         Evening.of(entries, minute, match?.let { it.start to "${it.home.short} \u2013 ${it.away.short}" }, saved).orAny()
     }.let { e ->

@@ -84,22 +84,26 @@ internal object LineRules {
 }
 
 @Composable
-internal fun SwitcherLine(stops: List<LineStop>, focus: Int, modifier: Modifier = Modifier, now: Long = System.currentTimeMillis(), /** What the line comes to after the last of them, tonight: the hour for bed. */ last: String? = null, /** The app's own sign, in its station. */ sign: @Composable (Int) -> Unit = {}) {
+internal fun SwitcherLine(stops: List<LineStop>, focus: Int, modifier: Modifier = Modifier, now: Long = System.currentTimeMillis(), /** What the line comes to after the last of them, tonight: the hour for bed. */ last: String? = null, /** The hand stands there; and the box is set to turn off then. */ toLast: Boolean = false, lastSet: Boolean = false, /** The app's own sign, in its station. */ sign: @Composable (Int) -> Unit = {}) {
     if (stops.isEmpty()) return
     val look = LocalHomeLook.current
     val places = remember(stops.map { it.key to it.at }) { LineRules.places(stops.map { it.at }, now) }
     val still = OsAccess.still
-    val lineWide = remember { floatArrayOf(1f) }
+    val lineWide = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     // (a station taken away lets the track close up behind it)
     val xs = stops.mapIndexed { i, s -> key(s.key) { animateFloatAsState(places[i], if (still) tween(1) else spring(dampingRatio = 0.92f, stiffness = 380f), label = "LineAt") } }
     val at = focus.coerceIn(stops.indices)
     val train = animateFloatAsState(places[at], if (still) tween(1) else spring(dampingRatio = 0.86f, stiffness = 300f), label = "LineTrain")
-    val tone by androidx.compose.animation.animateColorAsState(stops[at].tone, tween(if (still) 1 else 220), label = "LineTone")
-    Box(modifier.height(39.dp)) {
+    val tone by androidx.compose.animation.animateColorAsState(if (toLast) LastLight else stops[at].tone, tween(if (still) 1 else 220), label = "LineTone")
+    // (past the last of them, when the hand goes on to the hour for bed)
+    val beyond = animateFloatAsState(if (toLast) 1f else 0f, if (still) tween(1) else spring(dampingRatio = 0.86f, stiffness = 260f), label = "LineBeyond")
+    val laid by animateFloatAsState(if (lastSet) 1f else 0f, tween(if (still) 1 else 320), label = "LineLaid")
+    Box(modifier.height(41.dp)) {
         Canvas(Modifier.fillMaxWidth().height(RING * 2).padding(horizontal = INSET)) {
             val y = size.height / 2
             val w = size.width
-            val t = w * train.value
+            val t = w * train.value + LAST.toPx() * beyond.value
+            if (lineWide.floatValue != w) lineWide.floatValue = w
             // the track, and the sleepers only hinted at by a second, fainter rail
             drawLine(Color.White.copy(alpha = 0.34f), Offset(0f, y), Offset(w, y), 2.dp.toPx(), StrokeCap.Round)
             // (where the evening's last train goes: a track not yet run on, and its own small station)
@@ -109,7 +113,10 @@ internal fun SwitcherLine(stops: List<LineStop>, focus: Int, modifier: Modifier 
                     Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.34f), LastLight.copy(alpha = 0.7f)), startX = w, endX = end), Offset(w + 4.dp.toPx(), y), Offset(end - RING.toPx(), y), 2.dp.toPx(), StrokeCap.Round,
                     androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(0.1f, 6.dp.toPx()))
                 )
+                // (the dots become track once the box is set to stop there)
+                if (laid > 0f) drawLine(LastLight.copy(alpha = 0.75f), Offset(w, y), Offset(w + (end - RING.toPx() - w) * laid, y), 2.dp.toPx(), StrokeCap.Round)
                 drawCircle(Color(0xFF071026), RING.toPx() - 1.dp.toPx(), Offset(end, y))
+                if (laid > 0f) drawCircle(LastLight.copy(alpha = 0.34f * laid), RING.toPx() - 1.dp.toPx(), Offset(end, y))
                 drawCircle(LastLight, RING.toPx() - 1.dp.toPx(), Offset(end, y), style = Stroke(1.5.dp.toPx()))
             }
             // the lamp's light ahead of and behind the train
@@ -117,7 +124,7 @@ internal fun SwitcherLine(stops: List<LineStop>, focus: Int, modifier: Modifier 
             val lamp = lerp(tone, Color.White, 0.35f)
             drawLine(
                 Brush.horizontalGradient(listOf(Color.Transparent, lamp, Color.Transparent), startX = t - reach, endX = t + reach),
-                Offset((t - reach).coerceAtLeast(0f), y), Offset((t + reach).coerceAtMost(w), y), 2.4.dp.toPx(), StrokeCap.Round
+                Offset((t - reach).coerceAtLeast(0f), y), Offset((t + reach).coerceAtMost(w + LAST.toPx() * beyond.value), y), 2.4.dp.toPx(), StrokeCap.Round
             )
             stops.forEachIndexed { i, s ->
                 val x = w * xs[i].value
@@ -143,28 +150,27 @@ internal fun SwitcherLine(stops: List<LineStop>, focus: Int, modifier: Modifier 
                     Modifier
                         .graphicsLayer {
                             compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
-                            alpha = ((abs(xs[i].value - train.value) * lineWide[0] - 12.dp.toPx()) / 8.dp.toPx()).coerceIn(0f, 1f)
+                            alpha = ((abs((xs[i].value - train.value) * lineWide.floatValue - LAST.toPx() * beyond.value) - 12.dp.toPx()) / 8.dp.toPx()).coerceIn(0f, 1f)
                         }
                         .layout { m, c ->
                             val p = m.measure(androidx.compose.ui.unit.Constraints())
                             layout(0, 0) {
-                                lineWide[0] = c.maxWidth - 2 * INSET.toPx()
-                                p.place((INSET.toPx() + lineWide[0] * xs[i].value - p.width / 2f).roundToInt(), (RING.toPx() - p.height / 2f).roundToInt())
+                                p.place((INSET.toPx() + (c.maxWidth - 2 * INSET.toPx()) * xs[i].value - p.width / 2f).roundToInt(), (RING.toPx() - p.height / 2f).roundToInt())
                             }
                         }
                 ) { sign(i) }
             }
         }
         if (last != null) {
-            NeonGlyph(Glyph.Moon, LastLight, Modifier.offsetFrom(LAST, RING).size(13.dp), plain = true)
+            NeonGlyph(Glyph.Moon, LastLight, Modifier.offsetFrom(LAST, RING).graphicsLayer { alpha = 1f - (beyond.value * 1.6f).coerceAtMost(1f) }.size(14.dp), plain = true)
             BasicText(
-                last, maxLines = 1, softWrap = false, style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = LastLight.copy(alpha = 0.86f)),
+                last, maxLines = 1, softWrap = false, style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = if (toLast) Color.White else LastLight.copy(alpha = 0.86f)),
                 modifier = Modifier.padding(top = RING * 2 + 1.dp).offsetFrom(LAST, null)
             )
         }
         stops.forEachIndexed { i, s ->
             key(s.key) {
-                val mine by animateFloatAsState(if (i == at) 1f else 0f, tween(if (still) 1 else 120), label = "LineOn")
+                val mine by animateFloatAsState(if (i == at && !toLast) 1f else 0f, tween(if (still) 1 else 120), label = "LineOn")
                 BasicText(
                     if (s.playing) "Playing" else LineRules.since(s.at, now),
                     maxLines = 1, softWrap = false,
@@ -204,7 +210,7 @@ private fun Modifier.offsetFrom(by: androidx.compose.ui.unit.Dp, down: androidx.
 }
 
 /** A station's ring, from its middle out. */
-private val RING = 10.dp
+private val RING = 11.dp
 
 /** The side of the sign in it. */
-internal val StationSign = 11.5.dp
+internal val StationSign = 14.dp

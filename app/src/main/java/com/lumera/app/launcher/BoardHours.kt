@@ -161,7 +161,10 @@ internal object HomeCalls {
     const val LATE_MS = 45 * 60_000L
 
     /** [city] is where it rings; [every]: the same hour every week, until it is taken away. */
-    data class Call(val key: String, val at: Long, val title: String, val words: String, val every: Boolean = false, val city: String = "")
+    data class Call(val key: String, val at: Long, val title: String, val words: String, val every: Boolean = false, val city: String = "", /** How long before the thing itself it rings (a game: ten minutes). */ val ahead: Long = 0L) {
+        /** The hour of what it is about. */
+        val starts: Long get() = at + ahead
+    }
 
     private const val DAY = 24 * 3_600_000L
 
@@ -220,9 +223,9 @@ internal object HomeCalls {
 
     fun drop(context: Context, key: String) = change(context) { remove(key) }
 
-    internal fun write(c: Call): String = JSONObject().put("at", c.at).put("title", c.title).put("words", c.words).put("every", c.every).put("city", c.city).toString()
+    internal fun write(c: Call): String = JSONObject().put("at", c.at).put("title", c.title).put("words", c.words).put("every", c.every).put("city", c.city).put("ahead", c.ahead).toString()
 
-    internal fun read(key: String, text: String): Call? = runCatching { JSONObject(text).let { Call(key, it.getLong("at"), it.optString("title"), it.optString("words"), it.optBoolean("every"), it.optString("city")) } }.getOrNull()
+    internal fun read(key: String, text: String): Call? = runCatching { JSONObject(text).let { Call(key, it.getLong("at"), it.optString("title"), it.optString("words"), it.optBoolean("every"), it.optString("city"), it.optLong("ahead")) } }.getOrNull()
 
     /** The hours waited for have changed (the overlay service sets its clock by it). */
     @Volatile var onChange: (() -> Unit)? = null
@@ -448,7 +451,7 @@ internal fun BoxScope.HoursView(plan: TwoDays, who: String?, at: Int, call: Home
         BoardWords(if (weekly) "The TV tells you every ${weekday(call!!.at)} at ${clock(plan.here)}" else if (set) "The TV tells you when it is ${clock(plan.here)}" else remember(plan, moment) { plan.days(moment) }, 16f, Modifier.padding(top = 3.dp), alpha = 0.84f, color = if (set) BoardWarm else null)
     }
     Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-        SheetHint("\u25C0 \u25B6", "Turn the hour")
+        SheetHint("\u25C0 \u25B6", "Hour")
         if (set && call?.every == true) SheetHint("\u25B2 \u25BC", "Day")
         if (at > 0) SheetHint("OK", if (!set) "Remind me" else if (call?.every == true) "Don\u2019t remind me" else "Every ${weekday(call!!.at)}")
         SheetHint("Back", "Close")

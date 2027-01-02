@@ -2634,7 +2634,7 @@ internal fun NeonTile(
     growFrom: Float = 0.5f,
     // How far a wide card comes out each side in focus at most (the Games tab's Continue card
     // grows from its middle by less, so both its sides move as every other card's do)
-    wideGrow: Dp = 10.dp,
+    wideGrow: Dp = 7.dp,
     // One clear white line round it instead of the focus's own rim (a widget being changed)
     ringed: Boolean = false,
     content: @Composable BoxScope.(focused: Boolean) -> Unit

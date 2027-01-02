@@ -396,7 +396,7 @@ private fun Button(model: CcModel, item: CcItem) {
                 val warm = Os && item == CcItem.Lamps && CcRounds.lampsOn == true
                 NeonGlyph(glyphOf(item), { lerp(if (warm) Color(0xFFFFC66E) else Color.White, if (warm) Color(0xFFB36A00) else Ink, lit) }, Modifier.size(19.dp), plain = true)
             }
-            if (inHand) InHand(CcRoundRules.stays(item), back = CcRoundRules.move(CcRounds.items, item, -1) != null, on = CcRoundRules.move(CcRounds.items, item, 1) != null)
+            if (inHand) InHand(back = CcRoundRules.move(CcRounds.items, item, -1) != null, on = CcRoundRules.move(CcRounds.items, item, 1) != null)
             // The name of a round button shows under it while it has the focus
             BasicText(
                 labelOf(item),
@@ -476,15 +476,15 @@ private fun Button(model: CcModel, item: CcItem) {
     }
 }
 
-/** A round button in the hand: a white line round it, and the four ways it can go. */
+/** A round button in the hand: a white line round it, and the ways it can go. */
 @Composable
-private fun InHand(stays: Boolean, back: Boolean, on: Boolean) {
+private fun InHand(back: Boolean, on: Boolean) {
     val come = remember { Animatable(0f) }
     LaunchedEffect(Unit) { come.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow)) }
     Box(Modifier.size(UNIT_H.dp).drawBehind {
         val k = come.value
         val r = size.minDimension / 2f * 1.13f
-        drawCircle(Color.White, r + 3.5.dp.toPx() * k, style = Stroke(1.6.dp.toPx()), alpha = k.coerceIn(0f, 1f))
+        drawCircle(Color.White, r + 2.2.dp.toPx() * k, style = Stroke(1.6.dp.toPx()), alpha = k.coerceIn(0f, 1f))
         fun way(dx: Float, dy: Float) {
             // (clear of the panel's own edge at the last button, h17)
             val at = Offset(center.x + dx * (r + 7.4.dp.toPx() * k), center.y + dy * (r + (if (dy > 0f) 6.4f else 12.2f).dp.toPx() * k) - (if (dy > 0f) 2f * (r + 6.4.dp.toPx() * k) + 2.dp.toPx() else 0f))
@@ -500,9 +500,7 @@ private fun InHand(stays: Boolean, back: Boolean, on: Boolean) {
         // (no way that leads nowhere)
         if (back) way(-1f, 0f)
         if (on) way(1f, 0f)
-        // (the settings can only move)
-        // (up over down, as every dial in the OS says that it turns)
-        if (!stays) { way(0f, -1f); way(0f, 1f) }
+        // (that it can be changed too the hints under it say: over the button the marks lay on its neighbour, h20)
     })
 }
 
@@ -513,7 +511,7 @@ private fun RoundHints(model: CcModel, modifier: Modifier) {
     val says = when {
         edit == null -> listOf("Hold OK" to "to move or change it")
         CcRoundRules.stays(edit) -> listOf("\u25C0 \u25B6" to "Move", "OK" to "Done", "Back" to "Undo")
-        else -> listOf("\u25C0 \u25B6" to "Move", "\u25B2 \u25BC" to "Turn", "OK" to "Done", "Back" to "Undo")
+        else -> listOf("\u25C0 \u25B6" to "Move", "\u25B2 \u25BC" to "Change", "OK" to "Done", "Back" to "Undo")
     }
     Row(modifier, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(if (says.size > 3) 9.dp else 11.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
         says.forEach { (key, what) ->
@@ -989,6 +987,12 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                 NoticeChips(row.chips, model.chip, lit)
                 Spacer(Modifier.width(4.dp))
             }
+        } else if (Os && model.ride > 0 && row.key == model.track?.queue?.getOrNull(model.ride - 1)?.let { "queue:${it.id}" }) {
+            // (the song just chosen is the one that plays, from the press on: h20)
+            PlayingMark(true, ink.copy(alpha = 0.85f), Modifier.size(14.dp))
+            Spacer(Modifier.width(2.dp))
+        } else if (row.key == "queue-now" && Os && model.ride > 0) {
+            Unit
         } else if (row.key == "queue-now" && Os) {
             // (what plays at the queue's head: the meter's bars, as the tile and the switcher show
             // it, not the word: h7)

@@ -44,6 +44,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -464,10 +465,18 @@ private fun BoardGallery(room: BoardRoom, items: List<BoardItem>, onAdd: (BoardI
         // Every kind there is, in one line, the one in the middle of the page lit in it (one name at a
         // time under "3 of 11" said nothing of what else there was, round 64)
         // (within Home's own margins, and going along under them where there are more kinds than that holds: h20)
-        val cell = minOf(78f, 888f / offers.size.coerceAtMost(12)).dp
+        val cell = minOf(78f, GalleryWide.value / offers.size.coerceAtMost(12)).dp
         val seen = minOf(cell * offers.size, GalleryWide)
         fun androidx.compose.ui.unit.Density.slides(): Float = (seen.toPx() / 2 - cell.toPx() * (shownAt + 0.5f)).coerceIn(seen.toPx() - cell.toPx() * offers.size, 0f)
-        Box(Modifier.align(Alignment.TopCenter).padding(top = 324.dp).width(seen)) {
+        Box(Modifier.align(Alignment.TopCenter).padding(top = 324.dp).width(seen).height(58.dp).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen; clip = true }.drawWithContent {
+            drawContent()
+            // (it goes soft where there is more of it, and stands whole at its ends)
+            val fade = 44.dp.toPx()
+            val before = (-slides() / fade).coerceIn(0f, 1f)
+            val after = ((cell.toPx() * offers.size + slides() - seen.toPx()) / fade).coerceIn(0f, 1f)
+            if (before > 0f) drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 1f - before), Color.Black), 0f, fade), size = androidx.compose.ui.geometry.Size(fade, this.size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            if (after > 0f) drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Black, Color.Black.copy(alpha = 1f - after)), this.size.width - fade, this.size.width), androidx.compose.ui.geometry.Offset(this.size.width - fade, 0f), androidx.compose.ui.geometry.Size(fade, this.size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        }) {
           Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).graphicsLayer { translationX = slides() }.width(cell * offers.size)) {
             Box(
                 Modifier.graphicsLayer { translationX = cell.toPx() * shownAt }.width(cell).height(58.dp).padding(horizontal = 1.dp)
@@ -477,11 +486,7 @@ private fun BoardGallery(room: BoardRoom, items: List<BoardItem>, onAdd: (BoardI
                 offers.forEachIndexed { i, o ->
                     val near by animateFloatAsState(if (i == at) 1f else 0f, tween(120), label = "GalleryName")
                     val ink = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.72f), Color(0xFF0A1530), near)
-                    Column(Modifier.width(cell).height(58.dp).graphicsLayer {
-                        // (out past the margin it goes soft)
-                        val x = slides() + cell.toPx() * i
-                        alpha = (1f + minOf(x, seen.toPx() - x - cell.toPx()) / (cell.toPx() * 0.8f)).coerceIn(0f, 1f)
-                    }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Column(Modifier.width(cell).height(58.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         NeonGlyph(if (o.opts["key"] == "dojo") Glyph.Bass else glyphOf(o.kind), ink, Modifier.size(24.dp), plain = true)
                         BoardWords(titleOf(o), 12f, Modifier.padding(top = 3.dp), color = ink.copy(alpha = 1f), alpha = 0.72f + 0.28f * near)
                     }
@@ -635,7 +640,7 @@ internal fun CountdownSetUp(was: BoardItem, room: BoardRoom, fresh: Boolean, onD
             when (dials[at]) {
                 DayDial.Name -> SheetHint("OK", "Write")
                 DayDial.Done -> SheetHint("OK", put)
-                else -> { SheetHint("\u25B2 \u25BC", "Turn"); SheetHint("OK", if (dials[at] == DayDial.Yearly) "Turn" else put) }
+                else -> { SheetHint("\u25B2 \u25BC", "Change"); SheetHint("OK", if (dials[at] == DayDial.Yearly) "Change" else put) }
             }
             SheetHint("Back", "Cancel")
         }

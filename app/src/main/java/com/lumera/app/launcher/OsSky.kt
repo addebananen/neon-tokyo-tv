@@ -32,7 +32,9 @@ internal class SkyDay(
     val beats: List<SkyBeat>,
     val moon: Double,
     /** Deep Blue is on Home and follows the sun, so the looks named are the sea's own. */
-    val sea: Boolean
+    val sea: Boolean,
+    /** The moon is past full: lit from the left. */
+    val wanes: Boolean = false
 ) {
     val up get() = hour in rise..set
     /** The next beat that changes the light, today's or (after the evening) tomorrow's dawn. */
@@ -63,7 +65,7 @@ internal object OsSky {
         } else {
             (beats.lastOrNull { it.at <= hour } ?: SkyBeat(0.0, "night")).look.let { if (hour < beats.first().at) "night" else it }
         }
-        return SkyDay(rise, set, hour, look, beats, DeepBlueTide.moonLit(millis), following)
+        return SkyDay(rise, set, hour, look, beats, DeepBlueTide.moonLit(millis), following, DeepBlueTide.moonWanes(millis))
     }
 
     fun name(look: String): String = when (look) {
@@ -183,20 +185,20 @@ internal fun SkyArc(sky: SkyDay, modifier: Modifier, marks: Boolean = false) {
             val r = 7f * density
             // (h8: still only ~5 px clear of the arc's shoulder on the card: further up and out)
             val c = Offset(w * if (marks) 0.84f else 0.88f, h * if (marks) 0.17f else 0.15f)
-            moon(c, r, sky.moon.toFloat())
+            moon(c, r, sky.moon.toFloat(), sky.wanes)
         }
     }
 }
 
 /** The moon at [c], lit as much as [share] of it is. */
-internal fun androidx.compose.ui.graphics.drawscope.DrawScope.moon(c: Offset, r: Float, share: Float) {
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.moon(c: Offset, r: Float, share: Float, /** On its way to new: lit from the left, as it stands over the north. */ wanes: Boolean = false) {
     drawCircle(Brush.radialGradient(listOf(Color(0xFFC9D8FF).copy(alpha = 0.3f), Color.Transparent), center = c, radius = r * 2.6f), radius = r * 2.6f, center = c)
     // The dark of the moon, faint, then the lit part: the disc less a disc moved aside by how much is lit
     drawCircle(Color.White.copy(alpha = 0.1f), radius = r, center = c)
     val lit = share.coerceIn(0f, 1f)
     if (lit > 0.03f) {
         val disc = Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }
-        val shade = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(c.x - 2f * r * lit, c.y - r * 0.04f), r * 1.02f)) }
+        val shade = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(c.x - 2f * r * lit * (if (wanes) -1f else 1f), c.y - r * 0.04f), r * 1.02f)) }
         val face = Path.combine(PathOperation.Difference, disc, shade)
         drawPath(face, Color(0xFFE4ECFF))
         // Its seas, faint grey-blue patches, so even a full moon reads as the moon

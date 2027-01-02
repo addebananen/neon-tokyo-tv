@@ -252,6 +252,13 @@ sw0=$(adb logcat -d -s AppSwitcher:I | grep -c "shown")
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.android.tv.settings,com.android.vending,neon.youtube" --es nowplaying video > /dev/null 2>&1
 h_switcher "$sw0"
 shot switcher-playing
+# Right past the last app: the hour for bed, and OK has the box turn off then
+key DPAD_RIGHT; sleep 7
+shot switcher-bed
+key DPAD_CENTER; sleep 4
+shot switcher-bed-set
+adb logcat -d -s AppSwitcher:I | grep -q "the last station, off at" || echo "::warning::OK at the switcher's last station never set the box to turn off"
+key DPAD_LEFT; sleep 6
 # (the stack slides on the slow emulator for a few seconds: h2 caught it half way)
 key DPAD_LEFT; sleep 7
 shot switcher-side

@@ -537,6 +537,9 @@ object DeepBlueTide {
         val phase = ((days / SYNODIC) % 1.0 + 1.0) % 1.0
         return (1.0 - kotlin.math.cos(2.0 * Math.PI * phase)) / 2.0
     }
+
+    /** It is past full, on its way to new. */
+    fun moonWanes(millis: Long): Boolean = (((millis - NEW_MOON_2000) / 86_400_000.0 / SYNODIC) % 1.0 + 1.0) % 1.0 > 0.5
     private const val SYNODIC = 29.530588853
     /** The new moon of 6 January 2000, 18:14 UTC. */
     private const val NEW_MOON_2000 = 947_182_440_000L

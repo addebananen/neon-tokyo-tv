@@ -163,7 +163,7 @@ internal fun StartPage(room: BoardRoom, photos: Boolean, people: Int, week: List
             PageDial("Someone far away", cities[city]?.title ?: "Nobody", at == 1, turns = true, all = cities.map { it?.title ?: "Nobody" }, tight = true)
             PageDial("Waiting for", waits[day]?.title ?: "Nothing", at == 2, turns = true, all = waits.map { it?.title ?: "Nothing" }, tight = true)
             PageDial(null, "Use this Home", at == 3, tight = true)
-            PageDial(null, "One by one", at == 4, tight = true)
+            PageDial(null, "I\u2019ll choose", at == 4, tight = true)
         }
         BoardWords(
             when (at) {
@@ -176,7 +176,7 @@ internal fun StartPage(room: BoardRoom, photos: Boolean, people: Int, week: List
         )
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
             SheetHint("\u25C0 \u25B6", "Choose")
-            if (at < 3) SheetHint("\u25B2 \u25BC", "Turn")
+            if (at < 3) SheetHint("\u25B2 \u25BC", "Change")
             SheetHint("OK", if (at < 3) "Next" else if (at == 4) "Open" else "Use it")
             SheetHint("Back", "Cancel")
         }

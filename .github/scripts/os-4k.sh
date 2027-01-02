@@ -291,7 +291,11 @@ adb logcat -d -s NeonGlassPanes:D | tail -n 2 > "$OUT/panes-home-today.txt"
 # The sky's page: the film alone with the day's line under it (Down from the Neon Tokyo tile lands on
 # the sky card, which reaches to the tiles' edge). Nothing is blurred; Home steps off its film
 key DPAD_CENTER
-sleep 14
+sleep 8
+# (on a day with a game the hockey card is wide and lies under that tile itself: then the sky is the
+# next one to the right, run 1208)
+if ! adb logcat -d -s HomeBoard:I | grep -q "sky, the day is walked"; then key BACK; sleep 7; key DPAD_RIGHT; sleep 3; key DPAD_CENTER; sleep 8; fi
+sleep 6
 for _ in $(seq 1 40); do adb logcat -d -s HomeVeil:I | grep -q "the film alone" && break; sleep 0.5; done
 sleep 3
 shot home-sky-page

@@ -202,7 +202,7 @@ internal fun WeekPage(days: List<WeekDay>, names: List<WeekName>, own: Boolean, 
     var pick by remember { mutableIntStateOf(0) }
     fun held() = WeekRules.held(names, days[at])
     val armed = remember { booleanArrayOf(false) }
-    val buttons = remember(onMake != null, sure) { listOfNotNull(if (onMake != null) (if (own) "Put Home in this order" else "Make Home from it") else null, if (sure) "Forget it all?" else "Forget this") }
+    val buttons = remember(onMake != null, sure) { listOfNotNull(if (onMake != null) (if (own) "Most used first" else "Make Home from it") else null, if (sure) "Clear it all?" else "Clear the week") }
     LaunchedEffect(Unit) { Log.i("HomeBoard", "week, ${days.sumOf { it.windows.size }} windows") }
     BoardPage("This week", onClose, back = { near.also { near = false } }, onKey = { e, down ->
         val code = e.keyCode

@@ -238,9 +238,16 @@ class CcModel {
     /** Neon Tokyo OS: the apps whose banners are off (package to name), read as the Notices page opens. */
     var mutedApps by mutableStateOf(emptyMap<String, String>())
 
+    /** The notices as the page lists them: the unread ones first, and each of the two by their time (h20 read 3, 3, 2 and 7, 8, 7 min). */
+    fun noticesShown(): List<com.lumera.app.os.OsNotices.Notice> {
+        val all = com.lumera.app.os.OsNotices.list
+        val fresh = all.takeWhile { it in noticesNew || it.at > noticesOpenedAt }.size
+        return all.take(fresh).sortedByDescending { it.at } + all.drop(fresh).sortedByDescending { it.at }
+    }
+
     /** Neon Tokyo OS: what happened, newest first, the new ones under their own heading; then a way to clear them. */
     private fun noticeRows(): List<CcRow> = buildList {
-        val all = com.lumera.app.os.OsNotices.list
+        val all = noticesShown()
         val undone = undo
         val undoRow = undone?.let { CcRow("notice-undo", "Notification cleared", it.first.title, CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Undo, value = "Undo") }
         // (Clear all can be taken back too, as one notice's Clear can: what went, named)
@@ -1354,7 +1361,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     private fun noticeOf(key: String): com.lumera.app.os.OsNotices.Notice? {
         val parts = key.split(':')
         val at = parts.getOrNull(1)?.toLongOrNull() ?: return null
-        val list = com.lumera.app.os.OsNotices.list
+        val list = model.noticesShown()
         return list.getOrNull(parts.getOrNull(2)?.toIntOrNull() ?: -1)?.takeIf { it.at == at } ?: list.firstOrNull { it.at == at }
     }
 
@@ -1402,7 +1409,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         }
         if (index == row.chips.lastIndex) {
             Log.i(TAG, "notice cleared ${n.title}")
-            val place = com.lumera.app.os.OsNotices.list.indexOf(n)
+            val place = model.noticesShown().indexOf(n)
             com.lumera.app.os.OsNotices.drop(service, n)
             // (its place says so, with Undo, the focus on it: it stays while the focus does, and
             // goes six seconds after the focus moves on)

@@ -145,7 +145,8 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     // The TV's own sound outputs: a flat screen on its foot, and a soundbar with its drivers
     TvScreen(
         rect(10, 20, 80, 52, 8) + "M38 84 H62 M50 72 V84",
-        rect(9, 18, 82, 56, 9) + rect(35, 80, 30, 7, 3.5f) + rect(45, 70, 10, 13, 2)
+        rect(9, 18, 82, 56, 9) + rect(17, 26, 66, 40, 3) + rect(35, 81, 30, 7, 3.5f) + rect(45, 74, 10, 7, 0),
+        holes = true
     ),
     Soundbar(
         rect(6, 36, 88, 28, 14) + circle(22, 50, 3.5f) + circle(36, 50, 3.5f) + circle(64, 50, 3.5f) + circle(78, 50, 3.5f) + circle(50, 50, 5),

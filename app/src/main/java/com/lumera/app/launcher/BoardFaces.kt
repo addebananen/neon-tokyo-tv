@@ -545,19 +545,19 @@ internal fun BoxScope.SaidFace(said: BoardSaid, face: @Composable (HomeProfile, 
 @Composable
 internal fun BoxScope.CityFace(c: CityNow, size: BoardSize, who: String? = null, call: String? = null) {
     val gap = listOfNotNull(c.gapWords, c.dayWords).joinToString(", ")
-    val under = if (call != null) (if (call.startsWith("every")) "Reminds you $call" else "Reminds you at $call") else if (who != null && size == BoardSize.Wide) c.callWords else gap
+    val under = if (call != null) (if (call.startsWith("every")) "Reminds you $call, your time" else "Reminds you at $call, your time") else if (who != null && size == BoardSize.Wide) c.callWords else gap
     @Composable
     fun said(text: String, size: Float, alpha: Float, bold: Boolean = false) = AnimatedContent(
         text, transitionSpec = { fadeIn(tween(160, delayMillis = 40)) togetherWith fadeOut(tween(90)) using null }, label = "CitySaid"
     ) { BoardWords(it, size, alpha = alpha, bold = bold, shade = true) }
     when (size) {
-        BoardSize.Small -> Column(Modifier.align(Alignment.TopStart).padding(start = Pad, top = if (call != null) 4.dp else 8.dp)) {
+        BoardSize.Small -> Column(Modifier.align(Alignment.TopStart).padding(start = Pad, top = if (call != null) 6.dp else 8.dp)) {
             said(if (who == null) c.city.title else "$who \u00B7 ${c.city.title}", if (call != null) 13.5f else 14.5f, 0.95f, bold = true)
-            BoardWords(c.clock, if (call != null) 26f else 30f, bold = true, shade = true)
+            BoardWords(c.clock, if (call != null) 24f else 30f, bold = true, shade = true)
             // (when the box will say that it is time to call: a line of its own, clear of the tower, h18)
             if (call != null) Row(verticalAlignment = Alignment.CenterVertically) {
                 NeonGlyph(Glyph.Bell, BoardWarm, Modifier.size(12.dp), plain = true)
-                BoardWords(call, 13f, Modifier.padding(start = 5.dp), bold = true, color = BoardWarm, shade = true)
+                BoardWords("$call here", 13f, Modifier.padding(start = 5.dp), bold = true, color = BoardWarm, shade = true)
             }
         }
         BoardSize.Wide -> Column(Modifier.align(Alignment.CenterStart).padding(start = 16.dp)) {

@@ -849,7 +849,7 @@ private fun GameTile(
         // before "All your games": whole-OS round 56 measured 4 px at 10 dp, games visual critic
         // 8 read it growing 26 px into the margin from its right edge)
         growFrom = 0.5f,
-        wideGrow = if (wide) 6.dp else 10.dp,
+        wideGrow = if (wide) 6.dp else 7.dp,
         caption = if (wide) null else app.name,
         captionAlways = true,
         // The picture is the card's own face, so it stays inside the glass's rounded edge while the

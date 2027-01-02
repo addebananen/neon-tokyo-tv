@@ -112,20 +112,24 @@ internal fun SeasonPage(games: List<HockeyGame>, team: String, profileId: String
     val tv4 = remember { HomeApps.isInstalled(context, HomeCatalog.Tv4Play) }
     val told by HomeCalls.version.collectAsState()
     val set = remember(told, game?.id) { game != null && HomeCalls.of(context, SeasonRules.keyOf(profileId, game.id)) != null }
+    // (every game the box was asked to tell of: a small bell stands at its stop)
+    val bells = remember(told, line) { HomeCalls.all(context).mapTo(HashSet()) { it.key }.let { keys -> line.filter { SeasonRules.keyOf(profileId, it.id) in keys }.mapTo(HashSet()) { it.id } } }
     val act = if (game == null) SeasonRules.Act.None else SeasonRules.act(game, minute)
     val canTell = game != null && !game.played && game.start - minute > SeasonRules.AHEAD_MS
+    val tellFirst = act == SeasonRules.Act.Watch && !liveTv && !tv4 && canTell
     fun remind() {
         val g = game ?: return
         val key = SeasonRules.keyOf(profileId, g.id)
         if (set) HomeCalls.drop(context, key)
-        else HomeCalls.set(context, HomeCalls.Call(key, g.start - SeasonRules.AHEAD_MS, "${g.home.short} vs ${g.away.short}", listOfNotNull("Starts ${boardClock(g.start)}", g.venue).joinToString(" \u00B7 ")))
+        else HomeCalls.set(context, HomeCalls.Call(key, g.start - SeasonRules.AHEAD_MS, "${g.home.short} vs ${g.away.short}", listOfNotNull("Starts ${boardClock(g.start)}", g.venue).joinToString(" \u00B7 "), ahead = SeasonRules.AHEAD_MS))
         Log.i("HomeBoard", "season, reminder ${if (set) "off" else "on"}")
         OsSounds.play(OsSounds.Kind.Select)
     }
     fun press() {
         val g = game ?: return
         when (act) {
-            SeasonRules.Act.Watch -> { if (!liveTv && tv4) HomeApps.open(context, HomeCatalog.Tv4Play) else watch(context, g); onClose() }
+            // (nowhere on the box to watch it yet: the press does what can be done now, and the setting up lies under Down: h20)
+            SeasonRules.Act.Watch -> if (tellFirst) remind() else { if (!liveTv && tv4) HomeApps.open(context, HomeCatalog.Tv4Play) else watch(context, g); onClose() }
             SeasonRules.Act.Remind -> remind()
             SeasonRules.Act.Highlights -> {
                 HomeApps.start(context, Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
@@ -148,9 +152,9 @@ internal fun SeasonPage(games: List<HockeyGame>, team: String, profileId: String
                 }
                 true
             }
-            KeyEvent.KEYCODE_DPAD_UP -> { if (down && e.repeatCount == 0) { if (canTell && act == SeasonRules.Act.Watch) remind() else OsSounds.play(OsSounds.Kind.Edge) }; true }
+            KeyEvent.KEYCODE_DPAD_UP -> { if (down && e.repeatCount == 0) { if (canTell && act == SeasonRules.Act.Watch && !tellFirst) remind() else OsSounds.play(OsSounds.Kind.Edge) }; true }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (down && e.repeatCount == 0) { if (act == SeasonRules.Act.Watch && liveTv && tv4) { HomeApps.open(context, HomeCatalog.Tv4Play); onClose() } else OsSounds.play(OsSounds.Kind.Edge) }
+                if (down && e.repeatCount == 0) { if (act == SeasonRules.Act.Watch && liveTv && tv4) { HomeApps.open(context, HomeCatalog.Tv4Play); onClose() } else if (tellFirst && game != null) { watch(context, game); onClose() } else OsSounds.play(OsSounds.Kind.Edge) }
                 true
             }
             in GalleryOk -> { if (down && e.repeatCount == 0) armed[0] = true else if (!down && armed[0]) { armed[0] = false; press() }; true }
@@ -211,20 +215,26 @@ internal fun SeasonPage(games: List<HockeyGame>, team: String, profileId: String
                     Box(Modifier.size(70.dp), contentAlignment = Alignment.Center) {
                         Box(Modifier.graphicsLayer { alpha = up }.size(66.dp).background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(50)).border(2.dp, Color.White.copy(alpha = 0.92f), RoundedCornerShape(50)))
                         TeamBadge(g.other(team), Modifier.size(40.dp).graphicsLayer { scaleX = 0.84f + 0.16f * up; scaleY = scaleX })
+                        if (g.id in bells) Box(Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 7.dp).size(20.dp).background(Color(0xFF0B1738), RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+                            NeonGlyph(Glyph.Bell, BoardWarm, Modifier.size(13.dp), plain = true)
+                        }
                     }
                     val won = g.won(team)
                     BoardWords(
                         if (g.played && g.homeScore != null) score(g) else if (g.live(minute)) "Live" else SimpleDateFormat("d MMM", Locale.ENGLISH).format(g.start),
                         15f, Modifier.padding(top = 3.dp), alpha = 0.78f + 0.22f * up, bold = true, color = when (won) { true -> Won; false -> null; null -> if (g.live(minute)) OnNow else null }
                     )
-                    if (won != null) BoardWords(if (won) "Won" else "Lost", 13f, alpha = 0.7f, color = if (won) Won else null)
+                    if (won != null) BoardWords((if (won) "Won" else "Lost") + (if (g.home.code.equals(team, true)) "" else " away"), 13f, alpha = 0.7f, color = if (won) Won else null)
                 }
             }
         }
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
             SheetHint("\u25C0 \u25B6", "Games")
             when (act) {
-                SeasonRules.Act.Watch -> {
+                SeasonRules.Act.Watch -> if (tellFirst) {
+                    SheetHint("OK", if (set) "Don\u2019t remind me" else "Remind me")
+                    SheetHint("\u25BC", "Set up Live TV")
+                } else {
                     SheetHint("OK", if (liveTv) "Watch on Live TV" else if (tv4) "Open TV4 Play" else "Set up Live TV")
                     if (liveTv && tv4) SheetHint("\u25BC", "TV4 Play")
                     if (canTell) SheetHint("\u25B2", if (set) "Don\u2019t remind me" else "Remind me")

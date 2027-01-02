@@ -238,6 +238,27 @@ internal fun AppSwitcher(
     }
     val focus = apps?.indexOfFirst { it.packageName == focusKey }?.takeIf { it >= 0 } ?: ((apps?.size ?: 1) - 1)
 
+    // Neon Tokyo OS: the evening's last station. The hand can go on to it, past the last app; OK
+    // there has the box turn itself off at that hour (and OK again leaves it on)
+    val bedAt = remember(apps == null) {
+        // (late enough that one thinks of it: the hour the household set on its evening's page)
+        if (!NeonOs.box) null else {
+            val at = System.currentTimeMillis()
+            Bedtime.next(HomeBoard.bed(appContext, HomeProfiles.get(appContext).active().id) ?: Bedtime.FIRST, at, within = (if (preview != null) 24L else 4L) * 3_600_000L)
+        }
+    }
+    var atBed by remember { mutableStateOf(false) }
+    var bedSet by remember { mutableStateOf(preview == null && bedAt != null && SleepAt.isAt(bedAt)) }
+    val bedside = animateFloatAsState(if (atBed) 1f else 0f, tween(if (com.lumera.app.os.OsAccess.still) 1 else 200), label = "bedside")
+    fun sleepThen() {
+        val at = bedAt ?: return
+        // (shown at the press; a box that can't be set says so by staying as it was)
+        bedSet = !bedSet
+        if (preview == null && !SleepAt.set(if (bedSet) at else null)) bedSet = !bedSet
+        com.lumera.app.os.OsSounds.play(com.lumera.app.os.OsSounds.Kind.Select)
+        android.util.Log.i("AppSwitcher", "the last station, ${if (bedSet) "off at ${boardClock(at)}" else "stays on"}")
+    }
+
     // The whole switcher's way in and out (once it is open: before that only the app left shows)
     val shown = remember { Animatable(0f) }
     LaunchedEffect(open) { if (open) shown.animateTo(1f, tween(if (NeonOs.active) 240 else 420, easing = Glide)) }
@@ -360,21 +381,21 @@ internal fun AppSwitcher(
                 if (event.type != KeyEventType.KeyDown || leaving) return@onPreviewKeyEvent true
                 val size = apps?.size ?: 0
                 when (native.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_LEFT -> if (focus > 0 && closing == null && opening == null) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> if (atBed) { atBed = false; onMove() } else if (focus > 0 && closing == null && opening == null) {
                         focusKey = apps?.getOrNull(focus - 1)?.packageName
                         onMove()
                     }
                     KeyEvent.KEYCODE_DPAD_RIGHT -> if (focus < size - 1 && closing == null && opening == null) {
                         focusKey = apps?.getOrNull(focus + 1)?.packageName
                         onMove()
-                    }
-                    KeyEvent.KEYCODE_DPAD_UP -> when {
+                    } else if (bedAt != null && !atBed && size > 0 && native.repeatCount == 0 && closing == null && opening == null) { atBed = true; onMove() }
+                    KeyEvent.KEYCODE_DPAD_UP -> if (!atBed) when {
                         native.repeatCount == 0 -> close()
                         // Held, by time rather than repeat count: remotes (and a busy box) repeat at their own pace
                         NeonOs.active && native.eventTime - native.downTime >= 700 -> closeAll()
                     }
                     KeyEvent.KEYCODE_DPAD_DOWN -> if (native.repeatCount == 0 && opening == null) leave(onBluetooth)
-                    else -> if (native.repeatCount == 0) open()
+                    else -> if (native.repeatCount == 0) { if (atBed) sleepThen() else open() }
                 }
                 true
             }
@@ -503,7 +524,7 @@ internal fun AppSwitcher(
                         app,
                         now = plays,
                         // (the app being left gets its name once the switcher is open)
-                        front = { (if (NeonOs.active) named else (1f - abs(dState.value) * 1.6f).coerceIn(0f, 1f)) * (1f - grown()) * (if (newest && grows) shown.value * (1f - grown()) else 1f) },
+                        front = { (if (NeonOs.active) named else (1f - abs(dState.value) * 1.6f).coerceIn(0f, 1f)) * (1f - grown()) * (if (newest && grows) shown.value * (1f - grown()) else 1f) * (1f - bedside.value) },
                         stacked = { dState.value < -0.5f },
                         near = { (1f - abs(dState.value) * 1.6f).coerceIn(0f, 1f) },
                         // Neon Tokyo OS: only the first card of the stack shows its icon over its
@@ -521,16 +542,29 @@ internal fun AppSwitcher(
                         progress = plays?.takeIf { it.duration > 0 && it.position >= 0 }?.let { t -> { (t.positionNow().toFloat() / t.duration).coerceIn(0f, 1f) } },
                         height = cardH,
                         // (the app fading into Home is no card in focus: no lit edge till the switcher opens)
-                        front = { (1f - abs(dState.value).coerceAtMost(1f)) * (if (NeonOs.active && newest && grows) shown.value else 1f) },
+                        front = { (1f - abs(dState.value).coerceAtMost(1f)) * (if (NeonOs.active && newest && grows) shown.value else 1f) * (1f - bedside.value) },
                         // Neon Tokyo OS: the cards beside the one in front stay readable, a little
                         // darker rather than nearly gone into the night
-                        shade = { if (NeonOs.active) SwitcherRules.osShade(dState.value) else SwitcherRules.pose(dState.value).shade },
+                        shade = { if (NeonOs.active) SwitcherRules.osShade(dState.value).let { s -> s + (0.72f - s).coerceAtLeast(0f) * bedside.value } else SwitcherRules.pose(dState.value).shade },
                         flat = grown,
                         side = { dState.value },
                         tucked = target < 0f
                     )
                 }
             }
+        }
+
+        // (the hour for bed stands where the app's name stood)
+        if (bedAt != null) Row(
+            Modifier.align(Alignment.TopStart).zIndex(2f).offset(x = cardLeft, y = cardTop - HEADER).height(40.dp)
+                .graphicsLayer { alpha = bedside.value * shown.value; translationX = (1f - bedside.value) * 18.dp.toPx() },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(40.dp).background(Color(0xFF1B2C5C), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { NeonGlyph(Glyph.Moon, Color(0xFFC6D8FF), Modifier.size(23.dp), plain = true) }
+            Spacer(Modifier.width(14.dp))
+            BasicText("Bed ${boardClock(bedAt)}", style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, color = Color.White))
+            Spacer(Modifier.width(16.dp))
+            BasicText(if (bedSet) "The box turns off then" else "The box stays on", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 16.sp, color = Color.White.copy(alpha = 0.78f)))
         }
 
         // Neon Tokyo OS: when each was last open, as a line with a station for every app and the train
@@ -554,11 +588,7 @@ internal fun AppSwitcher(
                     .width(cardW)
                     .graphicsLayer { alpha = shown.value * (1f - zoom.value) * (1f - (sweep.value * 4f).coerceAtMost(1f)) },
                 now,
-                // (late enough that one thinks of it: the hour the household set on its evening's page)
-                last = remember(now) {
-                    val who = HomeProfiles.get(appContext).active().id
-                    Bedtime.next(HomeBoard.bed(appContext, who) ?: Bedtime.FIRST, now, within = (if (preview != null) 24L else 4L) * 3_600_000L)?.let { "Bed ${boardClock(it)}" }
-                }
+                last = bedAt?.let { "${if (bedSet) "Off" else "Bed"} ${boardClock(it)}" }, toLast = atBed, lastSet = bedSet
             ) { i -> apps.getOrNull(i)?.let { StationFace(it) } }
         }
 
@@ -593,14 +623,17 @@ internal fun AppSwitcher(
                     // Neon Tokyo OS: the one hint style of its sheets, the keys named in their caps
                     // and a hold said in the cap as "Hold B" is on the controller test (round 28:
                     // drawn marks here, words in caps elsewhere, "Hold:" in the words)
-                    if (apps.isNotEmpty()) {
-                        SheetHint("Up", "Close app")
-                        if (apps.size > 1) SheetHint("Hold Up", "Close all")
+                    if (atBed) {
+                        SheetHint("\u25C0", "Apps")
+                        SheetHint("OK", if (bedSet) "Leave it on" else "Turn off then")
+                    } else if (apps.isNotEmpty()) {
+                        SheetHint("\u25B2", "Close app")
+                        if (apps.size > 1) SheetHint("Hold \u25B2", "Close all")
                         SheetHint("OK", "Open")
                     }
                     // (what Down opens, the headphones and speakers, by the name Settings gives it:
                     // round 19, round 37)
-                    SheetHint("Down", "Sound output")
+                    SheetHint("\u25BC", "Sound output")
                 } else {
                     if (apps.isNotEmpty()) {
                         Hint(up = true, "Close app")
@@ -1182,9 +1215,9 @@ private fun StationFace(app: SwitcherEntry) {
     var told by remember(art) { mutableStateOf(false) }
     val icon by produceState(art?.let { AppArt.cached(it, false) }, art) { if (value == null && art != null) value = AppArt.load(context, art, banner = false); told = true }
     val sign = icon
-    if (sign != null) Image(sign, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(StationSign).clip(RoundedCornerShape(3.dp)))
+    if (sign != null) Image(sign, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(StationSign).clip(RoundedCornerShape(4.dp)))
     // (an app with no icon at all: the letter its card stands under)
-    else if (told) BasicText(app.label.take(1).uppercase(), style = TextStyle(fontFamily = LocalHomeLook.current.font, fontWeight = FontWeight.SemiBold, fontSize = 9.sp, color = Color.White))
+    else if (told) BasicText(app.label.take(1).uppercase(), style = TextStyle(fontFamily = LocalHomeLook.current.font, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, color = Color.White))
 }
 
 /** The colour an app goes by on the line: its icon's once that is read, and until then the sign it is always lit by. */

@@ -62,7 +62,10 @@ internal object Agenda {
     /** From [now] on, the nearest first. [events]: the calendars'; [own]: reminders and alarms. */
     fun of(events: List<Event>, own: List<AssistTimers.One>, now: ZonedDateTime, /** What the widgets were asked to tell of: a call, a game. */ calls: List<HomeCalls.Call> = emptyList()): List<Coming> =
         (events.filter { if (it.day) it.to.isAfter(now) else it.from.isAfter(now.minusMinutes(5)) && !it.free }.map { Coming(it.title, if (it.day && it.from.isBefore(now)) now.toLocalDate().atStartOfDay(now.zone) else it.from, it.day, false) } +
-            calls.filter { it.at > now.toInstant().toEpochMilli() }.map { Coming(it.title, Instant.ofEpochMilli(it.at).atZone(now.zone), false, true) } +
+            calls.filter { it.starts > now.toInstant().toEpochMilli() }.map { c ->
+                // (at its own hour, not at the one the box speaks up; one that comes back says so)
+                Instant.ofEpochMilli(c.starts).atZone(now.zone).let { at -> Coming(if (c.every) "${c.title}, every ${at.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH))}" else c.title, at, false, true) }
+            } +
             own.filter { it.kind != AssistTimers.Kind.Timer }.map { t ->
                 Coming(t.label?.let { AssistWords.up(it) } ?: "Alarm", Instant.ofEpochMilli(t.at).atZone(now.zone), false, true)
             }).sortedWith(compareBy({ it.at.toLocalDate() }, { !it.day }, { it.at.toEpochSecond() }))

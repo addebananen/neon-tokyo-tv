@@ -615,4 +615,26 @@ class HomeBoardTest {
         assertEquals(Glyph.Hockey, HomeCalls.glyph(c.copy(key = SeasonRules.keyOf("p", "7"))))
         assertEquals(Glyph.Phone, HomeCalls.glyph(c))
     }
+
+    @Test
+    fun `a game asked for stands at its own hour in what comes, a weekly call says so`() {
+        val zone = java.time.ZoneId.of("Europe/Stockholm")
+        val now = java.time.ZonedDateTime.of(2027, 1, 2, 12, 0, 0, 0, zone)
+        val start = now.plusHours(2).plusMinutes(15).toInstant().toEpochMilli()
+        val game = HomeCalls.Call("p|hockey:1", start - SeasonRules.AHEAD_MS, "LHF vs BIF", "w", ahead = SeasonRules.AHEAD_MS)
+        val call = HomeCalls.Call("p|city", now.plusDays(2).toInstant().toEpochMilli(), "Time to call Mum", "w", every = true)
+        val comes = Agenda.of(emptyList(), emptyList(), now, listOf(call, game))
+        assertEquals(listOf("14:15" to "LHF vs BIF", "12:00" to "Time to call Mum, every Mon"), comes.map { it.at.toLocalTime().toString() to it.title })
+        // (the ten minutes between the box's word and the puck's drop it is still to come)
+        assertEquals(1, Agenda.of(emptyList(), emptyList(), now.plusHours(2).plusMinutes(10), listOf(game)).size)
+        assertEquals(game, HomeCalls.read(game.key, HomeCalls.write(game)))
+    }
+
+    @Test
+    fun `the moon is lit from the left after it was full`() {
+        // (full on 24 December 2026, new on 7 January 2027)
+        fun on(y: Int, m: Int, d: Int) = java.time.LocalDate.of(y, m, d).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        assertTrue(com.lumera.app.launcher.glass.DeepBlueTide.moonWanes(on(2027, 1, 2)))
+        assertFalse(com.lumera.app.launcher.glass.DeepBlueTide.moonWanes(on(2027, 1, 14)))
+    }
 }
