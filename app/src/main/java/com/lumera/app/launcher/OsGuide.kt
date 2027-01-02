@@ -178,6 +178,9 @@ internal enum class GuideMotion(
     }
 
     companion object {
+        /** The one that is just what Home does now; null: somebody's own mix of its parts. */
+        val now: GuideMotion? get() = entries.firstOrNull { it.lean == HomeMotion.lean && it.pop == HomeMotion.pop && it.icons == HomeMotion.icons }
+
         /** The one that is nearest to what [profile] has now; what somebody mixed by hand counts by how far the picture leans. */
         fun worn(profile: HomeProfile): GuideMotion =
             entries.firstOrNull { it.lean == HomeMotion.lean && it.pop == HomeMotion.pop && it.icons == HomeMotion.icons && it.focus == profile.focusMotion }

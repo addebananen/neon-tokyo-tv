@@ -859,7 +859,7 @@ private fun lastBackup(context: Context): String {
 
 /** The way to the page for how much Home moves, the same row on each page that has it. */
 private fun motionRow(key: String, still: Boolean, open: () -> Unit) =
-    OsSetRow(key, OsSetPage.Motion.title, if (still) "Held still" else if (HomeMotion.asMade) "Standard" else "Your own", glyph = Glyph.Pulse, note = OsSetPage.Motion.blurb, act = open)
+    OsSetRow(key, OsSetPage.Motion.title, if (still) "Held still" else GuideMotion.now?.title ?: "Your own mix", glyph = Glyph.Pulse, note = OsSetPage.Motion.blurb, act = open)
 
 /** The rows of a page ([page] null: the main list), each read as it is now. */
 @Composable
@@ -1465,8 +1465,8 @@ private fun rowsOf(
                 },
                 // (the guide's four whole ways first, by the guide's names: what was picked there couldn't be found again, critic t17)
                 active?.let { who ->
-                    val moves = GuideMotion.entries.firstOrNull { it.lean == HomeMotion.lean && it.pop == HomeMotion.pop && it.icons == HomeMotion.icons }
-                    OsSetRow("motion:all", "How Home moves", now(moves?.title ?: "Your own mix"), glyph = Glyph.Tv,
+                    val moves = GuideMotion.now
+                    OsSetRow("motion:all", "Movement", now(moves?.title ?: "Your own mix"), glyph = Glyph.Tv,
                         note = says(moves?.says ?: "The parts below, as you have set them"),
                         choices = GuideMotion.entries.map { SetChoice(it.name, it.title, it.says) }, chosen = moves?.name ?: "",
                         choose = { k -> GuideMotion.entries.firstOrNull { it.name == k }?.put(context.applicationContext, HomeProfiles.get(context), who); changed() })

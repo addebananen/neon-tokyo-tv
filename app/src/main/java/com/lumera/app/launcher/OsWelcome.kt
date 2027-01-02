@@ -369,7 +369,7 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
         val rise = remember { Animatable(0f) }
         LaunchedEffect(Unit) { rise.animateTo(1f, tween(240, easing = FastOutSlowInEasing)) }
         // (the pairing sheet over a step: the step's words step away under it)
-        val under by animateFloatAsState(if (SubSheet.on) 0f else 1f, tween(240), label = "WelcomeUnder")
+        val under by animateFloatAsState(if (SubSheet.on || hands.covered) 0f else 1f, tween(240), label = "WelcomeUnder")
         Box(Modifier.fillMaxSize()) {
         // On the look step, the look in focus as soft light behind it, from its own picture: Home
         // behind puts a look on seconds later (and the emulator's never showed it: rounds 33-35
@@ -515,7 +515,7 @@ private fun LaterAsk(onStay: () -> Unit, onLater: () -> Unit) {
             ) {
                 BasicText("Finish this later?", style = TitleStyle.copy(fontSize = 27.sp))
                 Spacer(Modifier.height(8.dp))
-                BasicText("What you have chosen stays. You find the rest in Settings \u203a Profiles.", style = SubStyle.copy(fontSize = 15.sp, lineHeight = 21.sp))
+                BasicText("What you have chosen stays. The rest waits in Settings.", style = SubStyle.copy(fontSize = 15.sp, lineHeight = 21.sp))
                 Spacer(Modifier.height(22.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     WelcomeButton("Go on", Modifier.focusRequester(stay), primary = true, first = true, onFocus = { if (it) has = true }, onClick = onStay)

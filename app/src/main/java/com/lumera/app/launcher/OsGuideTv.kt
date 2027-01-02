@@ -545,7 +545,7 @@ private fun BoxScope.HoldAnswer(top: Dp, /** Drawn as Increase contrast is now, 
         Modifier.offset(x = if (plain) 80.dp else 92.dp, y = top).graphicsLayer { val a = answer(); alpha = a; val k = 0.86f + 0.14f * a; scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0f, 0.5f) }.width(if (plain) 108.dp else 116.dp).then(if (plain) Modifier.plainPane(11.dp, OsAccess.contrast) else Modifier.guidePane(11.dp)).padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        listOf(Glyph.Motion to "Move it", Glyph.Replay to "Swap it", Glyph.Sliders to "About the app").forEachIndexed { i, (g, words) ->
+        listOf(Glyph.Motion to "Move it", Glyph.Replay to "Swap it", Glyph.Sliders to (if (plain) "About it" else "About the app")).forEachIndexed { i, (g, words) ->
             Row(
                 Modifier.clip(RoundedCornerShape(7.dp)).background(if (i == 0) Color.White.copy(alpha = 0.92f) else Color.Transparent).padding(horizontal = 7.dp, vertical = 5.dp).width(if (plain) 96.dp else 104.dp),
                 verticalAlignment = Alignment.CenterVertically

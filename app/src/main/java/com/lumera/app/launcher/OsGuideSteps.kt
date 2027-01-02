@@ -99,6 +99,8 @@ internal class GuideHands {
     var ok by mutableStateOf<String?>(null)
     /** Back belongs to the step itself while this is set: a question of its own is open. */
     var back: (() -> Unit)? = null
+    /** A page of Home's own stands over the step: the step's words leave for it. */
+    var covered by mutableStateOf(false)
     /** What Right does in the practice, while that isn't passing a press by. */
     var right by mutableStateOf<String?>(null)
     /** The step that spoke last: one on its way out must not take the next one's word with it. */
@@ -508,6 +510,7 @@ internal fun WidgetsStep(profile: HomeProfile, hands: GuideHands, onNext: () -> 
     }
     ownDay?.let { day ->
         LaunchedEffect(Unit) { Log.i("OsGuide", "a day of one's own") }
+        DisposableEffect(Unit) { hands.covered = true; onDispose { hands.covered = false } }
         CountdownSetUp(day, room, fresh = true, onDone = { made -> ownDay = null; ask?.let { answer(it, made.opts, true) }; ask = null }, onClose = { ownDay = null })
     }
 }
