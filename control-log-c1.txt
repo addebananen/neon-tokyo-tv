@@ -1,0 +1,30 @@
+01-01 01:32:38.236  3401  3401 I ControlCenter: drawn Audio
+01-01 01:33:05.330  3401  3401 I ControlCenter: close Audio
+01-01 01:33:14.312  2363  3989 W InputManager-JNI: Input channel object '3798b83 NeonOverlay (client)' was disposed without first being removed with the input manager!
+01-01 01:33:26.195  3401  3401 I ControlCenter: open Profiles, still false, playing null
+01-01 01:33:37.425  3401  3401 I ControlCenter: drawn Profiles
+01-01 01:34:04.808  3401  3401 I ControlCenter: close Profiles
+01-01 01:34:13.620  2363  2854 W InputManager-JNI: Input channel object 'd86cdaf NeonOverlay (client)' was disposed without first being removed with the input manager!
+01-01 01:34:24.336  3401  3401 I ControlCenter: open Sleep, still false, playing null
+01-01 01:34:30.637  3401  3480 W NeonHealth:     at com.lumera.app.control.ControlCenter.openNow(Unknown Source:196)
+01-01 01:34:30.637  3401  3480 W NeonHealth:     at com.lumera.app.control.ControlCenter.arrive(Unknown Source:24)
+01-01 01:34:30.637  3401  3480 W NeonHealth:     at com.lumera.app.control.ControlCenter.$r8$lambda$PiCMMP2u5JZ7NMtwn4qiBwL9qP8(Unknown Source:1)
+01-01 01:34:30.637  3401  3480 W NeonHealth:     at com.lumera.app.control.ControlCenter$$ExternalSyntheticLambda2.run(Unknown Source:103)
+01-01 01:34:36.909  3401  3401 I ControlCenter: drawn Sleep
+01-01 01:35:03.818  3401  3401 I ControlCenter: close Sleep
+01-01 01:35:12.603  2363  2505 W InputManager-JNI: Input channel object '7184f23 NeonOverlay (client)' was disposed without first being removed with the input manager!
+01-01 01:36:04.222  2363  2439 I InputDispatcher: 3758e0 NeonOverlay (server) spent 2132ms processing FocusEvent(hasFocus=true)
+01-01 01:36:04.683  2363  2802 W InputManager-JNI: Input channel object '6ac9a80 NeonOverlay (client)' was disposed without first being removed with the input manager!
+01-01 01:37:15.400  2363  2802 W InputManager-JNI: Input channel object '3758e0 NeonOverlay (client)' was disposed without first being removed with the input manager!
+01-01 01:37:38.440  3401  3401 I ControlCenter: open Main, still false, playing null
+01-01 01:37:50.896  3401  3401 I ControlCenter: close Main
+01-01 01:38:01.509  2363  3989 W InputManager-JNI: Input channel object '6438bc8 NeonOverlay (client)' was disposed without first being removed with the input manager!
+01-01 01:38:02.034  2363  2894 W InputManager-JNI: Input channel object '1613d NeonOverlay (client)' was disposed without first being removed with the input manager!
+01-01 01:38:57.150  2363  3989 W InputManager-JNI: Input channel object 'fb43835 NeonOverlay (client)' was disposed without first being removed with the input manager!
+01-01 01:42:47.864  3401  3401 I ControlCenter: open Main, still false, playing null
+01-01 01:43:02.417  3401  3401 I ControlCenter: drawn Main
+01-01 01:43:37.498  3401  3401 I ControlCenter: close Main
+01-01 01:43:53.970  2363  2802 W InputManager-JNI: Input channel object 'c7f0764 NeonOverlay (client)' was disposed without first being removed with the input manager!
+01-01 01:44:01.273  3401  3401 I ControlCenter: open Notices, still false, playing null
+01-01 01:44:15.903  3401  3401 I ControlCenter: drawn Notices
+01-01 01:44:50.931  3401  3401 I ControlCenter: close Notices

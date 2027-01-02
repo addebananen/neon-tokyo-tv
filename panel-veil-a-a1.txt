@@ -1,0 +1,8 @@
+01-02 12:57:54.762  3783  3783 I NeonHome: sheet over Home: false
+01-02 12:57:54.762  3783  3783 I NeonHome: unveiled
+01-02 13:01:37.348  3783  3783 I HomeVeil: sheets open: 1
+01-02 13:01:39.821  3783  3783 I NeonHome: sheet over Home: true
+01-02 13:01:45.962  3783  3783 I NeonHome: veiled
+01-02 13:01:49.696  3783  3783 I HomeVeil: still 960x540 in 1981 ms (main held 0 ms)
+01-02 13:02:22.546  3783  3783 I NeonHome: sheet over Home: false
+01-02 13:02:32.907  3783  3783 I NeonHome: unveiled

@@ -1,0 +1,33 @@
+--------- beginning of main
+12-31 12:50:36.631  3724  3724 I HomeGames: sign lit NES
+12-31 12:51:27.792  3724  3724 I HomeGames: sign lit Super Nintendo
+12-31 12:52:03.255  3724  3724 I HomeGames: sign Super Nintendo
+12-31 13:07:24.281  3724  7999 I HomeCaptures: hung 24
+12-31 13:07:25.225  3724  7999 I HomeCaptures: shapes of 24
+12-31 13:09:45.734  3724  3724 I HomeCaptures: wall of 24
+12-31 13:10:31.202  3724  3724 I HomeCaptures: open 1 from the wall
+12-31 13:10:31.620  3724  3724 I HomeCaptures: viewing 24
+12-31 13:10:32.657  3724  3724 I HomeCaptures: shown 1
+12-31 13:10:41.444  3724  3724 I HomeCaptures: row Home
+12-31 13:10:44.292  3724  3724 I HomeCaptures: home on 1
+12-31 13:10:45.073  3724 11385 I CaptureUse: on Home: Alter Ego
+12-31 13:10:46.308  3724  3724 I HomeCaptures: row Face
+12-31 13:10:50.022  3724  3724 I HomeCaptures: row Album
+12-31 13:10:52.877  3724  3724 I HomeCaptures: album on 1
+12-31 13:10:53.223  3724 11385 I CaptureUse: in the album: Alter Ego
+12-31 13:12:14.502  3724  3724 I HomeCaptures: wall of 24
+12-31 13:12:21.937  3724  3724 I HomeCaptures: open 1 from the wall
+12-31 13:12:23.332  3724  3724 I HomeCaptures: viewing 24
+12-31 13:12:26.480  3724  3724 I HomeCaptures: shown 1
+12-31 13:12:29.744  3724  3724 I HomeCaptures: row Home
+12-31 13:12:32.589  3724  3724 I HomeCaptures: home off 1
+12-31 13:12:32.589  3724 11385 I CaptureUse: off Home
+12-31 13:12:34.665  3724  3724 I HomeCaptures: row Face
+12-31 13:12:37.587  3724  3724 I HomeCaptures: face on 1
+12-31 13:12:37.685  3724 11385 I GameFaces: Alter Ego: picture of one's own (918x720)
+12-31 13:12:39.682  3724  3724 I HomeCaptures: face off 1
+12-31 13:12:39.683  3724 11385 I GameFaces: Alter Ego: its own picture again
+12-31 13:13:24.190  3724  3724 I HomeGames: sign lit Super Nintendo
+12-31 13:14:04.834  3724  3724 I GamePictures: open Super Mario World
+12-31 13:14:26.473  3724  3724 I GamePictures: picture: content://media/external
+12-31 13:14:26.570  3724 11385 I GameFaces: Super Mario World: picture of one's own (961x720)

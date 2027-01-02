@@ -1,0 +1,21 @@
+--------- beginning of main
+01-02 12:58:05.155  3783  3897 I NeonDecoders: Neon Tokyo OS decoders
+01-02 12:58:05.157  3783  3897 I NeonDecoders: video/avc: 
+01-02 12:58:05.164  3783  3897 I NeonDecoders:   c2.goldfish.h264.decoder hw 4K60=true secure=false tunnel=false profiles=[cbaseline,baseline,main,chigh,high]
+01-02 12:58:05.164  3783  3897 I NeonDecoders:   c2.android.avc.decoder sw 4K60=true secure=false tunnel=false profiles=[cbaseline,baseline,main,chigh,high]
+01-02 12:58:05.164  3783  3897 I NeonDecoders:   OMX.google.h264.decoder sw 4K60=true secure=false tunnel=false profiles=[cbaseline,baseline,main,chigh,high]
+01-02 12:58:05.164  3783  3897 I NeonDecoders: video/hevc: 
+01-02 12:58:05.164  3783  3897 I NeonDecoders:   c2.android.hevc.decoder sw 4K60=false secure=false tunnel=false profiles=[main,still]
+01-02 12:58:05.164  3783  3897 I NeonDecoders:   OMX.google.hevc.decoder sw 4K60=false secure=false tunnel=false profiles=[main,still]
+01-02 12:58:05.164  3783  3897 I NeonDecoders: video/x-vnd.on2.vp9: 
+01-02 12:58:05.165  3783  3897 I NeonDecoders:   c2.goldfish.vp9.decoder hw 4K60=false secure=false tunnel=false profiles=[p0,p2,p2hdr,p2hdr10+]
+01-02 12:58:05.165  3783  3897 I NeonDecoders:   c2.android.vp9.decoder sw 4K60=false secure=false tunnel=false profiles=[p0,p2,p2hdr,p2hdr10+]
+01-02 12:58:05.171  3783  3897 I NeonDecoders:   OMX.google.vp9.decoder sw 4K60=false secure=false tunnel=false profiles=[p0,p2,p2hdr,p2hdr10+]
+01-02 12:58:05.171  3783  3897 I NeonDecoders: video/av01: 
+01-02 12:58:05.171  3783  3897 I NeonDecoders:   c2.android.av1.decoder sw 4K60=false secure=false tunnel=false profiles=[main8,hdr10,hdr10+]
+01-02 12:58:05.171  3783  3897 I NeonDecoders: video/dolby-vision: none
+01-02 12:58:05.171  3783  3897 I NeonDecoders: display hdr: []
+01-02 12:58:05.171  3783  3897 I NeonDecoders: display modes: 1:3840x2160@60.000
+01-02 12:58:05.171  3783  3897 I NeonDecoders: display now: 3840x2160@60.000004
+01-02 12:58:05.181  3783  3897 I NeonDecoders: hdmi owner: neon
+01-02 12:58:05.181  3783  3897 I NeonDecoders: 

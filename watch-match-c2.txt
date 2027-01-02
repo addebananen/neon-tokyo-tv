@@ -1,0 +1,31 @@
+from the phone remote: {"result":"ok","url":"http://10.0.2.15:8111/m3cn6"}
+12-31 13:01:07.227  3752  3752 I WatchMatch: sheet: open http://10.0.2.15:8111/m3cn6
+12-31 13:01:23.417  3752  3752 I WatchMatch: mood Comedy
+12-31 13:01:24.232  3752  9918 I WatchMatch: from the film app's Home rows: 24
+12-31 13:01:24.233  3752  9918 I WatchMatch: pile: 108 (movie, Comedy)
+pile starts: tt11995650 tt39396318 tt0097958 tt6611324
+  I Play Rocky 2026 ['Biography', 'Drama'] 
+  Permafrost 2026 ['Action', 'Comedy'] 5.9
+  National Lampoon's Christmas Vacation 1989 ['Comedy'] 7.5
+  The Bodyguard 2026 ['Comedy', 'Drama', 'Romance'] 
+poster through the box: 200 161188
+undo gave back: tt0097958
+match for the phones: National Lampoon's Christmas Vacation
+{"ok":true}
+--------- beginning of main
+12-31 13:01:53.832  3752  3752 I HandoffOpen: page of tt0097958 (movie) opened
+12-31 13:01:54.917  3752  3752 I HandoffOpen: page of tt0097958 shown (was menu)
+12-31 13:01:29.372  3752 10250 I WatchMatch: page opened
+12-31 13:01:29.391  3752 10251 I WatchMatch: Adrian joined (1 in the room)
+12-31 13:01:29.402  3752 10252 I WatchMatch: Sara joined (2 in the room)
+12-31 13:01:29.419  3752 10253 I WatchMatch: Mia joined (3 in the room)
+12-31 13:01:32.548  3752  3752 I WatchMatch: sky: 6 stars
+12-31 13:01:32.586  3752  3752 I WatchMatch: sheet: 3 phones, 8 swiped, 3 close
+12-31 13:01:39.083  3752 10339 I WatchMatch: a swipe taken back
+12-31 13:01:39.117  3752 10343 I WatchMatch: match: National Lampoon's Christmas Vacation (tt0097958)
+12-31 13:01:42.553  3752  3752 I WatchMatch: sky: 7 stars
+12-31 13:01:43.102  3752  3752 I WatchMatch: sheet: 3 phones, 9 swiped, 2 close
+12-31 13:01:43.102  3752  3752 I WatchMatch: match drawn National Lampoon's Christmas Vacation
+12-31 13:01:43.859  3752  3752 I WatchMatch: match lit
+12-31 13:01:53.818  3752  3752 I WatchMatch: open National Lampoon's Christmas Vacation on the TV
+12-31 13:01:54.060  3752  3752 I WatchMatch: sheet: closed

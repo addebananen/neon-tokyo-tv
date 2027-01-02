@@ -1,0 +1,116 @@
+--------- beginning of main
+12-31 12:50:13.834  3711  3711 I AlbumPage: adding
+12-31 12:50:13.834  3711  3711 I AlbumPage: page view, 0 pictures, adding
+12-31 12:50:30.220  3711  4178 I Album   : in: 4032x2688, 2534 kB, taken 1672563600000, 1 in the album
+12-31 12:50:30.513  3711  4179 I Album   : in: 2688x4032, 973 kB, taken 1717841580000, 2 in the album
+12-31 12:50:30.701  3711  4184 I Album   : in: 1600x1200, 508 kB, taken 1763205960000, 3 in the album
+12-31 12:50:30.861  3711  4188 I Album   : in: 1920x1080, 345 kB, taken 1682167140000, 4 in the album
+12-31 12:50:31.230  3711  4189 I Album   : in: 2681x4032, 1856 kB, taken 1725285120000, 5 in the album
+12-31 12:50:31.416  3711  4190 I Album   : in: 2688x4032, 1810 kB, taken 1739109900000, 6 in the album
+12-31 12:50:39.503  3711  4240 I Album   : in: 4032x2689, 1320 kB, taken 1689520680000, 7 in the album
+12-31 12:50:39.751  3711  4241 I Album   : in: 3000x1688, 1039 kB, taken 1734971460000, 8 in the album
+12-31 12:50:40.006  3711  4242 I Album   : in: 1200x1800, 311 kB, taken 1746294240000, 9 in the album
+12-31 12:50:40.244  3711  4247 I Album   : in: 3500x1969, 880 kB, taken 1696964220000, 10 in the album
+12-31 12:50:40.541  3711  4251 I Album   : in: 4032x2464, 1620 kB, taken 1710702600000, 11 in the album
+12-31 12:50:40.909  3711  4252 I Album   : in: 4032x2689, 1584 kB, taken 1756027380000, 12 in the album
+12-31 12:50:41.151  3711  4253 I Album   : in: 3000x1561, 1129 kB, taken 1672828560000, 13 in the album
+12-31 12:50:41.670  3711  4254 I Album   : in: 3024x3780, 3394 kB, taken 1718106540000, 14 in the album
+12-31 12:50:42.018  3711  4255 I Album   : in: 3226x4032, 2203 kB, taken 1763467320000, 15 in the album
+12-31 12:50:42.219  3711  4256 I Album   : in: 4032x2688, 441 kB, taken 1682428500000, 16 in the album
+12-31 12:50:42.499  3711  4257 I Album   : in: 4032x2688, 628 kB, taken 1725546480000, 17 in the album
+12-31 12:50:42.847  3711  4258 I Album   : in: 4032x2688, 2413 kB, taken 1739374860000, 18 in the album
+12-31 12:50:43.310  3711  4263 I Album   : in: 4032x2688, 2362 kB, taken 1689785640000, 19 in the album
+12-31 12:50:43.581  3711  4271 I Album   : in: 2796x4032, 1669 kB, taken 1735232820000, 20 in the album
+12-31 12:50:43.987  3711  4272 I Album   : in: 4032x2688, 1572 kB, taken 1746555600000, 21 in the album
+12-31 12:50:44.329  3711  4273 I Album   : in: 4032x2688, 729 kB, taken 1697225580000, 22 in the album
+12-31 12:50:44.762  3711  4274 I Album   : in: 1080x1920, 267 kB, taken 1710927960000, 23 in the album
+12-31 12:50:45.587  3711  4275 I Album   : in: 3615x2593, 949 kB, taken 1756292340000, 24 in the album
+12-31 12:50:45.857  3711  4276 I Album   : in: 4032x2688, 2499 kB, taken 1673089920000, 25 in the album
+12-31 12:50:46.198  3711  4277 I Album   : in: 4032x2688, 1570 kB, taken 1718367900000, 26 in the album
+12-31 12:50:46.631  3711  4278 I Album   : in: 2688x4032, 1531 kB, taken 1763732280000, 27 in the album
+12-31 12:50:46.955  3711  4286 I Album   : in: 2688x4032, 1747 kB, taken 1680360660000, 28 in the album
+12-31 12:50:47.542  3711  4287 I Album   : in: 4032x2688, 1837 kB, taken 1725807840000, 29 in the album
+12-31 12:50:47.757  3711  4288 I Album   : in: 2688x4032, 1054 kB, taken 1739636220000, 30 in the album
+12-31 12:50:47.986  3711  4289 I Album   : in: 1920x1280, 274 kB, taken 1690047000000, 31 in the album
+12-31 12:50:48.432  3711  4290 I Album   : in: 3024x3024, 1395 kB, taken 1733164980000, 32 in the album
+12-31 12:50:48.549  3711  4292 W Album   : not a picture: no.txt
+12-31 12:50:57.742  3711  3711 I AlbumPage: added 32
+12-31 12:50:57.775  3711  4360 I Album   : playing mix at 3840x2160, 32 pictures
+12-31 12:50:57.854  3711  4360 I Album   : now prints null
+12-31 12:51:02.452  3711  4360 I Album   : now prints 7116ce
+12-31 12:51:05.185  3711  4360 I Album   : now prints aed8a2
+12-31 12:51:06.897  3711  4360 I Album   : now prints c913c9
+12-31 12:51:08.477  3711  4360 I Album   : now prints 916c47
+12-31 12:51:10.625  3711  4360 I Album   : now prints 4e126e
+12-31 12:51:13.026  3711  4360 I Album   : now prints d5b3a5
+12-31 12:51:15.081  3711  4360 I Album   : now prints 6a1fc1
+12-31 12:51:36.458  3711  4360 I Album   : now prints a342fb
+12-31 12:51:54.196  3711  4360 I Album   : now full a342fb
+12-31 12:52:11.899  3711  4360 I Album   : now full df41d1
+12-31 12:52:14.882  3711  3711 I AlbumPage: watching
+12-31 12:52:33.899  3711  3711 I AlbumPage: shelf
+12-31 12:52:37.335  3711  4360 I Album   : now full 6c0f5e
+12-31 12:52:47.450  3711  4360 I Album   : now mosaic 6bf699
+12-31 12:53:09.147  3711  3711 I AlbumPage: watching
+12-31 12:53:16.066  3711  4360 I Album   : now mosaic aed8a2
+12-31 12:53:24.964  3711  4360 I Album   : now mosaic 747c86
+12-31 12:53:30.893  3711  4360 I Album   : now mosaic aed8a2
+12-31 12:53:38.547  3711  3711 I AlbumPage: shelf
+12-31 12:53:47.883  3711  4360 I Album   : now gallery aed8a2
+12-31 12:54:15.259  3711  3711 I AlbumPage: watching
+12-31 12:54:33.869  3711  3711 I AlbumPage: shelf
+12-31 12:55:09.456  3711  4360 I Album   : now prints aed8a2
+12-31 12:55:29.767  3711  4360 I Album   : now prints 2bb163
+12-31 12:55:48.602  3711  4360 I Album   : now prints 0c41eb
+12-31 12:56:06.653  3711  4360 I Album   : now prints 97dfef
+12-31 12:56:19.652  3711  3711 I AlbumPage: watching
+12-31 12:56:25.629  3711  4360 I Album   : now prints 7b4b3c
+12-31 12:56:42.159  3711  4360 I Album   : now prints 6b7b41
+12-31 12:56:49.401  3711  4360 I Album   : now prints 7b4b3c
+12-31 12:57:08.785  3711  3711 I AlbumPage: shelf
+12-31 12:57:14.404  3711  4360 I Album   : now prints 6b7b41
+12-31 12:57:38.006  3711  4360 I Album   : now prints c2a47e
+12-31 12:57:46.172  3711  4360 I Album   : now rivers 6b7b41
+12-31 12:58:14.347  3711  3711 I AlbumPage: watching
+12-31 12:58:19.159  3711  4360 I Album   : now rivers e90b98
+12-31 12:58:36.725  3711  3711 I AlbumPage: shelf
+12-31 12:59:01.216  3711  4360 I Album   : now lanterns 35ba51
+12-31 12:59:27.678  3711  3711 I AlbumPage: watching
+12-31 12:59:46.098  3711  3711 I AlbumPage: shelf
+12-31 13:00:10.645  3711  3711 I Album   : setup AlbumSetup(view=Mosaic, pace=Normal, clock=true, dates=true, order=Moments, daily=false)
+12-31 13:00:10.645  3711  3711 I AlbumPage: screensaver mosaic
+12-31 13:00:15.204  3711  4360 I Album   : now lanterns 4e126e
+12-31 13:00:20.003  3711  4360 I Album   : now mosaic 7116ce
+12-31 13:00:33.475  3711  3711 I AlbumPage: page photos, 32 pictures
+12-31 13:00:33.585  3711  6994 I Album   : playing mosaic at 3840x2160, 32 pictures
+12-31 13:00:37.052  3711  6994 I Album   : now mosaic null
+12-31 13:00:44.613  3711  6994 I Album   : now mosaic d5b3a5
+12-31 13:00:45.517  3711  6994 I Album   : now full 6e02c4
+12-31 13:01:02.508  3711  6994 I Album   : now full df41d1
+12-31 13:01:09.598  3711  6994 I Album   : now full eed569
+12-31 13:01:37.117  3711  6994 I Album   : now full c2a47e
+12-31 13:01:49.814  3711  3711 I AlbumPage: looking at one
+12-31 13:01:53.096  3711  6994 I Album   : now full 2790d5
+12-31 13:02:01.068  3711  3711 I AlbumPage: shelf
+12-31 13:02:28.740  3711  3711 I AlbumPage: placing
+12-31 13:02:58.187  3711  7765 I Album   : on Home: 1080x1920, at its real size, 911 ms
+12-31 13:03:26.188  3711  3711 I Album   : out: 2790d57651a1d51661061fd1b4c2e5de, 31 left
+12-31 13:03:59.593  3711  3711 I AlbumPage: page details, 32 pictures
+12-31 13:04:00.024  3711  8076 I Album   : playing mosaic at 3840x2160, 32 pictures
+12-31 13:04:02.819  3711  8076 I Album   : now full 2790d5
+12-31 13:04:09.231  3711  3711 I Album   : setup AlbumSetup(view=Mosaic, pace=Lively, clock=true, dates=true, order=Moments, daily=false)
+12-31 13:04:13.624  3711  8076 I Album   : now mosaic cc01a8
+12-31 13:05:58.299  3711  8484 I Album   : playing mosaic at 3840x2160, 32 pictures
+12-31 13:05:58.378  3711  8484 I Album   : now mosaic null
+12-31 13:06:00.100  3711  8484 I Album   : now mosaic 7116ce
+12-31 13:06:06.760  3711  8484 I Album   : now full 35ba51
+12-31 13:06:11.842  3711  3711 I AlbumPage: placing
+12-31 13:06:27.686  3711  7765 I Album   : on Home: 1600x1200, at its real size, 819 ms
+12-31 13:08:57.012  3711  9101 I Album   : playing mosaic at 3840x2160, 32 pictures
+12-31 13:08:57.402  3711  9101 I Album   : now mosaic null
+12-31 13:09:02.203  3711  9101 I Album   : now mosaic 7116ce
+12-31 13:09:13.133  3711  9101 I Album   : now mosaic 6bf699
+12-31 13:09:20.780  3711  3711 I Album   : setup AlbumSetup(view=Full, pace=Lively, clock=true, dates=true, order=Moments, daily=false)
+12-31 13:09:22.036  3711  9101 I Album   : now full 6bf699
+12-31 13:09:34.962  3711  9101 I Album   : now full 97dfef
+12-31 13:09:53.635  3711  9101 I Album   : now full 6b7b41

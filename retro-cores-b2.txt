@@ -1,0 +1,2 @@
+--------- beginning of main
+12-31 13:01:21.308  3780  4191 I RetroCores: fetched snes9x for SNES (x86_64, 3246 KB, demo: not installed)

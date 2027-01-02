@@ -1,0 +1,12 @@
+12-31 12:58:25.637  3780  4193 I RetroLibrary: scene for Super Mario World (256x224)
+12-31 12:58:25.637  3780  4193 I RetroLibrary: boxes by their own names: 1 of 1
+12-31 12:58:25.637  3780  4193 I RetroLibrary: art for 1 of 1
+12-31 12:58:27.348  3780  4331 I RetroLibrary: scene for Mario Kart 64 (320x240)
+12-31 12:58:27.363  3780  4207 I RetroLibrary: boxes by their own names: 2 of 11
+12-31 13:01:21.018  3780  4191 I RetroLibrary: demo 12 games, 6 consoles, 0 sent
+12-31 13:01:37.865  3780  3780 I ClassicGames: in focus Tobu Tobu Girl
+12-31 13:01:38.461  3780  3780 I ClassicGames: open 12 games
+12-31 13:01:38.505  3780  3780 I ClassicGames: drawn
+12-31 13:02:02.201  3780  3780 I ClassicGames: console GB Color
+12-31 13:02:05.198  3780  3780 I ClassicGames: console Mega Drive
+12-31 13:02:28.180  3780  3780 I RetroLibrary: play Midnight Expressway (Mega Drive, demo)
