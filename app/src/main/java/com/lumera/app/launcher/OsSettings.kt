@@ -1556,7 +1556,8 @@ private fun versionRows(context: Context): List<OsSetRow> {
         // read "Today, 11:32" as its name)
         val title = if (one == before) BEFORE_UPDATE else if (one == after) "The newer version" else day ?: one.short
         val size = ((one.zip.takeIf { one.apk == null || v.restarts(one) } ?: one.apk)?.size ?: 0L) / 1_000_000
-        val said = listOfNotNull(if (title == day || title == one.short) null else day, one.short.takeIf { title != it }, if (one.kept) (if (newer && one != after) "Newer" else null) else "$size MB").joinToString(" \u00b7 ").ifEmpty { null }
+        val said = listOfNotNull(if (title == day || title == one.short) null else day, one.short.takeIf { title != it }, if (one.kept && newer && one != after) "Newer" else null).joinToString(" \u00b7 ").ifEmpty { null }
+        // (how much there is to fetch is said under the TV, on the one in focus: critic round 70 read megabytes before days)
         val no = (going as? com.lumera.app.os.OsVersions.Going.No)?.takeIf { it.code == one.code }?.why
         val fetching = (going as? com.lumera.app.os.OsVersions.Going.Fetching)
         val busy = fetching != null || going is com.lumera.app.os.OsVersions.Going.Readying

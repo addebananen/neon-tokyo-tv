@@ -1032,10 +1032,11 @@ private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, hands: GuideHa
             NeonGreeting(name, faceLight(profile)) { ProfileFace(if (name.isBlank()) profile else profile.copy(name = name), Modifier.size(38.dp), letterSize = 17.sp) }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                WelcomeButton("Continue", Modifier.focusRequester(onward), primary = true, onFocus = { does = if (it) "Continue" else null }, onClick = { save() })
+                // (one way on: Skip while there is no name, Continue once there is; whole-OS critic round 70 found Done, Continue and Skip side by side)
+                val nameless = name.isBlank() && profile.photo == null
+                WelcomeButton(if (nameless) "Skip" else "Continue", Modifier.focusRequester(onward), primary = !nameless, onFocus = { does = if (it) "Continue" else null }, onClick = { save() })
                 // (sent from the phone, by the code every photo comes in by)
                 WelcomeButton(if (profile.photo == null) "Add a photo" else "Another photo", onFocus = { does = if (it) "From your phone" else null }) { photo = true }
-                WelcomeButton("Skip", onFocus = { does = if (it) "Choose" else null }, onClick = onNext)
             }
             Spacer(Modifier.height(WelcomeFoot))
         }

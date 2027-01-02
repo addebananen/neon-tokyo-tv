@@ -204,7 +204,8 @@ private fun MoveLine(glyph: Glyph, name: String, what: String, moves: Boolean, o
     val lit = animateFloatAsState(if (now) 1f else 0f, tween(if (now) 90 else 420), label = "MoveLine")
     val shape = RoundedCornerShape(16.dp)
     Row(
-        Modifier.fillMaxWidth().height(44.dp).clip(shape).drawBehind { drawRect(lerp(Color(0x4D0E2A55), Color(0x8C2B6CB0), lit.value)) }.border(1.dp, Color.White.copy(alpha = 0.08f), shape).padding(horizontal = 14.dp),
+        // (no plate at rest: framed they looked like three buttons, whole-OS critic round 70; the light passes as it moves)
+        Modifier.fillMaxWidth().height(44.dp).clip(shape).drawBehind { drawRect(Color(0xFF2B6CB0), alpha = 0.5f * lit.value) }.padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         NeonGlyph(glyph, { Color.White.copy(alpha = 0.55f + 0.45f * lit.value) }, Modifier.size(20.dp), plain = true)
@@ -275,8 +276,8 @@ internal fun RestStep(profile: HomeProfile, onNext: () -> Unit) {
             }
             Spacer(Modifier.height(6.dp))
             // and the same told in words, the part that is on lit
-            Row(Modifier.width(350.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                listOf("You stop", if (minutes <= 0) "Then this" else "After ${OsRest.name(minutes)}, this", "Any button, Home").forEachIndexed { i, w ->
+            Row(Modifier.width(392.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                listOf("Put the remote down", if (minutes <= 0) "The TV shows this" else "After ${OsRest.name(minutes)}, this", "Any button wakes it").forEachIndexed { i, w ->
                     if (i > 0) BasicText("\u203a", style = guideWords(13f, 0.4f))
                     val lit by animateFloatAsState(if (i == stage) 1f else 0.5f, tween(200), label = "RestTold")
                     BasicText(w, style = guideWords(13f), modifier = Modifier.graphicsLayer { alpha = lit }, maxLines = 1)

@@ -240,10 +240,11 @@ private fun Window(ring: PhoneGuests.Ring, here: Boolean, place: () -> Float, le
                 val lamp = Brush.radialGradient(0f to lerp(colour, Color.White, 0.35f).copy(alpha = 0.95f), 0.34f to colour.copy(alpha = 0.62f), 1f to colour.copy(alpha = 0.04f), center = Offset(c.x, c.y - r * 0.2f), radius = r * 1.15f)
                 val room = Brush.radialGradient(0f to Color(0xFFFFE9C9), 0.5f to lerp(colour, Color(0xFFFFD9A0), 0.5f), 1f to colour.copy(alpha = 0.5f), center = Offset(c.x, c.y), radius = r * 1.2f)
                 val someone = person(c, r)
-                // Their own face where they took a picture of it, else who they are on a dark shape
+                // Their own face where they took a picture of it, else their letter in the lamp's light as on a
+                // profile's face; only somebody without a name is a shape (whole-OS critic round 70)
                 val face = ring.pic?.asImageBitmap()
                 val letter = if (face != null || ring.name.isEmpty()) null else words.measure(ring.name.take(1).uppercase(),
-                    TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.SemiBold, fontSize = (r * 0.36f / dp).sp, color = Color.White))
+                    TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.SemiBold, fontSize = (r * 0.98f / dp).sp, color = Color.White))
                 val round = Brush.radialGradient(0.55f to Color.Transparent, 0.86f to colour.copy(alpha = 0.34f), 1f to colour.copy(alpha = 0.8f), center = c, radius = r)
                 val sheen = Brush.linearGradient(0f to Color.White.copy(alpha = 0.2f), 0.42f to Color.Transparent, start = Offset(c.x - r, c.y - r), end = Offset(c.x + r * 0.5f, c.y + r))
                 onDrawBehind {
@@ -268,11 +269,14 @@ private fun Window(ring: PhoneGuests.Ring, here: Boolean, place: () -> Float, le
                                 drawCircle(round, r, c, alpha = 1f + on.coerceAtMost(0f))
                                 return@translate
                             }
+                            if (letter != null) {
+                                drawText(letter, Color.White, Offset(c.x - letter.size.width / 2f, c.y - letter.size.height / 2f), alpha = 0.96f * (1f + on.coerceAtMost(0f) * 0.7f), shadow = androidx.compose.ui.graphics.Shadow(colour, blurRadius = r * 0.5f))
+                                return@translate
+                            }
                             // (light from behind them round the edge, then themselves against it)
                             drawPath(someone, lerp(colour, Color.White, 0.55f), alpha = 0.30f * (1f + on.coerceAtMost(0f)), style = Stroke(r * 0.09f))
                             drawPath(someone, lerp(colour, Color.White, 0.7f), alpha = 0.75f * (1f + on.coerceAtMost(0f)), style = Stroke(r * 0.03f))
                             drawPath(someone, lerp(Color(0xFF070A14), lerp(colour, Color(0xFF2A1B14), 0.55f), on.coerceIn(0f, 1f)))
-                            letter?.let { drawText(it, lerp(colour, Color.White, 0.5f), Offset(c.x - it.size.width / 2f, c.y + r * 0.62f - it.size.height / 2f), alpha = 0.92f * (1f + on.coerceAtMost(0f))) }
                         }
                         drawPath(pane, sheen)
                     }
