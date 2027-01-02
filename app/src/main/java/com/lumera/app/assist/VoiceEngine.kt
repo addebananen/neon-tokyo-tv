@@ -8,6 +8,10 @@ interface VoiceHears {
     fun partial(text: String)
     /** One has stopped: the readings, best first, and what was heard with nothing to lean on. Empty: nobody said anything. */
     fun heard(readings: List<Pair<String, Float>>, free: String?)
+    /** How the lips go ([Lips]) in what is heard from [from] seconds into the answer on. */
+    fun lips(from: Float, way: ByteArray)
+    /** The answer began to be heard at [zero] (System.nanoTime). */
+    fun clock(zero: Long)
     /** The sentence it was asked to say has been said. */
     fun spoke()
     /** [why]: for the log and the settings page; the one who asked is told that it did not work. */

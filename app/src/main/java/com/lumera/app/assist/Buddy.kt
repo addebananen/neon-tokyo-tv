@@ -93,20 +93,26 @@ internal class Aim {
     /** Its two small hands: how much of them is out, and where, in its own radius from its middle. */
     /** A hat is on (what it has on its head lies down under it); it blows; a fan, a large glass, a tongue; what hangs, hangs. */
     var hat = 0f; var wind = 0f; var fan = 0f; var glass = 0f; var tongue = 0f; var down = 0f
+    /** A finger up (or a thumb) on its right hand; one eye shut, glad; one eye open though the other is not; its face gone down with a bow; its mouth to one side. */
+    var finger = 0f; var wink = 0f; var peek = 0f; var bow = 0f; var aside = 0f
+    /** What it stands on, lower where something is to have room over it; and not moving at all. */
+    var floor = 0f; var frozen = false
+    /** Its glasses pushed down. */
+    var drop = 0f
     /** It turns round on the spot (its [turn] is a roll). */
     var spin = 0f
     var handL = 0f; var handR = 0f; var lx = -0.9f; var ly = 0.35f; var rx = 0.9f; var ry = 0.35f
     var dim = 0f; var arm = 0f; var armAt = -PI.toFloat() / 2; var stir = 0f; var tip = 0f; var hard = 1f; var turn = 0f; var size = 1f
-    fun rest() { x = 0f; y = 0f; tall = 1f; lean = 0f; lookX = 0f; lookY = 0f; open = 1f; happy = 0f; wide = 0f; odd = 0f; glow = 0.35f; boxy = 0f; dim = 0f; arm = 0f; armAt = -PI.toFloat() / 2; stir = 0f; tip = 0f; hard = 1f; turn = 0f; size = 1f; mouth = 0f; smile = 0.6f; blush = 0.55f; stars = 0f; sleepy = 0f; hat = 0f; wind = 0f; fan = 0f; glass = 0f; tongue = 0f; down = 0f; spin = 0f; handL = 0f; handR = 0f; lx = -0.9f; ly = 0.35f; rx = 0.9f; ry = 0.35f }
+    fun rest() { finger = 0f; wink = 0f; peek = 0f; bow = 0f; aside = 0f; floor = 0f; frozen = false; drop = 0f; x = 0f; y = 0f; tall = 1f; lean = 0f; lookX = 0f; lookY = 0f; open = 1f; happy = 0f; wide = 0f; odd = 0f; glow = 0.35f; boxy = 0f; dim = 0f; arm = 0f; armAt = -PI.toFloat() / 2; stir = 0f; tip = 0f; hard = 1f; turn = 0f; size = 1f; mouth = 0f; smile = 0.6f; blush = 0.55f; stars = 0f; sleepy = 0f; hat = 0f; wind = 0f; fan = 0f; glass = 0f; tongue = 0f; down = 0f; spin = 0f; handL = 0f; handR = 0f; lx = -0.9f; ly = 0.35f; rx = 0.9f; ry = 0.35f }
 }
 
 /** How long an act lasts before it is itself again; the ones that go on while the answer stands: null. */
 internal val Act.lasts: Float? get() = when (this) {
-    Act.Enter -> 0.5f; Act.Nod -> 1.3f; Act.Timer, Act.Alarm -> 3.0f; Act.Remind -> 2.6f; Act.Calendar -> 3.2f; Act.Clock -> 2.6f
-    Act.LightsOut -> 3.4f; Act.LightsOn -> 1.9f; Act.Louder, Act.Quieter -> 1.8f
-    Act.Love -> 2.7f; Act.Like -> 1.7f; Act.NoLove -> 1.9f; Act.Lost -> 2.4f; Act.Undo -> 1.5f; Act.Done -> 2.0f; Act.Sorry -> 2.6f; Act.Save -> 2.5f
-    Act.Film -> 3.4f; Act.Game -> 3.1f; Act.Pc -> 2.9f; Act.Search -> 3.2f; Act.Read -> 2.8f; Act.Pause, Act.Play -> 1.7f; Act.Skip, Act.Back -> 1.5f
-    Act.Morning -> 3.4f; Act.Coin -> 3f; Act.Dice -> 2.3f; Act.Me, Act.Hello, Act.Bye -> 2.2f; Act.Thanks -> 2.3f; Act.Shy -> 2.7f; Act.Laugh -> 2.4f; Act.Party -> 3.6f; Act.Dance -> 7.68f; Act.Yawn -> 2.5f
+    Act.Enter -> 0.5f; Act.Nod -> 1.3f; Act.Timer, Act.Alarm -> 2.8f; Act.Remind -> 2.7f; Act.Calendar -> 3.2f; Act.Clock -> 2.6f
+    Act.LightsOut -> 3.4f; Act.LightsOn -> 1.9f; Act.Louder, Act.Quieter -> 1.9f
+    Act.Love -> 2.7f; Act.Like -> 1.7f; Act.NoLove -> 2.1f; Act.Lost -> 2.4f; Act.Undo -> 1.5f; Act.Done -> 2.0f; Act.Sorry -> 2.6f; Act.Save -> 2.6f
+    Act.Film -> 3.4f; Act.Game -> 3.1f; Act.Pc -> 2.9f; Act.Search -> 3.2f; Act.Read -> 2.8f; Act.Pause, Act.Play -> 1.8f; Act.Skip, Act.Back -> 1.5f
+    Act.Morning -> 3.4f; Act.Coin -> 2.9f; Act.Dice -> 2.6f; Act.Me, Act.Hello, Act.Bye -> 2.2f; Act.Thanks -> 2.3f; Act.Shy -> 2.7f; Act.Laugh -> 2.4f; Act.Party -> 3.6f; Act.Dance -> 7.68f; Act.Yawn -> 2.5f
     else -> null
 }
 
@@ -125,7 +131,7 @@ internal class Buddy(val kin: Kin) {
     private val tuft = Spr(0f, 130f, 0.22f); private val perk = Spr(0f, 200f, 0.3f)
     private val glow = Spr(0.2f, 120f, 1f); private val boxy = Spr(0f, 240f, 0.7f); private val arm = Spr(0f, 260f, 0.55f); private val stir = Spr(0f, 200f, 1f)
     private val tip = Spr(0f, 150f, 0.5f); private val big = Spr(1f, 200f, 0.5f); private val turn = Spr(0f, 160f, 0.75f)
-    private val spin = Spr(0f, 200f, 0.8f); private val dim = Spr(0f, 90f, 1f); private val hat = Spr(0f, 260f, 0.55f)
+    private val spin = Spr(0f, 200f, 0.8f); private val dim = Spr(0f, 90f, 1f); private val hat = Spr(0f, 260f, 0.55f); private val finger = Spr(0f, 300f, 0.7f); private val floor = Spr(0f, 170f, 0.9f)
     private val aim = Aim()
     private var t = 0f
     private var blinkAt = 1.7f
@@ -139,8 +145,12 @@ internal class Buddy(val kin: Kin) {
     var level = 0f
     /** It is saying something: whatever else it does moves with the words. */
     var speaks = false
-    private var said = 0f
+    /** How its mouth stands in what is heard just now; null while nothing is. */
+    var lips: MouthShape? = null
+    private var loud = 0f
     val at get() = Offset(x.v, y.v)
+    /** How tall it stands just now; 1: as ever. */
+    val height get() = tall.v / kin.high
     /** Nearly still: nothing to draw until it blinks. */
     fun begin(a: Act) { if (a == act && a != Act.Timer) return; act = a; s = 0f; if (a == Act.Enter) { y.put(-3.6f); x.put(0f); face.shut(); tall.put(1.3f); big.put(0.9f); turn.put(0f) } }
 
@@ -152,10 +162,13 @@ internal class Buddy(val kin: Kin) {
         t += dt; s += dt * kin.tempo
         val g = aim; g.rest()
         if (act == Act.Carry) { g.glow = 0.7f; carry?.invoke(g); g.arm = g.arm.coerceAtLeast(0f) } else BuddyMoves.moves(act, s, level, g)
-        if (speaks) { said += dt * kin.tempo; if (act != Act.Talk && act != Act.Listen) { val w = BuddyMoves.talk(said); g.tall += 0.08f * w; g.glow += 0.45f * w; g.stir += 0.12f * w; g.mouth = 0.15f + 0.85f * w } }
+        // (the words move all of it, not only the mouth: it rises with what is said loudest, and comes after)
+        loud += ((lips?.open ?: 0f) - loud) * (dt * 14f).coerceAtMost(1f)
+        if (speaks) { g.tall += 0.085f * loud; g.glow += 0.40f * loud; g.stir += 0.10f * loud; g.lookY -= 0.10f * loud; g.lx -= 0.03f * loud; g.rx += 0.03f * loud }
+        face.says(lips, dt)
         // alive even when nothing is asked: it breathes, blinks, and its eyes wander a little and come back
         val calm = act == Act.Rest || act == Act.Talk || act == Act.Listen
-        g.tall += sin(t * 1.9f) * 0.014f
+        if (!g.frozen) g.tall += sin(t * 1.9f) * 0.014f else blinkAt = max(blinkAt, t + 0.4f)
         if (t > glanceAt) { val far = act == Act.Rest && rnd.nextFloat() < 0.4f; glance = (rnd.nextFloat() - 0.5f) * if (far) 1.1f else 0.16f; glanceY = (rnd.nextFloat() - 0.5f) * if (far) 0.5f else 0.1f; glanceAt = t + if (far) 0.5f + rnd.nextFloat() * 0.5f else 0.9f + rnd.nextFloat() * 1.8f }
         if (calm) { g.lookX += glance; g.lookY += glanceY }
         if (looksAt != null) { g.lookX = looksAt.x; g.lookY = looksAt.y }
@@ -163,7 +176,7 @@ internal class Buddy(val kin: Kin) {
         val h = g.hard
         // (a body that is thrown stretches the way it goes)
         val y0 = y.v; val x0 = x.v
-        x.to(g.x, dt, h); y.to(g.y, dt, h)
+        x.to(g.x, dt, h); y.to(g.y + g.floor, dt, h); floor.to(g.floor, dt); finger.to(g.finger, dt)
         val vy = (y.v - y0) / max(dt, 0.001f); val vx = (x.v - x0) / max(dt, 0.001f)
         tall.to(g.tall * kin.high + (abs(vy) * 0.035f - abs(vx) * 0.02f).coerceIn(-0.22f, 0.42f), dt)
         lean.to(g.lean + (vx * 0.045f).coerceIn(-0.5f, 0.5f), dt)
@@ -207,7 +220,7 @@ internal class Buddy(val kin: Kin) {
             var q = 1f
             if (b > 0.01f) { val p = 2f + b * 3.2f; q = (abs(ca).pow(p) + abs(sa).pow(p)).pow(-1f / p) * (1f - 0.06f * b) }
             // (heavier below than above, as water hangs)
-            q += (0.045f * sa + 0.035f * max(0f, sa) * abs(ca)) * (1f - b) + tip.v * 0.34f * max(0f, -sa).pow(5) * (1f - b)
+            q += (0.045f * sa + 0.048f * max(0f, sa).pow(2) * abs(ca)) * (1f - b) + tip.v * 0.34f * max(0f, -sa).pow(5) * (1f - b)
             // what it has on its head is the same water as the rest of it
             var over = 0f
             if (b < 0.98f && sa < -0.3f) { val up = a - 1.5f * PI.toFloat(); val rise = 1f + 0.45f * perk.v
@@ -239,10 +252,10 @@ internal class Buddy(val kin: Kin) {
     private val spine = ArrayList<Offset>(); private var lock = 0f
     private fun curl(c: Offset, r: Float): Path {
         spine.clear()
-        val k = tall.v.coerceIn(0.55f, 1.9f); val sx = kin.wide / sqrt(k); val up = 1f + 0.38f * perk.v; val w = tuft.v; val ang = lean.v * 0.35f + turn.v; val cw = cos(ang); val sw = sin(ang)
+        val k = tall.v.coerceIn(0.55f, 1.9f); val sx = kin.wide / sqrt(k); val flat = 1f - 0.92f * hat.v.coerceIn(0f, 1f); val up = (1f + 0.38f * perk.v) * flat; val w = tuft.v.coerceIn(-1.5f, 1.2f); val ang = lean.v * 0.35f + turn.v; val cw = cos(ang); val sw = sin(ang)
         fun put(x: Float, y: Float): Offset { val rx = x * r * big.v * sx; val ry = y * r * big.v * k; val hx = rx + lean.v * 0.34f * -(ry - r * 0.9f) * 0.5f; return Offset(c.x + hx * cw - ry * sw, c.y + hx * sw + ry * cw) }
         // (its middle line, from inside the head over to the end that hangs)
-        val a = Offset(0.00f, -0.78f); val b = Offset(-0.02f + 0.12f * w, -1.14f - 0.16f * up); val e = Offset(0.14f + 0.40f * w, -1.34f - 0.23f * up); val f = Offset(0.40f + 0.56f * w, -1.08f - 0.20f * up + 0.16f * (-perk.v - 0.3f).coerceAtLeast(0f))
+        val a = Offset(0.00f, -0.78f); val b = Offset(-0.02f + 0.12f * w, -0.78f - 0.36f * flat - 0.16f * up); val e = Offset(0.14f + 0.40f * w, -0.80f - 0.54f * flat - 0.23f * up); val f = Offset(0.40f + 0.56f * w, -0.78f - 0.30f * flat - 0.20f * up + 0.16f * (-perk.v - 0.3f).coerceAtLeast(0f) - 0.45f * flat * smooth(0f, 1f, if (w > -0.7f) -w / 0.7f else (1.5f + w) / 0.8f))
         val n = 30; val left = ArrayList<Offset>(n + 1); val right = ArrayList<Offset>(n + 1); var end = Offset.Zero; var way = 0f; var tipW = 0f
         for (i in 0..n) {
             val u = i / n.toFloat(); val v = 1f - u
@@ -273,14 +286,19 @@ internal class Buddy(val kin: Kin) {
 
     private fun body(d: DrawScope, home: Offset, r: Float, ceiling: Float?, fade: Float, props: Boolean, face: Boolean) = with(d) {
         if (fade <= 0.01f) return@with
-        val c = Offset(home.x + x.v * r, home.y + y.v * r)
+        // (it stands on its foot: whatever it does to its height, it does over that)
+        val foot = (kin.high - tall.v * big.v) * 1.03f * cos(turn.v).coerceAtLeast(0f) * (1f - smooth(0.9f, 2f, floor.v - y.v))
+        val still = Offset(home.x + x.v * r, home.y + y.v * r); val c = still + Offset(0f, foot * r)
         val lit = glow.v.coerceIn(0f, 1.4f)
         val light = kin.light; val deep = kin.deep
         // the light it gives off, and its shade
         val glows: DrawScope.() -> Unit = { drawCircle(Brush.radialGradient(0f to lerp(light, deep, 0.35f).copy(alpha = 0.42f * lit * fade), 0.45f to deep.copy(alpha = 0.20f * lit * fade), 1f to Color.Transparent, center = c, radius = r * (2.3f + 0.7f * lit)), r * (2.3f + 0.7f * lit), c) }
         if (act == Act.Ring) besideWords(this, home, glows) else glows()
-        drawOval(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.34f * fade), Color.Transparent), c + Offset(0f, r * 1.02f), r * 1.15f), c + Offset(-r * 1.15f, r * 0.55f), Size(r * 2.3f, r * 1.0f))
-        scale(1f, 0.30f, c + Offset(0f, r * 1.05f)) { drawCircle(Brush.radialGradient(listOf(light.copy(alpha = (0.30f + 0.14f * lit) * fade), light.copy(alpha = 0.10f * fade), light.copy(alpha = 0f)), c + Offset(r * 0.06f, r * 1.05f), r * 0.72f), r * 0.72f, c + Offset(r * 0.06f, r * 1.05f)) }
+        // (both lie where it stands, and grow small under it when it jumps)
+        val air = (floor.v - y.v).coerceAtLeast(0f); val near = (1f - 0.55f * smooth(0f, 0.75f, air)); val down = fade * (1f - smooth(0.8f, 2.2f, air)); val base = Offset(c.x, home.y + max(floor.v, y.v) * r)
+        if (down > 0.01f) { val q = r * near * big.v
+            drawOval(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.34f * down), Color.Transparent), base + Offset(0f, r * 1.02f), q * 1.15f), base + Offset(-q * 1.15f, r * 1.05f - q * 0.5f), Size(q * 2.3f, q * 1.0f))
+            val o = base + Offset(r * 0.06f, r * 1.05f); scale(1f, 0.30f, o) { drawCircle(Brush.radialGradient(listOf(light.copy(alpha = (0.30f + 0.14f * lit) * down), light.copy(alpha = 0.10f * down), light.copy(alpha = 0f)), o, q * 0.72f), q * 0.72f, o) } }
         // the thread it hangs by while it comes and goes: one body of water with it until it lets go
         var thread: Path? = null
         if (ceiling != null) {
@@ -298,11 +316,14 @@ internal class Buddy(val kin: Kin) {
                 if (h > 0.6f) { val w = r * 1.5f; drawPath(Path().apply { moveTo(c.x - w, ceiling - 2f); cubicTo(c.x - w * 0.4f, ceiling, c.x - w * 0.34f, ceiling + h, c.x, ceiling + h); cubicTo(c.x + w * 0.34f, ceiling + h, c.x + w * 0.4f, ceiling, c.x + w, ceiling - 2f); close() }, Brush.verticalGradient(listOf(lerp(deep, Color.Black, 0.3f).copy(alpha = fade), lerp(deep, light, 0.4f).copy(alpha = fade)), ceiling, ceiling + h)) }
             }
         }
-        if (props) { if (act == Act.Ring || act == Act.LightsOut) besideWords(this, home) { behind(this, c, r, fade) } else behind(this, c, r, fade) }
+        if (props) { if (act == Act.Ring || act == Act.LightsOut) besideWords(this, home) { behind(this, c, still, r, fade) } else behind(this, c, still, r, fade) }
         if (kin.crown == Crown.Leaf && boxy.v < 0.6f && hat.v < 0.5f) leaf(this, c, r, fade * (1f - smooth(0.2f, 0.6f, boxy.v)))
+        // (what its hands do is seen: in front of the clock it winds and the leaf it taps; and what it swings up over its head goes up behind it)
+        val over = (act == Act.Timer || act == Act.Alarm) && s in 0.45f..1.40f || act == Act.Calendar && s in 0.80f..1.42f; val under = act == Act.Game && (s in 2.13f..2.36f || s > 2.80f)
+        if (under && props) { BuddyThings.under(this, act, s, t, pose(c, still, r, fade), turns); hands(this, c, r, fade) }
         val alone = outline(c, r)
         val union = androidx.compose.ui.graphics.PathOperation.Union
-        val whole = if (kin.crown == Crown.Curl && boxy.v < 0.5f && hat.v < 0.5f) Path.combine(union, alone, curl(c, r)) else alone
+        val whole = if (kin.crown == Crown.Curl && boxy.v < 0.5f && hat.v < 0.9f) Path.combine(union, alone, curl(c, r)) else alone
         val body = thread?.let { Path.combine(union, it, whole) } ?: whole
         val rr = r * big.v * max(1f, tall.v)
         // (its light swallowed, it is a dark drop with the room's shine on it)
@@ -318,7 +339,8 @@ internal class Buddy(val kin: Kin) {
             soft(this, body, Brush.verticalGradient(0f to lerp(deep, Color.Black, 0.66f), 0.50f to lerp(deep, Color.Black, 0.48f).copy(alpha = 0.86f), 0.72f to lerp(deep, Color.Black, 0.3f).copy(alpha = 0.30f), 0.92f to deep.copy(alpha = 0f), startY = c.y - rr, endY = c.y + rr), r * 0.62f, 0.78f * fade)
             // the light that went through it comes together along its foot
             val pale = lerp(light, Color.White, 0.55f)
-            soft(this, body, Brush.verticalGradient(0.36f to pale.copy(alpha = 0f), 0.50f to pale.copy(alpha = 0.045f), 0.62f to pale.copy(alpha = 0.17f), 0.74f to pale.copy(alpha = 0.40f), 1f to pale, startY = c.y - rr, endY = c.y + rr), r * 0.34f, 1.25f * fade * (0.18f + 0.82f * awake))
+            // (each layer begins at a height of its own: together they would begin with a step)
+            for (k in 1..12) { val o = 0.016f * (k - 6); drawPath(body, Brush.verticalGradient(0.34f + o to pale.copy(alpha = 0f), 0.50f + o * 0.8f to pale.copy(alpha = 0.045f), 0.62f to pale.copy(alpha = 0.17f), 0.74f to pale.copy(alpha = 0.40f), 1f to pale, startY = c.y - rr, endY = c.y + rr), alpha = (1.25f * fade * (0.18f + 0.82f * awake) * 2f * (13 - k) / (12 * 13f)).coerceIn(0f, 1f), style = Stroke(r * 0.34f * k / 12, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
             // (its lock is thin enough for the light to come all the way through: it gathers in the end that hangs, and runs along its back)
             if (whole !== alone && spine.size > 20) {
                 val o = spine.last(); val q = lock * 0.34f; drawCircle(Brush.radialGradient(0f to light.copy(alpha = 0.85f * fade * awake), 0.45f to light.copy(alpha = 0.38f * fade * awake), 1f to light.copy(alpha = 0f), center = o, radius = q), q, o)
@@ -340,9 +362,10 @@ internal class Buddy(val kin: Kin) {
         shine(this, c, r, 3.38f, 4.28f, 0.20f, 0.80f * fade); shine(this, c, r, 4.50f, 4.66f, 0.090f, 0.66f * fade, 1f); shine(this, c, r, 0.45f, 1.15f, 0.07f, 0.42f * fade, 0.6f)
         drawPath(body, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.50f * fade), Color.White.copy(alpha = 0.10f * fade), Color.White.copy(alpha = 0.30f * fade)), c.y - rr, c.y + rr), style = Stroke(r * 0.024f))
         if (face && boxy.v < 0.85f) rotate(turn.v * 57.3f, c) { this@Buddy.face.draw(this, c, r * big.v, spin.v, lean.v, tall.v, night, fade * (1f - smooth(0.4f, 0.8f, boxy.v))) }
-        if (props) BuddyThings.under(this, act, s, t, pose(c, r, fade))
-        hands(this, c, r, fade)
-        if (props) { if (act == Act.LightsOut) besideWords(this, home) { before(this, c, r, fade) } else before(this, c, r, fade) }
+        if (props && !under) BuddyThings.under(this, act, s, t, pose(c, still, r, fade), turns)
+        if (!over && !under) hands(this, c, r, fade)
+        if (props) { if (act == Act.LightsOut) besideWords(this, home) { before(this, c, still, r, fade) } else before(this, c, still, r, fade) }
+        if (over) hands(this, c, r, fade)
     }
 
     /** Half the height of the glass its words stand on, to its right; 0: none. What it throws about it stays off them. */
@@ -377,6 +400,9 @@ internal class Buddy(val kin: Kin) {
             rotate(tilt, p) { val w = q * 1.16f; val h = q * 0.94f
                 drawOval(Brush.radialGradient(listOf(lerp(kin.light, Color.White, 0.25f), lerp(kin.deep, kin.light, 0.62f), lerp(kin.deep, kin.light, 0.14f)).map { lerp(it, Color(0xFF060A18), night) }, p + Offset(q * 0.35f, 0f), q * 1.7f), p - Offset(w, h), Size(2 * w, 2 * h), alpha = fade)
                 drawOval(lerp(kin.light, Color.White, 0.35f).copy(alpha = 0.60f * fade), p - Offset(w, h), Size(2 * w, 2 * h), style = Stroke(r * 0.020f)) }
+            val up = if (side > 0) finger.v.coerceIn(0f, 1.1f) else 0f
+            if (up > 0.05f) { val w = q * 0.46f; val top = p.y - q * (0.7f + 1.35f * up); val b = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(p.x - w, top, p.x + w, p.y + q * 0.1f, CornerRadius(w))) }
+                drawPath(b, lerp(kin.deep, kin.light, 0.12f).copy(alpha = 0.70f * fade), style = Stroke(r * 0.045f)); drawPath(b, Brush.verticalGradient(listOf(lerp(kin.light, Color.White, 0.62f), lerp(kin.light, Color.White, 0.12f)), top, p.y), alpha = fade) }
             drawCircle(Color.White.copy(alpha = 0.85f * fade), q * 0.20f, p + Offset(-q * 0.32f * out.coerceAtLeast(0.6f), -q * 0.42f))
         }
     }
@@ -385,13 +411,13 @@ internal class Buddy(val kin: Kin) {
     fun faceAlone(d: DrawScope, c: Offset, r: Float, fade: Float) = face.draw(d, c, r, 0f, 0f, 1f, 0f, fade)
 
     private fun lerpF(a: Float, b: Float, k: Float) = a + (b - a) * k
-    private fun hand(side: Int, c: Offset, r: Float) = c + Offset((if (side < 0) hlx.v else hrx.v) * r * kin.wide, (if (side < 0) hly.v else hry.v) * r)
-    private fun pose(c: Offset, r: Float, fade: Float): Pose {
+    private fun hand(side: Int, c: Offset, r: Float): Offset { val a = turn.v; val x = (if (side < 0) hlx.v else hrx.v) * r * kin.wide; val y = (if (side < 0) hly.v else hry.v) * r; return c + Offset(x * cos(a) - y * sin(a), x * sin(a) + y * cos(a)) }
+    private fun pose(c: Offset, still: Offset, r: Float, fade: Float): Pose {
         val ang = lean.v * 0.35f + turn.v; val ry = -r * big.v * tall.v * 0.96f; val hx = lean.v * 0.34f * -(ry - r * 0.9f) * 0.5f
-        return Pose(c, r, kin, fade, Offset(c.x + hx * cos(ang) - ry * sin(ang), c.y + hx * sin(ang) + ry * cos(ang)), (ang + lean.v * 0.30f) * 57.3f, hand(-1, c, r), hand(1, c, r), this.face.left, this.face.right, hat.v.coerceIn(0f, 1.1f))
+        return Pose(c, r, kin, fade, Offset(c.x + hx * cos(ang) - ry * sin(ang), c.y + hx * sin(ang) + ry * cos(ang)), (ang + lean.v * 0.30f) * 57.3f, hand(-1, c, r), hand(1, c, r), this.face.left, this.face.right, hat.v.coerceIn(0f, 1.1f), still)
     }
-    private fun behind(d: DrawScope, c: Offset, r: Float, fade: Float) { BuddyProps.behind(d, act, s, t, c, r, kin, fade); BuddyThings.behind(d, act, s, t, pose(c, r, fade)) }
-    private fun before(d: DrawScope, c: Offset, r: Float, fade: Float) { BuddyProps.before(d, act, s, t, c, r, kin, fade, turns); BuddyThings.before(d, act, s, t, pose(c, r, fade), level) }
+    private fun behind(d: DrawScope, c: Offset, still: Offset, r: Float, fade: Float) { BuddyProps.behind(d, act, s, t, still, r, kin, fade); BuddyThings.behind(d, act, s, t, pose(c, still, r, fade)) }
+    private fun before(d: DrawScope, c: Offset, still: Offset, r: Float, fade: Float) { BuddyProps.before(d, act, s, t, if (act == Act.Dice || act == Act.Snow || act == Act.Coin) c else still, r, kin, fade, turns, turn.v, big.v * tall.v); BuddyThings.before(d, act, s, t, pose(c, still, r, fade), level) }
     /** What its props are to show: minutes on a clock, a number on a die. */
     var turns = 0f
 

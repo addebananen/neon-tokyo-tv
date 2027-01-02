@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioRecord
+import android.media.AudioTimestamp
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.os.Bundle
@@ -62,7 +63,7 @@ class VoiceService : Service() {
             STOP -> stopped = true
             TAPPED -> holding = false
             CANCEL -> { turn++; saying++ }
-            SAY -> say(m.data.getString("text").orEmpty(), m.arg1 == 1, m.arg2, m.data.getFloat("small", 1f))
+            SAY -> say(m.data.getString("text").orEmpty(), m.arg1 == 1, m.arg2, m.data.getFloat("small", 1f), m.data.getInt("with", m.arg2), m.data.getFloat("share", 0f))
             NAMES -> mind.execute { learn() }
         }
         true
@@ -98,7 +99,10 @@ class VoiceService : Service() {
         e
     }.onFailure { Log.e(TAG, "the ears would not open", it) }.getOrNull()
 
-    private fun voice(): Mouth? = mouth ?: runCatching { Mouth(File(VoiceModels.dir(this), "mouth"), 2).also { mouth = it } }.onFailure { Log.e(TAG, "the mouth would not open", it) }.getOrNull()
+    /** What each sound is like in these voices (assist/lips.bin, learned from them): without it the mouth goes by how loud it is. */
+    private fun lipEar() = runCatching { assets.open("assist/lips.bin").use { s -> val b = java.nio.ByteBuffer.wrap(s.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer(); LipEar(FloatArray(b.remaining()).also { b.get(it) }) } }.onFailure { Log.w(TAG, "no lips", it) }.getOrNull()
+
+    private fun voice(): Mouth? = mouth ?: runCatching { Mouth(File(VoiceModels.dir(this), "mouth"), 2, lipEar()).also { mouth = it } }.onFailure { Log.e(TAG, "the mouth would not open", it) }.getOrNull()
 
     /** The ways to say things, with the box's own names in them: under a second. */
     private fun learn() {
@@ -220,7 +224,7 @@ class VoiceService : Service() {
 
     private fun fail(me: Int, why: VoiceTrouble) { Log.w(TAG, "no ears: $why"); if (turn == me) tell(FAILED, why.ordinal) }
 
-    private fun say(text: String, swedish: Boolean, who: Int, small: Float) {
+    private fun say(text: String, swedish: Boolean, who: Int, small: Float, with: Int, share: Float) {
         val me = ++saying
         throatH.post {
             if (saying != me) return@post
@@ -228,14 +232,17 @@ class VoiceService : Service() {
             if (m == null) { tell(SPOKE); return@post }
             var track: AudioTrack? = null
             var wrote = 0
+            var clock: Thread? = null
             val t = SystemClock.elapsedRealtime()
             runCatching {
-                m.say(text, who, swedish, small) { x ->
+                m.say(text, Mouth.Who(who, with, share), swedish, small) { x, lips ->
                     if (saying != me) return@say false
                     val out = track ?: AudioTrack.Builder()
                         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                         .setAudioFormat(AudioFormat.Builder().setSampleRate(Mouth.RATE).setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                         .setBufferSizeInBytes(Mouth.RATE * 4).setTransferMode(AudioTrack.MODE_STREAM).build().also { it.play(); track = it; Log.i(TAG, "speaks after ${SystemClock.elapsedRealtime() - t} ms") }
+                    if (lips != null) tell(LIPS) { putByteArray("lips", lips.pack()); putInt("from", wrote) }
+                    if (clock == null) clock = clock(out, me)
                     var at = 0
                     while (at < x.size && saying == me) { val n = out.write(x, at, minOf(4410, x.size - at), AudioTrack.WRITE_BLOCKING); if (n <= 0) break; at += n; wrote += n }
                     saying == me
@@ -244,10 +251,27 @@ class VoiceService : Service() {
                 val until = SystemClock.elapsedRealtime() + 2_000
                 while (saying == me && (track?.playbackHeadPosition ?: wrote) < wrote && SystemClock.elapsedRealtime() < until) Thread.sleep(20)
             }.onFailure { Log.w(TAG, "could not say it", it) }
+            clock?.interrupt(); runCatching { clock?.join(200) }
             track?.runCatching { if (saying != me) pause(); stop(); release() }
             if (saying == me) tell(SPOKE)
         }
     }
+
+    /** Tells when the first of [out] was heard, as near as the box knows it, and again should that move: the mouth goes by it. */
+    private fun clock(out: AudioTrack, me: Int) = Thread({
+        val at = AudioTimestamp(); var told = 0L; val since = System.nanoTime()
+        runCatching {
+            while (saying == me && !Thread.interrupted()) {
+                val sure = out.getTimestamp(at) && at.framePosition > 0
+                val head = out.playbackHeadPosition
+                val zero = if (sure) at.nanoTime - at.framePosition * 1_000_000_000L / Mouth.RATE
+                    // (a box that does not say: by what it has taken, and the time that takes to come out)
+                    else if (head > 0 && System.nanoTime() - since > 250_000_000L) System.nanoTime() - head * 1_000_000_000L / Mouth.RATE + 40_000_000L else 0L
+                if (zero != 0L && (told == 0L || kotlin.math.abs(zero - told) > 7_000_000L)) { told = zero; tell(CLOCK) { putLong("zero", zero) } }
+                Thread.sleep(if (told == 0L) 8L else 40L)
+            }
+        }
+    }, "neon-lips").apply { priority = Thread.MAX_PRIORITY; start() }
 
     internal companion object {
         const val WARM = 1
@@ -262,6 +286,8 @@ class VoiceService : Service() {
         const val HEARD = 13
         const val SPOKE = 14
         const val FAILED = 15
+        const val LIPS = 18
+        const val CLOCK = 19
         const val NAMES_FILE = "assist-names.tsv"
         const val TEST_FILE = "assist-test.pcm"
         private const val RATE = 16_000

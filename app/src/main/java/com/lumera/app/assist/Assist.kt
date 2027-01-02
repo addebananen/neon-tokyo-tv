@@ -339,6 +339,7 @@ internal object Assist : VoiceHears {
         pending = r.ask
         if (aloud) {
             speaking = true
+            lips.clear(); zero = 0L
             lower(true)
             // (a coin is not told before it has come down)
             val wait = if (r.act == Act.Coin || r.act == Act.Dice) (r.act.tells * 1000).toLong() else 0L
@@ -347,6 +348,21 @@ internal object Assist : VoiceHears {
             main.postDelayed({ if (speaking && (face as? Face.Answer)?.reply === r) spoke() }, 20_000L)
         } else if (r.ask != null) main.postDelayed({ if ((face as? Face.Answer)?.reply === r) listen() }, 900L)
         else main.postDelayed(goes, (r.act.tells * 1000).toLong() + if (r.brief) 1_500L else (1_900L + 55L * (r.title.length + r.detail.length)).coerceAtMost(8_000L).coerceAtLeast(r.stays))
+    }
+
+    private val lips = ArrayList<Pair<Float, Lips>>()
+    private var zero = 0L
+    override fun lips(from: Float, way: ByteArray) { if (from == 0f) { lips.clear(); zero = 0L }; lips += from to Lips(way) }
+    override fun clock(zero: Long) { this.zero = zero }
+
+    /** How the mouth stands in what is heard at [nanos], into [m]; false where nothing of it is heard. */
+    internal fun mouth(nanos: Long, m: MouthShape): Boolean {
+        if (zero == 0L) return false
+        // (a picture drawn now is seen two pictures later, and lips that are a hair early look right)
+        val t = (nanos - zero) / 1e9f + 0.045f
+        val (from, l) = lips.lastOrNull { t >= it.first } ?: return false
+        l.at(t - from, m)
+        return t - from < l.seconds || l !== lips.last().second
     }
 
     override fun spoke() {

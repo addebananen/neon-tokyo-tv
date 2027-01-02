@@ -129,8 +129,9 @@ internal class Mate(private val voice: AssistVoice) {
     /** It has done what its words are about. */
     fun did(act: Act) = out && buddy.act != Act.Enter && given != null && since * buddy.kin.tempo >= act.tells
 
-    fun step(dt: Float, here: Boolean, level: Float, speaks: Boolean) {
+    fun step(dt: Float, here: Boolean, level: Float, speaks: Boolean, mouth: MouthShape? = null) {
         val b = buddy
+        b.lips = mouth
         if (here && !out) { out = true; begin(Act.Enter); since = 0f }
         if (!here && out && b.act != Act.Leave) begin(Act.Leave)
         b.level = level; b.speaks = speaks
@@ -139,7 +140,7 @@ internal class Mate(private val voice: AssistVoice) {
             if (b.act == Act.Leave) b.begin(Act.Enter)
             if (b.act == Act.Enter) { since = 0f; if (b.s > 0.46f) begin(wish) }
             else { since += dt; b.act.lasts?.let { if (b.s > it) b.begin(Act.Rest) } }
-        } else if (b.act == Act.Leave && b.s > 0.5f) out = false
+        } else if (b.act == Act.Leave && b.s > 0.82f) out = false
         frame.intValue++
     }
 }
@@ -203,8 +204,8 @@ internal fun AssistIslandUi(shown: Boolean) {
     LaunchedEffect(face is Face.Listening) { if (face is Face.Listening) BuddySounds.hush() }
     LaunchedEffect(here, mate, speaks) {
         // (it costs frames only while it is there)
-        var last = withFrameNanos { it }
-        do withFrameNanos { now -> val dt = ((now - last) / 1e9f).coerceIn(0f, 0.05f); last = now; mate.step(dt, here, level.floatValue, speaks) } while (here || mate.out)
+        var last = withFrameNanos { it }; val lips = MouthShape()
+        do withFrameNanos { now -> val dt = ((now - last) / 1e9f).coerceIn(0f, 0.05f); last = now; mate.step(dt, here, level.floatValue, speaks, if (Assist.mouth(now, lips)) lips else null) } while (here || mate.out)
     }
     // (beside a page's name, never over it; spoken to, it comes to the middle as always)
     val side by animateFloatAsState(if (Island.aside && !spoken) 1f else 0f, if (still) tween(0) else spring(0.86f, 260f), label = "side")

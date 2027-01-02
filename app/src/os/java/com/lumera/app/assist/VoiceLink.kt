@@ -39,6 +39,8 @@ internal object VoiceLink {
                     hears.heard(m.data.getStringArray("text").orEmpty().mapIndexed { i, t -> t to sure.getOrElse(i) { 0f } }, m.data.getString("free"))
                 }
                 VoiceService.SPOKE -> hears.spoke()
+                VoiceService.LIPS -> m.data.getByteArray("lips")?.let { hears.lips(m.data.getInt("from") / Mouth.RATE.toFloat(), it) }
+                VoiceService.CLOCK -> hears.clock(m.data.getLong("zero"))
                 VoiceService.FAILED -> hears.failed(VoiceTrouble.entries[m.arg1.coerceIn(VoiceTrouble.entries.indices)])
             }
             true
@@ -86,7 +88,7 @@ internal object VoiceLink {
         override fun tapped() { if (link != null) send(VoiceService.TAPPED) else waiting.addLast(Message.obtain(null, VoiceService.TAPPED)) }
         override fun stop() { if (link != null) send(VoiceService.STOP) else waiting.addLast(Message.obtain(null, VoiceService.STOP)) }
         override fun cancel() { waiting.clear(); if (link != null) send(VoiceService.CANCEL) }
-        override fun say(text: String, swedish: Boolean, voice: AssistVoice) = send(VoiceService.SAY, if (swedish) 1 else 0, voice.speaker, Bundle().apply { putString("text", text); putFloat("small", voice.small) })
+        override fun say(text: String, swedish: Boolean, voice: AssistVoice) = send(VoiceService.SAY, if (swedish) 1 else 0, voice.speaker, Bundle().apply { putString("text", text); putFloat("small", voice.small); putInt("with", voice.with); putFloat("share", voice.share) })
 
         override fun names(all: Map<String, List<String>>) {
             val text = buildString { for ((k, l) in all) for (n in l) append(k).append('\t').append(n.replace('\t', ' ').replace('\n', ' ')).append('\n') }

@@ -16,7 +16,7 @@ import kotlin.math.ceil
  * The voice: Supertone's Supertonic 3 (code MIT, weights OpenRAIL-M), Swedish and English from
  * the same ten speakers, made on the box. A sentence starts to be heard after its first clause.
  */
-internal class Mouth(dir: File, threads: Int) : AutoCloseable {
+internal class Mouth(dir: File, threads: Int, private val ear: LipEar?) : AutoCloseable {
     private val env = OrtEnvironment.getEnvironment()
     private val opts = OrtSession.SessionOptions().apply { setIntraOpNumThreads(threads) }
     private fun open(dir: File, n: String) = env.createSession(File(dir, "$n.int8.onnx").path, opts)
@@ -28,7 +28,11 @@ internal class Mouth(dir: File, threads: Int) : AutoCloseable {
     private val styles = ByteBuffer.wrap(File(dir, "voice.bin").readBytes()).order(ByteOrder.LITTLE_ENDIAN).let { b -> b.position(48); b.slice().order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer() }
     private val random = Random(7)
 
+    /** One of the ten (0-4 women, 5-9 men), with a [share] of another in it. */
+    class Who(val one: Int, val other: Int = one, val share: Float = 0f)
+
     private fun style(from: Int, n: Int) = FloatArray(n).also { val b = styles.duplicate(); b.position(from); b.get(it) }
+    private fun style(w: Who, from: Int, n: Int): FloatArray { val a = style(from + w.one.coerceIn(0, 9) * n, n); if (w.share <= 0f) return a; val b = style(from + w.other.coerceIn(0, 9) * n, n); return FloatArray(n) { a[it] * (1 - w.share) + b[it] * w.share } }
     private fun t(x: FloatArray, vararg s: Long) = OnnxTensor.createTensor(env, FloatBuffer.wrap(x), s)
     private fun floats(r: OrtSession.Result) = (r.get(0) as OnnxTensor).floatBuffer.let { b -> FloatArray(b.remaining()).also { b.get(it) } }
 
@@ -41,13 +45,27 @@ internal class Mouth(dir: File, threads: Int) : AutoCloseable {
     }
 
     /**
-     * [text] said by [voice] (0-4 women, 5-9 men), 44.1 kHz, a part at a time to [heard]; false from it stops.
+     * [text] said by [voice] (0-4 women, 5-9 men), 44.1 kHz, a part at a time to [heard] with how the lips go; false from it stops.
      * [small]: by somebody that many times smaller: said so much slower, and then played so much faster,
-     * which lifts its voice and its mouth alike and leaves the pace as it was.
+     * which lifts its voice and its mouth alike and leaves the pace as it was. Nothing else is done to it: to lay its
+     * notes anew afterwards made it sing, and made it a machine (2.1 of 5 for how human it is, 4.2 without).
      */
-    fun say(text: String, voice: Int, swedish: Boolean, small: Float = 1f, speed: Float = 1.05f, steps: Int = 5, heard: (FloatArray) -> Boolean) {
-        for (part in parts(text)) if (!heard(smaller(make(part, voice.coerceIn(0, 9), swedish, speed / small, steps), small))) return
+    fun say(text: String, voice: Who, swedish: Boolean, small: Float = 1f, speed: Float = PACE, heard: (FloatArray, Lips?) -> Boolean) {
+        val ear = ear
+        for (part in parts(text, swedish)) {
+            val began = System.nanoTime()
+            val x = make(part, voice, swedish, speed / small, steps)
+            // (a box with much else to do says it with fewer passes rather than late)
+            val took = (System.nanoTime() - began) / 1e9f / (x.size / RATE.toFloat() / small).coerceAtLeast(0.3f); steps = if (took > 0.8f) FEW else if (took < 0.45f) MANY else steps
+            val said = if (ear == null) null else runCatching { ear.hear(x, RATE, part, swedish) }.onFailure { android.util.Log.w("NeonVoice", "no lips", it) }.getOrNull()
+            // (the air before and after it is not waited for)
+            val loud = x.maxOf { kotlin.math.abs(it) } * 0.02f; val a = (x.indexOfFirst { kotlin.math.abs(it) > loud } - RATE / 25).coerceAtLeast(0) / (RATE / 100); val b = minOf(x.size, x.indexOfLast { kotlin.math.abs(it) > loud } + RATE / 7)
+            val y = x.copyOfRange(a * (RATE / 100), b.coerceAtLeast(a * (RATE / 100) + 1))
+            val lips = said?.let { l -> ear?.lips(l.map { Lips.Said(it.sound, (it.from - a).coerceAtLeast(0), (it.to - a).coerceAtLeast(0)) }, y, RATE, small) }
+            if (!heard(smaller(y, small), lips)) return
+        }
     }
+    private var steps = MANY
 
     /** [x] played [k] times as fast, with what would fold back over the top taken off first. */
     private fun smaller(x: FloatArray, k: Float): FloatArray {
@@ -63,13 +81,21 @@ internal class Mouth(dir: File, threads: Int) : AutoCloseable {
         }
     }
 
-    private fun parts(text: String): List<String> = text.split(Regex("(?<=[.!?])\\s+")).map { it.trim() }.filter { it.isNotEmpty() }
+    /** Sentence by sentence; a "Hej!" alone is too little to get the voice going, and goes with what comes after. */
+    private fun parts(text: String, swedish: Boolean): List<String> {
+        val out = ArrayList<String>()
+        for (p in (if (swedish) text.replace("Bluey", "Blui") else text).split(Regex("(?<=[.!?])\\s+")).map { it.trim() }.filter { it.isNotEmpty() }) {
+            val was = out.lastOrNull()
+            if (was != null && was.length <= 8) out[out.lastIndex] = was.trimEnd('.', '!', '?') + ", " + p.replaceFirstChar { it.lowercase() } else out += p
+        }
+        return out
+    }
 
-    private fun make(text: String, voice: Int, swedish: Boolean, speed: Float, steps: Int): FloatArray {
+    private fun make(text: String, voice: Who, swedish: Boolean, speed: Float, steps: Int): FloatArray {
         val code = clean(text, swedish).map { ids[it.code].toLong() }.filter { it >= 0 }.toLongArray()
         val n = code.size.toLong()
         OnnxTensor.createTensor(env, LongBuffer.wrap(code), longArrayOf(1, n)).use { id -> t(FloatArray(code.size) { 1f }, 1, 1, n).use { mask ->
-            t(style(voice * 50 * 256, 50 * 256), 1, 50, 256).use { look -> t(style(10 * 50 * 256 + voice * 128, 128), 1, 8, 16).use { pace ->
+            t(style(voice, 0, 50 * 256), 1, 50, 256).use { look -> t(style(voice, 10 * 50 * 256, 128), 1, 8, 16).use { pace ->
                 val seconds = length.run(mapOf("text_ids" to id, "style_dp" to pace, "text_mask" to mask)).use { floats(it)[0] } / speed
                 val samples = (seconds * RATE).toInt()
                 val steps44 = ceil(samples / CHUNK.toDouble()).toInt().coerceAtLeast(1); val w = steps44.toLong()
@@ -92,5 +118,8 @@ internal class Mouth(dir: File, threads: Int) : AutoCloseable {
     companion object {
         const val RATE = 44_100
         private const val CHUNK = 3072
+        private const val PACE = 0.98f
+        /** How many passes a sentence is made in: the more, the more human, and the longer it takes. */
+        private const val MANY = 10; private const val FEW = 6
     }
 }

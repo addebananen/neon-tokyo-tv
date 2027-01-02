@@ -3,18 +3,19 @@ package com.lumera.app.assist
 import android.content.Context
 import com.lumera.app.os.prefsOf
 
-/** One of the voices: who it is when nobody has named it, and its number in the mouth's own list. */
 /**
  * The ones who can answer: Bluey, and Bluey's three friends. [small]: how many times smaller than the
- * person who lent it a voice ([speaker]) each is; [hum]: how high it hums beside Bluey.
+ * person who lent it a voice ([speaker]) each is; [hum]: how high it hums beside Bluey;
+ * [with]: who else is in that voice, and for how big a [share]
+ * (speaker 5 alone creaks at the end of every word, and a creak made small is a crackle).
  */
-internal enum class AssistVoice(val title: String, val says: String, val speaker: Int, val small: Float, val hum: Float) {
-    Bluey("Bluey", "A small boy, curious and glad", 5, 1.40f, 1f),
+internal enum class AssistVoice(val title: String, val says: String, val speaker: Int, val small: Float, val hum: Float, val with: Int = speaker, val share: Float = 0f) {
+    Bluey("Bluey", "A small boy, curious and glad", 5, 1.25f, 1f, with = 2, share = 0.7f),
     /** The same Bluey, with the other voice that was liked. */
-    Bubbly("Bluey", "The smallest voice, high and bubbly", 0, 1.27f, 1.06f),
-    Hana("Hana", "A small girl, soft and calm", 4, 1.15f, 1.10f),
-    Ren("Ren", "The big one, slow and kind", 6, 1.28f, 0.78f),
-    Kai("Kai", "A thoughtful one, light and easy", 8, 1.30f, 0.90f);
+    Bubbly("Bluey", "The smallest voice, high and bubbly", 0, 1.15f, 1.06f, with = 1, share = 0.4f),
+    Hana("Hana", "A small girl, soft and calm", 4, 1.08f, 1.10f),
+    Ren("Ren", "The big one, slow and kind", 6, 1.24f, 0.78f, with = 8, share = 0.6f),
+    Kai("Kai", "A thoughtful one, light and easy", 8, 1.20f, 0.90f);
 
     /** What it is called in a list, where Bluey stands twice. */
     val listed get() = if (this == Bubbly) "Bluey, bubblier" else title
