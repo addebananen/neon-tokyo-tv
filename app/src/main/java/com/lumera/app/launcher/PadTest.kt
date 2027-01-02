@@ -130,7 +130,7 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
     val hold = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     var holdJob by remember { mutableStateOf<Job?>(null) }
-    var barColour by remember { mutableIntStateOf(0) }
+    var barColour by remember { mutableIntStateOf(-1) }
     val focus = remember { FocusRequester() }
 
     DisposableEffect(Unit) {
@@ -239,27 +239,22 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
             }
         }
         val rise = rememberSheetRise()
+        // The room is lit by the controller in hand: its maker's colour, then whatever its light bar is turned to
+        val light = androidx.compose.animation.animateColorAsState(
+            if (barColour >= 0) Color(BAR_COLOURS[barColour]).let { com.lumera.app.os.glowOf(it, it) } else pad?.kind?.let(::brandOf) ?: Color(0xFF2F6BFF),
+            tween(if (com.lumera.app.os.OsAccess.still) 0 else 320), label = "PadRoom"
+        )
         Box(
             Modifier
                 .fillMaxSize()
-                // A night over Home's blurred light, deepest under the controller in the middle
-                // (Home no longer reads through it as words: round 21 read the Games tab's clock
-                // and cards through a thinner wash, before Home blurred under sheets)
+                // (a night of its own, whole from the first: through a thinner one Home's clock and cards stood as
+                // ghosts under the pad while a busy box was still to blur them; whole-OS rounds 58, 61 and 71)
                 .drawBehind {
                     // (over Settings, whose own night is already there, none of its own)
                     if (over) return@drawBehind
-                    val more = if (com.lumera.app.os.OsAccess.contrast) 0.2f else 0f
-                    val night = Color(0xFF050A1A)
-                    drawRect(
-                        // (the sheet of Pair a controller, side to side, and dense enough by itself: a
-                        // box still busy blurring Home showed its titles through the sticks' lines;
-                        // whole-OS rounds 58 and 61)
-                        Brush.horizontalGradient(
-                            0f to night.copy(alpha = rise.value * (0.9f + more).coerceAtMost(0.98f)),
-                            0.5f to night.copy(alpha = rise.value * (0.94f + more).coerceAtMost(0.98f)),
-                            1f to night.copy(alpha = rise.value * (0.88f + more).coerceAtMost(0.98f))
-                        )
-                    )
+                    drawRect(Color(0xFF060C1E).copy(alpha = rise.value))
+                    pageLight(rise.value, light.value)
+                    drawRect(Brush.radialGradient(0f to Color(0xFF050A1A).copy(alpha = 0.62f * rise.value), 1f to Color.Transparent, center = Offset(size.width / 2f, size.height * 0.56f), radius = size.width * 0.4f))
                 }
                 .focusRequester(focus)
                 .focusable()

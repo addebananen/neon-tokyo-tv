@@ -49,6 +49,8 @@ object RetroBag {
     data class Plan(val puts: List<Put>, val rows: List<Row>, /** Games that come whole. */ val games: Int, /** Saves set beside the box's own. */ val beside: Int, /** Here already. */ val same: Int, val left: List<Other>, val took: List<Pair<String, Int>>)
     /** What the saves are: how many games have any, their bytes, and when the newest is from (ms). */
     data class Sum(val games: Int, val bytes: Long, val newest: Long)
+    /** One thing in a copy that can come back alone: a game's saves, or a folder or file a console keeps for it. [id]: [unitOf] of its files. */
+    data class In(val id: String, val name: String, val console: String)
 
     /** Lines of "console/game" for each game in the folder the shell is in: a name stands for its memory, its states and their pictures. */
     private val GAMES = "for c in *; do [ -d \"\$c\" ] || continue; for f in \"\$c\"/*; do [ -f \"\$f\" ] && echo \"\$f\"; done; done | grep -v '\\.txt\$' | sed -e 's/\\.state.*\$//'$OWN_SED | sort -u"
@@ -59,12 +61,41 @@ object RetroBag {
     fun sumScript(copy: String, dolphin: String? = null): String = buildString {
         append("{ cd ${quote(copy)} 2>/dev/null && { $GAMES | sed 's/^/g /'; $FOLDERS | sed 's/^/g /'; find . -type f ! -name .new -exec stat -c 's %s %Y' {} + 2>/dev/null; }; ")
         if (dolphin != null) append("cd ${quote(dolphin)} 2>/dev/null && { $FOLDERS | sed 's/^/g /'; find GC -type f -name '*.gci' 2>/dev/null | sed 's/^/g /'; $IN_DOLPHIN -exec stat -c 's %s %Y' {} + 2>/dev/null; }; ")
-        append("} | awk '\$1==\"g\" {g++} \$1==\"s\" {b+=\$2; if (\$3>n) n=\$3} END {printf \"sum|%d|%.0f|%d\\n\", g, b, n}'")
+        append("} | awk '\$1==\"g\" {g++; print \"game|\" substr(\$0,3)} \$1==\"s\" {b+=\$2; if (\$3>n) n=\$3} END {printf \"sum|%d|%.0f|%d\\n\", g, b, n}'")
     }
 
     fun sumOf(out: String?): Sum? = out?.lineSequence()?.firstOrNull { it.startsWith("sum|") }?.split('|')?.let { p ->
         Sum(p.getOrNull(1)?.trim()?.toIntOrNull() ?: return null, p.getOrNull(2)?.trim()?.toLongOrNull() ?: 0L, (p.getOrNull(3)?.trim()?.toLongOrNull() ?: 0L) * 1000L)
     }
+
+    /** The games [sumScript] counted that stand by their own names: console and file name ("SNES", "Super Mario World (USA)"). */
+    fun namesOf(out: String?): List<Pair<String, String>> = out?.lineSequence().orEmpty().filter { it.startsWith("game|") }.map { it.removePrefix("game|") }
+        .filter { l -> !l.startsWith("./") && l.count { it == '/' } == 1 }.map { it.substringBefore('/') to it.substringAfter('/') }.toList()
+
+    /** Which one thing of a copy the file at [path] is part of: its game's ("SNES/Super Mario World"), with its earlier days; null for what was set aside. */
+    internal fun unitOf(path: String): String? {
+        val p = path.split('/')
+        return when {
+            p.size < 2 || path.endsWith(".txt") -> null
+            p[1] == RetroVault.FOLDER -> if (p.size < 4 || p[2] == CHANGED) null else "${p[0]}/${p[2]}"
+            p.size == 2 -> mine(path)?.game ?: path
+            else -> SAVE_DIR.find(path)?.value ?: path
+        }
+    }
+
+    /** What is in the copy [input], each by itself, a console's together. */
+    fun unitsIn(input: InputStream): List<In> {
+        val zip = ZipInputStream(input.buffered(1 shl 16))
+        // (each with whether it is a file by itself, which has an ending to leave out)
+        val ids = LinkedHashMap<String, Boolean>()
+        while (true) { val e = zip.nextEntry ?: break; if (!e.isDirectory && e.name != PEOPLE) unitOf(e.name)?.let { ids[it] = it == e.name } }
+        return ids.map { (id, file) ->
+            val console = consoleOf(id)
+            val last = id.trimEnd('/').substringAfterLast('/')
+            In(id, if (console == "Wii") wiiName(last) else if (!file) title(last) else title(last.substringBeforeLast('.', last)), console)
+        }.sortedWith(compareBy({ it.console }, { it.name.lowercase() }))
+    }
+    private fun consoleOf(unit: String) = if (unit.startsWith("$DOLPHIN/GC/")) "GameCube" else if (unit.startsWith("$DOLPHIN/")) "Wii" else unit.substringBefore('/')
 
     /** The script that says which folders there are to take, a line "part|name" each: one console at a time, so a game can start between two. */
     fun partsScript(copy: String, dolphin: String? = null): String =
@@ -225,7 +256,7 @@ object RetroBag {
             }
             val all = files.map { Put(it, to(it)) }
             val dir = to(unit)
-            val console = if (unit.startsWith("$DOLPHIN/GC/")) "GameCube" else if (unit.startsWith("$DOLPHIN/")) "Wii" else unit.substringBefore('/')
+            val console = consoleOf(unit)
             val said = unit.trimEnd('/').substringAfterLast('/').let { u -> if (console == "Wii") wiiName(u) else title(u.substringBeforeLast('.', u)) }
             val there = box.files.keys.any { it == dir || it.startsWith(dir.trimEnd('/') + "/") }
             when {
@@ -309,7 +340,7 @@ object RetroBag {
      * Unpacks the zip [input] to [dir], each person's files given the number [number] has for their name
      * here ([alone]: nobody else is in the file). What it held; null for a file that isn't one of ours.
      */
-    fun unpack(input: InputStream, dir: File, number: (was: Int, name: String?, alone: Boolean) -> Int): Bag? {
+    fun unpack(input: InputStream, dir: File, /** That one thing of it alone ([unitOf]). */ only: String? = null, number: (was: Int, name: String?, alone: Boolean) -> Int): Bag? {
         val zip = ZipInputStream(input.buffered(1 shl 16))
         var people: List<Pair<Int, String>>? = null
         val numbers = HashMap<Int, Int>()
@@ -330,6 +361,7 @@ object RetroBag {
             if (people == null) return null
             val parts = e.name.split('/')
             if (parts.size < 2 || parts.any { it.isBlank() || it == "." || it == ".." || it.any { c -> c < ' ' || c == '|' } } || parts[0].startsWith(".") || parts.last().startsWith("._")) continue
+            if (only != null && unitOf(e.name) != only) continue
             if (++n > MOST_FILES) return null
             val path = renumbered(parts, ::now).joinToString("/")
             val to = File(root, path)

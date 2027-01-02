@@ -87,6 +87,8 @@ private sealed class Wear(val key: String) {
     class Kept(val c: GameCapture.Capture) : Wear(c.uri.toString())
     class Mine(val p: Photo) : Wear("album:${p.id}")
     data object Phone : Wear("phone")
+    /** A frame that stands empty while it is looked for what goes in it. */
+    class Waits(n: Int) : Wear("waits:$n")
 }
 
 /**
@@ -111,7 +113,7 @@ internal fun GamePictures(g: AnyGame, onDone: () -> Unit) {
     }
     // (one kept in the album from this very game would hang here twice)
     val all = remember(kept, album, slot) {
-        val k = kept ?: return@remember listOf<Wear>(Wear.Found)
+        val k = kept ?: return@remember listOf<Wear>(Wear.Found, Wear.Phone) + List(4) { Wear.Waits(it) }
         val twice = k.mapNotNull { CaptureUse.photoOf(context, it) }.toSet()
         // (large enough to stand there as sharp as it is: nothing of one's own is blown up)
         // (a phone's way in right after the one it came with: last, it stood alone on a row of its own)
@@ -121,8 +123,6 @@ internal fun GamePictures(g: AnyGame, onDone: () -> Unit) {
     val asked = remember { mutableStateMapOf<GameFaces.Slot, String>() }
     GameFaces.changed
     fun worn(s: GameFaces.Slot): String = asked[s] ?: GameFaces.from(context, g.title, s) ?: "found"
-    // How many cards have their picture: until the first has, the page says what it waits for
-    val there = remember { mutableStateMapOf<String, Boolean>() }
     // (none in focus yet: the game as it is now)
     var shown by remember { mutableStateOf<Wear?>(null) }
 
@@ -170,6 +170,7 @@ internal fun GamePictures(g: AnyGame, onDone: () -> Unit) {
                             is Wear.Mine -> "From your album"
                             null -> if (slot == GameFaces.Slot.Picture) "Its picture now" else "Its cover now"
                             Wear.Phone -> "Your phone sends it to the album, and it is here when you come back"
+                            is Wear.Waits -> ""
                         },
                         style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, lineHeight = 19.sp, color = Color.White.copy(alpha = 0.76f)), maxLines = 2
                     )
@@ -185,24 +186,29 @@ internal fun GamePictures(g: AnyGame, onDone: () -> Unit) {
                     Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         for (s in GameFaces.Slot.entries) SlotPill(if (s == GameFaces.Slot.Picture) "Picture" else "Cover", s == slot) { if (slot != s) { slot = s; shown = null } }
-                        val waits = com.lumera.app.os.rememberOsWait(kept == null || (all.size > 2 && all.drop(2).take(6).none { there["${slot.key} ${it.key}"] == true }))
-                        val a by animateFloatAsState(if (waits) 1f else 0f, tween(160), label = "wearsWait")
-                        BasicText("Looking for pictures", style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White.copy(alpha = 0.7f)), maxLines = 1, modifier = Modifier.padding(start = 8.dp, top = 8.dp).graphicsLayer { alpha = a })
                     }
                     Spacer(Modifier.height(12.dp))
                     val cover = slot == GameFaces.Slot.Cover
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(if (cover) (if (boxSize(g).let { it.width > it.height * 1.2f }) 3 else if (boxSize(g).let { it.width > it.height * 0.9f }) 4 else 5) else if (g.classic != null) 4 else 3),
+                        columns = GridCells.Fixed(if (cover) (if (boxSize(g).let { it.width > it.height * 1.2f }) 3 else if (boxSize(g).let { it.width > it.height * 0.9f }) 4 else 5) else if (g.classic != null || all.size > 6) 3 else 2),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(start = 4.dp, top = 6.dp, end = Side, bottom = 80.dp),
                         modifier = Modifier.weight(1f).fillMaxWidth().focusGroup()
                     ) {
                         itemsIndexed(all, key = { _, w -> "${slot.key} ${w.key}" }) { i, w ->
-                            WearCard(
+                            if (w is Wear.Waits) EmptyFrame(Modifier.fillMaxWidth().aspectRatio(cardShape(g, slot)))
+                            else WearCard(
                                 g, slot, w, on = worn(slot) == w.key,
                                 modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
-                                onFocus = { landed = true; shown = w }, onThere = { there["${slot.key} ${w.key}"] = true }
+                                onFocus = { landed = true; shown = w }
                             ) { wear(w) }
+                        }
+                        // (nothing of one's own yet: where such pictures come from, on the frames they will hang in)
+                        if (kept != null && all.size <= 2) item(key = "none", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                            BasicText(
+                                "Keep a moment while you play, or add photos to your album, and they hang here too.",
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, lineHeight = 19.sp, color = Color.White.copy(alpha = 0.66f)), modifier = Modifier.padding(top = 10.dp, end = 40.dp)
+                            )
                         }
                     }
                 }
@@ -236,7 +242,7 @@ private fun put(context: android.content.Context, g: AnyGame, s: GameFaces.Slot,
             ?.let { GameFaces.put(context, g.title, s, cut(it, shape, w.p.fx, w.p.fy, tall), w.key) } ?: false
         }
     }
-    Wear.Phone -> false
+    Wear.Phone, is Wear.Waits -> false
 }
 
 /** From how wide (to its height) a photo is worn whole as a cover. */
@@ -377,20 +383,30 @@ private fun ChannelButtons(g: AnyGame, light: Color, modifier: Modifier) {
     }
 }
 
+/** The shape a card has: what it is a picture for. */
+private fun cardShape(g: AnyGame, slot: GameFaces.Slot): Float =
+    if (slot == GameFaces.Slot.Cover) boxSize(g).let { it.width / it.height } else if (g.classic != null) 4f / 3f else 16f / 9f
+
+/** A frame with nothing in it yet. */
+@Composable
+private fun EmptyFrame(modifier: Modifier) {
+    val shape = RoundedCornerShape(10.dp)
+    Box(modifier.clip(shape).background(Color.White.copy(alpha = 0.05f)).border(1.dp, Color.White.copy(alpha = 0.1f), shape))
+}
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun WearCard(g: AnyGame, slot: GameFaces.Slot, w: Wear, on: Boolean, modifier: Modifier, onFocus: () -> Unit, /** Its picture is on it. */ onThere: () -> Unit, onClick: () -> Unit) {
+private fun WearCard(g: AnyGame, slot: GameFaces.Slot, w: Wear, on: Boolean, modifier: Modifier, onFocus: () -> Unit, onClick: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     val pic = if (w == Wear.Phone) null else rememberWear(g, slot, w, 480)
-    // (each card comes with its picture, in its place: five empty ones stood there first; whole-OS round 67)
+    // (its frame hangs there from the first, and its picture comes up in it; whole-OS round 71)
     val bare = pic == null && w !is Wear.Phone && w != Wear.Found
-    LaunchedEffect(bare) { if (!bare) onThere() }
     val come by animateFloatAsState(if (bare) 0f else 1f, tween(if (OsAccess.still) 0 else 200), label = "wearComes")
     var focused by remember { mutableStateOf(false) }
     val k by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 140 else 200), label = "wearLit")
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().aspectRatio(if (slot == GameFaces.Slot.Cover) boxSize(g).let { it.width / it.height } else if (g.classic != null) 4f / 3f else 16f / 9f).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }.graphicsLayer { alpha = maxOf(come, k) },
+        modifier = modifier.fillMaxWidth().aspectRatio(cardShape(g, slot)).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() },
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still) 1f else 1.04f, pressedScale = 0.98f),
         colors = ClickableSurfaceDefaults.colors(
@@ -400,7 +416,7 @@ private fun WearCard(g: AnyGame, slot: GameFaces.Slot, w: Wear, on: Boolean, mod
     ) {
         Box(Modifier.fillMaxSize()) {
             // (an old console's screen whole, in the shape its TV gave it)
-            if (pic != null) Image(pic, null, contentScale = if (slot == GameFaces.Slot.Picture && g.classic != null && pic.width / pic.height.toFloat() in 1.05f..1.45f) ContentScale.FillBounds else ContentScale.Crop, filterQuality = pixelsOf(pic), modifier = Modifier.fillMaxSize())
+            if (pic != null) Image(pic, null, contentScale = if (slot == GameFaces.Slot.Picture && g.classic != null && pic.width / pic.height.toFloat() in 1.05f..1.45f) ContentScale.FillBounds else ContentScale.Crop, filterQuality = pixelsOf(pic), modifier = Modifier.fillMaxSize().graphicsLayer { alpha = come })
             else if (w == Wear.Phone || w == Wear.Found) Column(Modifier.align(Alignment.Center).padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 NeonGlyph(if (w == Wear.Phone) Glyph.Phone else Glyph.Picture, Color.White.copy(alpha = 0.9f), Modifier.size(24.dp), plain = true)
                 Spacer(Modifier.height(8.dp))
@@ -414,7 +430,7 @@ private fun WearCard(g: AnyGame, slot: GameFaces.Slot, w: Wear, on: Boolean, mod
             if (on) Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(22.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
                 NeonGlyph(Glyph.Check, Color(0xFF0B66C2), Modifier.size(14.dp), plain = true)
             }
-            if (w == Wear.Phone) Box(Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 0.2f), shape))
+            if (w == Wear.Phone || bare) Box(Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = if (bare) 0.1f else 0.2f), shape))
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = k }.border(2.5.dp, Color.White, shape))
         }
     }

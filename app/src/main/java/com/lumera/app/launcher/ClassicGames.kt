@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -24,12 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.ui.layout.layout
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -58,9 +51,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -236,6 +226,9 @@ internal fun ClassicLibrary(startAt: String? = null, onDone: () -> Unit) {
     var held by remember { mutableStateOf<RetroLibrary.Game?>(null) }
     // A box pressed: the game's channel, grown out of it
     var channel by remember { mutableStateOf<ChannelAsk?>(null) }
+    // The empty place at a shelf's end pressed: more games, over the library
+    var adding by remember { mutableStateOf(false) }
+    if (adding) GameDropSheet(onClose = { adding = false })
     held?.let { g ->
         // (started from here its channel opens and starts at once, round 27)
         ClassicOptions(g, onPlay = { held = null; channel = ChannelAsk(anyGameOf(g), listOf(anyGameOf(g)), null, cover = true).also { it.again = true } }, onDone = { held = null },
@@ -259,9 +252,16 @@ internal fun ClassicLibrary(startAt: String? = null, onDone: () -> Unit) {
         LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 160 else 240, easing = FastOutSlowInEasing)) }
         val told = remember { booleanArrayOf(false) }
         // (the library steps back while a game's options stand over it, as the view of every game does)
-        val away by animateFloatAsState(if (held != null) 0f else 1f, tween(if (held != null) 120 else 260), label = "ClassicAway")
+        val away by animateFloatAsState(if (held != null || adding) 0f else 1f, tween(if (held != null || adding) 120 else 260), label = "ClassicAway")
+        val console = library.consoles.firstOrNull { it.short == chosen }
+        // The room's light: the console's own, from the far corner over its shelves
+        val light by androidx.compose.animation.animateColorAsState(console?.color?.let { com.lumera.app.os.glowOf(it, it) } ?: Color.Transparent, tween(if (OsAccess.still) 0 else 420), label = "ClassicRoom")
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = away }.drawBehind {
             sheetNight(rise.value)
+            if (light.alpha > 0f) drawRect(Brush.radialGradient(
+                0f to light.copy(alpha = 0.34f * light.alpha * rise.value), 0.45f to light.copy(alpha = 0.13f * light.alpha * rise.value), 1f to light.copy(alpha = 0f),
+                center = Offset(size.width * 0.86f, 0f), radius = size.width * 0.62f
+            ))
             if (!told[0] && rise.value >= 1f) { told[0] = true; Log.i("ClassicGames", "drawn") }
         }) {
             Row(
@@ -277,6 +277,9 @@ internal fun ClassicLibrary(startAt: String? = null, onDone: () -> Unit) {
                 // (the words on the keyline, the lit plate reaching out past it into the margin, as
                 // tvOS lists do: round 38 found the words 16 dp in, at 95 px where Home's are at 73)
                 var inList by remember { mutableStateOf(false) }
+                val first = remember { FocusRequester() }
+                var landed by remember { mutableStateOf(false) }
+                val own = remember(library) { HashMap<String?, FocusRequester>().apply { put(null, FocusRequester()); library.consoles.forEach { put(it.short, FocusRequester()) } } }
                 Column(Modifier.offset(x = (-16).dp).width(230.dp).fillMaxHeight().onFocusChanged { inList = it.hasFocus }) {
                     BasicText(
                         "Classic games",
@@ -286,10 +289,8 @@ internal fun ClassicLibrary(startAt: String? = null, onDone: () -> Unit) {
                     )
                     Spacer(Modifier.height(4.dp))
                     BasicText(
-                        // (what is shown: one console's count once it is chosen; visual critic 6
-                        // read "12 games · 6 consoles" over Mega Drive's one game)
-                        if (chosen == null) "${library.games.size} games · ${library.consoles.size} consoles"
-                        else (if (shown.size == 1) "1 game" else "${shown.size} games") + " · " + (shown.firstOrNull()?.console?.name ?: chosen),
+                        // (the whole library's; what is shown of it is said over its shelves)
+                        "${if (library.games.size == 1) "1 game" else "${library.games.size} games"} on ${if (library.consoles.size == 1) "1 console" else "${library.consoles.size} consoles"}",
                         style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.66f)),
                         maxLines = 1,
                         modifier = Modifier.padding(start = 16.dp)
@@ -304,6 +305,8 @@ internal fun ClassicLibrary(startAt: String? = null, onDone: () -> Unit) {
                                 count = count,
                                 color = c?.color ?: OsChosen,
                                 chosen = chosen == c?.short,
+                                modifier = own[c?.short]?.let { Modifier.focusRequester(it) } ?: Modifier,
+                                onPress = { runCatching { first.requestFocus() } },
                                 onFocus = {
                                     if (chosen != c?.short) Log.i("ClassicGames", "console ${c?.short ?: "all"}")
                                     chosen = c?.short
@@ -321,85 +324,25 @@ internal fun ClassicLibrary(startAt: String? = null, onDone: () -> Unit) {
                         SheetHint("Back", "Close")
                     }
                 }
-                // (10 of the 22 dp inside the grid: the box in focus grows past its cell, and the
-                // grid's layer cut its left edge off; games critic round 3)
-                Spacer(Modifier.width(12.dp))
-                // The boxes
-                val first = remember { FocusRequester() }
-                var landed by remember { mutableStateOf(false) }
+                Spacer(Modifier.width(14.dp))
+                // The room: what is in focus by name over the shelves, and the games on them
                 FocusOnceShown(first) { landed }
-                val grid = rememberLazyGridState()
-                val landing = remember { FocusRequester() }
-                val turned = channel?.turnedTo
-                LaunchedEffect(turned?.own) {
-                    val i = shown.indexOfFirst { anyGameOf(it).own == turned?.own }
-                    if (turned == null || i < 0) return@LaunchedEffect
-                    if (grid.layoutInfo.visibleItemsInfo.none { it.index == i }) grid.scrollToItem(i)
-                    com.lumera.app.os.OsFocus.whenThere(landing)
-                }
-                // (another console starts at its first game, not as far down as the last one stood)
-                LaunchedEffect(chosen) { grid.scrollToItem(0) }
-                // (a wide box, a Super Nintendo's, in a 2:3 cover like the rest, whole over a field
-                // of its own colours, as in the game view: spanning two columns broke the grid;
-                // games visual critics 4 and 5)
-                val wide = emptySet<String>()
-                LazyVerticalGrid(
-                    // (five across, 16 dp apart, as the game view's covers: round 43 found 3:4 plain
-                    // covers here beside the game view's 2:3 ones)
-                    columns = GridCells.Fixed(5),
-                    state = grid,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    // (the last column ends on the right keyline; a box in focus grows past it, as tvOS's do)
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 58.dp, start = 10.dp, end = 10.dp),
-                    // (a row below the fold melts into the night above the foot instead of being
-                    // cut straight through: round 44)
-                    modifier = Modifier.weight(1f).fillMaxHeight()
-                        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            val f = 56.dp.toPx()
-                            drawRect(
-                                Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - f, endY = size.height),
-                                topLeft = Offset(0f, size.height - f),
-                                size = androidx.compose.ui.geometry.Size(size.width, f),
-                                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
-                            )
-                            // and a row scrolled up past the top melts there too, only the part of
-                            // it that is cut (the box in focus is always whole, so never faded):
-                            // games visual critic 8 read the top row cut straight at y 58
-                            val info = grid.layoutInfo
-                            val top = info.visibleItemsInfo.firstOrNull()
-                            if (top != null && top.offset.y < info.viewportStartOffset) {
-                                val left = (top.offset.y + top.size.height - info.viewportStartOffset).toFloat()
-                                val t = (left + 8.dp.toPx()).coerceIn(1f, 64.dp.toPx())
-                                drawRect(
-                                    Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = t),
-                                    size = androidx.compose.ui.geometry.Size(size.width, t),
-                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
-                                )
-                            }
-                        }
-                ) {
-                    itemsIndexed(shown, key = { _, g -> g.path }, span = { _, g -> GridItemSpan(if (g.path in wide) minOf(2, maxLineSpan) else 1) }) { i, g ->
-                        BoxCard(
-                            g,
-                            wide = g.path in wide,
-                            modifier = when {
-                                turned != null && anyGameOf(g).own == turned.own -> Modifier.focusRequester(landing).onGloballyPositioned { channel?.land(turned, it.boundsInWindow()) }
-                                i == 0 -> Modifier.focusRequester(first)
-                                else -> Modifier
-                            },
-                            waiting = i == 0 && !landed,
-                            onFocus = {
-                                if (!landed) { landed = true; Log.i("ClassicGames", "in focus ${g.name}") }
-                            },
-                            onHold = { held = g },
-                            onPlay = { at ->
-                                if (channel != null) channel?.again = true else channel = ChannelAsk(anyGameOf(g), shown.map(::anyGameOf), at, cover = true)
-                            }
-                        )
-                    }
+                var focused by remember { mutableStateOf<RetroLibrary.Game?>(null) }
+                GameAhead(focused != null && channel == null, focused?.name, focused?.console?.short, focused)
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    ConsoleHead(shown, console, focused, Modifier.padding(start = BoxSide).fillMaxWidth().height(44.dp))
+                    Spacer(Modifier.height(8.dp))
+                    ConsoleShelves(
+                        shown, console, channel, first, landed, { own[chosen] ?: FocusRequester.Default },
+                        onFocus = { g ->
+                            if (!landed && g != null) { landed = true; Log.i("ClassicGames", "in focus ${g.name}") }
+                            focused = g
+                        },
+                        onHold = { held = it },
+                        onPlay = { g, at -> if (channel != null) channel?.again = true else channel = ChannelAsk(anyGameOf(g), shown.map(::anyGameOf), at, cover = true) },
+                        onAdd = { Log.i("ClassicGames", "add to ${console?.short ?: "all"}"); adding = true },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    )
                 }
             }
         }
@@ -409,13 +352,13 @@ internal fun ClassicLibrary(startAt: String? = null, onDone: () -> Unit) {
 /** A console in the sheet's list: bare at rest, a white plate in focus; the one shown has its colour's mark. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun ConsoleRow(title: String, count: Int, color: Color, chosen: Boolean, onFocus: () -> Unit) {
+private fun ConsoleRow(title: String, count: Int, color: Color, chosen: Boolean, modifier: Modifier, onPress: () -> Unit, onFocus: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 150 else 220), label = "ConsoleRowLit")
     val ink = lerp(Color.White, Color(0xFF0A1222), lit)
     Surface(
-        onClick = onFocus,
-        modifier = Modifier
+        onClick = onPress,
+        modifier = modifier
             .fillMaxWidth()
             .height(42.dp)
             .onFocusChanged {
@@ -488,88 +431,4 @@ internal fun pixelsOf(scene: ImageBitmap): androidx.compose.ui.graphics.FilterQu
 @Composable
 internal fun ClassicBox(game: RetroLibrary.Game, modifier: Modifier = Modifier) {
     BoxFace(game, rememberArt(game), RoundedCornerShape(7.dp), modifier = modifier)
-}
-
-/**
- * A game's box in the sheet's grid, drawn as the game view draws its covers ([CoverFace]: 2:3, one
- * matte for boxes of another shape, the same plain cover): lifted with a white rim in focus, its
- * name (and console, when every console is shown) on one line under it.
- */
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun BoxCard(
-    game: RetroLibrary.Game,
-    wide: Boolean,
-    modifier: Modifier,
-    waiting: Boolean,
-    onFocus: () -> Unit,
-    onHold: () -> Unit,
-    onPlay: (androidx.compose.ui.geometry.Rect?) -> Unit
-) {
-    var focused by remember { mutableStateOf(false) }
-    val place = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
-    GameAhead(focused, game.name, game.console.short, game)
-    val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused || waiting) 180 else 240), label = "BoxCardLit")
-    val art = rememberArt(game)
-    val shape = RoundedCornerShape(10.dp)
-    // (a wide box spans two columns and the 16 dp between them, at one column's 2:3 height)
-    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.toPx() }
-    var cellShape by remember { mutableStateOf(CoverShape) }
-    Column(modifier.fillMaxWidth()) {
-        Surface(
-            onClick = { onPlay(place[0]?.takeIf { it.isAttached }?.boundsInWindow()) },
-            onLongClick = onHold,
-            modifier = Modifier
-                .onPlaced { place[0] = it }
-                .fillMaxWidth()
-                .then(
-                    if (!wide) Modifier.aspectRatio(CoverShape)
-                    else Modifier.layout { m, c ->
-                        val w = c.maxWidth
-                        val h = (((w - gap) / 2f) / CoverShape).toInt().coerceAtLeast(1)
-                        cellShape = w / h.toFloat()
-                        val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
-                        layout(w, h) { p.place(0, 0) }
-                    }
-                )
-                .onFocusChanged {
-                    focused = it.isFocused
-                    if (it.isFocused) onFocus()
-                },
-            shape = ClickableSurfaceDefaults.shape(shape = shape),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still) 1f else 1.08f, pressedScale = 0.97f),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = Color.Transparent, contentColor = Color.White,
-                focusedContainerColor = Color.Transparent, focusedContentColor = Color.White,
-                pressedContainerColor = Color.Transparent, pressedContentColor = Color.White
-            )
-        ) {
-            CoverFace(
-                color = game.console.color,
-                art = art,
-                tag = cartridgeTag(game.console),
-                glyph = consoleGlyph(game.console),
-                title = game.name,
-                lit = lit,
-                stands = true,
-                own = boxSize(game).let { it.width / it.height },
-                film = com.lumera.app.os.GameSeal.sealed(game.path),
-                modifier = Modifier.fillMaxSize(),
-                frame = if (wide) cellShape else CoverShape
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        // The name under the box in focus only, as tvOS names the poster in focus: at rest the box
-        // says it (its art, or the plain cover's own words; round 36 read every name twice). One
-        // line, the whole width for the name (games visual critic 8 read "Super Bos… SNES": the
-        // console there took the room; the list beside it and the box itself say the console)
-        val said = if (art == null) 0f else lit
-        BasicText(
-            game.name,
-            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White.copy(alpha = said)),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 2.dp)
-        )
-    }
 }

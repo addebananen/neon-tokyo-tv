@@ -18,7 +18,7 @@ internal object RetroBags {
     private val lane = Any()
 
     /** What the sheet and the page show: what there is to take, and when it was last taken (ms, 0 never). */
-    data class State(val sum: RetroBag.Sum, val taken: Long, /** Newer saves than the copy taken last. */ val newer: Boolean)
+    data class State(val sum: RetroBag.Sum, val taken: Long, /** Newer saves than the copy taken last. */ val newer: Boolean, /** The games that have them, as they are in the library. */ val games: List<RetroLibrary.Game> = emptyList())
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun home(context: Context) = File(context.applicationContext.cacheDir, "saves").apply { mkdirs() }
@@ -44,10 +44,13 @@ internal object RetroBags {
 
     /** What there is to take; null where the box can't reach the saves. */
     fun state(context: Context): State? {
-        val sum = RetroBag.sumOf(shell(RetroBag.sumScript(copy(context), dolphin(context)), 20_000)) ?: return null
+        val out = shell(RetroBag.sumScript(copy(context), dolphin(context)), 20_000)
+        val sum = RetroBag.sumOf(out) ?: return null
+        val here = RetroBag.namesOf(out).toHashSet()
+        val games = RetroLibrary.now.games.filter { g -> (g.console.short to File(g.path).nameWithoutExtension) in here || (g.console.short to g.name) in here }
         val at = prefs(context).getLong("taken", 0L)
         // (a minute either way: a game left just before is copied beside the games with its own time)
-        return State(sum, at, sum.newest > prefs(context).getLong("newest", 0L) + 60_000L)
+        return State(sum, at, sum.newest > prefs(context).getLong("newest", 0L) + 60_000L, games)
     }
 
     /**
@@ -120,15 +123,18 @@ internal object RetroBags {
     private var others: List<RetroBag.Other> = emptyList()
     private var changed: List<RetroBag.Put> = emptyList()
 
-    /** Puts the saves in the zip [input] among the box's own; nothing here is written over. */
-    fun putBack(context: Context, input: InputStream): Back = synchronized(lane) {
+    /** What is in the copy [input], each by its own name. */
+    fun unitsIn(input: InputStream): List<RetroBag.In> = RetroBag.unitsIn(input).let { l -> if (l.none { it.console == "Wii" }) l else wiiNames().let { n -> l.map { if (it.console == "Wii") it.copy(name = n[it.name] ?: it.name) else it } } }
+
+    /** Puts the saves in the zip [input] among the box's own, or [only] one thing of it; nothing here is written over. */
+    fun putBack(context: Context, input: InputStream, only: String? = null): Back = synchronized(lane) {
         val dir = File(home(context), "in")
         others = emptyList(); changed = emptyList()
         try {
             dir.deleteRecursively()
             dir.mkdirs()
             val bag = try {
-                RetroBag.unpack(input, dir) { was, name, alone -> numberFor(context, was, name, alone) } ?: return Back(null, "This isn\u2019t a file of saves from the box")
+                RetroBag.unpack(input, dir, only) { was, name, alone -> numberFor(context, was, name, alone) } ?: return Back(null, "This isn\u2019t a file of saves from the box")
             } catch (e: java.io.IOException) {
                 Log.w(TAG, "putting them back: ${e.message}")
                 return Back(null, if (home(context).usableSpace < 20_000_000L) "The box is too full for it. Nothing was changed" else "It stopped arriving. Nothing was changed")
@@ -162,10 +168,12 @@ internal object RetroBags {
     /** A Wii game said by its own name, where it is among the games here: its folder has only its disc's letters. */
     private fun named(p: RetroBag.Plan): RetroBag.Plan {
         if ((p.rows.map { it.console } + p.left.map { it.console }).none { it == "Wii" }) return p
-        val names = runCatching { RetroLibrary.now.games.filter { it.console.short == "Wii" }.mapNotNull { g -> DolphinLook.idOf(File(g.path))?.take(4)?.let { it to g.name } }.toMap() }.getOrDefault(emptyMap())
+        val names = wiiNames()
         fun of(name: String, console: String) = if (console == "Wii") names[name] ?: name else name
         return p.copy(rows = p.rows.map { it.copy(name = of(it.name, it.console)) }, left = p.left.map { it.copy(name = of(it.name, it.console)) })
     }
+
+    private fun wiiNames(): Map<String, String> = runCatching { RetroLibrary.now.games.filter { it.console.short == "Wii" }.mapNotNull { g -> DolphinLook.idOf(File(g.path))?.take(4)?.let { it to g.name } }.toMap() }.getOrDefault(emptyMap())
 
     private fun put(context: Context, from: File, puts: List<RetroBag.Put>, keep: Long?): String? {
         val list = File(home(context), "list").apply { writeText(RetroBag.lines(puts, keep)) }
@@ -201,7 +209,13 @@ internal object RetroBags {
     }
 
     /** What it came to, in the page's and the sheet's words. */
-    fun words(p: RetroBag.Plan): String {
+    fun words(p: RetroBag.Plan, /** One game alone, by its name. */ one: String? = null): String {
+        if (one != null) return when {
+            p.games > 0 -> "$one is back"
+            p.beside > 0 -> "$one: ${if (p.beside == 1) "an older save is" else "${p.beside} older saves are"} set under Saves"
+            p.left.isNotEmpty() -> "$one differs from the box\u2019s own, which stays"
+            else -> "$one is already as it was that day"
+        }
         fun games(n: Int) = if (n == 1) "1 game" else "$n games"
         val parts = listOfNotNull(
             p.games.takeIf { it > 0 }?.let { "${games(it)} put back" },

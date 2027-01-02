@@ -702,7 +702,11 @@ key DPAD_LEFT; sleep 2
 key DPAD_DOWN; sleep 2
 key DPAD_DOWN; sleep 4
 shot games-classic-console
-key DPAD_RIGHT; sleep 3
+# (and one that has been played: its games' screens over their boxes; then one in focus, and the empty place at the end)
+for _ in 1 2 3 4; do key DPAD_DOWN; sleep 1; done; sleep 5
+shot games-classic-console-played
+key DPAD_RIGHT; sleep 5
+shot games-classic-console-focus
 # (OK opens the game's channel, OK there starts it: part g has the channel's own shots)
 ch_ok() { local c0 _; c0=$(adb logcat -d -s GameChannel:I | grep -c "showing "); key DPAD_CENTER; for _ in $(seq 1 60); do [ "$(adb logcat -d -s GameChannel:I | grep -c "showing ")" -gt "$c0" ] && break; sleep 0.5; done; sleep 2; key DPAD_CENTER; sleep 6; }
 ch_ok
@@ -845,7 +849,9 @@ time.sleep(1)
 s.close()
 print('cut the send at 5 MB')
 PY2
-  sleep 2
+  sleep 4
+  # (half way: its box filled as far as it has come)
+  shot games-add-coming
   # (the whole one of that name from before stands until the new one is in: it went first, and a phone
   # that left the Wi-Fi half way took the game with it)
   old_box=$(adb shell md5sum "'/sdcard/Download/Neon Tokyo Games/SNES/$cut_name'" 2>/dev/null | awk '{print $1}')

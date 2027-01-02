@@ -489,7 +489,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                             // (columns of a few dp, so that each takes the width its box needs)
                             columns = GridCells.Fixed((across / CellUnit).toInt().coerceAtLeast(1)),
                             state = grid,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(ShelfGap),
                             contentPadding = PaddingValues(start = Side - BoxSide, end = Side - BoxSide, top = 6.dp, bottom = 92.dp),
                             modifier = Modifier
                                 .fillMaxSize()
@@ -537,15 +537,16 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                                     // group's name cut through its letters by the foot's melt, so a name
                                     // reaching into it steps out instead)
                                     val footTop = with(androidx.compose.ui.platform.LocalDensity.current) { (FootMelt - 4.dp).toPx() }
+                                    val under = with(androidx.compose.ui.platform.LocalDensity.current) { HeadUnder.toPx() }
                                     val inMelt by remember(group) {
                                         derivedStateOf {
                                             val info = grid.layoutInfo
                                             val me = info.visibleItemsInfo.firstOrNull { it.key == "head:$group" }
-                                            me != null && me.offset.y + me.size.height > info.viewportEndOffset - footTop
+                                            me != null && me.offset.y + me.size.height - under > info.viewportEndOffset - footTop
                                         }
                                     }
                                     val showHead by animateFloatAsState(if (inMelt) 0f else 1f, tween(if (OsAccess.still) 0 else 160), label = "GroupHeadMelt")
-                                    Box(Modifier.padding(start = BoxSide).graphicsLayer { alpha = showHead }) {
+                                    Box(Modifier.padding(start = BoxSide, bottom = HeadUnder).graphicsLayer { alpha = showHead }) {
                                         GroupHead(group, list.count { !(it.pc?.isFrontEnd ?: false) }, list.first(), list.mapNotNull { g -> g.pc?.takeIf { it.isFrontEnd }?.let { g.title } })
                                     }
                                 }
@@ -608,11 +609,12 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                     // (visual critic 9: nothing told that a shelf went on)
                     val clearOfKeys = with(androidx.compose.ui.platform.LocalDensity.current) { 70.dp.toPx() }
                     val meltTop = with(androidx.compose.ui.platform.LocalDensity.current) { (FootMelt - 4.dp).toPx() }
+                    val headUnder = with(androidx.compose.ui.platform.LocalDensity.current) { HeadUnder.toPx() }
                     val nextHead by remember(grid) {
                         derivedStateOf {
                             val info = grid.layoutInfo
                             info.visibleItemsInfo.firstOrNull { i ->
-                                val foot = i.offset.y + i.size.height
+                                val foot = i.offset.y + i.size.height - headUnder
                                 (i.key as? String)?.startsWith("head:") == true && foot > info.viewportEndOffset - meltTop && foot <= info.viewportEndOffset - clearOfKeys
                             }?.let { (it.key as String).removePrefix("head:") to (it.offset.y - info.viewportStartOffset) }
                         }
@@ -680,7 +682,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
  * group's name stays above it and the row below shows its heads, whichever way the focus came.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private class LeadPivot(private val lead: Float) : androidx.compose.foundation.gestures.BringIntoViewSpec {
+internal class LeadPivot(private val lead: Float) : androidx.compose.foundation.gestures.BringIntoViewSpec {
     @Deprecated("", level = DeprecationLevel.HIDDEN)
     override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float>
         get() = androidx.compose.animation.core.spring(
@@ -1267,9 +1269,9 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
 internal const val CoverShape = 2f / 3f
 
 /** The shelves' columns: a box takes as many of them as it is wide. */
-private val CellUnit = 2.dp
-private fun spanFor(wide: androidx.compose.ui.unit.Dp): Int = kotlin.math.ceil((wide + BoxSide * 2) / CellUnit).toInt()
-private fun cellFor(wide: androidx.compose.ui.unit.Dp) = CellUnit * spanFor(wide)
+internal val CellUnit = 2.dp
+internal fun spanFor(wide: androidx.compose.ui.unit.Dp): Int = kotlin.math.ceil((wide + BoxSide * 2) / CellUnit).toInt()
+internal fun cellFor(wide: androidx.compose.ui.unit.Dp) = CellUnit * spanFor(wide)
 
 /** The gap between two covers across the search's grid. */
 internal val CoverGap = 18.dp

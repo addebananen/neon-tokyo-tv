@@ -104,6 +104,8 @@ internal object HomeGamesHook {
     var channelAt by mutableStateOf<Float?>(null)
     /** and holds its start there the same way, once OK is pressed (`--ef channellift 0.4`). */
     var channelLift by mutableStateOf<Float?>(null)
+    /** How full the stand-in controller is, below 0 on its cable (`--ei padlevel 9`, `--ei padlevel -9`). */
+    @Volatile var padLevel: Int? = null
     /** and how long its picture is held over what opens (`--ef holdfor 12`). */
     @Volatile var holdFor = 0f
     /** The seconds of rest after which a channel plays itself (`--ef reelafter 4`). */

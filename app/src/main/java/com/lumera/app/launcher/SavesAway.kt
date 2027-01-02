@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,6 +47,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.lumera.app.os.GameDropServer
 import com.lumera.app.os.RetroBags
+import com.lumera.app.os.RetroLibrary
 import com.lumera.app.os.RetroStick
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -98,6 +100,8 @@ internal fun SavesSheet(onClose: () -> Unit) {
     var differ by remember { mutableIntStateOf(0) }
     /** The days on the stick, to put one back from. */
     var picking by remember { mutableStateOf(false) }
+    /** The day chosen among them, to put all of it or one of its games back. */
+    var day by remember { mutableStateOf<com.lumera.app.os.RetroBag.Copy?>(null) }
     var changed by remember { mutableStateOf(false) }
     LaunchedEffect(stickTick) {
         // (and one put in while the sheet is up)
@@ -126,7 +130,7 @@ internal fun SavesSheet(onClose: () -> Unit) {
     val waits = com.lumera.app.os.rememberOsWait(!read || busy)
 
     VeilsHome()
-    Dialog(onDismissRequest = { if (picking) picking = false else onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false)) {
+    Dialog(onDismissRequest = { if (day != null) day = null else if (picking) picking = false else onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false)) {
         val doneButton = remember { FocusRequester() }
         // (the days gone again: the focus back where they were asked for)
         val daysButton = remember { FocusRequester() }
@@ -145,66 +149,80 @@ internal fun SavesSheet(onClose: () -> Unit) {
         // (the box stays awake while the phone has them)
         DisposableEffect(busy || stickAt != null) { view.keepScreenOn = busy || stickAt != null; onDispose { view.keepScreenOn = false } }
         val rise = rememberSheetRise()
-        Box(Modifier.fillMaxSize().drawBehind { sheetNight(rise.value) }) {
+        Box(Modifier.fillMaxSize().drawBehind { sheetNight(rise.value); pageLight(rise.value) }) {
             Column(Modifier.fillMaxSize().sheetWords(rise).padding(start = Side, end = Side, top = 40.dp, bottom = 32.dp)) {
                 BasicText("Your saves, somewhere else too", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 BasicText("Every classic game\u2019s saves as one file, GameCube and Wii too. Should the box break or start over, they come back from it.", style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft))
-                Spacer(Modifier.height(34.dp))
+                Spacer(Modifier.height(22.dp))
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     // (the phone's way steps back while a day is chosen)
                     val phoneLit by androidx.compose.animation.core.animateFloatAsState(if (picking) 0.35f else 1f, tween(200), label = "SavesPhone")
-                    Row(Modifier.width(440.dp).graphicsLayer { alpha = phoneLit }, verticalAlignment = Alignment.Top) {
-                        Box(Modifier.size(176.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(12.dp), contentAlignment = Alignment.Center) {
-                            if (qr != null) Image(qr.asImageBitmap(), "Code for the page", modifier = Modifier.fillMaxSize()) else if (!noNetwork) LookingDot()
+                    Column(Modifier.width(412.dp).fillMaxHeight()) {
+                        Row(Modifier.graphicsLayer { alpha = phoneLit }, verticalAlignment = Alignment.Top) {
+                            Box(Modifier.size(144.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).padding(10.dp), contentAlignment = Alignment.Center) {
+                                if (qr != null) Image(qr.asImageBitmap(), "Code for the page", modifier = Modifier.fillMaxSize()) else if (!noNetwork) LookingDot()
+                            }
+                            Spacer(Modifier.width(22.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                BasicText("On your phone", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 18.sp, color = Color.White))
+                                BasicText("Scan to keep a copy there, and to put it back any day. Nothing here is written over.", style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, lineHeight = 19.sp, color = Soft))
+                                BasicText(
+                                    when {
+                                        noNetwork -> "Connect the box to your network first"
+                                        address != null -> "On a computer: " + address!!.removePrefix("http://")
+                                        else -> " "
+                                    }, style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, lineHeight = 17.sp, color = Faint)
+                                )
+                            }
                         }
-                        Spacer(Modifier.width(24.dp))
-                        Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            OsStep(1, "Scan the code with your phone")
-                            OsStep(2, "Keep a copy there")
-                            OsStep(3, "Put it back the same way, any day. Nothing here is written over")
-                            if (address != null) BasicText("On a computer: " + address!!.removePrefix("http://"), style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Soft))
-                        }
-                    }
-                    Spacer(Modifier.width(52.dp))
-                    Crossfade(picking, Modifier.weight(1f), animationSpec = tween(200), label = "SavesDays") { days ->
-                    if (days) CopyDays(stick, { picking = false }, Modifier.fillMaxWidth()) { copy ->
-                        val app = context.applicationContext
-                        picking = false
-                        atStick("Putting back from ${dayOf(copy)}") {
-                            val r = RetroStick.putBack(app, copy)
-                            differ = r.plan?.left?.count { it.puts.isNotEmpty() } ?: 0
-                            changed = false
-                            if (r.problem != null) bad = true
-                            listOfNotNull(r.plan?.let(RetroBags::words), r.problem).joinToString(" \u00B7 ")
-                        }
-                    } else Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                        BasicText("ON THE BOX NOW", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
-                        Spacer(Modifier.height(8.dp))
+                        // What there is to keep: the very games, on a shelf of their own
                         val s = state
+                        Spacer(Modifier.height(20.dp))
                         BasicText(
                             when {
                                 !read -> " "
                                 s == null -> "The saves can\u2019t be read"
                                 s.sum.games == 0 && s.sum.bytes == 0L -> "No saves yet"
-                                else -> if (s.sum.games == 1) "1 game" else "${s.sum.games} games"
+                                else -> (if (s.sum.games == 1) "1 game" else "${s.sum.games} games") + " with saves here"
                             },
-                            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 34.sp, color = Color.White)
+                            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 18.sp, color = Color.White)
                         )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(2.dp))
                         BasicText(
-                            when {
-                                noNetwork -> "Connect the box to your network first"
-                                s == null -> if (read) "The box needs its root access for them" else " "
-                                else -> sizeSaid(s.sum.bytes) + " of saves \u00B7 " + when {
-                                    s.taken == 0L -> "no copy on a phone yet"
-                                    s.newer -> "taken to a phone ${momentSaid(s.taken)}, newer since"
-                                    else -> "taken to a phone ${momentSaid(s.taken)}, nothing newer"
-                                }
+                            if (s == null) (if (read) "The box needs its root access for them" else " ")
+                            else sizeSaid(s.sum.bytes) + " \u00B7 " + when {
+                                s.taken == 0L -> "no copy on a phone yet"
+                                s.newer -> "taken to a phone ${momentSaid(s.taken)}, newer since"
+                                else -> "taken to a phone ${momentSaid(s.taken)}, nothing newer"
                             },
-                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
+                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Soft), maxLines = 1
                         )
-                        Spacer(Modifier.height(22.dp))
+                        Spacer(Modifier.height(10.dp))
+                        val boxes = remember(s) { s?.games.orEmpty().map(::anyGameOf) }
+                        val stands by androidx.compose.animation.core.animateFloatAsState(if (boxes.isEmpty()) 0f else 1f, tween(240), label = "SavesShelf")
+                        if (boxes.isNotEmpty()) QuietShelf(boxes, 88.dp, Color(0xFF6FA0FF), Modifier.fillMaxWidth().graphicsLayer { alpha = stands }, others = (s!!.sum.games - boxes.size).coerceAtLeast(0))
+                    }
+                    Spacer(Modifier.width(44.dp))
+                    Crossfade(if (!picking) null else true to day, Modifier.weight(1f), animationSpec = tween(200), label = "SavesDays") { step ->
+                    if (step != null) {
+                        val of = step.second
+                        if (of == null) CopyDays(stick, { picking = false; day = null }, Modifier.fillMaxWidth()) { day = it }
+                        else DayGames(of, gone = stick?.stick == null, { picking = false; day = null }, Modifier.fillMaxWidth()) { one ->
+                            val app = context.applicationContext
+                            picking = false
+                            day = null
+                            atStick(if (one == null) "Putting back from ${dayOf(of)}" else "Putting back ${one.name}") {
+                                val r = RetroStick.putBack(app, of, one?.id)
+                                differ = r.plan?.left?.count { it.puts.isNotEmpty() } ?: 0
+                                changed = false
+                                if (r.problem != null) bad = true
+                                listOfNotNull(r.plan?.let { if (one == null) RetroBags.words(it) else RetroBags.words(it, one.name) }, r.problem).joinToString(" \u00B7 ")
+                            }
+                        }
+                    } else Column(Modifier.fillMaxWidth()) {
+                        BasicText("On a stick in the box", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 18.sp, color = Color.White))
+                        Spacer(Modifier.height(12.dp))
                         // The stick's own row: whether it keeps a copy by itself, and how the last one went
                         val st = stick
                         val on = wished ?: (st?.on == true)
@@ -220,6 +238,20 @@ internal fun SavesSheet(onClose: () -> Unit) {
                                 val why = RetroStick.now(app)
                                 // (a stick that can't be written to is no place for them: as it was)
                                 if (why != null && why != RetroStick.NONE_YET) { RetroStick.choose(app, null); bad = true; why } else why ?: "A copy is on ${to.label}. New ones come by themselves after you play"
+                            }
+                        }
+                        // The way back from it, right under it
+                        val from = st?.stick?.takeIf { st.copies.isNotEmpty() }
+                        if (from != null || differ > 0) {
+                            Spacer(Modifier.height(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (from != null) Box(Modifier.focusRequester(daysButton)) { SheetButton("Put back from it") { if (stickAt == null) picking = true } }
+                                // (what the box had another of stayed: the file's instead, and back again)
+                                if (differ > 0) SheetButton(if (changed) "The box\u2019s own again" else if (differ == 1) "Use the copy\u2019s for that one" else "Use the copy\u2019s for those $differ") {
+                                    val app = context.applicationContext
+                                    val undo = changed
+                                    atStick(if (undo) "Changing back" else "Changing") { val (ok, words) = RetroBags.change(app, undo); if (ok) changed = !undo else bad = true; words }
+                                }
                             }
                         }
                         Spacer(Modifier.height(18.dp))
@@ -240,18 +272,10 @@ internal fun SavesSheet(onClose: () -> Unit) {
                 }
                 Spacer(Modifier.height(10.dp))
                 if (picking) Row(Modifier.height(48.dp), horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SheetHint("OK", "Put back")
-                    SheetHint("Back", "Not now")
+                    SheetHint("OK", if (day == null) "Choose" else "Put back")
+                    SheetHint("Back", if (day == null) "Not now" else "Other days")
                 } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.focusRequester(doneButton).onFocusChanged { inFocus = it.hasFocus }) { SheetButton("Done", primary = true) { onClose() } }
-                    val from = stick?.stick?.takeIf { stick?.copies?.isNotEmpty() == true }
-                    if (from != null) Box(Modifier.focusRequester(daysButton)) { SheetButton("Put back from ${from.label}") { if (stickAt == null) picking = !picking } }
-                    // (what the box had another of stayed: the file's instead, and back again)
-                    if (differ > 0) SheetButton(if (changed) "The box\u2019s own again" else if (differ == 1) "Use the copy\u2019s for that one" else "Use the copy\u2019s for those $differ") {
-                        val app = context.applicationContext
-                        val undo = changed
-                        atStick(if (undo) "Changing back" else "Changing") { val (ok, words) = RetroBags.change(app, undo); if (ok) changed = !undo else bad = true; words }
-                    }
                 }
             }
         }
@@ -285,34 +309,87 @@ private fun CopyDays(s: RetroStick.State?, onGone: () -> Unit, modifier: Modifie
     FocusOnceShown(first) { has }
     val come = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) { come.animateTo(1f, tween(200)); android.util.Log.i("RetroStick", "days: ${copies.size}") }
-    Column(modifier.padding(top = 4.dp).graphicsLayer { alpha = come.value }.onFocusChanged { if (it.hasFocus) has = true }) {
-        BasicText("FROM WHICH DAY", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
-        Spacer(Modifier.height(6.dp))
+    Column(modifier.graphicsLayer { alpha = come.value }.onFocusChanged { if (it.hasFocus) has = true }) {
+        BasicText("From which day", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 18.sp, color = Color.White))
+        Spacer(Modifier.height(4.dp))
         BasicText("What the box lacks comes back, and nothing here is written over.", style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft))
         Spacer(Modifier.height(16.dp))
         val along = androidx.compose.foundation.rememberScrollState()
         Column(Modifier.weight(1f).softEnds(top = { along.canScrollBackward }, foot = { along.canScrollForward }).verticalScroll(along), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             copies.forEachIndexed { i, c ->
                 androidx.compose.runtime.key(c.name) {
-                    androidx.tv.material3.Surface(
-                        onClick = { onPick(c) }, modifier = Modifier.fillMaxWidth().height(42.dp).then(if (i == 0) Modifier.focusRequester(first) else Modifier),
-                        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)), scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 0.985f),
-                        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
-                            containerColor = Color.White.copy(alpha = 0.06f), contentColor = Color.White, focusedContainerColor = Color.White, focusedContentColor = Color(0xFF0A1022),
-                            pressedContainerColor = Color.White, pressedContentColor = Color(0xFF0A1022)
-                        )
-                    ) {
-                        val ink = androidx.tv.material3.LocalContentColor.current
-                        Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            BasicText(dayOf(c).replaceFirstChar { it.uppercase() }, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = ink), maxLines = 1, modifier = Modifier.weight(1f))
-                            BasicText(
-                                listOfNotNull(if (c.box != s?.box) "another box" else null, gamesSaid(c.games), sizeSaid(c.bytes)).joinToString(" \u00B7 "),
-                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = ink.copy(alpha = 0.68f)), maxLines = 1
-                            )
-                        }
-                    }
+                    PickRow(
+                        dayOf(c).replaceFirstChar { it.uppercase() }, listOfNotNull(if (c.box != s?.box) "another box" else null, gamesSaid(c.games), sizeSaid(c.bytes)).joinToString(" \u00B7 "),
+                        if (i == 0) Modifier.focusRequester(first) else Modifier
+                    ) { onPick(c) }
                 }
             }
+        }
+    }
+}
+
+/** What is in the copy of one day: all of it, or one game alone. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun DayGames(copy: com.lumera.app.os.RetroBag.Copy, gone: Boolean, onGone: () -> Unit, modifier: Modifier, onPick: (com.lumera.app.os.RetroBag.In?) -> Unit) {
+    val context = LocalContext.current
+    LaunchedEffect(gone) { if (gone) onGone() }
+    var games by remember { mutableStateOf<List<com.lumera.app.os.RetroBag.In>?>(null) }
+    var none by remember { mutableStateOf(false) }
+    LaunchedEffect(copy.name) {
+        val l = withContext(Dispatchers.IO) { runCatching { RetroStick.gamesIn(context, copy) }.getOrNull() }
+        games = l.orEmpty()
+        none = l == null
+    }
+    DisposableEffect(copy.name) { onDispose { val app = Thread { RetroStick.leftAlone() }; app.start() } }
+    val waits = com.lumera.app.os.rememberOsWait(games == null)
+    val first = remember { FocusRequester() }
+    var has by remember { mutableStateOf(false) }
+    FocusOnceShown(first) { has }
+    Column(modifier.onFocusChanged { if (it.hasFocus) has = true }) {
+        BasicText("From ${dayOf(copy)}", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 18.sp, color = Color.White))
+        Spacer(Modifier.height(12.dp))
+        PickRow("Everything", gamesSaid(copy.games), Modifier.focusRequester(first)) { onPick(null) }
+        Spacer(Modifier.height(14.dp))
+        // (a word where the games will stand, while the stick is read)
+        Box(Modifier.height(20.dp)) {
+            val l = games
+            BasicText(
+                if (l == null) (if (waits) "Looking at what is in it" else " ") else if (none) "The stick couldn\u2019t be read" else if (l.size < 2) " " else "Or one of them alone",
+                style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Soft), maxLines = 1
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        val l = games.orEmpty()
+        val come by androidx.compose.animation.core.animateFloatAsState(if (l.size < 2) 0f else 1f, tween(220), label = "DayGames")
+        val along = androidx.compose.foundation.rememberScrollState()
+        if (l.size > 1) Column(Modifier.weight(1f).graphicsLayer { alpha = come }.softEnds(top = { along.canScrollBackward }, foot = { along.canScrollForward }).verticalScroll(along), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (g in l) androidx.compose.runtime.key(g.id) {
+                val own = remember(g.id) { RetroLibrary.now.games.firstOrNull { it.console.short == g.console && (it.name == g.name || java.io.File(it.path).nameWithoutExtension == g.id.substringAfterLast('/')) } }
+                PickRow(g.name, own?.console?.name ?: g.console, Modifier, lead = { Box(Modifier.size(38.dp, 30.dp), contentAlignment = Alignment.Center) { if (own != null) ClassicBox(own, Modifier.fillMaxSize()) else NeonGlyph(Glyph.Gamepad, it.copy(alpha = 0.7f), Modifier.size(20.dp), plain = true) } }) { onPick(g) }
+            }
+        }
+    }
+}
+
+/** One thing to put back, and what there is of it: bare glass, white in focus. */
+@OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
+@Composable
+private fun PickRow(name: String, note: String, modifier: Modifier, lead: (@Composable (Color) -> Unit)? = null, onClick: () -> Unit) {
+    androidx.tv.material3.Surface(
+        onClick = onClick, modifier = modifier.fillMaxWidth().height(42.dp),
+        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)), scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 0.985f),
+        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+            containerColor = Color.White.copy(alpha = 0.06f), contentColor = Color.White, focusedContainerColor = Color.White, focusedContentColor = Color(0xFF0A1022),
+            pressedContainerColor = Color.White, pressedContentColor = Color(0xFF0A1022)
+        )
+    ) {
+        val ink = androidx.tv.material3.LocalContentColor.current
+        Row(Modifier.fillMaxSize().padding(start = if (lead == null) 16.dp else 10.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (lead != null) { lead(ink); Spacer(Modifier.width(12.dp)) }
+            BasicText(name, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = ink), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(12.dp))
+            BasicText(note, style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = ink.copy(alpha = 0.68f)), maxLines = 1)
         }
     }
 }

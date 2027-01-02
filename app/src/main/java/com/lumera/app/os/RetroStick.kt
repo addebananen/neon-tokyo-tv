@@ -182,18 +182,39 @@ internal object RetroStick {
         }
     }
 
-    /** [copy] on the stick put back among the box's own, as a phone's file is ([RetroBags.putBack]). */
-    fun putBack(context: Context, copy: RetroBag.Copy): RetroBags.Back = synchronized(lane) {
-        val stick = state(context).stick ?: return RetroBags.Back(null, "The stick isn\u2019t in the box")
+    /** The copy fetched last, kept while its games are looked at ([looked] lets it go). */
+    private var here: Pair<String, File>? = null
+
+    /** [copy] brought from the stick to the app's own folder; why it couldn't be, else null. */
+    private fun fetch(context: Context, copy: RetroBag.Copy): Pair<File?, String?> {
+        here?.let { (name, f) -> if (name == copy.name && f.length() == copy.bytes) return f to null }
+        val stick = state(context).stick ?: return null to "The stick isn\u2019t in the box"
         val home = File(context.cacheDir, "saves").apply { mkdirs() }
         val zip = File(home, "back.zip")
-        try {
-            val out = shell(RetroBag.stickFetch(dir(context, stick.uuid!!), copy.name, zip.path, home.path), 600_000)?.trim()
-            if (out?.endsWith("fetched") != true) return RetroBags.Back(null, "${stick.label} couldn\u2019t be read. Nothing was changed")
-            zip.inputStream().use { RetroBags.putBack(context, it) }
-        } finally {
-            zip.delete()
-        }
+        here = null
+        val out = shell(RetroBag.stickFetch(dir(context, stick.uuid!!), copy.name, zip.path, home.path), 600_000)?.trim()
+        if (out?.endsWith("fetched") != true) { zip.delete(); return null to "${stick.label} couldn\u2019t be read. Nothing was changed" }
+        here = copy.name to zip
+        return zip to null
+    }
+
+    /** What is in [copy], each game by itself; null where the stick can't be read. */
+    fun gamesIn(context: Context, copy: RetroBag.Copy): List<RetroBag.In>? = synchronized(lane) {
+        val zip = fetch(context, copy).first ?: return null
+        runCatching { zip.inputStream().use { RetroBags.unitsIn(it) } }.getOrNull()?.also { Log.i(TAG, "in it: ${it.size}") }
+    }
+
+    /** The day's page was left: its copy goes, unless it is being put back right now (that lets it go itself). */
+    fun leftAlone() { Thread.sleep(300); looked() }
+
+    /** The copy looked at isn't any more. */
+    fun looked() = synchronized(lane) { here?.second?.delete(); here = null }
+
+    /** [copy] on the stick put back among the box's own, as a phone's file is ([RetroBags.putBack]), or [only] one game of it. */
+    fun putBack(context: Context, copy: RetroBag.Copy, only: String? = null): RetroBags.Back = synchronized(lane) {
+        val (zip, why) = fetch(context, copy)
+        if (zip == null) return RetroBags.Back(null, why)
+        try { zip.inputStream().use { RetroBags.putBack(context, it, only) } } finally { looked() }
     }
 
     private fun dir(context: Context, uuid: String): String = if (OsGames.demo) File(context.filesDir, "stick-demo").apply { mkdirs() }.resolve(FOLDER).path else "/mnt/media_rw/$uuid/$FOLDER"

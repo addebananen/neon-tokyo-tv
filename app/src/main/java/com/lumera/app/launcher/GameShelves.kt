@@ -85,24 +85,29 @@ import kotlinx.coroutines.withContext
 
 /** How tall a shelf is, and the room under it for what it mirrors. */
 internal val ShelfTall = 196.dp
-internal val ShelfUnder = 14.dp
+internal val ShelfUnder = 21.dp
+/** Between one shelf and the next, and what a shelf's name keeps free over its boxes. */
+internal val ShelfGap = 5.dp
+internal val HeadUnder = 7.dp
 /** What a box keeps free on each side, for it to come forward in. */
 internal val BoxSide = 8.dp
 /** The screens of the first shelf, and their tags under it. */
 internal val PlayedTall = 136.dp
 /** What the one in focus grows into over it: cut flat there without. */
 internal val PlayedRoom = 11.dp
-internal val PlayedTag = 48.dp
+internal val PlayedTag = 56.dp
 
 private val Night = Color(0xFF050A1A)
 
 /** The size [g]'s box stands at before its picture has come: its console's own shape, so nothing moves as it does. */
-internal fun boxSize(g: AnyGame): DpSize = boxSize(g.classic)
+internal fun boxSize(g: AnyGame, on: Dp = ShelfTall): DpSize = boxSize(g.classic, on)
 
-internal fun boxSize(c: RetroLibrary.Game?): DpSize {
-    val name = c?.path.orEmpty()
+internal fun boxSize(c: RetroLibrary.Game?, on: Dp = ShelfTall): DpSize = boxSize(c?.console?.short, c?.path.orEmpty(), on)
+
+/** The size a box of [console]'s stands at on a shelf [on] tall. */
+internal fun boxSize(console: String?, name: String, on: Dp): DpSize {
     val japan = "(Japan" in name || "(J)" in name
-    val (shape, tall) = when (c?.console?.short) {
+    val (shape, tall) = when (console) {
         null -> (2f / 3f) to 0.94f
         "SNES", "N64" -> if (japan) 0.56f to 0.94f else 1.4f to 0.7f
         "Game Boy", "GB Color", "GBA", "PlayStation", "Dreamcast", "PC Engine", "Neo Geo Pocket", "WonderSwan" -> 1f to 0.72f
@@ -111,14 +116,14 @@ internal fun boxSize(c: RetroLibrary.Game?): DpSize {
         "Saturn", "Mega-CD" -> if (japan) 1f to 0.72f else 0.62f to 0.94f
         else -> 0.71f to 0.92f
     }
-    val h = ShelfTall * tall
+    val h = on * tall
     return DpSize(h * shape, h)
 }
 
 /** The size a box of [aspect] stands at in the room kept for [of]: its own shape, the whole of it. */
-private fun standing(aspect: Float, of: DpSize): DpSize {
+private fun standing(aspect: Float, of: DpSize, on: Dp): DpSize {
     if (kotlin.math.abs(aspect / (of.width / of.height) - 1f) <= 0.14f) return of
-    val h = minOf(ShelfTall * 0.94f, of.width / aspect)
+    val h = minOf(on * 0.94f, of.width / aspect)
     return DpSize(h * aspect, h)
 }
 
@@ -193,55 +198,79 @@ private fun DrawScope.rim(lit: Float, corner: Dp) {
 }
 
 /**
- * Where it touches the glass, and what the glass gives back of its foot: fainter with every step down and
- * gone within the glass's depth (a night laid over it ended in a dark slab under each box).
+ * Where it touches the glass, and what the glass gives back of its foot ([foot], [footOf]): soft, and gone within
+ * the glass's depth. (Drawn in slices it lay there as hard stripes, a bright box's as a bar of its own; whole-OS 71.)
  */
-private fun DrawScope.onGlass(art: ImageBitmap?, color: Color, lit: Float) {
-    val d = ShelfUnder.toPx() * 0.86f
-    // (a bright picture came back as a bar of its own colour, round 71)
-    val k = 0.22f + 0.16f * lit
+private fun DrawScope.onGlass(foot: ImageBitmap?, color: Color, lit: Float) {
+    val d = ShelfUnder.toPx()
     // (under the glass's bright edge, never over it)
     val edge = 1.4.dp.toPx()
-    if (art != null) {
-        val steps = 12
-        val slice = (art.height * 0.09f).toInt().coerceAtLeast(steps)
-        drawContext.canvas.save()
-        drawContext.transform.translate(0f, size.height * 2f + edge)
-        drawContext.transform.scale(1f, -1f, Offset.Zero)
-        for (i in 0 until steps) {
-            val from = slice * i / steps
-            val to = slice * (i + 1) / steps
-            val y0 = (d * i / steps).toInt()
-            val y1 = (d * (i + 1) / steps).toInt()
-            val left = 1f - (i + 0.5f) / steps
-            drawImage(art, IntOffset(0, art.height - to), IntSize(art.width, (to - from).coerceAtLeast(1)), IntOffset(0, size.height.toInt() - y1), IntSize(size.width.toInt(), (y1 - y0).coerceAtLeast(1)), alpha = k * left * left, colorFilter = GivenBack)
-        }
-        drawContext.canvas.restore()
-    } else drawRect(Brush.verticalGradient(0f to color.copy(alpha = k * 0.8f), 1f to color.copy(alpha = 0f), startY = size.height + edge, endY = size.height + d), Offset(0f, size.height + edge), Size(size.width, d - edge))
+    if (foot != null) drawImage(
+        foot, IntOffset.Zero, IntSize(foot.width, foot.height), IntOffset(0, (size.height + edge).toInt()), IntSize(size.width.toInt(), (d - edge).toInt().coerceAtLeast(1)),
+        alpha = 0.26f + 0.16f * lit, filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium
+    )
+    else drawRect(Brush.verticalGradient(0f to color.copy(alpha = 0.16f + 0.12f * lit), 0.5f to color.copy(alpha = 0.05f + 0.04f * lit), 1f to color.copy(alpha = 0f), startY = size.height + edge, endY = size.height + d), Offset(0f, size.height + edge), Size(size.width, d - edge))
     // (its own weight: a breath of shade right under it)
-    drawRect(Brush.verticalGradient(0f to Night.copy(alpha = 0.22f), 1f to Night.copy(alpha = 0f), startY = size.height + edge, endY = size.height + edge + 3.dp.toPx()), Offset(0f, size.height + edge), Size(size.width, 3.dp.toPx()))
+    drawRect(Brush.verticalGradient(0f to Night.copy(alpha = 0.3f), 1f to Night.copy(alpha = 0f), startY = size.height + edge, endY = size.height + edge + 4.dp.toPx()), Offset(0f, size.height + edge), Size(size.width, 4.dp.toPx()))
 }
 
-/** What glass gives back of a picture: its light. What is dark in it is let through, not laid on the shelf as a slab. */
-private val GivenBack = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
-    1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0.42f, 0.66f, 0.3f, 0f, -18f
-)))
+/** What the glass gives back of [art]'s foot, made once behind. */
+@Composable
+private fun rememberFoot(art: ImageBitmap?): ImageBitmap? = androidx.compose.runtime.key(art) {
+    produceState<ImageBitmap?>(null, art) { if (art != null) value = withContext(Dispatchers.Default) { runCatching { footOf(art) }.getOrNull() } }.value
+}
+
+/**
+ * [art]'s lowest part upside down, its colours run together as in glass, each step down fainter and its darks let
+ * through (they lay on the shelf as a slab): a picture of a few pixels, drawn up softly.
+ */
+private fun footOf(art: ImageBitmap): ImageBitmap {
+    val b = art.asAndroidBitmap()
+    val part = (b.height * 0.12f).toInt().coerceIn(1, b.height)
+    val strip = android.graphics.Bitmap.createBitmap(b, 0, b.height - part, b.width, part)
+    val soft = if (strip.config == android.graphics.Bitmap.Config.HARDWARE) strip.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else strip
+    val w = 80
+    val h = 16
+    var px = IntArray(w * h).also { android.graphics.Bitmap.createScaledBitmap(soft, w, h, true).getPixels(it, 0, w, 0, 0, w, h) }
+    px = IntArray(w * h) { i -> px[(h - 1 - i / w) * w + i % w] }
+    // (run together more the further from the edge it stands on)
+    repeat(2) {
+        val was = px
+        px = IntArray(w * h) { i ->
+            val x = i % w
+            val y = i / w
+            val reach = 1 + y / 5
+            var r = 0; var g = 0; var c = 0; var n = 0
+            for (yy in maxOf(0, y - 1)..minOf(h - 1, y + 1)) for (xx in maxOf(0, x - reach)..minOf(w - 1, x + reach)) { val p = was[yy * w + xx]; r += p shr 16 and 255; g += p shr 8 and 255; c += p and 255; n++ }
+            android.graphics.Color.rgb(r / n, g / n, c / n)
+        }
+    }
+    for (i in px.indices) {
+        val p = px[i]
+        val light = ((p shr 16 and 255) * 0.42f + (p shr 8 and 255) * 0.66f + (p and 255) * 0.3f - 10f).coerceIn(0f, 255f)
+        val left = 1f - (i / w + 0.5f) / h
+        px[i] = ((light * left * kotlin.math.sqrt(left)).toInt() shl 24) or (p and 0xFFFFFF)
+    }
+    return android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+}
 
 /** A game's box on its shelf: in its own shape, whole, standing on the glass. */
 @Composable
 internal fun BoxOnShelf(
-    g: AnyGame, modifier: Modifier, waiting: Boolean, starred: Boolean, onFocus: () -> Unit, onPlay: (Rect?) -> Unit, onHold: () -> Unit, placed: ((Rect) -> Unit)? = null, bias: Float = 0f
+    g: AnyGame, modifier: Modifier, waiting: Boolean, starred: Boolean, onFocus: () -> Unit, onPlay: (Rect?) -> Unit, onHold: () -> Unit, placed: ((Rect) -> Unit)? = null, bias: Float = 0f,
+    /** How tall the shelf it stands on is. */ tall: Dp = ShelfTall
 ) {
     val art = rememberCover(g)
-    val kept = boxSize(g)
-    val size = remember(art, kept) { art?.let { standing(it.width / it.height.toFloat(), kept) } ?: kept }
+    val foot = rememberFoot(art)
+    val kept = boxSize(g, tall)
+    val size = remember(art, kept) { art?.let { standing(it.width / it.height.toFloat(), kept, tall) } ?: kept }
     val corner = 5.dp
     val isNew = com.lumera.app.os.GameSeal.sealed(g.classic?.path)
     val wayIn = g.pc?.isFrontEnd == true
     val color = if (wayIn) Color(0xFF8E7CFF) else g.color
     Standing(
-        modifier, ShelfTall + ShelfUnder, size, ShelfUnder, waiting, onFocus, onPlay, onHold, placed,
-        under = { lit -> onGlass(art, color, lit) }, bias = bias
+        modifier, tall + ShelfUnder, size, ShelfUnder, waiting, onFocus, onPlay, onHold, placed,
+        under = { lit -> onGlass(foot, color, lit) }, bias = bias
     ) { lit ->
         val shape = RoundedCornerShape(corner)
         Box(Modifier.fillMaxSize().clip(shape).drawWithContent {
@@ -264,6 +293,37 @@ internal fun BoxOnShelf(
     }
 }
 
+/** [games]' boxes side by side on a glass shelf of their own, to be seen and not chosen: as many as have room, then how many more there are. */
+@Composable
+internal fun QuietShelf(games: List<AnyGame>, tall: Dp, light: Color, modifier: Modifier, /** More that have no box here. */ others: Int = 0) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.height(tall + ShelfUnder).drawBehind { glassShelf(tall.toPx(), 0f, size.width, light, null, 1f) }) {
+        val arts = games.take(12).map { it to rememberCover(it) }
+        var room = maxWidth - 52.dp
+        val some = arts.map { (g, art) -> val kept = boxSize(g, tall); Triple(g, art, art?.let { standing(it.width / it.height.toFloat(), kept, tall) } ?: kept) }
+            .takeWhile { room -= it.third.width + 12.dp; room >= (-12).dp }
+        Row(Modifier.height(tall), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
+            for ((g, art, size) in some) androidx.compose.runtime.key(g.key) {
+                val foot = rememberFoot(art)
+                Box(Modifier.size(size.width, size.height).drawBehind { onGlass(foot, g.color, 0.3f) }.clip(RoundedCornerShape(4.dp))) {
+                    if (art != null) Image(art, g.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    else PlainBox(g.color, "", "", null, Modifier.fillMaxSize(), of = g.title)
+                }
+            }
+            val more = games.size + others - some.size
+            if (more > 0 && some.isNotEmpty()) BasicText("+$more", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Color.White.copy(alpha = 0.66f)), modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
+        }
+    }
+}
+
+/**
+ * A page's own light, for one that opens over a dark room (a game's channel), where there is nothing of Home's
+ * to shine through: [color] from over its left, and a violet breath from under its right. [a] is its rise.
+ */
+internal fun DrawScope.pageLight(a: Float, color: Color = Color(0xFF2F6BFF)) {
+    drawRect(Brush.radialGradient(0f to color.copy(alpha = 0.4f * a), 0.42f to color.copy(alpha = 0.17f * a), 1f to color.copy(alpha = 0f), center = Offset(size.width * 0.3f, -size.height * 0.08f), radius = size.width * 0.66f))
+    drawRect(Brush.radialGradient(0f to Color(0xFF7B5CFF).copy(alpha = 0.2f * a), 1f to Color(0xFF7B5CFF).copy(alpha = 0f), center = Offset(size.width * 0.96f, size.height * 1.02f), radius = size.width * 0.44f))
+}
+
 /**
  * A game played lately: the very screen it was left at, standing on the shelf in that screen's own
  * shape, and on a tag under the shelf its name, when it was played and, where several play here, whose.
@@ -275,6 +335,7 @@ internal fun PlayedScreen(
 ) {
     val context = LocalContext.current
     val (pic, towards) = rememberPlayedPicture(g)
+    val foot = rememberFoot(pic)
     // (rested on, where it was left comes alive; gone on from, it stands still again, and its player is let go)
     var here by remember { mutableStateOf(false) }
     var plays by remember { mutableStateOf(false) }
@@ -285,7 +346,7 @@ internal fun PlayedScreen(
     val at = remember(g.key) { playedWords(playedAt(context, g))?.removePrefix("Played ") }
     Standing(
         modifier.onFocusChanged { here = it.isFocused }, PlayedRoom + PlayedTall + PlayedTag, size, PlayedTag, waiting, onFocus, onPlay, onHold, placed,
-        under = { lit -> onGlass(pic, g.color, lit) }, bias = bias,
+        under = { lit -> onGlass(foot, g.color, lit) }, bias = bias,
         over = { lit ->
             Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(PlayedTag - ShelfUnder), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

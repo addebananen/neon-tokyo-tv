@@ -35,9 +35,9 @@ class RetroBagTest {
         return o.toByteArray()
     }
     private var bagged: RetroBag.Bag? = null
-    private fun back(bag: ByteArray, first: Int = 1, dolphin: String? = null, number: (Int, String?, Boolean) -> Int = { n, _, _ -> n }): RetroBag.Plan {
+    private fun back(bag: ByteArray, first: Int = 1, dolphin: String? = null, only: String? = null, number: (Int, String?, Boolean) -> Int = { n, _, _ -> n }): RetroBag.Plan {
         val into = File(app, "in").apply { deleteRecursively(); mkdirs() }
-        val b = RetroBag.unpack(ByteArrayInputStream(bag), into, number)!!.also { bagged = it }
+        val b = RetroBag.unpack(ByteArrayInputStream(bag), into, only, number)!!.also { bagged = it }
         val plan = RetroBag.plan(b.box, RetroBag.boxOf(sh(RetroBag.listScript(box.path, dolphin)))!!, first, b.first ?: first)
         val list = File(app, "list").apply { writeText(RetroBag.lines(plan.puts)) }
         assertEquals(plan.puts.size, RetroBag.putOf(sh(RetroBag.putScript(into.path, list.path, box.path, dolphin))))
@@ -187,5 +187,21 @@ class RetroBagTest {
         assertEquals("long", File(out, "PSP/PSP/SAVEDATA/U1/D.BIN").readText()); assertEquals("s", File(out, "PSP/A game.state").readText()); assertTrue(!File(out, ".list").exists())
         stop.writeText("")
         assertEquals("stopped", sh(RetroBag.outScript(box.path, null, "PSP", out.path, app.path, stop.path)).trim()); assertTrue(!out.exists())
+    }
+
+    @Test
+    fun oneGameComesBackAlone() {
+        put("SNES/Mario (USA).srm", "memory"); put("SNES/Mario (USA).state.auto", "left"); put("SNES/Mario (USA).state.who", "2"); put("SNES/Earlier/Mario (USA)/170.p0.srm", "day")
+        put("SNES/Mario 2 (USA).srm", "two"); put("PSP/for2/PSP/SAVEDATA/ULUS1/DATA.BIN", "psp"); put("Dreamcast/Crazy.A1.bin", "vmu"); put("SNES/Earlier/Changed/9/Mario (USA).srm", "aside")
+        assertEquals(setOf("SNES" to "Mario (USA)", "SNES" to "Mario 2 (USA)", "Dreamcast" to "Crazy.A1.bin"), RetroBag.namesOf(sh(RetroBag.sumScript(box.path))).toSet())
+        val bag = bag()
+        val units = RetroBag.unitsIn(ByteArrayInputStream(bag))
+        assertEquals(listOf("Dreamcast: Crazy.A1", "PSP: ULUS1", "SNES: Mario", "SNES: Mario 2"), units.map { "${it.console}: ${it.name}" })
+        box.deleteRecursively(); box.mkdirs()
+        val plan = back(bag, only = units.first { it.name == "Mario" }.id)
+        assertEquals(1, plan.games)
+        assertEquals(setOf("SNES/Mario (USA).srm", "SNES/Mario (USA).state.auto", "SNES/Mario (USA).state.who", "SNES/Earlier/Mario (USA)/170.p0.srm"), box.walk().filter { it.isFile }.map { it.relativeTo(box).path }.toSet())
+        back(bag, only = units.first { it.console == "PSP" }.id)
+        assertEquals("psp", said("PSP/for2/PSP/SAVEDATA/ULUS1/DATA.BIN")); assertNull(said("SNES/Mario 2 (USA).srm"))
     }
 }

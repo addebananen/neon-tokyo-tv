@@ -262,6 +262,10 @@ key BACK; sleep 4
 g_open "Super Mario World" channel-own-picture; key BACK; sleep 3
 # A game with an evening of captures: its last three on the wall
 g_open "Nova the Squirrel" channel-last-evening; key BACK; sleep 3
+# The controller running low: dusk along the screen's foot
+d0=$(g_said "dusk"); g_open "Super Mario World" channel-dusk "--ei padlevel 9"
+[ "$(g_said "dusk")" -gt "$d0" ] || fail "a controller at 9 % never brought the dusk"
+key BACK; sleep 3
 # (a PC game's start once its art stands alone: its name stays, and where it starts)
 s0=$(g_said "showing ")
 adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Hades II'" --ef channellift 0.8 > /dev/null 2>&1
@@ -325,8 +329,13 @@ adb shell "run-as $PKG sh -c 'cd files/stick-demo/*/ && cp Saves*.zip \"Saves 20
 sleep 6; d0=$(said RetroStick "days:"); key DPAD_CENTER
 said_after RetroStick "days:" "$d0" 30 || fail "the days on the stick were never shown"
 sleep 4; shot saves-stick-days
-key DPAD_CENTER
+# (that day's games: all of it, or one of them alone)
+d0=$(said RetroStick "in it:"); key DPAD_CENTER
+said_after RetroStick "in it:" "$d0" 40 || fail "what is in the day's copy was never read"
+sleep 5; shot saves-stick-games
+key DPAD_DOWN; sleep 2; key DPAD_CENTER
 said_after RetroStick "sheet:" "$s0" 120 || fail "the stick's copy was never put back"
+adb logcat -d -s RetroStick:I | grep "sheet:" | tail -n 1 | grep -q "already as it was\|is back\|set under" || fail "one game alone was never put back from the stick"
 sleep 6; shot saves-stick-back
 adb logcat -d -s RetroStick:V | tail -n 20
 adb logcat -d -s RetroBags:V RetroStick:V GameHold:V >> "$OUT/saves-away.txt" 2>&1

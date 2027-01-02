@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -43,8 +44,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -231,7 +235,7 @@ internal fun GameDropSheet(onClose: () -> Unit) {
                 BasicText("Add games", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 BasicText(
-                    "Send them from your phone or computer, or a USB stick. Each goes to its console in Games, with its box art.",
+                    "Each one stands here as it arrives, then on its console\u2019s own shelf.",
                     style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
                 )
                 Spacer(Modifier.height(24.dp))
@@ -246,27 +250,25 @@ internal fun GameDropSheet(onClose: () -> Unit) {
                                 if (qr != null) Image(qr.asImageBitmap(), "Code for the page", modifier = Modifier.fillMaxSize())
                                 else if (!noNetwork) LookingDot()
                             }
-                            Spacer(Modifier.width(20.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Step(1, "Scan the code, or open the address below")
-                                Step(2, "Drop your games on the page, a\u00A0whole folder if you like")
-                                Step(3, "Play them here as they arrive")
+                            Spacer(Modifier.width(22.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                BasicText("From your phone", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 18.sp, color = Color.White))
+                                BasicText("Scan, and drop your games on the page. A\u00A0whole folder is fine.", style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, lineHeight = 19.sp, color = Soft))
+                                // (the address on a line of its own: it is read off the TV and typed)
+                                BasicText(
+                                    when {
+                                        noNetwork -> "Connect the box to your network first"
+                                        address != null -> "Or on a computer"
+                                        else -> "Starting\u2026"
+                                    },
+                                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Faint), modifier = Modifier.padding(top = 4.dp)
+                                )
+                                address?.let { BasicText(it.removePrefix("http://"), style = TextStyle(fontFamily = OutfitFamily, fontSize = 17.sp, color = Color.White), maxLines = 1) }
                             }
                         }
-                        Spacer(Modifier.height(18.dp))
-                        BasicText("ON A COMPUTER", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
-                        Spacer(Modifier.height(4.dp))
-                        BasicText(
-                            when {
-                                noNetwork -> "Connect the box to your network first"
-                                address != null -> address!!.removePrefix("http://")
-                                else -> "Starting…"
-                            },
-                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 20.sp, color = Color.White)
-                        )
-                        Spacer(Modifier.height(18.dp))
-                        BasicText("FROM A USB STICK", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(30.dp))
+                        BasicText("From a USB stick", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 18.sp, color = Color.White))
+                        Spacer(Modifier.height(10.dp))
                         val stick = sticks.firstOrNull()
                         when {
                             usbBusy != null -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -281,9 +283,9 @@ internal fun GameDropSheet(onClose: () -> Unit) {
                             Spacer(Modifier.height(6.dp))
                             BasicText(it, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint), maxLines = 2)
                         }
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(26.dp))
                         BasicText(
-                            "NES, SNES, N64, Game Boy, GBA, DS, Mega Drive, PlayStation, PSP, arcade and more. A PlayStation's BIOS goes where RetroArch looks for it.",
+                            "From NES and Game Boy to PlayStation and PSP. A PlayStation\u2019s BIOS finds its own place.",
                             style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint, lineHeight = 17.sp)
                         )
                     }
@@ -291,7 +293,7 @@ internal fun GameDropSheet(onClose: () -> Unit) {
                     // What has come and is coming
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            BasicText("ARRIVING", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
+                            BasicText(if (arrivals.isEmpty() && usbRows.isEmpty()) "Your next games" else "Just in", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 18.sp, color = Color.White))
                             Spacer(Modifier.width(10.dp))
                             if (address != null && usbBusy == null && arrivals.none { !it.done && it.problem == null && !it.paused }) LookingDot()
                             Spacer(Modifier.weight(1f))
@@ -303,16 +305,19 @@ internal fun GameDropSheet(onClose: () -> Unit) {
                                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint)
                             )
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(18.dp))
                         val shownRows = arrivals + usbRows
+                        // (the newest first, on the glass; a BIOS is no game and stands only in the words)
+                        ArrivalShelf(shownRows.filter { it.console != GameDrop.BIOS_FOLDER && it.problem == null }.reversed(), Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(14.dp))
                         if (shownRows.isEmpty()) {
                             BasicText(
-                                if (opened) "The page is open. Drop a game on it." else "Waiting for the first game",
-                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
+                                if (opened) "The page is open. Drop a game on it" else "They fill up here as they come, each in its console\u2019s own box",
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Soft)
                             )
                         } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                shownRows.takeLast(5).reversed().forEach { a -> ArrivalRow(a) }
+                            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                shownRows.takeLast(4).reversed().forEach { a -> ArrivalRow(a) }
                             }
                         }
                         if (!retroArch) {
@@ -344,9 +349,59 @@ private object OsGamesRetro {
         }
 }
 
-/** A numbered step: the one quiet glass disc every sheet uses ([OsStep]). */
+/** The glass the games land on: each fills up in its console's own box as it comes, and stands there in its film once it is in. */
 @Composable
-private fun Step(n: Int, text: String) = OsStep(n, text)
+private fun ArrivalShelf(rows: List<GameDropServer.Arrival>, modifier: Modifier) {
+    val tall = 138.dp
+    val light = rows.firstOrNull()?.console?.let { RetroLibrary.consoleShort(it)?.color }?.let { com.lumera.app.os.glowOf(it, it) } ?: Cyan
+    val lit by animateFloatAsState(if (rows.any { !it.done }) 1f else 0.4f, tween(400), label = "ArrivalLight")
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.height(tall + ShelfUnder).drawBehind { glassShelf(tall.toPx(), 0f, size.width, light, if (rows.isEmpty()) null else 70.dp.toPx(), lit) }) {
+        val wide = maxWidth
+        Row(Modifier.height(tall), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {
+            if (rows.isEmpty()) for (c in listOf("SNES", "NES", "GBA")) {
+                val at = boxSize(c, "", tall)
+                Box(Modifier.size(at.width, at.height).drawBehind { boxOutline(Color.White.copy(alpha = 0.26f)) })
+            }
+            var room = wide + 16.dp
+            for (a in rows) {
+                val at = boxSize(a.console ?: "", a.name, tall)
+                room -= at.width + 16.dp
+                if (room < 0.dp) break
+                androidx.compose.runtime.key(a.name) { ArrivalBox(a, at) }
+            }
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.boxOutline(color: Color) = drawRoundRect(
+    color, cornerRadius = CornerRadius(5.dp.toPx()),
+    style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx())))
+)
+
+/** One game on its way: its box drawn in light, its front coming up in it from the foot as the file comes. */
+@Composable
+private fun ArrivalBox(a: GameDropServer.Arrival, size: androidx.compose.ui.unit.DpSize) {
+    val name = remember(a.name) { RetroLibrary.shortName(a.name.substringBeforeLast('.')) }
+    val console = a.console?.let { RetroLibrary.consoleShort(it) }
+    val game = RetroLibrary.now.games.firstOrNull { it.name == name && (console == null || it.console.short == console.short) }
+    val art = if (game != null) rememberClassicArt(game) else null
+    val color = console?.color ?: Color(0xFF6C7FA8)
+    val part by animateFloatAsState(if (a.done) 1f else if (a.total > 0) (a.got.toFloat() / a.total).coerceIn(0f, 1f) else 0f, tween(240), label = "ArrivalFill")
+    // (it is in: it sets itself down on the glass)
+    val down by animateFloatAsState(if (a.done) 0f else 1f, if (com.lumera.app.os.OsAccess.still) tween(0) else androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 340f), label = "ArrivalDown")
+    Box(Modifier.size(size.width, size.height).graphicsLayer { translationY = -5.dp.toPx() * down }.drawWithContent {
+        val y = this.size.height * (1f - part)
+        clipRect(top = y) { this@drawWithContent.drawContent() }
+        if (part >= 1f) shrinkWrap(this.size.width, this.size.height, 0f)
+        else {
+            boxOutline(Color.White.copy(alpha = 0.4f))
+            if (part > 0f) drawRect(Color.White.copy(alpha = 0.9f), androidx.compose.ui.geometry.Offset(0f, y), Size(this.size.width, 1.4.dp.toPx()))
+        }
+    }.clip(RoundedCornerShape(5.dp))) {
+        if (art != null) Image(art, name, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else PlainBox(color, name, console?.name.orEmpty(), null, Modifier.fillMaxSize())
+    }
+}
 
 /** One file: its name, its console once known, and how far it has come. */
 @Composable
@@ -356,9 +411,6 @@ private fun ArrivalRow(a: GameDropServer.Arrival) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.07f))
-            .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BasicText(
@@ -386,14 +438,6 @@ private fun ArrivalRow(a: GameDropServer.Arrival) {
                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (a.problem != null) Warm else if (a.done) Good else Faint),
                 modifier = Modifier.widthIn(min = 56.dp)
             )
-        }
-        if (!a.done && a.problem == null) {
-            Spacer(Modifier.height(7.dp))
-            Canvas(Modifier.fillMaxWidth().height(3.dp)) {
-                val r = CornerRadius(size.height / 2)
-                drawRoundRect(Color.White.copy(alpha = 0.12f), cornerRadius = r)
-                drawRoundRect(Cyan, size = Size(size.width * shown, size.height), cornerRadius = r)
-            }
         }
     }
 }

@@ -570,6 +570,7 @@ class NeonHomeActivity : ComponentActivity() {
             HomeGamesHook.channelLift = intent.getFloatExtra("channellift", -1f).takeIf { it > 0f }
             HomeGamesHook.filmAt = intent.getFloatExtra("filmat", -1f).takeIf { it > 0f }
             HomeGamesHook.leftBy = intent.getStringExtra("leftby")
+            HomeGamesHook.padLevel = intent.getIntExtra("padlevel", 0).takeIf { it != 0 }
             HomeGamesHook.holdFor = intent.getFloatExtra("holdfor", 0f)
             HomeGamesHook.reelAfter = intent.getFloatExtra("reelafter", -1f).takeIf { it > 0f }
             HomeGamesHook.pcSleeps = intent.getFloatExtra("pcsleeps", 0f)

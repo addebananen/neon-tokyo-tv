@@ -353,7 +353,7 @@ object OsGames {
 
     /** The controllers connected now (one entry for each, though Android may list a pad twice). */
     fun pads(context: Context): List<Pad> {
-        if (demo) return demoPads
+        if (demo) return com.lumera.app.launcher.HomeGamesHook.padLevel?.let { l -> demoPads.mapIndexed { i, p -> if (i == 0) p.copy(battery = kotlin.math.abs(l), charging = l < 0) else p } } ?: demoPads
         val input = context.getSystemService(InputManager::class.java) ?: return emptyList()
         return input.inputDeviceIds.toList()
             .mapNotNull { id -> input.getInputDevice(id)?.takeIf { isPad(it) } }

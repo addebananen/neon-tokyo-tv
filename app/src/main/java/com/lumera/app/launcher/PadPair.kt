@@ -68,9 +68,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -177,6 +179,7 @@ internal fun PadPair(over: Boolean = false, onClose: () -> Unit) {
         android.util.Log.i("PadPair", "showing ${how.label}")
     }
     val first = remember { FocusRequester() }
+    val pads = rememberPads()
 
     // The CI's picture (the emulator has no Bluetooth): a DualSense pairing, an 8BitDo just
     // connected and an Xbox pad found, as three controllers in pairing mode would be
@@ -273,7 +276,7 @@ internal fun PadPair(over: Boolean = false, onClose: () -> Unit) {
                     }
                     Spacer(Modifier.width(44.dp))
                     // Nearby: what the box finds in pairing mode
-                    Column(Modifier.weight(1f).focusGroup()) {
+                    Column(Modifier.weight(1f).fillMaxHeight().focusGroup()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             BasicText("NEARBY", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
                             Spacer(Modifier.width(10.dp))
@@ -298,12 +301,14 @@ internal fun PadPair(over: Boolean = false, onClose: () -> Unit) {
                             }
                             finder.near.isEmpty() -> Looking()
                             else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                finder.near.forEach { n -> androidx.compose.runtime.key(n.address) { NearRow(n) { finder.pair(n.address) } } }
+                                finder.near.forEach { n -> androidx.compose.runtime.key(n.address) { NearRow(n) { howOf(n.kind)?.let { how = it }; finder.pair(n.address) } } }
                             }
                         }
                         // (under the list, not alone at the foot of the sheet: round 24)
                         Spacer(Modifier.height(18.dp))
                         SheetButton("Bluetooth settings") { openPairing(context) }
+                        Spacer(Modifier.weight(1f))
+                        PadSeats(pads, finder.near)
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -314,6 +319,53 @@ internal fun PadPair(over: Boolean = false, onClose: () -> Unit) {
                     SheetHint("OK", "Choose")
                     SheetHint("Back", "Close")
                 }
+            }
+        }
+    }
+}
+
+/** The steps of a controller of this [kind], where there are any. */
+private fun howOf(kind: OsGames.PadKind): PairHow? = when (kind) {
+    OsGames.PadKind.PlayStation -> PairHow.DualSense
+    OsGames.PadKind.EightBitDo -> PairHow.EightBitDo
+    OsGames.PadKind.Xbox -> PairHow.Xbox
+    OsGames.PadKind.Switch -> PairHow.SwitchPro
+    OsGames.PadKind.Other -> null
+}
+
+/**
+ * Who plays: four places at the foot of the sheet. A controller chosen up in the list takes the next free one
+ * in the very next frame, its ring going round while it pairs, and stays there as it connects; one that didn't
+ * pair leaves it again.
+ */
+@Composable
+private fun PadSeats(pads: List<OsGames.Pad>, near: List<NearPad>) {
+    val there = pads.map { it.kind to true }
+    // (one just connected is among the box's own a moment later, and not here twice)
+    val coming = near.filter { it.state == NearPad.State.Pairing || it.state == NearPad.State.Paired || (it.state == NearPad.State.Connected && pads.none { p -> p.kind == it.kind }) }
+        .map { it.kind to (it.state == NearPad.State.Connected) }
+    val all = (there + coming.sortedByDescending { it.second }).take(4)
+    val clock = rememberInfiniteTransition(label = "SeatClock")
+    val turn = clock.animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "SeatTurn")
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        for (i in 0 until 4) {
+            val seat = all.getOrNull(i)
+            val color = androidx.compose.animation.animateColorAsState(seat?.first?.let(::brandOf) ?: Color.White, tween(if (com.lumera.app.os.OsAccess.still) 0 else 200), label = "SeatColor")
+            val inIt by animateFloatAsState(if (seat != null) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 520f), label = "SeatIn")
+            val sat by animateFloatAsState(if (seat?.second == true) 1f else 0f, tween(240), label = "SeatSat")
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(58.dp).drawBehind {
+                    val c = color.value
+                    val r = size.minDimension / 2f
+                    if (sat > 0f) drawCircle(Brush.radialGradient(0f to c.copy(alpha = 0.42f * sat), 1f to c.copy(alpha = 0f), radius = r * 1.5f), r * 1.5f)
+                    drawCircle(Color(0xFF060C1E).copy(alpha = 0.5f), r)
+                    drawCircle(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.18f), c, inIt.coerceIn(0f, 1f) * (0.35f + 0.65f * sat)), r - 1.dp.toPx(), style = Stroke(1.5.dp.toPx()))
+                    if (seat != null && sat < 1f) drawArc(c.copy(alpha = 1f - sat), turn.value, 84f, false, Offset(1.dp.toPx(), 1.dp.toPx()), Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
+                }, contentAlignment = Alignment.Center) {
+                    if (seat != null) NeonGlyph(Glyph.Gamepad, color.value, Modifier.size(28.dp).graphicsLayer { scaleX = 0.4f + 0.6f * inIt; scaleY = scaleX; alpha = inIt.coerceIn(0f, 1f) }, plain = true)
+                }
+                Spacer(Modifier.height(6.dp))
+                BasicText("${i + 1}", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White.copy(alpha = if (seat != null) 0.86f else 0.4f)))
             }
         }
     }
@@ -628,7 +680,7 @@ internal class PadFinder(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private var open = false
     /** The controller whose old pairing is being taken away, to be paired anew. */
-    private var renewing: String? = null
+    @Volatile private var renewing: String? = null
 
     fun available(): Boolean = adapter != null
 
@@ -766,34 +818,37 @@ internal class PadFinder(private val context: Context) {
         }.onFailure { android.util.Log.w("PadPair", "can't look: ${it.message}") }
     }
 
+    /** Pairs the one at [address]: it stands as pairing in the next frame, Android is asked behind (each of its answers took the keys' own thread). */
     fun pair(address: String) {
         val a = adapter ?: return
         val n = near.firstOrNull { it.address == address } ?: return
-        runCatching {
-            // (looking and pairing at once makes the pairing slow or fail)
-            a.cancelDiscovery()
-            val d = a.getRemoteDevice(address)
-            if (d.bondState == BluetoothDevice.BOND_BONDED) {
-                // (Android only pairs with one it doesn't know: the old pairing goes first)
-                val gone = runCatching { d.javaClass.getMethod("removeBond").invoke(d) as? Boolean }.getOrNull() == true
-                android.util.Log.i("PadPair", "pair ${n.name} again: $gone")
-                renewing = address.takeIf { gone }
-                put(n.copy(state = if (gone) NearPad.State.Pairing else NearPad.State.Failed))
-                if (gone) main.postDelayed({
-                    if (renewing == address) {
-                        renewing = null
-                        near.firstOrNull { it.address == address }?.let { put(it.copy(state = NearPad.State.Failed)) }
-                    }
-                }, 8_000)
-                return
-            }
-            val asked = d.createBond()
-            android.util.Log.i("PadPair", "pair ${n.name}: $asked")
-            put(n.copy(state = if (asked) NearPad.State.Pairing else if (d.bondState == BluetoothDevice.BOND_BONDED) NearPad.State.Paired else NearPad.State.Failed))
-        }.onFailure {
-            android.util.Log.w("PadPair", "can't pair ${n.name}: ${it.message}")
-            put(n.copy(state = NearPad.State.Failed))
+        put(n.copy(state = NearPad.State.Pairing))
+        fun came(state: NearPad.State, from: NearPad.State? = NearPad.State.Pairing) = main.post {
+            // (what Android itself has said of it since goes before this)
+            if (open) near.firstOrNull { it.address == address && (from == null || it.state == from) }?.let { put(it.copy(state = state)) }
         }
+        Thread({
+            runCatching {
+                // (looking and pairing at once makes the pairing slow or fail)
+                a.cancelDiscovery()
+                val d = a.getRemoteDevice(address)
+                if (d.bondState == BluetoothDevice.BOND_BONDED) {
+                    // (Android only pairs with one it doesn't know: the old pairing goes first)
+                    renewing = address
+                    val gone = runCatching { d.javaClass.getMethod("removeBond").invoke(d) as? Boolean }.getOrNull() == true
+                    android.util.Log.i("PadPair", "pair ${n.name} again: $gone")
+                    if (!gone) { renewing = null; came(NearPad.State.Failed) }
+                    else main.postDelayed({ if (renewing == address) { renewing = null; came(NearPad.State.Failed, null) } }, 8_000)
+                    return@Thread
+                }
+                val asked = d.createBond()
+                android.util.Log.i("PadPair", "pair ${n.name}: $asked")
+                if (!asked) came(if (d.bondState == BluetoothDevice.BOND_BONDED) NearPad.State.Paired else NearPad.State.Failed)
+            }.onFailure {
+                android.util.Log.w("PadPair", "can't pair ${n.name}: ${it.message}")
+                came(NearPad.State.Failed)
+            }
+        }, "pad-pair").start()
     }
 
     fun turnOn(context: Context) {

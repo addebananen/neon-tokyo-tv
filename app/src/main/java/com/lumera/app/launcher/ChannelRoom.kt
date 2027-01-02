@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
@@ -205,7 +206,7 @@ internal fun rememberKept(title: String, again: Int = 0): List<GameCapture.Captu
  * wall in the light of its screen, each in its own shape, with when that was under them.
  */
 @Composable
-internal fun LastEvening(kept: List<GameCapture.Capture>, color: Color, beat: () -> Float, modifier: Modifier) {
+internal fun LastEvening(kept: List<GameCapture.Capture>, color: Color, beat: () -> Float, modifier: Modifier, /** What stands on the large screen and on the box: none of them hangs here once more. */ stands: List<ImageBitmap> = emptyList()) {
     val context = LocalContext.current
     // (not the one the large screen wears: the same picture hung twice; visual critic 16)
     val stills = remember(kept) { kept.filterNot { it.clip || CaptureUse.isFace(context, it) } }
@@ -220,12 +221,16 @@ internal fun LastEvening(kept: List<GameCapture.Capture>, color: Color, beat: ()
     var shown by remember(some) { mutableStateOf(false) }
     LaunchedEffect(some) { shown = true; android.util.Log.i("GameChannel", "the room remembers ${some.size - from} of ${kept.size}") }
     val come by animateFloatAsState(if (shown) 1f else 0f, tween(if (OsAccess.still) 0 else 320), label = "LastEvening")
+    // (and not the very moment the screen stands at, or the box wears: one picture stood three times; whole-OS round 71)
+    val pics = (from until some.size).map { i -> Triple(some[i], shapes[i], rememberHung(some[i], 680)) }
+    val own = remember(stands) { stands.mapNotNull { lookOf(it) } }
+    val hangs = pics.filterNot { (_, shape, pic) -> remember(pic, shape, own) { pic != null && lookOf(pic, shape)?.let { l -> own.any { alike(it, l) } } == true } }
+    if (hangs.isEmpty() || hangs.all { it.third == null }) return
     Column(modifier.graphicsLayer { alpha = come; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }) {
         Row(horizontalArrangement = Arrangement.spacedBy(GAP.dp)) {
-            for (i in from until some.size) {
-                val pic = rememberHung(some[i], 680)
+            for ((c, shape, pic) in hangs) androidx.compose.runtime.key(c.uri) {
                 Box(
-                    Modifier.height(tall(some.size - from).dp).aspectRatio(shapes[i].aspect.coerceIn(0.4f, 2.4f)).drawBehind {
+                    Modifier.height(tall(hangs.size).dp).aspectRatio(shape.aspect.coerceIn(0.4f, 2.4f)).drawBehind {
                         // (the screen's light on its frame, breathing with the music)
                         for (n in 4 downTo 1) {
                             val g = (2.2f * n).dp.toPx()
@@ -233,7 +238,7 @@ internal fun LastEvening(kept: List<GameCapture.Capture>, color: Color, beat: ()
                         }
                     }.clip(RoundedCornerShape(7.dp)).background(Color(0xFF101B34))
                 ) {
-                    if (pic != null) HungPicture(pic, shapes[i], Modifier.fillMaxSize().graphicsLayer { alpha = 0.86f })
+                    if (pic != null) HungPicture(pic, shape, Modifier.fillMaxSize().graphicsLayer { alpha = 0.86f })
                     Box(Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(7.dp)))
                 }
             }
@@ -245,6 +250,59 @@ internal fun LastEvening(kept: List<GameCapture.Capture>, color: Color, beat: ()
             style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.7f), shadow = Shadow(Color(0xB0000000), blurRadius = 12f)), maxLines = 1
         )
     }
+}
+
+/** What a picture looks like from far off: whether each of 8 x 8 parts of it is brighter than the one to its right. Null for one all of a colour. */
+internal fun lookOf(pic: ImageBitmap, shape: CaptureShape? = null): Long? = runCatching {
+    val b = pic.asAndroidBitmap()
+    val x = ((shape?.x ?: 0f) * b.width).toInt().coerceIn(0, b.width - 1)
+    val y = ((shape?.y ?: 0f) * b.height).toInt().coerceIn(0, b.height - 1)
+    val w = ((shape?.w ?: 1f) * b.width).toInt().coerceIn(1, b.width - x)
+    val h = ((shape?.h ?: 1f) * b.height).toInt().coerceIn(1, b.height - y)
+    val part = android.graphics.Bitmap.createBitmap(b, x, y, w, h).let { if (it.config == android.graphics.Bitmap.Config.HARDWARE) it.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else it }
+    val px = IntArray(72).also { android.graphics.Bitmap.createScaledBitmap(android.graphics.Bitmap.createScaledBitmap(part, 36, 32, true), 9, 8, true).getPixels(it, 0, 9, 0, 0, 9, 8) }
+    val lum = FloatArray(72) { i -> (px[i] shr 16 and 255) * 0.3f + (px[i] shr 8 and 255) * 0.59f + (px[i] and 255) * 0.11f }
+    if (lum.max() - lum.min() < 12f) return@runCatching null
+    var bits = 0L
+    for (r in 0 until 8) for (c in 0 until 8) if (lum[r * 9 + c] > lum[r * 9 + c + 1]) bits = bits or (1L shl (r * 8 + c))
+    bits
+}.getOrNull()
+
+/** Whether two looks ([lookOf]) are of one picture. */
+internal fun alike(a: Long, b: Long): Boolean = java.lang.Long.bitCount(a xor b) <= 9
+
+// ---------------------------------------------------------------------------------------------
+// Dusk
+
+/**
+ * The controller running low is told by the room and not by a banner: 0 by day, 1 when one in use is under
+ * 15 %, the light along the screen's foot gone to a sunset; put on its cable it goes on from 1 to 2, the
+ * sun coming up once over the whole screen, and it is day again.
+ */
+@Composable
+internal fun rememberDusk(): () -> Float {
+    val context = LocalContext.current
+    val sun = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        var low = false
+        while (true) {
+            val pads = withContext(Dispatchers.Default) { runCatching { com.lumera.app.os.OsGames.pads(context) }.getOrDefault(emptyList()) }
+            val now = pads.any { !it.charging && (it.battery ?: 100) in 1..14 }
+            if (now != low) {
+                val charged = low && pads.any { it.charging }
+                low = now
+                android.util.Log.i("GameChannel", if (now) "dusk" else if (charged) "sunrise" else "day")
+                when {
+                    now -> { if (sun.value > 1f) sun.snapTo(0f); sun.animateTo(1f, tween(if (OsAccess.still) 0 else 1400)) }
+                    charged && !OsAccess.still -> { sun.animateTo(2f, tween(1500)); sun.snapTo(0f) }
+                    else -> sun.animateTo(0f, tween(if (OsAccess.still) 0 else 600))
+                }
+            }
+            // (looked at often only while it is low: the cable is answered within a breath)
+            kotlinx.coroutines.delay(if (low) 1_500 else 30_000)
+        }
+    }
+    return { sun.value }
 }
 
 /** How tall [n] pictures hang: one alone larger, not a stamp in a corner. */

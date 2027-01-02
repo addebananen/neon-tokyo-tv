@@ -95,6 +95,9 @@ object RetroLibrary {
     )
 
     /** The console of a playlist named [db] ("Nintendo - Game Boy.lpl"), by its well-known name. */
+    /** The console called [short] ("SNES"), or null. */
+    fun consoleShort(short: String): Console? = SYSTEMS.firstOrNull { it.second.short == short }?.second
+
     fun consoleOf(db: String): Console = consoles.getOrPut(db) { consoleNamed(db) }
     // (asked for each game of a list, many times over: thirty names looked through each time)
     private val consoles = java.util.concurrent.ConcurrentHashMap<String, Console>()

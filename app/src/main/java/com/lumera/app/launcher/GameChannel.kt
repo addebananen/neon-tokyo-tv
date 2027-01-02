@@ -109,6 +109,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface
+import com.lumera.app.os.GameFaces
 import com.lumera.app.os.GameThemeMatch
 import com.lumera.app.os.OsAccess
 import com.lumera.app.os.OsGames
@@ -991,6 +992,22 @@ private fun DrawScope.neonTube(r: Rect, corner: Float, color: Color, a: Float) {
     line(3.dp.toPx(), lerp(color, Color.White, 0.62f).copy(alpha = a))
 }
 
+/** The tube's foot gone to a sunset ([rememberDusk]: up to 1), or its light on the way up over the whole of it (1 to 2). */
+private fun DrawScope.duskTube(r: Rect, corner: Float, sun: Float, a: Float) {
+    val k = (if (sun <= 1f) sun else 1f - ((sun - 1.55f) / 0.45f).coerceIn(0f, 1f)) * a
+    if (k <= 0.01f) return
+    val up = (sun - 1f).coerceIn(0f, 1f)
+    // (how high it reaches: under half of it at dusk, over its top at sunrise)
+    val top = r.bottom - r.height * (0.44f + 1.3f * up)
+    val amber = lerp(Color(0xFFFF7A3C), Color(0xFFFFD27A), up)
+    fun line(w: Float, of: Color) = drawRoundRect(
+        Brush.verticalGradient(0f to of.copy(alpha = 0f), 0.55f to of.copy(alpha = of.alpha * 0.55f), 1f to of, startY = top, endY = r.bottom), r.topLeft, r.size, CornerRadius(corner), style = Stroke(w)
+    )
+    for (i in 8 downTo 1) line((4.6f * i).dp.toPx(), amber.copy(alpha = 0.56f * (17 - 2 * i) / 64f * k))
+    line(3.2.dp.toPx(), lerp(amber, Color.White, 0.42f).copy(alpha = k))
+    onFloor(Offset(r.center.x, r.bottom + 28.dp.toPx()), r.width * 0.8f, 52.dp.toPx(), amber.copy(alpha = 0.5f * k))
+}
+
 /** What a screen's own glass does to its picture: faint lines across it, dimmer to its corners, a soft light across its top. */
 private fun DrawScope.glassOver(r: Rect, a: Float) {
     if (a <= 0.01f) return
@@ -1021,6 +1038,7 @@ private fun DrawScope.onFloor(at: Offset, across: Float, tall: Float, of: Color)
 /** Everything a channel shows of its game but the buttons: its light, its picture or its screen and box, its name. */
 @Composable
 private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not. */ onAwake: (Boolean) -> Unit, /** Its PC is being woken. */ waking: Boolean, /** How dark it stands while its PC sleeps. */ night: () -> Float, over: ImageBitmap?, /** A clip of it playing on its screen. */ film: com.lumera.app.overlay.GameCapture.Capture?, /** The kept one that stands there as the room plays itself. */ kept: com.lumera.app.overlay.GameCapture.Capture?, /** How far the lights are down for it. */ reel: () -> Float, first: Boolean, lift: () -> Float, leave: () -> Float, aside: () -> Float, lit: () -> Float, clock: () -> Float, beat: () -> Float, /** How far off its film is, as its first start tears it. */ torn: () -> Float = { 0f }) {
+    val dusk = rememberDusk()
     val color = lightOf(g)
     val steam = if (g.pc != null) rememberSteamArt(g.title) else Triple(null, null, null)
     val hero = steam.second
@@ -1112,7 +1130,7 @@ private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not
             ) {
                 if (scene != null) GameScreen(
                     scene, color, beat, lit = { lit() * (1f - 0.45f * reel()) }, film = film, melt = if (kept != null) 700 else 200,
-                    aspect = shapeOf(scene, g),
+                    aspect = shapeOf(scene, g), dusk = dusk,
                     // (the start draws it itself, on its way to the TV's edges)
                     modifier = Modifier.align(Alignment.TopEnd).padding(end = Side, top = ScreenTop).graphicsLayer {
                         alpha = if (lift() > 0f && !still) 0f else 1f
@@ -1149,9 +1167,22 @@ private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not
                 val context = LocalContext.current
                 val isNew = com.lumera.app.os.GameSeal.sealed(g.classic?.path)
                 val tearing by remember { androidx.compose.runtime.derivedStateOf { torn() > 0f } }
-                (cover ?: rememberOwnBox(context, g))?.let { GameBox(it, color, angle, beat, place, film = if (isNew || tearing) torn else null) }
+                // (a box that is only the screen's own picture once more: the OS's own instead, unless the owner chose it)
+                GameFaces.changed
+                val again = remember(cover, scene, g.title, GameFaces.changed) { cover != null && scene != null && !GameFaces.has(context, g.title, GameFaces.Slot.Cover) && lookOf(cover)?.let { a -> lookOf(scene)?.let { b -> alike(a, b) } } == true }
+                (cover.takeIf { !again } ?: rememberOwnBox(context, g))?.let { GameBox(it, color, angle, beat, place, film = if (isNew || tearing) torn else null) }
             }
         }
+        // (a PC game has no screen with an edge here: its picture's foot takes the dusk)
+        if (g.classic == null) Box(Modifier.fillMaxSize().drawBehind {
+            val sun = dusk()
+            val k = if (sun <= 1f) sun else 1f - ((sun - 1.55f) / 0.45f).coerceIn(0f, 1f)
+            if (k > 0.01f) {
+                val up = (sun - 1f).coerceIn(0f, 1f)
+                val amber = lerp(Color(0xFFFF7A3C), Color(0xFFFFD27A), up)
+                drawRect(Brush.radialGradient(0f to amber.copy(alpha = 0.42f * k), 0.5f to amber.copy(alpha = 0.14f * k), 1f to amber.copy(alpha = 0f), center = Offset(size.width * 0.72f, size.height * (1.04f - 0.6f * up)), radius = size.width * 0.42f))
+            }
+        })
         // (the room playing itself: when what is seen was kept, under it)
         // (its words go out with it, not before)
         val keptLast = remember { arrayOfNulls<com.lumera.app.overlay.GameCapture.Capture>(1) }
@@ -1426,7 +1457,7 @@ private fun ownBox(context: android.content.Context, g: AnyGame): ImageBitmap {
 
 /** The game's own moment on a screen of its own: its pixels sharp, faint lines across them as its TV had, a tube of its colour round it. */
 @Composable
-internal fun GameScreen(scene: ImageBitmap, color: Color, beat: () -> Float, lit: () -> Float, aspect: Float, modifier: Modifier, /** A clip of it, playing over its picture. */ film: com.lumera.app.overlay.GameCapture.Capture? = null, /** How long one picture takes into the next, ms. */ melt: Int = 200) {
+internal fun GameScreen(scene: ImageBitmap, color: Color, beat: () -> Float, lit: () -> Float, aspect: Float, modifier: Modifier, /** A clip of it, playing over its picture. */ film: com.lumera.app.overlay.GameCapture.Capture? = null, /** How long one picture takes into the next, ms. */ melt: Int = 200, /** The controller's low light ([rememberDusk]). */ dusk: () -> Float = { 0f }) {
     Box(
         modifier
             .height(ScreenTall)
@@ -1434,6 +1465,8 @@ internal fun GameScreen(scene: ImageBitmap, color: Color, beat: () -> Float, lit
             .drawBehind {
                 val b = beat()
                 neonTube(Rect(Offset.Zero, size), 20.dp.toPx(), color, (0.62f + 0.38f * b) * lit())
+                val sun = dusk()
+                if (sun > 0f) duskTube(Rect(Offset.Zero, size), 20.dp.toPx(), sun, lit())
                 // (its light on the floor under it)
                 onFloor(Offset(size.width / 2f, size.height + 28.dp.toPx()), size.width * 0.7f, 40.dp.toPx(), color.copy(alpha = (0.36f + 0.22f * b) * lit()))
             }
@@ -1703,7 +1736,7 @@ private fun ChannelControls(
             )
         }
         // The room remembers: the last evening's pictures on its wall
-        androidx.compose.runtime.key(g.own) { LastEvening(hung, color, beat, Modifier.align(Alignment.TopStart).padding(start = Side, top = ScreenTop).comes(4)) }
+        androidx.compose.runtime.key(g.own) { LastEvening(hung, color, beat, Modifier.align(Alignment.TopStart).padding(start = Side, top = ScreenTop).comes(4), stands = listOfNotNull(g.classic?.let { rememberGameScene(it) }, rememberCover(g).takeIf { g.classic != null })) }
         // What the keys do, at the foot left as on every sheet; the music's name at the right
         Row(
             Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 22.dp).comes(4).graphicsLayer { alpha = if (busy) 0f else 1f },
