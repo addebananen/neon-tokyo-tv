@@ -274,7 +274,8 @@ s0=$(g_said "showing "); h0=$(said GameHold "held"); l0=$(said GameHold "lifted 
 adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Super Mario World'" --ef holdfor 24 > /dev/null 2>&1
 g_wait "showing " "$s0" 80; sleep 4; key DPAD_CENTER
 said_after GameHold "held" "$h0" 60 || fail "a game's picture never stood over its start"
-sleep 2; SHOT_NOW=1 shot game-held
+# (its window is drawn by the same thread that puts the channel away: seconds on the emulator)
+sleep 9; SHOT_NOW=1 shot game-held
 said_after GameHold "lifted after" "$l0" 60 || fail "a game's picture never left its game"
 sleep 4; key BACK; sleep 3
 # Left alone, the room plays itself: last evening's pictures on the large screen; a press brings it back
@@ -317,7 +318,7 @@ fi
 s0=$(said RetroStick "kept on"); key DPAD_UP; sleep 1; key DPAD_CENTER
 said_after RetroStick "kept on" "$s0" 120 || fail "no copy of the saves came on the stick"
 sleep 9; shot saves-stick
-s0=$(said RetroStick "sheet:"); key DPAD_DOWN; sleep 1; key DPAD_RIGHT; sleep 1
+s0=$(said RetroStick "sheet:"); key DPAD_DOWN; sleep 2
 # (the days on it, the newest first, and a copy from a box before this one beside them)
 adb shell "run-as $PKG sh -c 'cd files/stick-demo/*/ && cp Saves*.zip \"Saves 2026-12-28 (box 0b1e, 61 games).zip\"'" || adb shell "su 0 sh -c 'cd /data/data/$PKG/files/stick-demo/*/ && cp Saves*.zip \"Saves 2026-12-28 (box 0b1e, 61 games).zip\"'"
 sleep 6; d0=$(said RetroStick "days:"); key DPAD_CENTER

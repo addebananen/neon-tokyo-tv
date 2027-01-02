@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -197,8 +198,8 @@ internal fun SavesSheet(onClose: () -> Unit) {
                                 s == null -> if (read) "The box needs its root access for them" else " "
                                 else -> sizeSaid(s.sum.bytes) + " of saves \u00B7 " + when {
                                     s.taken == 0L -> "no copy on a phone yet"
-                                    s.newer -> "copied ${momentSaid(s.taken)}, newer since"
-                                    else -> "copied ${momentSaid(s.taken)}, nothing newer"
+                                    s.newer -> "taken to a phone ${momentSaid(s.taken)}, newer since"
+                                    else -> "taken to a phone ${momentSaid(s.taken)}, nothing newer"
                                 }
                             },
                             style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
@@ -207,7 +208,8 @@ internal fun SavesSheet(onClose: () -> Unit) {
                         // The stick's own row: whether it keeps a copy by itself, and how the last one went
                         val st = stick
                         val on = wished ?: (st?.on == true)
-                        StickRow(st, on, stickAt) {
+                        // (down from it is the way back from that stick, whichever button lies nearest)
+                        StickRow(st, on, stickAt, Modifier.focusProperties { down = if (st?.stick != null && st.copies.isNotEmpty()) daysButton else FocusRequester.Default }) {
                             val to = st?.stick ?: return@StickRow
                             if (stickAt != null) return@StickRow
                             wished = !on
@@ -317,9 +319,9 @@ private fun CopyDays(s: RetroStick.State?, onGone: () -> Unit, modifier: Modifie
 /** A stick or card in the box, and whether a copy comes on it by itself; with none, that one could. */
 @OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
 @Composable
-private fun StickRow(s: RetroStick.State?, on: Boolean, at: String?, onClick: () -> Unit) {
+private fun StickRow(s: RetroStick.State?, on: Boolean, at: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     // (its room is kept until it is known what is in the box)
-    Box(Modifier.fillMaxWidth().height(58.dp)) {
+    Box(modifier.fillMaxWidth().height(58.dp)) {
         if (s == null) return@Box
         if (s.stick == null) {
             BasicText(

@@ -143,7 +143,8 @@ internal fun NeonSign(s: GameSign, last: com.lumera.app.overlay.GameCapture.Capt
                     pic, CaptureShapes.of(last),
                     Modifier.align(Alignment.CenterEnd).fillMaxHeight().aspectRatio(CaptureShapes.of(last).aspect.coerceIn(1f, 1.5f)).graphicsLayer { alpha = 0.55f + 0.45f * power.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
                         drawContent()
-                        drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = 0f, endX = 30.dp.toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                        drawRect(Brush.horizontalGradient(// (the end of a long name still stands on dark glass)
+                            0f to Color.Transparent, 0.5f to Color.Black.copy(alpha = 0.3f), 1f to Color.Black, startX = 0f, endX = size.width * 0.78f), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                     }
                 )
                 Box(Modifier.fillMaxSize().drawBehind {

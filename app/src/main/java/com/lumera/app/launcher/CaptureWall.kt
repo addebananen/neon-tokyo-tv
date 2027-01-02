@@ -601,7 +601,8 @@ internal object CaptureDemo {
             // (and drawn out to its TV's shape, not cut to it: the NES's squarer screen lost its first and last lines)
             val ch = if (old) h.toFloat() else minOf(h.toFloat(), w / shape) / zoom
             val cw = if (old) w.toFloat() else ch * shape
-            val x = (w - cw) * ((n * 37 % 100) / 100f)
+            // (the first where the character most often stands: from the very left, Cyberpunk's was a yellow wall)
+            val x = (w - cw) * (((n * 37 + 72) % 100) / 100f)
             val y = (h - ch) * ((n * 61 % 100) / 100f)
             val to = if (old) android.graphics.Rect(240, 0, 1680, 1080) else android.graphics.Rect(0, 0, 1920, 1080)
             canvas.drawBitmap(graded(p.second, if (old) n else 0), android.graphics.Rect(x.toInt(), y.toInt(), (x + cw).toInt(), (y + ch).toInt()), to, android.graphics.Paint().apply { isFilterBitmap = !old })
