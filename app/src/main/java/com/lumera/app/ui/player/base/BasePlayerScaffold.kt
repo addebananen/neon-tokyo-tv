@@ -2486,6 +2486,8 @@ fun BasePlayerScaffold(
         LaunchedEffect(osStartEnded, resumedAtMs, runningUp) {
             // (after a run-up: once the picture is whole)
             if (!com.lumera.app.os.NeonOs.osPlayer || isTrailer || resumedAtMs <= 0L || !osStartEnded || runningUp) return@LaunchedEffect
+            // (the picture is still on its way to the whole screen: words over its edge, film round 74)
+            if (runUp != null) androidx.compose.runtime.snapshotFlow { runUpNow.value }.first { it < 0.02f }
             startOverOffered = true
             android.util.Log.i("NeonMoments", "start over offered at $resumedAtMs")
             startOverLeft.snapTo(0f)
@@ -2546,6 +2548,8 @@ fun BasePlayerScaffold(
             var advisoryOn by remember(playbackController) { mutableStateOf(false) }
             LaunchedEffect(osStartEnded, runningUp) {
                 if (!osStartEnded || runningUp) return@LaunchedEffect
+                // (the picture is still on its way to the whole screen: words over its edge, film round 74)
+                if (runUp != null) androidx.compose.runtime.snapshotFlow { runUpNow.value }.first { it < 0.02f }
                 advisoryOn = true
                 android.util.Log.i("NeonMoments", "advisory: $advisory")
                 delay(6_000L)

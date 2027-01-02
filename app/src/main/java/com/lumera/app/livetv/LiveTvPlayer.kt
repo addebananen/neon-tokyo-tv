@@ -1034,7 +1034,7 @@ fun LiveTvPlayer(
                     subtitle = if (shown.isEmpty()) null else {
                         val all = score?.takeIf { it.live && behindMs <= 1_000L && !OsLiveScore.hidden }
                         val fell = all?.let { it.first + it.second } ?: shown.size
-                        if (all != null && fell > shown.size) "${all.words}  \u00B7  ${if (shown.size == 1) "One goal" else "${shown.size} goals"} to see again, the ones before from the start"
+                        if (all != null && fell > shown.size) "${all.words}  \u00B7  ${if (shown.size == 1) "One" else "${shown.size}"} to see again, the rest from the start"
                         else if (shown.size == 1) "One goal so far" else "The goals so far, the last one first"
                     },
                     logo = channel.logo,
