@@ -2798,7 +2798,8 @@ ytn=$(yt_seen)
 sleep 2.5
 yshot yt-home-from-disk
 sleep 9
-yt_log | grep -E "from disk: |kept on disk: " | tail -n 12 > "$OUT/yt-from-disk.txt" 2>&1 || true
+yt_log | grep -E "from disk: |kept on disk: |kept small: |ready from disk" | tail -n 16 > "$OUT/yt-from-disk.txt" 2>&1 || true
+grep "pictures in " "$OUT/yt-from-disk.txt" | tail -n 1 | grep -qE "pictures in [^,]* 0 of" && echo "::warning::Home's first row came back without its pictures ($(grep "pictures in " "$OUT/yt-from-disk.txt" | tail -n 1 | cut -c40-240))"
 grep -qE "home from disk: [1-9]" "$OUT/yt-from-disk.txt" || echo "::warning::Home did not open on its last look after a restart ($(tr '\n' ' ' < "$OUT/yt-from-disk.txt" | cut -c1-200))"
 # What Home leads with, large at its top, and "Play something" beside it: an evening dealt from the
 # page, one video after another (gap critic, 25 Dec: a grid of equal cards gave no answer to "what now?")
@@ -2860,6 +2861,8 @@ if [ ${#YTS[@]} -gt 0 ]; then
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei flight_hold 40 --ei opening_hold 25 --ez warm_test true > /dev/null 2>&1; sleep 1.5
   key DPAD_DOWN; sleep 4
   key DPAD_CENTER
+  # (a playlist's card opens its page: then back, and the one beside it; run 1191)
+  sleep 2; if screen_has "Play all"; then key BACK; sleep 1.5; key DPAD_RIGHT; sleep 4; key DPAD_CENTER; fi
   for i in $(seq 1 30); do yt_log | grep -q "opening: held at" && break; sleep 0.4; done
   # (its frame stands seconds behind on a machine that draws in software)
   sleep 2.5
@@ -2894,6 +2897,8 @@ if [ ${#YTS[@]} -gt 0 ]; then
   key DPAD_RIGHT; sleep 1; key DPAD_CENTER; sleep 1.5
   # (while one plays, a card asks first: play now, or after it)
   screen_has "Play or queue" && key DPAD_CENTER
+  # (a playlist's page: its first video)
+  screen_has "Play all" && { key DPAD_CENTER; sleep 1.5; screen_has "Play or queue" && key DPAD_CENTER; }
   standin_wait "$((ytn + 1))" 1
   key MEDIA_NEXT; sleep 1
   yshot yt-silent-next
@@ -3073,6 +3078,9 @@ key DPAD_DOWN DPAD_DOWN DPAD_CENTER; sleep 1.5
 yshot yt-frames-let-go
 [ "$(yt_log | grep -c "frames: .* let go" || true)" -gt "$fn" ] || echo "::warning::A kept frame could not be let go from its menu"
 key BACK; sleep 1
+# (what one is in the middle of keeps its last picture, for its card and for coming back; critic round 80)
+yt_log | grep "its picture kept" | tail -n 4 > "$OUT/yt-left.txt" 2>&1 || true
+[ -s "$OUT/yt-left.txt" ] || echo "::warning::No video begun kept the picture it was left at"
 # Library signed out: what this TV kept, the videos begun here first (function critic round 18)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab library > /dev/null 2>&1
 sleep 5
@@ -4070,7 +4078,8 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
     adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez tastes_test true > /dev/null 2>&1
     for _ in $(seq 1 20); do yt_log | grep -q "tastes: asked under" && break; sleep 0.5; done
     if yt_log | grep -q "tastes: asked under"; then
-      # (from the menu into the page: what leads, then down to the faces)
+      # (from the menu into the page, which is where it was left, and up to its head: what leads, then down to the faces)
+      for _ in $(seq 1 14); do quick DPAD_UP; done; sleep 1
       key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8; key DPAD_DOWN; sleep 1.2
       key DPAD_CENTER; sleep 0.5; key DPAD_RIGHT; sleep 0.5; key DPAD_CENTER; sleep 0.8
       yshot ytm-who
@@ -4195,6 +4204,23 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   else
     echo "::warning::No channel in the subscriptions could be let lead Home ($(menu_rows | cut -c1-240))"
   fi
+  # (a frame kept out of a video hung over the whole of Home, then Home chooses again; critic round 80)
+  yta --ei frames_seed 6; for i in $(seq 1 15); do sleep 1; yt_log | grep -q "there for the test" && break; done
+  yta --ez frames_page true; sleep 3
+  if card_menu "Open Home on this picture" 2 DPAD_RIGHT && mark_pick "Open Home on this picture"; then
+    yshot yt-frame-lead-menu
+    key DPAD_CENTER; sleep 1.5; key BACK; sleep 1
+    yta --es tab home; sleep 6; for i in $(seq 1 12); do quick DPAD_UP; done; sleep 1.5
+    yshot yt-frame-leads
+    yt_log | grep "home leads with" | tail -n 1 | grep -q "neon-frame" || echo "::warning::A kept frame did not lead Home ($(yt_log | grep "home leads with" | tail -n 1 | cut -c1-200))"
+    yta --ez frames_page true; sleep 3
+    if card_menu "Let Home choose" 2 DPAD_RIGHT && mark_pick "Let Home choose"; then key DPAD_CENTER; sleep 1; else echo "::warning::Home could not be given back what leads it from a kept frame"; fi
+    key BACK; sleep 1
+  else
+    echo "::warning::A kept frame could not be let lead Home ($({ menu_rows; menu_marks; } | tr '\n' ' ' | cut -c1-240))"
+  fi
+  # (and gone: the Library's steps below count its rows)
+  yta --ei frames_seed 0; sleep 1.5
   yta --es tab library; sleep 7
   key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 2
   yshot yt-in-library
@@ -4387,7 +4413,7 @@ if card_menu "Put in your row" 4 && mark_pick "Put in your row"; then
   # (a second one beside it, the first then carried past it, and the row called something of one's own; critic round 78)
   for d in 1 2 3; do
     key DPAD_DOWN; sleep 1
-    card_menu "Put in your row" 1 DPAD_RIGHT && mark_pick "Put in your row" && { key DPAD_CENTER; sleep 1.2; break; }
+    card_menu "Put in your row" 2 DPAD_RIGHT && mark_pick "Put in your row" && { key DPAD_CENTER; sleep 1.2; break; }
   done
   for i in 1 2 3 4 5 6; do quick DPAD_UP; done; key DPAD_DOWN; sleep 1.5
   if card_menu "Move it along" 1 DPAD_LEFT && menu_pick "Move it along"; then

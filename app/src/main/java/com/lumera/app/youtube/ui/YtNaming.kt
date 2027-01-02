@@ -217,7 +217,7 @@ internal fun YtTints(card: com.lumera.app.youtube.YtVideo, /** it has a picture 
     }
     // (its place kept from the start: found a moment later, it pushed another colour in under the focus; critic round 78)
     val all = (if (pictured) listOf<Color?>(null, its) else listOf<Color?>(null)) + TINTS
-    val called = if (pictured) listOf("YouTube\u2019s red", "From its picture", "Sea", "Amber", "Violet") else listOf("As the others", "Sea", "Amber", "Violet")
+    val called = if (pictured) listOf("No colour", "From its picture", "Sea", "Amber", "Violet") else listOf("No colour", "Sea", "Amber", "Violet")
     var held by remember { mutableIntStateOf(-1) }
     // (pressed before the picture's colour is known: taken as it comes, not a press that did nothing; critic round 79)
     var wanted by remember(id) { mutableStateOf(false) }
@@ -232,8 +232,9 @@ internal fun YtTints(card: com.lumera.app.youtube.YtVideo, /** it has a picture 
                     .onFocusChanged { here = it.isFocused; if (it.isFocused) held = i else if (held == i) held = -1 }
                     .drawBehind {
                         if (here) drawCircle(Color.White, size.minDimension / 2f + 4.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx()))
-                        if (i > 0 && c == null) drawCircle(Color.White, size.minDimension / 2f - 1.dp.toPx(), alpha = 0.28f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())) else drawCircle(c ?: LitRed)
-                        if (on || (c == null && i == 1 && wanted)) drawCircle(if (c == null && i == 1) Color.White else Yt.Night, 4.dp.toPx())
+                        // (none of one's own: an empty ring; a red disc there gave no red line; looks critic round 80)
+                        if (c == null) drawCircle(Color.White, size.minDimension / 2f - 1.dp.toPx(), alpha = if (i == 0) 0.6f else 0.28f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())) else drawCircle(c)
+                        if (on || (c == null && i == 1 && wanted)) drawCircle(if (c == null) Color.White else Yt.Night, 4.dp.toPx())
                     }
                     .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClickLabel = called[i]) { if (i == 0 || c != null) { wanted = false; mine.setTint(id, c?.toArgb()) } else wanted = true }
             )

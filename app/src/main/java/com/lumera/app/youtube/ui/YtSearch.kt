@@ -1466,15 +1466,10 @@ private fun SearchResults(
                 ) {
                     items(mine.size, key = { "own:${mine[it].title}" }) { i -> shelf(mine[i], allSongs(mine[i]), if (i == 0) firstRequester else null) }
                     if (ofMusic.isEmpty()) item(key = "wait") { rest() }
-                    // (YouTube's hits are here first: where the music's own answer goes, its shape)
-                    else if (musicComing && best == null) item(key = "music-coming") {
-                        Column(Modifier.padding(horizontal = inset)) {
-                            OsGhostLine(rememberOsBreath(), 96.dp, 13.dp, Modifier.padding(top = 4.dp, bottom = 13.dp))
-                            HitsComing(wide = true, square = true, lines = 0)
-                        }
-                    }
+                    // (YouTube's hits are here first: the music's own answer comes over them once it is there; grey
+                    // plates stood in its place; looks critic round 80)
                     if (best != null) item(key = "top-result") {
-                        Column(Modifier.padding(horizontal = inset)) {
+                        Column(Modifier.padding(horizontal = inset).then(if (com.lumera.app.os.NeonOs.active) Modifier.lateIn(0, 160) else Modifier)) {
                             Text(best.title, style = YtType.rowTitle(16.sp).copy(color = Yt.Text), modifier = Modifier.padding(bottom = 10.dp))
                             val v = best.items.first()
                             YtTopResult(v, if (mine.isEmpty()) firstRequester else null, onOpen = { open(v, best, v.kind == YtVideo.Kind.Music) }, onFocused = { onFocused(v) })
@@ -1571,10 +1566,6 @@ private fun SearchResults(
                         }
                     }
                     part(shortsAt, hits.size)
-                    // (more of it is on its way: its places, so Down never meets the page's bare end)
-                    if (com.lumera.app.os.NeonOs.active && hits.size > 2 && results.rows.any { it.canGrow }) {
-                        items(if (sleeves) 4 else 3, key = { "more-coming$it" }) { CardComing(rememberOsBreath(), Modifier.lateIn(1_200), square = sleeves) }
-                    }
                 }
             }
         }

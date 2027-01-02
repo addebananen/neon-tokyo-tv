@@ -97,12 +97,14 @@ internal class WallSpot(val c: Float, val r: Float, val s: Float = 1f)
 /** The places of a wall hung [how], none of them over the sleeve that plays. */
 internal fun wallSpots(how: WallHang): List<WallSpot> {
     val (cols, rows) = if (how == WallHang.Tilted) (-2..8) to (-2..4) else (-1..7) to (-1..3)
-    val cells = rows.flatMap { r -> cols.map { c -> c to r } }.filterNot { (c, r) -> c in 0..2 && r in 0..2 }
+    // (bare wall behind what the song and its singer are called, and behind the clock: a pale cover ended
+    // through the name; looks critic round 80)
+    val cells = rows.flatMap { r -> cols.map { c -> c to r } }.filterNot { (c, r) -> (c in 0..2 && r in 0..2) || (how != WallHang.Tilted && ((c in 3..6 && r == 0) || (c >= 6 && r == -1))) }
     if (how != WallHang.Mixed) return cells.map { (c, r) -> WallSpot(c.toFloat(), r.toFloat()) }
     // (four in one where there is room for it, one in four round the sleeve; the same wall every time)
-    val large = listOf(3 to -1, 5 to 0, 3 to 1, 6 to 2)
+    val large = listOf(3 to 1, 5 to 1)
     val under = large.flatMapTo(HashSet()) { (c, r) -> listOf(c to r, c + 1 to r, c to r + 1, c + 1 to r + 1) }
-    val small = setOf(0 to -1, 2 to -1, -1 to 1, 1 to 3, -1 to 3, 5 to -1, 7 to 1)
+    val small = setOf(0 to -1, 2 to -1, -1 to 1, 1 to 3, -1 to 3, 4 to -1, 7 to 2)
     return large.map { (c, r) -> WallSpot(c.toFloat(), r.toFloat(), 2f) } + cells.filterNot { it in under }.flatMap { (c, r) ->
         if (c to r !in small) listOf(WallSpot(c.toFloat(), r.toFloat()))
         else listOf(0f to 0f, 0.5f to 0f, 0f to 0.5f, 0.5f to 0.5f).map { (x, y) -> WallSpot(c + x, r + y, 0.5f) }
@@ -393,7 +395,17 @@ private const val WALL_MOST = 90
 internal fun RestWall(covers: List<String>, /** the one playing: large in the middle, so nowhere else */ playing: String?, light: androidx.compose.ui.graphics.ColorFilter?, left: Dp, top: Dp, side: Dp, shown: () -> Float, /** how clear its lowest row is */ foot: () -> Float = { 1f }, place: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit) {
     if (covers.isEmpty()) return
     // (hung another way while it is chosen: the one goes as the other comes)
-    Crossfade(YtRestLook.hang, animationSpec = tween(360), label = "wallHang") { how -> Hung(how, covers, playing, light, left, top, side, shown, foot, place) }
+    // (turned quickly through, only the one it ends on is hung: each press laid one more wall over the last; critic round 80)
+    var how0 by remember { mutableStateOf(YtRestLook.hang) }
+    val turnedAt = remember { longArrayOf(0L) }
+    LaunchedEffect(YtRestLook.hang) {
+        val now = android.os.SystemClock.uptimeMillis()
+        val quick = now - turnedAt[0] < 420L
+        turnedAt[0] = now
+        if (quick) kotlinx.coroutines.delay(200)
+        how0 = YtRestLook.hang
+    }
+    Crossfade(how0, animationSpec = tween(360), label = "wallHang") { how -> Hung(how, covers, playing, light, left, top, side, shown, foot, place) }
 }
 
 @Composable
@@ -425,7 +437,7 @@ private fun Hung(how: WallHang, covers: List<String>, playing: String?, light: a
         if (how == WallHang.Tilted) { rotationZ = -6f; transformOrigin = androidx.compose.ui.graphics.TransformOrigin((left + side / 2).toPx() / size.width, (top + side / 2).toPx() / size.height) }
     }) {
         spots.forEachIndexed { i, at ->
-            val near = if (at.c < 3f) 0.62f else 0.17f
+            val near = if (at.c < 3f) 0.62f else 0.12f
             Box(Modifier.offset(left + (tile + gap) * at.c, top + (tile + gap) * at.r).size((tile + gap) * at.s - gap).graphicsLayer { alpha = if (at.r >= 3f) near * foot() else near; shape = RoundedCornerShape(8.dp); clip = true }.background(Yt.Raised)) {
                 // (its place taken by one that hangs nowhere, so no song's turn moves the whole wall)
                 val here = covers[hung[i].coerceIn(covers.indices)]

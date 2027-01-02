@@ -2,6 +2,7 @@ package com.lumera.app.youtube.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -302,7 +303,7 @@ private fun withOwn(video: YtVideo, place: YtCardMenu.Place, actions: List<Pair<
         if (mine.doorFits(video) && !video.id.startsWith(com.lumera.app.youtube.YtShows.CARD) && com.lumera.app.youtube.YtLocalLists.keyOfCard(video.id) == null && actions.none { it.first == CardAction.RenameList })
             add(CardAction.OwnName to "Your own name and colour")
         // (the channel, show or list, and the video it leads with)
-        if (mine.leadFits(video)) add(CardAction.LeadHome to if (mine.leadsHome()?.id == video.id) "Let Home choose what leads" else "Let it lead Home")
+        if (mine.leadFits(video)) add(CardAction.LeadHome to if (mine.leadsHome()?.id == video.id) "Let Home choose what leads" else if (video.id.startsWith(com.lumera.app.youtube.YtFrames.CARD)) "Open Home on this picture" else "Let it lead Home")
         else if (YtCardMenu.ledBy(video)) add(CardAction.LeadHome to "Let Home choose what leads")
         if (mine.rowFits(video)) add(CardAction.OwnRow to if (mine.inRow(video.id)) "Take out of your row" else "Put in your row")
         if (mine.hangs(video.id)) add(CardAction.Hang to "Take it down from your wall") else if (mine.sleeve(video) != null) add(CardAction.Hang to "Hang on your wall")
@@ -731,6 +732,7 @@ private fun actionsFor(
 }
 
 /** A panel's own pace: most of its way at once, and down softly. */
+private val MENU_OUT = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 1f, 1f)
 private val MENU_EASE = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 /** The first rows of a video card's menu; what isn't here comes after them, as it was put. */
@@ -744,6 +746,7 @@ private val VIDEO_ORDER = listOf(
  * The card menu: the card's picture and name at the top of a glass panel at the right, its
  * actions under it. Back closes it. (No dim over what is behind: the page, or the video, stays.)
  */
+@OptIn(androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
 fun CardMenuSheet(
     video: YtVideo?,
@@ -790,7 +793,7 @@ fun CardMenuSheet(
         if (anchor != null) AnimatedVisibility(
             video != null && !playlists,
             // (behind the panel, not before it: the page was dark for five frames with nothing on it; looks critic round 79)
-            enter = fadeIn(tween(180, 40)), exit = fadeOut(tween(120)),
+            enter = fadeIn(tween(180, 40)), exit = fadeOut(tween(140)),
             modifier = Modifier.fillMaxSize()
         ) {
             Box(Modifier.fillMaxSize()
@@ -843,7 +846,7 @@ fun CardMenuSheet(
         if (com.lumera.app.os.NeonOs.active && scrim && anchor == null) AnimatedVisibility(
             video != null && !playlists,
             // (behind the panel, not before it: the page was dark for five frames with nothing on it; looks critic round 79)
-            enter = fadeIn(tween(180, 40)), exit = fadeOut(tween(120)),
+            enter = fadeIn(tween(180, 40)), exit = fadeOut(tween(140)),
             modifier = Modifier.fillMaxSize()
         ) {
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(
@@ -871,7 +874,8 @@ fun CardMenuSheet(
         androidx.compose.ui.layout.Layout(content = { AnimatedVisibility(
             video != null && !playlists,
             enter = if (com.lumera.app.os.NeonOs.active) fadeIn(tween(120)) + slideInHorizontally(tween(220, easing = MENU_EASE)) { with(density) { 16.dp.roundToPx() } } else fadeIn(tween(160)) + slideInHorizontally(tween(300)) { it / 6 },
-            exit = if (com.lumera.app.os.NeonOs.active) fadeOut(tween(120)) + slideOutHorizontally(tween(120)) { with(density) { 10.dp.roundToPx() } } else fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { it / 8 }
+            // (its words go first, the plate solid meanwhile: its rows lay on the cards' names as through glass; looks critic round 80)
+            exit = if (com.lumera.app.os.NeonOs.active) fadeOut(tween(90, 50, MENU_OUT)) + slideOutHorizontally(tween(90, 50, MENU_OUT)) { with(density) { 10.dp.roundToPx() } } else fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { it / 8 }
         ) {
             val v = last ?: return@AnimatedVisibility
             val party by com.lumera.app.youtube.YtParty.info.collectAsState()
@@ -911,6 +915,7 @@ fun CardMenuSheet(
                 if (sharing) shared = true
                 else if (shared) repeat(6) { delay(50); runCatching { shareRow.requestFocus() } }
             }
+            val words = transition.animateFloat({ tween(if (targetState == androidx.compose.animation.EnterExitState.PostExit) 50 else 0, easing = androidx.compose.animation.core.LinearEasing) }, label = "menuWords") { if (it == androidx.compose.animation.EnterExitState.PostExit && com.lumera.app.os.NeonOs.active) 0f else 1f }
             Column(
                 Modifier
                     .onFocusChanged { inside = it.hasFocus }
@@ -932,6 +937,7 @@ fun CardMenuSheet(
                     // (Neon Tokyo OS: in Now Playing's pane the rows run on to its foot, melting there,
                     // with no band of their own under them: looks critic round 32 found 45 px empty
                     // under the last row, m-133)
+                    .graphicsLayer { alpha = words.value }
                     .padding(top = 14.dp, bottom = if (com.lumera.app.os.NeonOs.active && paneWidth != null) 2.dp else 14.dp)
             ) {
                 // (Neon Tokyo OS: a header of words alone, beside its card, on the rows' words' line:

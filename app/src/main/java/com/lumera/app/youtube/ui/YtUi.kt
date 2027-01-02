@@ -107,6 +107,8 @@ internal fun holdHintFits(v: YtVideo): Boolean =
         v.id != com.lumera.app.youtube.MusicListens.MIX_ID && v.id != com.lumera.app.youtube.YtSession.CARD && !v.id.startsWith(com.lumera.app.youtube.MusicListens.ARTIST_MIX) && !v.id.startsWith(com.lumera.app.youtube.MusicDiary.CARD)
 val LocalFocusSink = androidx.compose.runtime.staticCompositionLocalOf<(FocusRequester) -> Unit> { {} }
 /** Neon Tokyo OS: how wide a row's lying cards are where it stands among others of a size of their own (the search's grid). */
+/** The width those cards are on their way to. */
+internal val LocalYtCardWhole = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
 internal val LocalYtCardWidth = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
 /** False while a screen (a video, the music, a channel) covers the tabs: loops under it pause. */
 val LocalTabsShown = androidx.compose.runtime.compositionLocalOf { true }
@@ -130,6 +132,8 @@ object Yt {
     val Deep: Color get() = if (os) look.deep else Color(0xFF0A0A0A)
     val Panel: Color get() = if (os) look.panel else Color(0xF2181818)
     val Raised: Color get() = if (os) look.raised else Color(0xFF212121)
+    /** A card whose picture is on its way, the same for every one of them. */
+    val Waits: Color get() = androidx.compose.ui.graphics.lerp(Raised, Color(0xFF141B2A), 0.5f)
     val Line = Color(0x1FFFFFFF)
     val Text = Color(0xFFF1F1F1)
     val Muted: Color get() = if (os) look.muted else Color(0xFFA0A0A0)
@@ -441,6 +445,13 @@ internal suspend fun restThenWarm(v: YtVideo, page: Boolean = false, rest: Long 
     delay(rest)
     if (!page && com.lumera.app.youtube.YtPlayback.warmedALot) delay(500)
     while (!(if (page) com.lumera.app.youtube.YtPagesKept.warm(v) else com.lumera.app.youtube.YtPlayback.warm(v))) delay(1_500)
+    // (a card that plays at the press, its music never opened as a page: its first song; critic round 80)
+    val plays = when (v.id) {
+        com.lumera.app.youtube.YtSession.CARD -> com.lumera.app.youtube.YtSession.now()?.song
+        com.lumera.app.youtube.MusicListens.MIX_ID -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lumera.app.youtube.MusicListens.mixSongs().firstOrNull() }
+        else -> null
+    }
+    if (page && plays != null) while (!com.lumera.app.youtube.YtPlayback.warm(plays)) delay(1_500)
 }
 
 /** [b] over the whole of it, its middle kept, as a picture that is cropped to its card. */
@@ -515,7 +526,10 @@ fun YtCard(
     val dimmed by remember { androidx.compose.runtime.derivedStateOf { dim.value < 1f } }
     val density = LocalDensity.current
     val context = LocalContext.current
-    val pxW = with(density) { width.roundToPx() }
+    // (a card on its way to another size is asked for, and its words are set, as it will be: each step of the
+    // way asked for a picture of its own, and the words kept the cut of the smaller card; critics round 80)
+    val whole = if (vertical || channel || square) width else LocalYtCardWhole.current ?: width
+    val pxW = with(density) { whole.roundToPx() }
     // Neon Tokyo OS: a picture that never comes (or a card that names none) gives way to the
     // still every video has (looks critic round 7: a channel's Shorts stood as empty tiles)
     val fallback = if (com.lumera.app.os.NeonOs.active && video.playable && video.id.length == 11) "https://i.ytimg.com/vi/${video.id}/hqdefault.jpg" else null
@@ -523,9 +537,12 @@ fun YtCard(
     // (Neon Tokyo OS: a Short whose still is one flat tone, a white first frame, shows a frame from
     // its middle instead: looks critic round 35 found a pure white tile in the Shorts row, m-91)
     var flat by remember(video.id) { mutableStateOf(false) }
-    val request = remember(video.thumb, cover, pxW, broken, flat) {
+    // (in Continue watching, and wherever else that row's cards stand, the picture it was left on: [com.lumera.app.youtube.YtLastFrame])
+    val leftOn = if (com.lumera.app.os.NeonOs.active && !square && !vertical && !channel && LocalYtPlaceRow.current == LEFT_ROW && begun(video))
+        com.lumera.app.youtube.YtLastFrame.news.collectAsState().value.let { n -> remember(video.id, n) { com.lumera.app.youtube.YtLastFrame.of(video.id) } } else null
+    val request = remember(video.thumb, cover, pxW, broken, flat, leftOn) {
         ImageRequest.Builder(context)
-            .data(if (flat) "https://i.ytimg.com/vi/${video.id}/hq2.jpg" else if (broken) fallback else (cover ?: video.thumb?.takeIf { it.isNotBlank() } ?: fallback))
+            .data(if (leftOn != null && !broken) leftOn else if (flat) "https://i.ytimg.com/vi/${video.id}/hq2.jpg" else if (broken) fallback else (cover ?: video.thumb?.takeIf { it.isNotBlank() } ?: fallback))
             .size(pxW, (pxW / ratio).toInt())
             // The video's picture stays up while the real cover comes in over it: no empty blink
             .apply { if (cover != null) video.thumb?.let { placeholderMemoryCacheKey(it) } }
@@ -540,10 +557,12 @@ fun YtCard(
     val waitBreath = if (com.lumera.app.os.NeonOs.active && !picCame) loadingBreath() else null
     // (what it looked like when Home was kept, a stamp of it: drawn large it is the picture out of focus, and
     // the sharp one comes in over it; every cold start stood on flat plates; critic round 79)
-    val stamp = if (com.lumera.app.os.NeonOs.active && !picCame && !channel && !vertical) remember(video.id) { com.lumera.app.youtube.YtSmall.of(video.id) } else null
-    val waitTint = if (com.lumera.app.os.NeonOs.active) remember(video.channel, video.title) {
-        androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(video.channel.ifBlank { video.title }.ifBlank { "?" }), Yt.Raised, 0.8f)
-    } else Yt.Raised
+    // (it lies there until the sharp one has come all the way: let go of as that one began to come, the card was an
+    // empty plate once more in between; walks 1191 to 1199)
+    var stamp by remember(video.id) { mutableStateOf(if (com.lumera.app.os.NeonOs.active && !channel && !vertical) com.lumera.app.youtube.YtSmall.of(video.id) else null) }
+    if (stamp != null && picCame) LaunchedEffect(video.id) { repeat(3) { androidx.compose.runtime.withFrameNanos { } }; delay(400); stamp = null }
+    // (one quiet colour for them all: a row of tinted plates read as covers that had failed; looks critic round 80)
+    val waitTint = if (com.lumera.app.os.NeonOs.active) Yt.Waits else Yt.Raised
     Column(
         modifier
             .keepsPlace(video.key)
@@ -587,7 +606,7 @@ fun YtCard(
                 // reads as cards on their way, not empty navy squares: looks critic round 22)
                 .then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind {
                     drawRect(Yt.Raised)
-                    if (stamp != null) { drawStamp(stamp); return@drawBehind }
+                    stamp?.let { drawStamp(it); return@drawBehind }
                     drawRect(waitTint, alpha = waitBreath?.value ?: 1f)
                     // (a sleeve still to come is a plain breathing plate: a row of play marks on grey
                     // read as pictures that failed; looks critic round 40, m-144)
@@ -744,9 +763,8 @@ fun YtCard(
         val under = if (osTitle && !square && !channel && video.kind == YtVideo.Kind.Video) 9.dp else 4.dp
         val rowLines = LocalYtRowLines.current
         var ownLines by remember(video.title) { androidx.compose.runtime.mutableIntStateOf(2) }
-        // (on the calm pages a title is one line until the focus is on it; room for two is kept: critic round 76)
+        // (two lines at rest too, in the room the row keeps for them: names were cut after three words; looks critic round 80)
         val calm = LocalYtCalm.current && osTitle && !channel
-        val brief = calm && !focused
         val ownName = LocalYtOwnChannel.current
         var plainTitle by remember(video.title) { mutableStateOf(false) }
         val cjkTitle = remember(video.title) { osTitle && video.title.any { c -> Character.UnicodeScript.of(c.code).let { it == Character.UnicodeScript.HAN || it == Character.UnicodeScript.HIRAGANA || it == Character.UnicodeScript.KATAKANA || it == Character.UnicodeScript.HANGUL } } }
@@ -768,21 +786,11 @@ fun YtCard(
         } else video.title
         // (a title still cut once it's broken simply ends on its last whole word: looks critic round 31
         // found "Gamin…" and "70s …" on cards)
-        var cutTitle by remember(titleText) { mutableStateOf<String?>(null) }
+        var cutTitle by remember(titleText, whole) { mutableStateOf<String?>(null) }
         // (the cut title set again in balanced lines, the simple breaking kept only should the
         // balanced lines not hold it: looks critic round 36 found one word alone on the cut line, m-115)
-        var cutPlain by remember(titleText) { mutableStateOf(false) }
-        if (brief) {
-            var cut by remember(titleText) { mutableStateOf<String?>(null) }
-            val line = remember(titleText) { titleText.replace('\n', ' ') }
-            Text(
-                cut ?: line,
-                style = Yt.body(13.sp, Yt.Text, FontWeight.Medium).copy(lineHeight = 17.sp, lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None)),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                onTextLayout = { r -> if (cut == null && r.lineCount > 0 && r.isLineEllipsized(0)) cutAtWord(line, r.getLineStart(0), r.getLineEnd(0, visibleEnd = true))?.let { cut = it } },
-                modifier = (if (tint != null) Modifier.ownColour(tint) else Modifier).graphicsLayer { alpha = (0.78f + 0.22f * lift) * (voice?.value ?: 1f); translationY = under.toPx() * lift }
-            )
-        } else Text(
+        var cutPlain by remember(titleText, whole) { mutableStateOf(false) }
+        Text(
             // (and " - " keeps to the words after it, as in the player: looks critic round 12 found
             // "THE LEGEND OF ZELDA -" hanging at a card's line end, m-92/91/106)
             // (only a short last word kept with the one before it, and the two lines balanced:
@@ -829,7 +837,9 @@ fun YtCard(
             onTextLayout = { r ->
                 if (osTitle) ownLines = r.lineCount.coerceIn(1, 2)
                 if (osTitle) rowLines?.let { rl -> val n = r.lineCount.coerceAtMost(2); if (n > rl.intValue) rl.intValue = n }
-                if (cutTitle != null && !cutPlain && !cjkTitle && (r.hasVisualOverflow || brokeInWord(r))) cutPlain = true
+                // (on its way to another size: cut once it has it)
+                if (width != whole) {}
+                else if (cutTitle != null && !cutPlain && !cjkTitle && (r.hasVisualOverflow || brokeInWord(r))) cutPlain = true
                 else if (osTitle && !plainTitle && !cjkTitle && (r.hasVisualOverflow || (r.lineCount >= 2 && r.getLineEnd(0, visibleEnd = true) <= 4) || brokeInWord(r))) plainTitle = true
                 // (a Short's title too, upright in its tile: function and looks critics round 32 found
                 // a word cut midway and a comma before the dots there, m-91/m-92)
@@ -873,7 +883,7 @@ fun YtCard(
         if (sub.isNotEmpty() && !vertical) {
             // OS: a line too long for the card gives up its last part (how long ago) rather than
             // being cut mid-word ("3 months a…")
-            var parts by remember(sub, mark) {
+            var parts by remember(sub, mark, whole) {
                 mutableStateOf(
                     if (!com.lumera.app.os.NeonOs.active) sub.split(" • ")
                     // OS: some lists (Up next) give the parts apart by wide spaces or lines, not dots,
@@ -911,7 +921,7 @@ fun YtCard(
             val subLine = parts.joinToString(if (com.lumera.app.os.NeonOs.active) "  \u00B7  " else " • ")
             // (and a line that can give up nothing more ends at a word, without an open bracket
             // before its dots: looks critic round 36 found "Neon City Pop (…", m-108)
-            var cutSub by remember(subLine) { mutableStateOf<String?>(null) }
+            var cutSub by remember(subLine, whole) { mutableStateOf<String?>(null) }
             // (Neon Tokyo OS: the first visits' word of what holding OK does, on the card it is about)
             val hinted = com.lumera.app.os.NeonOs.active && focused && holdHintOn.value && holdHintFits(video)
             if (hinted) Text("Hold OK: play next, save", style = Yt.body(11.5.sp, Color.White, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { translationY = under.toPx() * lift })
@@ -922,7 +932,7 @@ fun YtCard(
                 overflow = TextOverflow.Ellipsis,
                 // (an ellipsis on the line doesn't always count as overflow: ask the line itself too)
                 onTextLayout = {
-                    if (com.lumera.app.os.NeonOs.active && cutSub == null && (it.hasVisualOverflow || (it.lineCount > 0 && it.isLineEllipsized(0)))) {
+                    if (com.lumera.app.os.NeonOs.active && width == whole && cutSub == null && (it.hasVisualOverflow || (it.lineCount > 0 && it.isLineEllipsized(0)))) {
                         val shorter = (if (keepsAge) withoutViews(parts) else null) ?: ytShorter(parts)
                         if (shorter != parts) parts = shorter
                         else if (it.lineCount > 0) cutAtWord(subLine, it.getLineStart(0), it.getLineEnd(0, visibleEnd = true))?.let { c -> cutSub = c }
@@ -931,10 +941,13 @@ fun YtCard(
                 modifier = Modifier.padding(top = 2.dp).graphicsLayer { alpha = voice?.value ?: 1f; translationY = under.toPx() * lift }
             )
         }
-        val spare = if (calm) (if (brief) 1 else 2 - ownLines) else if (osTitle) (rowLines?.intValue?.coerceIn(1, 2) ?: 2) - ownLines else 0
+        val spare = if (calm) 2 - ownLines else if (osTitle) (rowLines?.intValue?.coerceIn(1, 2) ?: 2) - ownLines else 0
         if (spare > 0) Spacer(Modifier.height(with(density) { 17.sp.toDp() * spare }))
     }
 }
+
+/** The row of what was begun here. */
+private const val LEFT_ROW = "Continue watching"
 
 /** Neon Tokyo OS: a video its card knows was begun and not finished. */
 private fun begun(v: YtVideo): Boolean = v.kind == YtVideo.Kind.Video && v.watchedPercent in 1..94 && v.durationMs > 180_000L && !v.isLive && !v.isShorts && v.channel.isNotBlank() &&
@@ -1340,9 +1353,9 @@ fun YtSkeletonRows(
 
 /** Nothing at first, and there only once the wait is one: what is mostly quicker than that never shows as grey plates. */
 @Composable
-internal fun Modifier.lateIn(afterMs: Long = 900): Modifier {
+internal fun Modifier.lateIn(afterMs: Long = 900, over: Int = 260): Modifier {
     val late = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { delay(afterMs); late.animateTo(1f, tween(260)) }
+    LaunchedEffect(Unit) { delay(afterMs); late.animateTo(1f, tween(over)) }
     return graphicsLayer { alpha = late.value }
 }
 

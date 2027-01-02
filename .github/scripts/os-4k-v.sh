@@ -16,7 +16,8 @@ v_ask() {
   v_say assist:say "$1"
   v_wait "$2 in " "$b" 20 || fail "\"$1\" was not taken for $2: $(adb logcat -d -s NeonAssist:I | tail -n 1)"
   # (the words come after what it does first; told in the log as they stand)
-  v_wait "the words stand" "$w" 12 || echo "::warning::no words stood for \"$1\""
+  # (what opens brings itself: no words then)
+  [ "$2" = Play ] || v_wait "the words stand" "$w" 12 || echo "::warning::no words stood for \"$1\""
   sleep "${4:-2}"
   [ -n "${3:-}" ] && v_shot "$3"
   return 0
@@ -70,6 +71,8 @@ for x in "film 0.42 drar-ner-filmen" "film 1.0 filmen-framme" "game 0.84 drar-in
 done
 
 # ---- The film asked for opens on its page, and a timer over it goes out of the way ----
+# (the made-up meeting twelve minutes in had its last minute just here, run 1200, and is rightly told over a film)
+v_say assist:face "day 200"; sleep 1
 v_say assist:face "timer 400 600 pasta"; sleep 1
 v_ask "jag vill se interstellar" Play
 sleep 24; v_shot rost-interstellar-oppnad
