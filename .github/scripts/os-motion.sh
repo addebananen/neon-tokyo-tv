@@ -1095,7 +1095,7 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb logcat -d -s NeonLive:* | grep "score: " | tail -n 2 >> "$OUT/live-score-log.txt"
   grep -q "score: SHL: Luleå – Frölunda 2 – 1 live" "$OUT/live-score-log.txt" || echo "::warning::The hockey match on now never showed its score on the banner"
   grep -q "score: Goal for Luleå" "$OUT/live-score-log.txt" || echo "::warning::A goal while watching never said so"
-  sleep 6
+  sleep 9
   # Right brings the banner back over the running picture; Right again looks ahead: what comes
   # next on the channel, when, and "OK Remind me"
   adb logcat -c
@@ -1115,7 +1115,8 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   # Left back to now ("OK Start over": the channel keeps its past); OK plays what is on from its
   # start, off the archive: the banner says so, with the mark where the picture is and how far
   # behind live; Right goes back to live
-  key DPAD_LEFT; sleep 0.4
+  # (the banner gone and called up again: on now, however far ahead it was)
+  sleep 8; key INFO; sleep 0.4
   adb logcat -c
   key DPAD_CENTER; sleep 2.6
   lshot live-channel-from-start
@@ -1987,6 +1988,8 @@ adb logcat -c
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab home --ez nt_folds true > /dev/null 2>&1; sleep 9
 key DPAD_RIGHT; sleep 1
 # (Down keeps to its column, so the row's second title or its first)
+# (the rows a moment later than the rail on a slow machine: into them once more)
+focus_seek "The Bear" DPAD_DOWN 4 || { key DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 6; key DPAD_RIGHT; sleep 1.5; }
 if focus_seek "The Bear" DPAD_DOWN 4 && { key DPAD_LEFT; sleep 1; focus_seek "Arrival" DPAD_LEFT 1; }; then
   sleep 1.5; adb exec-out screencap -p > "$OUT/fold-row.png"
   adb shell settings put global animator_duration_scale 5; sleep 0.5

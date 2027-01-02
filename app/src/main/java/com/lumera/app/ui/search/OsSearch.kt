@@ -1641,7 +1641,8 @@ private fun OsPosterCell(
             // (the kind only where the titles are of both: "Film · 2021" under every poster of a
             // Films search said nothing, critic film round 23)
             // (one's own stamped ones: the day they were seen, critic film round 72)
-            OsCalled.days[m.id] ?: (if (part != null) listOfNotNull(year, osShortPart(part, year))
+            // (after its tick the day alone: "Seen 10 M\u2026" did not fit beside it)
+            OsCalled.days[m.id]?.removePrefix("Seen ")?.removePrefix("in ")?.replaceFirstChar { it.uppercaseChar() } ?: (if (part != null) listOfNotNull(year, osShortPart(part, year))
             else listOfNotNull((if (m.type == "series" || m.type == "anime") "Series" else "Film").takeIf { kindShown || year == null }, year)).joinToString(" · "),
             overflow = TextOverflow.Ellipsis,
             fontFamily = GlassFamily, fontSize = 11.sp, lineHeight = 14.sp,

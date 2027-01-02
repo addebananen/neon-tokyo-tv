@@ -830,6 +830,8 @@ fun LiveTvPlayer(
                     // on, held on in steps (a step each third repeat, about four a second); live,
                     // fast-forward has nothing ahead of it
                     if (osLive && replayKey) {
+                        // (the past, not what comes: the banner went on telling of the programme looked ahead to)
+                        ahead = 0
                         val back = code == AndroidKeyEvent.KEYCODE_MEDIA_REWIND || code == AndroidKeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD
                         val behindNow = fromStart != 0L || behindMs > 0L || pausedSince != 0L
                         val r = e.nativeKeyEvent.repeatCount
@@ -988,7 +990,8 @@ fun LiveTvPlayer(
                 // (played on behind live with the banner up, the banner's bar says how far; the
                 // pill stands back till it goes, critic film round 10; paused, it stays)
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = pausedSince != 0L || !banner || stepMs != 0L || stepGoal != null,
+                    // (a reminder come due has that corner: the two lay over each other)
+                    visible = (due == null || typed.isNotEmpty()) && (pausedSince != 0L || !banner || stepMs != 0L || stepGoal != null),
                     enter = fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 300)),
                     exit = fadeOut(androidx.compose.animation.core.tween(150)),
                     modifier = Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp)
