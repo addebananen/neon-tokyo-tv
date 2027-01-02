@@ -75,15 +75,15 @@ internal object YtSmall {
         return rows.flatMap { r -> r.items.take(A_ROW) }.filter { it.id.isNotBlank() && !it.thumb.isNullOrBlank() }.distinctBy { it.id }.take(MOST - 2)
     }
 
-    /** The stamps of [page]'s cards, from what the box already has of them: nothing is fetched for it. */
+    /** The stamps of [page]'s cards, from what the box already has of them: nothing is fetched for it but the first two rows'. */
     suspend fun keep(context: Context, dir: File, page: KeptPages.Page, lead: YtVideo?) {
         val cards = wanted(page)
         val keys = cards.map { it.id } + listOfNotNull(lead?.let { leadKey(it.id) })
         if (keys == held || cards.isEmpty()) return
         val loader = coil.Coil.imageLoader(context)
-        suspend fun stamp(url: String): Bitmap? = runCatching {
+        suspend fun stamp(url: String, fetch: Boolean = false): Bitmap? = runCatching {
             val r = loader.execute(coil.request.ImageRequest.Builder(context).data(url).size(WIDE, WIDE * 9 / 16).scale(coil.size.Scale.FILL).allowHardware(false)
-                .networkCachePolicy(coil.request.CachePolicy.DISABLED).memoryCachePolicy(coil.request.CachePolicy.DISABLED).build())
+                .networkCachePolicy(if (fetch) coil.request.CachePolicy.ENABLED else coil.request.CachePolicy.DISABLED).memoryCachePolicy(coil.request.CachePolicy.DISABLED).build())
             ((r as? coil.request.SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
                 // (YouTube's grey "no picture" is no picture)
                 ?.takeIf { !(it.width == 120 && it.height == 90) }
@@ -101,9 +101,11 @@ internal object YtSmall {
         }
         lead?.let { l -> frames["${l.id}|large"]?.takeIf { it.isNotEmpty() }?.let { take(leadKey(l.id), stamp(it)) } }
         var fresh = got.size
+        // (what Home opens on is never an empty plate: kept before its pictures had come, it was; walk 1191)
+        val seen = page.rows.take(2).flatMap { it.items.take(5) }.map { it.id }.toSet()
         // (those one is in the middle of stand on the picture they were left on, another each time: [YtLastFrame])
         val begun = page.extras["resume"]?.items.orEmpty().mapNotNull { v -> YtLastFrame.of(v.id)?.let { v.id to it } }.toMap()
-        cards.forEach { v -> val own = begun[v.id]; if (own != null) { val b4 = packed[v.id]; take(v.id, stamp(own)); if (b4 == null || got.lastOrNull()?.second?.contentEquals(b4) != true) fresh++; return@forEach }; val was = packed[v.id]?.takeIf { stamps.containsKey(v.id) }; if (was != null) got += v.id to was else { take(v.id, stamp(v.thumb!!)); if (got.lastOrNull()?.first == v.id) fresh++ } }
+        cards.forEach { v -> val own = begun[v.id]; if (own != null) { val b4 = packed[v.id]; take(v.id, stamp(own)); if (b4 == null || got.lastOrNull()?.second?.contentEquals(b4) != true) fresh++; return@forEach }; val was = packed[v.id]?.takeIf { stamps.containsKey(v.id) }; if (was != null) got += v.id to was else { take(v.id, stamp(v.thumb!!, v.id in seen)); if (got.lastOrNull()?.first == v.id) fresh++ } }
         if (got.size < minOf(4, cards.size) || (fresh == 0 && got.map { it.first } == held)) return
         // (only what the page still shows stays in memory)
         val now = got.map { it.first }.toSet()

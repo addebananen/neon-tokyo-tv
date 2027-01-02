@@ -2768,6 +2768,8 @@ if [ ${#YTS[@]} -gt 0 ]; then
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei flight_hold 40 --ei opening_hold 25 --ez warm_test true > /dev/null 2>&1; sleep 1.5
   key DPAD_DOWN; sleep 4
   key DPAD_CENTER
+  # (a playlist's card opens its page: then back, and the one beside it; run 1191)
+  sleep 2; if screen_has "Play all"; then key BACK; sleep 1.5; key DPAD_RIGHT; sleep 4; key DPAD_CENTER; fi
   for i in $(seq 1 30); do yt_log | grep -q "opening: held at" && break; sleep 0.4; done
   # (its frame stands seconds behind on a machine that draws in software)
   sleep 2.5
@@ -2802,6 +2804,8 @@ if [ ${#YTS[@]} -gt 0 ]; then
   key DPAD_RIGHT; sleep 1; key DPAD_CENTER; sleep 1.5
   # (while one plays, a card asks first: play now, or after it)
   screen_has "Play or queue" && key DPAD_CENTER
+  # (a playlist's page: its first video)
+  screen_has "Play all" && { key DPAD_CENTER; sleep 1.5; screen_has "Play or queue" && key DPAD_CENTER; }
   standin_wait "$((ytn + 1))" 1
   key MEDIA_NEXT; sleep 1
   yshot yt-silent-next
@@ -3966,7 +3970,8 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
     adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez tastes_test true > /dev/null 2>&1
     for _ in $(seq 1 20); do yt_log | grep -q "tastes: asked under" && break; sleep 0.5; done
     if yt_log | grep -q "tastes: asked under"; then
-      # (from the menu into the page: what leads, then down to the faces)
+      # (from the menu into the page, which is where it was left, and up to its head: what leads, then down to the faces)
+      for _ in $(seq 1 14); do quick DPAD_UP; done; sleep 1
       key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8; key DPAD_DOWN; sleep 1.2
       key DPAD_CENTER; sleep 0.5; key DPAD_RIGHT; sleep 0.5; key DPAD_CENTER; sleep 0.8
       yshot ytm-who
@@ -4106,6 +4111,8 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   else
     echo "::warning::A kept frame could not be let lead Home ($({ menu_rows; menu_marks; } | tr '\n' ' ' | cut -c1-240))"
   fi
+  # (and gone: the Library's steps below count its rows)
+  yta --ei frames_seed 0; sleep 1.5
   yta --es tab library; sleep 7
   key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 2
   yshot yt-in-library
@@ -4298,7 +4305,7 @@ if card_menu "Put in your row" 4 && mark_pick "Put in your row"; then
   # (a second one beside it, the first then carried past it, and the row called something of one's own; critic round 78)
   for d in 1 2 3; do
     key DPAD_DOWN; sleep 1
-    card_menu "Put in your row" 1 DPAD_RIGHT && mark_pick "Put in your row" && { key DPAD_CENTER; sleep 1.2; break; }
+    card_menu "Put in your row" 2 DPAD_RIGHT && mark_pick "Put in your row" && { key DPAD_CENTER; sleep 1.2; break; }
   done
   for i in 1 2 3 4 5 6; do quick DPAD_UP; done; key DPAD_DOWN; sleep 1.5
   if card_menu "Move it along" 1 DPAD_LEFT && menu_pick "Move it along"; then

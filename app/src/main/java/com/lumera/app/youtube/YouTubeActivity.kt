@@ -2308,6 +2308,7 @@ class YouTubeActivity : ComponentActivity() {
         if (intent?.hasExtra("frames_seed") == true && ciBox) {
             val many = intent.getIntExtra("frames_seed", 0)
             intent.removeExtra("frames_seed")
+            if (many == 0) YtFrames.now().forEach { YtFrames.drop(it.key) }
             val from = model.home.value.rows.flatMap { it.items }.filter { it.playable && it.id.length == 11 && !it.isShorts }.distinctBy { it.id }.take(many)
             lifecycleScope.launch {
                 from.forEachIndexed { i, v ->
