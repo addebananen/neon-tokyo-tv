@@ -156,7 +156,7 @@ internal class SheetScene(stage: AlbumStage) : AlbumScene(stage) {
         val pw = Math.round(p.w * fit(p)).toFloat()
         val ph = Math.round(p.h * fit(p)).toFloat()
         // (beside the clock in the corner, and a little over the middle)
-        val x = Math.round(if (stage.look.clock) max((w - pw) / 2, min(716f * s, w - pw - 120f * s)) else (w - pw) / 2).toFloat()
+        val x = Math.round(if (stage.look.clock) max((w - pw) / 2, min(820f * s, w - pw - 120f * s)) else (w - pw) / 2).toFloat()
         val y = Math.round(h * 0.455f - ph / 2).toFloat().coerceAtLeast(70f * s)
         return RectF(x, y, x + pw, y + ph)
     }
@@ -266,15 +266,16 @@ internal class SheetScene(stage: AlbumStage) : AlbumScene(stage) {
             if (k >= 1f && b.width == big.width().roundToInt()) c.drawBitmap(b, big.left, big.top, laid) else c.drawBitmap(b, null, place, laid)
         }
         // When, under it, as it stands there
-        stage.wordsFor(f.pic.photo)?.let {
-            val a = ((k - 0.7f) / 0.3f).coerceIn(0f, 1f) * stage.fine * stage.saidBy
-            if (it == f.pic.photo.words) { stage.hand(c, it, big.centerX(), big.bottom + 30f * s + 104f * s, big.width(), 92f * s, Color.WHITE, 0.94f * a, middle = true); return@let }
+        val own = f.pic.photo.words
+        val a = ((k - 0.7f) / 0.3f).coerceIn(0f, 1f) * stage.fine * stage.saidBy
+        if (own != null) stage.hand(c, own, big.centerX(), big.bottom + 30f * s + 96f * s, big.width(), 92f * s, Color.WHITE, 0.96f * a, middle = true)
+        stage.whenFor(f.pic.photo)?.let {
             val ink = if (AlbumDeck.isMemory(it)) stage.ink else stage.small
             ink.textAlign = Paint.Align.CENTER
             ink.textSize = 50f * s
             ink.color = Color.WHITE
             ink.alpha = (225 * a).roundToInt()
-            c.drawText(it, big.centerX(), big.bottom + 30f * s + 92f * s, ink)
+            c.drawText(it, big.centerX(), big.bottom + 30f * s + (if (own != null) 168f else 92f) * s, ink)
         }
     }
 

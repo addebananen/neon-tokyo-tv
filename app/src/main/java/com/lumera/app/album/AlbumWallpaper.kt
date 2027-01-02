@@ -58,7 +58,7 @@ internal object AlbumWallpaper {
     fun halves(photo: Photo, w: Int = W, h: Int = H) = photo.aspect in 0.4f..(w * 0.5f / h) && photo.w >= w * (0.5f + SEAM / 2) && photo.h >= h * 0.996f
 
     /** How wide the two go over into each other, of the screen: a dark line between them split the wall (whole-OS critic, round 66). */
-    const val SEAM = 0.05f
+    const val SEAM = 0.02f
 
     private fun half(photo: Photo, w: Int, h: Int) = max(w * (0.5f + SEAM / 2) / photo.w, h.toFloat() / photo.h).coerceAtMost(1f)
 
@@ -143,12 +143,14 @@ internal object AlbumWallpaper {
             // hasn't the pixels is (a boy's mouth was behind a tile, and a guest's whole face under the clock, critic 5)
             // (for somebody the picture is of: not for a poster over a street)
             // (and so for one whose hair the top of the screen cut, critic 8)
-            if ((photo.heads?.let { f -> (0 until f.size / 3).maxOf { f[it * 3 + 2] } } ?: 0f) >= 0.03f && (!clear(photo, best, w, h) || cropped(photo, best, w, h))) for (i in 1..5) {
+            most -= 0.5f * cut(photo, best, w, h)
+            if ((photo.heads?.let { f -> (0 until f.size / 3).maxOf { f[it * 3 + 2] } } ?: 0f) >= 0.03f && (!clear(photo, best, w, h) || cut(photo, best, w, h) > 0f)) for (i in 1..5) {
                 val k = cover * (1f - 0.05f * i)
                 val at = best(photo, k, w, h)
-                val free = clear(photo, at, w, h) && !cropped(photo, at, w, h)
-                val v = worth(photo, at, w, h) - 0.9f * (1f - k / cover)
-                if (free || v > most + 0.12f) { most = v; best = at }
+                val cut = cut(photo, at, w, h)
+                val free = clear(photo, at, w, h) && cut <= 0f
+                val v = worth(photo, at, w, h) - 0.9f * (1f - k / cover) - 0.5f * cut
+                if (free || v > most + 0.04f) { most = v; best = at }
                 if (free) break
             }
             return best
@@ -251,15 +253,15 @@ internal object AlbumWallpaper {
         return seen(photo, at, w, h, part).all { it }
     }
 
-    /** Whether the top of the screen goes through the hair of one of those [photo] is of, where the picture itself has all of it. */
-    private fun cropped(photo: Photo, at: Place, w: Int, h: Int): Boolean {
-        val f = photo.heads ?: return false
+    /** How much of the hair of one of those [photo] is of the top of the screen cuts off, in heads, where the picture itself has more of it. */
+    private fun cut(photo: Photo, at: Place, w: Int, h: Int): Float {
+        val f = photo.heads ?: return 0f
         val most = (0 until f.size / 3).maxOf { f[it * 3 + 2] }
         val top = (h - photo.h * at.k) * at.y
-        return (0 until f.size / 3).any { i ->
+        return (0 until f.size / 3).maxOf { i ->
             val d = f[i * 3 + 2] * photo.w
-            val hair = f[i * 3 + 1] * photo.h - 1.55f * d
-            f[i * 3 + 2] >= 0.45f * most && hair >= 0f && top + hair * at.k < 0f
+            val hair = (f[i * 3 + 1] * photo.h - 2.2f * d).coerceAtLeast(0f)
+            if (f[i * 3 + 2] >= 0.45f * most) (-(top + hair * at.k) / (d * at.k)).coerceIn(0f, 2f) else 0f
         }
     }
 

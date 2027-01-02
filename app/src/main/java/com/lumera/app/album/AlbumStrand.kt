@@ -28,6 +28,9 @@ internal class Strand<T : Strand.Thing>(
     private var push = 0f
     private var pace = 0f
 
+    /** Nothing of what was asked for with the remote is left to go. */
+    val settledDown: Boolean get() = kotlin.math.abs(push) < 0.5f && kotlin.math.abs(pace) < 1f
+
     /** By so much; how much more it then has to go than before. */
     fun shove(by: Float): Float { val was = push; push = (push + by).coerceIn(-span * 1.5f, span * 1.5f); return push - was }
 

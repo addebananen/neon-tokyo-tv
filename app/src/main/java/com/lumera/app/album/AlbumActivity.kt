@@ -32,7 +32,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     enum class Tab(val title: String) { View("View"), Photos("Pictures"), Details("Details") }
     enum class Row { Tabs, Cards, Actions }
     /** What can be done with the picture in focus. */
-    enum class Act(val title: String) { Home("Put on Home"), Pair("Side by side"), Move("Move it"), Daily("New each morning"), Down("Take down"), Look("Make a look of it"), Words("Write on it"), Remove("Remove"), PutBack("Put it back") }
+    enum class Act(val title: String) { Home("Put on Home"), Pair("Side by side"), Move("Move it"), Daily("New each day"), Down("Take down"), Look("Make a look of it"), Words("Write on it"), Remove("Remove"), PutBack("Put it back") }
 
     private var dressing = false
     /** The picture somebody is writing on. */

@@ -76,7 +76,8 @@ internal object AlbumThreads {
         // (somebody one can see the face of: a poster over a street and two far off on a hill were "Faces", critic 5)
         fun near(p: Photo, d: Float) = p.faces?.let { f -> (0 until f.size / 3).count { f[it * 3 + 2] >= d } } ?: 0
         add("together", "Together", false, 1.3f, own.filter { near(it, 0.022f) >= 2 })
-        add("faces", "People", false, 0.9f, own.filter { near(it, 0.03f) >= 1 })
+        // (near enough to be somebody: a singer on a poster over a crossing was "People", critic 9)
+        add("faces", "Familiar faces", false, 0.9f, own.filter { near(it, 0.045f) >= 1 })
         // (the cat of the house, and every other animal one stopped for)
         val beasts = own.filter { p -> p.others?.let { o -> (0 until o.size / 4).any { o[it * 4 + 3] > 0f } } == true }
         add("beasts", when { beasts.all { it.many(AlbumFolk.CAT) > 0 } -> "All the cats"; beasts.all { it.many(AlbumFolk.DOG) > 0 } -> "All the dogs"; else -> "The animals" }, false, 1.35f, beasts)

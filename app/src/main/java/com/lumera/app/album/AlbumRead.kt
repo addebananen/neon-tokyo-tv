@@ -27,7 +27,9 @@ internal object AlbumRead {
         if (Build.VERSION.SDK_INT >= 28) {
             return runCatching {
                 ImageDecoder.decodeBitmap(ImageDecoder.createSource(photo.file)) { d, _, _ ->
-                    d.setTargetSize(w, h)
+                    val s = photo.strip
+                    d.setTargetSize(s?.first ?: w, h)
+                    if (s != null) d.crop = android.graphics.Rect(s.second, 0, s.second + w, h)
                     d.allocator = if (shown) ImageDecoder.ALLOCATOR_HARDWARE else ImageDecoder.ALLOCATOR_SOFTWARE
                     // (a phone's photo cut off by a dropped connection still shows what came)
                     d.setOnPartialImageListener { true }
@@ -41,6 +43,7 @@ internal object AlbumRead {
         val b = BitmapFactory.decodeFile(photo.file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
         val m = Matrix().apply { postRotate(turnOf(photo.file).toFloat()) }
         val up = Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true)
+        photo.strip?.let { (full, at) -> return Bitmap.createBitmap(Bitmap.createScaledBitmap(up, full, h, true), at, 0, w, h) }
         return Bitmap.createScaledBitmap(up, w, h, true)
     }
 

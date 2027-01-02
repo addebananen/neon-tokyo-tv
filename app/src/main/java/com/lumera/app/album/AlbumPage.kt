@@ -218,10 +218,16 @@ private fun BoxScope.Shelf(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup, 
                     }
                 }
             }
-            if (a > 0.01f) Row(
-                Modifier.padding(start = 56.dp, top = 14.dp).graphicsLayer { alpha = a; translationY = (1f - a) * -14.dp.toPx() },
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) { ui.acts().forEachIndexed { i, act -> ActButton(act, asked && i == ui.actAt) } }
+            if (a > 0.01f) {
+                // (seven of them are more than the screen is wide: the row goes along with the focus)
+                val acts = ui.acts()
+                val state = rememberLazyListState()
+                Keep(state, ui.actAt)
+                LazyRow(
+                    state = state, userScrollEnabled = false, contentPadding = PaddingValues(horizontal = 56.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = a; translationY = (1f - a) * -14.dp.toPx() }
+                ) { items(acts.size, key = { acts[it] }) { ActButton(acts[it], asked && it == ui.actAt) } }
+            }
         }
         Row(Modifier.padding(start = 56.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
             said.hints.forEach { (k, what) -> SheetHint(k, what) }
@@ -286,7 +292,7 @@ private fun said(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup): Said = wh
     }
     AlbumUi.Tab.Details -> {
         val d = AlbumUi.Detail.entries[ui.detailAt]
-        d.choices(setup).let { (all, on) -> Said(d.title, all, if (d == AlbumUi.Detail.Mix) mixed(setup) else d.blurb, listOf("OK" to "Change it", "Play" to "Watch it", "Back" to "Close"), on) }
+        d.choices(setup).let { (all, on) -> Said(d.title, all, if (d == AlbumUi.Detail.Mix) mixed(setup) else if (d == AlbumUi.Detail.Many && setup.many == AlbumMany.Many && photos.size < 48) "How many pictures stand together. Rivers has more of them too, from 48 pictures." else d.blurb, listOf("OK" to "Change it", "Play" to "Watch it", "Back" to "Close"), on) }
     }
 }
 

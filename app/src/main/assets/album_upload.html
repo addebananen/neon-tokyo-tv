@@ -92,7 +92,7 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
   "use strict";
   var BASE = "{{BASE}}", AT_ONCE = 2, STALL = 30000;
   var $ = function (id) { return document.getElementById(id); };
-  var queue = [], going = 0, sent = 0, failed = 0, total = 0, seen = {};
+  var queue = [], going = 0, sent = 0, failed = 0, total = 0, seen = {}, bad = {};
   var awake = $("awake"), lock = null, since = 0, waiting = 0, closed = false;
   var me = Math.random().toString(36).slice(2, 8), nr = 0;
 
@@ -105,6 +105,8 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
     files.forEach(function (f) {
       var key = f.name + ":" + f.size + ":" + f.lastModified;
       if (seen[key]) return;
+      // (one that failed, picked again: it is no longer one that failed)
+      if (bad[key]) { $("grid").removeChild(bad[key]); delete bad[key]; failed--; total--; }
       var cell = document.createElement("div");
       cell.className = "cell";
       cell.innerHTML = '<canvas width="360" height="360"></canvas><svg viewBox="0 0 28 28"><circle class="ring" cx="14" cy="14" r="11"/><circle class="go" cx="14" cy="14" r="11"/><path class="tick" d="M9 14.5l3.4 3.3L19 11"/></svg>';
@@ -146,6 +148,7 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
   var one = null, home = null;
   function choose(item) {
     if (!item.photo) return;
+    write();
     var was = one;
     if (was) was.cell.classList.remove("on");
     one = was === item ? null : item;
@@ -156,8 +159,10 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
   }
   // A few words on it, as on the white edge of a print. Said at the press; taken back if the box can't
   $("line").addEventListener("input", function () { $("write").hidden = !one || $("line").value.trim() === (one.words || ""); });
-  $("pen").addEventListener("submit", function (e) {
-    e.preventDefault();
+  $("pen").addEventListener("submit", function (e) { e.preventDefault(); write(); });
+  // (also as another one is tapped, or this one put on Home: what is typed is meant)
+  function write() {
+    if (!one) return;
     var item = one, before = item && item.words || "", now = $("line").value.replace(/\s+/g, " ").trim();
     $("line").blur();
     if (!item || now === before) return;
@@ -170,7 +175,7 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
       $("words").className = "warn";
       $("words").textContent = e === 404 ? "That one isn't in the album any more." : "The TV didn't get your words. Press Write once more.";
     });
-  });
+  }
   function put(item, words) {
     item.words = words;
     var line = item.cell.querySelector(".line");
@@ -182,6 +187,7 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
   $("one").addEventListener("click", function () {
     var item = one, before = home;
     if (!item || item === home) return;
+    write();
     wear(item);
     choose(item);
     fetch(BASE + "/home", { method: "POST", headers: { "X-Photo": item.photo } }).then(function (r) { if (!r.ok) throw r.status; }).catch(function (e) {
@@ -268,7 +274,7 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
   }
 
   // (one that failed can be picked again)
-  function over(item, why) { delete seen[item.key]; item.cell.className = "cell bad"; item.cell.setAttribute("data-why", why); failed++; going--; tell(); next(); }
+  function over(item, why) { delete seen[item.key]; bad[item.key] = item.cell; item.cell.className = "cell bad"; item.cell.setAttribute("data-why", why); failed++; going--; tell(); next(); }
 
   function finish() { letSleep(); tell(); if (total) fetch(BASE + "/status?done=1", { cache: "no-store" }).catch(function () {}); }
 
@@ -286,7 +292,7 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
     $("pickLabel").className = (left || one) && !closed ? "btn quiet" : "btn";
     if (closed) { $("left").textContent = "The box stopped answering"; $("title").textContent = "Open it again"; $("words").textContent = "Open Add from phone on the box again and scan its new code. What has arrived is safe in the album."; }
     else if (left) { $("left").textContent = left === 1 ? "1 picture to go" : left + " pictures to go"; $("title").textContent = "On their way"; $("words").textContent = "Keep this page open. They land on the TV as they arrive, in full resolution."; }
-    else if (total) { $("left").textContent = failed ? failed + " couldn't be sent" : "All there"; $("title").textContent = sent ? "In your album" : "Your album"; $("words").textContent = sent ? (home ? "It is behind Home as you go back there. Tap another to change it." : sent === 1 ? "Look up: it is on the TV now. Tap it here to write on it or put it on Home." : "Look up: they are on the TV now. Tap one here to write on it or put it on Home.") : "Pick others and try again."; }
+    else if (total) { $("left").textContent = failed ? failed + " couldn't be sent" : "All there"; $("title").textContent = sent ? "In your album" : "Your album"; $("words").textContent = sent ? (home ? "It is on Home now. Tap another to change it." : sent === 1 ? "Look up: it is on the TV now. Tap it here to write on it or put it on Home." : "Look up: they are on the TV now. Tap one here to write on it or put it on Home.") : "Pick others and try again."; }
   }
 
   function play(v) { try { var p = v.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }

@@ -355,13 +355,26 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
         val x = ((at * 1.1 + now * stage.drift * (1.2 + 5.5 * near) / 3840 * -1) % 1.1).let { if (it < 0) it + 1.1 else it }.toFloat() * w - w * 0.05f
         val y = horizon + (16f + 150f * near) * s
         val a = (0.5f + 0.35f * near) * (0.86f + 0.14f * sin(now * 1.9 + phase * 3).toFloat())
-        stage.glow(c, x, y - tall / 2, wide * 2.6f, wide * 2.6f, FLAME, 0.34f * a)
-        flame.color = FLAME
-        flame.alpha = (a * 255).roundToInt()
-        c.drawRect(x - wide / 2, y - tall, x + wide / 2, y, flame)
-        stage.glow(c, x, y - tall * 0.12f, wide * 0.6f, tall * 0.5f, 0xFFFFF0D2.toInt(), 0.8f * a)
-        // (and its light on the water, drawn out towards us)
-        stage.glow(c, x, y + tall * 1.5f, wide * 0.8f, tall * 1.9f, FLAME, 0.42f * a)
+        water.alpha = (a * 255).roundToInt()
+        back.set(x - wide * 2.6f, y - wide * 3.3f, x + wide * 2.6f, y + wide * 4.3f)
+        c.drawBitmap(one, null, back, water)
+        water.alpha = 255
+    }
+
+    /** One of those far out, painted once: its air, its paper, its flame and its light on the water drawn out towards us. */
+    private val one: Bitmap by lazy {
+        val wide = 41f * s
+        val tall = wide * 1.25f
+        Bitmap.createBitmap((wide * 5.2f).roundToInt().coerceAtLeast(8), (wide * 7.6f).roundToInt().coerceAtLeast(8), Bitmap.Config.ARGB_8888).also { b ->
+            val c = Canvas(b)
+            val x = b.width / 2f
+            val y = b.height * 3.3f / 7.6f
+            stage.glow(c, x, y - tall / 2, wide * 2.6f, wide * 2.6f, FLAME, 0.34f)
+            flame.color = FLAME
+            c.drawRect(x - wide / 2, y - tall, x + wide / 2, y, flame)
+            stage.glow(c, x, y - tall * 0.12f, wide * 0.6f, tall * 0.5f, 0xFFFFF0D2.toInt(), 0.8f)
+            stage.glow(c, x, y + tall * 1.5f, wide * 0.8f, tall * 1.9f, FLAME, 0.42f)
+        }
     }
 
     private fun bob(v: Water, t: Lantern, now: Double) = if (stage.look.still) 0f else (sin(now * 0.75 + t.phase) * 7 * v.tall / 1180f).toFloat()
@@ -555,11 +568,11 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
         val fit = minOf(mostW * s / p.w, mostH * s / p.h, 1f)
         val pw = p.w * fit
         val ph = p.h * fit
-        val mat = (0.085f * min(pw, ph)).coerceIn(44f * s, 120f * s)
+        val mat = Math.round((0.085f * min(pw, ph)).coerceIn(44f * s, 120f * s)).toFloat()
         // (on a wall of one month or one summer the plates say the day, and on one day's nothing: the same month stood there four times, critic 6)
-        val caption = stage.wordsFor(p)?.let { if (p.from != null || AlbumDeck.isMemory(it) || thread?.dated != true || p !in thread!!) it else if (thread!!.key.startsWith("d")) null else DAY.format(java.util.Date(p.taken)) }
+        val caption = stage.whenFor(p)?.let { if (p.from != null || AlbumDeck.isMemory(it) || thread?.dated != true || p !in thread!!) it else if (thread!!.key.startsWith("d")) null else DAY.format(java.util.Date(p.taken)) }
         val wood = hung++
-        return Framed(want(p, pw, ph), x, y(ph + 2 * (mat + bar)), pw, ph, wood, mat, caption)
+        return Framed(want(p, pw, ph), x, Math.round(y(ph + 2 * (mat + bar))).toFloat(), pw, ph, wood, mat, caption)
     }
 
     private fun Framed.outer() = wide + 2 * (mat + bar)
@@ -569,7 +582,7 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
     private fun hang(): Hanging? {
         val near = nextUp(10, 3)
         val p = near.firstOrNull() ?: return null
-        val space = 250f * s
+        val space = SPACE * s
         val second = near.drop(1).firstOrNull { it.aspect > 1.15f }
         if ((if (stage.look.many < 0) false else if (stage.look.many > 0) hung % 7 != 0 else hung % 5 in 2..3) && p.aspect > 1.15f && second != null) {
             val between = 150f * s
@@ -577,7 +590,7 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
             val b = framed(second, 900f, 520f, 0f) { between / 2 + middle }
             val wide = max(a.outer(), b.outer())
             // (their middles on one line down)
-            val fa = Framed(a.pic, (wide - a.outer()) / 2, a.y, a.wide, a.tall, a.wood, a.mat, a.caption)
+            val fa = Framed(a.pic, (wide - a.outer()) / 2, a.y, a.wide, a.tall, a.wood, a.mat, a.caption.takeIf { it != b.caption || p.words != null })
             val fb = Framed(b.pic, (wide - b.outer()) / 2, b.y, b.wide, b.tall, a.wood, b.mat, b.caption)
             return Hanging(listOf(fa, fb), wide + space)
         }
@@ -598,13 +611,37 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
 
     private var begun = false
     override fun step(now: Double, dt: Float) {
-        // Walking as one does along a wall: slower before the pictures, a little quicker between
-        var off = 1f
-        wall.visible { t, x -> off = min(off, kotlin.math.abs(x + (t.length - 250f * s) / 2 - w / 2) / (w * 0.42f)) }
-        val step = AlbumStage.lerp(24f, 78f, AlbumStage.ease(off)) * s
-        wall.step(step * stage.drift, dt, start = if (lead != null) w * 0.3f else 260f * s)
+        // Walking as one does along a wall: on to the next, and a while before it. Always on its way, no picture on it was
+        // ever pixel for pixel (critic 9)
+        val asked = !wall.settledDown
+        if (asked) { stood = -1.0; before = null; pace = 0f }
+        var next: Hanging? = null
+        var left = Float.MAX_VALUE
+        if (!asked && begun) for (t in wall.things) {
+            val d = wall.at(t) + (t.length - SPACE * s) / 2 - w / 2
+            if (t !== before && d > -3f && d < left) { left = d; next = t }
+        }
+        if (stood >= 0) { if (goes && now - stood > stage.hold(LOOK)) { stood = -1.0; before = at; at = null; pace = 0f } }
+        var go = 0f
+        if (!asked && stood < 0) {
+            if (next == null || !begun) go = WALK * s * stage.drift * dt
+            else {
+                pace = min(pace + 90f * s * dt, min(WALK * s * stage.drift, left * 1.1f + 10f * s))
+                go = pace * dt
+                if (go >= left) { go = left; stood = now; at = next }
+            }
+        }
+        wall.step(go / dt.coerceAtLeast(0.001f), dt, start = if (lead != null) w * 0.3f else 260f * s)
         if (!begun && ready) { begun = true; wall.lightAll() }
     }
+
+    /** Since when one stands before [at], or -1 on the way; [before]: the one just left. */
+    private var stood = -1.0
+    private var at: Hanging? = null
+    private var before: Hanging? = null
+    private var pace = 0f
+    override val moving get() = stood < 0 || !wall.settledDown || wall.things.any { it.lit < 1f && it.settled }
+    override val calm get() = stood >= 0
 
     private val plaster = Paint(Paint.DITHER_FLAG).apply { shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(0xFF3A3D47.toInt(), 0xFF2B2E38.toInt(), 0xFF15171E.toInt()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP) }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -623,7 +660,8 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
             val foot = t.frames.last().let { it.y + it.outerTall() }
             stage.glow(c, x + ow / 2, AlbumStage.lerp(top, foot, 0.36f), ow * 0.5f + 460f * s, (foot - top) * 0.5f + 560f * s, 0xFFFFE3BC.toInt(), 0.42f * (0.35f + 0.65f * AlbumStage.ease(t.lit)))
         }
-        wall.visible { t, x -> t.frames.forEach { frame(c, it, x + it.x, t.lit) } }
+        // (on whole pixels while one stands there, each picture itself)
+        wall.visible { t, x -> t.frames.forEach { frame(c, it, if (stood >= 0) Math.round(x + it.x).toFloat() else x + it.x, t.lit) } }
         stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0f)
     }
 
@@ -657,18 +695,20 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
         fill.color = 0xFF1A1C22.toInt()
         c.drawRect(q, fill)
         stage.picture(c, f.pic, q, AlbumStage.ease(lit))
-        f.caption?.let {
+        val own = f.pic.photo.words
+        (f.caption ?: own?.let { "" })?.let {
             // Its own small brass plate under the middle of the frame, as in a museum: nobody takes it for today's date
             val ink = stage.ink
             ink.textAlign = Paint.Align.CENTER
             ink.textSize = 46f * s
-            val half = ink.measureText(it) / 2 + 34f * s
+            val half = max(ink.measureText(it), own?.let { o -> ink.textSize = 54f * s; ink.measureText(o).also { ink.textSize = 46f * s } } ?: 0f) / 2 + 34f * s
+            val tall = (if (own != null && it.isNotEmpty()) 140f else if (own != null) 82f else 72f) * s
             val x0 = r.centerX()
             // (gone before it comes over the clock in the corner, where it hangs low enough to)
             val a = if (stage.look.clock && r.bottom + 120f * s > h - (if (thread != null) 530f else 460f) * s) ((x0 - half - 696f * s) / (260f * s)).coerceIn(0f, 1f) else 1f
             if (a > 0f) {
                 val top = r.bottom + 34f * s
-                q.set(x0 - half, top, x0 + half, top + 72f * s)
+                q.set(x0 - half, top, x0 + half, top + tall)
                 stage.shadow(c, q, 26f * s, 0f, 8f * s, 0.5f * a)
                 fill.color = BRASS
                 fill.alpha = (255 * a).roundToInt()
@@ -678,7 +718,14 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
                 c.drawLine(q.left + 6f * s, q.top + 1f * s, q.right - 6f * s, q.top + 1f * s, line)
                 ink.color = 0xFF2A2013.toInt()
                 ink.alpha = (235 * a).roundToInt()
-                c.drawText(it.removePrefix("Taken in "), x0, top + 52f * s, ink)
+                if (own != null) {
+                    // (engraved over when it was, which is the smaller line)
+                    ink.textSize = 54f * s
+                    c.drawText(own, x0, top + 60f * s, ink)
+                    ink.textSize = 42f * s
+                    ink.alpha = (190 * a).roundToInt()
+                }
+                c.drawText(it.removePrefix("Taken in "), x0, top + (if (own != null) 118f else 52f) * s, ink)
                 fill.alpha = 255
             }
         }
@@ -721,11 +768,16 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
     }
 
     /** On to the next frame, in the middle of the wall one stands before. */
-    override fun turn(by: Int, now: Double) { wall.shoveTo(by) { (it.length - 250f * s) / 2 } }
+    override fun turn(by: Int, now: Double) { wall.shoveTo(by) { (it.length - SPACE * s) / 2 } }
 
     override fun leave() = wall.clear()
 
     private companion object {
         const val BRASS = 0xFFB49A66.toInt()
+        /** Between two frames. */
+        const val SPACE = 250f
+        /** As fast as one walks on, and how long one stands there. */
+        const val WALK = 240f
+        const val LOOK = 7f
     }
 }

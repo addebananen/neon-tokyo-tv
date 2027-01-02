@@ -45,6 +45,9 @@ internal class Photo(
     @Volatile var words: String? = null
 ) {
     val aspect: Float get() = w.toFloat() / h
+    /** A strip of it: drawn so wide in all, and from where the strip begins ([slice]); null for the whole of it. */
+    var strip: Pair<Int, Int>? = null
+        private set
     val upright: Boolean get() = h > w
 
     /** Everybody in it, as [faces]: those with a face to be seen first, then the [others]. */
@@ -64,6 +67,9 @@ internal class Photo(
 
     /** The same picture in the file it is kept in, or drawn smaller ([k]) from another file of it. */
     fun kept(file: File, k: Float = 1f) = Photo(id, file, (w * k).toInt().coerceAtLeast(1), (h * k).toInt().coerceAtLeast(1), taken, added, fx, fy, tone, sharp, corners, shot, busy, faces, hues, finder, others, from, words)
+
+    /** The strip of it that begins [at] pixels in where all of it is drawn [full] wide. */
+    fun slice(full: Int, at: Int) = kept(file).also { it.strip = full to at }
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("file", file.name); put("w", w); put("h", h)

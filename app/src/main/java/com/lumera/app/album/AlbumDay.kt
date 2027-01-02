@@ -193,7 +193,7 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
             val u = (off * (1f + 0.22f * i)).coerceIn(0f, 1f)
             if (u > 0f) r.offset(side * u * w * (if (leaves) 0.06f else 0.22f), 0f)
             // (gone before the ones that come are really there: two pictures half seen through each other are neither)
-            val alpha = (1f - u * if (leaves) 3.4f else 1.15f).coerceIn(0f, 1f)
+            val alpha = (if (leaves) 1f - u * 3.4f else (0.68f - u) / 0.5f).coerceIn(0f, 1f)
             if (alpha <= 0f) return@forEachIndexed
             stage.shadow(c, r, 150f * s, 0f, 40f * s, 0.55f * alpha, over = r.takeIf { alpha < 1f })
             stage.picture(c, pic, r, alpha)
@@ -214,24 +214,24 @@ internal class DayScene(stage: AlbumStage) : AlbumScene(stage) {
         // (each as wide as it is, between two of them on its way from the one's width to the other's)
         var pen = LEFT * s - 22f * s
         val base = h * 0.575f
-        // As a counter turns: a figure goes on as the one after it goes from nine to nought
-        val told = AlbumStage.lerp(a.then.year.toFloat(), b.then.year.toFloat(), k)
+        // (each figure that is another goes straight from the one to the other: rolled through the years between, those
+        // with nothing in them stood there by halves, critic 9)
+        val on = if (b.then.year >= a.then.year) 1f else -1f
         // (each goes round behind a window as high as it is: one over the other they were no figure at all, critic 7)
         c.save()
         c.clipRect(0f, base - 336f * s, w, base + 22f * s)
         for (i in 0..3) {
-            val unit = TENS[3 - i]
-            val whole = floor(told / unit)
-            val rest = told - whole * unit
-            val at = whole % 10 + (rest - (unit - 1)).coerceIn(0f, 1f)
-            val under = floor(at)
-            val cell = AlbumStage.lerp(wide[under.toInt() % 10], wide[(under.toInt() + 1) % 10], at - under) + 6f * s
+            val one = a.then.year / TENS[3 - i] % 10
+            val two = b.then.year / TENS[3 - i] % 10
+            // (the last of them first, as a counter's wheels)
+            val u = if (one == two) 1f else AlbumStage.ease((k - 0.07f * (3 - i)) / 0.79f)
+            val cell = AlbumStage.lerp(wide[one], wide[two], u) + 6f * s
             for (n in 0..1) {
-                val off = under + n - at
+                val off = if (n == 0) -u * on else (1f - u) * on
                 val alpha = (1f - abs(off) * 1.15f).coerceIn(0f, 1f)
                 if (alpha <= 0f) continue
                 ink.alpha = (alpha * 245 * stage.saidBy).roundToInt()
-                c.drawText(DIGITS[(under.toInt() + n) % 10], pen + cell / 2, base + off * 350f * s, ink)
+                c.drawText(DIGITS[if (n == 0) one else two], pen + cell / 2, base + off * 350f * s, ink)
             }
             pen += cell
         }

@@ -361,12 +361,12 @@ internal class AlbumStage(
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { typeface = hand ?: medium }
 
     /** [words] by hand, no wider than [room], from [x] or about it ([middle]), at [y]. */
-    fun hand(c: Canvas, words: String, x: Float, y: Float, room: Float, size: Float, colour: Int, alpha: Float, middle: Boolean = false) {
+    fun hand(c: Canvas, words: String, x: Float, y: Float, room: Float, size: Float, colour: Int, alpha: Float, middle: Boolean = false, right: Boolean = false) {
         if (alpha <= 0.004f) return
         pen.textSize = size
         val wide = pen.measureText(words)
         if (wide > room) pen.textSize = size * room / wide
-        pen.textAlign = if (middle) Paint.Align.CENTER else Paint.Align.LEFT
+        pen.textAlign = if (middle) Paint.Align.CENTER else if (right) Paint.Align.RIGHT else Paint.Align.LEFT
         pen.color = colour
         pen.alpha = (alpha * 255).roundToInt().coerceIn(0, 255)
         c.drawText(words, x, y, pen)
@@ -380,9 +380,7 @@ internal class AlbumStage(
         return words
     }
 
-    fun wordsFor(p: Photo): String? = p.words ?: whenFor(p)
-
-    /** As [wordsFor], for one that carries its own words on its paper. */
+    /** When it was, or what it was kept out of; what somebody has written on it ([Photo.words]) stands by itself. */
     fun whenFor(p: Photo): String? {
         if (!look.dates) return null
         p.from?.let { return "From $it" }
@@ -413,14 +411,14 @@ internal class AlbumStage(
      * The time and the date in a corner, white over a breath of night or, on a calm bright sky, night
      * on the sky itself; [caption]: when the picture was taken, under the date.
      */
-    fun clock(c: Canvas, corner: Corner, shown: Float, dark: Boolean = false, shade: Float = 0.5f, caption: String? = null, margin: Float = 172f * s, /** In a narrow place: the weekday over the date. */ narrow: Boolean = false) {
+    fun clock(c: Canvas, corner: Corner, shown: Float, dark: Boolean = false, shade: Float = 0.5f, caption: String? = null, margin: Float = 172f * s, /** In a narrow place: the weekday over the date. */ narrow: Boolean = false, /** What somebody has written on the picture: by hand, over when it was. */ own: String? = null) {
         // (the thread the view is on, and the month beside it where the thread doesn't say when; the years since say more than either)
         val thread = told?.takeIf { look.dates && !AlbumDeck.isMemory(caption) }
         // (how much of a line there is under the date: the clock over it moves as that comes and goes, never in one step)
         val said = if (caption != null) 1f else if (thread != null) toldBy else 0f
         val alpha = shown * clockBy
         clockAt = corner.name
-        if (alpha <= 0.01f || (!look.clock && said <= 0f)) return
+        if (alpha <= 0.01f || (!look.clock && said <= 0f && own == null)) return
         val (time, date) = clockWords()
         val right = corner == Corner.TopRight || corner == Corner.BottomRight
         val top = corner == Corner.TopLeft || corner == Corner.TopRight
@@ -433,7 +431,7 @@ internal class AlbumStage(
         small.color = colour
         val x = (if (right) wf - margin else margin) + nudgeX
         val day = if (narrow && look.clock) date.indexOf(' ') else -1
-        val lines = (if (look.clock) 1f else 0f) + said + (if (day > 0) 0.82f else 0f)
+        val lines = (if (look.clock) 1f else 0f) + said + (if (day > 0) 0.82f else 0f) + (if (own != null) 1.3f else 0f)
         var y = if (top) margin + (if (look.clock) 118f * s else 30f * s) else hf - margin + 8f * s - (lines - 1f) * 68f * s
         y += nudgeY
         if (look.clock) {
@@ -446,6 +444,10 @@ internal class AlbumStage(
             small.alpha = (alpha * 225 * fine).roundToInt()
             if (day > 0) { c.drawText(date, 0, day, x, y, small); y += 56f * s; c.drawText(date, day + 1, date.length, x, y, small) } else c.drawText(date, x, y, small)
             y += 68f * s
+        }
+        if (own != null) {
+            hand(c, own, x, y + 16f * s, 800f * s, 84f * s, colour, 0.96f * alpha * fine * saidBy, right = right)
+            y += 88f * s
         }
         if (thread != null) {
             val a = alpha * fine * saidBy
@@ -480,23 +482,26 @@ internal class AlbumStage(
     /** Where a clock troubles what is on the screen least, and how much even so; [dark]: a bright calm place, for dark figures. */
     class Quiet(val corner: Corner, val dark: Boolean, val cost: Float)
 
-    fun quietCorner(seen: List<Seen>, before: List<Seen>? = null): Pair<Corner, Boolean> = quietest(seen, before).let { it.corner to it.dark }
+    fun quietCorner(seen: List<Seen>, before: List<Seen>? = null, inset: RectF? = null): Pair<Corner, Boolean> = quietest(seen, before, inset).let { it.corner to it.dark }
 
     /**
      * The corner where the clock and its words lie over the least there is to see: all the place they take, in the pictures
      * as they lie ([seen], and [before] where they come from there), not only the corner itself. They were written over the
-     * cakes on a table and a dog's nose, with the sky free above (critic 8).
+     * cakes on a table and a dog's nose, with the sky free above (critic 8). [inset]: how far in from each edge of the
+     * screen the picture begins, and the clock with it.
      */
-    fun quietest(seen: List<Seen>, before: List<Seen>? = null): Quiet {
+    fun quietest(seen: List<Seen>, before: List<Seen>? = null, inset: RectF? = null): Quiet {
+        val inX = inset?.left ?: 0f
+        val inY = inset?.top ?: 0f
         val n = Photo.EYES
         var best = Quiet(Corner.BottomLeft, false, Float.MAX_VALUE)
         for ((turn, i) in intArrayOf(2, 0, 1, 3).withIndex()) {
             val left = i % 2 == 0
             val top = i < 2
-            val x0 = if (left) 0f else wf - 980f * s
-            val x1 = if (left) 980f * s else wf
-            val y0 = if (top) 0f else hf - 500f * s
-            val y1 = if (top) 480f * s else hf
+            val x0 = if (left) inX else wf - inX - 980f * s
+            val x1 = if (left) inX + 980f * s else wf - inX
+            val y0 = if (top) inY else hf - inY - 500f * s
+            val y1 = if (top) inY + 480f * s else hf - inY
             var see = 0f
             var head = false
             for (at in listOfNotNull(seen, before)) for (p in at) {
@@ -521,10 +526,10 @@ internal class AlbumStage(
                 }
             }
             // (and how even the very corner is, where it is the picture's own)
-            val own = seen.firstOrNull { (if (left) it.part.left <= 1f else it.part.right >= wf - 1f) && (if (top) it.part.top <= 1f else it.part.bottom >= hf - 1f) }
+            val own = seen.firstOrNull { (if (left) it.part.left <= inX + 1f else it.part.right >= wf - inX - 1f) && (if (top) it.part.top <= inY + 1f else it.part.bottom >= hf - inY - 1f) }
             val near = own != null && kotlin.math.abs(if (left) own.whole.left else own.whole.right - wf) < wf * 0.15f && kotlin.math.abs(if (top) own.whole.top else own.whole.bottom - hf) < hf * 0.15f
             val rough = if (near) own!!.photo.corners[i] else 0.5f
-            val cost = rough + 0.35f * see + 0.06f * turn + (if (head) 2f else 0f)
+            val cost = rough + 0.35f * see + 0.025f * turn + (if (head) 2f else 0f)
             if (cost < best.cost) best = Quiet(Corner.entries[i], near && own!!.photo.corners[i + 4] > 0.74f && rough < 0.2f && see < 0.5f, cost)
         }
         return best

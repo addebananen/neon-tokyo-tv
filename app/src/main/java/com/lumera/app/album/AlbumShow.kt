@@ -10,7 +10,7 @@ import kotlin.math.roundToInt
 /** The ways the album can be shown, as they are chosen. */
 internal enum class AlbumView(val key: String, val title: String, val blurb: String, val tags: List<String>, /** Fewer pictures than this and it would only repeat itself. */ val least: Int) {
     Mix("mix", "A Little of Each", "Every view in turn, each on a thread of its own: one summer, all the Saturdays, the blue ones. One picture leads on into the next.", listOf("Changes by itself"), 1),
-    Full("full", "Full Picture", "One at a time over the whole screen, pixel for pixel. Upright ones stand side by side, or in their own light.", listOf("Calm", "Pixel for pixel"), 1),
+    Full("full", "Full Picture", "One at a time over the whole screen, pixel for pixel. Upright ones stand side by side, and a panorama goes by from end to end.", listOf("Calm", "Pixel for pixel"), 1),
     Day("day", "On This Day", "This very week as it was, year after year. A year with nothing from these days shows the nearest it has.", listOf("Years ago", "Your own calendar"), 2),
     Mosaic("mosaic", "Mosaic", "The screen filled edge to edge, every picture whole. One changes at a time, and the others make room.", listOf("Collage", "Clock in the picture"), 5),
     Gallery("gallery", "Gallery Wall", "Framed, with a mat and a lamp of their own, on a wall you walk slowly along.", listOf("Frames", "Drifts"), 3),
@@ -316,17 +316,19 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         val p = hero.takeIf { flies && n != null && melt > 0f }
         stage.flying = p
         // (what it says goes first, as it comes to rest)
-        if (n == null || melt <= 0f) { stage.saidBy = if (inTurn && !quick && n != null) AlbumStage.ease(pace) else 1f; s.show(c, sceneTime); stage.saidBy = 1f }
+        if (n == null || melt <= 0f) { stage.saidBy = if (inTurn && !quick && n != null) AlbumStage.ease(pace) else 1f; stage.clockBy = if (hero != null) stage.saidBy else 1f; s.show(c, sceneTime); stage.saidBy = 1f; stage.clockBy = 1f }
         else {
             // (the next beneath, whole; what goes fades from over it)
             val turn = inTurn && !quick
             // (quickly through the middle: faces of the one over faces of the other for a second were ghosts, critic 7)
             val left = 1f - AlbumStage.ease(if (flies) (melt - 0.10f) / 0.50f else (melt - 0.12f) / 0.64f)
             // (two clocks half seen in two places are none: the new one comes once the old is all but gone)
-            stage.clockBy = if (n.clockAt == null || n.clockAt == s.clockAt) 1f else AlbumStage.ease((melt - 0.46f) / 0.42f)
+            // (and none at all while a picture flies between them: it cut the time in two, critic 9)
+            val bare = turn && hero != null
+            stage.clockBy = if (bare) AlbumStage.ease((melt - 0.74f) / 0.26f) else if (n.clockAt == null || n.clockAt == s.clockAt) 1f else AlbumStage.ease((melt - 0.46f) / 0.42f)
             stage.saidBy = if (turn) AlbumStage.ease((melt - 0.55f) / 0.45f) else 1f
             n.show(c, nextTime)
-            stage.clockBy = 1f
+            stage.clockBy = if (bare) 0f else 1f
             stage.saidBy = if (turn) 0f else 1f
             if (left > 0.003f) {
                 if (still != null && c.isHardwareAccelerated) still.over(c, stage.w, stage.h, left) { s.show(it, sceneTime) }
@@ -338,6 +340,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
             }
         }
         stage.saidBy = 1f
+        stage.clockBy = 1f
         stage.flying = null
         // (the next goes on moving meanwhile: it lands where it is there)
         if (p != null && n != null) { s.stands(p, sceneTime, here); n.stands(p, nextTime, there); stage.fly(c, here, there, AlbumStage.ease(melt)) }
