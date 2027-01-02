@@ -1,0 +1,43 @@
+dojo home drawn after 12 + 11 s
+--------- beginning of main
+01-02 01:08:21.263  3804  3804 I JamKnock: known: dojo
+01-02 01:13:27.597  3804  3804 I BassDojo: tuned E
+01-02 01:13:30.791  3804  3804 I BassDojo: tuned A
+01-02 01:13:39.756  3804  3804 I BassDojo: tuned D
+01-02 01:13:42.255  3804  3804 I BassDojo: tuned G
+01-02 01:15:08.605  3804  3804 I BassDojo: duet bar 8
+01-02 01:15:11.026  3804  3804 I BassDojo: duet bar 9
+01-02 01:15:11.026  3804  3804 I BassDojo: duet done 20 notes
+01-02 01:15:23.752  3804  3804 I BassDojo: duet kept
+let it ring: the low E played Continue
+01-02 01:12:49.962  3804  3804 I BassDojo: tone said
+01-02 01:13:02.902  3804  3804 I BassDojo: play echo 3 (demo)
+01-02 01:13:27.597  3804  3804 I BassDojo: tuned E
+01-02 01:13:30.791  3804  3804 I BassDojo: tuned A
+01-02 01:13:39.756  3804  3804 I BassDojo: tuned D
+01-02 01:13:42.255  3804  3804 I BassDojo: tuned G
+01-02 01:13:42.256  3804  3804 I BassDojo: all in tune
+01-02 01:14:01.144  3804  3804 I BassDojo: sync
+01-02 01:14:37.661  3804  3804 I BassDojo: other player
+01-02 01:14:45.521  3804  3804 I BassDojo: duet Answer 88 bpm (demo)
+01-02 01:14:45.555  3804  3804 I BassDojo: duet bar -1
+01-02 01:14:47.146  3804  3804 I BassDojo: duet bar 0
+01-02 01:14:48.996  3804  3804 I BassDojo: duet bar 1
+01-02 01:14:52.157  3804  3804 I BassDojo: duet bar 2
+01-02 01:14:54.450  3804  3804 I BassDojo: duet bar 3
+01-02 01:14:56.594  3804  3804 I BassDojo: duet bar 4
+01-02 01:14:59.316  3804  3804 I BassDojo: duet bar 5
+01-02 01:15:02.781  3804  3804 I BassDojo: duet bar 6
+01-02 01:15:04.976  3804  3804 I BassDojo: duet bar 7
+01-02 01:15:08.605  3804  3804 I BassDojo: duet bar 8
+01-02 01:15:11.026  3804  3804 I BassDojo: duet bar 9
+01-02 01:15:11.026  3804  3804 I BassDojo: duet done 20 notes
+01-02 01:15:23.752  3804  3804 I BassDojo: duet kept
+01-02 01:15:46.786  3804  3804 I BassDojo: let ring: E
+01-02 01:15:46.787  3804  3804 I BassDojo: play groove 4 (demo)
+01-02 01:15:49.278  3804  3804 I BassDojo: groove count 2
+01-02 01:15:50.362  3804  3804 I BassDojo: groove count 4
+01-02 01:15:51.369  3804  3804 I BassDojo: groove bar 1
+01-02 01:15:54.740  3804  3804 I BassDojo: groove bar 2
+01-02 01:15:56.989  3804  3804 I BassDojo: groove bar 3
+left a groove: click off

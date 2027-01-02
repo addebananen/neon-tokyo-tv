@@ -1,0 +1,1 @@
+FAIL: the first words of a cold press were not heard: 01-02 09:34:27.339  3804  7699 I NeonVoice: first words: 3154 ms heard beside the voice's start 01-02 09:34:29.463  7702  7732 I NeonVoice: ears ready in 4576 ms 01-02 09:34:31.316  7702  7732 I NeonVoice: learned 864 names in 1848 ms 

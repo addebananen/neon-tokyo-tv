@@ -1,0 +1,32 @@
+from the phone remote: {"result":"ok","url":"http://10.0.2.15:8111/vwdff"}
+01-01 16:30:50.710  3732  3732 I WatchMatch: sheet: open http://10.0.2.15:8111/vwdff
+01-01 16:33:52.022  3732  3732 I WatchMatch: mood Comedy
+01-01 16:33:53.107  3732 17417 I WatchMatch: from the film app's Home rows: 16
+01-01 16:33:53.108  3732 17417 I WatchMatch: pile: 108 (movie, Comedy)
+pile starts: tt45368240 tt36408401 tt0319343 tt39396318
+  You Can See Everything 2026 ['Documentary', 'Biography'] 7.9
+  The Further Mis-Adventures of Cliff Booth 2026 ['Action', 'Comedy', 'Crime'] 7.7
+  Elf 2003 ['Adventure', 'Comedy', 'Family'] 7.1
+  Permafrost 2026 ['Action', 'Comedy'] 5.9
+poster through the box: 200 262540
+undo gave back: tt0319343
+match for the phones: Elf
+{"ok":true}
+01-01 16:01:07.992  3732  3732 I HandoffOpen: page of tt0816692 shown (was menu)
+01-01 16:01:15.090  3732  3732 I HandoffOpen: page up: tt0816692
+01-01 16:38:16.003  3732  3732 I HandoffOpen: page of tt0319343 (movie) opened
+01-01 16:38:19.027  3732  3732 I HandoffOpen: page of tt0319343 shown (was menu)
+01-01 16:34:57.871  3732 19858 I WatchMatch: Mia joined (3 in the room)
+01-01 16:35:01.876  3732  3732 I WatchMatch: sky: 6 stars
+01-01 16:35:02.244  3732  3732 I WatchMatch: sheet: 3 phones, 8 swiped, 3 close
+01-01 16:36:06.020  3732 20499 I WatchMatch: a swipe taken back
+01-01 16:36:06.284  3732 20507 I WatchMatch: match: Elf (tt0319343)
+01-01 16:36:06.427  3732  3732 I WatchMatch: sky: 7 stars
+01-01 16:36:07.376  3732  3732 I WatchMatch: sheet: 3 phones, 9 swiped, 2 close
+01-01 16:36:07.377  3732  3732 I WatchMatch: match drawn Elf
+01-01 16:36:08.616  3732  3732 I WatchMatch: match lit
+01-01 16:37:03.225  3732  3732 I WatchMatch: sheet: 3 phones, 9 swiped, 0 close
+01-01 16:37:12.512  3732  3732 I WatchMatch: sheet: 3 phones, 9 swiped, 1 close
+01-01 16:38:08.009  3732  3732 I WatchMatch: sheet: 3 phones, 9 swiped, 0 close
+01-01 16:38:15.973  3732  3732 I WatchMatch: open Elf on the TV
+01-01 16:38:16.415  3732  3732 I WatchMatch: sheet: closed

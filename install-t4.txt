@@ -1,0 +1,6 @@
+Serving...
+All files should be loaded. Notifying the device.
+Performing Incremental Install
+Success
+ess
+Install command complete in 6216 ms

@@ -1,0 +1,57 @@
+2027-01-01 06:02:57 v0.2.0-nt.1090 start pid 3727 com.neontokyo.os
+2027-01-01 06:03:20 v0.2.0-nt.1090 STALL 16650 ms (seen 1 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+    at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+    at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+    at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+    at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+    at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+    at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+    at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+    at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+    at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+    at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+    at android.view.Choreographer.doFrame(Choreographer.java:780)
+    at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+    at android.os.Handler.handleCallback(Handler.java:938)
+    at android.os.Handler.dispatchMessage(Handler.java:99)
+    at android.os.Looper.loopOnce(Looper.java:201)
+    at android.os.Looper.loop(Looper.java:288)
+    at android.app.ActivityThread.main(ActivityThread.java:7839)
+    at java.lang.reflect.Method.invoke(Native Method)
+    at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+    at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+2027-01-01 06:04:10 v0.2.0-nt.1090 OK down answered in 1478 ms (22 ms its own work) on AlbumActivity
+2027-01-01 06:07:05 v0.2.0-nt.1090 Back answered in 1680 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:07:09 v0.2.0-nt.1090 arrow answered in 1478 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:07:56 v0.2.0-nt.1090 Back answered in 1551 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:08:00 v0.2.0-nt.1090 arrow answered in 1453 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:08:42 v0.2.0-nt.1090 arrow answered in 1916 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:09:33 v0.2.0-nt.1090 arrow answered in 1202 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:10:14 v0.2.0-nt.1090 Back answered in 2062 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:10:19 v0.2.0-nt.1090 arrow answered in 2380 ms (2 ms its own work) on AlbumActivity
+2027-01-01 06:12:18 v0.2.0-nt.1090 Back answered in 2345 ms (1 ms its own work) on AlbumActivity
+2027-01-01 06:12:21 v0.2.0-nt.1090 arrow answered in 1690 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:13:20 v0.2.0-nt.1090 Back answered in 1347 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:13:24 v0.2.0-nt.1090 arrow answered in 1442 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:14:18 v0.2.0-nt.1090 Back answered in 2008 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:14:22 v0.2.0-nt.1090 arrow answered in 1824 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:14:26 v0.2.0-nt.1090 arrow answered in 1538 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:14:28 v0.2.0-nt.1090 arrow answered in 2713 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:14:32 v0.2.0-nt.1090 OK up answered in 2570 ms (1 ms its own work) on AlbumActivity
+2027-01-01 06:15:43 v0.2.0-nt.1090 arrow answered in 1346 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:15:45 v0.2.0-nt.1090 arrow answered in 1534 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:15:47 v0.2.0-nt.1090 arrow answered in 2221 ms (1 ms its own work) on AlbumActivity
+2027-01-01 06:16:14 v0.2.0-nt.1090 arrow answered in 2108 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:16:16 v0.2.0-nt.1090 arrow answered in 1351 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:16:18 v0.2.0-nt.1090 arrow answered in 2379 ms (1 ms its own work) on AlbumActivity
+2027-01-01 06:16:20 v0.2.0-nt.1090 arrow answered in 2245 ms (1 ms its own work) on AlbumActivity
+2027-01-01 06:17:13 v0.2.0-nt.1090 OK down answered in 1769 ms (1 ms its own work) on AlbumActivity
+2027-01-01 06:18:16 v0.2.0-nt.1090 arrow answered in 1222 ms (1 ms its own work) on AlbumActivity
+2027-01-01 06:18:17 v0.2.0-nt.1090 arrow answered in 1263 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:18:40 v0.2.0-nt.1090 OK down answered in 1800 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:19:10 v0.2.0-nt.1090 Back answered in 4261 ms (0 ms its own work) on NeonHomeActivity
+2027-01-01 06:20:27 v0.2.0-nt.1090 OK down answered in 1280 ms (0 ms its own work) on AlbumActivity
+2027-01-01 06:20:29 v0.2.0-nt.1090 OK down answered in 1368 ms (1 ms its own work) on AlbumActivity
+2027-01-01 06:20:40 v0.2.0-nt.1090 OK down answered in 1486 ms (1 ms its own work) on AlbumActivity
+2027-01-01 06:23:17 v0.2.0-nt.1090 OK down answered in 1702 ms (1 ms its own work) on AlbumActivity
+2027-01-01 06:23:19 v0.2.0-nt.1090 arrow answered in 1366 ms (0 ms its own work) on AlbumActivity

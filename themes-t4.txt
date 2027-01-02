@@ -1,0 +1,39 @@
+--------- beginning of main
+01-01 23:50:13.724  3761  3761 I OsThemes: trying films:deep_blue
+01-01 23:50:16.439  3761  3761 I OsThemes: shown
+01-01 23:50:29.019  3761  3761 I OsThemes: trying films:glass_aurora
+01-01 23:50:35.132  3761  3761 I OsThemes: trying films:glass_ember
+01-01 23:50:50.867  3761  3761 I OsThemes: trying films:glass_ember
+01-01 23:50:58.125  3761  3761 I OsThemes: trying films:glass_sakura
+01-01 23:51:05.704  3761  3761 I OsThemes: trying films:follow_day
+01-01 23:51:09.928  3761  3761 I OsThemes: trying films:follow_day
+01-01 23:52:25.264  3761  3761 I OsThemes: trying look:neontokyo
+01-01 23:52:26.679  3761  3761 I OsThemes: shown
+01-01 23:52:36.260  3761  3761 I OsThemes: trying look:still
+01-01 23:53:29.459  3761  3761 I ScreenStill: No still of our own: the window, code 2
+01-01 23:53:31.789  3761  3761 I OsThemes: trying look:still
+01-01 23:53:39.593  3761  3761 I OsThemes: beside Still Water
+01-01 23:54:59.013  3761  3761 I OsThemes: trying look:daynight
+01-01 23:55:47.781  3761  3761 I OsThemes: trying look:neontokyo
+01-01 23:55:49.370  3761  3761 I OsThemes: shown
+01-01 23:55:58.564  3761  3761 I OsThemes: trying own:photo
+01-01 23:56:14.246  3761  3761 I OsThemes: trying look:dealt
+01-01 23:56:29.772  3761  3761 I OsThemes: trying look:mix
+01-01 23:56:48.634  3761  3761 I OsThemes: dealt Golden Midnight: deepblue:newyear
+01-01 23:56:51.361  3761  3761 I OsThemes: trying look:mix
+01-01 23:57:07.993  3761  3761 I OsThemes: trying look:dealt
+01-01 23:57:43.886  3761  3761 I OsThemes: trying look:mix
+01-01 23:57:43.886  3761  3761 I OsThemes: dealt again Golden Midnight: deepblue:newyear
+01-01 23:57:56.284  3761  3761 I OsThemes: trying look:dealt
+01-01 23:58:37.971  3761  3761 I OsThemes: chose mine:mix
+01-01 23:59:44.219  3761  3761 I OsThemes: trying mine:1
+01-01 23:59:45.711  3761  3761 I OsThemes: shown
+01-02 00:01:08.114  3761  3761 I OsThemes: trying mine:1
+01-02 00:01:09.596  3761  3761 I OsThemes: shown
+01-02 00:01:20.394  3761  3761 I OsThemes: trying look:mix
+01-02 00:01:34.614  3761  3761 I OsThemes: trying look:dealt
+01-02 00:01:37.932  3761  3761 I OsThemes: trying own:photo
+01-02 00:01:53.509  3761  3761 I OsThemes: trying look:neontokyo
+01-02 00:02:04.560  3761  3761 I OsThemes: chose look:neontokyo
+01-02 00:02:35.655  3761  3761 I OsThemes: trying wake:neon
+01-02 00:02:44.958  3761  3761 I OsThemes: shown

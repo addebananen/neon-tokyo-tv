@@ -1,0 +1,8 @@
+--------- beginning of main
+12-31 22:44:33.435  3805  3805 I OsDayNight: day & night on
+12-31 22:44:33.436  3805  3805 I OsDayNight: put on the day look (look:neontokyo)
+12-31 22:44:36.539  3805  3805 I OsDayNight: put on the night look (look:still)
+12-31 22:46:30.987  3805  3805 I OsDayNight: day look kept tonight (2026-12-31)
+12-31 22:46:30.992  3805  3805 I OsDayNight: put on the day look (look:neontokyo)
+12-31 22:48:21.310  3805  3805 I OsDayNight: tonight by the sun again
+12-31 22:48:21.318  3805  3805 I OsDayNight: put on the night look (look:still)

@@ -1,0 +1,51 @@
+           TOTAL PSS:  1075439            TOTAL RSS:  1162584      TOTAL SWAP (KB):        0
+01-02 09:34:27.339  3804  7699 I NeonVoice: first words: 3154 ms heard beside the voice's start
+--------- beginning of main
+01-02 09:19:16.518  3804  3804 I NeonAssist: the calendar's next thing in 11 min
+01-02 09:19:22.520  3804  3851 I NeonAssist: knows 0 films and series, 0 games, 14 apps
+01-02 09:19:30.654  3804  4034 I NeonAssist: knows 597 films and series, 0 games, 14 apps
+01-02 09:19:43.167  3804  3804 I NeonAssist: Timer in 794 ms
+01-02 09:20:09.511  3804  3804 I NeonAssist: Timer in 3 ms
+01-02 09:20:33.951  3804  3804 I NeonAssist: TimerLeft in 1 ms
+01-02 09:20:57.194  3804  3804 I NeonAssist: Agenda in 567 ms
+01-02 09:21:12.624  3804  3804 I NeonAssist: AgendaWhen in 12 ms
+01-02 09:21:27.367  3804  3804 I NeonAssist: Remind in 6 ms
+01-02 09:21:41.493  3804  3804 I NeonAssist: Alarm in 3 ms
+01-02 09:21:55.896  3804  3804 I NeonAssist: Later in 2 ms
+01-02 09:22:11.089  3804  3804 I NeonAssist: Timer in 490 ms
+01-02 09:22:26.422  3804  3804 I NeonAssist: Save in 1336 ms
+01-02 09:22:41.435  3804  3804 I NeonAssist: Volume in 8 ms
+01-02 09:22:45.960  3804  3804 I NeonAssist: Undo in 440 ms
+01-02 09:22:50.532  3804  3804 I NeonAssist: Lights in 435 ms
+01-02 09:23:05.960  3804  3804 I NeonAssist: Clock in 326 ms
+01-02 09:23:11.102  3804  3804 I NeonAssist: Unknown in 680 ms
+01-02 09:23:25.694  3804  3804 I NeonAssist: Dice in 9 ms
+01-02 09:24:03.386  3804  3804 I NeonAssist: Timer is due
+01-02 09:26:27.153  3804  3804 I NeonAssist: brings it in: Film
+01-02 09:26:50.651  3804  3804 I NeonAssist: brings it in: Film
+01-02 09:27:14.291  3804  3804 I NeonAssist: brings it in: Game
+01-02 09:27:38.073  3804  3804 I NeonAssist: brings it in: App
+01-02 09:28:02.779  3804  3804 I NeonAssist: Play in 680 ms
+01-02 09:28:03.057  3804  3804 I NeonAssist: brings it in: Film
+01-02 09:28:14.447  3804  3804 I NeonAssist: nothing came under the picture
+01-02 09:28:21.915  3804  3804 I NeonAssist: taken away
+01-02 09:32:44.752  3804  6248 I NeonVoice: the voice is here
+01-02 09:32:45.262  3804  6248 I NeonAssist: knows 597 films and series, 3 games, 14 apps
+01-02 09:32:50.978  7272  7292 I NeonVoice: ears ready in 4049 ms
+01-02 09:32:52.760  7272  7292 I NeonVoice: learned 864 names in 1782 ms
+01-02 09:33:03.060  7272  7292 I NeonVoice: read 2300 ms of sound in 4536 ms
+01-02 09:33:05.786  3804  3804 I NeonAssist: Play in 1805 ms
+01-02 09:33:06.267  3804  3804 I NeonAssist: brings it in: Film
+01-02 09:33:14.763  3804  3804 I NeonAssist: nothing came under the picture
+01-02 09:33:25.533  3804  3804 I NeonAssist: taken away
+01-02 09:33:38.182  7272  7291 I NeonVoice: said 2.3 s in 3.7 s, 6 passes, 19 sounds on its lips
+01-02 09:33:38.405  7272  7291 I NeonVoice: speaks after 3930 ms
+01-02 09:33:42.678  7272  7291 I NeonVoice: said 2.6 s in 3.3 s, 6 passes, 22 sounds on its lips
+01-02 09:34:02.187  7272  7291 I NeonVoice: said 2.2 s in 2.5 s, 6 passes, 20 sounds on its lips
+01-02 09:34:02.309  7272  7291 I NeonVoice: speaks after 2595 ms
+01-02 09:34:05.857  7272  7291 I NeonVoice: said 2.5 s in 3.1 s, 6 passes, 22 sounds on its lips
+01-02 09:34:22.101  3804  3804 W NeonVoice: the voice went
+01-02 09:34:22.103  3804  3804 W NeonAssist: voice: Engine
+01-02 09:34:27.339  3804  7699 I NeonVoice: first words: 3154 ms heard beside the voice's start
+01-02 09:34:29.463  7702  7732 I NeonVoice: ears ready in 4576 ms
+01-02 09:34:31.316  7702  7732 I NeonVoice: learned 864 names in 1848 ms

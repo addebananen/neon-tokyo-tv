@@ -1,0 +1,19 @@
+12-30 11:55:29.710  3731  3731 I NeonStart: title line 'NEON TOKYO' size 169 total 1376 start 272 ink 280..1644 shift -1.8
+12-30 11:55:29.715  3731  3731 I NeonHome: os intro: neon GOOD MORNING
+12-30 11:55:41.718  3731  3731 I NeonStart: done held at 0.50 s
+12-30 11:55:41.718  3731  3731 I NeonHome: os intro done
+12-30 11:55:44.386  3731  3731 I NeonStart: title line 'NEON TOKYO' size 169 total 1376 start 272 ink 280..1644 shift -1.8
+12-30 11:55:44.392  3731  3731 I NeonHome: os intro: neon GOOD MORNING
+12-30 11:55:44.405  3731  3731 I NeonStart: tag line ネオン東京 | · | GOOD MORNING ink -109..110, -3..3, -242..240 total 768
+12-30 11:55:56.399  3731  3731 I NeonStart: done held at 1.50 s
+12-30 11:55:56.400  3731  3731 I NeonHome: os intro done
+12-30 11:55:59.296  3731  3731 I NeonStart: title line 'NEON TOKYO' size 169 total 1376 start 272 ink 280..1644 shift -1.8
+12-30 11:55:59.301  3731  3731 I NeonHome: os intro: neon GOOD MORNING
+12-30 11:56:26.710  3731  3731 I NeonStart: done scene 0.73 s in 26.03 s real, 23 frames
+12-30 11:56:26.710  3731  3731 I NeonHome: os intro done
+12-30 11:56:40.185  3731  3731 I NeonHome: os intro: tide GOOD MORNING
+12-30 11:56:48.190  3731  3731 I NeonHome: os intro done
+12-30 11:56:53.416  3731  3731 I NeonHome: os intro: tide GOOD MORNING
+12-30 11:57:03.569  3731  3731 I NeonHome: os intro done
+12-30 11:57:15.522  3731  3731 I NeonHome: os intro: tide GOOD MORNING
+12-30 11:57:23.534  3731  3731 I NeonHome: os intro done

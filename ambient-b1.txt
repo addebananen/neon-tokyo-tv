@@ -1,0 +1,3 @@
+--------- beginning of main
+12-30 11:54:07.302  3731  3731 I HomeAmbient: quiet
+12-30 11:55:17.763  3731  3731 I HomeAmbient: woke

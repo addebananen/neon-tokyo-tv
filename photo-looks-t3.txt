@@ -1,0 +1,101 @@
+--------- beginning of main
+01-01 23:48:59.203  3855  3925 I NeonGlass: drawn by Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)) (a still redrawn when its light changes)
+01-01 23:48:59.921  3855  3924 I NeonGlass: NeonGlass running (set up in 783 ms, the film waited 0 ms, off the main thread)
+01-01 23:48:59.941  3855  3925 I NeonGlass: tide shaders ready
+01-01 23:49:03.236  3855  3925 I NeonGlass: surface 3840x2160
+01-01 23:49:08.566  3855  3925 I NeonGlass: first frame on the surface (relit true)
+01-01 23:49:27.876  3855  3855 I PlaneSurface: showing 2131755026
+01-01 23:49:31.534  3855  3925 I NeonGlass: tide depth asked (22967 ms after the first frame, the process's first)
+01-01 23:49:35.723  3855  3925 I NeonGlass: tide depth ready (16 strips)
+01-01 23:49:38.808  3855  3855 W PlaneSurface: can't play the backdrop
+01-01 23:49:38.808  3855  3855 W PlaneSurface: androidx.media3.exoplayer.ExoPlaybackException: MediaCodecVideoRenderer error, index=0, format=Format(1, null, video/mp4, video/hevc, hvc1.1.6.L153.90, 5978262, und, [3840, 2160, 60.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1]), format_supported=NO_EXCEEDS_CAPABILITIES
+01-01 23:49:38.808  3855  3855 W PlaneSurface: 	at androidx.media3.exoplayer.BaseRenderer.createRendererException(SourceFile:10)
+01-01 23:49:38.808  3855  3855 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.render(Unknown Source:180)
+01-01 23:49:38.808  3855  3855 W PlaneSurface: 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.render(Unknown Source:18)
+01-01 23:49:38.808  3855  3855 W PlaneSurface: 	at androidx.media3.exoplayer.RendererHolder.render(Unknown Source:10)
+01-01 23:49:38.808  3855  3855 W PlaneSurface: 	at androidx.media3.exoplayer.ExoPlayerImplInternal.doSomeWork(Unknown Source:115)
+01-01 23:49:38.808  3855  3855 W PlaneSurface: 	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(Unknown Source:378)
+01-01 23:49:38.808  3855  3855 W PlaneSurface: 	at android.os.Handler.dispatchMessage(Handler.java:102)
+01-01 23:49:38.808  3855  3855 W PlaneSurface: 	at android.os.Looper.loopOnce(Looper.java:201)
+01-01 23:49:38.808  3855  3855 W PlaneSurface: 	at android.os.Looper.loop(Looper.java:288)
+01-01 23:49:38.808  3855  3855 W PlaneSurface: 	at android.os.HandlerThread.run(HandlerThread.java:67)
+01-01 23:49:38.808  3855  3855 W PlaneSurface: Caused by: androidx.media3.exoplayer.video.MediaCodecVideoDecoderException: Decoder failed: c2.android.hevc.decoder
+01-01 23:49:38.808  3855  3855 W PlaneSurface: 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.createDecoderException(Unknown Source:4)
+01-01 23:49:38.808  3855  3855 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.render(Unknown Source:163)
+01-01 23:49:38.808  3855  3855 W PlaneSurface: 	... 8 more
+01-01 23:49:38.808  3855  3855 W PlaneSurface: Caused by: android.media.MediaCodec$CodecException: Error 0x80000000
+01-01 23:49:38.808  3855  3855 I PlaneSurface: beyond the decoder: its painting on the glass
+01-01 23:49:57.125  3855  4519 I NeonGlass: drawn by Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)) (a still redrawn when its light changes)
+01-01 23:49:57.886  3855  3855 I PlaneSurface: let go
+01-01 23:49:57.890  3855  3855 I PlaneSurface: let go
+01-01 23:49:57.891  3855  3925 I NeonGlass: surface gone
+01-01 23:49:57.965  3855  4516 I NeonGlass: NeonGlass running (set up in 3357 ms, the film waited 0 ms, off the main thread)
+01-01 23:49:57.994  3855  4519 I NeonGlass: tide shaders ready
+01-01 23:50:00.474  3855  4519 I NeonGlass: surface 3840x2160
+01-01 23:50:02.047  3855  3855 I OsThemes: trying look:neontokyo
+01-01 23:50:03.441  3855  3855 I OsThemes: shown
+01-01 23:50:08.578  3855  4519 I NeonGlass: first frame on the surface (relit true)
+01-01 23:50:08.600  3855  4519 I NeonGlass: tide depth asked (21 ms after the first frame)
+01-01 23:50:12.784  3855  4519 I NeonGlass: tide depth ready (16 strips)
+01-01 23:50:16.696  3855  3855 I PlaneSurface: showing 2131755026
+01-01 23:50:16.702  3855  3855 W PlaneSurface: can't play the backdrop
+01-01 23:50:16.702  3855  3855 W PlaneSurface: androidx.media3.exoplayer.ExoPlaybackException: MediaCodecVideoRenderer error, index=0, format=Format(1, null, video/mp4, video/hevc, hvc1.1.6.L153.90, 5978262, und, [3840, 2160, 60.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1]), format_supported=NO_EXCEEDS_CAPABILITIES
+01-01 23:50:16.702  3855  3855 W PlaneSurface: 	at androidx.media3.exoplayer.BaseRenderer.createRendererException(SourceFile:10)
+01-01 23:50:16.702  3855  3855 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.render(Unknown Source:180)
+01-01 23:50:16.702  3855  3855 W PlaneSurface: 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.render(Unknown Source:18)
+01-01 23:50:16.702  3855  3855 W PlaneSurface: 	at androidx.media3.exoplayer.RendererHolder.render(Unknown Source:10)
+01-01 23:50:16.702  3855  3855 W PlaneSurface: 	at androidx.media3.exoplayer.ExoPlayerImplInternal.doSomeWork(Unknown Source:115)
+01-01 23:50:16.702  3855  3855 W PlaneSurface: 	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(Unknown Source:378)
+01-01 23:50:16.702  3855  3855 W PlaneSurface: 	at android.os.Handler.dispatchMessage(Handler.java:102)
+01-01 23:50:16.702  3855  3855 W PlaneSurface: 	at android.os.Looper.loopOnce(Looper.java:201)
+01-01 23:50:16.702  3855  3855 W PlaneSurface: 	at android.os.Looper.loop(Looper.java:288)
+01-01 23:50:16.702  3855  3855 W PlaneSurface: 	at android.os.HandlerThread.run(HandlerThread.java:67)
+01-01 23:50:16.702  3855  3855 W PlaneSurface: Caused by: androidx.media3.exoplayer.video.MediaCodecVideoDecoderException: Decoder failed: c2.android.hevc.decoder
+01-01 23:50:16.702  3855  3855 W PlaneSurface: 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.createDecoderException(Unknown Source:4)
+01-01 23:50:16.702  3855  3855 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.render(Unknown Source:163)
+01-01 23:50:16.702  3855  3855 W PlaneSurface: 	... 8 more
+01-01 23:50:16.702  3855  3855 W PlaneSurface: Caused by: android.media.MediaCodec$CodecException: Error 0x80000000
+01-01 23:50:16.705  3855  3855 I PlaneSurface: beyond the decoder: its painting on the glass
+01-01 23:50:28.306  3855  3855 I PlaneSurface: showing its painting on the glass
+01-01 23:50:34.514  3855  3855 I PlaneSurface: let go
+01-01 23:50:34.515  3855  4519 I NeonGlass: surface gone
+01-01 23:50:34.571  3855  3855 I PlaneSurface: let go
+01-01 23:51:00.707  3855  4519 I NeonGlass: surface 3840x2160
+01-01 23:51:00.829  3855  4519 I NeonGlass: first frame on the surface (relit true)
+01-01 23:51:19.215  3855  3855 I PlaneSurface: showing its painting on the glass
+01-01 23:51:33.810  3855  4576 I OsPhotoLooks: made June Mist (ice) of 4032x2689 in 727 ms
+01-01 23:51:34.221  3855  4576 I OsPhotoLooks: made June Green (green) of 4032x2688 in 411 ms
+01-01 23:51:35.272  3855  4576 I OsPhotoLooks: made April Magenta (magenta) of 3000x1688 in 1051 ms
+01-01 23:51:36.752  3855  3855 I OsThemes: trying look:neontokyo
+01-01 23:51:37.614  3855  3855 I OsThemes: shown
+01-01 23:52:04.401  3855  3855 I OsThemes: trying look:neontokyo
+01-01 23:52:05.735  3855  3855 I OsThemes: shown
+01-01 23:52:13.893  3855  3855 I OsThemes: trying photo:7377fd0653dc03073fe7d5ea7a11b31b
+01-01 23:52:25.976  3855  3855 I PlaneSurface: the photo is on the glass
+01-01 23:52:28.247  3855  3855 I PhotoEvening: gold 0.00 night 1.00
+01-01 23:52:37.806  3855  3855 I OsThemes: trying photo:07ac6ccfcaf4b49f4ac7ee17dc5a4ed6
+01-01 23:52:47.456  3855  3855 I PlaneSurface: the photo is on the glass
+01-01 23:52:50.163  3855  3855 I PhotoEvening: gold 0.00 night 1.00
+01-01 23:53:00.857  3855  3855 I OsThemes: trying photo:762d2a810d5565595262529cd4c9ad79
+01-01 23:53:09.444  3855  3855 I PlaneSurface: the photo is on the glass
+01-01 23:53:11.522  3855  3855 I PhotoEvening: gold 0.00 night 1.00
+01-01 23:53:34.320  3855  4576 I OsPhotoLooks: made August Gold (warm) of 1200x1800 in 780 ms
+01-01 23:53:34.324  3855  3855 I OsThemes: trying photo:d636526de704c6581e319bb252b2fef1
+01-01 23:53:38.669  3855  3855 I OsThemes: trying photo:d636526de704c6581e319bb252b2fef1
+01-01 23:53:41.808  3855  3855 I PlaneSurface: the photo is on the glass
+01-01 23:53:42.964  3855  3855 I PhotoEvening: gold 0.00 night 1.00
+01-01 23:53:59.464  3855  3855 I OsThemes: chose photo:d636526de704c6581e319bb252b2fef1
+01-01 23:54:41.171  3855  3855 I PlaneSurface: the photo is on the glass
+01-01 23:54:41.396  3855  3855 I PhotoEvening: gold 0.00 night 1.00
+01-01 23:56:56.872  3855  3855 I OsThemes: trying look:yours
+01-01 23:56:58.641  3855  3855 I OsThemes: shown
+01-01 23:57:49.036  3855  3855 I OsThemes: chose look:still
+01-01 23:59:56.941  3855  3855 I OsThemes: trying look:neontokyo
+01-02 00:00:23.800  3855  3855 I OsThemes: trying look:still
+01-02 00:01:20.405  3855  3855 I OsThemes: trying look:neontokyo
+01-02 00:01:27.426  3855  3855 I PlaneSurface: showing its painting on the glass
+01-02 00:01:29.598  3855  3855 I OsThemes: trying look:aurora
+01-02 00:01:32.671  3855  3855 I OsThemes: trying look:sakura
+01-02 00:01:38.828  3855  3855 I OsThemes: trying photo:d636526de704c6581e319bb252b2fef1
+01-02 00:01:48.493  3855  3855 I PlaneSurface: the photo is on the glass
+01-02 00:01:50.834  3855  3855 I PhotoEvening: gold 0.00 night 1.00

@@ -1,0 +1,30 @@
+01-01 06:11:37.307  3742  3798 W NeonHealth:     at com.lumera.app.overlay.NeonOverlayService.showBanner$app_release$default(Unknown Source:11)
+01-01 06:11:37.307  3742  3798 W NeonHealth:     at com.lumera.app.overlay.NeonOverlayService$fromAdb$1.onReceive(Unknown Source:768)
+01-01 06:12:22.682  2328  2556 W InputManager-JNI: Input channel object '304e9c1 NeonOverlay (client)' was disposed without first being removed with the input manager!
+01-01 06:13:37.646  2328  2556 W InputManager-JNI: Input channel object '2afd08 NeonOverlay (client)' was disposed without first being removed with the input manager!
+01-01 06:14:05.860  3742  3742 I ControlCenter: open Main, still false, playing null
+01-01 06:14:15.632  3742  3742 I ControlCenter: close Main
+01-01 06:14:39.089  2328  2545 W InputManager-JNI: Input channel object '8cf270 NeonOverlay (client)' was disposed without first being removed with the input manager!
+01-01 06:14:39.787  2328  2466 W InputManager-JNI: Input channel object '3ab27b5 NeonOverlay (client)' was disposed without first being removed with the input manager!
+01-01 06:15:56.705  2328  2600 W InputManager-JNI: Input channel object 'e5d4f32 NeonOverlay (client)' was disposed without first being removed with the input manager!
+01-01 06:17:20.884  8830  8830 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-01 06:17:20.922  8830  8830 I AndroidRuntime: Using default boot image
+01-01 06:17:20.922  8830  8830 I AndroidRuntime: Leaving lock profiling enabled
+01-01 06:17:21.911  8830  8830 D AndroidRuntime: Calling main entry UiDump
+01-01 06:17:43.797  8915  8915 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-01 06:17:43.807  8915  8915 I AndroidRuntime: Using default boot image
+01-01 06:17:43.807  8915  8915 I AndroidRuntime: Leaving lock profiling enabled
+01-01 06:17:44.153  8915  8915 D AndroidRuntime: Calling main entry UiDump
+01-01 06:17:52.233  8915  8915 I AndroidRuntime: VM exiting with result code 0.
+01-01 06:18:12.510  9131  9131 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-01 06:18:12.521  9131  9131 I AndroidRuntime: Using default boot image
+01-01 06:18:12.521  9131  9131 I AndroidRuntime: Leaving lock profiling enabled
+01-01 06:18:12.811  9131  9131 D AndroidRuntime: Calling main entry UiDump
+01-01 06:18:15.020  9131  9131 I AndroidRuntime: VM exiting with result code 0.
+01-01 06:21:50.870  3742  3742 I ControlCenter: open Main, still false, playing null
+01-01 06:22:07.623  3742  3742 I ControlCenter: drawn Main
+01-01 06:22:22.046  3742  3742 I ControlCenter: close Main
+01-01 06:22:53.139  2328  9165 W InputManager-JNI: Input channel object '7075ea5 NeonOverlay (client)' was disposed without first being removed with the input manager!
+01-01 06:23:10.411  3742  3742 I ControlCenter: open Notices, still false, playing null
+01-01 06:23:31.197  3742  3742 I ControlCenter: drawn Notices
+01-01 06:23:42.608  3742  3742 I ControlCenter: close Notices

@@ -1,0 +1,75 @@
+--- neontokyo.local
+01-01 16:06:12.915  3732  3797 W LocalName: stopped: Socket closed
+01-01 16:06:13.924  3732  3797 I LocalName: answering for neontokyo.local (10.0.2.15)
+01-01 16:06:20.947  3732  3797 W LocalName: stopped: Socket closed
+01-01 16:06:21.948  3732  3797 I LocalName: answering for neontokyo.local (10.0.2.15)
+01-01 16:06:42.117  3732  3797 W LocalName: stopped: Socket closed
+01-01 16:06:43.139  3732  3797 I LocalName: answering for neontokyo.local (10.0.2.15)
+01-01 16:06:46.560  3732  3797 W LocalName: stopped: Socket closed
+01-01 16:06:47.566  3732  3797 I LocalName: answering for neontokyo.local (10.0.2.15)
+answer from the shell: 
+01-01 16:08:38.284  3732  3797 I LocalName: told 10.0.2.16 where neontokyo.local is
+01-01 16:00:47.389  3732  5642 I PhoneRemote: link opened: Opening the channel on YouTube
+01-01 16:01:03.970  3732  5642 I PhoneRemote: link opened: Opening the film in Neon Tokyo
+01-01 16:01:52.896  3732  6306 I PhoneRemote: sent from the share menu
+01-01 16:08:14.383  3732  3732 I PhoneConnect: open
+01-01 16:08:24.603  3732  3732 I PhoneConnect: drawn
+01-01 16:08:42.489  3732  3732 I PhoneConnect: drawn, a phone joined
+in front for the bridge: mResumedActivity: ActivityRecord{99754dc u0 com.android.settings/.homepage.SettingsHomepageActivity t16}
+{"result":"none"}
+{"result":"none"}
+{"result":"ok"}
+{"result":"ok"}
+{"result":"ok"}
+Neon Tokyo Siri Remote bridge 1 running (pid 10089) in simulation
+key 20 from the phone: ok
+key 20 from the phone: ok
+key 20 from the phone: ok
+key 20 from the phone: ok
+key 19 from the phone: ok
+{"result":"none"}
+{"result":"none"}
+{"result":"none"}
+wake: asleep as 'Asleep', after a key from the phone 'Awake' ({"result":"ok"})
+01-01 16:01:04.241  3732  3732 I WakeTv  : screen on for the page of tt0816692
+01-01 16:02:50.264  3732  3732 I WakeTv  : screen on for screen sharing
+01-01 16:09:57.586  3732  3784 I WakeTv  : woke for the phone's up (bridge)
+share from an Android phone: {"name":"Neon Tokyo","result":"none","how":"This TV can't show an Android phone's screen yet. In YouTube tap Cast and pick Neon Tokyo, or send a link here"}
+share from an iPhone: {"name":"Neon Tokyo","result":"ok","how":"Open Control Center, tap Screen Mirroring and pick Neon Tokyo"}
+a picture for the wall: 00-1123199.jpg {"result":"ok","id":"07ac6ccfcaf4b49f4ac7ee17dc5a4ed6"}
+{"result":"ok"}
+taken down: {"result":"ok"}
+--------- beginning of main
+01-01 16:11:46.914  3732 10978 I PhotoArrival: on the wall: true, seen on Home
+01-01 16:12:49.467  3732  3732 I PhotoArrival: the print is gone, Home stands on it
+01-01 16:15:42.750  3732 11400 I PhotoArrival: off the wall: true
+at the door: {"result":"wait","id":"5e7p5jd8gzj9uj8r","color":"#ff6ad5"}
+--------- beginning of main
+01-01 16:15:49.467  3732 11425 I PhoneGuests: a guest at the door: Emma, seat 1
+01-01 16:16:09.219  3732  3732 I HomeDoor: the window is up
+01-01 16:16:37.804  3732  3784 I PhoneGuests: the guest is let in
+01-01 16:16:45.779  3732  3732 I HomeDoor: the guest's light is at Home's foot
+01-01 16:17:05.799  3732 11916 I PhoneGuests: a guest at the door: Johan, seat 2
+01-01 16:17:05.853  3732  3732 I HomeDoor: the window is up
+01-01 16:18:18.775  3732 12286 I PhoneGuests: the guest is let in
+01-01 16:18:21.728  3732  3732 I HomeDoor: the guest's light is at Home's foot
+01-01 16:18:38.410  3732 12439 I PhoneGuests: a guest left
+01-01 16:18:38.451  3732 12440 I PhoneGuests: a guest left
+a film plays: {"name":"Neon Tokyo","service":true,"dpad":false,"own":true,"app":"com.neontokyo.os","appLabel":"Neon Tokyo OS","volume":{"level":5,"max":15,"muted":false},"share":{"state":"ready","on":true},"sound":true}
+while the sound is out: {"name":"Neon Tokyo","service":true,"dpad":false,"own":true,"app":"com.neontokyo.os","appLabel":"Neon Tokyo OS","volume":{"level":5,"max":15,"muted":false},"share":{"state":"ready","on":true},"sound":true,"along":1,"quiet":true}
+--------- beginning of main
+01-01 16:23:10.669  3732 14170 I PhoneSound: the sound goes along with Adrian, the TV is quiet
+01-01 16:23:10.670  3732 14170 I PhoneSound: seat 0
+01-01 16:24:06.598  3732 14170 I PhoneSound: the sound is back from Adrian, 0 left
+the sound that went along: 680410 bytes, 27 s, the tone at -28.902915 dB
+on the table: {"result":"ok","id":"07ac6ccfcaf4b49f4ac7ee17dc5a4ed6","twice":true,"table":true}
+--------- beginning of main
+01-01 16:25:37.088  3732  3732 I PhotoTable: laid 4032x2688 from seat 0, 1 there
+01-01 16:26:06.160  3732  3732 I PhotoTable: the table is up
+01-01 16:26:09.474  3732  3732 I PhotoTable: laid 2688x4032 from seat 1, 2 there
+01-01 16:26:09.745  3732  3732 I PhotoTable: laid 1600x1200 from seat 2, 3 there
+01-01 16:26:12.288  3732  3732 I PhotoTable: laid 1920x1080 from seat 0, 4 there
+01-01 16:26:17.933  3732  3732 I PhotoTable: laid 2681x4032 from seat 1, 5 there
+01-01 16:26:29.013  3732  3732 I PhotoTable: in place: 5 pictures, over the whole screen
+01-01 16:27:56.668  3732  3732 I PhotoTable: laid 2688x4032 from seat 2, 6 there
+01-01 16:28:07.572  3732  3732 I PhotoTable: in place: 6 pictures, over the whole screen

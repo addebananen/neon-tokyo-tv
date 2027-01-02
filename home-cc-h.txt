@@ -1,0 +1,54 @@
+12-31 15:39:49.486  3721  3721 I ControlCenter: open Main, still false, playing null
+12-31 15:40:41.670  3721  3721 I ControlCenter: open Main, still false, playing Midnight Expressway
+12-31 15:41:53.713  3721  3721 I ControlCenter: open Main, still false, playing Tokyo after midnight: a walk through Shinjuku in the rain
+12-31 15:42:52.913  3721  3721 I ControlCenter: open Playing, still false, playing Midnight Expressway
+12-31 15:43:52.708  3721  3721 I ControlCenter: open Playing, still false, playing Tokyo after midnight: a walk through Shinjuku in the rain
+12-31 15:44:23.980  3721  3721 I ControlCenter: now playing: Play
+12-31 15:44:36.607  3721  3721 I ControlCenter: now playing: Sound
+12-31 15:45:27.376  3721  3721 I ControlCenter: open Playing, still false, playing Tokyo after midnight: a walk through Shinjuku in the rain
+12-31 15:45:44.337  3721  3721 I ControlCenter: now playing: Scrub
+12-31 15:45:56.670  3721  3721 I ControlCenter: now playing: seek ahead
+12-31 15:45:59.146  3721  3721 I ControlCenter: now playing: seek ahead
+12-31 15:46:01.492  3721  3721 I ControlCenter: now playing: seek ahead
+12-31 15:46:38.883  3721  3721 I ControlCenter: open Playing, still false, playing Midnight Expressway
+12-31 15:47:12.683  3721  3721 I ControlCenter: now playing: ExtraB
+12-31 15:47:12.683  3721  3721 I ControlCenter: now playing: Like
+12-31 15:47:31.841  3721  3721 I ControlCenter: now playing: UpNext
+12-31 15:47:44.408  3721  3721 I ControlCenter: now playing: queue Last Train to Odaiba
+posting:
+  Notification(channel=shell_cmd shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x0 color=0x00000000 vis=PRIVATE)
+--------- beginning of main
+12-31 15:48:24.111  3721  3721 I OsAppNotices: kept from com.android.shell: Download finished (banner)
+posting:
+  Notification(channel=shell_cmd shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x0 color=0x00000000 vis=PRIVATE)
+12-31 15:51:15.009  3721  3721 I ControlCenter: notice AirPods Pro -> Sound
+--------- beginning of main
+12-31 15:48:24.111  3721  3721 I OsAppNotices: kept from com.android.shell: Download finished (banner)
+12-31 15:49:03.363  3721  3721 I OsAppNotices: kept from com.android.shell: New episode (banner)
+0|com.android.shell|2020|nt-dl|2000
+0|com.android.shell|2020|nt-ep|2000
+-1|android|55|null|1000
+0|com.neontokyo.os|1|null|10105
+12-31 15:52:24.785  3721  3721 I ControlCenter: notice cleared New episode
+12-31 15:52:29.979  3721  3721 I ControlCenter: notice restored New episode
+12-31 15:53:48.121  3721  3721 I ControlCenter: banners off for com.android.shell
+posting:
+  Notification(channel=shell_cmd shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x0 color=0x00000000 vis=PRIVATE)
+12-31 15:54:02.048  3721  3721 I OsAppNotices: kept from com.android.shell: Quiet one
+12-31 15:55:11.505  3721  3721 I ControlCenter: notices cleared 4
+12-31 15:55:18.994  3721  3721 I ControlCenter: notices restored 4
+12-31 15:56:18.965  3721  3721 I ControlCenter: sound: bt:00:00:00:00:00:01 asked
+12-31 15:56:32.966  3721  3721 I ControlCenter: sound: bt:00:00:00:00:00:01 done
+12-31 16:05:15.824 10787 10787 I TopShelf: showing Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film
+12-31 16:05:24.599 10787 10787 I TopShelf: showing Sintel - Third Open Movie by Blender Foundation
+12-31 16:05:30.365 10787 10787 I TopShelf: showing Tears of Steel - Blender VFX Open Movie
+12-31 16:05:38.474 10787 10787 I TopShelf: showing Spring - Blender Open Movie
+12-31 16:06:49.458 10787 10787 I TopShelf: play Sintel - Third Open Movie by Blender Foundation
+--------- beginning of main
+12-31 16:10:46.836 13284 13284 I HomeBoard: up, photo1 Large, tonight1 Wide, city1 Small, countdown1 Small, note1 Wide, household1 Wide
+12-31 16:11:21.228 13284 13284 I HomeBoard: tools for photo1
+12-31 16:11:44.100 13284 13284 I HomeBoard: tool Move on photo1
+12-31 16:12:19.086 13284 13284 I HomeBoard: put down
+12-31 16:13:07.693 13284 13284 I HomeBoard: tool Remove on photo1
+12-31 16:13:41.434 13284 13284 I HomeBoard: tool Undo on city1
+12-31 16:14:03.429 13284 13284 I HomeBoard: tools away
