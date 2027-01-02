@@ -557,7 +557,10 @@ fun YtCard(
     val waitBreath = if (com.lumera.app.os.NeonOs.active && !picCame) loadingBreath() else null
     // (what it looked like when Home was kept, a stamp of it: drawn large it is the picture out of focus, and
     // the sharp one comes in over it; every cold start stood on flat plates; critic round 79)
-    val stamp = if (com.lumera.app.os.NeonOs.active && !picCame && !channel && !vertical) remember(video.id) { com.lumera.app.youtube.YtSmall.of(video.id) } else null
+    // (it lies there until the sharp one has come all the way: let go of as that one began to come, the card was an
+    // empty plate once more in between; walks 1191 to 1199)
+    var stamp by remember(video.id) { mutableStateOf(if (com.lumera.app.os.NeonOs.active && !channel && !vertical) com.lumera.app.youtube.YtSmall.of(video.id) else null) }
+    if (stamp != null && picCame) LaunchedEffect(video.id) { repeat(3) { androidx.compose.runtime.withFrameNanos { } }; delay(400); stamp = null }
     // (one quiet colour for them all: a row of tinted plates read as covers that had failed; looks critic round 80)
     val waitTint = if (com.lumera.app.os.NeonOs.active) Yt.Waits else Yt.Raised
     Column(
@@ -603,7 +606,7 @@ fun YtCard(
                 // reads as cards on their way, not empty navy squares: looks critic round 22)
                 .then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind {
                     drawRect(Yt.Raised)
-                    if (stamp != null) { drawStamp(stamp); return@drawBehind }
+                    stamp?.let { drawStamp(it); return@drawBehind }
                     drawRect(waitTint, alpha = waitBreath?.value ?: 1f)
                     // (a sleeve still to come is a plain breathing plate: a row of play marks on grey
                     // read as pictures that failed; looks critic round 40, m-144)
