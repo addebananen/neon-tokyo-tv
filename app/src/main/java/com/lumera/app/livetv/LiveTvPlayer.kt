@@ -902,6 +902,8 @@ fun LiveTvPlayer(
                         AndroidKeyEvent.KEYCODE_DPAD_UP, AndroidKeyEvent.KEYCODE_CHANNEL_DOWN -> { zap(-1, e.nativeKeyEvent.repeatCount); true }
                         AndroidKeyEvent.KEYCODE_DPAD_DOWN, AndroidKeyEvent.KEYCODE_CHANNEL_UP -> { zap(1, e.nativeKeyEvent.repeatCount); true }
                         AndroidKeyEvent.KEYCODE_DPAD_LEFT, AndroidKeyEvent.KEYCODE_DPAD_RIGHT, AndroidKeyEvent.KEYCODE_INFO -> {
+                            // (Info asks what is on: back from a programme looked ahead to)
+                            if (code == AndroidKeyEvent.KEYCODE_INFO) ahead = 0
                             banner = true
                             poke = System.currentTimeMillis()
                             true
