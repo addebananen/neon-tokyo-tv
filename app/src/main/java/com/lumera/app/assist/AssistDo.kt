@@ -586,8 +586,13 @@ internal object AssistDo {
     }
 
     private var hub: NowPlaying? = null
+    private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    private val lets = Runnable { hub?.stop(); hub = null }
     private suspend fun playing(c: Context): Pair<NowPlaying, com.lumera.app.launcher.Track>? {
         val p = hub ?: NowPlaying(c).also { it.start(); hub = it }
+        // (it follows what plays only while it is asked about it)
+        main.removeCallbacks(lets)
+        main.postDelayed(lets, 30_000L)
         val tr = p.track.value ?: withTimeoutOrNull(700) { p.track.first { it != null } }
         return tr?.let { p to it }
     }

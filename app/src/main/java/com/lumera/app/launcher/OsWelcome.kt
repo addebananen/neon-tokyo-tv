@@ -128,6 +128,8 @@ internal object OsWelcome {
 
     fun begin(what: Run, made: Made? = null, first: Boolean = false, at: String? = null) {
         run = what
+        // (an earlier one may have been on its way out as its Home went)
+        leaving = false
         this.made = made
         this.first = first
         val steps = stepsOf(what)
@@ -164,7 +166,12 @@ internal object OsWelcome {
         val id = kept.getString("for", null)
         if (id == null) return false.also { if (!due(context)) forget(context) }
         // (gone, or somebody else is here now: theirs is done as it is)
-        if (HomeProfiles.get(context).active().id != id) return false.also { forget(context) }
+        val profiles = HomeProfiles.get(context)
+        if (profiles.active().id != id) return false.also {
+            // (with the look a skipped set-up gives, never an empty Home that waits for them)
+            runCatching { val style = profiles.styleForNew(); profiles.edit(id) { if (it.style == HomeStyle.BASE) it.copy(style = style) else it } }
+            forget(context)
+        }
         begin(Run.Person, Made(id, kept.getString("before", null)), at = at)
         return true
     }

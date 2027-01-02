@@ -77,7 +77,8 @@ internal object Trips {
         held = false; ready = false; openedAt = 0L
         var w: OverlayWindow? = null
         w = OverlayWindow(service, OverlayWindow.FULL, exitMs = 60L, fullScreen = true, align = Alignment.TopStart) { TripUi(t, from) { if (window === w) end() } }
-        if (!w.show()) return false
+        // (no window to travel in: it is home again at once, not away for good)
+        if (!w.show()) { Island.back(); return false }
         window = w; trip = t
         BuddySounds.play(c, Island.voice, kind)
         Assist.sets()

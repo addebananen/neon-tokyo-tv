@@ -29,7 +29,7 @@ import kotlin.concurrent.thread
 internal sealed class Face {
     data object None : Face()
     /** Its models are on their way, [share] of them here. */
-    data class Fetching(val share: Float, val trouble: Boolean = false) : Face()
+    data class Fetching(val share: Float, val trouble: Boolean = false, /** There is no room for them on the box. */ val full: Boolean = false) : Face()
     data object Listening : Face()
     data object Thinking : Face()
     data class Answer(val reply: Reply) : Face()
@@ -93,6 +93,8 @@ internal object Assist : VoiceHears {
     private var saidAt = 0L
     private var pressedAt = 0L
     private var held = false
+    /** The button was held long enough to have been spoken to: silence is then answered too. */
+    private var spoken = false
     /** The voice is at it. */
     private val says = mutableStateOf(false)
     var speaking: Boolean
@@ -113,11 +115,13 @@ internal object Assist : VoiceHears {
         box = service
         engine = VoiceLink.open(service, this)
         AssistTimers.load(service)
+        com.lumera.app.os.OsMemory.onLow(short)
         // (the names are gathered once the box has settled, and a game or a film never waits for it)
         main.postDelayed({ learn() }, 25_000L)
     }
 
     fun detach() {
+        com.lumera.app.os.OsMemory.forget(short)
         close()
         engine?.rest()
         engine = null
@@ -130,9 +134,15 @@ internal object Assist : VoiceHears {
     /** A PC told of its games, a calendar was read: the ears hear of the new names in a while. From any thread. */
     fun learnSoon() { if (box != null) { main.removeCallbacks(learning); main.postDelayed(learning, 6_000L) } }
 
+    /** Names came while a game was being played: they are read in once it is over. */
+    private var missed = false
+
     /** The names on this box, read in again: for the ears and for what is meant. */
     fun learn() {
         val c = box ?: return
+        // (a gigabyte beside a game, for names nobody is saying just now: after it)
+        if (com.lumera.app.os.OsGames.inFront != null) { missed = true; return }
+        missed = false
         scope.launch(Dispatchers.Default) {
             runCatching {
                 val l = AssistLibrary.load(c)
@@ -140,7 +150,8 @@ internal object Assist : VoiceHears {
                 if (near == null) near = Nearby(SpeechText(VoiceLink.phrases(c), emptyMap()).plainLines())
             }.onFailure { Log.w(TAG, "could not gather the names", it) }
             // (ready at the first word, as long as nobody plays a game)
-            withContext(Dispatchers.Main) { if (AssistPrefs.ready(c) && VoiceLink.here(c)) engine?.warm() }
+            val whole = VoiceLink.here(c)
+            withContext(Dispatchers.Main) { if (AssistPrefs.ready(c) && whole && mayWarm(c)) engine?.warm() }
         }
     }
 
@@ -159,7 +170,9 @@ internal object Assist : VoiceHears {
     fun release() {
         if (!held) return
         held = false
-        if (face is Face.Listening) { if (SystemClock.uptimeMillis() - pressedAt > HOLD_MS) engine?.stop() else engine?.tapped() }
+        val ms = SystemClock.uptimeMillis() - pressedAt
+        spoken = ms > MEANT_MS
+        if (face is Face.Listening) { if (ms > HOLD_MS) engine?.stop() else engine?.tapped() }
     }
 
     /** Listens now, or stops listening when it does. */
@@ -184,6 +197,7 @@ internal object Assist : VoiceHears {
     private fun listen(hold: Boolean = false) {
         words = ""
         level.floatValue = 0f
+        spoken = false
         speaking = false
         lower(true)
         face = Face.Listening
@@ -204,7 +218,7 @@ internal object Assist : VoiceHears {
             fetched = null
             if (aside) com.lumera.app.os.OsNote.say(c, if (ok) "The voice is here. Hold the microphone and talk" else "The download stopped. Press again", long = true)
             if (ok) { learn(); if (face is Face.Fetching) show(Reply(Glyph.Mic, if (sv) "Nu hör jag dig" else "I can hear you now", if (sv) "Håll knappen och säg till exempel ”sätt en timer på tio minuter”" else "Hold the button and say, for example, “set a timer for ten minutes”")) }
-            else if (face is Face.Fetching) { face = Face.Fetching(0f, trouble = true); main.postDelayed({ if ((face as? Face.Fetching)?.trouble == true) close() }, 5_000L) }
+            else if (face is Face.Fetching) { face = Face.Fetching(0f, trouble = true, full = !VoiceLink.fits(c)); main.postDelayed({ if ((face as? Face.Fetching)?.trouble == true) close() }, 5_000L) }
         }
     }
 
@@ -279,7 +293,12 @@ internal object Assist : VoiceHears {
         if (face !is Face.Listening && face !is Face.Thinking) return
         level.floatValue = 0f
         lower(false)
-        if (readings.isEmpty() && free.isNullOrBlank()) { pending = null; face = Face.None; return }
+        if (readings.isEmpty() && free.isNullOrBlank()) {
+            pending = null
+            // (held and spoken to, and nothing came through: said, or one waits for what never comes)
+            if (spoken) show(Reply(Glyph.Mic, if (sv) "Jag hörde inget" else "I didn’t hear anything", act = Act.Lost)) else face = Face.None
+            return
+        }
         understand(readings, free)
     }
 
@@ -410,12 +429,16 @@ internal object Assist : VoiceHears {
         lower(false)
     }
 
-    /** What plays is turned down by the system while one speaks, and up again after. */
+    /**
+     * What plays is turned down by the system while one speaks, and up again after. Sound that goes
+     * to the amplifier as it is (Dolby, DTS) can't be turned down: that film stands still meanwhile,
+     * and goes on by itself unless it was asked to pause.
+     */
     private fun lower(on: Boolean) {
         val am = box?.getSystemService(AudioManager::class.java) ?: return
         if (on == (focus != null)) return
         if (on) {
-            val r = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            val r = AudioFocusRequest.Builder(if (com.lumera.app.overlay.PlaybackSignal.current?.audioPassthrough == true) AudioManager.AUDIOFOCUS_GAIN_TRANSIENT else AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 .setOnAudioFocusChangeListener({ }, main).build()
             focus = r
@@ -529,7 +552,24 @@ internal object Assist : VoiceHears {
         if (open) main.postDelayed({ rest() }, 4_000L) else engine?.rest()
     }
 
-    fun warm() { box?.let { if (can && AssistPrefs.ready(it) && VoiceLink.here(it)) engine?.warm() } }
+    /** A game is over, or the voice went by itself: ready again at the first word. */
+    fun warm() {
+        val c = box ?: return
+        if (!can) return
+        if (missed) return learnSoon()
+        if (mayWarm(c) && AssistPrefs.ready(c) && VoiceLink.here(c)) engine?.warm()
+    }
+
+    /** There is room for it now: no game, and memory to spare beside what it takes. */
+    private fun mayWarm(c: Context): Boolean {
+        if (com.lumera.app.os.OsGames.inFront != null) return false
+        val m = android.app.ActivityManager.MemoryInfo()
+        runCatching { c.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(m) }
+        return !m.lowMemory && (m.totalMem < 6_000_000_000L || m.availMem > 2_000_000_000L)
+    }
+
+    /** The box runs short: what the voice holds is the most one thing can give back. */
+    private val short: () -> Unit = { main.post { if (!open && !speaking) engine?.rest() } }
 
     /**
      * The one with voice [v] comes down and says who it is: as one is chosen in Settings, and for
@@ -546,6 +586,7 @@ internal object Assist : VoiceHears {
     }
 
     private const val HOLD_MS = 420L
+    private const val MEANT_MS = 700L
     private const val SLOW_MS = 10_000L
     /** How long a TV takes to show a picture after it was woken. */
     private const val WAKES_MS = 5_000L

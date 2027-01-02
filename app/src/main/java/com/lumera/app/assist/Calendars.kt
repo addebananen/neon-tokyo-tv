@@ -47,7 +47,9 @@ internal object Calendars {
     fun sees(day: LocalDate) = !day.isAfter(LocalDate.now().plusDays(DAYS))
     @Volatile var onChange: (() -> Unit)? = null
 
-    private fun store(c: Context) = SecureStore.open(c.applicationContext, "neon_calendars")
+    /** Opened once: the keystore, Tink and a file are tens of ms each time. */
+    @Volatile private var kept: android.content.SharedPreferences? = null
+    private fun store(c: Context) = kept ?: synchronized(this) { kept ?: SecureStore.open(c.applicationContext, "neon_calendars").also { kept = it } }
 
     fun links(c: Context, profile: String): List<Link> = runCatching {
         val a = JSONArray(store(c).getString("links|$profile", null) ?: return emptyList())

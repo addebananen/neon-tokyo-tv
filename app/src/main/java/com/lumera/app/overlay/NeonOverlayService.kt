@@ -214,6 +214,8 @@ class NeonOverlayService : AccessibilityService() {
                 "assist:say" -> com.lumera.app.assist.Assist.told(intent.getStringExtra("text").orEmpty())
                 "assist:meet" -> com.lumera.app.assist.Assist.meet(com.lumera.app.assist.AssistVoice.of(intent.getStringExtra("text")), swedish = true)
                 "assist:press" -> com.lumera.app.assist.Assist.begin()
+                // (the button held for two and a half seconds, and let go)
+                "assist:hold" -> { com.lumera.app.assist.Assist.press(); android.os.Handler(mainLooper).postDelayed({ com.lumera.app.assist.Assist.release() }, 2_500L) }
                 "assist:close" -> com.lumera.app.assist.Assist.close()
                 "assist:face" -> com.lumera.app.assist.AssistDemo.show(this@NeonOverlayService, intent.getStringExtra("text").orEmpty())
                 "report" -> resultData = Dumps.readings(build(layer = null, audioMs = AudioLatency.recent()))

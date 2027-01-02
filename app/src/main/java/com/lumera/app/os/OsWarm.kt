@@ -112,6 +112,8 @@ internal object OsWarm {
             runCatching { com.lumera.app.ui.search.VoiceSearch.available(app) }
             // (and the lights' keys, in a store of the same kind)
             runCatching { com.lumera.app.launcher.HomeLights.warm(app) }
+            // (and the calendars', which Home's "What comes" asks for while it draws)
+            if (NeonOs.box) runCatching { com.lumera.app.assist.Calendars.any(app, com.lumera.app.launcher.HomeProfiles.get(app).active().id) }
             // Then the letters a film's start is lit in
             runCatching { com.lumera.app.ui.player.os.NeonStartFaces.warm(app) }
         }

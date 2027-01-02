@@ -616,13 +616,19 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     LaunchedEffect(previewBluetooth) {
         previewBluetooth?.let { btCard = BtDevice(PREVIEW_DEVICE, it, BtRules.previewKind(it), connected = false) }
     }
+    val btScope = rememberCoroutineScope()
+    var btWait by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     fun connectBluetooth(device: BtDevice) {
         if (device.address.startsWith(PREVIEW_DEVICE)) return
         val result = bt.connect(device.address)
         btConnectNote(result, device.name)?.let { com.lumera.app.os.OsNote.say(context, it, long = true) }
+        // (off, or in another room: "Connecting" was the last one heard of it)
+        btWait?.cancel()
+        if (result == BtConnect.Direct) btWait = btScope.launch { if (!bt.came(device.address)) com.lumera.app.os.OsNote.say(context, "${device.name} didn\u2019t answer", long = true) }
     }
     fun disconnectBluetooth(device: BtDevice) {
         if (device.address.startsWith(PREVIEW_DEVICE)) return
+        btWait?.cancel()
         val result = bt.connect(device.address, disconnect = true)
         btConnectNote(result, device.name, disconnect = true)?.let { com.lumera.app.os.OsNote.say(context, it, long = true) }
     }

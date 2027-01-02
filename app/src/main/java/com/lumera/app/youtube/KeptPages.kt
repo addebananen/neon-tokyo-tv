@@ -49,6 +49,8 @@ internal object KeptPages {
     private class Ahead(val page: Page, val written: Long)
     @Volatile private var first: Ahead? = null
     /** Counted down once [ahead] is through: an opening a moment before it waits that moment ([takeAhead]). */
+    /** Behind what draws, and not so far that Android keeps it to the slow cores. */
+    private const val CALM = 5
     private val aheadDone = java.util.concurrent.CountDownLatch(1)
     @Volatile private var aheadGoing = false
 
@@ -58,8 +60,16 @@ internal object KeptPages {
      */
     fun ahead(context: Context) {
         aheadGoing = true
-        kotlin.concurrent.thread(name = "neon-youtube-home", isDaemon = true) { try { runCatching { readAhead(context) } } finally { aheadDone.countDown() } }
+        kotlin.concurrent.thread(name = "neon-youtube-home", isDaemon = true) { calm(); try { runCatching { readAhead(context) } } finally { aheadDone.countDown() } }
     }
+
+    /** The threads that read it: after Home's own start, until YouTube is what is being opened. */
+    private val readers = java.util.concurrent.CopyOnWriteArrayList<Int>()
+    private fun calm() {
+        android.os.Process.setThreadPriority(if (hurry) 0 else CALM)
+        readers += android.os.Process.myTid()
+    }
+    @Volatile private var hurry = false
 
     private fun readAhead(context: Context) {
         init(context)
@@ -68,7 +78,7 @@ internal object KeptPages {
         val f = file("home")?.takeIf { it.isFile } ?: return
         val at = f.lastModified()
         // (its pictures beside it, both there when it is taken: one after the other took twice as long; critic round 79)
-        val pictures = f.parentFile?.let { d -> kotlin.concurrent.thread(name = "neon-youtube-pictures", isDaemon = true) { YtSmall.read(d) } }
+        val pictures = f.parentFile?.let { d -> kotlin.concurrent.thread(name = "neon-youtube-pictures", isDaemon = true) { calm(); YtSmall.read(d) } }
         first = read("home")?.let { Ahead(it, at) }
         pictures?.join(400)
         if (first != null) Log.i("NeonYouTube", "home ready from disk as the box came up")
@@ -79,7 +89,7 @@ internal object KeptPages {
         if (tab != "home") return null
         // (YouTube is what started the box's app: the page is being read this very moment. A few
         // hundredths before the window's first frame, rather than a first frame of the rail alone)
-        if (aheadGoing && aheadDone.count > 0) runCatching { aheadDone.await(250, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        if (aheadGoing && aheadDone.count > 0) runCatching { hurry = true; readers.forEach { t -> runCatching { android.os.Process.setThreadPriority(t, 0) } }; aheadDone.await(250, java.util.concurrent.TimeUnit.MILLISECONDS) }
         val a = first ?: return null
         first = null
         return a.page.takeIf { !YtGuest.has() && file(tab)?.lastModified() == a.written }

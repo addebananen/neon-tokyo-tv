@@ -456,11 +456,20 @@ fun BasePlayerScaffold(
         delay(4_200L)
         noticeText = null
     }
+    // (OS: where the film's own line was let go: one jump there, none on the way)
+    fun landBarSeek() {
+        val at = pendingPreviewSeekPosition ?: return
+        pendingPreviewSeekPosition = null
+        playbackController.seekTo(at)
+    }
     LaunchedEffect(barSeekSignal) {
         if (barSeekPreviewMs == null) return@LaunchedEffect
+        // (a remote that never says it was let go: it lands all the same. Longer than it takes a held arrow to begin repeating)
+        val held = com.lumera.app.os.NeonOs.osPlayer && pendingPreviewSeekPosition != null
+        if (held) { delay(500L); landBarSeek() }
         // (Neon Tokyo OS: the picture stays as long as the time pill over the playhead, one
         // moment for both: round 45 saw the pill with no picture over it)
-        delay(if (com.lumera.app.os.NeonOs.osPlayer) 3_500L else 1_400L)
+        delay(if (held) 3_000L else if (com.lumera.app.os.NeonOs.osPlayer) 3_500L else 1_400L)
         barSeekPreviewMs = null
     }
 
@@ -1135,6 +1144,10 @@ fun BasePlayerScaffold(
                                 commitPreviewSeek()
                                 return@onKeyEvent true
                             }
+                            if (com.lumera.app.os.NeonOs.osPlayer && pendingPreviewSeekPosition != null) {
+                                landBarSeek()
+                                return@onKeyEvent true
+                            }
                         }
                         KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> if (fastHeldPress) {
                             fastHeldPress = false
@@ -1531,13 +1544,15 @@ fun BasePlayerScaffold(
                 },
                 onSeekBy = { deltaMs ->
                     markInteraction()
-                    pendingPreviewSeekPosition = null
+                    if (!com.lumera.app.os.NeonOs.osPlayer) pendingPreviewSeekPosition = null
                     if (barSeekPreviewMs == null) OsScrubFrom.longValue = liveUiState.value.positionMs
                     val base = barSeekPreviewMs ?: liveUiState.value.positionMs
                     val max = uiState.durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
                     barSeekPreviewMs = (base + deltaMs).coerceIn(0L, max)
                     barSeekSignal++
-                    playbackController.seekBy(deltaMs)
+                    // (held, each repeat was a jump of its own: twenty a second for the source, and the picture
+                    // came after the last of them. The line, the time and the picture over it move at once)
+                    if (com.lumera.app.os.NeonOs.osPlayer) pendingPreviewSeekPosition = barSeekPreviewMs else playbackController.seekBy(deltaMs)
                     scheduleHideControls()
                 },
                 onShowSourcesPanel = {
