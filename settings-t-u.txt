@@ -1,0 +1,120 @@
+01-01 10:35:37.734  3768  3768 I OsSettings: in focus profiles:wake
+01-01 10:35:43.904  3768  3768 I OsSettings: page profiles values profiles:wake
+01-01 10:35:43.905  3768  3768 I OsSettings: in focus choice:profiles:wake:last
+01-01 10:35:53.652  3768  3768 I OsSettings: page profiles
+01-01 10:35:53.653  3768  3768 I OsSettings: in focus profiles:wake
+01-01 10:35:58.452  3768  3768 I OsSettings: in focus profiles:add
+01-01 10:36:00.252  3768  3768 I OsSettings: in focus profile:d9933ea4-3e05-4779-8fd9-2acdfcf1846d
+01-01 10:36:02.333  3768  3768 I OsSettings: in focus profile:neon
+01-01 10:36:09.558  3768  3768 I OsSettings: page profile
+01-01 10:36:09.559  3768  3768 I OsSettings: in focus profile:name
+01-01 10:36:18.237  3768  3768 I OsSettings: in focus profile:photo
+01-01 10:36:21.142  3768  3768 I OsSettings: in focus profile:look
+01-01 10:36:24.810  3768  3768 I OsSettings: in focus profile:wallpaper
+01-01 10:36:29.059  3768  3768 I OsSettings: in focus profile:glass
+01-01 10:36:34.697  3768  3768 I OsSettings: page profile values profile:glass
+01-01 10:36:34.699  3768  3768 I OsSettings: in focus choice:profile:glass:glass:liquid
+01-01 10:36:46.021  3768  3768 I OsSettings: page profile
+01-01 10:36:46.024  3768  3768 I OsSettings: in focus profile:glass
+01-01 10:36:52.383  3768  3768 I OsSettings: in focus profile:icons
+01-01 10:36:56.966  3768  3768 I OsSettings: in focus profile:motion
+01-01 10:37:00.003  3768  3768 I OsSettings: page profile values profile:motion
+01-01 10:37:00.004  3768  3768 I OsSettings: in focus choice:profile:motion:motion:depth
+01-01 10:37:20.351  3768  3768 I OsSettings: page profile
+01-01 10:37:20.355  3768  3768 I OsSettings: in focus profile:motion
+01-01 10:37:25.595  3768  3768 I OsSettings: in focus profile:icons
+01-01 10:37:28.238  3768  3768 I OsSettings: in focus profile:glass
+01-01 10:37:30.821  3768  3768 I OsSettings: in focus profile:wallpaper
+01-01 10:37:33.558  3768  3768 I OsSettings: in focus profile:look
+01-01 10:37:35.464  3768  3768 I OsSettings: in focus profile:photo
+01-01 10:37:37.762  3768  3768 I OsSettings: in focus profile:name
+01-01 10:38:07.235  3768  3768 I OsSettings: page profiles
+01-01 10:38:07.235  3768  3768 I OsSettings: in focus profile:neon
+01-01 10:38:15.853  3768  3768 I OsSettings: page main
+01-01 10:38:15.854  3768  3768 I OsSettings: in focus page:Profiles
+01-01 10:38:29.906  3768  3768 I OsSettings: closed
+01-01 10:38:36.551  3768  3768 I OsSettings: in focus look:themes
+01-01 10:38:38.083  3768  3768 I OsSettings: page look
+01-01 10:38:55.576  3768  3768 I OsSettings: in focus look:daynight
+01-01 10:38:59.658  3768  3768 I OsSettings: in focus look:wallpaper
+01-01 10:39:04.929  3768  3768 I OsSettings: in focus look:weather
+01-01 10:39:08.755  3768  3768 I OsSettings: in focus look:glass
+01-01 10:39:12.955  3768  3768 I OsSettings: in focus look:icons
+01-01 10:39:17.721  3768  3768 I OsSettings: in focus look:focus
+01-01 10:39:21.663  3768  3768 I OsSettings: in focus look:clock
+01-01 10:39:25.569  3768  3768 I OsSettings: in focus look:saver
+01-01 10:39:30.258  3768  3768 I OsSettings: in focus look:album
+01-01 10:39:34.418  3768  3768 I OsSettings: in focus look:wake
+01-01 10:39:39.336  3768  3768 I OsSettings: in focus look:wakelate
+01-01 10:39:42.869  3768  3768 I OsSettings: in focus look:sounds
+01-01 10:39:46.969  3768  3768 I OsSettings: in focus look:youtube
+01-01 10:39:51.457  3768  3768 I OsSettings: in focus look:films
+01-01 10:39:55.843  3768  3768 I OsSettings: in focus page:Cat
+01-01 10:40:03.780  3768  3768 I OsSettings: page cat
+01-01 10:40:03.781  3768  3768 I OsSettings: in focus cat:name
+01-01 10:40:19.117  3768  3768 I OsSettings: in focus cat:coat
+01-01 10:40:23.592  3768  3768 I OsSettings: page cat values cat:coat
+01-01 10:40:23.594  3768  3768 I OsSettings: in focus choice:cat:coat:midnight
+01-01 10:40:26.861  3768  3768 I OsSettings: in focus choice:cat:coat:smoke
+01-01 10:40:29.003  3768  3768 I OsSettings: in focus choice:cat:coat:ginger
+01-01 10:40:45.471  3768  3768 I OsSettings: page cat
+01-01 10:40:45.476  3768  3768 I OsSettings: in focus cat:coat
+01-01 10:40:50.988  3768  3768 I OsSettings: in focus cat:name
+01-01 10:41:34.616  3768  3768 I OsSettings: page look
+01-01 10:41:34.616  3768  3768 I OsSettings: in focus page:Cat
+01-01 10:41:46.198  3768  3768 I OsSettings: page main
+01-01 10:41:46.199  3768  3768 I OsSettings: in focus page:Look
+01-01 10:42:04.335  3768  3768 I OsSettings: closed
+01-01 10:42:12.618  3768  3768 I OsSettings: in focus look:themes
+01-01 10:42:13.542  3768  3768 I OsSettings: page look
+01-01 10:42:24.800  3768  3768 I OsSettings: in focus look:daynight
+01-01 10:42:29.834  3768  3768 I OsSettings: in focus look:wallpaper
+01-01 10:42:33.758  3768  3768 I OsSettings: in focus look:weather
+01-01 10:42:38.659  3768  3768 I OsSettings: in focus look:glass
+01-01 10:42:43.000  3768  3768 I OsSettings: in focus look:icons
+01-01 10:42:47.875  3768  3768 I OsSettings: in focus look:focus
+01-01 10:42:52.559  3768  3768 I OsSettings: in focus look:clock
+01-01 10:42:56.466  3768  3768 I OsSettings: in focus look:saver
+01-01 10:43:00.744  3768  3768 I OsSettings: in focus look:album
+01-01 10:43:05.929  3768  3768 I OsSettings: in focus look:wake
+01-01 10:43:13.149  3768  3768 I OsSettings: closed
+01-01 10:43:37.658  3768  3768 I OsSettings: in focus look:icons
+01-01 10:43:38.920  3768  3768 I OsSettings: page look
+01-01 10:43:45.646  3768  3768 I OsSettings: in focus look:wake
+01-01 10:43:50.595  3768  3768 I OsSettings: in focus look:wakelate
+01-01 10:43:59.005  3768  3768 I OsSettings: page look values look:wakelate
+01-01 10:43:59.006  3768  3768 I OsSettings: in focus choice:look:wakelate:same
+01-01 10:44:08.375  3768  3768 I OsSettings: page look
+01-01 10:44:08.376  3768  3768 I OsSettings: in focus look:wakelate
+01-01 10:44:12.064  3768  3768 I OsSettings: page main
+01-01 10:44:12.065  3768  3768 I OsSettings: in focus page:Look
+01-01 10:44:29.814  3768  3768 I OsSettings: closed
+01-01 10:44:45.426  3768  3768 I OsSettings: in focus look:themes
+01-01 10:44:46.658  3768  3768 I OsSettings: page look
+01-01 10:45:06.199  3768  3768 I OsSettings: page main
+01-01 10:45:06.200  3768  3768 I OsSettings: in focus page:Look
+01-01 10:45:19.290  3768  3768 I OsSettings: closed
+01-01 10:45:55.482  3768  3768 I OsSettings: in focus access:still
+01-01 10:45:56.394  3768  3768 I OsSettings: page access
+01-01 10:46:08.965  3768  3768 I OsSettings: in focus access:motion
+01-01 10:46:13.187  3768  3768 I OsSettings: in focus access:contrast
+01-01 10:46:18.543  3768  3768 I OsSettings: in focus access:bold
+01-01 10:46:22.513  3768  3768 I OsSettings: in focus access:text
+01-01 10:46:36.528  3768  3768 I OsSettings: page access values access:text
+01-01 10:46:36.529  3768  3768 I OsSettings: in focus choice:access:text:Default
+01-01 10:46:46.806  3768  3768 I OsSettings: page access
+01-01 10:46:46.807  3768  3768 I OsSettings: in focus access:text
+01-01 10:46:51.275  3768  3768 I OsSettings: in focus access:colour
+01-01 10:46:57.883  3768  3768 I OsSettings: page access values access:colour
+01-01 10:46:57.884  3768  3768 I OsSettings: in focus choice:access:colour:off
+01-01 10:47:01.676  3768  3768 I OsSettings: in focus choice:access:colour:12
+01-01 10:47:10.002  3768  3768 I OsSettings: page access
+01-01 10:47:10.003  3768  3768 I OsSettings: in focus access:colour
+01-01 10:47:16.360  3768  3768 I OsSettings: page main
+01-01 10:47:16.361  3768  3768 I OsSettings: in focus page:Access
+01-01 10:47:30.541  3768  3768 I OsSettings: closed
+01-01 10:47:38.791  3768  3768 I OsSettings: in focus system:updates
+01-01 10:47:39.748  3768  3768 I OsSettings: page system
+01-01 10:47:56.478  3768  3768 I OsSettings: page main
+01-01 10:47:56.479  3768  3768 I OsSettings: in focus page:System
+01-01 10:48:10.661  3768  3768 I OsSettings: closed

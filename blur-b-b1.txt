@@ -1,0 +1,4 @@
+1
+null
+01-01 10:38:07.384  3763  3763 I HomeVeil: still 960x540 in 1522 ms (main held 722 ms)
+01-01 10:39:05.122  3763  3763 I HomeVeil: still 960x540 in 1984 ms (main held 588 ms)

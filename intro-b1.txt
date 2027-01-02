@@ -1,0 +1,19 @@
+01-01 10:31:20.922  3763  3763 I NeonStart: title line 'NEON TOKYO' size 169 total 1376 start 272 ink 280..1644 shift -1.8
+01-01 10:31:20.925  3763  3763 I NeonHome: os intro: neon HAPPY NEW YEAR
+01-01 10:31:32.926  3763  3763 I NeonStart: done held at 0.50 s
+01-01 10:31:32.927  3763  3763 I NeonHome: os intro done
+01-01 10:31:35.156  3763  3763 I NeonStart: title line 'NEON TOKYO' size 169 total 1376 start 272 ink 280..1644 shift -1.8
+01-01 10:31:35.159  3763  3763 I NeonHome: os intro: neon HAPPY NEW YEAR
+01-01 10:31:35.164  3763  3763 I NeonStart: tag line ネオン東京 | · | HAPPY NEW YEAR ink -131..132, -4..4, -268..270 total 869
+01-01 10:31:47.160  3763  3763 I NeonStart: done held at 1.50 s
+01-01 10:31:47.160  3763  3763 I NeonHome: os intro done
+01-01 10:31:49.647  3763  3763 I NeonStart: title line 'NEON TOKYO' size 169 total 1376 start 272 ink 280..1644 shift -1.8
+01-01 10:31:49.649  3763  3763 I NeonHome: os intro: neon HAPPY NEW YEAR
+01-01 10:32:16.467  3763  3763 I NeonStart: done scene 0.90 s in 25.65 s real, 28 frames
+01-01 10:32:16.467  3763  3763 I NeonHome: os intro done
+01-01 10:32:28.249  3763  3763 I NeonHome: os intro: tide HAPPY NEW YEAR
+01-01 10:32:40.251  3763  3763 I NeonHome: os intro done
+01-01 10:32:45.269  3763  3763 I NeonHome: os intro: tide HAPPY NEW YEAR
+01-01 10:32:57.271  3763  3763 I NeonHome: os intro done
+01-01 10:33:06.261  3763  3763 I NeonHome: os intro: tide HAPPY NEW YEAR
+01-01 10:33:18.268  3763  3763 I NeonHome: os intro done

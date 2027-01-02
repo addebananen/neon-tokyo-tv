@@ -1,0 +1,2 @@
+01-01 10:35:31.795  3763  3763 I OsAccess: reduce motion off, contrast off
+01-01 10:35:48.271  3763  3763 I OsAccess: reduce motion on, contrast on

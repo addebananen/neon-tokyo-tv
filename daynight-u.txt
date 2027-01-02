@@ -1,0 +1,8 @@
+--------- beginning of main
+01-01 10:48:18.083  3768  3768 I OsDayNight: day & night on
+01-01 10:48:18.084  3768  3768 I OsDayNight: put on the day look (look:neontokyo)
+01-01 10:48:18.770  3768  3768 I OsDayNight: put on the night look (look:still)
+01-01 10:50:05.572  3768  3768 I OsDayNight: day look kept tonight (2026-12-31)
+01-01 10:50:05.572  3768  3768 I OsDayNight: put on the day look (look:neontokyo)
+01-01 10:51:52.195  3768  3768 I OsDayNight: tonight by the sun again
+01-01 10:51:52.196  3768  3768 I OsDayNight: put on the night look (look:still)

@@ -1,0 +1,1 @@
+- WARN: the guide was not let go of when the box ran short of memory (Java 32 MB before, 47 with it, 39 after)

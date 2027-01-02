@@ -1,0 +1,230 @@
+--------- beginning of main
+12-31 12:52:55.631  3724  4059 I GameThemes:     0.2 video 3.4 St. Freya Fiesta Starlight Arcade BGM Theme - Edict of Twilight Honkai Impact 3rd / Gamegotcha OZT / 1.7K views • 6 years ago • Gamegotcha OZT
+12-31 12:52:55.637  3724  4059 I GameThemes: "Starlight Arcade" (SNES): none sure of 96, nearest 0.2 3.4 St. Freya Fiesta Starlight Arcade BGM Theme - Edict of Twilight Honkai Impact 3rd in 2702 ms
+12-31 12:54:37.060  3724  5405 I GameThemes:     6.9 video Super Mario World OST - Overworld / Koji Kondo and more / Updated 2 days ago • Koji Kondo and more
+12-31 12:54:37.060  3724  5405 I GameThemes:     4.7 video Super Mario World - Overworld Theme / 𝐯𝐤𝐫𝐯𝐤𝐫𝐝𝐥 / 255 views • 1 month ago • 𝐯𝐤𝐫𝐯𝐤𝐫𝐝𝐥
+12-31 12:54:37.061  3724  5405 I GameThemes:     4.4 video Super Mario World - Overworld [Oscilloscope Deconstruction] / Orj / 81K views • 3 years ago • Orj
+12-31 12:54:37.061  3724  5405 I GameThemes:     1.8 song Super Mario World (Castle Theme) / Terra Genesis / Terra Genesis • Super Mario World (Castle Theme) • 3:47 • 30
+12-31 12:54:37.062  3724  5405 I GameThemes:     0.2 song Ground Theme (from "Super Mario World") / LoFi VGM / LoFi VGM, Save Point & nokbient • Video Game LoFi: Yoshi • 2
+12-31 12:54:37.066  3724  5405 I GameThemes: "Super Mario World" (SNES): 6.9 Super Mario World OST - Overworld / Koji Kondo and more 0 s in 661 ms
+12-31 12:54:37.887  3724  4062 I GameThemes:     7.1 video Title Screen - Mario Kart 64 OST / Neutri Bros. / 737K views • 8 years ago • Neutri Bros.
+12-31 12:54:37.888  3724  4062 I GameThemes:     6.5 video Mario Kart 64 Music (N64) - Title Screen / Rolf Cole / 2.7K views • 12 years ago • Rolf Cole
+12-31 12:54:37.888  3724  4062 I GameThemes:     5.4 video Mario Kart 64 - Title Screen [HD] / Officer94 / 16K views • 13 years ago • Officer94
+12-31 12:54:37.888  3724  4062 I GameThemes:     5.3 video Main Theme - Mario Kart 64 Remastered / Aqua MIDI / 40K views • 5 years ago • Aqua MIDI
+12-31 12:54:37.888  3724  4062 I GameThemes:     5.3 video Mario Kart 64 Intro / N64 Database / 20K views • 5 years ago • N64 Database
+12-31 12:54:37.888  3724  4062 I GameThemes:     5.2 video Title Screen | Mario Kart 64 [Music Original Soundtrack] / Poncho's OSTs / 589 views • 9 months ago • Poncho's OSTs
+12-31 12:54:37.890  3724  4062 I GameThemes: "Mario Kart 64" (N64): 7.1 Title Screen - Mario Kart 64 OST / Neutri Bros. 60 s in 824 ms
+12-31 12:54:40.892  3724  5404 I GameThemes:     6.4 video Title Theme | The Legend of Zelda: Ocarina of Time (N64) OST | Koji Kondo / N64 Soundtrack / 341 views • 2 months ago • N64 Soundtrack
+12-31 12:54:40.906  3724  5404 I GameThemes:     6.3 video Legend of Zelda Ocarina of Time: Title Screen / CountBleck2009 / 187K views • 17 years ago • CountBleck2009
+12-31 12:54:40.906  3724  5404 I GameThemes:     6.3 video Title Theme - The Legend of Zelda: Ocarina of Time OST | Remastered / A Gamer To The Past / 244K views • 5 years ago • A Gamer To The Past
+12-31 12:54:40.906  3724  5404 I GameThemes:     6.0 video Title Theme (Full Version) ~ The Legend of Zelda: Ocarina of Time OST / Poki / 246K views • 3 months ago • Poki
+12-31 12:54:40.906  3724  5404 I GameThemes:     5.9 video Title Screen - The Legend of Zelda: Ocarina of Time (1080p) / Kenn / 6.3K views • 6 years ago • Kenn
+12-31 12:54:40.906  3724  5404 I GameThemes:     5.8 video Title Theme — The Legend of Zelda: Ocarina of Time (Special Release Soundtrack) / The Nintendo Music Channel / 10K views • 1 month ago • The Nintendo Music Channel
+12-31 12:54:40.907  3724  5404 I GameThemes: "The Legend of Zelda: Ocarina of Time" (N64): 6.4 Title Theme | The Legend of Zelda: Ocarina of Time (N64) OST | Koji Kondo / N64 Soundtrack 80 s in 3017 ms
+12-31 12:54:41.939  3724  5404 I GameThemes:     7.0 video The Legend of Zelda: A Link to the Past OST - Hyrule Field Main Theme / retrovgnamusic / 74K views • 4 years ago • retrovgnamusic
+12-31 12:54:41.939  3724  5404 I GameThemes:     6.9 video [SNES] The Legend of Zelda - A Link To The Past - Hyrule Field Main Theme / Ronneh011 / 732 views • 9 years ago • Ronneh011
+12-31 12:54:41.939  3724  5404 I GameThemes:     6.8 video Hyrule Field Main Theme - The Legend of Zelda: A Link to the Past / Video Game Music / 28K views • 6 years ago • Video Game Music
+12-31 12:54:41.939  3724  5404 I GameThemes:     6.4 video Hyrule Field Main Theme - The Legend of Zelda: A Link to the Past (SNES, 1991) - OST Transcription / VGM Transcriptions / 1.1K views • 5 years ago • VGM Transcriptions
+12-31 12:54:41.939  3724  5404 I GameThemes:     5.8 video Hyrule Field - The Legend of Zelda: A Link To The Past OST | Remastered / A Gamer To The Past / 2.2K views • 3 years ago • A Gamer To The Past
+12-31 12:54:41.939  3724  5404 I GameThemes:     5.6 video The Legend of Zelda: Link to the Past - Overworld Theme / Skibicks123 / 216K views • 18 years ago • Skibicks123
+12-31 12:54:41.940  3724  5404 I GameThemes: "The Legend of Zelda: A Link to the Past" (SNES): 7.0 The Legend of Zelda: A Link to the Past OST - Hyrule Field Main Theme / retrovgnamusic 85 s in 1032 ms
+12-31 12:54:44.046  3724  5407 I GameThemes:     5.4 video Super Mario 64 Music- Title Theme / SilverShadowMusic / 167K views • 18 years ago • SilverShadowMusic
+12-31 12:54:44.046  3724  5407 I GameThemes:     5.2 video Title Theme - Super Mario 64 OST / Zenith VGM / 3.3K views • 6 months ago • Zenith VGM
+12-31 12:54:44.046  3724  5407 I GameThemes:     5.0 video Super Mario 64 - INTRO - Nintendo 64 / Fernando / 1.2M views • 19 years ago • Fernando
+12-31 12:54:44.046  3724  5407 I GameThemes:     5.0 video Super Mario 64 Title Screen / twotailedfox / 105K views • 10 years ago • twotailedfox
+12-31 12:54:44.046  3724  5407 I GameThemes:     4.9 video Super Mario 64 Remastered - Title Theme / Church of Kondo / 167K views • 4 years ago • Church of Kondo
+12-31 12:54:44.046  3724  5407 I GameThemes:     4.7 video Super Mario 64 Main Theme (Big Band) (Super Mario 64) - Mario Kart World (OST) / WiiPlayz / 464K views • 1 year ago • WiiPlayz
+12-31 12:54:44.046  3724  5407 I GameThemes: "Super Mario 64" (N64): 5.4 Super Mario 64 Music- Title Theme / SilverShadowMusic 274 s in 2106 ms
+12-31 12:54:45.910  3724  5404 I GameThemes:     6.4 video Pokemon Red (GB / Game Boy) - Title screen theme / Vizzed Gameplay Videos / 1.3K views • 11 years ago • Vizzed Gameplay Videos
+12-31 12:54:45.910  3724  5404 I GameThemes:     6.3 video Pokémon Red & Blue Music: Opening Theme / The Matrix Mandible / 1.9M views • 17 years ago • The Matrix Mandible
+12-31 12:54:45.911  3724  5404 I GameThemes:     6.3 video Pokemon Red Blue Yellow Soundtrack - #1 - Opening / OstFalcon / 129K views • 14 years ago • OstFalcon
+12-31 12:54:45.911  3724  5404 I GameThemes:     5.9 video Pokémon Red & Blue - Title Screen (HQ) / Volipok / 105K views • 7 years ago • Volipok
+12-31 12:54:45.911  3724  5404 I GameThemes:     5.7 video Pokemon Red/Blue Opening / pokemonmusicmaster / 1M views • 18 years ago • pokemonmusicmaster
+12-31 12:54:45.911  3724  5404 I GameThemes:     5.2 video Opening - Pokemon Red/Green OST / Jogue o Jogo / 342 views • 6 months ago • Jogue o Jogo
+12-31 12:54:45.911  3724  5404 I GameThemes: "Pokemon Red" (Game Boy): 6.4 Pokemon Red (GB / Game Boy) - Title screen theme / Vizzed Gameplay Videos 53 s in 1865 ms
+12-31 12:54:48.234  3724  5407 I GameThemes:     6.2 video Tetris (Game Boy) - Original V 1.0 A-Type Music / MegaMan52 / 3.9K views • 6 years ago • MegaMan52
+12-31 12:54:48.234  3724  5407 I GameThemes:     6.1 video Tetris (Game Boy) - BGM 01: Title Theme / Morgan Kell / 2.3K views • 9 years ago • Morgan Kell
+12-31 12:54:48.234  3724  5407 I GameThemes:     5.8 video Original Tetris theme (Tetris Soundtrack) / Marcel S / 21M views • 18 years ago • Marcel S
+12-31 12:54:48.234  3724  5407 I GameThemes:     5.2 video Tetris® 2011 (2011) OST - Tetris Theme / coco's rips 🐛🎧 / 250K views • 6 years ago • coco's rips 🐛🎧
+12-31 12:54:48.241  3724  5407 I GameThemes:     5.2 video Game boy Tetris (GB, 1.1V) Type-A theme / 퍼니북(Funny book) / 161 views • 3 days ago • 퍼니북(Funny book)
+12-31 12:54:48.241  3724  5407 I GameThemes:     3.9 video Game Boy Tetris version 1.0 ~ Alternate A-TYPE song "Minuet" (READ DESCRIPTION) / nensondubois / 28K views • 15 years ago • nensondubois
+12-31 12:54:48.241  3724  5407 I GameThemes: "Tetris" (Game Boy): 6.2 Tetris (Game Boy) - Original V 1.0 A-Type Music / MegaMan52 88 s in 2330 ms
+12-31 12:54:50.482  3724  4669 I GameThemes:     5.7 video [Emerald Hill Zone 2P] Sonic The Hedgehog 2 (SEGA Mega Drive / Genesis Music) 🎶 / MegaDrive Retro / 441 views • 2 years ago • MegaDrive Retro
+12-31 12:54:50.483  3724  4669 I GameThemes:     4.9 video Emerald Hill Zone ~ Masa's Demo Version - Sonic The Hedgehog 2 / Sonic's Mixtapes / 27K views • 6 years ago • Sonic's Mixtapes
+12-31 12:54:50.483  3724  4669 I GameThemes:     4.3 video Sonic The Hedgehog 2 Two Player Competition - Emerald Hill Zone SEGA Mega Drive / Adrian Gauna / 68K views • 15 years ago • Adrian Gauna
+12-31 12:54:50.483  3724  4669 I GameThemes:     4.1 video Emerald Hill Zone (8 player) - Sonic the Hedgehog 2 / BennyFK / 455 views • 6 days ago • BennyFK
+12-31 12:54:50.483  3724  4669 I GameThemes:     4.1 video [2023] Sonic the Hedgehog 2 - Emerald Hill Zone [YM2612 + SN76489] / 4sythe / 2.3K views • 6 months ago • 4sythe
+12-31 12:54:50.483  3724  4669 I GameThemes:     4.0 video Emerald Hill Zone (2P) ~ Masa's Demo Version - Sonic The Hedgehog 2 / Sonic's Mixtapes / 10K views • 6 years ago • Sonic's Mixtapes
+12-31 12:54:50.484  3724  4669 I GameThemes: "Sonic the Hedgehog 2" (Mega Drive): 5.7 [Emerald Hill Zone 2P] Sonic The Hedgehog 2 (SEGA Mega Drive / Genesis Music) 🎶 / MegaDrive Retro 95 s in 2241 ms
+12-31 12:54:51.299  3724  4059 I GameThemes:     7.4 video Donkey Kong Country OST (Super Nintendo) - Track 03/23 - DK Island Swing / DarkEvil87's Longplays / 1.4M views • 13 years ago • DarkEvil87's Longplays
+12-31 12:54:51.299  3724  4059 I GameThemes:     6.4 video DK Island Swing - Donkey Kong Country (David Wise) OST / Games Classic Music / 9.5K views • 13 years ago • Games Classic Music
+12-31 12:54:51.299  3724  4059 I GameThemes:     5.4 video Donkey Kong Country OST - DK Island Swing / Psydro.25 / 473 views • 7 months ago • Psydro.25
+12-31 12:54:51.299  3724  4059 I GameThemes:     5.2 video Donkey Kong Country OST - DK Island Swing / Toadbeats / 199 views • 7 days ago • Toadbeats
+12-31 12:54:51.299  3724  4059 I GameThemes:     5.0 video DK Island Swing - Donkey Kong Country - Performed by Tetrimino / TetriminoVGBand / 86K views • 13 years ago • TetriminoVGBand
+12-31 12:54:51.299  3724  4059 I GameThemes:     3.3 video DK Island Swing - Donkey Kong Country - David Wise - 0CC Famitracker(VRC6) / LandisSeralian / 811 views • 6 years ago • LandisSeralian
+12-31 12:54:51.300  3724  4059 I GameThemes: "Donkey Kong Country" (SNES): 7.4 Donkey Kong Country OST (Super Nintendo) - Track 03/23 - DK Island Swing / DarkEvil87's Longplays 182 s in 816 ms
+12-31 12:54:51.746  3724  5404 W GameThemes: 8w4nvCAx45s: IllegalStateException J2V8 native library not loaded (j2v8-android-x86_64/j2v8-android-x86_64)
+12-31 12:54:52.126  3724  4059 I GameThemes:     7.6 video [Video Soundtrack] Main Theme of FINAL FANTASY VII [FINAL FANTASY VII] / SQUARE ENIX MUSIC Channel / 764K views • 2 years ago • SQUARE ENIX MUSIC Channel
+12-31 12:54:52.126  3724  4059 I GameThemes:     6.1 video Final Fantasy VII OST - Main Theme of Final Fantasy VII / anomaly1 / 78K views • 15 years ago • anomaly1
+12-31 12:54:52.126  3724  4059 I GameThemes:     6.0 song Cid's Theme / Nobuo Uematsu / Nobuo Uematsu • FINAL FANTASY VII Original Soundtrack • 3:12
+12-31 12:54:52.126  3724  4059 I GameThemes:     5.7 video Final Fantasy VII Opening Prelude (Original) / Fat Kitty / 417K views • 19 years ago • Fat Kitty
+12-31 12:54:52.126  3724  4059 I GameThemes:     5.2 video Final Fantasy VII - Main Theme [Remastered] / sschafi1 / 178K views • 13 years ago • sschafi1
+12-31 12:54:52.126  3724  4059 I GameThemes:     2.9 song Main Theme of Final Fantasy VII / TPR / TPR & The Silent Protagonist • Main Theme of Final Fantasy V
+12-31 12:54:52.127  3724  4059 I GameThemes: "Final Fantasy VII" (PlayStation): 7.6 [Video Soundtrack] Main Theme of FINAL FANTASY VII [FINAL FANTASY VII] / SQUARE ENIX MUSIC Channel 391 s in 827 ms
+12-31 12:54:53.784  3724  4669 I GameThemes:     5.1 video Gusty Garden Galaxy - Super Mario Galaxy OST (higher_pitch) / Musix_Games / 2.1K views • 3 years ago • Musix_Games
+12-31 12:54:53.784  3724  4669 I GameThemes:     5.0 video Title Theme- Super Mario Galaxy / Nintentions Music / 10K views • 6 years ago • Nintentions Music
+12-31 12:54:53.784  3724  4669 I GameThemes:     4.7 video Super Mario Galaxy Music- Super Mario Galaxy Theme / FRILCYPHER / 1.7M views • 18 years ago • FRILCYPHER
+12-31 12:54:53.784  3724  4669 I GameThemes:     4.5 video Super Mario Galaxy Theme / Wii Theme Videos / 1.7K views • 7 months ago • Wii Theme Videos
+12-31 12:54:53.784  3724  4669 I GameThemes:     4.4 video Super Mario Galaxy : Intro - Wii / Matiu Gamer 747 / 28K views • 4 years ago • Matiu Gamer 747
+12-31 12:54:53.784  3724  4669 I GameThemes:     4.0 video ✿ Super Mario Galaxy ( Title Screen! ) ~ / Islaam Nogood ~ :] / 637 views • 5 months ago • Islaam Nogood ~ :]
+12-31 12:54:53.784  3724  4669 I GameThemes: "Super Mario Galaxy" (Wii): 5.1 Gusty Garden Galaxy - Super Mario Galaxy OST (higher_pitch) / Musix_Games 147 s in 1657 ms
+12-31 12:54:54.503  3724  4669 I GameThemes:     8.0 video Wii Sports - Title (HQ) / Rhythm Root / 6.4M views • 7 years ago • Rhythm Root
+12-31 12:54:54.504  3724  4669 I GameThemes:     5.5 video Wii sports title theme song (with clips from the game) / Sea Playz / 90 views • 1 month ago • Sea Playz
+12-31 12:54:54.504  3724  4669 I GameThemes: "Wii Sports" (Wii): 8.0 Wii Sports - Title (HQ) / Rhythm Root 145 s in 720 ms
+12-31 12:54:55.212  3724  4059 I GameThemes:     7.1 video Mario Kart Wii - Title Theme / MissShiina / 184K views • 15 years ago • MissShiina
+12-31 12:54:55.212  3724  4059 I GameThemes:     5.3 video Mario Kart Wii - Intro Cutscene / MarioZenium / 859K views • 9 years ago • MarioZenium
+12-31 12:54:55.212  3724  4059 I GameThemes:     5.2 video Mario Kart Wii Music - Star Theme / MrAlexxDx / 281K views • 14 years ago • MrAlexxDx
+12-31 12:54:55.212  3724  4059 I GameThemes: "Mario Kart Wii" (Wii): 7.1 Mario Kart Wii - Title Theme / MissShiina 72 s in 708 ms
+12-31 12:54:57.329  3724  4059 I GameThemes:     6.6 video Super Smash Bros. Melee - Opening HD / SSBMTemple / 4.1M views • 15 years ago • SSBMTemple
+12-31 12:54:57.329  3724  4059 I GameThemes:     5.9 video Super Smash Bros. Melee: Menu Theme (Version 1) / Street Fighter VEVO / 115K views • 4 years ago • Street Fighter VEVO
+12-31 12:54:57.329  3724  4059 I GameThemes:     5.4 video Super Smash Bros. Melee OST — Opening / The Music Trove / 177 views • 5 days ago • The Music Trove
+12-31 12:54:57.329  3724  4059 I GameThemes:     5.3 video Opening | Super Smash Bros. Melee [Music Original Soundtrack] / Poncho's OSTs / 48 views • 1 day ago • Poncho's OSTs
+12-31 12:54:57.329  3724  4059 I GameThemes:     5.1 video Super Smash Bros. Melee - Intro GameCube (HQ) / fuskanu / 111K views • 16 years ago • fuskanu
+12-31 12:54:57.329  3724  4059 I GameThemes:     4.8 video Opening (Announcer) | Super Smash Bros. Melee [Music Original Soundtrack] / Poncho's OSTs / 89 views • 1 day ago • Poncho's OSTs
+12-31 12:54:57.329  3724  4059 I GameThemes: "Super Smash Bros. Melee" (GameCube): 6.6 Super Smash Bros. Melee - Opening HD / SSBMTemple 93 s in 2117 ms
+12-31 12:54:59.860  3724  4059 I GameThemes:     6.7 video Halo: Combat Evolved OST 26 Halo / Michael Salvatori / 388K views • 15 years ago • Michael Salvatori
+12-31 12:54:59.860  3724  4059 I GameThemes:     6.1 video Halo : Combat Evolved soundtrack; " Halo" / comebackata2 / 827K views • 19 years ago • comebackata2
+12-31 12:54:59.860  3724  4059 I GameThemes:     6.1 video Halo Combat Evolved OST #26 Halo / Master John Chief / 639K views • 13 years ago • Master John Chief
+12-31 12:54:59.860  3724  4059 I GameThemes:     6.1 video Halo: Combat Evolved OST 01 Opening Suite / Michael Salvatori / 741K views • 15 years ago • Michael Salvatori
+12-31 12:54:59.860  3724  4059 I GameThemes:     5.8 video Halo Combat Evolved theme / Doncorleone02 / 657K views • 19 years ago • Doncorleone02
+12-31 12:54:59.861  3724  4059 I GameThemes:     5.4 video Halo Combat Evolved OST #1 Opening Suite / Master John Chief / 1M views • 13 years ago • Master John Chief
+12-31 12:54:59.861  3724  4059 I GameThemes: "Halo: Combat Evolved" (PC): 6.7 Halo: Combat Evolved OST 26 Halo / Michael Salvatori 263 s in 2532 ms
+12-31 12:55:00.511  3724  4059 I GameThemes:     6.9 video Halo 3 | OST | Main Theme [HQ] / Alejandro Olivares / 64K views • 12 years ago • Alejandro Olivares
+12-31 12:55:00.513  3724  4059 I GameThemes:     6.7 video Halo 3 Main Theme / DLMusic / 8.6M views • 16 years ago • DLMusic
+12-31 12:55:00.513  3724  4059 I GameThemes:     6.5 video Halo 3 Disc 2 OST 03 One Final Effort / Halo / 318K views • 15 years ago • Halo
+12-31 12:55:00.513  3724  4059 I GameThemes:     6.3 video Halo 3 Original Soundtrack : One Final Effort [Extended Version] / The Serial Brothers / 1.4M views • 14 years ago • The Serial Brothers
+12-31 12:55:00.513  3724  4059 I GameThemes:     5.3 video Halo 3 Main Menu Music - HD 1080p / Yoshi's Island / 6.4M views • 14 years ago • Yoshi's Island
+12-31 12:55:00.514  3724  4059 I GameThemes: "Halo 3" (PC): 6.9 Halo 3 | OST | Main Theme [HQ] / Alejandro Olivares 265 s in 653 ms
+12-31 12:55:01.935  3724  4059 I GameThemes:     6.7 video Elden Ring - Main Theme OST Official Soundtrack Music / FracturaDePolIa / 490K views • 5 years ago • FracturaDePolIa
+12-31 12:55:01.935  3724  4059 I GameThemes:     6.3 video Elden Ring - Main Theme | OST (Official Soundtrack Music) / Audio Empire Collective / 24K views • 4 years ago • Audio Empire Collective
+12-31 12:55:01.935  3724  4059 I GameThemes:     6.0 video ELDEN RING - INTRO / OPENING 4K / BonfireVN / 935K views • 4 years ago • BonfireVN
+12-31 12:55:01.935  3724  4059 I GameThemes:     5.9 song Elden Ring Main Theme (Elden Ring Soundtrack) / Sh4d0wStrider / Sh4d0wStrider • Elden Ring Main Theme (Elden Ring Soundtrack
+12-31 12:55:01.935  3724  4059 I GameThemes:     3.0 video Elden Ring Theme | Ultra Epic Extended Version / CJ Music / 373K views • 4 years ago • CJ Music
+12-31 12:55:01.935  3724  4059 I GameThemes:     2.9 song Elden Ring Main Theme / Johann JEG / Johann JEG • Elden Ring Main Theme • 1:34 • 268 plays
+12-31 12:55:01.935  3724  4059 I GameThemes: "Elden Ring" (PC): 6.7 Elden Ring - Main Theme OST Official Soundtrack Music / FracturaDePolIa 354 s in 1421 ms
+12-31 12:55:03.032  3724  4059 I GameThemes:     5.3 video Hades II Main Menu Theme / tetemimigalaxy annihilator / 3.2K views • 2 years ago • tetemimigalaxy annihilator
+12-31 12:55:03.032  3724  4059 I GameThemes:     5.2 video Hades II - Menu Title Screen & Original Soundtrack (OST) (BGM) / Surto Games / 443 views • 8 months ago • Surto Games
+12-31 12:55:03.032  3724  4059 I GameThemes:     4.6 video [Hades II Early Access] Main Menu Theme / tanooki_fra / 33K views • 2 years ago • tanooki_fra
+12-31 12:55:03.032  3724  4059 I GameThemes:     1.1 video Hades II - The Titan of Time (Intro loop) / cRY / 145 views • 2 months ago • cRY
+12-31 12:55:03.032  3724  4059 I GameThemes: "Hades II" (PC): 5.3 Hades II Main Menu Theme / tetemimigalaxy annihilator 212 s in 1097 ms
+12-31 12:55:04.388  3724  4059 I GameThemes:     6.9 video The Rebel Path (Cyberpunk 2077 Soundtrack) / Peaches Lamb / 4.6M views • 6 years ago • Peaches Lamb
+12-31 12:55:04.388  3724  4059 I GameThemes:     4.8 video Cyberpunk 2077 OST - The Rebel Path: game+release version (link in comments) / Neither B.D. / 4.1M views • 2 years ago • Neither B.D.
+12-31 12:55:04.388  3724  4059 I GameThemes:     3.8 video Cyberpunk 2077 - The Rebel Path (P.T. Adamczyk) / 610hazard / 64 views • 2 months ago • 610hazard
+12-31 12:55:04.388  3724  4059 I GameThemes:     3.7 video Cyberpunk 2077 - Johnny Silverhand theme + reload animation (the rebel path) / Piotr Gabler / 96K views • 6 years ago • Piotr Gabler
+12-31 12:55:04.388  3724  4059 I GameThemes:     3.4 video Cyberpunk 2077 - The Rebel Path (Silverhand Nukes the Arasaka Building) / Mak lar / 15M views • 5 years ago • Mak lar
+12-31 12:55:04.388  3724  4059 I GameThemes: "Cyberpunk 2077" (PC): 6.9 The Rebel Path (Cyberpunk 2077 Soundtrack) / Peaches Lamb 252 s in 1355 ms
+12-31 12:55:06.138  3724  4059 I GameThemes:     8.2 video Baldur's Gate 3 Original Soundtrack - Down By The River / Borislav Slavov / 967K views • 3 years ago • Borislav Slavov
+12-31 12:55:06.138  3724  4059 I GameThemes:     8.1 video 39 Baldur's Gate 3 Original Soundtrack - Down By The River / Borislav Slavov / 6.2M views • 3 years ago • Borislav Slavov
+12-31 12:55:06.138  3724  4059 I GameThemes:     8.0 video 02 Baldur's Gate 3 Original Soundtrack - Main Theme Part II / Borislav Slavov / 1.7M views • 3 years ago • Borislav Slavov
+12-31 12:55:06.138  3724  4059 I GameThemes:     7.9 song Main Theme, Pt. 1 / Borislav Slavov / Borislav Slavov • Baldur's Gate 3 (Original Game Soundtrack)
+12-31 12:55:06.138  3724  4059 I GameThemes:     7.7 video 41 Baldur's Gate 3 Original Soundtrack - Main Theme Part III / Borislav Slavov / 642K views • 3 years ago • Borislav Slavov
+12-31 12:55:06.138  3724  4059 I GameThemes:     7.7 video 01 Baldur's Gate 3 Original Soundtrack - Main Theme Part I / Borislav Slavov, Lorien Testard, and more / Borislav Slavov, Lorien Testard, and more
+12-31 12:55:06.138  3724  4059 I GameThemes: "Baldur's Gate 3" (PC): 8.2 Baldur's Gate 3 Original Soundtrack - Down By The River / Borislav Slavov 147 s in 1750 ms
+12-31 12:55:06.765  3724  4059 I GameThemes:     7.4 video Hollow Knight OST - Hollow Knight / Amellifera / 1.7M views • 4 years ago • Amellifera
+12-31 12:55:06.765  3724  4059 I GameThemes:     3.0 song Hollow Knight / Jared Moreno Luna / Jared Moreno Luna • Hollow Knight • 2:25 • 11K plays
+12-31 12:55:06.765  3724  4059 I GameThemes:     2.9 song Hollow Knight / Alessio Dicorato / Alessio Dicorato • Hollow Knight • 1:47 • 617 plays
+12-31 12:55:06.765  3724  4059 I GameThemes:     2.9 song Hollow Knight / Violin Guy / Violin Guy • Hollow Knight • 2:19 • 78K plays
+12-31 12:55:06.765  3724  4059 I GameThemes: "Hollow Knight" (PC): 7.4 Hollow Knight OST - Hollow Knight / Amellifera 97 s in 627 ms
+12-31 12:55:07.417  3724  4059 I GameThemes:     7.2 video [Forza Horizon 5 Soundtrack] Title Screen Song / Game Music TV / 2.9M views • 5 years ago • Game Music TV
+12-31 12:55:07.417  3724  4059 I GameThemes:     5.5 video Forza Horizon 5: Main Menu Theme Song Extended / STRH Official / 38K views • 5 years ago • STRH Official
+12-31 12:55:07.417  3724  4059 I GameThemes:     4.6 video Forza Horizon 5 PS5 System Main Menu Music / Wold / 2.5K views • 1 year ago • Wold
+12-31 12:55:07.417  3724  4059 I GameThemes:     4.6 video Forza Horizon 5 - Main Menu Theme (Encanto) Extended Version / VKNG / 105K views • 5 years ago • VKNG
+12-31 12:55:07.418  3724  4059 I GameThemes: "Forza Horizon 5" (PC): 7.2 [Forza Horizon 5 Soundtrack] Title Screen Song / Game Music TV 132 s in 652 ms
+12-31 12:55:08.614  3724  4059 I GameThemes:     6.2 video It Takes Two Theme - It Takes Two Music / Capriel OST / 27K views • 1 year ago • Capriel OST
+12-31 12:55:08.614  3724  4059 I GameThemes:     5.4 video It Takes Two OST - Main Theme / tageneislover / 607 views • 6 years ago • tageneislover
+12-31 12:55:08.614  3724  4059 I GameThemes:     5.2 video It Takes Two - Main Menu Theme / Ruba / 23K views • 5 years ago • Ruba
+12-31 12:55:08.614  3724  4059 I GameThemes:     3.7 video It Takes Two (PS4-PS5) - XMB Theme Music - High Quality / Nit Replay / 6.8K views • 3 years ago • Nit Replay
+12-31 12:55:08.614  3724  4059 I GameThemes:     3.5 video It Takes Two - PS5 Dashboard Menu Theme / Zimba TS / 2.6K views • 5 years ago • Zimba TS
+12-31 12:55:08.614  3724  4059 I GameThemes:     2.2 song It Takes Two / Poster Queens / Poster Queens • 80's Greatest Hits (Biggest Hits of the 1980
+12-31 12:55:08.614  3724  4059 I GameThemes: "It Takes Two" (PC): 6.2 It Takes Two Theme - It Takes Two Music / Capriel OST 182 s in 1196 ms
+12-31 12:55:10.462  3724  4059 I GameThemes:     4.7 video Rocket League: Mike Ault - Rocket League Theme (Official/Removed Soundtrack) / Soundtracks King ZR1 / 146 views • 3 months ago • Soundtracks King ZR1
+12-31 12:55:10.462  3724  4059 I GameThemes:     4.7 video Rocket League Theme / Pheonix / 2.8M views • 11 years ago • Pheonix
+12-31 12:55:10.462  3724  4059 I GameThemes:     4.1 video Mike Ault - Rocket League Theme (Rocket League) / SoundRoad Games / 421 views • 2 years ago • SoundRoad Games
+12-31 12:55:10.462  3724  4059 I GameThemes:     4.0 video Mike Ault - Rocket League Theme / Rob Soundtracks / 2.4K views • 8 years ago • Rob Soundtracks
+12-31 12:55:10.462  3724  4059 I GameThemes:     3.8 video Rocket League PS4 Theme HD / SlippyG / 50K views • 11 years ago • SlippyG
+12-31 12:55:10.462  3724  4059 I GameThemes:     3.2 video Rocket League Intro Song Memes #2 / Jrlovl / 129K views • 5 years ago • Jrlovl
+12-31 12:55:10.462  3724  4059 I GameThemes: "Rocket League" (PC): none sure of 96, nearest 4.7 Rocket League: Mike Ault - Rocket League Theme (Official/Removed Soundtrack) in 1848 ms
+12-31 12:55:11.207  3724  4059 I GameThemes:     7.6 song Minecraft / C418 / C418 • Minecraft - Volume Alpha • 4:14 • 22M plays
+12-31 12:55:11.207  3724  4059 I GameThemes: "Minecraft" (PC): 7.6 Minecraft / C418 254 s in 744 ms
+12-31 12:55:13.450  3724  4059 I GameThemes:     6.4 video The Witcher 3: Wild Hunt - Official Soundtrack - Geralt of Rivia / Marcin Przybyłowicz / 715K views • 10 years ago • Marcin Przybyłowicz
+12-31 12:55:13.450  3724  4059 I GameThemes:     6.3 video The Witcher 3: Wild Hunt OST - Sword of Destiny - Main Theme / Lona90Bs / 16M views • 12 years ago • Lona90Bs
+12-31 12:55:13.450  3724  4059 I GameThemes:     6.0 video The Witcher 3: Wild Hunt - Hearts of Stone Soundtrack - Main Theme / Marcin Przybyłowicz / 1.2M views • 11 years ago • Marcin Przybyłowicz
+12-31 12:55:13.450  3724  4059 I GameThemes:     5.8 video The Witcher 3: Wild Hunt - Blood and Wine Soundtrack - Main Theme (English) / Marcin Przybyłowicz / 1.5M views • 10 years ago • Marcin Przybyłowicz
+12-31 12:55:13.450  3724  4059 I GameThemes:     5.7 video The Witcher 3: Wild Hunt - Blood and Wine Soundtrack - Main Theme (Polish) / Marcin Przybyłowicz / 573K views • 10 years ago • Marcin Przybyłowicz
+12-31 12:55:13.450  3724  4059 I GameThemes:     5.3 video The Witcher 3: Wild Hunt - Blood and Wine Soundtrack - Main Theme (Russian) / Marcin Przybyłowicz / 108K views • 10 years ago • Marcin Przybyłowicz
+12-31 12:55:13.451  3724  4059 I GameThemes: "The Witcher 3: Wild Hunt" (PC): 6.4 The Witcher 3: Wild Hunt - Official Soundtrack - Geralt of Rivia / Marcin Przybyłowicz 142 s in 2243 ms
+12-31 12:55:14.126  3724  4059 I GameThemes:     7.3 video Main Theme | Red Dead Redemption 2 OST / Original Soundtrack / 851K views • 8 years ago • Original Soundtrack
+12-31 12:55:14.126  3724  4059 I GameThemes:     4.7 video Red Dead Redemption 2 (theme) - Soundtrack by Woody Jackson / J0KER / 5.9K views • 7 years ago • J0KER
+12-31 12:55:14.126  3724  4059 I GameThemes:     4.5 video Red Dead Redemption 2 Theme Song by Bill Elm & Woody Jackson / RockStar Games Music / 3K views • 6 years ago • RockStar Games Music
+12-31 12:55:14.126  3724  4059 I GameThemes: "Red Dead Redemption 2" (PC): 7.3 Main Theme | Red Dead Redemption 2 OST / Original Soundtrack 152 s in 675 ms
+12-31 12:55:16.892  3724  5407 I GameThemes:     6.0 video Oh No -- Welcome To Los Santos (Official Grand Theft Auto 5 Intro song) HQ / Vital CSGO / 515K views • 13 years ago • Vital CSGO
+12-31 12:55:16.892  3724  5407 I GameThemes:     5.9 video Grand Theft Auto 5 | Theme Song / Earworm Games / 433K views • 1 month ago • Earworm Games
+12-31 12:55:16.893  3724  5407 I GameThemes: "Grand Theft Auto V" (PC): 6.0 Oh No -- Welcome To Los Santos (Official Grand Theft Auto 5 Intro song) HQ / Vital CSGO 153 s in 2766 ms
+12-31 12:55:19.815  3724  4669 I GameThemes:     5.9 video Jeremy Soule - Dragonborn [HD] (Skyrim OST) / Alex Vendrame / 1.5K views • 14 years ago • Alex Vendrame
+12-31 12:55:19.815  3724  4669 I GameThemes:     4.9 video TES:V Skyrim OST - 01. Dragonborn (main title theme) / SGTBizarro / 10K views • 13 years ago • SGTBizarro
+12-31 12:55:19.815  3724  4669 I GameThemes:     4.7 video The Elder Scrolls V: Skyrim Main Menu Theme / Asczor / 273K views • 15 years ago • Asczor
+12-31 12:55:19.815  3724  4669 I GameThemes:     4.7 video The Elder Scrolls V Skyrim Main theme: Dragonborn - HQ Epic Soundtracks / AMRDYS / 124K views • 14 years ago • AMRDYS
+12-31 12:55:19.815  3724  4669 I GameThemes:     4.1 video The Elder Scrolls V: Skyrim – Dragonborn | Jeremy Soule | Filmová filharmonie / Filmová filharmonie / 1.5K views • 1 year ago • Filmová filharmonie
+12-31 12:55:19.815  3724  4669 I GameThemes:     3.7 song Dragonborn (The Elder Scrolls V: Skyrim) / Daniel Tidwell / Daniel Tidwell • Versus Video Games 3 • 2:03 • 71K plays
+12-31 12:55:19.816  3724  4669 I GameThemes: "The Elder Scrolls V: Skyrim" (PC): 5.9 Jeremy Soule - Dragonborn [HD] (Skyrim OST) / Alex Vendrame 238 s in 2923 ms
+12-31 12:55:21.186  3724  4669 I GameThemes:     6.9 video Stardew Valley OST - Stardew Valley Overture / Lewie G / 2.6M views • 10 years ago • Lewie G
+12-31 12:55:21.186  3724  4669 I GameThemes:     6.0 song Pirate Theme / ConcernedApe / ConcernedApe • Stardew Valley 1.5 (Original Game Soundtrack)
+12-31 12:55:21.186  3724  4669 I GameThemes:     5.2 song Grandpa's Theme / ConcernedApe / ConcernedApe • Stardew Valley (Festival of Seasons) • 1:08 •
+12-31 12:55:21.186  3724  4669 I GameThemes:     4.0 video Stardew Valley Overture: Stardew Valley OST Concernedape FLAC Hi-Res Audio / LEOSMCC / 151 views • 2 years ago • LEOSMCC
+12-31 12:55:21.186  3724  4669 I GameThemes:     3.1 video Eric Barone - Stardew Valley Overture (ft. @PitTan) [Stardew Valley] / PPF / 62K views • 3 years ago • PPF
+12-31 12:55:21.186  3724  4669 I GameThemes:     2.6 song Stardew Valley Overture / Celestial Aeon Project / Celestial Aeon Project & Tales From The Dream World • Whimsi
+12-31 12:55:21.186  3724  4669 I GameThemes: "Stardew Valley" (PC): 6.9 Stardew Valley OST - Stardew Valley Overture / Lewie G 147 s in 1370 ms
+12-31 12:55:22.917  3724  5404 I GameThemes: "Tobu Tobu Girl" (GB Color): none sure of 96, nearest - in 1731 ms
+12-31 12:55:25.070  3724  4669 I GameThemes:     6.6 video Pokemon Red Blue Yellow Soundtrack - #1 - Opening / OstFalcon / 129K views • 14 years ago • OstFalcon
+12-31 12:55:25.070  3724  4669 I GameThemes:     6.4 video Pokemon Red (GB / Game Boy) - Title screen theme / Vizzed Gameplay Videos / 1.3K views • 11 years ago • Vizzed Gameplay Videos
+12-31 12:55:25.070  3724  4669 I GameThemes:     6.3 video Pokémon Red & Blue Music: Opening Theme / The Matrix Mandible / 1.9M views • 17 years ago • The Matrix Mandible
+12-31 12:55:25.070  3724  4669 I GameThemes:     6.0 video Pokémon Red & Blue - Title Screen (HQ) / Volipok / 105K views • 7 years ago • Volipok
+12-31 12:55:25.070  3724  4669 I GameThemes:     5.7 video Pokemon Red/Blue Opening / pokemonmusicmaster / 1M views • 18 years ago • pokemonmusicmaster
+12-31 12:55:25.070  3724  4669 I GameThemes:     5.1 video Opening - Pokemon Red/Green OST / Jogue o Jogo / 342 views • 6 months ago • Jogue o Jogo
+12-31 12:55:25.070  3724  4669 I GameThemes: "Pokemon - Red Version" (Game Boy): 6.6 Pokemon Red Blue Yellow Soundtrack - #1 - Opening / OstFalcon 119 s in 2153 ms
+12-31 12:55:28.207  3724  4669 I GameThemes:     5.4 video Donkey Kong Country 2 - Main Theme / GameOST / 169K views • 18 years ago • GameOST
+12-31 12:55:28.207  3724  4669 I GameThemes:     5.1 video SNES Stickerbush Symphony ~ Donkey Kong Country 2 Music / Line / 30 views • 6 days ago • Line
+12-31 12:55:28.207  3724  4669 I GameThemes:     5.1 video Stickerbush Symphony - Donkey Kong Country 2 / Setsuko Momoka / 4.2K views • 10 years ago • Setsuko Momoka
+12-31 12:55:28.207  3724  4669 I GameThemes:     4.9 video Donkey Kong Country 2 - Title Theme / mariodonkeykong1990 / 388K views • 19 years ago • mariodonkeykong1990
+12-31 12:55:28.207  3724  4669 I GameThemes:     4.9 video Stickerbush Symphony (PAL Version) - Donkey Kong Country 2 / TimmyTurnersGrandDad / 4.5K views • 5 years ago • TimmyTurnersGrandDad
+12-31 12:55:28.207  3724  4669 I GameThemes:     4.8 video Stickerbush Symphony Original Instruments - Donkey Kong Country 2: Diddy's Kong Quest / Visualizer Music Tracks / 1.2K views • 1 year ago • Visualizer Music Tracks
+12-31 12:55:28.207  3724  4669 I GameThemes: "Donkey Kong Country 2 - Diddy's Kong Quest" (SNES): 5.4 Donkey Kong Country 2 - Main Theme / GameOST 42 s in 3137 ms
+12-31 12:55:30.309  3724  4669 I GameThemes:     6.0 video Super mario world 2 : Yoshi's island (SNES) Athletic theme / 퍼니북(Funny book) / 138 views • 3 days ago • 퍼니북(Funny book)
+12-31 12:55:30.309  3724  4669 I GameThemes:     5.4 video Athletic - Super Mario World 2: Yoshi's Island / TimmyTurnersGrandDad / 4.5K views • 5 years ago • TimmyTurnersGrandDad
+12-31 12:55:30.309  3724  4669 I GameThemes:     3.5 video Athletic (Yoshi) - Super Mario World (SNES OST) / Gaming Player136 / 454 views • 2 weeks ago • Gaming Player136
+12-31 12:55:30.309  3724  4669 I GameThemes:     2.8 song Yoshi's Island Athletic Theme / Jazz Rats / Jazz Rats • Jazz Rats • 3:16 • 228 plays
+12-31 12:55:30.309  3724  4669 I GameThemes:     -0.3 song Title (From "Super Mario World 2") / Good Knight Productions / Good Knight Productions • The Mario Brothers Collection, Vol
+12-31 12:55:30.309  3724  4669 I GameThemes:     -2.0 song Ground Theme (from "Super Mario World") / LoFi VGM / LoFi VGM, Save Point & nokbient • Video Game LoFi: Yoshi • 2
+12-31 12:55:30.309  3724  4669 I GameThemes: "Super Mario World 2 - Yoshi's Island" (SNES): 6.0 Super mario world 2 : Yoshi's island (SNES) Athletic theme / 퍼니북(Funny book) 127 s in 2101 ms
+12-31 12:55:30.995  3724  4059 I GameThemes:     7.2 video Castlevania III Music (NES) - Beginning [Level 1] / explod2A03 / 1.1M views • 17 years ago • explod2A03
+12-31 12:55:30.995  3724  4059 I GameThemes:     6.9 video Castlevania III - Dracula's Curse (NES) Music - Stage 01 Beginning / GBelair / 118K views • 17 years ago • GBelair
+12-31 12:55:30.995  3724  4059 I GameThemes:     6.1 video Castlevania III (NES) Music: Prayer, Beginning / NeoKad / 6.3K views • 9 years ago • NeoKad
+12-31 12:55:30.995  3724  4059 I GameThemes:     5.9 video Castlevania III: Dracula's Curse (NES): Beginning (Extended) / Castlevania Music Forever / 13K views • 5 years ago • Castlevania Music Forever
+12-31 12:55:30.995  3724  4059 I GameThemes:     5.6 video Beginning (Castlevania III - Dracula's Curse (NES)) / VGM Lore / 9 views • 3 weeks ago • VGM Lore
+12-31 12:55:30.995  3724  4059 I GameThemes:     4.9 video Castlevania III: Dracula's Curse - Intro [NES - 1990] / Now Loading / 2.6K views • 6 years ago • Now Loading
+12-31 12:55:30.995  3724  4059 I GameThemes: "Castlevania III - Dracula's Curse" (NES): 7.2 Castlevania III Music (NES) - Beginning [Level 1] / explod2A03 111 s in 686 ms
+12-31 12:55:31.503  3724  4059 I GameThemes:     8.0 video Super Mario Bros (NES) Music - Overworld Theme / GBelair / 2.8M views • 17 years ago • GBelair
+12-31 12:55:31.503  3724  4059 I GameThemes:     7.1 video Super Mario Bros (NES) Music - Hurried Overworld / GBelair / 533K views • 17 years ago • GBelair
+12-31 12:55:31.503  3724  4059 I GameThemes:     4.6 video Super Mario Bros - Overworld Music - NSMB Style [LarryInc64] / LarryInc64 / 232K views • 10 years ago • LarryInc64
+12-31 12:55:31.503  3724  4059 I GameThemes:     4.5 video Super Mario Bros. - Overworld Music - In 4 Styles (3/World/64/New) [LarryInc64] / LarryInc64 / 4.1M views • 11 years ago • LarryInc64
+12-31 12:55:31.503  3724  4059 I GameThemes:     3.9 video Super Mario Bros. - Overworld [Oscilloscope Deconstruction] / Orj / 95K views • 3 years ago • Orj
+12-31 12:55:31.503  3724  4059 I GameThemes:     3.7 song Super Mario Bros. - Overworld / VGMasters / VGMasters • VGMasters - Sharing The Game • 1:30 • 1.8K plays
+12-31 12:55:31.504  3724  4059 I GameThemes: "Super Mario Bros." (NES): 8.0 Super Mario Bros (NES) Music - Overworld Theme / GBelair 181 s in 507 ms
+12-31 12:55:32.071  3724  4059 I GameThemes:     6.9 video Metroid Prime Title Screen (GameCube, Wii) / PressStartOnce / 775 views • 3 years ago • PressStartOnce
+12-31 12:55:32.071  3724  4059 I GameThemes:     6.0 video Metroid Prime HD Intro Title Screen / emzademon / 111K views • 11 years ago • emzademon
+12-31 12:55:32.071  3724  4059 I GameThemes:     5.7 video Metroid Prime OST — Title Theme / The Music Trove / 342 views • 2 months ago • The Music Trove
+12-31 12:55:32.071  3724  4059 I GameThemes:     5.0 video Metroid Prime Music - Title Theme / MetroidMusicGuy / 213 views • 14 years ago • MetroidMusicGuy
+12-31 12:55:32.071  3724  4059 I GameThemes:     4.9 video Metroid Prime Remastered - Title Theme / Plays Music / 4.9K views • 3 years ago • Plays Music
+12-31 12:55:32.071  3724  4059 I GameThemes:     4.7 video Metroid Prime - Menu Select Theme / SeryogA / 2M views • 19 years ago • SeryogA
+12-31 12:55:32.072  3724  4059 I GameThemes: "Metroid Prime" (GameCube): 6.9 Metroid Prime Title Screen (GameCube, Wii) / PressStartOnce 266 s in 568 ms
+12-31 12:55:32.072  3724  4059 I GameThemes: probe done: 35 of 38

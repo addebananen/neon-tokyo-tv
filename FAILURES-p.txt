@@ -1,0 +1,1 @@
+FAIL: a title's page opened with no network never opened once the box was online

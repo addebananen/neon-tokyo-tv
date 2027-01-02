@@ -1,0 +1,191 @@
+2027-01-01 11:29:09 v0.2.0-nt.1110 start pid 2274 com.neontokyo.os
+2027-01-01 11:29:31 v0.2.0-nt.1110 STALL 18107 ms (seen 1 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+    at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+    at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+    at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+    at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+    at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+    at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+    at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+    at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+    at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+    at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+    at android.view.Choreographer.doFrame(Choreographer.java:780)
+    at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+    at android.os.Handler.handleCallback(Handler.java:938)
+    at android.os.Handler.dispatchMessage(Handler.java:99)
+    at android.os.Looper.loopOnce(Looper.java:201)
+    at android.os.Looper.loop(Looper.java:288)
+    at android.app.ActivityThread.main(ActivityThread.java:7839)
+    at java.lang.reflect.Method.invoke(Native Method)
+    at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+    at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+2027-01-01 11:29:39 v0.2.0-nt.1110 start pid 2641 com.neontokyo.os
+2027-01-01 11:29:47 v0.2.0-nt.1110 STALL 5179 ms (seen 1 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+    at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+    at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+    at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+    at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+    at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+    at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+    at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+    at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+    at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+    at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+    at android.view.Choreographer.doFrame(Choreographer.java:780)
+    at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+    at android.os.Handler.handleCallback(Handler.java:938)
+    at android.os.Handler.dispatchMessage(Handler.java:99)
+    at android.os.Looper.loopOnce(Looper.java:201)
+    at android.os.Looper.loop(Looper.java:288)
+    at android.app.ActivityThread.main(ActivityThread.java:7839)
+    at java.lang.reflect.Method.invoke(Native Method)
+    at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+    at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+2027-01-01 11:30:06 v0.2.0-nt.1110 start pid 2986 com.neontokyo.os
+2027-01-01 11:30:16 v0.2.0-nt.1110 STALL 7509 ms (seen 1 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+    at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+    at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+    at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+    at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+    at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+    at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+    at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+    at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+    at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+    at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+    at android.view.Choreographer.doFrame(Choreographer.java:780)
+    at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+    at android.os.Handler.handleCallback(Handler.java:938)
+    at android.os.Handler.dispatchMessage(Handler.java:99)
+    at android.os.Looper.loopOnce(Looper.java:201)
+    at android.os.Looper.loop(Looper.java:288)
+    at android.app.ActivityThread.main(ActivityThread.java:7839)
+    at java.lang.reflect.Method.invoke(Native Method)
+    at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+    at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+2027-01-01 11:30:29 v0.2.0-nt.1110 start pid 3288 com.neontokyo.os
+2027-01-01 11:30:37 v0.2.0-nt.1110 STALL 5662 ms (seen 1 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+    at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+    at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+    at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+    at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+    at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+    at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+    at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+    at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+    at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+    at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+    at android.view.Choreographer.doFrame(Choreographer.java:780)
+    at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+    at android.os.Handler.handleCallback(Handler.java:938)
+    at android.os.Handler.dispatchMessage(Handler.java:99)
+    at android.os.Looper.loopOnce(Looper.java:201)
+    at android.os.Looper.loop(Looper.java:288)
+    at android.app.ActivityThread.main(ActivityThread.java:7839)
+    at java.lang.reflect.Method.invoke(Native Method)
+    at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+    at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+2027-01-01 11:32:22 v0.2.0-nt.1110 STALL 6270 ms (seen 1 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+    at android.graphics.HardwareRenderer.nSetStopped(Native Method)
+    at android.graphics.HardwareRenderer.setStopped(HardwareRenderer.java:498)
+    at android.view.ViewRootImpl.setWindowStopped(ViewRootImpl.java:1876)
+    at android.view.WindowManagerGlobal.setStoppedState(WindowManagerGlobal.java:661)
+    at android.app.Activity.performStop(Activity.java:8275)
+    at android.app.ActivityThread.callActivityOnStop(ActivityThread.java:5148)
+    at android.app.ActivityThread.performStopActivityInner(ActivityThread.java:5128)
+    at android.app.ActivityThread.handleStopActivity(ActivityThread.java:5193)
+    at android.app.servertransaction.StopActivityItem.execute(StopActivityItem.java:43)
+    at android.app.servertransaction.ActivityTransactionItem.execute(ActivityTransactionItem.java:45)
+    at android.app.servertransaction.TransactionExecutor.executeLifecycleState(TransactionExecutor.java:176)
+    at android.app.servertransaction.TransactionExecutor.execute(TransactionExecutor.java:97)
+    at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2210)
+    at android.os.Handler.dispatchMessage(Handler.java:106)
+    at android.os.Looper.loopOnce(Looper.java:201)
+    at android.os.Looper.loop(Looper.java:288)
+    at android.app.ActivityThread.main(ActivityThread.java:7839)
+    at java.lang.reflect.Method.invoke(Native Method)
+    at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+    at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+2027-01-01 11:33:02 v0.2.0-nt.1110 arrow answered in 2598 ms (0 ms its own work) on NeonHomeActivity
+2027-01-01 11:33:07 v0.2.0-nt.1110 arrow answered in 4915 ms (4 ms its own work) on NeonHomeActivity
+2027-01-01 11:33:11 v0.2.0-nt.1110 arrow answered in 3983 ms (1 ms its own work) on NeonHomeActivity
+2027-01-01 11:33:13 v0.2.0-nt.1110 arrow answered in 4262 ms (5 ms its own work) on NeonHomeActivity
+2027-01-01 11:33:16 v0.2.0-nt.1110 arrow answered in 3378 ms (0 ms its own work) on NeonHomeActivity
+2027-01-01 11:33:19 v0.2.0-nt.1110 arrow answered in 2847 ms (2 ms its own work) on NeonHomeActivity
+2027-01-01 11:33:39 v0.2.0-nt.1110 arrow answered in 1496 ms (1 ms its own work) on NeonHomeActivity
+2027-01-01 11:33:41 v0.2.0-nt.1110 Back answered in 707 ms (1 ms its own work) on NeonHomeActivity
+2027-01-01 11:33:51 v0.2.0-nt.1110 arrow answered in 1279 ms (1 ms its own work) on NeonHomeActivity
+2027-01-01 11:33:51 v0.2.0-nt.1110 arrow answered in 754 ms (1 ms its own work) on NeonHomeActivity
+2027-01-01 11:34:09 v0.2.0-nt.1110 arrow answered in 794 ms (1 ms its own work) on MainActivity
+2027-01-01 11:34:10 v0.2.0-nt.1110 arrow answered in 702 ms (6 ms its own work) on MainActivity
+2027-01-01 11:34:11 v0.2.0-nt.1110 arrow answered in 474 ms (3 ms its own work) on MainActivity
+2027-01-01 11:34:12 v0.2.0-nt.1110 arrow answered in 727 ms (1 ms its own work) on MainActivity
+2027-01-01 11:34:15 v0.2.0-nt.1110 OK down answered in 523 ms (1 ms its own work) on MainActivity
+2027-01-01 11:34:23 v0.2.0-nt.1110 arrow answered in 1382 ms (2 ms its own work) on MainActivity
+2027-01-01 11:34:25 v0.2.0-nt.1110 Back answered in 1431 ms (3 ms its own work) on MainActivity
+2027-01-01 11:35:03 v0.2.0-nt.1110 Back answered in 984 ms (1 ms its own work) on MainActivity
+2027-01-01 11:35:08 v0.2.0-nt.1110 Back answered in 759 ms (1 ms its own work) on MainActivity
+2027-01-01 11:35:13 v0.2.0-nt.1110 Back answered in 780 ms (4 ms its own work) on MainActivity
+2027-01-01 11:35:18 v0.2.0-nt.1110 Back answered in 1136 ms (0 ms its own work) on MainActivity
+2027-01-01 11:35:29 v0.2.0-nt.1110 arrow answered in 695 ms (2 ms its own work) on YouTubeActivity
+2027-01-01 11:35:44 v0.2.0-nt.1110 STALL 5163 ms (seen 2 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+    at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+    at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+    at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+    at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+    at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+    at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+    at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+    at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+    at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+    at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+    at android.view.Choreographer.doFrame(Choreographer.java:780)
+    at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+    at android.os.Handler.handleCallback(Handler.java:938)
+    at android.os.Handler.dispatchMessage(Handler.java:99)
+    at android.os.Looper.loopOnce(Looper.java:201)
+    at android.os.Looper.loop(Looper.java:288)
+    at android.app.ActivityThread.main(ActivityThread.java:7839)
+    at java.lang.reflect.Method.invoke(Native Method)
+    at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+    at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+2027-01-01 11:35:46 v0.2.0-nt.1110 arrow answered in 5738 ms (7 ms its own work) on NeonHomeActivity
+2027-01-01 11:35:52 v0.2.0-nt.1110 Back answered in 6787 ms (4 ms its own work) on NeonHomeActivity
+2027-01-01 11:36:10 v0.2.0-nt.1110 arrow answered in 2241 ms (1 ms its own work) on NeonHomeActivity
+2027-01-01 11:36:14 v0.2.0-nt.1110 arrow answered in 5386 ms (2 ms its own work) on NeonHomeActivity
+2027-01-01 11:36:17 v0.2.0-nt.1110 arrow answered in 3394 ms (1 ms its own work) on NeonHomeActivity
+2027-01-01 11:36:22 v0.2.0-nt.1110 arrow answered in 5854 ms (4 ms its own work) on NeonHomeActivity
+2027-01-01 11:36:22 v0.2.0-nt.1110 STALL 5136 ms (seen 3 x) (on a core 0 % of it, in the queue for one 1 %) main thread at:
+    at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+    at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+    at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+    at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+    at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+    at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+    at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+    at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+    at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+    at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+    at android.view.Choreographer.doFrame(Choreographer.java:780)
+    at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+    at android.os.Handler.handleCallback(Handler.java:938)
+    at android.os.Handler.dispatchMessage(Handler.java:99)
+    at android.os.Looper.loopOnce(Looper.java:201)
+    at android.os.Looper.loop(Looper.java:288)
+    at android.app.ActivityThread.main(ActivityThread.java:7839)
+    at java.lang.reflect.Method.invoke(Native Method)
+    at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+    at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+2027-01-01 11:36:36 v0.2.0-nt.1110 arrow answered in 820 ms (0 ms its own work) on NeonHomeActivity
+2027-01-01 11:36:38 v0.2.0-nt.1110 Back answered in 652 ms (1 ms its own work) on NeonHomeActivity
+2027-01-01 11:36:49 v0.2.0-nt.1110 arrow answered in 2180 ms (0 ms its own work) on NeonHomeActivity
+2027-01-01 11:36:49 v0.2.0-nt.1110 arrow answered in 918 ms (1 ms its own work) on NeonHomeActivity
+2027-01-01 11:37:03 v0.2.0-nt.1110 arrow answered in 467 ms (2 ms its own work) on MainActivity
+2027-01-01 11:37:04 v0.2.0-nt.1110 arrow answered in 842 ms (16 ms its own work) on MainActivity
+2027-01-01 11:37:08 v0.2.0-nt.1110 OK down answered in 1148 ms (0 ms its own work) on MainActivity
+2027-01-01 11:37:15 v0.2.0-nt.1110 arrow answered in 1253 ms (2 ms its own work) on MainActivity
+2027-01-01 11:37:18 v0.2.0-nt.1110 Back answered in 1447 ms (2 ms its own work) on MainActivity
+2027-01-01 11:37:55 v0.2.0-nt.1110 Back answered in 708 ms (2 ms its own work) on MainActivity
+2027-01-01 11:38:00 v0.2.0-nt.1110 Back answered in 772 ms (1 ms its own work) on MainActivity
+2027-01-01 11:38:05 v0.2.0-nt.1110 Back answered in 826 ms (8 ms its own work) on MainActivity

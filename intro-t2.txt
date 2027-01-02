@@ -1,0 +1,22 @@
+01-02 09:50:38.174  3728  3728 I NeonHome: os intro: neon GOOD MORNING, ADRIAN
+01-02 09:50:47.599  3728  3728 I NeonHome: os intro drawn
+01-02 09:50:50.213  3728  3728 I NeonHome: os intro done
+01-02 09:50:58.255  3728  3728 I NeonHome: os intro: neon GOOD MORNING, ADRIAN
+01-02 09:50:58.300  3728  3728 I NeonHome: os intro drawn
+01-02 09:51:10.262  3728  3728 I NeonHome: os intro done
+01-02 09:51:15.174  3728  3728 I NeonHome: os intro: tide GOOD MORNING, ADRIAN
+01-02 09:51:26.103  3728  3728 I NeonHome: os intro drawn
+01-02 09:51:27.176  3728  3728 I NeonHome: os intro done
+01-02 09:51:47.841  3728  3728 I NeonHome: os intro: tide GOOD MORNING, ADRIAN
+01-02 09:51:59.033  3728  3728 I NeonHome: os intro drawn
+01-02 09:51:59.846  3728  3728 I NeonHome: os intro done
+01-02 09:52:28.218  3728  3728 I NeonHome: os intro: crt GOOD MORNING, ADRIAN
+01-02 09:52:40.974  3728  3728 I NeonHome: os intro done
+01-02 09:53:19.310  3728  3728 I NeonHome: os intro: crt GOOD MORNING, ADRIAN
+01-02 09:53:29.869  3728  3728 I NeonHome: os intro drawn
+01-02 09:53:30.317  3728  3728 I NeonHome: os intro done
+01-02 09:53:59.448  3728  3728 I NeonHome: os intro: crt GOOD MORNING, ADRIAN
+01-02 09:54:11.681  3728  3728 I NeonHome: os intro drawn
+01-02 09:54:11.682  3728  3728 I NeonHome: os intro done
+01-02 09:54:43.613  3728  3728 I NeonHome: os intro: crt GOOD MORNING, ADRIAN
+01-02 09:55:02.871  3728  3728 I NeonHome: os intro done

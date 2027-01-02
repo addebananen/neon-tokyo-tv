@@ -1,0 +1,10 @@
+01-01 10:29:36.784  3763  3763 I NeonHome: style DeepBlue
+01-01 10:33:27.376  3763  3763 I HomeVeil: cross-window blur on (left to homeVeil)
+01-01 10:33:39.312  3763  3763 I HomeVeil: still 960x540 in 2665 ms (main held 393 ms)
+01-01 10:34:08.676  3763  3763 I HomeVeil: live while it changes
+01-01 10:34:10.819  3763  3763 I OsThemes: trying look:neontokyo
+01-01 10:34:13.812  3763  3763 I HomeVeil: still 960x540 in 796 ms (main held 567 ms)
+01-01 10:34:23.979  3763  3763 I OsThemes: trying look:aurora
+01-01 10:34:28.667  3763  3763 I HomeVeil: still 960x540 in 2982 ms (main held 636 ms)
+01-01 10:34:37.942  3763  3763 I OsThemes: trying look:sakura
+01-01 10:34:41.436  3763  3763 I HomeVeil: still 960x540 in 1325 ms (main held 617 ms)

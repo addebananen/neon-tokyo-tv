@@ -1,0 +1,13 @@
+--------- beginning of main
+01-02 09:56:21.464  3728  3728 I HomeProfiles: open
+01-02 09:56:36.585  3728  3728 I HomeProfiles: face in focus
+01-02 09:56:36.586  3728  3728 I HomeProfiles: face Adrian: not lifted
+01-02 09:56:36.586  3728  3728 I HomeProfiles: face Sara: not lifted
+01-02 09:56:38.801  3728  3728 I HomeProfiles: face in focus
+01-02 09:56:38.801  3728  3728 I HomeProfiles: face Adrian: lifted
+  mCurrentFocus=Window{f73d69d u0 com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity}
+  mFocusedApp=ActivityRecord{af72b05 u0 com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity t10}
+    mFocusedWindow=Window{f73d69d u0 com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity}
+  mCurrentFocus=Window{dd8a35f u0 com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity}
+  mFocusedApp=ActivityRecord{af72b05 u0 com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity t10}
+    mFocusedWindow=Window{dd8a35f u0 com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity}

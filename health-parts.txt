@@ -1,0 +1,14 @@
+parts home: code=97356 stack=1676 graphics=0 java-heap=8892 native-heap=55236 system=8659 total-pss=177575 private-other=5756 total-swap=0 shared=128704
+parts films: code=104884 stack=5712 graphics=0 java-heap=10548 native-heap=121196 system=10627 total-pss=260579 private-other=7612 total-swap=0 shared=139544
+parts youtube: code=127552 stack=6856 graphics=0 java-heap=15360 native-heap=155260 system=35177 total-pss=358857 private-other=18652 total-swap=0 shared=193876
+parts base: code=160376 stack=6860 graphics=0 java-heap=15220 native-heap=151036 system=18976 total-pss=373012 private-other=20544 total-swap=0 shared=159408
+parts round1: code=168136 stack=3472 graphics=0 java-heap=20184 native-heap=153020 system=19525 total-pss=386049 private-other=21712 total-swap=0 shared=160916
+parts round2: code=168196 stack=3352 graphics=0 java-heap=20908 native-heap=142624 system=19611 total-pss=376967 private-other=22276 total-swap=0 shared=161108
+parts rebuilt: code=168192 stack=3304 graphics=0 java-heap=20376 native-heap=143364 system=19389 total-pss=376717 private-other=22092 total-swap=0 shared=160812
+parts round3: code=168448 stack=3456 graphics=0 java-heap=22152 native-heap=132152 system=19546 total-pss=367918 private-other=22164 total-swap=0 shared=161248
+parts round4: code=168452 stack=3792 graphics=0 java-heap=22048 native-heap=158380 system=19563 total-pss=394411 private-other=22176 total-swap=0 shared=161296
+parts round5: code=168460 stack=3468 graphics=0 java-heap=22376 native-heap=155072 system=19613 total-pss=391225 private-other=22236 total-swap=0 shared=161508
+parts round6: code=168448 stack=3352 graphics=0 java-heap=23104 native-heap=151592 system=19618 total-pss=388358 private-other=22244 total-swap=0 shared=161536
+parts beforeguide: code=131804 stack=5120 graphics=0 java-heap=33548 native-heap=180588 system=18981 total-pss=385093 private-other=15052 total-swap=0 shared=156620
+parts bigguide: code=132800 stack=5212 graphics=0 java-heap=49208 native-heap=273324 system=19003 total-pss=494995 private-other=15448 total-swap=0 shared=156680
+parts guidegone: code=133576 stack=2716 graphics=0 java-heap=41420 native-heap=125864 system=19157 total-pss=338013 private-other=15280 total-swap=0 shared=157420

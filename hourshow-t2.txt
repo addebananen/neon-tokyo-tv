@@ -1,0 +1,5 @@
+--------- beginning of main
+01-02 09:49:01.710  3728  3728 I HourShow: gathers into 09
+01-02 09:49:07.848  3728  3728 I HourShow: stands
+01-02 09:49:44.512  3728  3728 I HourShow: gathers into 45: 45 days to Sälen
+01-02 09:49:50.020  3728  3728 I HourShow: stands
