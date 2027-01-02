@@ -1374,8 +1374,6 @@ fun BasePlayerScaffold(
             )
         }
 
-        if (com.lumera.app.os.NeonOs.osPlayer) com.lumera.app.ui.player.os.OsHouseLights(interval)
-
         AnimatedVisibility(
             visible = showPauseOverlay,
             enter = fadeIn(animationSpec = tween(320)),
@@ -1403,6 +1401,9 @@ fun BasePlayerScaffold(
                 )
             }
         }
+
+        // (over the pause screen too: the lamps hang in the room, not in the film)
+        if (com.lumera.app.os.NeonOs.osPlayer) com.lumera.app.ui.player.os.OsHouseLights(interval)
 
         if (!isTrailer) {
             StartCurtain(

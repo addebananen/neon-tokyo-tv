@@ -191,6 +191,7 @@ fun WatchlistScreen(
     }
     fun keepIdea(m: MetaItem, on: Boolean) {
         begun = begun.orEmpty().let { if (on) it + m.id else it - m.id }
+        if (on) viewModel.knowYear(m)
         onKeep?.invoke(m, on)
     }
     val recordingsNow = if (com.lumera.app.BuildConfig.NEON_OS) com.lumera.app.livetv.LiveRecordings.list else emptyList()

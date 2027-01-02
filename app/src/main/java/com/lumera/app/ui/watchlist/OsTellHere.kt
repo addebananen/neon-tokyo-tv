@@ -276,7 +276,8 @@ private fun HereCard(a: OsTellHere.Ask, modifier: Modifier) {
                         alignment = androidx.compose.ui.BiasAlignment(0f, -0.4f), modifier = Modifier.fillMaxSize()
                     )
                 }
-                Spacer(Modifier.weight(1f))
+                // (the card goes dark for its sign: on the bright glass the light hardly read)
+                Spacer(Modifier.weight(1f).fillMaxHeight().graphicsLayer { alpha = (glow.value * 1.1f).coerceAtMost(1f) * 0.78f }.background(Color(0xFF050B1C)))
             }
         }
     ) { _ ->
@@ -285,11 +286,12 @@ private fun HereCard(a: OsTellHere.Ask, modifier: Modifier) {
             Spacer(Modifier.height(1.dp))
             Box {
                 BoardWords(name, 19f, bold = true)
-                if (!whole) BasicText(
+                // (the tube's light in the air, close round it, and the tube itself)
+                if (!whole) for ((ink, blur) in listOf(NeonPalette.Cyan to 64f, NeonPalette.Cyan to 26f, Color(0xFFD9F8FF) to 9f)) BasicText(
                     name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = glow.value },
                     style = TextStyle(
                         fontFamily = LocalHomeLook.current.font, fontWeight = FontWeight.SemiBold, fontSize = 19.sp,
-                        color = Color(0xFFE9FBFF), shadow = Shadow(NeonPalette.Cyan, blurRadius = 34f)
+                        color = ink, shadow = Shadow(NeonPalette.Cyan, blurRadius = blur)
                     )
                 )
             }

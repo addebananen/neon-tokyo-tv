@@ -1502,7 +1502,9 @@ if [ -z "$LITE" ]; then
   if focus_seek "Play on from" DPAD_DOWN 3; then
     adb exec-out screencap -p > "$OUT/live-match-ask.png"
     adb logcat -c
-    key DPAD_CENTER; sleep 7
+    key DPAD_CENTER
+    for i in $(seq 1 30); do adb logcat -d -s NeonLive:I | grep -q " on from " && break; sleep 1; done
+    sleep 7
     adb exec-out screencap -p > "$OUT/live-match-on.png"
     adb logcat -d -s NeonLive:I | grep "replay" | tail -n 3 >> "$OUT/match-ticket.txt"
     grep -q " on from " "$OUT/match-ticket.txt" || echo "::warning::the match's ticket never played on from where it was left"
@@ -1971,7 +1973,8 @@ fi
 adb logcat -c
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab home --ez nt_folds true > /dev/null 2>&1; sleep 9
 key DPAD_RIGHT; sleep 1
-if focus_seek "Arrival" DPAD_DOWN 4; then
+# (Down keeps to its column, so the row's second title or its first)
+if focus_seek "The Bear" DPAD_DOWN 4 && { key DPAD_LEFT; sleep 1; focus_seek "Arrival" DPAD_LEFT 1; }; then
   sleep 1.5; adb exec-out screencap -p > "$OUT/fold-row.png"
   adb shell settings put global animator_duration_scale 5; sleep 0.5
   adb shell input keyevent DPAD_CENTER; sleep 3; slow_caps slow-fold 4
