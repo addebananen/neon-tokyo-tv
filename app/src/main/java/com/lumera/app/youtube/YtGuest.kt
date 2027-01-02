@@ -158,6 +158,7 @@ internal object YtGuest {
         YtMarks.turned()
         YtMine.turned()
         YtFrames.turned()
+        YtLastFrame.turned()
         YtSession.turned()
         YtEvening.turned()
         YtPlayback.evening(emptyList())

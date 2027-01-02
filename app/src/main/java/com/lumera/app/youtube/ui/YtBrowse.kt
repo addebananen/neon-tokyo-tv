@@ -151,6 +151,8 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                     if (!across.moveFocus(androidx.compose.ui.focus.FocusDirection.Left) && e.nativeKeyEvent.repeatCount == 0) runCatching { railSpots[tab]?.requestFocus() }
                     true
                 })) {
+                // (Neon Tokyo OS: a tab left is come back to where it was, its rows' places too; critic round 80)
+                val tabPlaces = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                 AnimatedContent(
                     targetState = tab,
                     transitionSpec = {
@@ -181,7 +183,7 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                     // (Neon Tokyo OS: Google signed the account out: the empty tabs say so, not as if no one had
                     // ever signed in; [YtEngine.lost])
                     val lost = com.lumera.app.youtube.YtEngine.lost.collectAsState().value?.takeIf { account == null && !guest }
-                    when (t) {
+                    val page: @Composable () -> Unit = { when (t) {
                         YtTab.Home -> FeedScreen(model, model.home, open, onDoor = onDoor, hero = true, music = false, empty = osEn("Inga videor just nu", "No videos right now"))
                         YtTab.Subscriptions -> FeedScreen(model, model.subscriptions, open, onDoor = onDoor, hero = true, music = false, empty = if (guest) "Nothing here yet\nChannels a guest follows show here until they leave"
                             else if (lost != null) "${lost.name} is signed out\nGoogle asked for a new sign-in. Sign in again and your subscriptions are back"
@@ -199,7 +201,8 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                         YtTab.Account -> YtAccountScreen(model, account)
                         // (Shorts is never a page: its rail button opens the Shorts player)
                         YtTab.Shorts -> FeedScreen(model, model.home, open, onDoor = onDoor, hero = true, music = false, empty = osEn("Inga videor just nu", "No videos right now"))
-                    }
+                    } }
+                    if (com.lumera.app.os.NeonOs.active && model.feedOf(t) != null && t != YtTab.Search && t != YtTab.Shorts) tabPlaces.SaveableStateProvider("$t ${model.places.intValue}") { page() } else page()
                     }
                 }
             }
@@ -353,7 +356,7 @@ private fun HoldHint(model: YtModel, away: Boolean) {
     androidx.compose.runtime.DisposableEffect(shown) { holdHintOn.value = shown; onDispose { holdHintOn.value = false } }
 }
 
-private val RailClosed = 84.dp
+internal val RailClosed = 84.dp
 private val RailOpen = 248.dp
 
 private data class RailItem(val tab: YtTab, val icon: ImageVector)
@@ -1292,7 +1295,8 @@ fun FeedScreen(
                             call = if (title0 != com.lumera.app.youtube.YtMine.ROW) null else ({ model.renamingMine = true; model.renaming.value = com.lumera.app.youtube.YtVideo.bare(com.lumera.app.youtube.YtMine.ROW_ID, com.lumera.app.youtube.YtMine.ROW) }))
                     }
                     androidx.compose.runtime.CompositionLocalProvider(LocalYtRowSpot provides spot, LocalYtKeepsAge provides paper, LocalYtCalm provides (com.lumera.app.os.NeonOs.active && (isHome || feed === model.subscriptions || feed === model.explore)), LocalYtDisc provides if (paper && i == 0) SMALL_DISC else null,
-                        LocalYtCardWidth provides if (!largeRow || title0 != com.lumera.app.youtube.YtMine.ROW) null else rowWide.value) {
+                        LocalYtCardWidth provides if (!largeRow || title0 != com.lumera.app.youtube.YtMine.ROW) null else rowWide.value,
+                        LocalYtCardWhole provides if (!largeRow || title0 != com.lumera.app.youtube.YtMine.ROW) null else if (large) LARGE_CARD else Yt.CardWidth) {
                     YtRowView(
                         row,
                         onOpen = { v, r -> open(v, r, music || r === onDisk) },
@@ -1399,23 +1403,22 @@ private fun BoxScope.ReadingLine(model: YtModel, list: androidx.compose.foundati
     val away by remember(list) { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 || (inRows() && list.firstVisibleItemScrollOffset > begins) } }
     val shown = on && away
     var said by out
-    val lastAt = remember { longArrayOf(0L) }
+    val pace = remember { NamePace() }
     LaunchedEffect(card, shown) {
         // (the same card told anew, a playlist just renamed: said as it is now, with no blink)
         if (shown && card != null && said?.key == card?.key) { said = card; return@LaunchedEffect }
-        val now = android.os.SystemClock.uptimeMillis()
-        val running = now - lastAt[0] < 280L
-        lastAt[0] = now
         // (a menu or a sheet on its way out: the same name is back in a moment, never an empty band there; looks critic round 77)
         if (!shown || card == null) { if (away && said != null) delay(600); said = null; return@LaunchedEffect }
         // (the last name stays while the focus runs, as a page's head does: it stood empty; looks critic round 73)
-        if (said == null) {} else if (running) delay(380) else delay(40)
+        // (and is never the card before for long: the ring leads, the name follows; looks critic round 80)
+        if (said != null) pace.wait()
+        pace.told()
         said = card
     }
     AnimatedContent(
         said, contentKey = { it?.key },
         // (the page's own name on its way back there: the card's is gone at once, or two names stood on each other; looks critic round 72)
-        transitionSpec = { fadeIn(tween(if (initialState == null) 120 else 110, if (initialState == null) 0 else 50)) togetherWith (if (list.firstVisibleItemIndex == 0) fadeOut(androidx.compose.animation.core.snap()) else fadeOut(tween(60))) using null },
+        transitionSpec = { fadeIn(tween(if (initialState == null) 120 else 110, if (initialState == null) 0 else 50)) togetherWith (if (list.firstVisibleItemIndex == 0) fadeOut(androidx.compose.animation.core.snap()) else fadeOut(tween(50))) using null },
         modifier = Modifier.align(Alignment.TopStart).graphicsLayer { alpha = if (toastUp.value) 0f else if (list.firstVisibleItemIndex > 0) 1f else if (!inRows()) 0f else ((list.firstVisibleItemScrollOffset - begins) / (begins * 1.9f)).coerceIn(0f, 1f) }.padding(start = LocalYtGutter.current, end = 55.dp, top = 14.dp).fillMaxWidth(), label = "readingLine"
     ) { v ->
         if (v == null) Spacer(Modifier.fillMaxWidth().height(50.dp))
@@ -1484,6 +1487,23 @@ internal fun HeadReading(model: YtModel, name: String, eyebrow: String?, on: Boo
     }
 
 /** Neon Tokyo OS: the card in focus once the focus rests, for [content] to read out; null while it runs, with [on] false, or on what isn't [fit]. */
+/**
+ * When the name at the top of a page follows the focus: 90 ms after the card was met, and with an arrow held
+ * one name in 180 ms. It waited 380 ms from the last press and named a card long left (looks critic round 80).
+ */
+internal class NamePace(private val clock: () -> Long = { android.os.SystemClock.uptimeMillis() }) {
+    private var toldAt = 0L
+    private var since = -1L
+    /** How long until the next may be told. */
+    fun left(): Long {
+        val now = clock()
+        if (since < 0) since = now
+        return maxOf(since + 90L, toldAt + 180L) - now
+    }
+    fun told() { toldAt = clock(); since = -1L }
+    suspend fun wait() { left().let { if (it > 0) delay(it) } }
+}
+
 @Composable
 internal fun CardReading(model: YtModel, on: Boolean, fit: (YtVideo) -> Boolean, modifier: Modifier, content: @Composable (YtVideo?) -> Unit) =
     CardReading(model.focused.collectAsState().value, on, fit, modifier, content)
@@ -1491,22 +1511,19 @@ internal fun CardReading(model: YtModel, on: Boolean, fit: (YtVideo) -> Boolean,
 @Composable
 internal fun CardReading(card: YtVideo?, on: Boolean, fit: (YtVideo) -> Boolean, modifier: Modifier, content: @Composable (YtVideo?) -> Unit) {
     var said by remember { mutableStateOf<YtVideo?>(null) }
-    val lastAt = remember { longArrayOf(0L) }
+    val pace = remember { NamePace() }
     LaunchedEffect(card, on) {
         // (the same card told anew, a playlist just renamed: said as it is now)
         if (on && card != null && said?.key == card.key && fit(card)) { said = card; return@LaunchedEffect }
-        val now = android.os.SystemClock.uptimeMillis()
-        val running = now - lastAt[0] < 280L
-        lastAt[0] = now
         if (!on || card?.let(fit) != true) { said = null; return@LaunchedEffect }
-        // (it stays on the last one while the focus runs, and moves on once it rests)
-        delay(if (running) 380 else 90)
+        pace.wait()
+        pace.told()
         said = card
     }
     AnimatedContent(
         said, contentKey = { it?.key },
         // (the old words out before the new come in: one name stood on the other; whole-OS critic round 62)
-        transitionSpec = { fadeIn(tween(150, 80)) togetherWith fadeOut(tween(80)) using null },
+        transitionSpec = { fadeIn(tween(110, 50)) togetherWith fadeOut(tween(50)) using null },
         modifier = modifier.graphicsLayer { alpha = if (toastUp.value) 0f else 1f }, label = "cardReading"
     ) { v -> content(v) }
 }
@@ -1698,7 +1715,7 @@ private fun OwnRowName(cards: Int, carrying: Boolean) {
         // (its colour, a short upright line before the name; critic round 79)
         if (tint != null) Box(Modifier.padding(end = 9.dp).size(3.dp, 15.dp).background(tint, RoundedCornerShape(1.5.dp)))
         Text(name, style = YtType.rowTitle(16.sp).copy(color = Yt.Text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        val says = if (carrying) "Left and Right move it. OK puts it here, Back undoes" else if (cards < 3) "Hold OK on anything to put it here" else null
+        val says = if (carrying) "Left and Right move it. OK puts it here, Back undoes" else if (cards < 2 && name == com.lumera.app.youtube.YtMine.ROW) "Hold OK on anything to put it here" else null
         if (says != null) Text(says, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, modifier = Modifier.padding(start = 16.dp, end = 55.dp))
     }
 }
@@ -1792,7 +1809,8 @@ private fun DoorDisc(v: YtVideo, last: Boolean = false, onClick: () -> Unit) {
                 // looked like a stray thumbnail; whole-OS critic round 68)
                 if (lit < 0.99f) {
                     drawRoundRect(Color(0xFF0B1322), cornerRadius = r, alpha = 0.72f * (1f - lit))
-                    if (tint == null) drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(0.5.dp.toPx(), 0.5.dp.toPx()), androidx.compose.ui.geometry.Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), r, androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()), alpha = 0.3f * (1f - lit))
+                    // (a face's disc; a sleeve stands as it is, a ring round it read as the focus; looks critic round 80)
+                    if (tint == null && round) drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(0.5.dp.toPx(), 0.5.dp.toPx()), androidx.compose.ui.geometry.Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), r, androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()), alpha = 0.3f * (1f - lit))
                 }
                 // (the colour one gave it, round its picture; critic round 77)
                 if (tint != null && lit < 0.99f) drawRoundRect(

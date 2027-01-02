@@ -1114,6 +1114,8 @@ fun YtPlayerScreen(
             modifier = Modifier.fillMaxSize()
         )
 
+        if (os && now.showVideo && !now.shorts) ReturnStill(player, now.video?.id, Modifier.fillMaxSize().graphicsLayer { intoPlace(asideIn.value, browseIn.value, deepIn.value, lowIn.value) })
+
         // Loading: the video's own picture, dim, with the neon ring running over it
         // (Neon Tokyo OS: until its first frame is on the screen, not only until it could be: the
         // still gave way to a black screen in between)
@@ -1992,7 +1994,8 @@ private fun ControlDeck(
                     DeckButton(
                         if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         if (playing) osEn("Pausa", "Pause") else if (telling) "Play  \u00B7  hold to keep this frame" else osEn("Spela", "Play"), big = true, requester = playButton, busy = buffering && osDeck,
-                        onHold = onKeep, onLit = if (onKeep != null) ({ onPlay = it }) else null, onClick = onPlayPause
+                        // (held: what it says it does is done, and held once more lets it go; looks critic round 80)
+                        onHold = onKeep?.let { k -> { telling = false; k() } }, onLit = if (onKeep != null) ({ onPlay = it }) else null, onClick = onPlayPause
                     )
                     // (rested on, its streams are asked for: a press on it mid-video began from nothing; critic round 77)
                     DeckButton(Icons.Rounded.SkipNext, osEn("Nästa", "Next"), onLit = { onNext.value = it }) { YtPlayback.nextOnScreen(context) }
@@ -2085,7 +2088,7 @@ private fun ControlDeck(
                 val shownDur by remember { derivedStateOf { clock().dur.let { if (it <= 0 && osDeck) "--:--" else formatDuration(it) } } }
                 // (Neon Tokyo OS: while the picture over the knob shows, its bubble says the time:
                 // this one rests, so the time isn't said twice; looks critic round 16, m-74)
-                val timeAlpha by animateFloatAsState(1f, tween(160), label = "timeAlpha")
+                val timeAlpha by animateFloatAsState(if (bubbleUp.value) 0.35f else 1f, tween(80), label = "timeAlpha")
                 // (how wide the two times are, so Up next stands on the screen's middle whatever they
                 // say: between "0:19" and "1:02:33" it stood off it; looks critic round 45, m-120)
                 val timeW = remember { androidx.compose.runtime.mutableIntStateOf(0) }
@@ -2279,6 +2282,8 @@ private fun SeekBar(
         }
     }
     fun scrub(by: Long) {
+        // (read before the seek, which moves the clock itself: the first step told ten seconds too many; looks critic round 80)
+        val was = clock().pos
         onSeek(by)
         if (storyboard == null) {
             // (run 395's scrub shot had no picture over the bar: say why when there is none)
@@ -2286,7 +2291,7 @@ private fun SeekBar(
             android.util.Log.i("YtPlayer", "scrub: no storyboard, the time alone over the knob")
         }
         val c = clock()
-        val from = if (previewAt >= 0) previewAt else c.pos
+        val from = if (previewAt >= 0) previewAt else if (com.lumera.app.os.NeonOs.active) was else c.pos
         previewAt = (from + by).coerceIn(0L, c.dur.coerceAtLeast(0L))
         previewKey++
         if (com.lumera.app.os.NeonOs.active && storyboard != null) android.util.Log.i("YtPlayer", "scrub: picture at ${previewAt / 1000} s of ${c.dur / 1000} s, ${storyboard.at(previewAt)?.url?.let { "sheet ready" } ?: "no sheet for it"}")

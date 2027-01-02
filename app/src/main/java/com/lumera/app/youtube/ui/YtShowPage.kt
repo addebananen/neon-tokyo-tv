@@ -100,7 +100,7 @@ internal fun YtShowScreen(
     val on = remember(whole) { YtShows.goOn(show, whole.items) }
     // (a show of several seasons a season at a time, from the one it is at: function critic round 46)
     val seasons = remember(whole) { whole.items.mapNotNull { v -> YtSeries.of(v.title)?.season?.takeIf { it > 0 } }.distinct().sorted() }
-    var picked by remember(show.id) { mutableStateOf<Int?>(null) }
+    var picked by androidx.compose.runtime.saveable.rememberSaveable(show.id) { mutableStateOf<Int?>(null) }
     // (the season in focus is shown once the focus rests on it: a held arrow filled the page with
     // every season it went past, the speed critic, round 24)
     var resting by remember(show.id) { mutableStateOf<Int?>(null) }

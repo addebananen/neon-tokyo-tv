@@ -262,7 +262,7 @@ internal object YtMine {
     /** The channel, show or list one let lead Home; null: Home chooses. */
     @Synchronized fun leadsHome(): YtVideo? = (leads ?: read("leads").also { if (app != null) leads = it }).firstOrNull()
 
-    fun leadFits(v: YtVideo): Boolean = v.id.startsWith(YtShows.CARD) || (v.kind == YtVideo.Kind.Channel && (v.channelId ?: v.id).startsWith("UC")) || YtLocalLists.keyOfCard(v.id) != null
+    fun leadFits(v: YtVideo): Boolean = v.id.startsWith(YtFrames.CARD) || v.id.startsWith(YtShows.CARD) || (v.kind == YtVideo.Kind.Channel && (v.channelId ?: v.id).startsWith("UC")) || YtLocalLists.keyOfCard(v.id) != null
 
     @Synchronized fun letLead(v: YtVideo?) {
         leads = listOfNotNull(v?.copy(raw = null))

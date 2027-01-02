@@ -126,6 +126,8 @@ fun YtMusicPageScreen(
     val failed = os && !loading && came == null && stub != null
     val page = came ?: stub.takeIf { loading || failed }
     val first = remember { FocusRequester() }
+    // (come back to, and it didn't open: its first button has the focus all the same; critic round 80)
+    LaunchedEffect(failed) { if (failed && place?.back == true) place.settle(first) }
     // (Neon Tokyo OS: its buttons stand from the first frame, so the first of them has the focus then)
     LaunchedEffect(came != null, stub != null && loading) { if (came != null || (stub != null && loading && place?.back != true)) place.settle(first) }
     val artist = (page?.type ?: YtMusicApi.pageTypeOf(screen.id)) == YtMusicParse.Type.Artist
@@ -244,10 +246,20 @@ private fun PageMissing(again: () -> Unit) {
  * to press; then it is said, once. Six grey bars stood there (looks critics round 78 and 79).
  */
 @Composable
-internal fun SongsComing(modifier: Modifier = Modifier) {
+internal fun SongsComing(modifier: Modifier = Modifier, numbered: Boolean = false) {
+    // (an album's numbers in their places after a moment, the names come in beside them; the words alone read as
+    // a fault; looks critic round 80)
+    val rows = remember { androidx.compose.animation.core.Animatable(0f) }
     val late = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(Unit) { delay(1_500); late.animateTo(1f, tween(200)) }
-    Text("Getting the songs", style = Yt.body(14.sp, Yt.Muted), maxLines = 1, modifier = modifier.padding(vertical = 8.dp).graphicsLayer { alpha = late.value })
+    LaunchedEffect(Unit) { delay(600); if (numbered) rows.animateTo(0.28f, tween(160)); delay(if (numbered) 2_240 else 900); late.animateTo(1f, tween(200)) }
+    if (numbered) Column(modifier) {
+        repeat(6) { i ->
+            Row(Modifier.height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${i + 1}", style = Yt.body(14.sp, Yt.Text), maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.width(36.dp).graphicsLayer { alpha = rows.value })
+                if (i == 0) Text("Getting the songs", style = Yt.body(14.sp, Yt.Muted), maxLines = 1, modifier = Modifier.padding(start = 18.dp).graphicsLayer { alpha = late.value })
+            }
+        }
+    } else Text("Getting the songs", style = Yt.body(14.sp, Yt.Muted), maxLines = 1, modifier = modifier.padding(vertical = 8.dp).graphicsLayer { alpha = late.value })
 }
 
 /** Neon Tokyo OS: a list of songs still on its way: their covers and words as breathing shapes, where they will stand. */
@@ -288,7 +300,8 @@ private fun WaitingTracks(rows: Int, covers: Boolean, columns: Int = 1) {
  */
 private fun radioFrom(page: YtMusicApi.MusicPage, onRadio: (YtVideo) -> Unit) {
     val nope = com.lumera.app.youtube.MusicListens.disliked()
-    val seed = page.songs.filter { it.playable && it.id !in nope }.take(5).randomOrNull() ?: page.songs.firstOrNull() ?: return
+    val some = page.songs.filter { it.playable && it.id !in nope }.take(5)
+    val seed = com.lumera.app.youtube.YtDrawn.take(some) ?: some.randomOrNull() ?: page.songs.firstOrNull() ?: return
     android.util.Log.i("NeonYouTube", "page radio ${page.id}: ${seed.id} first")
     onRadio(seed)
     page.radioId?.let { com.lumera.app.youtube.YtPlayback.radioBehind(seed, it, "Radio from ${page.title}") }
@@ -308,6 +321,16 @@ private fun factsOf(page: YtMusicApi.MusicPage): String {
     return (listOfNotNull(page.artist.ifBlank { null }) + parts +
         listOfNotNull(if (count > 0) "$count ${if (count == 1) "song" else "songs"}" else null, if (total > 0 && !page.comes) ((total + 30_000) / 60_000).let { m -> if (m >= 60 && com.lumera.app.os.NeonOs.active) "${m / 60} h ${m % 60} min" else "$m min" } else null))
         .distinct().joinToString("  ·  ")
+}
+
+/** A button that begins with any of [songs]: which one is settled once the focus has rested on it a moment ([com.lumera.app.youtube.YtDrawn]). */
+@Composable
+private fun Modifier.draws(songs: () -> List<YtVideo>): Modifier {
+    if (!com.lumera.app.os.NeonOs.active) return this
+    var on by remember { mutableStateOf(false) }
+    val of by androidx.compose.runtime.rememberUpdatedState(songs)
+    LaunchedEffect(on) { if (on) { delay(140); com.lumera.app.youtube.YtDrawn.draw(of()) } }
+    return onFocusChanged { on = it.isFocused }
 }
 
 /** Neon Tokyo OS: the page stands with Play lit: its first song's streams are asked for, so Play starts as a card rested on does. */
@@ -369,6 +392,8 @@ private fun AlbumPage(
         kotlinx.coroutines.delay(40)
         runCatching { first.requestFocus() }
     }
+    // (YouTube said no, and nothing more is coming: "Starting" stood beside that for ever; with no network it waits for it; critic round 80)
+    LaunchedEffect(failed != null) { if (failed != null && com.lumera.app.youtube.YtPlayback.onlineNow()) wish = 0 }
     LaunchedEffect(waiting, wish) {
         if (waiting || wish == 0) return@LaunchedEffect
         val does = wish
@@ -489,13 +514,13 @@ private fun AlbumPage(
                                 if (wish == 1) "Starting\u2026" else if (osHead) "Play" else "\u25B6  Play", lit = markAt <= 0 && !onIt, icon = if (osHead && markAt <= 0 && !onIt) androidx.compose.material.icons.Icons.Rounded.PlayArrow else null,
                                 modifier = (if (markAt > 0 || onIt) Modifier else Modifier.focusRequester(first)).onFocusChanged { onPlayChip = it.isFocused }
                             ) { if (page.songs.isEmpty()) wish = 1 else { spot?.forget(); onPlay(page.songs, false) } }
-                            TextChip(if (wish == 2) "Starting\u2026" else "Shuffle") { if (page.songs.isEmpty()) wish = 2 else { spot?.forget(); onPlay(page.songs, true) } }
+                            TextChip(if (wish == 2) "Starting\u2026" else "Shuffle", modifier = Modifier.draws { page.songs }) { if (page.songs.isEmpty()) wish = 2 else { spot?.forget(); onPlay(page.songs, true) } }
                             // (Neon Tokyo OS: the album's or playlist's own radio, and Save, as YouTube
                             // Music's header has them: function critic round 9 found Play and Shuffle alone)
                             if (com.lumera.app.os.NeonOs.active) {
                                 // (with the way on from where it was left, the row is full: the radio is in
                                 // the page's own menu too)
-                                if (markAt <= 0 && !onIt) TextChip(if (wish == 3) "Starting\u2026" else "Radio") {
+                                if (markAt <= 0 && !onIt) TextChip(if (wish == 3) "Starting\u2026" else "Radio", modifier = Modifier.draws { page.songs.take(5) }) {
                                     if (page.songs.isEmpty()) wish = 3 else radioFrom(page, onRadio)
                                 }
                                 // (signed out, the chip says when the page is kept on this TV, as a
@@ -584,7 +609,7 @@ private fun AlbumPage(
                 }
             }
             if (waiting && failed != null) item(key = "waiting") { PageMissing(failed) }
-            else if (waiting) item(key = "waiting") { SongsComing(Modifier.padding(start = LocalYtGutter.current)) }
+            else if (waiting) item(key = "waiting") { SongsComing(Modifier.padding(start = LocalYtGutter.current), numbered = page.type == YtMusicParse.Type.Album) }
             else if (page.songs.isEmpty()) item(key = "none") { EmptyNote("No songs here that play on YouTube Music") }
             // (an album's songs carry their place on it; a playlist's are counted as they come)
             itemsIndexed(page.songs, key = { i, v -> "song:${v.id}#$i" }) { i, v ->
@@ -797,13 +822,14 @@ private fun ArtistPage(
                                 else -> radioFrom(page, onRadio)
                             }
                         }
+                        LaunchedEffect(failed != null) { if (failed != null && com.lumera.app.youtube.YtPlayback.onlineNow()) wish = 0 }
                         LaunchedEffect(waiting) { if (!waiting && wish != 0) { val does = wish; wish = 0; if (page.songs.isNotEmpty()) play(does) } }
                         if (page.songs.isNotEmpty() || (com.lumera.app.os.NeonOs.active && waiting)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             // (Neon Tokyo OS: Play plays the artist's top songs in their order, and All
                             // songs opens every one of them: function critic round 6 found Shuffle and
                             // Radio the only ways to play an artist, and the five songs the end of it)
                             if (com.lumera.app.os.NeonOs.active) TextChip(if (wish == 1) "Starting\u2026" else "Play", lit = true, icon = androidx.compose.material.icons.Icons.Rounded.PlayArrow, modifier = Modifier.focusRequester(first)) { play(1) }
-                            TextChip(if (wish == 2) "Starting\u2026" else "Shuffle", lit = !com.lumera.app.os.NeonOs.active, modifier = if (com.lumera.app.os.NeonOs.active) Modifier else Modifier.focusRequester(first)) {
+                            TextChip(if (wish == 2) "Starting\u2026" else "Shuffle", lit = !com.lumera.app.os.NeonOs.active, modifier = if (com.lumera.app.os.NeonOs.active) Modifier.draws { page.songs } else Modifier.focusRequester(first)) {
                                 if (com.lumera.app.os.NeonOs.active) { play(2); return@TextChip }
                                 if (busy) return@TextChip
                                 busy = true
@@ -814,7 +840,7 @@ private fun ArtistPage(
                                     onPlay(all, true)
                                 }
                             }
-                            TextChip(if (wish == 3) "Starting\u2026" else "Radio") {
+                            TextChip(if (wish == 3) "Starting\u2026" else "Radio", modifier = Modifier.draws { page.songs.take(5) }) {
                                 if (com.lumera.app.os.NeonOs.active) { play(3); return@TextChip }
                                 val radio = page.radioId
                                 if (radio == null) { onRadio(page.songs.first()); return@TextChip }

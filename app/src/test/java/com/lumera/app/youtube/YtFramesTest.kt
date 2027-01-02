@@ -35,8 +35,32 @@ class YtFramesTest {
             val spots = wallSpots(how)
             for ((i, a) in spots.withIndex()) {
                 assertTrue("$how ${a.c} ${a.r}", a.c + a.s <= 0f || a.c >= 3f || a.r + a.s <= 0f || a.r >= 3f)
+                // (nothing ends behind the words: critic round 80)
+                if (how != com.lumera.app.youtube.ui.WallHang.Tilted) assertTrue("$how ${a.c} ${a.r} stands behind the name", a.c >= 7f || a.c + a.s <= 3f || a.r >= 1f || a.r + a.s <= 0f)
                 for (b in spots.drop(i + 1)) assertTrue("$how ${a.c},${a.r} on ${b.c},${b.r}", a.c + a.s <= b.c || b.c + b.s <= a.c || a.r + a.s <= b.r || b.r + b.s <= a.r)
             }
         }
+    }
+
+    @Test fun the_last_frames_of_the_oldest_videos_go_first() {
+        val times = (1..YtLastFrame.MOST + 3).associate { "v$it" to it * 1000L }
+        assertEquals(setOf("v1", "v2", "v3"), YtLastFrame.over(times).toSet())
+        assertTrue(YtLastFrame.over(times - listOf("v1", "v2", "v3")).isEmpty())
+    }
+
+    @Test fun names_met_in_a_run_are_told_at_a_pace_and_the_last_is_never_late() {
+        var now = 10_000L
+        val pace = com.lumera.app.youtube.ui.NamePace { now }
+        assertEquals(90L, pace.left())
+        // (run past the first card: the wait goes on from where it began, not anew for each card)
+        now += 60
+        assertEquals(30L, pace.left())
+        now += 30
+        assertEquals(0L, pace.left())
+        pace.told()
+        now += 20
+        assertEquals(160L, pace.left())
+        now += 500
+        assertTrue(pace.left() <= 0)
     }
 }

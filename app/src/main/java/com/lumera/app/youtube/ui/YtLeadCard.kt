@@ -79,7 +79,7 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
     // (with Play in focus the picture grows into the player, as a card's does: [YtFlight])
     var playLit by remember(v.id) { mutableStateOf(false) }
     // (what Home leads with is what is most likely played: its streams are asked for as it shows)
-    androidx.compose.runtime.LaunchedEffect(v.id, playLit) { restThenWarm(v) }
+    androidx.compose.runtime.LaunchedEffect(v.id, playLit) { restThenWarm(com.lumera.app.youtube.YtFrames.of(v.id)?.video ?: v) }
     // (and OK going down on it asks again, whatever has run out since; critic round 77)
     LeadFrame(lead, v.title.let { playerTitle(it) }, first, bare = true, onReach = onReach, picture = {}, words = 0.52f, hint = if (holdHintOn.value && playLit) "Hold OK: play next, save" else null) {
         val word = when (lead.kind) { HomeLead.Kind.Resume -> "Continue"; HomeLead.Kind.Live -> "Watch live"; else -> "Play" }
@@ -143,7 +143,8 @@ internal fun YtMusicLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay:
                     .padding(end = 34.dp)
                     .graphicsLayer { translationX = -aside.value.toPx(); alpha = shown.value; rotationZ = (i - 1) * 2.2f; shadowElevation = 14.dp.toPx(); shape = RoundedCornerShape(12.dp); clip = true }
                     .size(side)
-                    .background(androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(url), Yt.Raised, 0.72f))
+                    // (one quiet colour for all that waits: this one stood brown; looks critic round 80)
+                    .background(Yt.Waits)
             ) {
                 val fanContext = androidx.compose.ui.platform.LocalContext.current
                 AsyncImage(remember(url) { coil.request.ImageRequest.Builder(fanContext).data(url).crossfade(if (i == 0) 140 else 0).build() }, null, contentScale = ContentScale.Crop, onSuccess = { there = true }, modifier = Modifier.fillMaxSize().graphicsLayer { val z = barsZoom(url); scaleX = z; scaleY = z })
@@ -160,10 +161,10 @@ internal fun YtMusicLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay:
 
 /** Which of a video's stills leads, and the key it lies under in memory. */
 private class LeadStill(val id: String, val frame: String?) {
-    val stills = listOfNotNull(frame?.takeIf { it.isNotEmpty() }) + listOf("https://i.ytimg.com/vi/$id/maxresdefault.jpg", "https://i.ytimg.com/vi/$id/hq720.jpg", "https://i.ytimg.com/vi/$id/hqdefault.jpg")
+    val stills = if (id.length != 11) listOfNotNull(frame) else listOfNotNull(frame?.takeIf { it.isNotEmpty() }) + listOf("https://i.ytimg.com/vi/$id/maxresdefault.jpg", "https://i.ytimg.com/vi/$id/hq720.jpg", "https://i.ytimg.com/vi/$id/hqdefault.jpg")
     var tried by mutableIntStateOf(0)
     var key: coil.memory.MemoryCache.Key? = null
-    val url: String get() = stills[tried]
+    val url: String get() = stills.getOrElse(tried) { "" }
 }
 
 /**
@@ -172,7 +173,11 @@ private class LeadStill(val id: String, val frame: String?) {
  */
 @Composable
 private fun rememberLeadStill(v: com.lumera.app.youtube.YtVideo): LeadStill {
-    val frame = frameFor(v.id, large = true)
+    // (one begun here: the picture it was left on, and a frame one kept: that very frame; critic round 80)
+    val own = com.lumera.app.youtube.YtLastFrame.news.collectAsState().value.let { n ->
+        remember(v.id, n) { if (v.id.startsWith(com.lumera.app.youtube.YtFrames.CARD)) v.thumb else if (v.watchedPercent in 1..94) com.lumera.app.youtube.YtLastFrame.of(v.id) else null }
+    }
+    val frame = own ?: frameFor(v.id, large = true)
     return remember(v.id, frame) { LeadStill(v.id, frame) }
 }
 
@@ -238,7 +243,8 @@ internal fun LeadStage(lead: HomeLead.Lead?, lit: () -> Boolean, list: androidx.
                         drawRect(Brush.verticalGradient(0f to Yt.Night.copy(alpha = 0.62f), 1f to Color.Transparent, endY = 104.dp.toPx()))
                         // (none of it under the name, however long that is, then all of it over 180 dp: the name lay
                         // across whatever stood in the picture's first third; looks critic round 79)
-                        val from = ((gutter.toPx() + (reach().takeIf { it > 0f } ?: 406.dp.toPx()) + 24.dp.toPx() - (960.dp.toPx() - size.width)) / size.width).coerceIn(0.06f, 0.5f)
+                        // (and the closed rail, which the page stands beside: a long name still lay on it; looks critic round 80)
+                        val from = ((RailClosed.toPx() + gutter.toPx() + (reach().takeIf { it > 0f } ?: 406.dp.toPx()) + 24.dp.toPx() - (960.dp.toPx() - size.width)) / size.width).coerceIn(0.06f, 0.62f)
                         val over = 180.dp.toPx() / size.width
                         drawRect(Brush.horizontalGradient(0f to Color.Transparent, from to Color.Transparent, from + over * 0.3f to Color.Black.copy(alpha = 0.22f), from + over * 0.7f to Color.Black.copy(alpha = 0.78f), from + over to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                         drawRect(Brush.verticalGradient(0f to Color.Black, 0.5f to Color.Black, 0.72f to Color.Black.copy(alpha = 0.6f), 0.88f to Color.Black.copy(alpha = 0.16f), 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)

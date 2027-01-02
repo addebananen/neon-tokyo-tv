@@ -37,6 +37,8 @@ internal object HomeLead {
      */
     fun pick(rows: List<YtRow>, extras: HomeExtras, now: Long, seenAt: (String) -> Long, seen: (String) -> Boolean, next: (YtVideo) -> Boolean, led: (String) -> Boolean = { false }, /** an evening like this one: what fits in it leads before what doesn't */ usual: YtUsual.Evening? = null): Lead? {
         fun ok(v: YtVideo) = v.playable && v.kind == YtVideo.Kind.Video && !v.isShorts && !v.isUpcoming && v.title.isNotBlank() && v.id.length == 11
+        // (a frame kept out of a video, hung over the whole of Home: Play is there again; critic round 80)
+        extras.chosen?.second?.takeIf { it.id.startsWith(YtFrames.CARD) }?.let { return Lead(Kind.New, it, "You kept this", it.channel, null, hand = true) }
         // (what one let lead Home, as long as it has something not begun here; critic round 77)
         extras.chosen?.let { (card, v) -> if (ok(v) && !seen(v.id)) return Lead(Kind.New, v, YtLists.nameOf(card), facts(v), null, hand = true) }
         extras.resume?.let { r ->
