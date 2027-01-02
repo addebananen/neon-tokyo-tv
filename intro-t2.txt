@@ -1,0 +1,16 @@
+01-01 15:57:28.563  3743  3743 I NeonHome: os intro: neon HAPPY NEW YEAR, ADRIAN
+01-01 15:57:40.567  3743  3743 I NeonHome: os intro done
+01-01 15:57:47.832  3743  3743 I NeonHome: os intro: neon HAPPY NEW YEAR, ADRIAN
+01-01 15:57:59.833  3743  3743 I NeonHome: os intro done
+01-01 15:58:04.484  3743  3743 I NeonHome: os intro: tide HAPPY NEW YEAR, ADRIAN
+01-01 15:58:16.507  3743  3743 I NeonHome: os intro done
+01-01 15:58:35.597  3743  3743 I NeonHome: os intro: tide HAPPY NEW YEAR, ADRIAN
+01-01 15:58:47.601  3743  3743 I NeonHome: os intro done
+01-01 15:59:18.634  3743  3743 I NeonHome: os intro: crt HAPPY NEW YEAR, ADRIAN
+01-01 15:59:29.731  3743  3743 I NeonHome: os intro done
+01-01 16:00:02.326  3743  3743 I NeonHome: os intro: crt HAPPY NEW YEAR, ADRIAN
+01-01 16:00:13.327  3743  3743 I NeonHome: os intro done
+01-01 16:00:26.606  3743  3743 I NeonHome: os intro: crt HAPPY NEW YEAR, ADRIAN
+01-01 16:00:38.990  3743  3743 I NeonHome: os intro done
+01-01 16:00:57.801  3743  3743 I NeonHome: os intro: crt HAPPY NEW YEAR, ADRIAN
+01-01 16:01:12.461  3743  3743 I NeonHome: os intro done

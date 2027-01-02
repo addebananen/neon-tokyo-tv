@@ -1,0 +1,19 @@
+12-30 18:57:06.308  3774  3774 I NeonStart: title line 'NEON TOKYO' size 169 total 1376 start 272 ink 280..1644 shift -1.8
+12-30 18:57:06.315  3774  3774 I NeonHome: os intro: neon GOOD EVENING
+12-30 18:57:18.699  3774  3774 I NeonStart: done held at 0.50 s
+12-30 18:57:18.699  3774  3774 I NeonHome: os intro done
+12-30 18:57:23.317  3774  3774 I NeonStart: title line 'NEON TOKYO' size 169 total 1376 start 272 ink 280..1644 shift -1.8
+12-30 18:57:23.335  3774  3774 I NeonHome: os intro: neon GOOD EVENING
+12-30 18:57:23.357  3774  3774 I NeonStart: tag line ネオン東京 | · | GOOD EVENING ink -109..110, -3..3, -235..233 total 753
+12-30 18:57:36.339  3774  3774 I NeonStart: done held at 1.50 s
+12-30 18:57:36.339  3774  3774 I NeonHome: os intro done
+12-30 18:58:01.658  3774  3774 I NeonStart: title line 'NEON TOKYO' size 169 total 1376 start 272 ink 280..1644 shift -1.8
+12-30 18:58:01.663  3774  3774 I NeonHome: os intro: neon GOOD EVENING
+12-30 18:58:29.477  3774  3774 I NeonStart: done scene 0.57 s in 26.10 s real, 17 frames
+12-30 18:58:29.477  3774  3774 I NeonHome: os intro done
+12-30 18:59:04.172  3774  3774 I NeonHome: os intro: tide GOOD EVENING
+12-30 18:59:14.336  3774  3774 I NeonHome: os intro done
+12-30 19:00:08.335  3774  3774 I NeonHome: os intro: tide GOOD EVENING
+12-30 19:00:18.227  3774  3774 I NeonHome: os intro done
+12-30 19:01:06.794  3774  3774 I NeonHome: os intro: tide GOOD EVENING
+12-30 19:01:15.575  3774  3774 I NeonHome: os intro done

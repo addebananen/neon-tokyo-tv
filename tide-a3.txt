@@ -1,0 +1,21 @@
+--------- beginning of main
+01-01 15:30:52.101  3753  3828 I DeepBlueTide: look night -> night 0.0 (sun 7.74-13.95)
+01-01 15:31:07.102  3753  3753 I DeepBlueTide: look night (set)
+01-01 15:31:13.448  3753  4294 I DeepBlueTide: depth unpacked, 3600 of 3600 rows streamed
+01-01 15:31:29.081  3753  3753 I DeepBlueTide: look predawn (set)
+01-01 15:31:58.878  3753  3753 I DeepBlueTide: look dawn (set)
+01-01 15:32:10.881  3753  3753 I DeepBlueTide: look golden (set)
+01-01 15:32:22.776  3753  3753 I DeepBlueTide: look dusk (set)
+01-01 15:32:34.615  3753  3753 I DeepBlueTide: look winter (set)
+01-01 15:32:47.441  3753  3753 I DeepBlueTide: look sakura (set)
+01-01 15:32:59.147  3753  3753 I DeepBlueTide: look holiday (set)
+01-01 15:33:13.615  3753  3753 I DeepBlueTide: look newyear (set)
+01-01 15:33:25.633  3753  3753 I DeepBlueTide: look aurora (set)
+01-01 15:33:37.760  3753  3753 I DeepBlueTide: look moon (set)
+01-01 15:33:49.631  3753  3753 I DeepBlueTide: look winter -> winter 0.0 (sun 7.70-15.47)
+01-01 15:34:03.189  3753  3753 I DeepBlueTide: look newyear -> night 0.0 (sun 7.80-15.60)
+01-01 15:34:16.181  3753  3753 I DeepBlueTide: look golden -> dusk 0.6 (sun 7.80-15.61)
+01-01 15:30:46.413  3753  3828 I NeonGlass: drawn by Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)) (a still redrawn when its light changes)
+01-01 15:30:47.028  3753  3828 I NeonGlass: tide shaders ready
+01-01 15:31:12.360  3753  3828 I NeonGlass: tide depth asked (20259 ms after the first frame, the process's first)
+01-01 15:31:13.444  3753  3828 I NeonGlass: tide depth ready (16 strips)

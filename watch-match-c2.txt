@@ -1,0 +1,32 @@
+from the phone remote: {"result":"ok","url":"http://10.0.2.15:8111/4sset"}
+01-02 12:00:53.775  3753  3753 I WatchMatch: sheet: open http://10.0.2.15:8111/4sset
+01-02 12:01:24.023  3753  3753 I WatchMatch: mood Comedy
+01-02 12:01:24.583  3753 14519 I WatchMatch: from the film app's Home rows: 18
+01-02 12:01:24.583  3753 14519 I WatchMatch: pile: 113 (movie, Comedy)
+pile starts: tt0097958 tt39313557 tt45368240 tt37593192
+  National Lampoon's Christmas Vacation 1989 ['Comedy'] 7.5
+  Bara till jul 2026 ['Comedy', 'Romance'] 
+  You Can See Everything 2026 ['Documentary', 'Biography'] 7.9
+  Bad Day 2026 ['Action', 'Comedy'] 
+poster through the box: 200 274781
+undo gave back: tt45368240
+match for the phones: You Can See Everything
+{"ok":true}
+01-02 11:31:54.791  3753  3753 I HandoffOpen: page of tt0816692 shown (was menu)
+01-02 11:32:06.602  3753  3753 I HandoffOpen: page up: tt0816692
+01-02 12:02:00.301  3753  3753 I HandoffOpen: page of tt45368240 (movie) opened
+01-02 12:02:19.424  3753  3753 I HandoffOpen: page of tt45368240 shown (was menu)
+01-02 12:01:30.769  3753 15057 I WatchMatch: page opened
+01-02 12:01:30.821  3753 15058 I WatchMatch: Adrian joined (1 in the room)
+01-02 12:01:30.865  3753 15059 I WatchMatch: Sara joined (2 in the room)
+01-02 12:01:30.905  3753 15060 I WatchMatch: Mia joined (3 in the room)
+01-02 12:01:35.721  3753  3753 I WatchMatch: sky: 6 stars
+01-02 12:01:35.746  3753  3753 I WatchMatch: sheet: 3 phones, 8 swiped, 3 close
+01-02 12:01:42.754  3753 15143 I WatchMatch: a swipe taken back
+01-02 12:01:42.817  3753 15147 I WatchMatch: match: You Can See Everything (tt45368240)
+01-02 12:01:45.728  3753  3753 I WatchMatch: sky: 7 stars
+01-02 12:01:46.712  3753  3753 I WatchMatch: sheet: 3 phones, 9 swiped, 2 close
+01-02 12:01:46.712  3753  3753 I WatchMatch: match drawn You Can See Everything
+01-02 12:01:48.327  3753  3753 I WatchMatch: match lit
+01-02 12:02:00.291  3753  3753 I WatchMatch: open You Can See Everything on the TV
+01-02 12:02:00.332  3753  3753 I WatchMatch: sheet: closed

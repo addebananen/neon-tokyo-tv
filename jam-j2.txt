@@ -1,0 +1,43 @@
+dojo home drawn after 12 + 55 s
+WARN: no 'groove count 2' from the Dojo
+WARN: no 'all in tune' from the Dojo
+01-01 15:53:46.972  6483  6483 I BassDojo: tuned A
+01-01 15:59:47.866  6483  6483 I BassDojo: tuned A
+01-01 15:59:54.668  6483  6483 I BassDojo: tuned D
+01-01 15:59:56.727  6483  6483 I BassDojo: tuned G
+01-01 16:03:02.990  6483  6483 I BassDojo: duet bar 8
+01-01 16:03:07.941  6483  6483 I BassDojo: duet bar 9
+01-01 16:03:07.941  6483  6483 I BassDojo: duet done 20 notes
+01-01 16:03:23.445  6483  6483 I BassDojo: duet kept
+let it ring: the low E played Continue
+01-01 15:58:45.418  6483  6483 I BassDojo: groove bar 3
+01-01 15:58:47.070  6483  6483 I BassDojo: play scales 1 (demo)
+01-01 15:59:03.743  6483  6483 I BassDojo: tone said
+01-01 15:59:17.498  6483  6483 I BassDojo: play echo 3 (demo)
+01-01 15:59:47.866  6483  6483 I BassDojo: tuned A
+01-01 15:59:54.668  6483  6483 I BassDojo: tuned D
+01-01 15:59:56.727  6483  6483 I BassDojo: tuned G
+01-01 16:01:45.421  6483  6483 I BassDojo: sync
+01-01 16:02:32.579  6483  6483 I BassDojo: other player
+01-01 16:02:40.826  6483  6483 I BassDojo: duet Answer 88 bpm (demo)
+01-01 16:02:40.858  6483  6483 I BassDojo: duet bar -1
+01-01 16:02:43.297  6483  6483 I BassDojo: duet bar 0
+01-01 16:02:44.625  6483  6483 I BassDojo: duet bar 1
+01-01 16:02:48.043  6483  6483 I BassDojo: duet bar 2
+01-01 16:02:49.865  6483  6483 I BassDojo: duet bar 3
+01-01 16:02:53.302  6483  6483 I BassDojo: duet bar 4
+01-01 16:02:57.070  6483  6483 I BassDojo: duet bar 5
+01-01 16:02:57.334  6483  6483 I BassDojo: duet bar 6
+01-01 16:03:01.099  6483  6483 I BassDojo: duet bar 7
+01-01 16:03:02.990  6483  6483 I BassDojo: duet bar 8
+01-01 16:03:07.941  6483  6483 I BassDojo: duet bar 9
+01-01 16:03:07.941  6483  6483 I BassDojo: duet done 20 notes
+01-01 16:03:23.445  6483  6483 I BassDojo: duet kept
+01-01 16:03:48.874  6483  6483 I BassDojo: let ring: E
+01-01 16:03:48.874  6483  6483 I BassDojo: play groove 4 (demo)
+01-01 16:03:52.402  6483  6483 I BassDojo: groove count 1
+01-01 16:03:54.331  6483  6483 I BassDojo: groove count 4
+01-01 16:03:55.546  6483  6483 I BassDojo: groove bar 1
+01-01 16:03:59.123  6483  6483 I BassDojo: groove bar 2
+01-01 16:04:00.877  6483  6483 I BassDojo: groove bar 3
+left a groove: no answer

@@ -1,0 +1,22 @@
+{"ok":true,"console":"GBA"}
+{"ok":true,"console":"BIOS"}
+{"ok":true,"console":"SNES"}
+01-02 05:06:38.595  3725  3725 I RetroLibrary: play Midnight Expressway (Mega Drive, demo)
+01-02 05:06:49.981  3725  7082 I RetroLibrary: demo 12 games, 6 consoles, 0 sent
+01-02 05:08:28.224  3725  3725 I GameDrop: open http://10.0.2.15:8094/b5mz2
+01-02 05:08:47.626  3725  3725 I GameDrop: page opened
+01-02 05:08:47.829  3725  9224 I GameDrop: kept Pocket Demo (World).zip as GBA (256 KB)
+01-02 05:08:47.934  3725  9226 I GameDrop: kept scph5501.bin as BIOS (512 KB)
+01-02 05:08:48.111  3725  9227 I GameDrop: kept Neon Test Cart (World).sfc as SNES (512 KB)
+01-02 05:08:49.846  3725  3725 I GameDrop: sheet: 3 arriving, 0 in
+01-02 05:08:51.479  3725  3725 I GameDrop: sheet: 3 arriving, 3 in
+01-02 05:08:51.881  3725  9237 I RetroLibrary: demo 14 games, 7 consoles, 2 sent
+01-02 05:08:51.881  3725  9237 I RetroLibrary: sent games now 2
+01-02 05:08:52.971  3725  9237 I RetroLibrary: boxes by their own names: 0 of 2
+cut the send at 5 MB
+have after the cut: {"have":false,"console":null,"from":5242880}
+{"ok":true,"console":"SNES"}
+md5 box 1c964bf436be341ffc915d714d3a4d3a here 1c964bf436be341ffc915d714d3a4d3a
+01-02 05:08:59.614  3725  9316 I GameDrop: kept 5120 KB of Neon Test Cart (World).sfc to go on from
+01-02 05:09:01.982  3725  9331 I GameDrop: going on with SNES/Neon Test Cart (World).sfc from 5120 KB of 6144 KB
+page after the sheet closed: 200

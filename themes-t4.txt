@@ -1,0 +1,36 @@
+--------- beginning of main
+01-01 15:55:10.521  3830  3830 I OsThemes: trying deepblue
+01-01 15:55:12.295  3830  3830 I OsThemes: shown
+01-01 15:55:39.821  3830  3830 I OsThemes: trying deepblue:dusk
+01-01 15:56:10.649  3830  3830 I OsThemes: trying deepblue:sakura
+01-01 15:56:17.732  3830  3830 I OsThemes: trying deepblue:holiday
+01-01 15:56:24.319  3830  3830 I OsThemes: trying deepblue:newyear
+01-01 15:56:48.935  3830  3830 I OsThemes: trying look:neontokyo
+01-01 15:56:49.709  3830  3830 I OsThemes: shown
+01-01 15:56:58.081  3830  3830 I OsThemes: trying look:still
+01-01 15:57:29.475  3830  3830 I OsThemes: trying look:still
+01-01 15:57:39.302  3830  3830 I OsThemes: beside Still Water
+01-01 15:58:31.737  3830  3830 I OsThemes: trying look:daynight
+01-01 15:59:09.347  3830  3830 I OsThemes: trying look:neontokyo
+01-01 15:59:10.168  3830  3830 I OsThemes: shown
+01-01 15:59:18.927  3830  3830 I OsThemes: trying own:photo
+01-01 15:59:28.301  3830  3830 I OsThemes: trying look:dealt
+01-01 15:59:37.072  3830  3830 I OsThemes: trying look:mix
+01-01 15:59:50.321  3830  3830 I OsThemes: dealt Frosted Drift: deepblue:winter
+01-01 15:59:51.496  3830  3830 I OsThemes: trying look:mix
+01-01 16:00:01.729  3830  3830 I OsThemes: trying look:dealt
+01-01 16:00:30.092  3830  3830 I OsThemes: trying look:mix
+01-01 16:00:30.092  3830  3830 I OsThemes: dealt again Clear Drift: deepblue:winter
+01-01 16:00:32.205  3830  3830 I OsThemes: trying look:dealt
+01-01 16:01:01.509  3830  3830 I OsThemes: chose mine:mix
+01-01 16:01:27.435  3830  3830 I OsThemes: trying mine:1
+01-01 16:01:28.289  3830  3830 I OsThemes: shown
+01-01 16:02:10.601  3830  3830 I OsThemes: trying mine:1
+01-01 16:02:11.382  3830  3830 I OsThemes: shown
+01-01 16:02:20.484  3830  3830 I OsThemes: trying look:mix
+01-01 16:02:30.152  3830  3830 I OsThemes: trying look:dealt
+01-01 16:02:33.173  3830  3830 I OsThemes: trying own:photo
+01-01 16:02:40.966  3830  3830 I OsThemes: trying look:neontokyo
+01-01 16:02:48.104  3830  3830 I OsThemes: chose look:neontokyo
+01-01 16:03:08.725  3830  3830 I OsThemes: trying wake:neon
+01-01 16:03:09.506  3830  3830 I OsThemes: shown

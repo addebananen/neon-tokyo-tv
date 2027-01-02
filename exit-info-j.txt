@@ -1,0 +1,38 @@
+ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)
+Last Timestamp of Persistence Into Persistent Storage: 2027-01-01 04:07:59.417
+  package: com.neontokyo.os
+    Historical Process Exit for uid=10105
+        ApplicationExitInfo #0:
+          timestamp=2027-01-01 04:18:36.133
+          pid=3757
+          realUid=10105
+          packageUid=10105
+          definingUid=10105
+          user=0
+          process=com.neontokyo.os
+          reason=8 (PERMISSION CHANGE)
+          subreason=0 (UNKNOWN)
+          status=0
+          importance=100
+          pss=275MB
+          rss=414MB
+          description=permissions revoked
+          state=empty
+          trace=null
+        ApplicationExitInfo #1:
+          timestamp=2027-01-01 04:03:12.949
+          pid=4890
+          realUid=99000
+          packageUid=10105
+          definingUid=10105
+          user=0
+          process=com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+          reason=13 (OTHER KILLS BY SYSTEM)
+          subreason=17 (ISOLATED NOT NEEDED)
+          status=0
+          importance=300
+          pss=54MB
+          rss=162MB
+          description=isolated not needed
+          state=empty
+          trace=null

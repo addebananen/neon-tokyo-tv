@@ -1,0 +1,4 @@
+1
+null
+12-30 19:08:09.729  3774  3774 I HomeVeil: still 960x540 in 4463 ms (main held 1747 ms)
+12-30 19:09:27.083  3774  3774 I HomeVeil: still 960x540 in 3833 ms (main held 1046 ms)

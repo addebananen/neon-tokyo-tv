@@ -1,0 +1,128 @@
+dojo home drawn after 12 + 21 s
+WARN: no 'groove count 2' from the Dojo
+WARN: no 'all in tune' from the Dojo
+01-01 04:06:44.166  3757  3757 I BassDojo: tuned E
+01-01 04:06:46.387  3757  3757 I BassDojo: tuned A
+01-01 04:13:50.946  3757  3757 I BassDojo: tuned D
+01-01 04:13:58.942  3757  3757 I BassDojo: tuned G
+01-01 04:17:11.206  3757  3757 I BassDojo: duet bar 8
+01-01 04:17:14.279  3757  3757 I BassDojo: duet bar 9
+01-01 04:17:14.279  3757  3757 I BassDojo: duet done 20 notes
+01-01 04:17:31.989  3757  3757 I BassDojo: duet kept
+let it ring: the low E played Continue
+01-01 04:12:24.596  3757  3757 I BassDojo: groove bar 2
+01-01 04:12:28.899  3757  3757 I BassDojo: groove bar 3
+01-01 04:12:30.616  3757  3757 I BassDojo: groove bar 4
+01-01 04:12:32.203  3757  3757 I BassDojo: play scales 1 (demo)
+01-01 04:12:52.799  3757  3757 I BassDojo: tone said
+01-01 04:13:07.790  3757  3757 I BassDojo: play echo 3 (demo)
+01-01 04:13:50.946  3757  3757 I BassDojo: tuned D
+01-01 04:13:58.942  3757  3757 I BassDojo: tuned G
+01-01 04:15:51.937  3757  3757 I BassDojo: sync
+01-01 04:16:39.852  3757  3757 I BassDojo: other player
+01-01 04:16:48.089  3757  3757 I BassDojo: duet Answer 88 bpm (demo)
+01-01 04:16:48.121  3757  3757 I BassDojo: duet bar -1
+01-01 04:16:50.563  3757  3757 I BassDojo: duet bar 0
+01-01 04:16:51.902  3757  3757 I BassDojo: duet bar 1
+01-01 04:16:54.674  3757  3757 I BassDojo: duet bar 2
+01-01 04:16:56.888  3757  3757 I BassDojo: duet bar 3
+01-01 04:16:59.956  3757  3757 I BassDojo: duet bar 4
+01-01 04:17:02.183  3757  3757 I BassDojo: duet bar 5
+01-01 04:17:05.798  3757  3757 I BassDojo: duet bar 6
+01-01 04:17:07.593  3757  3757 I BassDojo: duet bar 7
+01-01 04:17:11.206  3757  3757 I BassDojo: duet bar 8
+01-01 04:17:14.279  3757  3757 I BassDojo: duet bar 9
+01-01 04:17:14.279  3757  3757 I BassDojo: duet done 20 notes
+01-01 04:17:31.989  3757  3757 I BassDojo: duet kept
+01-01 04:17:57.569  3757  3757 I BassDojo: let ring: E
+01-01 04:17:57.569  3757  3757 I BassDojo: play groove 4 (demo)
+01-01 04:18:01.273  3757  3757 I BassDojo: groove count 1
+01-01 04:18:04.089  3757  3757 I BassDojo: groove bar 1
+01-01 04:18:07.862  3757  3757 I BassDojo: groove bar 2
+01-01 04:18:09.554  3757  3757 I BassDojo: groove bar 3
+left a groove: click off
+01-01 03:58:25.694  3757  3757 I JamPanel: drawn Main
+01-01 03:59:04.976  3757  3757 I JamDebug: asked: page=board, focus=2
+01-01 03:59:05.006  3757  3757 I JamPanel: drawn Board
+01-01 03:59:05.016  3757  3757 I JamPanel: drawn pedal Drive on
+01-01 03:59:37.564  3757  3757 I JamDebug: asked: axe=guitar:surf,1,maple,6
+01-01 03:59:43.623  3757  3757 I JamDebug: asked: page=axe, focus=1
+01-01 03:59:43.677  3757  3757 I JamPanel: drawn Axe
+01-01 04:00:16.353  3757  3757 I JamDebug: asked: axe=guitar:neonpink,0,ebony,6
+01-01 04:00:22.165  3757  3757 I JamDebug: asked: jam=close
+01-01 04:00:22.166  3757  3757 I JamPanel: closed
+01-01 04:00:28.727  3757  3757 I JamDebug: asked: song=off
+01-01 04:00:28.900  3757  3757 I JamDebug: asked: jam=stop
+01-01 04:00:28.901  3757  3757 I NeonJam : stop (asked over ADB)
+01-01 04:00:42.039  3757  3757 I JamDebug: asked: mode=bass:2
+01-01 04:00:48.399  3757  3757 I JamDebug: asked: jam=panel
+01-01 04:00:48.407  3757  3757 I JamPanel: open
+01-01 04:00:50.400  3757  3757 I JamPanel: drawn song rest chords on
+01-01 04:00:50.853  3757  3757 I JamPanel: drawn Main
+01-01 04:00:58.520  3757  3757 I JamDebug: asked: jam=waking
+01-01 04:01:08.589  3757  3757 I JamDebug: asked: jam=stop
+01-01 04:01:08.589  3757  3757 I NeonJam : stop (asked over ADB)
+01-01 04:01:08.618  3757  3757 I JamDebug: asked: jam=close
+01-01 04:01:08.619  3757  3757 I JamPanel: closed
+01-01 04:01:11.692  3757  3757 I JamDebug: asked: jam=allow
+01-01 04:03:05.299  3757  3757 I JamDebug: asked: left=38:1
+01-01 04:04:00.810  3757  3757 I JamDebug: asked: dojo=fresh;saves;xp:240;stars:notes:0:3,notes:1:2,groove:0:3,groove:1:1,echo:0:2,echo:1:1;neck;best:notes:2:0.8:2600:8;best:groove:2:0.8:88:16:32;best:scales:0:0.8:900:32
+01-01 04:04:25.991  3757  3757 I JamDebug: asked: dojocard=on
+01-01 04:04:49.861  3757  3757 I JamDebug: asked: echo=38
+01-01 04:05:03.545  3757  3757 I JamDebug: asked: dojocard=off
+01-01 04:06:02.402  3757  3757 I JamDebug: asked: played=860
+01-01 04:06:12.733  3757  3757 I JamDebug: asked: axe=bass:sunburst,0,rosewood,5
+01-01 04:06:30.746  3757  3757 I NeonJam : simulated, source 3
+01-01 04:06:49.693  3757  3757 I JamDebug: asked: axe=bass:neon,0,ebony,4
+01-01 04:07:36.440  3757  3757 I JamDebug: asked: bannerhold=7000
+01-01 04:07:36.462  3757  3757 I NeonJam : simulated, source 3
+01-01 04:08:07.176  3757  3757 I JamDebug: asked: bannerhold=0
+01-01 04:08:51.726  3757  3757 I NeonJam : simulated, source 3
+01-01 04:09:11.471  3757  3757 I JamDebug: asked: bannerhold=1000
+01-01 04:09:11.821  3757  3757 I NeonJam : simulated, source 3
+01-01 04:10:58.329  3757  3757 I JamDebug: asked: bannerhold=0
+01-01 04:11:02.088  3757  3757 I NeonJam : simulated, source 3
+01-01 04:12:16.783  3757  3757 I NeonJam : simulated, source 3
+01-01 04:12:32.197  3757  3757 I NeonJam : simulated, source 3
+01-01 04:12:52.380  3757  3757 I JamDebug: asked: bannerhold=10000
+01-01 04:13:05.029  3757  3757 I JamDebug: asked: bannerhold=0
+01-01 04:13:07.788  3757  3757 I NeonJam : simulated, source 3
+01-01 04:13:29.175  3757  3757 I NeonJam : simulated, source 3
+01-01 04:15:51.937  3757  3757 I NeonJam : simulated, source 3
+01-01 04:16:27.730  3757  3757 I JamDebug: asked: dojo=saves;other:1
+01-01 04:16:31.056  3757  3757 I JamDebug: asked: axe=bass:neon,0,ebony,4
+01-01 04:16:39.852  3757  3757 I NeonJam : simulated, source 3
+01-01 04:17:39.162  3757  3757 I JamDebug: asked: dojo=other:-1
+01-01 04:17:39.181  3757  3757 I JamDebug: asked: ring=0:0.6
+01-01 04:17:48.856  3757  3757 I JamDebug: asked: ring=on
+01-01 04:17:51.948  3757  3757 I JamDebug: asked: ring=note:28
+01-01 04:17:57.569  3757  3757 I NeonJam : simulated, source 3
+01-01 04:18:12.925  3757  3757 I JamDebug: asked: ring=off
+01-01 04:18:15.933  3757  3757 I NeonJam : simulated, source 3
+01-01 04:18:35.326  3757  3757 I JamDebug: asked: ask=click
+01-01 04:18:35.326  3757  3757 I JamDebug: click off
+01-01 03:57:56.183  3757  3757 I JamSong : chord C in C major
+01-01 03:58:02.187  3757  3757 I JamSong : chord G in C major
+01-01 03:58:07.439  3757  3757 I JamSong : chord F in C major
+01-01 03:58:12.744  3757  3757 I JamSong : chord C in C major
+01-01 03:58:15.234  3757  3757 I JamSong : chord Am in C major
+01-01 03:58:24.056  3757  3757 I JamSong : chord F in C major
+01-01 03:58:28.225  3757  3757 I JamSong : chord C in C major
+01-01 03:58:38.133  3757  3757 I JamSong : chord Am in C major
+01-01 03:58:44.024  3757  3757 I JamSong : chord C in C major
+01-01 03:58:49.676  3757  3757 I JamSong : chord G in C major
+01-01 03:58:55.821  3757  3757 I JamSong : chord F in C major
+01-01 03:59:01.942  3757  3757 I JamSong : chord Am in C major
+01-01 03:59:14.648  3757  3757 I JamSong : chord G in C major
+01-01 03:59:27.643  3757  3757 I JamSong : chord F in C major
+01-01 03:59:33.969  3757  3757 I JamSong : chord Am in C major
+01-01 03:59:40.373  3757  3757 I JamSong : chord C in C major
+01-01 03:59:46.687  3757  3757 I JamSong : chord G in C major
+01-01 03:59:52.509  3757  3757 I JamSong : chord F in C major
+01-01 03:59:58.153  3757  3757 I JamSong : chord Am in C major
+01-01 04:00:04.470  3757  3757 I JamSong : chord C in C major
+01-01 04:00:10.659  3757  3757 I JamSong : chord G in C major
+01-01 04:00:16.353  3757  3757 I JamSong : chord F in C major
+01-01 04:00:22.164  3757  3757 I JamSong : chord Am in C major
+01-01 04:00:28.230  3757  3757 I JamSong : chord C in C major
+permission asked, then   mCurrentFocus=Window{ffcaf6 u0 com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity}

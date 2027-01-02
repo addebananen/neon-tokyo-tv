@@ -1,0 +1,36 @@
+--------- beginning of main
+01-02 10:10:06.367  3790  3790 I HomeGames: sign lit NES
+01-02 10:10:36.255  3790  3790 I HomeGames: sign lit Super Nintendo
+01-02 10:11:06.154  3790  3790 I HomeGames: sign Super Nintendo
+01-02 10:40:49.139  3790 12763 I HomeCaptures: hung 24
+01-02 10:40:50.880  3790 12763 I HomeCaptures: shapes of 24
+01-02 10:40:57.808  3790  3790 I HomeGames: sign lit Nintendo 64
+01-02 10:42:01.588  3790  3790 I HomeCaptures: developing held
+01-02 10:42:47.025  3790  3790 I HomeCaptures: developed
+01-02 10:42:59.731  3790  3790 I HomeCaptures: wall of 24
+01-02 10:43:46.866  3790  3790 I HomeCaptures: open 1 from the wall
+01-02 10:43:47.378  3790  3790 I HomeCaptures: viewing 24
+01-02 10:43:48.816  3790  3790 I HomeCaptures: shown 1
+01-02 10:43:58.045  3790  3790 I HomeCaptures: row Home
+01-02 10:44:01.701  3790  3790 I HomeCaptures: home on 1
+01-02 10:44:05.949  3790 14239 I CaptureUse: on Home: Alter Ego
+01-02 10:44:07.075  3790  3790 I HomeCaptures: row Face
+01-02 10:44:11.038  3790  3790 I HomeCaptures: row Album
+01-02 10:44:13.907  3790  3790 I HomeCaptures: album on 1
+01-02 10:44:16.025  3790 14239 I CaptureUse: in the album: Alter Ego
+01-02 10:45:23.179  3790  3790 I HomeCaptures: wall of 24
+01-02 10:45:30.736  3790  3790 I HomeCaptures: open 1 from the wall
+01-02 10:45:31.667  3790  3790 I HomeCaptures: viewing 24
+01-02 10:45:33.754  3790  3790 I HomeCaptures: shown 1
+01-02 10:45:37.161  3790  3790 I HomeCaptures: row Home
+01-02 10:45:40.012  3790  3790 I HomeCaptures: home off 1
+01-02 10:45:40.013  3790 14239 I CaptureUse: off Home
+01-02 10:45:41.320  3790  3790 I HomeCaptures: row Face
+01-02 10:45:45.811  3790  3790 I HomeCaptures: face on 1
+01-02 10:45:46.049  3790 14239 I GameFaces: Alter Ego: picture of one's own (960x720)
+01-02 10:45:48.088  3790  3790 I HomeCaptures: face off 1
+01-02 10:45:48.089  3790 14239 I GameFaces: Alter Ego: its own picture again
+01-02 10:46:52.814  3790  3790 I HomeGames: sign lit NES
+01-02 10:48:08.520  3790  3790 I GamePictures: open Super Mario World
+01-02 10:48:33.585  3790  3790 I GamePictures: picture: content://media/external
+01-02 10:48:33.681  3790 14239 I GameFaces: Super Mario World: picture of one's own (961x720)

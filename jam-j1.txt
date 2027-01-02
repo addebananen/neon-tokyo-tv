@@ -1,0 +1,85 @@
+01-02 08:52:46.929  3726  3726 I JamDebug: asked: key=DPAD_RIGHT
+01-02 08:52:46.940  3726  3726 I JamDebug: asked: key=DPAD_CENTER
+01-02 08:52:49.253  3726  3726 I JamPanel: drawn pedal Echo on
+01-02 08:52:51.151  3726  3726 I JamDebug: asked: key=DPAD_CENTER
+01-02 08:52:57.517  3726  3726 I JamDebug: asked: key=DPAD_DOWN
+01-02 08:52:58.646  3726  3726 I JamPanel: drawn pedal Echo off
+01-02 08:53:00.470  3726  3726 I JamDebug: asked: key=DPAD_UP
+01-02 08:53:03.894  3726  3726 I JamDebug: asked: key=BACK
+01-02 08:53:08.584  3726  3726 I JamPanel: drawn pedal Amp on
+01-02 08:53:09.065  3726  3726 I JamPanel: drawn Main
+01-02 08:53:09.065  3726  3726 I JamPanel: drawn song rest chords on
+01-02 08:53:12.424  3726  3726 I JamDebug: asked: key=DPAD_DOWN
+01-02 08:53:14.637  3726  3726 I JamDebug: asked: key=DPAD_RIGHT
+01-02 08:53:21.830  3726  3726 I JamDebug: asked: key=DPAD_LEFT
+01-02 08:53:26.444  3726  3726 I JamDebug: asked: key=DPAD_DOWN
+01-02 08:53:32.699  3726  3726 I JamDebug: asked: key=DPAD_LEFT
+01-02 08:53:35.175  3726  3726 I JamDebug: asked: key=DPAD_LEFT
+01-02 08:53:37.910  3726  3726 I JamDebug: asked: key=DPAD_CENTER
+01-02 08:53:39.673  3726  3726 I JamPanel: drawn Amp
+01-02 08:53:45.907  3726  3726 I JamDebug: asked: key=DPAD_DOWN
+01-02 08:53:48.971  3726  3726 I JamDebug: asked: key=DPAD_DOWN
+01-02 08:53:51.794  3726  3726 I JamDebug: asked: key=BACK
+01-02 08:53:56.323  3726  3726 I JamPanel: drawn Main
+01-02 08:53:56.324  3726  3726 I JamPanel: drawn song rest chords on
+01-02 08:54:08.656  3726  3726 I JamDebug: asked: page=main, focus=2
+01-02 08:54:08.922  3726  3726 I JamPanel: drawn mode Deep
+01-02 08:54:11.052  3726  3726 I JamDebug: asked: keydown=DPAD_CENTER
+01-02 08:54:34.072  3726  3726 I JamDebug: asked: keyup=DPAD_CENTER
+01-02 08:54:37.252  3726  3726 I JamDebug: asked: jam=close
+01-02 08:54:37.252  3726  3726 I JamPanel: closed
+01-02 08:54:39.879  3726  3726 I JamDebug: asked: jam=guitar-sim, mode=guitar:8
+01-02 08:54:39.880  3726  3726 I NeonJam : simulated, source 2
+01-02 08:54:45.663  3726  3726 I JamDebug: asked: jam=panel
+01-02 08:54:46.132  3726  3726 I JamPanel: open
+01-02 08:54:47.304  3726  3726 I JamPanel: drawn song rest chords on
+01-02 08:54:47.304  3726  3726 I JamPanel: drawn mode Metal
+01-02 08:54:47.857  3726  3726 I JamPanel: drawn Main
+01-02 08:55:26.521  3726  3726 I JamDebug: asked: page=board, focus=2
+01-02 08:55:26.541  3726  3726 I JamPanel: drawn Board
+01-02 08:55:26.549  3726  3726 I JamPanel: drawn pedal Drive on
+01-02 08:55:59.596  3726  3726 I JamDebug: asked: axe=guitar:surf,1,maple,6
+01-02 08:56:02.695  3726  3726 I JamDebug: asked: page=axe, focus=1
+01-02 08:56:03.838  3726  3726 I JamPanel: drawn Axe
+01-02 08:56:27.053  3726  3726 I JamDebug: asked: axe=guitar:neonpink,0,ebony,6
+01-02 08:56:30.419  3726  3726 I JamDebug: asked: jam=close
+01-02 08:56:30.424  3726  3726 I JamPanel: closed
+01-02 08:56:37.136  3726  3726 I JamDebug: asked: song=off
+01-02 08:56:38.430  3726  3726 I JamDebug: asked: jam=stop
+01-02 08:56:38.431  3726  3726 I NeonJam : stop (asked over ADB)
+01-02 08:56:48.007  3726  3726 I JamDebug: asked: mode=bass:2
+01-02 08:56:48.011  3726  3726 I JamDebug: asked: jam=panel
+01-02 08:56:48.204  3726  3726 I JamPanel: open
+01-02 08:56:48.739  3726  3726 I JamPanel: drawn song rest chords on
+01-02 08:56:48.926  3726  3726 I JamPanel: drawn Main
+01-02 08:57:07.748  3726  3726 I JamDebug: asked: jam=waking
+01-02 08:57:14.045  3726  3726 I JamDebug: asked: jam=stop
+01-02 08:57:14.045  3726  3726 I NeonJam : stop (asked over ADB)
+01-02 08:57:14.057  3726  3726 I JamDebug: asked: jam=close
+01-02 08:57:14.057  3726  3726 I JamPanel: closed
+01-02 08:57:17.078  3726  3726 I JamDebug: asked: jam=allow
+01-02 08:54:55.070  3726  3726 I JamSong : chord C in C major
+01-02 08:55:00.984  3726  3726 I JamSong : chord G in C major
+01-02 08:55:04.292  3726  3726 I JamSong : chord C in C major
+01-02 08:55:07.419  3726  3726 I JamSong : chord F in C major
+01-02 08:55:10.452  3726  3726 I JamSong : chord G in C major
+01-02 08:55:28.381  3726  3726 I JamSong : chord C in C major
+01-02 08:55:31.419  3726  3726 I JamSong : chord F in C major
+01-02 08:55:34.323  3726  3726 I JamSong : chord G in C major
+01-02 08:55:37.334  3726  3726 I JamSong : chord Am in C major
+01-02 08:55:43.625  3726  3726 I JamSong : chord C in C major
+01-02 08:55:46.586  3726  3726 I JamSong : chord Am in C major
+01-02 08:55:49.373  3726  3726 I JamSong : chord G in C major
+01-02 08:55:53.492  3726  3726 I JamSong : chord Am in C major
+01-02 08:55:59.594  3726  3726 I JamSong : chord C in C major
+01-02 08:56:02.695  3726  3726 I JamSong : chord Am in C major
+01-02 08:56:05.894  3726  3726 I JamSong : chord G in C major
+01-02 08:56:08.908  3726  3726 I JamSong : chord Am in C major
+01-02 08:56:11.887  3726  3726 I JamSong : chord F in C major
+01-02 08:56:18.851  3726  3726 I JamSong : chord Am in C major
+01-02 08:56:21.759  3726  3726 I JamSong : chord G in C major
+01-02 08:56:24.534  3726  3726 I JamSong : chord C in C major
+01-02 08:56:27.053  3726  3726 I JamSong : chord F in C major
+01-02 08:56:30.419  3726  3726 I JamSong : chord G in C major
+01-02 08:56:33.635  3726  3726 I JamSong : chord Am in C major
+permission asked, then   mCurrentFocus=Window{33a23f4 u0 com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity}

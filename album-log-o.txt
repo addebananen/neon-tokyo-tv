@@ -1,0 +1,238 @@
+--------- beginning of main
+01-02 10:08:13.164  3728  3817 I NeonGlass: drawn by Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)) (a still redrawn when its light changes)
+01-02 10:08:14.218  3728  3814 I NeonGlass: NeonGlass running (set up in 86 ms, the film waited 0 ms, off the main thread)
+01-02 10:08:14.253  3728  3817 I NeonGlass: tide shaders ready
+01-02 10:08:20.180  3728  3817 I NeonGlass: surface 3840x2160
+01-02 10:08:23.432  3728  3817 I NeonGlass: first frame on the surface (relit true)
+01-02 10:08:44.993  3728  3817 I NeonGlass: tide depth asked (21562 ms after the first frame, the process's first)
+01-02 10:08:45.924  3728  3817 I NeonGlass: tide depth ready (16 strips)
+01-02 10:08:52.969  3728  3728 I PlaneSurface: showing 2131755026
+01-02 10:08:53.108  3728  3728 I AlbumPage: adding
+01-02 10:08:53.109  3728  3728 I AlbumPage: page view, 0 pictures, adding
+01-02 10:09:04.193  3728  3728 I PlaneSurface: let go
+01-02 10:09:04.214  3728  3728 I PlaneSurface: let go
+01-02 10:09:04.438  3728  3817 I NeonGlass: surface gone
+01-02 10:09:05.188  3728  3728 W PlaneSurface: can't play the backdrop
+01-02 10:09:05.188  3728  3728 W PlaneSurface: androidx.media3.exoplayer.ExoPlaybackException: MediaCodecVideoRenderer error, index=0, format=Format(1, null, video/mp4, video/hevc, hvc1.1.6.L153.90, 5978262, und, [3840, 2160, 60.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1]), format_supported=NO_EXCEEDS_CAPABILITIES
+01-02 10:09:05.188  3728  3728 W PlaneSurface: 	at androidx.media3.exoplayer.BaseRenderer.createRendererException(SourceFile:10)
+01-02 10:09:05.188  3728  3728 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.render(Unknown Source:180)
+01-02 10:09:05.188  3728  3728 W PlaneSurface: 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.render(Unknown Source:18)
+01-02 10:09:05.188  3728  3728 W PlaneSurface: 	at androidx.media3.exoplayer.RendererHolder.render(Unknown Source:10)
+01-02 10:09:05.188  3728  3728 W PlaneSurface: 	at androidx.media3.exoplayer.ExoPlayerImplInternal.doSomeWork(Unknown Source:115)
+01-02 10:09:05.188  3728  3728 W PlaneSurface: 	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(Unknown Source:378)
+01-02 10:09:05.188  3728  3728 W PlaneSurface: 	at android.os.Handler.dispatchMessage(Handler.java:102)
+01-02 10:09:05.188  3728  3728 W PlaneSurface: 	at android.os.Looper.loopOnce(Looper.java:201)
+01-02 10:09:05.188  3728  3728 W PlaneSurface: 	at android.os.Looper.loop(Looper.java:288)
+01-02 10:09:05.188  3728  3728 W PlaneSurface: 	at android.os.HandlerThread.run(HandlerThread.java:67)
+01-02 10:09:05.188  3728  3728 W PlaneSurface: Caused by: androidx.media3.exoplayer.video.MediaCodecVideoDecoderException: Decoder failed: c2.android.hevc.decoder
+01-02 10:09:05.188  3728  3728 W PlaneSurface: 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.createDecoderException(Unknown Source:4)
+01-02 10:09:05.188  3728  3728 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.render(Unknown Source:163)
+01-02 10:09:05.188  3728  3728 W PlaneSurface: 	... 8 more
+01-02 10:09:05.188  3728  3728 W PlaneSurface: Caused by: android.media.MediaCodec$CodecException: Error 0x80000000
+01-02 10:09:05.189  3728  3728 I PlaneSurface: beyond the decoder: its painting on the glass
+01-02 10:09:26.451  3728  4608 I Album   : in: 4032x2688, 2534 kB, taken 1717232400000, 1 in the album
+01-02 10:09:26.965  3728  4617 I Album   : in: 2688x4032, 973 kB, taken 1720433580000, 2 in the album
+01-02 10:09:28.885  3728  4618 I Album   : in: 1600x1200, 508 kB, taken 1723721160000, 3 in the album
+01-02 10:09:30.489  3728  4626 I Album   : in: 1920x1080, 345 kB, taken 1704283690000, 4 in the album
+01-02 10:09:31.853  3728  4627 I Album   : in: 2681x4032, 1856 kB, taken 1719928320000, 5 in the album
+01-02 10:09:33.848  3728  4635 I Album   : in: 2688x4032, 1810 kB, taken 1744567500000, 6 in the album
+01-02 10:09:35.666  3728  3728 I AlbumPage: a small one is here
+01-02 10:09:44.049  3728  4693 I Album   : in: 4032x2689, 1320 kB, taken 1718551080000, 7 in the album
+01-02 10:09:45.638  3728  4694 I Album   : in: 3000x1688, 1039 kB, taken 1744230660000, 8 in the album
+01-02 10:09:46.175  3728  4702 I Album   : in: 1200x1800, 311 kB, taken 1722707040000, 9 in the album
+01-02 10:09:46.214  3728  3728 I AlbumPage: screensaver by itself
+01-02 10:09:47.473  3728  4703 I Album   : in: 3500x1969, 880 kB, taken 1718045820000, 10 in the album
+01-02 10:09:49.174  3728  4704 I Album   : in: 4032x2464, 1620 kB, taken 1744481400000, 11 in the album
+01-02 10:09:49.864  3728  4712 I Album   : in: 4032x2689, 1584 kB, taken 1756027380000, 12 in the album
+01-02 10:09:51.226  3728  4713 I Album   : in: 3000x1561, 1129 kB, taken 1744144560000, 13 in the album
+01-02 10:09:53.388  3728  4714 I Album   : in: 3024x3780, 3394 kB, taken 1744235340000, 14 in the album
+01-02 10:09:55.703  3728  4722 I Album   : in: 3226x4032, 2203 kB, taken 1744322520000, 15 in the album
+01-02 10:09:57.211  3728  4731 I Album   : in: 4032x2688, 441 kB, taken 1719321300000, 16 in the album
+01-02 10:09:59.010  3728  4732 I Album   : in: 4032x2688, 628 kB, taken 1704290891000, 17 in the album
+01-02 10:10:01.099  3728  4740 I Album   : in: 4032x2688, 2413 kB, taken 1744576860000, 18 in the album
+01-02 10:10:03.246  3728  4741 I Album   : in: 4032x2688, 2362 kB, taken 1744149240000, 19 in the album
+01-02 10:10:03.952  3728  4749 I Album   : in: 2796x4032, 1669 kB, taken 1722013620000, 20 in the album
+01-02 10:10:05.921  3728  4750 I Album   : in: 4032x2688, 1572 kB, taken 1722968400000, 21 in the album
+01-02 10:10:06.538  3728  4758 I Album   : in: 4032x2688, 729 kB, taken 1767380891000, 22 in the album
+01-02 10:10:06.950  3728  4759 I Album   : in: 1080x1920, 267 kB, taken 1767431291000, 23 in the album
+01-02 10:10:07.485  3728  4760 I Album   : in: 3615x2593, 949 kB, taken 1724756340000, 24 in the album
+01-02 10:10:08.169  3728  4761 I Album   : in: 4032x2688, 2499 kB, taken 1735729691000, 25 in the album
+01-02 10:10:08.756  3728  4766 I Album   : in: 4032x2688, 1570 kB, taken 1767355691000, 26 in the album
+01-02 10:10:10.357  3728  4770 I Album   : in: 2688x4032, 1531 kB, taken 1704373691000, 27 in the album
+01-02 10:10:11.041  3728  4775 I Album   : in: 2688x4032, 1747 kB, taken 1735740491000, 28 in the album
+01-02 10:10:11.718  3728  4776 I Album   : in: 4032x2688, 1837 kB, taken 1641136092000, 29 in the album
+01-02 10:10:12.290  3728  4784 I Album   : in: 2688x4032, 1054 kB, taken 1735834092000, 30 in the album
+01-02 10:10:12.636  3728  4785 I Album   : in: 1920x1280, 274 kB, taken 1690047000000, 31 in the album
+01-02 10:10:13.368  3728  4786 I Album   : in: 3024x3024, 1395 kB, taken 1719945780000, 32 in the album
+01-02 10:10:13.534  3728  4788 W Album   : not a picture: no.txt
+01-02 10:10:22.741  3728  3728 I AlbumPage: added 32
+01-02 10:10:22.847  3728  4854 I Album   : playing mix at 3840x2160, 32 pictures
+01-02 10:10:23.272  3728  4854 I Album   : now day 5a1b5b
+01-02 10:10:41.681  3728  4854 I Album   : now day 1d1273
+01-02 10:10:56.235  3728  3728 I AlbumPage: watching
+01-02 10:11:02.664  3728  4854 I Album   : now day 2cd79b
+01-02 10:11:19.932  3728  4854 I Album   : now day 5f9693
+01-02 10:11:36.666  3728  4854 I Album   : now day 5a1b5b
+01-02 10:11:54.215  3728  4854 I Album   : now day 1d1273
+01-02 10:12:04.477  3728  3817 I NeonGlass: screen targets freed while Home is away
+01-02 10:12:11.148  3728  4854 I Album   : now day 2cd79b
+01-02 10:12:33.744  3728  4854 I Album   : now gallery 2cd79b, Together
+01-02 10:13:26.026  3728  3728 I AlbumPage: shelf
+01-02 10:13:40.153  3728  4854 I Album   : now full 2cd79b
+01-02 10:14:07.334  3728  4854 I Album   : now full c24372
+01-02 10:14:08.678  3728  3728 I AlbumPage: watching
+01-02 10:14:29.067  3728  4854 I Album   : now full 7f83e7
+01-02 10:14:29.760  3728  3728 I AlbumPage: shelf
+01-02 10:14:37.548  3728  4854 I Album   : now day 5f9693
+01-02 10:14:52.819  3728  4854 I Album   : now day 5a1b5b
+01-02 10:15:03.939  3728  3728 I AlbumPage: watching
+01-02 10:15:14.097  3728  3728 I AlbumPage: shelf
+01-02 10:15:18.670  3728  4854 I Album   : now day 1d1273
+01-02 10:15:26.723  3728  4854 I Album   : now mosaic 85795e
+01-02 10:15:46.331  3728  3728 I AlbumPage: watching
+01-02 10:15:50.214  3728  4854 I Album   : now mosaic df41d1
+01-02 10:16:01.626  3728  4854 I Album   : now mosaic 0f4b32
+01-02 10:16:06.457  3728  4854 I Album   : now mosaic df41d1
+01-02 10:16:14.459  3728  3728 I AlbumPage: shelf
+01-02 10:16:21.732  3728  4854 I Album   : now gallery df41d1
+01-02 10:16:52.434  3728  3728 I AlbumPage: watching
+01-02 10:17:12.078  3728  3728 I AlbumPage: shelf
+01-02 10:17:45.848  3728  4854 I Album   : now prints df41d1
+01-02 10:18:01.593  3728  4854 I Album   : now prints 0074bc
+01-02 10:18:13.626  3728  3728 I AlbumPage: watching
+01-02 10:18:16.330  3728  4854 I Album   : now prints e04527
+01-02 10:18:30.422  3728  4854 I Album   : now prints 0f4b32
+01-02 10:18:47.033  3728  4854 I Album   : now prints 0279e4
+01-02 10:19:02.031  3728  4854 I Album   : now prints 762d2a
+01-02 10:19:17.367  3728  4854 I Album   : now prints 2cd79b
+01-02 10:19:30.444  3728  4854 I Album   : now prints 427fa5
+01-02 10:19:37.633  3728  4854 I Album   : now prints 2cd79b
+01-02 10:19:53.642  3728  4854 I Album   : now prints 427fa5
+01-02 10:20:04.070  3728  3728 I AlbumPage: shelf
+01-02 10:20:12.591  3728  4854 I Album   : now prints 9cc232
+01-02 10:20:27.969  3728  4854 I Album   : now prints 1d1273
+01-02 10:20:32.485  3728  4854 I Album   : now sheet 6c2d1d
+01-02 10:20:55.296  3728  3728 I AlbumPage: watching
+01-02 10:21:04.426  3728  4854 I Album   : now sheet 7f83e7
+01-02 10:21:24.020  3728  4854 I Album   : now sheet 762d2a
+01-02 10:21:36.416  3728  3728 I AlbumPage: shelf
+01-02 10:21:44.465  3728  4854 I Album   : now rivers 0074bc
+01-02 10:22:04.678  3728  4854 I Album   : now rivers 762d2a
+01-02 10:22:13.011  3728  3728 I AlbumPage: watching
+01-02 10:22:30.650  3728  4854 I Album   : now rivers 5a1b5b
+01-02 10:22:39.614  3728  3728 I AlbumPage: shelf
+01-02 10:22:59.930  3728  4854 I Album   : now lanterns 5a1b5b
+01-02 10:23:01.701  3728  4854 I Album   : now lanterns 063e09
+01-02 10:23:25.601  3728  3728 I AlbumPage: watching
+01-02 10:23:42.697  3728  3728 I AlbumPage: shelf
+01-02 10:23:46.508  3728  4854 I Album   : now lanterns 9cc232
+01-02 10:24:05.332  3728  3728 I Album   : setup AlbumSetup(view=Mosaic, pace=Normal, clock=true, dates=true, order=Moments, daily=false, many=Some, frames=Mixed, mix=All)
+01-02 10:24:05.332  3728  3728 I AlbumPage: screensaver mosaic
+01-02 10:24:10.171  3728  4854 I Album   : now mosaic 07ac6c
+01-02 10:24:29.091  3728  3728 I AlbumPage: page view, 32 pictures
+01-02 10:24:29.133  3728  8322 I Album   : playing mosaic at 3840x2160, 32 pictures
+01-02 10:24:29.228  3728  8322 I Album   : now mosaic null
+01-02 10:24:35.997  3728  8322 I Album   : now mosaic 2cd79b
+01-02 10:24:41.113  3728  3728 I AlbumPage: resting
+01-02 10:24:44.247  3728  8322 I Album   : now mosaic 0074bc
+01-02 10:24:52.401  3728  3728 I AlbumPage: shelf
+01-02 10:24:54.257  3728  3728 I AlbumPage: watching
+01-02 10:25:14.173  3728  3728 I AlbumPage: shelf
+01-02 10:25:14.173  3728  3728 I AlbumPage: this one
+01-02 10:25:18.934  3728  8322 I Album   : now full 0074bc
+01-02 10:25:34.705  3728  3728 I AlbumPage: page photos, 32 pictures
+01-02 10:25:35.482  3728  8667 I Album   : playing mosaic at 3840x2160, 32 pictures
+01-02 10:25:36.869  3728  8667 I Album   : now full 0074bc
+01-02 10:25:42.349  3728  8667 I Album   : now full 149037
+01-02 10:26:11.741  3728  8667 I Album   : now full df41d1
+01-02 10:26:18.739  3728  8667 I Album   : now full c24372
+01-02 10:26:49.558  3728  8667 I Album   : now full 2cd79b
+01-02 10:26:59.899  3728  8667 I Album   : now full 7f83e7
+01-02 10:27:22.102  3728  3728 I AlbumPage: looking at one
+01-02 10:27:28.232  3728  8667 I Album   : now full fd681e
+01-02 10:27:48.698  3728  3728 I AlbumPage: shelf
+01-02 10:28:22.398  3728  3728 I AlbumPage: placing
+01-02 10:29:08.215  3728  9551 I Album   : on Home: 2681x4032, at its real size, 1337 ms
+01-02 10:29:52.860  3728  3728 I Album   : out: fd681ea83046310635ee7cebd7da83cd, 31 left
+01-02 10:30:48.229  3728  3728 I AlbumPage: page details, 32 pictures
+01-02 10:30:49.027  3728  9945 I Album   : playing mosaic at 3840x2160, 32 pictures
+01-02 10:30:50.668  3728  9945 I Album   : now full fd681e
+01-02 10:31:00.858  3728  3728 I Album   : setup AlbumSetup(view=Mosaic, pace=Normal, clock=true, dates=true, order=Moments, daily=false, many=Some, frames=Mixed, mix=Collages)
+01-02 10:31:03.237  3728  9945 I Album   : now mosaic e04527
+01-02 10:31:09.755  3728  9945 I Album   : now rivers 063e09, People
+01-02 10:31:24.393  3728  9945 I Album   : now rivers e04527, People
+01-02 10:31:28.168  3728  3728 I Album   : setup AlbumSetup(view=Mosaic, pace=Normal, clock=true, dates=true, order=Moments, daily=false, many=Some, frames=Mixed, mix=Quiet)
+01-02 10:31:30.459  3728  3728 I Album   : setup AlbumSetup(view=Mosaic, pace=Normal, clock=true, dates=true, order=Moments, daily=false, many=Some, frames=Mixed, mix=All)
+01-02 10:31:34.197  3728  9945 I Album   : now gallery e04527, The golden ones
+01-02 10:31:35.312  3728  3728 I Album   : setup AlbumSetup(view=Mosaic, pace=Normal, clock=true, dates=true, order=Moments, daily=false, many=Many, frames=Mixed, mix=All)
+01-02 10:31:45.973  3728  9945 I Album   : now mosaic 54ddc8
+01-02 10:32:02.636  3728  3728 I Album   : setup AlbumSetup(view=Mosaic, pace=Normal, clock=true, dates=true, order=Moments, daily=false, many=Many, frames=Black, mix=All)
+01-02 10:32:03.627  3728  3728 I Album   : setup AlbumSetup(view=Mosaic, pace=Normal, clock=true, dates=true, order=Moments, daily=false, many=Many, frames=Oak, mix=All)
+01-02 10:32:05.359  3728  9945 I Album   : now gallery 54ddc8
+01-02 10:32:32.478  3728  3728 I Album   : setup AlbumSetup(view=Mosaic, pace=Lively, clock=true, dates=true, order=Moments, daily=false, many=Many, frames=Oak, mix=All)
+01-02 10:32:51.620  3728  9945 I Album   : now mosaic 07ac6c
+01-02 10:32:56.690  3728  3817 I NeonGlass: surface 3840x2160
+01-02 10:32:56.704  3728  3817 I NeonGlass: first frame on the surface (relit false)
+01-02 10:33:15.772  3728  3728 I PlaneSurface: the photo is on the glass
+01-02 10:34:03.395  3728 10717 I Album   : playing mosaic at 3840x2160, 32 pictures
+01-02 10:34:03.747  3728 10717 I Album   : now mosaic null
+01-02 10:34:08.308  3728 10717 I Album   : now mosaic 427fa5
+01-02 10:34:09.642  3728  3728 I PlaneSurface: let go
+01-02 10:34:09.644  3728  3817 I NeonGlass: surface gone
+01-02 10:34:10.551  3728  3728 I PlaneSurface: let go
+01-02 10:34:12.545  3728  3728 I AlbumPage: placing
+01-02 10:34:17.097  3728 10717 I Album   : now full 7377fd
+01-02 10:34:30.738  3728  9551 I Album   : on Home: 3000x1688, at its real size, 1200 ms
+01-02 10:34:38.833  3728  3817 I NeonGlass: surface 3840x2160
+01-02 10:34:38.966  3728  3817 I NeonGlass: first frame on the surface (relit false)
+01-02 10:34:56.575  3728  3728 I PlaneSurface: the photo is on the glass
+01-02 10:35:10.220  3728  4616 I Album   : looked through 29 again, 22 with faces, 6 with others
+01-02 10:35:12.349  3728 10985 I Album   : playing mosaic at 3840x2160, 32 pictures
+01-02 10:35:13.046  3728 10985 I Album   : now mosaic null
+01-02 10:35:17.786  3728  3728 I PlaneSurface: let go
+01-02 10:35:18.268  3728  3728 I PlaneSurface: let go
+01-02 10:35:18.277  3728 10985 I Album   : now mosaic 1d1273
+01-02 10:35:18.731  3728  3817 I NeonGlass: surface gone
+01-02 10:35:20.699  3728 10985 I Album   : now full e04527
+01-02 10:35:30.089  3728  3728 I AlbumPage: placing
+01-02 10:35:30.089  3728  3728 I AlbumPage: side by side
+01-02 10:35:49.488  3728  9551 I Album   : on Home: 2688x4032, at its real size, 1116 ms
+01-02 10:35:59.700  3728  3817 I NeonGlass: surface 3840x2160
+01-02 10:35:59.831  3728  3817 I NeonGlass: first frame on the surface (relit false)
+01-02 10:36:18.746  3728  3728 I PlaneSurface: the photo is on the glass
+01-02 10:36:31.080  3728 11305 I Album   : playing mosaic at 3840x2160, 32 pictures
+01-02 10:36:31.838  3728 11305 I Album   : now mosaic null
+01-02 10:36:35.118  3728 11305 I Album   : now mosaic 54ddc8
+01-02 10:36:36.527  3728  3728 I PlaneSurface: let go
+01-02 10:36:36.937  3728  3817 I NeonGlass: surface gone
+01-02 10:36:37.876  3728  3728 I PlaneSurface: let go
+01-02 10:36:39.540  3728 11305 I Album   : now full 5a1b5b
+01-02 10:37:07.223  3728  3728 I AlbumPage: look made: January Gold
+01-02 10:37:11.485  3728  3817 I NeonGlass: surface 3840x2160
+01-02 10:37:11.491  3728  3817 I NeonGlass: first frame on the surface (relit false)
+01-02 10:37:27.746  3728  3728 I PlaneSurface: the photo is on the glass
+01-02 10:39:10.505  3728 11896 I Album   : playing mosaic at 3840x2160, 32 pictures
+01-02 10:39:13.228  3728 11896 I Album   : now mosaic null
+01-02 10:39:14.207  3728  3728 I PlaneSurface: let go
+01-02 10:39:14.212  3728  3817 I NeonGlass: surface gone
+01-02 10:39:16.627  3728  3728 I PlaneSurface: let go
+01-02 10:39:18.981  3728 11896 I Album   : now mosaic 2cd79b
+01-02 10:39:29.748  3728 11896 I Album   : now mosaic 1c4822
+01-02 10:39:31.305  3728  3728 I Album   : setup AlbumSetup(view=Day, pace=Lively, clock=true, dates=true, order=Moments, daily=false, many=Many, frames=Oak, mix=All)
+01-02 10:39:33.851  3728 11896 I Album   : now day 1d1273
+01-02 10:39:44.233  3728 11896 I Album   : now day 2cd79b
+01-02 10:39:55.700  3728 11896 I Album   : now day 5f9693
+01-02 10:40:02.060  3728  3817 I NeonGlass: surface 3840x2160
+01-02 10:40:02.070  3728  3817 I NeonGlass: first frame on the surface (relit false)
+01-02 10:40:07.177  3728  3728 I PlaneSurface: the photo is on the glass
+01-02 10:40:13.995  3728  3728 I PlaneSurface: the photo is on the glass
+01-02 10:40:14.118  3728  3728 I AlbumPage: adding
+01-02 10:40:14.119  3728  3728 I AlbumPage: page view, 32 pictures, adding
+01-02 10:40:16.719  3728  3728 I PlaneSurface: let go
+01-02 10:40:16.885  3728  3817 I NeonGlass: surface gone
+01-02 10:40:19.292  3728  3728 I PlaneSurface: let go
+01-02 10:40:24.330  3728  9551 I Album   : on Home: 4032x2688, the whole screen, 608 ms
+01-02 10:40:29.615  3728  3728 I AlbumPage: added 1
+01-02 10:40:29.621  3728 12304 I Album   : playing day at 3840x2160, 32 pictures
+01-02 10:40:30.006  3728 12304 I Album   : now day 5a1b5b
+01-02 10:40:36.712  3728  9551 I Album   : on Home: 4032x2688, the whole screen, 253 ms

@@ -1,0 +1,10 @@
+=== 03:39:38
+--------- beginning of main
+01-01 03:39:11.999  3757  3757 I OsBanner: shown Bass · Warm · Live · mode 2 of 8
+01-01 03:39:20.313  3757  3757 I OsBanner: drawn Bass · Warm
+=== 03:42:22
+--------- beginning of main
+01-01 03:39:11.999  3757  3757 I OsBanner: shown Bass · Warm · Live · mode 2 of 8
+01-01 03:39:20.313  3757  3757 I OsBanner: drawn Bass · Warm
+01-01 03:41:53.040  3757  3757 I OsBanner: shown Sound card connected · Bass is live · Warm
+01-01 03:41:55.545  3757  3757 I OsBanner: drawn Sound card connected

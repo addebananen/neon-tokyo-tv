@@ -1,0 +1,46 @@
+{"able":true,"games":4,"bytes":3885056,"newest":1798876527000,"taken":0,"newer":true}
+HTTP/1.1 200 OK 
+Content-Type: application/zip
+Date: Sat, 2 Jan 2027 10:55:54 GMT
+Cache-Control: no-store
+Content-Disposition: attachment; filename="Neon Tokyo saves 2027-01-02.zip"
+Connection: keep-alive
+Transfer-Encoding: chunked
+
+File Name                                             Modified             Size
+people.txt                                     2027-01-02 10:55:54            6
+N64/Mario Kart 64.srm                          2026-12-31 18:55:26         2048
+N64/Mario Kart 64.state                        2026-12-31 18:55:26      3276800
+NES/Nova the Squirrel.srm                      2027-01-02 07:55:26         8192
+PSP/PPSSPP/PSP/SAVEDATA/DEMO1/DATA.BIN         2026-12-30 12:55:26        98304
+SNES/Super Mario World.srm                     2027-01-02 01:55:26         8192
+SNES/Super Mario World.state.auto              2027-01-02 01:55:26       491520
+{"ok":true,"said":"1 game put back · 1 older save set under Saves · 1 differs from the box’s own, which stay","rows":[{"name":"Super Mario World","console":"SNES","what":"An older save under Saves"},{"name":"Pocket Demo","console":"GBA","what":"Put back"}],"others":[{"name":"DEMO1","console":"PSP","what":"The box has another"}]}{"ok":true,"said":"Changed for the file’s. The box’s own are kept"}{"ok":true,"said":"The box’s own are back"}--------- beginning of main
+01-02 10:51:47.387  3790  3790 I GameHold: held: a PC game, 1920x620
+01-02 10:51:48.441  3790  3790 I GameHold: stands after 1055 ms
+01-02 10:51:50.993  3790  3790 I GameHold: lifted after 3606 ms: it has drawn
+01-02 10:52:36.154  3790  3790 I GameHold: held: Super Mario World, 961x720
+01-02 10:52:36.394  3790  3790 I GameHold: stands after 240 ms
+01-02 10:52:53.340  3790  3790 I GameHold: lifted after 17186 ms: com.lumera.app.launcher.NeonHomeActivity came
+01-02 10:55:33.920  3790  3790 I RetroBags: open http://10.0.2.15:8094/3c7qb
+01-02 10:55:33.921  3790  3790 I RetroBags: here: Sum(games=4, bytes=3885056, newest=1798876527000)
+01-02 10:55:55.020  3790 17738 I RetroBags: taken
+01-02 10:55:56.693  3790  3790 I RetroBags: sheet: A copy is on your phone or computer
+01-02 10:55:59.230  3790  3790 I RetroBags: here: Sum(games=4, bytes=3885056, newest=1798876527000)
+01-02 10:56:00.575  3790 17817 I RetroBags: put back 2 files: 1 games, 1 beside, 2 same, 1 left
+01-02 10:56:03.453  3790  3790 I RetroBags: sheet: 1 game put back · 1 older save set under Saves · 1 differs from the box’s own, which stay
+01-02 10:56:06.985  3790  3790 I RetroBags: here: Sum(games=5, bytes=3885968, newest=1798887356000)
+01-02 10:56:25.412  3790 17979 I RetroBags: changed 1 files, undo=false
+01-02 10:56:25.715  3790 17998 I RetroBags: changed 1 files, undo=true
+01-02 10:56:27.382  3790  3790 I RetroBags: sheet: Changed for the file’s. The box’s own are kept
+01-02 10:56:27.383  3790  3790 I RetroBags: sheet: The box’s own are back
+01-02 10:56:29.621  3790  3790 I RetroBags: here: Sum(games=7, bytes=3984284, newest=1798887356000)
+01-02 10:56:30.805  3790 17092 I RetroStick: to SanDisk 64 GB
+01-02 10:56:31.742  3790 18069 I RetroBags: taken
+01-02 10:56:32.022  3790 17092 I RetroStick: kept on SanDisk 64 GB
+01-02 10:56:32.044  3790  3790 I RetroStick: sheet: A copy is on SanDisk 64 GB. New ones come by themselves after you play
+01-02 10:56:35.048  3790  3790 I RetroBags: here: Sum(games=7, bytes=3984284, newest=1798887356000)
+01-02 10:57:06.824  3790  3790 I RetroStick: days: 2
+01-02 10:57:22.681  3790 16236 I RetroBags: put back 0 files: 0 games, 0 beside, 5 same, 0 left
+01-02 10:57:23.938  3790  3790 I RetroStick: sheet: Everything in it is already here
+01-02 10:57:26.615  3790  3790 I RetroBags: here: Sum(games=7, bytes=3984284, newest=1798887356000)

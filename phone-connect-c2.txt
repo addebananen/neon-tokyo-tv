@@ -1,0 +1,81 @@
+--- neontokyo.local
+--------- beginning of main
+01-02 11:26:51.698  3753  3825 I LocalName: answering for neontokyo.local (10.0.2.15)
+answer from the shell: 
+01-02 11:38:47.221  3753  3825 I LocalName: told 10.0.2.16 where neontokyo.local is
+01-02 11:31:19.986  3753  5715 I PhoneRemote: link opened: Opening the channel on YouTube
+01-02 11:31:38.324  3753  5715 I PhoneRemote: link opened: Opening the film in Neon Tokyo
+01-02 11:32:28.779  3753  6396 I PhoneRemote: sent from the share menu
+01-02 11:38:24.375  3753  3753 I PhoneConnect: open
+01-02 11:38:35.005  3753  3753 I PhoneConnect: drawn
+01-02 11:38:51.375  3753  3753 I PhoneConnect: drawn, a phone joined
+in front for the bridge: mResumedActivity: ActivityRecord{86e78dd u0 com.android.settings/.homepage.SettingsHomepageActivity t16}
+{"result":"none"}
+{"result":"none"}
+{"result":"none"}
+{"result":"none"}
+{"result":"none"}
+{"result":"ok"}
+{"result":"ok"}
+{"result":"ok"}
+key 20 from the phone: ok
+key 20 from the phone: ok
+key 20 from the phone: ok
+key 20 from the phone: ok
+key 20 from the phone: ok
+key 19 from the phone: ok
+{"result":"keys"}
+{"result":"keys"}
+type from the phone (4 letters, 0 deletes): ok
+type from the phone (0 letters, 4 deletes): ok
+{"result":"ok"}
+wake: asleep as 'Asleep', after a key from the phone 'Awake' ({"result":"ok"})
+01-02 11:31:38.413  3753  3753 I WakeTv  : screen on for the page of tt0816692
+01-02 11:33:14.591  3753  3753 I WakeTv  : screen on for screen sharing
+01-02 11:40:07.208  3753  3810 I WakeTv  : woke for the phone's up (bridge)
+sleep timer from the phone: {"result":"ok"}, told back "timer":1799793
+share from an Android phone: {"name":"Neon Tokyo","result":"none","how":"This TV can't show an Android phone's screen yet. In YouTube tap Cast and pick Neon Tokyo, or send a link here"}
+share from an iPhone: {"name":"Neon Tokyo","result":"ok","how":"Open Control Center, tap Screen Mirroring and pick Neon Tokyo"}
+a picture for the wall: 00-1123199.jpg {"result":"ok","id":"07ac6ccfcaf4b49f4ac7ee17dc5a4ed6"}
+{"result":"ok"}
+taken down: {"result":"ok"}
+--------- beginning of main
+01-02 11:41:57.215  3753 10879 I PhotoArrival: on the wall: true, seen on Home
+01-02 11:43:06.842  3753  3753 I PhotoArrival: the print is gone, Home stands on it
+01-02 11:43:28.346  3753 11212 I PhotoArrival: off the wall: true
+at the door: {"result":"wait","id":"ayp3y72ap3dsf87n","color":"#ff6ad5"}
+--------- beginning of main
+01-02 11:43:34.888  3753 11235 I PhoneGuests: a guest at the door: Emma, seat 1
+01-02 11:43:38.606  3753  3753 I HomeDoor: the window is up
+01-02 11:44:00.634  3753  3810 I PhoneGuests: the guest is let in
+01-02 11:44:13.192  3753  3753 I HomeDoor: the guest's light is at Home's foot
+01-02 11:44:35.362  3753 11512 I PhoneGuests: a guest at the door: Johan, seat 2
+01-02 11:44:35.456  3753  3753 I HomeDoor: the window is up
+01-02 11:45:32.818  3753 11752 I PhoneGuests: the guest is let in
+01-02 11:45:35.984  3753  3753 I HomeDoor: the guest's light is at Home's foot
+01-02 11:45:51.175  3753 11842 I PhoneGuests: a guest left
+01-02 11:45:51.267  3753 11843 I PhoneGuests: a guest left
+a film plays: {"name":"Neon Tokyo","service":false,"dpad":false,"own":true,"app":"com.neontokyo.os","appLabel":"Neon Tokyo OS","volume":{"level":5,"max":15,"muted":false},"share":{"state":"ready","on":true},"sound":true}
+the phone's card: data: {"name":"Neon Tokyo","playing":{"title":"kitchen","app":"Neon Tokyo OS","kind":"film","on":true,"here":true,"duration":240000,"position":8656,"speed":1.0,"seek":true},"volume":{"level":5,"max":15,"muted":false}}
+paused: data: {"name":"Neon Tokyo","playing":{"title":"kitchen","app":"Neon Tokyo OS","kind":"film","on":false,"here":true,"duration":240000,"position":8923,"speed":0.0,"seek":true},"volume":{"level":5,"max":15,"muted":false}}
+while the sound is out: {"name":"Neon Tokyo","service":false,"dpad":false,"own":true,"app":"com.neontokyo.os","appLabel":"Neon Tokyo OS","volume":{"level":5,"max":15,"muted":false},"share":{"state":"ready","on":true},"sound":true,"along":1,"quiet":true}
+--------- beginning of main
+01-02 11:56:03.362  3753 13391 I PhoneSound: the sound goes along with Adrian, the TV is quiet
+01-02 11:56:03.362  3753 13391 I PhoneSound: seat 0
+01-02 11:56:58.890  3753 13391 I PhoneSound: the sound is back from Adrian, 0 left
+the sound that went along: 763450 bytes, 31 s, the tone at -28.978662 dB
+a video from the phone: {"result":"ok","did":"Playing it on the TV"}
+the phone's card of the video: data: {"name":"Neon Tokyo","playing":{"title":"Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film","artist":"Blender","app":"Neon Tokyo OS","kind":"youtube","art":"a2506056","on":true,"duration":0,"position":0,"speed":0.0,"seek":false},"volume":{"level":7,"max":15,"muted":false}}
+its thumbnail: JPEG image data, JFIF standard 1.01, aspect ratio, density 1x1, segment length 16, baseline, precision 8, 1280x721, components 3, 135781 bytes
+paused: data: {"name":"Neon Tokyo","playing":{"title":"Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film","artist":"Blender","app":"Neon Tokyo OS","kind":"youtube","art":"a2506056","on":false,"here":true,"duration":240000,"position":1578,"speed":0.0,"seek":true},"volume":{"level":7,"max":15,"muted":false}}
+on the table: {"result":"ok","id":"07ac6ccfcaf4b49f4ac7ee17dc5a4ed6","twice":true,"table":true}
+--------- beginning of main
+01-02 11:58:38.795  3753  3753 I PhotoTable: laid 4032x2688 from seat 0, 1 there
+01-02 11:58:40.789  3753  3753 I PhotoTable: the table is up
+01-02 11:58:45.086  3753  3753 I PhotoTable: laid 2688x4032 from seat 1, 2 there
+01-02 11:58:47.147  3753  3753 I PhotoTable: laid 1600x1200 from seat 2, 3 there
+01-02 11:58:50.543  3753  3753 I PhotoTable: laid 1920x1080 from seat 0, 4 there
+01-02 11:58:56.336  3753  3753 I PhotoTable: laid 2681x4032 from seat 1, 5 there
+01-02 11:59:03.447  3753  3753 I PhotoTable: in place: 5 pictures, over the whole screen
+01-02 11:59:29.719  3753  3753 I PhotoTable: laid 2688x4032 from seat 2, 6 there
+01-02 11:59:34.072  3753  3753 I PhotoTable: in place: 6 pictures, over the whole screen

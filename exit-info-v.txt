@@ -1,0 +1,21 @@
+ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)
+Last Timestamp of Persistence Into Persistent Storage: 1970-01-01 00:00:00.000
+  package: com.neontokyo.os
+    Historical Process Exit for uid=10105
+        ApplicationExitInfo #0:
+          timestamp=2027-01-02 11:41:34.169
+          pid=7173
+          realUid=10105
+          packageUid=10105
+          definingUid=10105
+          user=0
+          process=com.neontokyo.os:voice
+          reason=2 (SIGNALED)
+          subreason=3 (TOO MANY EMPTY PROCS)
+          status=9
+          importance=100
+          pss=1.00GB
+          rss=1.1GB
+          description=null
+          state=empty
+          trace=null

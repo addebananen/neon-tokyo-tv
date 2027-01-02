@@ -1,0 +1,70 @@
+Successfully disabled verification. Reboot the device for changes to take effect.
+using overlayfs
+Successfully disabled verity
+Now reboot your device for settings to take effect
+Disabling verity for /system
+Now reboot your device for settings to take effect
+remount succeeded
+four/old.apk: 1 file pushed, 0 skipped. 287.2 MB/s (183464671 bytes in 0.609s)
+/tmp/tmp.GTJZ3hT3hd/system/etc/permissions/privapp-permissions-neontokyo-os.xml: 1 file pushed, 0 skipped. 34.6 MB/s (2345 bytes in 0.000s)
+/tmp/tmp.GTJZ3hT3hd/version.sh: 1 file pushed, 0 skipped. 193.4 MB/s (14847 bytes in 0.000s)
+/tmp/tmp.GTJZ3hT3hd/su: 1 file pushed, 0 skipped. 2.0 MB/s (133 bytes in 0.000s)
+/tmp/tmp.GTJZ3hT3hd/magisk: 1 file pushed, 0 skipped. 4.9 MB/s (307 bytes in 0.000s)
+/tmp/tmp.GTJZ3hT3hd/rootd.sh: 1 file pushed, 0 skipped. 1.2 MB/s (69 bytes in 0.000s)
+remount succeeded
+Component {com.neontokyo.os/com.neontokyo.os.NeonHome} new state: enabled
+Package com.android.launcher3 new state: disabled-user
+11:29:47 on 12030, from the system
+Success
+SELinux: Loaded file_contexts
+d/os-v0.2.0-nt.894/neon-tokyo-os-magisk-0.2.0-nt.894.zip&quot;}}]</string>
+<long name="updating" value="12030" /></map>
+11:31:31 == 1. an update
+Serving...
+Performing Incremental Install
+Failure [INSTALL_FAILED_SESSION_INVALID: Incremental installation of this package is not allowed.]
+d.]
+Performing Streamed Install
+Success
+now|12040|0.2.0-nt.1204|12030
+kept|12030|0.2.0-nt.1203|1798889491|1|0
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 46,
+    "identityHash": "0ed2af61341ec2ce1b3ec20053ac51b8",
+    "entities": [
+      {
+        "tableName": "addons",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`transportUrl` TEXT NOT NULL, `id` TEXT NOT NULL, `name` TEXT 11:31:38 == 2. back with the remote
+Success
+11:32:11 shot 00-settings-after-an-update
+11:32:30 shot 01-earlier-versions
+--------- beginning of main
+01-02 11:32:23.228  3337  3572 I OsVersions: list: 1 kept, 4 published, root true
+11:32:35 shot 02-how-to-go-back
+11:32:37 shot 03-going-back
+11:32:41 back on 12030 after 4 s
+11:32:52 shot 04-back-on-the-old-one
+--------- beginning of main
+01-02 11:32:23.228  3337  3572 I OsVersions: list: 1 kept, 4 published, root true
+01-02 11:32:31.177  3337  3398 I OsVersions: list: 1 kept, 4 published, root true
+01-02 11:32:35.467  3337  3337 I OsVersions: back to 0.2.0-nt.1203 (12030), as then false
+01-02 11:32:36.063  3337  3942 I OsVersions: list: 1 kept, 4 published, root true
+01-02 11:32:43.351  4392  4392 I OsVersions: hand-over: database 45
+01-02 11:32:43.535  4392  4480 I OsVersions: arrived: back 12040 -> 12030 on 12030
+11:33:20 == 3. forward again
+Success
+11:33:51 shot 05-the-newer-one-in-the-list
+11:34:20 == 4. a broken update
+Serving...
+Performing Incremental Install
+Failure [INSTALL_FAILED_SESSION_INVALID: Incremental installation of this package is not allowed.]
+Performing Streamed Install
+Success
+11:34:51 back by itself after 22 s
+11:35:15 shot 06-back-by-itself
+11:35:15 == 5. older than the module
+/tmp/tmp.GTJZ3hT3hd/m.zip: 1 file pushed, 0 skipped. 271.3 MB/s (183465393 bytes in 0.645s)
+Success
+11:36:19 shot 07-older-than-the-module

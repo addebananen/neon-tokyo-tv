@@ -1,0 +1,2 @@
+15:50:23 answered Wait anr_2027-01-01-15-47-28-161 app draw -
+15:52:34 answered Wait anr_2027-01-01-15-50-42-313 app idle -
