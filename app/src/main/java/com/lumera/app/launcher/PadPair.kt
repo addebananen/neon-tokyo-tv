@@ -305,11 +305,11 @@ internal fun PadPair(over: Boolean = false, onClose: () -> Unit) {
                             }
                         }
                         // (under the list, not alone at the foot of the sheet: round 24)
-                        Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.height(14.dp))
                         SheetButton("Bluetooth settings") { openPairing(context) }
                         Spacer(Modifier.weight(1f))
                         BasicText("PLAYERS", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(8.dp))
                         PadSeats(pads, finder.near)
                     }
                 }
@@ -355,8 +355,7 @@ private fun PadSeats(pads: List<OsGames.Pad>, near: List<NearPad>) {
             val color = androidx.compose.animation.animateColorAsState(seat?.first?.let(::brandOf) ?: Color.White, tween(if (com.lumera.app.os.OsAccess.still) 0 else 200), label = "SeatColor")
             val inIt by animateFloatAsState(if (seat != null) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 520f), label = "SeatIn")
             val sat by animateFloatAsState(if (seat?.second == true) 1f else 0f, tween(240), label = "SeatSat")
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(58.dp).drawBehind {
+            Box(Modifier.size(56.dp).drawBehind {
                     val c = color.value
                     val r = size.minDimension / 2f
                     if (sat > 0f) drawCircle(Brush.radialGradient(0f to c.copy(alpha = 0.42f * sat), 1f to c.copy(alpha = 0f), radius = r * 1.5f), r * 1.5f)
@@ -364,10 +363,11 @@ private fun PadSeats(pads: List<OsGames.Pad>, near: List<NearPad>) {
                     drawCircle(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.18f), c, inIt.coerceIn(0f, 1f) * (0.35f + 0.65f * sat)), r - 1.dp.toPx(), style = Stroke(1.5.dp.toPx()))
                     if (seat != null && sat < 1f) drawArc(c.copy(alpha = 1f - sat), turn.value, 84f, false, Offset(1.dp.toPx(), 1.dp.toPx()), Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
                 }, contentAlignment = Alignment.Center) {
-                    if (seat != null) NeonGlyph(Glyph.Gamepad, color.value, Modifier.size(28.dp).graphicsLayer { scaleX = 0.4f + 0.6f * inIt; scaleY = scaleX; alpha = inIt.coerceIn(0f, 1f) }, plain = true)
+                // (its number in the seat: under it, it fell off the sheet's foot)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (seat != null) NeonGlyph(Glyph.Gamepad, color.value, Modifier.size(24.dp).graphicsLayer { scaleX = 0.4f + 0.6f * inIt; scaleY = scaleX; alpha = inIt.coerceIn(0f, 1f) }, plain = true)
+                    BasicText("${i + 1}", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = if (seat != null) 11.sp else 15.sp, lineHeight = if (seat != null) 12.sp else 18.sp, color = Color.White.copy(alpha = if (seat != null) 0.86f else 0.4f)))
                 }
-                Spacer(Modifier.height(6.dp))
-                BasicText("${i + 1}", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White.copy(alpha = if (seat != null) 0.86f else 0.4f)))
             }
         }
     }
@@ -566,7 +566,8 @@ private fun StateMark(state: NearPad.State, lit: Float, again: Boolean) {
 /** A pad's outline: its middle and two grips as one piece, the corner where a grip leaves it filled as it is on a cast shell. [p]: its 720 wide units. */
 internal fun padShell(body: Path, gripL: Path, gripR: Path, p: (Float, Float) -> Offset): Path {
     fun fillet(x: (Float) -> Float) = Path().apply {
-        val a = p(x(136f), 92f); val m = p(x(130f), 124f); val b = p(x(104f), 146f); val c = p(x(180f), 160f)
+        // (from on the one edge to on the other, along both: a point of it stood out of the shell)
+        val a = p(x(135f), 100f); val m = p(x(129.7f), 113.9f); val b = p(x(104.6f), 146f); val c = p(x(180f), 160f)
         moveTo(a.x, a.y); quadraticTo(m.x, m.y, b.x, b.y); lineTo(c.x, c.y); close()
     }
     return listOf(gripL, gripR, fillet { it }, fillet { 720f - it }).fold(body) { all, one -> Path().apply { op(all, one, PathOperation.Union) } }

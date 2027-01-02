@@ -18,7 +18,9 @@ said() { adb logcat -d -s "$1:I" | grep -cE "$2"; }
 said_after() { local _; for _ in $(seq 1 "${4:-60}"); do [ "$(said "$1" "$2")" -gt "$3" ] && return 0; sleep 0.5; done; echo "::warning::$1 never said \"$2\""; return 1; }
 # (all its rows first: one that came in after the press took the focus back up)
 sleep 14
-for _ in 1 2 3; do
+# (run 1207: the system itself hung as the tab was asked for, and the whole street was Home: asked for again)
+for n in 1 2 3 4 5; do
+  [ "$n" = 3 ] && { adb shell am start -n "$HOME_AT" --es tab games --es games demo > /dev/null 2>&1; sleep 20; }
   s0=$(said HomeGames "sign lit"); key DPAD_DOWN
   said_after HomeGames "sign lit" "$s0" 30 && break
 done

@@ -477,9 +477,11 @@ internal fun PlainBox(color: Color, title: String, console: String, glyph: Glyph
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp, end = 8.dp, top = 10.dp)
         )
         if (glyph != null) NeonGlyph(glyph, Color.White.copy(alpha = 0.86f), Modifier.align(Alignment.Center).padding(bottom = 26.dp).size(50.dp), plain = true, lines = true)
+        val longest = remember(title) { title.split(' ', '-').maxOf { it.length } }
         if (title.isNotEmpty()) BasicText(
             remember(title) { keepLastWord(title) },
-            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.SemiBold, fontSize = if (low) 13.sp else 15.sp, lineHeight = if (low) 15.sp else 17.sp, color = Color.White, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
+            // (a long word a size down: "Midnight E / xpressway")
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.SemiBold, fontSize = when { longest >= 12 -> 11.5f.sp; low || longest >= 10 -> 13.sp; else -> 15.sp }, lineHeight = if (low) 15.sp else 17.sp, color = Color.White, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
             maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 8.dp, bottom = 10.dp)
         )
     }

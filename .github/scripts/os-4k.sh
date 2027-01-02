@@ -988,6 +988,20 @@ for _ in 1 2 3; do
   echo "::warning::the kept game's options didn't close on Back; pressing again"
 done
 sleep 3
+# A console's sign on the street: pressed, its mark flies to the head of the room it opens
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo > /dev/null 2>&1
+sleep 12
+lit() { adb logcat -d -s HomeGames:I | grep -c "sign lit"; }
+for _ in 1 2 3 4 5; do
+  s0=$(lit); key DPAD_DOWN
+  for _ in $(seq 1 24); do [ "$(lit)" -gt "$s0" ] && break; sleep 0.5; done
+  [ "$(lit)" -gt "$s0" ] && break
+done
+sleep 2; key DPAD_CENTER; SHOT_NOW=1 shot games-sign-flight
+for _ in $(seq 1 40); do adb logcat -d -s ClassicGames:I | grep -q "the sign is the room" && break; sleep 0.5; done
+adb logcat -d -s ClassicGames:I | grep -q "the sign is the room" || fail "a console's sign never became its room"
+sleep 6; shot games-sign-room
+key BACK; sleep 4
 # (and off the Games tab, as before)
 key BACK; sleep 3
 # Any crash so far, whole (round 50 kept only the tail of one, past its cause)

@@ -364,7 +364,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                 if (g != null) HeroPicture(g)
             }
             // (its light stays over the top)
-            Box(Modifier.fillMaxWidth().height(heroHeight).drawBehind {
+            Box(Modifier.fillMaxSize().drawBehind {
                 val k = low.value * rise.value
                 if (k > 0f) drawRect(Brush.radialGradient(
                     0f to lowLight.value.copy(alpha = 0.3f * k), 0.5f to lowLight.value.copy(alpha = 0.1f * k), 1f to lowLight.value.copy(alpha = 0f), center = Offset(size.width * 0.72f, 0f), radius = size.width * 0.5f
@@ -527,7 +527,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                             contentPadding = PaddingValues(start = Side - BoxSide, end = Side - BoxSide, top = 6.dp, bottom = 92.dp),
                             modifier = Modifier
                                 .fillMaxSize()
-                                .coversFade(topOn = { grid.canScrollBackward })
+                                .coversFade(topOn = { grid.canScrollBackward }, low = { low.value })
                                 .drawWithContent {
                                     // (one glass for each row there is something on, in its first game's light)
                                     val info = grid.layoutInfo
@@ -675,7 +675,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                         }
                     }
                     if (nextHead == null) goesOn?.let { (any, rest, y) ->
-                        Row(Modifier.align(Alignment.TopStart).padding(start = Side, end = Side).height(28.dp).graphicsLayer { translationY = y.toFloat(); alpha = 0.62f }, verticalAlignment = Alignment.Bottom) {
+                        Row(Modifier.align(Alignment.TopStart).padding(start = Side, end = Side).height(28.dp).graphicsLayer { translationY = y.toFloat(); alpha = 0.62f * (1f - low.value) }, verticalAlignment = Alignment.Bottom) {
                             BasicText(if (any.shelf == Shelf.Pc) "More on ${any.group}" else "More", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = Color.White.copy(alpha = 0.92f)), maxLines = 1)
                             Spacer(Modifier.width(8.dp))
                             BasicText(rest.take(3).joinToString(", ") { it.title } + if (rest.size > 3) " and ${rest.size - 3} more" else "", style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -735,7 +735,7 @@ internal class LeadPivot(private val lead: Float) : androidx.compose.foundation.
  * The covers melt out under the shelves once the grid has scrolled, and into the foot, where the
  * key hints stand on the sheet itself.
  */
-private fun Modifier.coversFade(topOn: () -> Boolean): Modifier =
+private fun Modifier.coversFade(topOn: () -> Boolean, /** 0..1: how far the picture has given its room to the boxes. */ low: () -> Float): Modifier =
     graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
@@ -760,11 +760,13 @@ private fun Modifier.coversFade(topOn: () -> Boolean): Modifier =
             // (whole-OS round 55: the next row's tops and their no-art plates still stood behind
             // "OK Play": the covers end 80 dp over the foot, melted out over 28 dp, so the next
             // group's name still peeks and the hints stand on the sheet alone)
-            val f = FootMelt.toPx()
+            // (with the picture's room given to the boxes the next ones are seen: they sink into the night slowly there)
+            val k = low()
+            val f = androidx.compose.ui.util.lerp(FootMelt.toPx(), 148.dp.toPx(), k)
             drawRect(
                 // (round 44: the next row's tops still showed faintly at the band's top: gone
                 // within a few pixels of the focused cover's rim)
-                Brush.verticalGradient(0f to Color.Black, 0.12f to Color.Black.copy(alpha = 0.6f), 0.26f to Color.Transparent, 1f to Color.Transparent, startY = size.height - f, endY = size.height),
+                Brush.verticalGradient(0f to Color.Black, androidx.compose.ui.util.lerp(0.12f, 0.2f, k) to Color.Black.copy(alpha = 0.6f), androidx.compose.ui.util.lerp(0.26f, 0.43f, k) to Color.Transparent, 1f to Color.Transparent, startY = size.height - f, endY = size.height),
                 topLeft = Offset(0f, size.height - f),
                 size = androidx.compose.ui.geometry.Size(size.width, f),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
