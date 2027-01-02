@@ -45,3 +45,14 @@ internal fun VoiceInPerson(voice: AssistVoice) {
         buddy.draw(this, c, size.height * 0.235f, ceiling = 0f)
     }
 }
+
+/** The same one at rest, for a card: a picture, nothing in it moves. */
+@Composable
+internal fun VoiceFace(voice: AssistVoice) {
+    val buddy = remember(voice) { Buddy(voice.kin()).also { b -> repeat(90) { b.step(1 / 60f) }; b.begin(Act.Rest); repeat(40) { b.step(1 / 60f) } } }
+    val kin = buddy.kin
+    Canvas(Modifier.fillMaxSize()) {
+        drawRect(Brush.verticalGradient(listOf(lerp(kin.deep, Color(0xFF050A1E), 0.80f), lerp(kin.deep, Color(0xFF050A1E), 0.58f))))
+        buddy.draw(this, Offset(size.width / 2, size.height * 0.56f), size.height * 0.25f, ceiling = 0f)
+    }
+}

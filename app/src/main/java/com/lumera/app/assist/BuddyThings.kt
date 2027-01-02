@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 import com.lumera.app.assist.BuddyMoves.hold
@@ -265,8 +266,8 @@ internal object BuddyThings {
         val k = hold(0.08f, 0.3f, 2.1f, 2.45f, s); if (k < 0.02f) return@grown
         // open to begin with; something small goes in; it is shut, with a heart on its cover
         val r = p.r; val shut = smooth(1.02f, 1.22f, s); val f = p.fade; val o = (p.left + p.right) / 2f
-        if (shut < 0.5f) { scale(1f - 2f, 1f, o) { page(this, p, k, s) }; val u = ((s - 0.35f) / 0.65f).coerceIn(0f, 1f); if (u > 0f) BuddyProps.star(this, o + Offset(r * 0.9f * (1 - u) * (1 - u), -r * (1.5f * (1 - u) * (1 - u * 0.2f))), r * 0.20f * (1f - 0.45f * u), Gold.copy(alpha = p.fade), s * 200f) }
-        if (shut >= 0.5f) scale((2f - 1f).coerceAtLeast(0.02f) * k, k, o) { val w = r * 0.30f; val h = r * 0.34f; val b = Rect(o.x - w, o.y - h, o.x + w, o.y + h); drawRoundRect(Cream.copy(alpha = f), b.topLeft + Offset(r * 0.05f, r * 0.05f), b.size, CornerRadius(r * 0.05f)); drawRoundRect(shaded(Color(0xFF8A6BF0), b.top, b.bottom), b.topLeft, b.size, CornerRadius(r * 0.07f), alpha = f); drawLine(Color.White.copy(alpha = 0.30f * f), b.topLeft + Offset(r * 0.07f, r * 0.05f), b.bottomLeft + Offset(r * 0.07f, -r * 0.05f), r * 0.025f); heart(this, o + Offset(r * 0.03f, 0f), r * 0.13f * (1f + 0.3f * bump(1.2f, 1.45f, s)), Rose.copy(alpha = f), 0f) }
+        if (shut < 0.5f) { scale(1f - 2f, 1f, o) { page(this, p, k, s) }; val u = ((s - 0.35f) / 0.65f).coerceIn(0f, 1f); if (u > 0f) BuddyProps.star(this, o + Offset(r * 1.05f * (1 - u * u * u), -r * (1.5f * (1 - u) * (1 - u * 0.2f))), r * 0.20f * (1f - 0.45f * u), Gold.copy(alpha = p.fade), s * 200f) }
+        if (shut >= 0.5f) translate(0f, r * 0.14f) { scale((2f - 1f).coerceAtLeast(0.02f) * k, k, o) { val w = r * 0.30f; val h = r * 0.34f; val b = Rect(o.x - w, o.y - h, o.x + w, o.y + h); drawRoundRect(Cream.copy(alpha = f), b.topLeft + Offset(r * 0.05f, r * 0.05f), b.size, CornerRadius(r * 0.05f)); drawRoundRect(shaded(Color(0xFF8A6BF0), b.top, b.bottom), b.topLeft, b.size, CornerRadius(r * 0.07f), alpha = f); drawLine(Color.White.copy(alpha = 0.30f * f), b.topLeft + Offset(r * 0.07f, r * 0.05f), b.bottomLeft + Offset(r * 0.07f, -r * 0.05f), r * 0.025f); heart(this, o + Offset(r * 0.03f, 0f), r * 0.13f * (1f + 0.3f * bump(1.2f, 1.45f, s)), Rose.copy(alpha = f), 0f) } }
     }
 
     private fun scarf(d: DrawScope, s: Float, p: Pose) = with(d) {
