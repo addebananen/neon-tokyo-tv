@@ -259,6 +259,7 @@ private fun HereCard(a: OsTellHere.Ask, modifier: Modifier) {
     LaunchedEffect(seen) {
         if (!seen || whole) return@LaunchedEffect
         delay(700)
+        android.util.Log.i("NeonFilm", "tell me when it's here: its name lights")
         glow.animateTo(0f, keyframes { durationMillis = 2_600; 0f at 0; 0.9f at 70; 0.15f at 150; 0.7f at 240; 0.3f at 310; 1f at 460; 1f at 1_700; 0f at 2_600 })
         whole = true
         OsTellHere.wasLit(context, a)

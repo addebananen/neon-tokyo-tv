@@ -1477,8 +1477,6 @@ adb reverse --remove tcp:8092 > /dev/null 2>&1
 [ -n "$LITE" ] || grep -q "on tv: Dune" "$OUT/on-tv-log.txt" || echo "::warning::Dune's page never said it is on TV"
 [ -n "$LITE" ] || grep -q "on tv: recording Dune" "$OUT/on-tv-log.txt" || echo "::warning::holding On TV recorded nothing"
 key BACK; sleep 1.5
-kill "$IPTV" 2> /dev/null
-adb reverse --remove tcp:8091 > /dev/null 2>&1
 # A title's page with no network: it says so in the look's light, with what is recorded on the box
 # to watch meanwhile (a bare cap; health's walk checks that it opens by itself afterwards)
 adb shell svc wifi disable; adb shell svc data disable; sleep 4
@@ -1514,6 +1512,9 @@ if [ -z "$LITE" ]; then
   fi
   key BACK; sleep 1
 fi
+# (the channels' server goes only now: the ticket plays on from it)
+kill "$IPTV" 2> /dev/null
+adb reverse --remove tcp:8091 > /dev/null 2>&1
 
 fi
 
@@ -2077,7 +2078,7 @@ adb shell settings put global animator_duration_scale 5; sleep 0.5
 key DPAD_DOWN; sleep 4
 adb exec-out screencap -p > "$OUT/home-morning-stub-lifted.png"
 # (the next stands on the film that came: whole for the first time, its name lights, once)
-adb shell input keyevent DPAD_DOWN; sleep 0.6; slow_caps slow-here 7
+adb shell input keyevent DPAD_DOWN; sleep 0.6; slow_caps slow-here 16
 adb shell settings put global animator_duration_scale 0; sleep 3
 adb exec-out screencap -p > "$OUT/home-morning-stub-focus.png"
 # (beside it the match left midway, its stub face down: OK turns the result over. The film that came
@@ -2091,7 +2092,7 @@ grep -q "covered match: " "$OUT/covered-match-log.txt" || echo "::warning::the m
 # (and the film that came: the first card of them all; OK opens its page, which has a source now)
 key DPAD_UP; sleep 2.5
 adb exec-out screencap -p > "$OUT/home-its-here.png"
-key DPAD_CENTER; sleep 12
+key DPAD_CENTER; sleep 24
 adb exec-out screencap -p > "$OUT/home-its-here-page.png"
 adb logcat -d -s NeonFilm:* | grep "when it's here" | tail -n 6 > "$OUT/its-here-log.txt"
 grep -q "is here, " "$OUT/its-here-log.txt" || echo "::warning::the source that came was never found"

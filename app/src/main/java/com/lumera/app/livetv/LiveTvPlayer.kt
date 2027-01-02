@@ -630,8 +630,10 @@ fun LiveTvPlayer(
         val inFront = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         if (inFront && problem != null && problem?.startsWith("Your provider refused") != true) { attempt[0] = 0; tune(channel, triedHls[0]) }
     }
-    LaunchedEffect(banner, poke, aheadMenu) {
-        if (!banner || aheadMenu != null) return@LaunchedEffect
+    // (OS: nor does it go while the picture is still on its way: a screen with a line and no words)
+    val unseen = com.lumera.app.os.NeonOs.active && buffering
+    LaunchedEffect(banner, poke, aheadMenu, unseen) {
+        if (!banner || aheadMenu != null || unseen) return@LaunchedEffect
         // (a little longer while looking ahead: a later programme's name, day, time and story
         // are read, not glanced at)
         delay(if (ahead > 0) BANNER_MS + 3_000L else BANNER_MS)
