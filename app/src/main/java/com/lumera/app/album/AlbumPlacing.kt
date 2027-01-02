@@ -19,6 +19,7 @@ internal class PlacingScene(stage: AlbumStage, val photo: Photo, private var to:
     private var light: AlbumLoader.Later<android.graphics.Bitmap?>? = null
     private var lightFor: AlbumWallpaper.Place? = null
     private var lit = false
+    private var lightAt: RectF? = null
 
     private fun read(p: AlbumWallpaper.Place) = stage.loader.want(photo, photo.w * p.k, photo.h * p.k)
 
@@ -66,12 +67,13 @@ internal class PlacingScene(stage: AlbumStage, val photo: Photo, private var to:
         val l = light
         if (l != null && l.done) {
             light = null
-            if (l.value != null || wall.field == null) { wall.fieldBefore = wall.field; wall.field = l.value; wall.turn = if (wall.fieldBefore == null) 1f else 0f }
+            if (l.value != null || wall.field == null) { wall.fieldBefore = wall.field; wall.fieldBeforeAt = wall.fieldAt; wall.field = l.value; wall.fieldAt = lightAt; wall.turn = if (wall.fieldBefore == null) 1f else 0f }
             lit = true
         }
         if (light == null && lightFor != to && wall.turn >= 1f) {
             lightFor = to
             val stands = AlbumWallpaper.rect(photo, to, stage.w, stage.h)
+            lightAt = RectF(stands)
             light = stage.loader.later { wall.carried(stands) }
         }
         if (wall.turn < 1f) wall.turn = (wall.turn + dt / 0.3f).coerceAtMost(1f)

@@ -140,7 +140,7 @@ internal class OsPausePrint {
                     setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, title)
                     saveAttributes()
                 }
-                when (val added = AlbumStore.add(app, file, "still.jpg")) {
+                when (val added = AlbumStore.add(app, file, "still.jpg", from = title)) {
                     is AlbumStore.Added.In -> { then(added.photo.id); Kept.YES }
                     is AlbumStore.Added.Twice -> { then(added.photo.id); Kept.ALREADY }
                     else -> Kept.FULL

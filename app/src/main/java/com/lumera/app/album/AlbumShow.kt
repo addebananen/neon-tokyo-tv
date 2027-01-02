@@ -15,6 +15,7 @@ internal enum class AlbumView(val key: String, val title: String, val blurb: Str
     Mosaic("mosaic", "Mosaic", "The screen filled edge to edge, every picture whole. One changes at a time, and the others make room.", listOf("Collage", "Clock in the picture"), 5),
     Gallery("gallery", "Gallery Wall", "Framed, with a mat and a lamp of their own, on a wall you walk slowly along.", listOf("Frames", "Drifts"), 3),
     Prints("prints", "Prints", "Laid out on a dark table one after another, the date stamped in orange as in the eighties.", listOf("White edges", "Date stamp"), 8),
+    Sheet("sheet", "Contact Sheet", "A whole roll of film on one sheet, in the order it was taken. A red pencil goes round one, and it comes up large.", listOf("Collage", "A roll at a time"), 14),
     Rivers("rivers", "Rivers", "One at a time comes to rest before you, and the others stream past it, like looking up a street of signs.", listOf("Collage", "Comes to rest"), 24),
     Lanterns("lanterns", "Lanterns", "Each picture a paper lantern set on a dark river at night, lit from within and mirrored in the water.", listOf("Night", "Reflections"), 6);
 
@@ -24,15 +25,15 @@ internal enum class AlbumView(val key: String, val title: String, val blurb: Str
     companion object {
         fun of(key: String?): AlbumView = entries.firstOrNull { it.key == key } ?: Mix
         /** Those the mix goes through. */
-        val round = listOf(Full, Day, Lanterns, Mosaic, Gallery, Prints, Rivers)
+        val round = listOf(Full, Day, Lanterns, Mosaic, Gallery, Prints, Sheet, Rivers)
     }
 }
 
 /** What A Little of Each is a little of. */
 internal enum class AlbumMix(val key: String, val title: String, private val views: Set<AlbumView>?) {
-    All("all", "All seven", null),
+    All("all", "All eight", null),
     /** Many at once, each time laid out anew. */
-    Collages("collages", "Collages", setOf(AlbumView.Mosaic, AlbumView.Prints, AlbumView.Gallery, AlbumView.Rivers)),
+    Collages("collages", "Collages", setOf(AlbumView.Mosaic, AlbumView.Prints, AlbumView.Sheet, AlbumView.Gallery, AlbumView.Rivers)),
     /** For a room somebody sits in: nothing streams past. */
     Quiet("quiet", "The quiet ones", setOf(AlbumView.Full, AlbumView.Day, AlbumView.Gallery, AlbumView.Lanterns));
 
@@ -137,6 +138,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         AlbumView.Day -> DayScene(stage).takeIf { it.any } ?: FullScene(stage)
         AlbumView.Gallery -> GalleryScene(stage)
         AlbumView.Prints -> PrintsScene(stage)
+        AlbumView.Sheet -> SheetScene(stage)
         AlbumView.Rivers -> RiversScene(stage)
         AlbumView.Lanterns -> LanternsScene(stage)
         else -> FullScene(stage).also { f -> pinned?.let { f.hold(it, likely) } }
@@ -321,7 +323,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
             // (quickly through the middle: faces of the one over faces of the other for a second were ghosts, critic 7)
             val left = 1f - AlbumStage.ease(if (flies) (melt - 0.10f) / 0.50f else (melt - 0.12f) / 0.64f)
             // (two clocks half seen in two places are none: the new one comes once the old is all but gone)
-            stage.clockBy = if (n.clockAt == null || n.clockAt == s.clockAt) 1f else AlbumStage.ease((melt - 0.62f) / 0.38f)
+            stage.clockBy = if (n.clockAt == null || n.clockAt == s.clockAt) 1f else AlbumStage.ease((melt - 0.46f) / 0.42f)
             stage.saidBy = if (turn) AlbumStage.ease((melt - 0.55f) / 0.45f) else 1f
             n.show(c, nextTime)
             stage.clockBy = 1f

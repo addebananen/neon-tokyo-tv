@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -84,7 +85,12 @@ internal fun AlbumDreamViews() {
     if (n == null) { AlbumDreamCard(); return }
     Crossfade(n, animationSpec = tween(520), label = "albumViews") { (v, picture) ->
         Box(Modifier.fillMaxSize()) {
-            Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            // (a show, not a row of stills: each comes slowly nearer for as long as it is there, or goes away)
+            val near = remember { androidx.compose.animation.core.Animatable(0f) }
+            val still = com.lumera.app.os.OsAccess.still
+            LaunchedEffect(Unit) { if (!still) near.animateTo(1f, tween(6_500, easing = androidx.compose.animation.core.LinearEasing)) }
+            val comes = v.ordinal % 2 == 0
+            Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { if (!still) (1.005f + 0.06f * (if (comes) near.value else 1f - near.value)).let { scaleX = it; scaleY = it } })
             BasicText(
                 v.title, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 10.5.sp, color = Color.White),
                 modifier = Modifier.align(Alignment.TopEnd).padding(9.dp).background(Color(0xB3060C1C), RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 3.dp)

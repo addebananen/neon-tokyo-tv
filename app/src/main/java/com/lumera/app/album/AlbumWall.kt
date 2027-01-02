@@ -25,6 +25,9 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
     /** The one it had where it stood before, as [turn] goes 0..1 from it to [field]. */
     var fieldBefore: Bitmap? = null
     var turn = 1f
+    /** Where the picture stood as [field] was worked out, and [fieldBefore]: moved on from there it takes what is round it along. */
+    var fieldAt: RectF? = null
+    var fieldBeforeAt: RectF? = null
 
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     private val soft = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
@@ -46,6 +49,8 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         shader = LinearGradient(w * 0.5f - seam, 0f, w * 0.5f + seam, 0f, IntArray(9) { val u = 1f - it / 8f; Color.argb((255 * u * u * (3 - 2 * u)).roundToInt(), 0, 0, 0) }, null, Shader.TileMode.CLAMP)
     }
 
+    private val fold = Paint(Paint.DITHER_FLAG).apply { shader = LinearGradient(w * 0.5f - 2.2f * seam, 0f, w * 0.5f + 2.2f * seam, 0f, IntArray(17) { val u = 1f - kotlin.math.abs(it / 8f - 1f); Color.argb((255 * 0.3f * u * u * (3 - 2 * u)).roundToInt(), 3, 7, 18) }, null, Shader.TileMode.CLAMP) }
+
     /** Another upright one in the left half, [m] read to the size of [r]; come [k] (0..1) of its way in from the left. */
     fun mate(c: Canvas, m: Bitmap, r: RectF, k: Float, alpha: Float = 1f) {
         if (k <= 0f || alpha <= 0f) return
@@ -62,6 +67,9 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         c.drawBitmap(m, r.left.roundToInt().toFloat(), r.top.roundToInt().toFloat(), paint)
         c.drawRect(half - seam, 0f, half + seam, h.toFloat(), over)
         c.restoreToCount(strip)
+        // (a soft fold where they meet, as in a book: a white wall went over into a dark coat like a fault, critic 8)
+        fold.alpha = (255 * k * alpha).roundToInt()
+        c.drawRect(half - 2.2f * seam, 0f, half + 2.2f * seam, h.toFloat(), fold)
         paint.alpha = 255
         c.restore()
     }
@@ -73,8 +81,8 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         if (covers(r)) { if (exact) c.drawBitmap(b, r.left.roundToInt().toFloat(), r.top.roundToInt().toFloat(), paint) else c.drawBitmap(b, null, r, paint); return }
         c.drawColor(AlbumStage.shade(photo.tone, 0.2f))
         val before = fieldBefore
-        if (before != null && turn < 1f) { soft.alpha = 255; c.drawBitmap(before, null, all, soft) }
-        field?.let { soft.alpha = if (before == null) 255 else (AlbumStage.ease(turn) * 255).roundToInt(); c.drawBitmap(it, null, all, soft) }
+        if (before != null && turn < 1f) round(c, before, fieldBeforeAt, r, 255)
+        field?.let { round(c, it, fieldAt, r, if (before == null) 255 else (AlbumStage.ease(turn) * 255).roundToInt()) }
         c.drawRect(all, grain)
         val layer = c.saveLayer(r, null)
         if (exact) c.drawBitmap(b, r.left.roundToInt().toFloat(), r.top.roundToInt().toFloat(), paint) else c.drawBitmap(b, null, r, paint)
@@ -94,6 +102,21 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         if (t > 0f) edge(c, 0f, r.top, 0f, r.top + high * t, r.left, r.top, r.right, r.top + high * t)
         if (f > 0f) edge(c, 0f, r.bottom, 0f, r.bottom - high * f, r.left, r.bottom - high * f, r.right, r.bottom)
         c.restoreToCount(layer)
+    }
+
+    private val led = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+    private val lead = android.graphics.Matrix()
+
+    /** What is round the picture, [f], worked out for where it stood ([at]), drawn for where it stands now ([r]): it goes with it, and its edges go on. */
+    private fun round(c: Canvas, f: Bitmap, at: RectF?, r: RectF, alpha: Int) {
+        if (at == null || at == r || at.width() < 1f || at.height() < 1f) { soft.alpha = alpha; c.drawBitmap(f, null, all, soft); return }
+        lead.setScale(w.toFloat() / f.width, h.toFloat() / f.height)
+        lead.postTranslate(-at.left, -at.top)
+        lead.postScale(r.width() / at.width(), r.height() / at.height())
+        lead.postTranslate(r.left, r.top)
+        led.shader = android.graphics.BitmapShader(f, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(lead) }
+        led.alpha = alpha
+        c.drawRect(all, led)
     }
 
     private val steps = IntArray(9) { val u = it / 8f; Color.argb((255 * u * u * (3 - 2 * u)).roundToInt(), 0, 0, 0) }
@@ -156,7 +179,7 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
             // (a white sky goes on as grey murk: what has next to no colour of its own takes the night's)
             val top = max(Color.red(lit), max(Color.green(lit), Color.blue(lit)))
             val has = (top - min(Color.red(lit), min(Color.green(lit), Color.blue(lit)))) / top.coerceAtLeast(1).toFloat()
-            px[i] = if (even != null) lit else AlbumStage.mix(lit, NIGHT, 0.55f * (1f - has / 0.3f).coerceIn(0f, 1f))
+            px[i] = AlbumStage.mix(lit, if (even != null) DUSK else NIGHT, (if (even != null) 0.66f else 0.55f) * (1f - has / 0.3f).coerceIn(0f, 1f))
         }
         // (straight to the screen from so few would show their grid: once by way of a middle size)
         return Bitmap.createScaledBitmap(Bitmap.createBitmap(px, sw, sh, Bitmap.Config.ARGB_8888), w / 8, h / 8, true)
@@ -179,7 +202,7 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         val oy = (r.top * sh / h).roundToInt()
         // (there and back over the strip nearest the edge: whoever stands farther in was a dark shape out there)
         fun to(d: Int, n: Int): Int { val m = Math.floorMod(d, 2 * n); return if (m < n) m else 2 * n - 1 - m }
-        fun back(v: Int, n: Int): Int = (n / 5).coerceAtLeast(2).let { strip -> if (v < 0) to(-1 - v, strip) else if (v >= n) n - 1 - to(v - n, strip) else v }
+        fun back(v: Int, n: Int): Int = (n / 10).coerceAtLeast(2).let { strip -> if (v < 0) to(-1 - v, strip) else if (v >= n) n - 1 - to(v - n, strip) else v }
         val px = IntArray(sw * sh) { own[back(it / sw - oy, th) * tw + back(it % sw - ox, tw)] }
         // (wider across than up and down: the sky goes on as sky, the sea as sea)
         val near = soft(px, sw, sh, 2, 2)
@@ -206,7 +229,7 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
             // (a white sky went on as smoke: what has no colour of its own takes the night's as it goes, critic 7)
             val top = max(cr, max(cg, cb))
             val has = (top - min(cr, min(cg, cb))) / top.coerceAtLeast(1).toFloat()
-            px[i] = AlbumStage.mix(lit, NIGHT, 0.62f * b * (1f - has / 0.28f).coerceIn(0f, 1f))
+            px[i] = AlbumStage.mix(lit, DUSK, 0.6f * AlbumStage.ease(d / 64f) * (1f - has / 0.28f).coerceIn(0f, 1f))
         }
         return Bitmap.createScaledBitmap(Bitmap.createBitmap(px, sw, sh, Bitmap.Config.ARGB_8888), w / 6, h / 6, true)
     }
@@ -260,5 +283,5 @@ internal class AlbumWall(private val photo: Photo, private val w: Int, private v
         return pass(pass(px, 1, 0), 0, 1)
     }
 
-    private companion object { /** How many points across what goes on round a picture is worked out in. */ const val GRID = 192; const val CALM = 0.40f; const val NIGHT = 0xFF16264E.toInt() }
+    private companion object { /** How many points across what goes on round a picture is worked out in. */ const val GRID = 192; const val CALM = 0.40f; const val NIGHT = 0xFF16264E.toInt(); /** What a white sky grows into, far out: an evening's grey blue. */ const val DUSK = 0xFF26324C.toInt() }
 }

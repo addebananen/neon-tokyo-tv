@@ -366,7 +366,9 @@ internal class AlbumStage(
     }
 
     fun wordsFor(p: Photo): String? {
-        if (!look.dates || p.taken <= 0L) return null
+        if (!look.dates) return null
+        p.from?.let { return "From $it" }
+        if (p.taken <= 0L) return null
         return AlbumDeck.memory(p.taken, now()) ?: dateWords(p.taken).let { if (p.shot) "Taken in $it" else it }
     }
 
@@ -381,6 +383,13 @@ internal class AlbumStage(
 
     /** Where in a screen the clock stands. */
     enum class Corner { TopLeft, TopRight, BottomLeft, BottomRight }
+
+    /** The breath of night a clock in [corner] stands in. */
+    fun dusk(c: Canvas, corner: Corner, alpha: Float) {
+        val right = corner == Corner.TopRight || corner == Corner.BottomRight
+        val top = corner == Corner.TopLeft || corner == Corner.TopRight
+        glow(c, if (right) wf * 0.96f else wf * 0.04f, if (top) hf * 0.02f else hf * 0.98f, wf * 0.4f, hf * 0.42f, 0xFF02060F.toInt(), alpha)
+    }
 
     /**
      * The time and the date in a corner, white over a breath of night or, on a calm bright sky, night
@@ -398,7 +407,7 @@ internal class AlbumStage(
         val right = corner == Corner.TopRight || corner == Corner.BottomRight
         val top = corner == Corner.TopLeft || corner == Corner.TopRight
         // (a few pixels further each minute, so nothing stands on the panel all night)
-        if (!dark && shade > 0f) glow(c, if (right) wf * 0.96f else wf * 0.04f, if (top) hf * 0.02f else hf * 0.98f, wf * 0.4f, hf * 0.42f, 0xFF02060F.toInt(), shade * alpha)
+        if (!dark && shade > 0f) dusk(c, corner, shade * alpha)
         val colour = if (dark) 0xFF0C1626.toInt() else Color.WHITE
         ink.textAlign = if (right) Paint.Align.RIGHT else Paint.Align.LEFT
         small.textAlign = ink.textAlign
@@ -448,15 +457,59 @@ internal class AlbumStage(
         }
     }
 
-    /** The corner of [p] a clock troubles least, and whether it is a bright calm place for dark figures; [last]: the one at the right, where several stand in a row. */
-    fun quietCorner(p: Photo, last: Photo = p): Pair<Corner, Boolean> {
-        fun of(i: Int) = if (i % 2 == 0) p else last
-        val order = intArrayOf(2, 0, 1, 3)
-        // (never over anybody's face)
-        fun over(i: Int) = of(i).heads?.let { f -> (0 until f.size / 3).any { k -> val x = f[k * 3]; val y = f[k * 3 + 1]; val d = f[k * 3 + 2]; (if (i % 2 == 0) x - d < 0.26f else x + d > 0.74f) && (if (i < 2) y - d < 0.24f else y + d > 0.72f) } } == true
-        val best = order.minByOrNull { i -> of(i).corners[i] + 0.12f * order.indexOf(i) * 0.5f + (if (over(i)) 2f else 0f) } ?: 2
-        val corner = Corner.entries[best]
-        return corner to (of(best).corners[best + 4] > 0.74f && of(best).corners[best] < 0.2f)
+    /** [photo] on the screen: all of it would lie at [whole], and it is seen through [part]. */
+    class Seen(val photo: Photo, val whole: RectF, val part: RectF)
+    /** Where a clock troubles what is on the screen least, and how much even so; [dark]: a bright calm place, for dark figures. */
+    class Quiet(val corner: Corner, val dark: Boolean, val cost: Float)
+
+    fun quietCorner(seen: List<Seen>, before: List<Seen>? = null): Pair<Corner, Boolean> = quietest(seen, before).let { it.corner to it.dark }
+
+    /**
+     * The corner where the clock and its words lie over the least there is to see: all the place they take, in the pictures
+     * as they lie ([seen], and [before] where they come from there), not only the corner itself. They were written over the
+     * cakes on a table and a dog's nose, with the sky free above (critic 8).
+     */
+    fun quietest(seen: List<Seen>, before: List<Seen>? = null): Quiet {
+        val n = Photo.EYES
+        var best = Quiet(Corner.BottomLeft, false, Float.MAX_VALUE)
+        for ((turn, i) in intArrayOf(2, 0, 1, 3).withIndex()) {
+            val left = i % 2 == 0
+            val top = i < 2
+            val x0 = if (left) 0f else wf - 980f * s
+            val x1 = if (left) 980f * s else wf
+            val y0 = if (top) 0f else hf - 500f * s
+            val y1 = if (top) 480f * s else hf
+            var see = 0f
+            var head = false
+            for (at in listOfNotNull(seen, before)) for (p in at) {
+                if (p.part.right < x0 || p.part.left > x1 || p.part.bottom < y0 || p.part.top > y1) continue
+                val cell = p.whole.width() * p.whole.height() / (n * n)
+                p.photo.busy?.let { busy ->
+                    for (k in busy.indices) {
+                        val x = p.whole.left + (k % n + 0.5f) / n * p.whole.width()
+                        val y = p.whole.top + (k / n + 0.5f) / n * p.whole.height()
+                        // (as much as is there, of what there would be if all of it were the same)
+                        if (x in x0..x1 && y in y0..y1 && p.part.contains(x, y)) see += min(busy[k] * n * n, 4f) * cell / ((x1 - x0) * (y1 - y0)) * (if (before == null) 1f else 0.5f)
+                    }
+                }
+                // (never over anybody's face, nor their hair)
+                p.photo.heads?.let { f ->
+                    for (k in 0 until f.size / 3) {
+                        val d = f[k * 3 + 2] * p.whole.width()
+                        val x = p.whole.left + f[k * 3] * p.whole.width()
+                        val y = p.whole.top + f[k * 3 + 1] * p.whole.height()
+                        if (p.part.contains(x, y) && x + 1.3f * d > x0 && x - 1.3f * d < x1 && y + 1.7f * d > y0 && y - 2.1f * d < y1) head = true
+                    }
+                }
+            }
+            // (and how even the very corner is, where it is the picture's own)
+            val own = seen.firstOrNull { (if (left) it.part.left <= 1f else it.part.right >= wf - 1f) && (if (top) it.part.top <= 1f else it.part.bottom >= hf - 1f) }
+            val near = own != null && kotlin.math.abs(if (left) own.whole.left else own.whole.right - wf) < wf * 0.15f && kotlin.math.abs(if (top) own.whole.top else own.whole.bottom - hf) < hf * 0.15f
+            val rough = if (near) own!!.photo.corners[i] else 0.5f
+            val cost = rough + 0.35f * see + 0.06f * turn + (if (head) 2f else 0f)
+            if (cost < best.cost) best = Quiet(Corner.entries[i], near && own!!.photo.corners[i + 4] > 0.74f && rough < 0.2f && see < 0.5f, cost)
+        }
+        return best
     }
 
     // ---- A backdrop of a picture's own light ----

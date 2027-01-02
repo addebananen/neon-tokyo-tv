@@ -218,9 +218,9 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
     // (their feet further down the nearer they are)
     private val sparse = if (stage.look.many < 0) 1.2f else if (stage.look.many > 0) 0.62f else 1f
     private val waters = listOf(
-        Water(h * 0.605f, 460f * s, 8f * s, 800f..1500f, 0.2f),
-        Water(h * 0.69f, (if (stage.look.many < 0) 800f else 720f) * s, 17f * s, 1500f..2400f, 0.07f),
-        if (stage.look.many < 0) Water(h * 0.865f, 1360f * s, 30f * s, 1700f..2400f, 0f) else Water(h * 0.815f, 1060f * s, 30f * s, 2000f..2900f, 0f)
+        Water(h * 0.605f, 460f * s, 8f * s, 520f..1050f, 0.2f),
+        Water(h * 0.69f, (if (stage.look.many < 0) 800f else 720f) * s, 17f * s, 850f..1500f, 0.07f),
+        if (stage.look.many < 0) Water(h * 0.865f, 1360f * s, 30f * s, 1300f..1900f, 0f) else Water(h * 0.815f, 1060f * s, 30f * s, 1350f..2050f, 0f)
     )
 
     private fun lantern(v: Water): Lantern? {
@@ -514,7 +514,12 @@ internal class LanternsScene(stage: AlbumStage) : AlbumScene(stage) {
         c.drawBitmapMesh(b, 1, ROWS, verts, 0, inks, 0, water)
     }
 
-    override fun turn(by: Int, now: Double) = waters.forEach { it.strand.shove(by * w * 0.5f * (it.speed / (30f * s))) }
+    /** The next of the nearest ones to the middle; those further out as much less far as they are away. */
+    override fun turn(by: Int, now: Double) {
+        val near = waters.last()
+        val far = near.strand.shoveTo(by) { it.before + it.wide / 2 }
+        waters.forEach { if (it !== near) it.strand.shove(far * it.speed / near.speed) }
+    }
 
     override fun leave() = waters.forEach { it.strand.clear() }
 
@@ -552,7 +557,7 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
         val ph = p.h * fit
         val mat = (0.085f * min(pw, ph)).coerceIn(44f * s, 120f * s)
         // (on a wall of one month or one summer the plates say the day, and on one day's nothing: the same month stood there four times, critic 6)
-        val caption = stage.wordsFor(p)?.let { if (AlbumDeck.isMemory(it) || thread?.dated != true || p !in thread!!) it else if (thread!!.key.startsWith("d")) null else DAY.format(java.util.Date(p.taken)) }
+        val caption = stage.wordsFor(p)?.let { if (p.from != null || AlbumDeck.isMemory(it) || thread?.dated != true || p !in thread!!) it else if (thread!!.key.startsWith("d")) null else DAY.format(java.util.Date(p.taken)) }
         val wood = hung++
         return Framed(want(p, pw, ph), x, y(ph + 2 * (mat + bar)), pw, ph, wood, mat, caption)
     }
@@ -660,7 +665,7 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
             val half = ink.measureText(it) / 2 + 34f * s
             val x0 = r.centerX()
             // (gone before it comes over the clock in the corner, where it hangs low enough to)
-            val a = if (stage.look.clock && r.bottom + 120f * s > h - (if (thread != null) 412f else 344f) * s) ((x0 - half - 696f * s) / (260f * s)).coerceIn(0f, 1f) else 1f
+            val a = if (stage.look.clock && r.bottom + 120f * s > h - (if (thread != null) 530f else 460f) * s) ((x0 - half - 696f * s) / (260f * s)).coerceIn(0f, 1f) else 1f
             if (a > 0f) {
                 val top = r.bottom + 34f * s
                 q.set(x0 - half, top, x0 + half, top + 72f * s)
@@ -716,7 +721,7 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
     }
 
     /** On to the next frame, in the middle of the wall one stands before. */
-    override fun turn(by: Int, now: Double) = wall.shoveTo(by) { (it.length - 250f * s) / 2 }
+    override fun turn(by: Int, now: Double) { wall.shoveTo(by) { (it.length - 250f * s) / 2 } }
 
     override fun leave() = wall.clear()
 

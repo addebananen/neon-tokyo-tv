@@ -30,6 +30,8 @@ internal object AlbumThreads {
     fun of(photos: List<Photo>): List<AlbumThread> {
         if (photos.size < LEAST) return emptyList()
         val found = ArrayList<AlbumThread>()
+        // (a face in a film is nobody one knows: what is told of an evening or of people is of one's own pictures alone)
+        val own = photos.filter { it.from == null }
         // (one that is nearly all of the album says nothing about it)
         val most = photos.size * 7 / 10
         fun add(key: String, title: String, dated: Boolean, worth: Float, of: List<Photo>) {
@@ -43,7 +45,7 @@ internal object AlbumThreads {
             val weekday = c.get(Calendar.DAY_OF_WEEK)
         }
         val cal = Calendar.getInstance()
-        val dated = photos.filter { it.taken > 0L }.sortedBy { it.taken }.map { cal.timeInMillis = it.taken; Dated(it, cal) }
+        val dated = own.filter { it.taken > 0L }.sortedBy { it.taken }.map { cal.timeInMillis = it.taken; Dated(it, cal) }
 
         // When: one day, one month, one season
         dated.groupBy { Triple(it.year, it.month, it.date) }.forEach { (d, of) -> add("d$d", "${d.third} ${MONTHS[d.second]} ${d.first}", true, 1.3f, of.map { it.p }) }
@@ -73,11 +75,12 @@ internal object AlbumThreads {
         // What is in them
         // (somebody one can see the face of: a poster over a street and two far off on a hill were "Faces", critic 5)
         fun near(p: Photo, d: Float) = p.faces?.let { f -> (0 until f.size / 3).count { f[it * 3 + 2] >= d } } ?: 0
-        add("together", "Together", false, 1.3f, photos.filter { near(it, 0.022f) >= 2 })
-        add("faces", "People", false, 0.9f, photos.filter { near(it, 0.03f) >= 1 })
+        add("together", "Together", false, 1.3f, own.filter { near(it, 0.022f) >= 2 })
+        add("faces", "People", false, 0.9f, own.filter { near(it, 0.03f) >= 1 })
         // (the cat of the house, and every other animal one stopped for)
-        val beasts = photos.filter { p -> p.others?.let { o -> (0 until o.size / 4).any { o[it * 4 + 3] > 0f } } == true }
+        val beasts = own.filter { p -> p.others?.let { o -> (0 until o.size / 4).any { o[it * 4 + 3] > 0f } } == true }
         add("beasts", when { beasts.all { it.many(AlbumFolk.CAT) > 0 } -> "All the cats"; beasts.all { it.many(AlbumFolk.DOG) > 0 } -> "All the dogs"; else -> "The animals" }, false, 1.35f, beasts)
+        add("screen", "Moments you stopped at", false, 1.1f, photos.filter { it.from != null })
         // Their own light: the colour most of what one sees in them is of, not the mean of it all
         listOf("red" to "The red ones", "golden" to "The golden ones", "green" to "The green ones", "blue" to "The blue ones", "pink" to "The pink ones").forEachIndexed { i, (key, title) ->
             add(key, title, false, 1f, photos.filter { p -> p.hues?.let { h -> h[i] >= MUCH && h[i] >= 1.6f * (h.indices.filter { it != i }.maxOf { h[it] }) } == true })
@@ -93,6 +96,7 @@ internal object AlbumThreads {
     fun need(view: AlbumView) = when (view) {
         AlbumView.Rivers -> 10
         AlbumView.Lanterns -> 10
+        AlbumView.Sheet -> 12
         AlbumView.Prints, AlbumView.Mosaic -> 9
         else -> LEAST
     }

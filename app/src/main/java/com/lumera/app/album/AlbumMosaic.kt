@@ -302,7 +302,8 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
 
     /** The clock's own piece of the collage, in the night of the picture that leads. */
     private fun clockTile(c: Canvas, r: RectF, tone: Int) {
-        plate.color = AlbumStage.mix(tone, 0xFF0B1226.toInt(), 0.55f)
+        // (a piece of the collage, in a picture's own colour: it was the same navy whatever lay round it, critic 8)
+        plate.color = AlbumStage.mix(AlbumStage.shade(tone, min(0.62f, 82f / (Color.red(tone) * 0.3f + Color.green(tone) * 0.59f + Color.blue(tone) * 0.11f).coerceAtLeast(1f))), 0xFF0B1226.toInt(), 0.22f)
         c.drawRect(r, plate)
         c.save()
         c.clipRect(r)
