@@ -70,7 +70,7 @@ object OsVersions {
     /** Where a change of version stands. */
     sealed class Going {
         data class Fetching(val code: Long, val part: Float) : Going()
-        data class Readying(val code: Long) : Going()
+        data class Readying(val code: Long, val doing: String? = null) : Going()
         data class No(val code: Long, val why: String) : Going()
     }
 
@@ -324,6 +324,8 @@ object OsVersions {
             }
         }
         synchronized(busy) { if (run != mine) return null; going = Going.Readying(v.code) }
+        fun doing(what: String) = synchronized(busy) { if (run == mine) going = Going.Readying(v.code, what) }
+        doing("Packing your profiles\u2026")
         leave(app)
         // What the version finds: the database in its form, and its settings
         val files = app.filesDir
@@ -345,6 +347,7 @@ object OsVersions {
             copy.delete()
         }
         if (asThen && v.settings) {
+            doing("Finding Home as it was\u2026")
             val to = File(hand, "prefs")
             RootShell.run("sh $SCRIPT prefs ${v.code} ${RootShell.quote(to.path)}") ?: return "The settings from then couldn\u2019t be read"
             // (the box's looks and Home, never what one is signed in to: that stays as it is now)
@@ -352,6 +355,7 @@ object OsVersions {
         }
         OsHandover.seal(files, now.takeIf { it > 0 } ?: codeNow(app), v.code)
         val note = File(files, "version-note").apply { delete() }
+        doing("Putting it on\u2026")
         // On its own from here: putting the version on ends this process and its root shell
         RootShell.run("setsid sh $SCRIPT go ${v.code} > /dev/null 2>&1 < /dev/null &") ?: return "The box didn\u2019t take the version"
         // (still here after that: Android, or Magisk, wouldn't have it)

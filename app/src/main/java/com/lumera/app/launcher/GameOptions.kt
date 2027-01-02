@@ -256,8 +256,8 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
             }.start()
         },
         // (all the games' at once: a box that breaks or starts over loses none)
-        if (dolphin) null else OsSetRow("classic:away", "Keep your saves on a phone", null, kind = RowKind.Act, glyph = Glyph.Phone,
-            note = "Every classic game\u2019s saves as one file, and back from it. Nothing on the box is written over") { HomeGamesHook.savesAway = true },
+        if (dolphin) null else OsSetRow("classic:away", "Keep your saves elsewhere too", null, kind = RowKind.Act, glyph = Glyph.Phone,
+            note = "On a phone, or on a USB stick by itself after you play, and back from it. Nothing on the box is written over") { HomeGamesHook.savesAway = true },
         OsSetRow("classic:cover", "Find its cover again", coverSaid?.takeIf { it.first == game.path }?.second, kind = RowKind.Act, glyph = Glyph.Picture,
             note = "Looks it up again in libretro's lists, by its name and its own bytes") {
             val app = context.applicationContext

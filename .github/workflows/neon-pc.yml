@@ -1,0 +1,67 @@
+name: Neon Tokyo PC
+
+# The PC's own small program (native/neon-pc): tested, built, and tried on a real Windows: it pairs
+# with a stand-in TV on the same machine, is asked for a game and starts it, and its window is
+# photographed. On the OS branch the .exe is put on the release page (a pre-release of its own, so
+# the TVs' updater never sees it).
+on:
+  push:
+    branches: ['claude/**', dev]
+    paths: ['native/neon-pc/**', '.github/workflows/neon-pc.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: neon-pc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults: { run: { working-directory: native/neon-pc, shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: "native/neon-pc/target\n~/.cargo/registry", key: "neon-pc-${{ hashFiles('native/neon-pc/Cargo.lock') }}" }
+      - run: cargo test --lib
+      - run: cargo build --release --bin neon-pc && cargo build --example tv && ls -l target/release/neon-pc.exe
+      - name: Its window's faces, as pictures
+        run: mkdir -p shots && ./target/release/neon-pc.exe --shots shots && ls -l shots
+      - name: Pairs with a TV and starts a game
+        shell: pwsh
+        working-directory: native/neon-pc
+        run: |
+          $own = if ((Get-UICulture).TwoLetterISOLanguageName -eq 'sv') { 'Egna spel' } else { 'My games' }
+          $d = "$env:LOCALAPPDATA\NeonTokyo\$own"; New-Item -ItemType Directory -Force $d | Out-Null
+          Copy-Item "$env:WINDIR\System32\whoami.exe" "$d\Prov Spelet.exe"
+          Add-Type -AssemblyName System.Drawing; Get-ChildItem shots\*.bmp | ForEach-Object { $b = New-Object System.Drawing.Bitmap $_.FullName; $b.Save(($_.FullName -replace 'bmp$', 'png'), [System.Drawing.Imaging.ImageFormat]::Png); $b.Dispose(); Remove-Item $_ }
+          $tv = Start-Process .\target\debug\examples\tv.exe -ArgumentList '"own:Prov Spelet.exe"' -RedirectStandardOutput tv.txt -PassThru -WindowStyle Hidden
+          Start-Sleep 1
+          Start-Process .\target\release\neon-pc.exe
+          $shot = { param($n) Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD\shots\$n.png") }
+          for ($i = 0; $i -lt 40 -and -not (Select-String -Quiet 'digits' tv.txt); $i++) { Start-Sleep -Milliseconds 500 }
+          Start-Sleep 1; & $shot 'desk-digits'
+          Add-Type -AssemblyName System.Windows.Forms, Microsoft.VisualBasic
+          $p = Get-Process neon-pc; [Microsoft.VisualBasic.Interaction]::AppActivate($p.Id); [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+          for ($i = 0; $i -lt 40 -and -not (Select-String -Quiet 'done' tv.txt); $i++) { Start-Sleep -Milliseconds 500 }
+          & $shot 'desk-after'
+          Get-Content tv.txt
+          $p = Get-Process neon-pc; "memory $([int]($p.WorkingSet64/1MB)) MB, processor $($p.TotalProcessorTime.TotalMilliseconds) ms, from $($p.Path)"
+          $run = (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -ErrorAction SilentlyContinue).NeonTokyoPC; "starts with Windows: $run"
+          if (-not (Select-String -Quiet 'done true' tv.txt)) { throw 'the game was not started' }
+          if (-not $run) { throw 'it does not start with Windows' }
+      - name: The pictures, in the log
+        if: always()
+        run: for f in shots/*; do echo "PIC $(basename $f)"; base64 -w 4000 $f; done; echo "PIC end"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: neon-pc, path: "native/neon-pc/shots\nnative/neon-pc/target/release/neon-pc.exe" }
+      - name: On the release page
+        if: github.ref == 'refs/heads/claude/project-thread-a33w5v' || github.event_name == 'workflow_dispatch'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view neon-pc > /dev/null 2>&1 || gh release create neon-pc --prerelease --target "$GITHUB_SHA" --title "Neon Tokyo PC" --notes "For the PC that has the games: starts with Windows and keeps in touch with the TV. Pair it from the TV: Settings, Voice & calendar, Your PC."
+          cp target/release/neon-pc.exe NeonTokyoPC.exe && gh release upload neon-pc NeonTokyoPC.exe --clobber

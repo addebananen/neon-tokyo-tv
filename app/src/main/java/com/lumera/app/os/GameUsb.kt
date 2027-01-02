@@ -141,8 +141,7 @@ object GameUsb {
         val list = listScript("/mnt/media_rw")
         // (in the box's own mount space, where the sticks are: root in the app's own may see an
         // empty /mnt/media_rw, Magisk's default; function critic 7)
-        val script = "${IN_GLOBAL}l=${RootShell.quote(list)}; if [ -n \"\$g\" ]; then nsenter -t 1 -m -- sh -c \"\$l\"; else sh -c \"\$l\"; fi; echo end"
-        val text = RootShell.run(script, timeoutMs = 120_000) ?: return null
+        val text = RootShell.run(inGlobal(list) + "; echo end", timeoutMs = 120_000) ?: return null
         return parseRootList(text).also { Log.i(TAG, "scan as root: ${it.size} found") }
     }
 
@@ -158,6 +157,9 @@ object GameUsb {
         return "for d in $root/*; do [ -d \"\$d\" ] && " +
             "find \"\$d\" -maxdepth ${DEEP + 1} \\( $skipped \\) -prune -o -type f \\( $games \\) -exec stat -c '%s|%n' {} + 2>/dev/null; done"
     }
+
+    /** [script] run in the box's own mount space where root can step into it, else where it is. */
+    internal fun inGlobal(script: String): String = "${IN_GLOBAL}l=${RootShell.quote(script)}; if [ -n \"\$g\" ]; then nsenter -t 1 -m -- sh -c \"\$l\"; else sh -c \"\$l\"; fi"
 
     /** Sets g when root can step into the box's own mount space (init's), else leaves it empty. */
     private const val IN_GLOBAL = "g=; nsenter -t 1 -m -- true 2>/dev/null && g=1; "

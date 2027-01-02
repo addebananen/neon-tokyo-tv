@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -418,6 +419,15 @@ private fun TuckedDisc(player: androidx.media3.common.Player, shown: Float, modi
     }
     val now by YtPlayback.state.collectAsState()
     val cd = now.countdown
+    val faceContext = androidx.compose.ui.platform.LocalContext.current
+    val face by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, now.video?.id) {
+        value = null
+        val id = now.video?.id?.takeIf { com.lumera.app.os.NeonOs.active && it.length == 11 } ?: return@produceState
+        value = runCatching {
+            val r = coil.Coil.imageLoader(faceContext).execute(coil.request.ImageRequest.Builder(faceContext).data(now.video?.thumb?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/$id/mqdefault.jpg").size(160, 90).noBars().allowHardware(false).build())
+            ((r as? coil.request.SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.asImageBitmap()
+        }.getOrNull()
+    }
     val turn = if (loading) rememberInfiniteTransition(label = "discLoad").animateFloat(
         initialValue = 0f, targetValue = 360f,
         animationSpec = infiniteRepeatable(tween(1_100, easing = LinearEasing)), label = "discTurn"
@@ -429,11 +439,18 @@ private fun TuckedDisc(player: androidx.media3.common.Player, shown: Float, modi
             val sc = 0.7f + 0.3f * a
             scaleX = sc; scaleY = sc
             transformOrigin = origin
+            if (com.lumera.app.os.NeonOs.active) { shape = androidx.compose.foundation.shape.CircleShape; clip = true }
         }.drawWithContent {
             val r = size.minDimension / 2f
             val c = Offset(size.width / 2f, size.height / 2f)
             val ring = 2.dp.toPx()
             drawCircle(Color(0xF00D0F1C), r, c)
+            // (what it is that plays, its picture far back under the bars: a bare ring said nothing; looks critic round 78)
+            face?.let { b ->
+                val side = minOf(b.width, b.height)
+                drawImage(b, androidx.compose.ui.unit.IntOffset((b.width - side) / 2, (b.height - side) / 2), androidx.compose.ui.unit.IntSize(side, side),
+                    dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), alpha = 0.5f, filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
+            }
             drawCircle(Color.White.copy(alpha = 0.16f), r - ring / 2f, c, style = Stroke(ring))
             if (done > 0f) drawArc(
                 Yt.Red, -90f, 360f * done, false,

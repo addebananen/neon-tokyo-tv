@@ -119,7 +119,11 @@ shot channel-their-turn
 key DPAD_CENTER; sleep 6
 [ "$(g_said "Emma's turn")" -gt 0 ] || fail "OK on somebody else's screen never made it their turn"
 sleep 6; key BACK; sleep 3
-g_open "Mario Kart 64" channel-n64; key BACK; sleep 3
+# (just come, never started: in its film, which its first start tears off; held halfway)
+g_open "Mario Kart 64" channel-n64 "--ef filmat 0.66"
+s0=$(g_said "film held"); key DPAD_CENTER; g_wait "film held" "$s0" 40 || fail "a new game's film never came off"
+sleep 2; SHOT_NOW=1 shot channel-film-off
+sleep 26; key BACK; sleep 3
 g_open "Tobu Tobu Girl" channel-handheld; key BACK; sleep 3
 g_open "Midnight Expressway" channel-no-art; key BACK; sleep 3
 g_open "Hades II" channel-pc; key BACK; sleep 3
@@ -266,11 +270,13 @@ s0=$(g_said "lifted"); key DPAD_CENTER; g_wait "lifted" "$s0" 30; sleep 5
 SHOT_NOW=1 shot channel-start-pc-said
 sleep 16
 # The game's own picture held over its player's black start, until the player draws
-s0=$(g_said "showing "); h0=$(said GameHold "held"); l0=$(said GameHold "lifted after")
-adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Super Mario World'" --ef holdfor 14 > /dev/null 2>&1
+s0=$(g_said "showing "); h0=$(said GameHold "held"); d0=$(said GameHold "stands after"); l0=$(said GameHold "lifted after")
+adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Super Mario World'" --ef holdfor 24 > /dev/null 2>&1
 g_wait "showing " "$s0" 80; sleep 4; key DPAD_CENTER
 said_after GameHold "held" "$h0" 60 || fail "a game's picture never stood over its start"
-sleep 4; SHOT_NOW=1 shot game-held
+# (its window is drawn by the same thread that puts the channel away: seconds on the emulator)
+said_after GameHold "stands after" "$d0" 40 || fail "a game's picture was held and never drawn"
+sleep 3; SHOT_NOW=1 shot game-held
 said_after GameHold "lifted after" "$l0" 60 || fail "a game's picture never left its game"
 sleep 4; key BACK; sleep 3
 # Left alone, the room plays itself: last evening's pictures on the large screen; a press brings it back
@@ -309,7 +315,21 @@ PY
   adb forward --remove "tcp:$away_port" > /dev/null 2>&1
   cat "$OUT/saves-away.txt"
 fi
-adb logcat -d -s RetroBags:V GameHold:V >> "$OUT/saves-away.txt" 2>&1
+# A stick in the box: switched on it keeps a copy at once, read back; and back from it here on the TV
+s0=$(said RetroStick "kept on"); key DPAD_UP; sleep 1; key DPAD_CENTER
+said_after RetroStick "kept on" "$s0" 120 || fail "no copy of the saves came on the stick"
+sleep 9; shot saves-stick
+s0=$(said RetroStick "sheet:"); key DPAD_DOWN; sleep 2
+# (the days on it, the newest first, and a copy from a box before this one beside them)
+adb shell "run-as $PKG sh -c 'cd files/stick-demo/*/ && cp Saves*.zip \"Saves 2026-12-28 (box 0b1e, 61 games).zip\"'" || adb shell "su 0 sh -c 'cd /data/data/$PKG/files/stick-demo/*/ && cp Saves*.zip \"Saves 2026-12-28 (box 0b1e, 61 games).zip\"'"
+sleep 6; d0=$(said RetroStick "days:"); key DPAD_CENTER
+said_after RetroStick "days:" "$d0" 30 || fail "the days on the stick were never shown"
+sleep 4; shot saves-stick-days
+key DPAD_CENTER
+said_after RetroStick "sheet:" "$s0" 120 || fail "the stick's copy was never put back"
+sleep 6; shot saves-stick-back
+adb logcat -d -s RetroStick:V | tail -n 20
+adb logcat -d -s RetroBags:V RetroStick:V GameHold:V >> "$OUT/saves-away.txt" 2>&1
 key BACK; sleep 2; key BACK; sleep 3
 adb logcat -d -s HomeCaptures:I CaptureUse:V GamePictures:V GameFaces:V HomeGames:I > "$OUT/game-captures.txt" 2>&1
 tail -n 60 "$OUT/game-captures.txt"

@@ -267,7 +267,7 @@ private fun stepsOf(run: OsWelcome.Run): List<WelcomeStep> = when (run) {
     OsWelcome.Run.Box -> WelcomeStep.entries - WelcomeStep.More
 }.filter {
     // (the TCL edition has no controllers to set up, and its Home has no widgets; the assistant's step is there once the assistant is)
-    !(com.lumera.app.os.NeonOs.lite && it == WelcomeStep.Controllers) && !(!com.lumera.app.os.NeonOs.box && it == WelcomeStep.Widgets) && !(it == WelcomeStep.Voice && OsGuide.voice == null)
+    !(com.lumera.app.os.NeonOs.lite && it == WelcomeStep.Controllers) && !(!com.lumera.app.os.NeonOs.box && it == WelcomeStep.Widgets) && !(it == WelcomeStep.Voice && !OsGuide.voice)
 }
 
 /** The night behind the words: deep sea, so warm light under it turns to dusk and never to brown. */
@@ -298,7 +298,7 @@ internal val WelcomeWords get() = SubStyle
 internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start: Int, onDone: () -> Unit) {
     val context = LocalContext.current
     val run = OsWelcome.run
-    val steps = remember(run, OsGuide.voice != null) { stepsOf(run) }
+    val steps = remember(run) { stepsOf(run) }
     val last = steps.lastIndex
     var at by remember(start, run) { mutableIntStateOf(steps.indexOfFirst { it.ordinal >= start }.coerceAtLeast(0)) }
     // (what else there is, looked at from the last page: Back goes there again)
@@ -437,12 +437,7 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
                         WelcomeStep.Rest -> RestStep(profile, onNext = next)
                         WelcomeStep.Widgets -> WidgetsStep(profile, hands, onNext = next)
                         WelcomeStep.Cat -> CatStep(onNext = next)
-                        WelcomeStep.Voice -> {
-                            val first = remember { FocusRequester() }
-                            var has by remember { mutableStateOf(false) }
-                            WelcomeFocus(first, "voice") { has }
-                            Box(Modifier.fillMaxSize().onFocusChanged { has = it.hasFocus }) { OsGuide.voice?.invoke(profile, first, next) }
-                        }
+                        WelcomeStep.Voice -> VoiceStep(profile, hands, onNext = next)
                         WelcomeStep.Practice -> PracticeStep(profile, hands, onNext = next)
                         WelcomeStep.Tour -> TourStep(profile, hands, onNext = next)
                         WelcomeStep.Ready -> GuideReady(
@@ -1037,10 +1032,11 @@ private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, hands: GuideHa
             NeonGreeting(name, faceLight(profile)) { ProfileFace(if (name.isBlank()) profile else profile.copy(name = name), Modifier.size(38.dp), letterSize = 17.sp) }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                WelcomeButton("Continue", Modifier.focusRequester(onward), primary = true, onFocus = { does = if (it) "Continue" else null }, onClick = { save() })
+                // (one way on: Skip while there is no name, Continue once there is; whole-OS critic round 70 found Done, Continue and Skip side by side)
+                val nameless = name.isBlank() && profile.photo == null
+                WelcomeButton(if (nameless) "Skip" else "Continue", Modifier.focusRequester(onward), primary = !nameless, onFocus = { does = if (it) "Continue" else null }, onClick = { save() })
                 // (sent from the phone, by the code every photo comes in by)
                 WelcomeButton(if (profile.photo == null) "Add a photo" else "Another photo", onFocus = { does = if (it) "From your phone" else null }) { photo = true }
-                WelcomeButton("Skip", onFocus = { does = if (it) "Choose" else null }, onClick = onNext)
             }
             Spacer(Modifier.height(WelcomeFoot))
         }

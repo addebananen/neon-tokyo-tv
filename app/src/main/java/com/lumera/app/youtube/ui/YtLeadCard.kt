@@ -70,6 +70,8 @@ import com.lumera.app.youtube.HomeLead
 internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -> Unit, onSomething: (() -> Unit)?, onFocused: () -> Unit, goOn: String? = null, onGoOn: () -> Unit = {},
     /** Neon Tokyo OS, on Home: its picture stands behind the page ([LeadStage]), told here whether Play has the focus; no plate, and what is beside Play is its mark until the focus comes */
     onStage: (Boolean) -> Unit,
+    /** ... and how far its name reaches from its start, in px: the picture begins clear of it */
+    onReach: (Float) -> Unit = {},
     /** ... and how long one has, asked for from here ([com.lumera.app.youtube.YtWhen.Time]) */
     onTime: (() -> Unit)? = null
 ) {
@@ -79,7 +81,7 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
     // (what Home leads with is what is most likely played: its streams are asked for as it shows)
     androidx.compose.runtime.LaunchedEffect(v.id, playLit) { restThenWarm(v) }
     // (and OK going down on it asks again, whatever has run out since; critic round 77)
-    LeadFrame(lead, v.title.let { playerTitle(it) }, first, bare = true, picture = {}, words = 0.52f, hint = if (holdHintOn.value && playLit) "Hold OK: play next, save" else null) {
+    LeadFrame(lead, v.title.let { playerTitle(it) }, first, bare = true, onReach = onReach, picture = {}, words = 0.52f, hint = if (holdHintOn.value && playLit) "Hold OK: play next, save" else null) {
         val word = when (lead.kind) { HomeLead.Kind.Resume -> "Continue"; HomeLead.Kind.Live -> "Watch live"; else -> "Play" }
         // (OK held on them opens the video's own menu, as on its card in a row)
         LeadChip(word, Icons.Rounded.PlayArrow, first, onFocused, last = onSomething == null && goOn == null && onTime == null, onHold = { YtCardMenu.ask(v) }, onPress = { com.lumera.app.youtube.YtPlayback.warm(v) }, seen = if (lead.kind == HomeLead.Kind.Resume) v.watchedPercent else 0, onLit = { playLit = it; onStage(it) }, onClick = onPlay)
@@ -126,17 +128,20 @@ internal fun YtMusicLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay:
         // (the last sleeve first, so the first stands in front; each a little smaller, further right and dimmer)
         // (and all of them clear of the words: five at 96 dp lay over the song's name; run 751's m-170)
         val step = if (covers.size > 1) minOf(96.dp, 172.dp / covers.lastIndex) else 0.dp
-        covers.withIndex().reversed().forEach { (i, url) ->
+        covers.withIndex().reversed().forEach { (i, url) -> androidx.compose.runtime.key(url) {
             val side = 172.dp - 14.dp * i
             // (a sleeve is there once its picture is: plates of flat colour stood in the fan; looks critic round 76)
             // (but the one in front stands from the first moment, as a sleeve still dark: half the card was bare; looks critic round 78)
             var there by remember(url) { mutableStateOf(i == 0) }
+            // (one known before the rest stands at the card's right; it moves aside as they come, and they
+            // slide out from behind it: half the card was bare, then four of them landed; looks critic round 79)
+            val aside = androidx.compose.animation.core.animateDpAsState(step * (covers.lastIndex - i), androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)), label = "aside")
             val shown = animateFloatAsState(if (there) 1f else 0f, androidx.compose.animation.core.tween(140), label = "sleeve")
             Box(
                 Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = 34.dp + step * (covers.lastIndex - i))
-                    .graphicsLayer { alpha = shown.value; rotationZ = (i - 1) * 2.2f; shadowElevation = 14.dp.toPx(); shape = RoundedCornerShape(12.dp); clip = true }
+                    .padding(end = 34.dp)
+                    .graphicsLayer { translationX = -aside.value.toPx(); alpha = shown.value; rotationZ = (i - 1) * 2.2f; shadowElevation = 14.dp.toPx(); shape = RoundedCornerShape(12.dp); clip = true }
                     .size(side)
                     .background(androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(url), Yt.Raised, 0.72f))
             ) {
@@ -145,7 +150,7 @@ internal fun YtMusicLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay:
                 if (i > 0) Box(Modifier.fillMaxSize().background(Yt.Night.copy(alpha = 0.12f * i)))
                 else if (busy) Box(Modifier.fillMaxSize().background(Yt.Night.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) { NeonSpinner(size = 34.dp) }
             }
-        }
+        } }
     }, words = 0.44f) {
         LeadChip(if (session) "Continue" else "Play", Icons.Rounded.PlayArrow, first, onFocused, last = onOther == null && onGoOn == null, onHold = if (shelf) ({ YtCardMenu.ask(lead.video) }) else null, onClick = onPlay)
         if (onGoOn != null) LeadChip(if (com.lumera.app.youtube.YtSession.slept()) "Where you fell asleep" else "Where you left off", Icons.AutoMirrored.Rounded.PlaylistPlay, null, onFocused, last = onOther == null, onClick = onGoOn)
@@ -176,13 +181,14 @@ private fun LeadPicture(v: com.lumera.app.youtube.YtVideo, at: LeadStill) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val frame = at.frame
     val stills = at.stills
-    var late by remember(v.id) { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(v.id) { kotlinx.coroutines.delay(1_200); late = true }
+    // (as it was when the page was kept, from the first frame: the page's right half was night until the
+    // frame had been found and opened; else its card's colours; critic round 79)
+    val stamp = remember(v.id) { com.lumera.app.youtube.YtSmall.of(com.lumera.app.youtube.YtSmall.leadKey(v.id)) }
     // (its card's small still first: on a slow line, or first after a start, the large one took
     // so long that the card stood with no picture at all; run 766's m-71 and m-153)
     // (where a frame is on its way, only once that has taken its time: two pictures in a second is a blink)
     // (its colours alone, never its lettering: that stood behind the name until the frame came; looks critic round 77)
-    if (late || frame?.isEmpty() == true) v.thumb?.takeIf { it.isNotBlank() && (frame == null || it !in stills) }?.let { u -> AsyncImage(remember(u) { coil.request.ImageRequest.Builder(context).data(u).size(16, 9).memoryCacheKey("lead-soft:$u").noBars().build() }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.4f }) }
+    if (stamp != null) Box(Modifier.fillMaxSize().drawBehind { drawStamp(stamp) }) else YtWash(v.thumb, 0.5f)
     if (frame != null) AsyncImage(
         // (its card's small still at once where it is in memory, the large one over it)
         remember(v.id, at.tried, frame) {
@@ -203,7 +209,8 @@ private fun LeadPicture(v: com.lumera.app.youtube.YtVideo, at: LeadStill) {
  * (looks critic round 76: Home could have been any TV's).
  */
 @Composable
-internal fun LeadStage(lead: HomeLead.Lead?, lit: () -> Boolean, list: androidx.compose.foundation.lazy.LazyListState, modifier: Modifier = Modifier) {
+internal fun LeadStage(lead: HomeLead.Lead?, lit: () -> Boolean, list: androidx.compose.foundation.lazy.LazyListState, modifier: Modifier = Modifier, /** how far the name beside it reaches, in px; 0: not known */ reach: () -> Float = { 0f }) {
+    val gutter = LocalYtGutter.current
     val dim by leadDim(lead)
     androidx.compose.animation.AnimatedContent(
         lead?.video, contentKey = { it?.id },
@@ -211,7 +218,10 @@ internal fun LeadStage(lead: HomeLead.Lead?, lit: () -> Boolean, list: androidx.
         modifier = modifier.graphicsLayer {
             // (gone by the time the head has scrolled away)
             val off = if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset.toFloat() else Float.MAX_VALUE
-            alpha = dim * (1f - off / 72.dp.toPx()).coerceIn(0f, 1f)
+            // (over the whole of its way up, its words going with it: over 72 dp it dropped out in one blow
+            // while they still stood; looks critic round 79)
+            val gone = (off / 220.dp.toPx()).coerceIn(0f, 1f)
+            alpha = dim * (1f - gone * gone * (3f - 2f * gone))
             translationY = -(off * 0.7f).coerceAtMost(size.height)
         }, label = "leadStage"
     ) { v ->
@@ -226,7 +236,11 @@ internal fun LeadStage(lead: HomeLead.Lead?, lit: () -> Boolean, list: androidx.
                         drawContent()
                         // (the head's own marks are read over it whatever it shows)
                         drawRect(Brush.verticalGradient(0f to Yt.Night.copy(alpha = 0.62f), 1f to Color.Transparent, endY = 104.dp.toPx()))
-                        drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.16f to Color.Black.copy(alpha = 0.06f), 0.34f to Color.Black.copy(alpha = 0.34f), 0.56f to Color.Black.copy(alpha = 0.86f), 0.7f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                        // (none of it under the name, however long that is, then all of it over 180 dp: the name lay
+                        // across whatever stood in the picture's first third; looks critic round 79)
+                        val from = ((gutter.toPx() + (reach().takeIf { it > 0f } ?: 406.dp.toPx()) + 24.dp.toPx() - (960.dp.toPx() - size.width)) / size.width).coerceIn(0.06f, 0.5f)
+                        val over = 180.dp.toPx() / size.width
+                        drawRect(Brush.horizontalGradient(0f to Color.Transparent, from to Color.Transparent, from + over * 0.3f to Color.Black.copy(alpha = 0.22f), from + over * 0.7f to Color.Black.copy(alpha = 0.78f), from + over to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                         drawRect(Brush.verticalGradient(0f to Color.Black, 0.5f to Color.Black, 0.72f to Color.Black.copy(alpha = 0.6f), 0.88f to Color.Black.copy(alpha = 0.16f), 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                     }
             ) { LeadPicture(v, at) }
@@ -246,7 +260,7 @@ private fun leadDim(lead: HomeLead.Lead?): androidx.compose.runtime.State<Float>
 /** The lead card's plate (none where it is [bare]), its words ([words] of its width) and its buttons over [picture]. */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun LeadFrame(lead: HomeLead.Lead, title: String, play: FocusRequester, picture: @Composable BoxScope.() -> Unit, words: Float, hint: String? = null, bare: Boolean = false, buttons: @Composable RowScope.() -> Unit) {
+private fun LeadFrame(lead: HomeLead.Lead, title: String, play: FocusRequester, picture: @Composable BoxScope.() -> Unit, words: Float, hint: String? = null, bare: Boolean = false, onReach: ((Float) -> Unit)? = null, buttons: @Composable RowScope.() -> Unit) {
     val v = lead.video
     // (with no network it stands back as every card does that needs one)
     val dim by leadDim(lead)
@@ -271,7 +285,7 @@ private fun LeadFrame(lead: HomeLead.Lead, title: String, play: FocusRequester, 
                     Text((if (lead.hand) "You chose  \u00B7  ${lead.why}" else lead.why).uppercase(), style = YtType.eyebrow(11.sp), maxLines = 1)
                 }
             }
-            CutText(title, style = YtType.headline(24.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = back.padding(top = 8.dp))
+            CutText(title, style = YtType.headline(24.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = back.padding(top = 8.dp), onReach = { onReach?.invoke(it) })
             // (what holding OK does, in its place the first visits, as on a card in a row)
             if (hint != null) Text(hint, style = Yt.body(14.sp, Color.White, FontWeight.Medium), maxLines = 1, modifier = back.padding(top = 6.dp))
             else if (lead.facts.isNotBlank()) FactsText(lead.facts, style = Yt.body(14.sp, Yt.Muted, FontWeight.Medium), modifier = back.padding(top = 6.dp))

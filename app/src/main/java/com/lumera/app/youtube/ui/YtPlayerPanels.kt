@@ -227,18 +227,18 @@ private fun NewPlaylistSheet(active: Boolean, video: com.lumera.app.youtube.YtVi
     val ideas = remember { nameIdeas(video, music) }
     Column(
         Modifier
-            .padding(end = 55.dp, bottom = 36.dp)
+            .padding(end = 55.dp, bottom = 26.dp)
             .width(440.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(Yt.Panel.copy(alpha = 0.985f))
             .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
             .padding(horizontal = 22.dp, vertical = 14.dp)
     ) {
-        Text("\u2039  NEW PLAYLIST", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(bottom = 10.dp))
+        // (whose it is in the head's own line: with a line for it the panel was taller than the screen, and its
+        // two buttons were squeezed till their words were gone; whole-OS critic round 69, critic round 79)
+        Text("\u2039  NEW PLAYLIST  \u00B7  " + if (local) "ON THIS TV" else "PRIVATE", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(bottom = 10.dp))
         NameTyping(
-            "", done = "Create", hint = "Name it", active = active, ideas = ideas, onDone = onDone,
-            note = if (local) (if (music) "Kept on this TV. The song goes in first." else "Kept on this TV. The video goes in first.")
-                else if (music) "Private, on your account. The song goes in first." else "Private, on your account. The video goes in first."
+            "", done = "Create", hint = "Name it", active = active, ideas = ideas, onDone = onDone, tight = true
         )
     }
 }

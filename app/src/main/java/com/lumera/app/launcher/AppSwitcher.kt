@@ -1126,7 +1126,7 @@ private fun IconStandIn(icon: ImageBitmap?, mark: String?, name: String, ownYouT
                     .graphicsLayer { scaleY = -1f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
-                        drawRect(Brush.verticalGradient(0.38f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.34f)), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                        drawRect(Brush.verticalGradient(0.56f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.34f)), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                     }
             ) { Sign() }
         }

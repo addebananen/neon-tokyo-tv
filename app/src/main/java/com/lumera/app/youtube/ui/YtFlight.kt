@@ -225,7 +225,10 @@ internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null) {
         // (a Short's upright still takes its time, or was never made: under it the one every video has, which
         // lies in memory from before Down was pressed; the band drew up an empty slab; looks critic round 78)
         if (upright && small?.contains("/hqdefault") != true) AsyncImage(remember(id) { underStill(context, id) }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onSuccess = { pictured.value = true })
-        if (small != null) {
+        // (its colours from the first moment, and none of its lettering: twelve frames of black, then nine of
+        // letters under the title; looks critic round 79)
+        if (quiet) YtWash(small, 0.5f)
+        else if (small != null) {
             // (a Short's own upright still isn't there for every one: then the one every video has,
             // where the band turned through black; run 766's m-115)
             var none by remember(id, small) { mutableStateOf(false) }
@@ -238,7 +241,7 @@ internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null) {
                     }.build()
             }
             AsyncImage(
-                request, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().then(if (quiet) Modifier.graphicsLayer { alpha = 0.3f } else Modifier),
+                request, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                 onError = { if (upright) none = true },
                 onSuccess = { s -> if (upright && s.result.drawable.intrinsicWidth == 120) none = true else pictured.value = true }
             )

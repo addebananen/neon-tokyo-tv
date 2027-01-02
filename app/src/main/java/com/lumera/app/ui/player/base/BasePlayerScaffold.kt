@@ -328,6 +328,22 @@ fun BasePlayerScaffold(
         android.util.Log.i("NeonMoments", "series tracks: subtitles $want")
     }
 
+    // (Neon Tokyo OS: "sätt på svenska undertexter", said to the box)
+    val spokenSubs by androidx.compose.runtime.rememberUpdatedState(subtitleTracks)
+    if (com.lumera.app.os.NeonOs.active && !isTrailer) androidx.compose.runtime.DisposableEffect(playbackController) {
+        val words = com.lumera.app.assist.SpokenTracks.Words { on, lang ->
+            val real = spokenSubs.filterNot { isSubtitleOffTrack(it) }
+            if (!on) { playbackController.selectSubtitleTrack(null); "" }
+            else {
+                val wants = lang ?: seriesSubs?.takeIf { it != com.lumera.app.ui.player.os.OsSeriesTracks.OFF }
+                val t = wants?.let { com.lumera.app.ui.player.os.OsSeriesTracks.match(real, it) } ?: if (lang == null) real.firstOrNull { it.selected } ?: com.lumera.app.ui.player.os.OsSeriesTracks.match(real, "sv") ?: com.lumera.app.ui.player.os.OsSeriesTracks.match(real, "en") ?: real.firstOrNull() else null
+                t?.let { playbackController.selectSubtitleTrack(it.id); it.label } ?: ""
+            }
+        }
+        com.lumera.app.assist.SpokenTracks.add(words)
+        onDispose { com.lumera.app.assist.SpokenTracks.drop(words) }
+    }
+
     // What this TV and title had last time: night mode, sound sync, picture fit
     LaunchedEffect(playbackController) {
         if (isTrailer) return@LaunchedEffect

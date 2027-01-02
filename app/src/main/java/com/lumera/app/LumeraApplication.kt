@@ -29,6 +29,8 @@ class LumeraApplication : Application(), ImageLoaderFactory {
         // Which edition this process is (the Google TV app with the OS look on or off), before
         // anything, Hilt's graph and the content providers included, asks
         com.lumera.app.os.NeonOs.load(base)
+        // Neon Tokyo OS: the voice's own process needs nothing of the app's
+        if (voice) return
         // Neon Tokyo OS: come back to from a newer version, what that one laid ready for this one
         // is taken before anything reads a setting or opens the database
         com.lumera.app.os.OsHandover.take(base)
@@ -53,8 +55,12 @@ class LumeraApplication : Application(), ImageLoaderFactory {
         }
     }
 
+    /** This is the process the assistant hears and speaks in, and nothing else. */
+    private val voice by lazy { android.os.Build.VERSION.SDK_INT >= 28 && getProcessName().endsWith(":voice") }
+
     override fun onCreate() {
         super.onCreate()
+        if (voice) return
         // Neon Tokyo OS: the box's health journal (crashes, freezes, why the process last ended)
         com.lumera.app.os.OsHealth.start(this)
         // Neon Tokyo OS: ACRA's report sender runs in a process of its own after a crash; it needs

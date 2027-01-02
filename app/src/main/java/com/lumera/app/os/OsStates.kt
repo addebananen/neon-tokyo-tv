@@ -39,6 +39,7 @@ internal object OsStates {
         // (every other one of the kind, by where it lives: run 1113 ended on one that a worker made as Home
         // came up, and any of them could be the next. OsStatesTest says which is missing)
         val more = listOf<Any>(
+            com.lumera.app.assist.Assist, com.lumera.app.assist.AssistTimers, com.lumera.app.assist.Calendars, com.lumera.app.assist.Island, com.lumera.app.assist.PcLink,
             com.lumera.app.control.CcShown,
             com.lumera.app.dojo.DojoProgress, com.lumera.app.dojo.DojoSongs, com.lumera.app.dojo.LetRing,
             com.lumera.app.jam.Jam, com.lumera.app.jam.JamEcho, com.lumera.app.jam.JamRoots, com.lumera.app.jam.JamSongHud, com.lumera.app.jam.MyAxe,
@@ -58,6 +59,6 @@ internal object OsStates {
             com.lumera.app.overlay.GameBar,
         )
         OsGames.states()
-        return all.size + more.size + listOf<Any>(com.lumera.app.jam.JamSong, com.lumera.app.jam.JamSongs, com.lumera.app.jam.JamKnock, com.lumera.app.launcher.glass.DeepBlueTide, OsVersions, GameFaces, RetroLeft, com.lumera.app.launcher.CaptureUse, com.lumera.app.launcher.LastKept, com.lumera.app.launcher.CaptureShapes).size
+        return all.size + more.size + listOf<Any>(com.lumera.app.jam.JamSong, com.lumera.app.jam.JamSongs, com.lumera.app.jam.JamKnock, com.lumera.app.launcher.glass.DeepBlueTide, OsVersions, GameFaces, GameSeal, RetroLeft, com.lumera.app.launcher.CaptureUse, com.lumera.app.launcher.LastKept, com.lumera.app.launcher.CaptureShapes).size
     }
 }

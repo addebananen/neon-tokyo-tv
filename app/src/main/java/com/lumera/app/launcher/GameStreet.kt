@@ -1,5 +1,6 @@
 package com.lumera.app.launcher
 
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.draw.drawWithContent
@@ -136,15 +137,14 @@ internal fun NeonSign(s: GameSign, last: com.lumera.app.overlay.GameCapture.Capt
                 // What was last seen there, behind the dark glass: the street remembers where one has been
                 CaptureShapes.changed
                 Box(Modifier.fillMaxSize().drawBehind { drawRect(Color(0xFF050A1A).copy(alpha = if (pic != null) 0.72f else 0.5f)) })
-                // (across all of the sign, as wide as it is: a strip beside the words was a scrap nobody could
-                // read; visual critic 16. The night over it is deep behind the words and lifts after them)
+                // (at its far end, whole from top to foot in the shape its TV gave it, melting into the dark towards
+                // the words: across all of the sign under a deep night it was half a logo; visual critic 18)
                 if (pic != null) HungPicture(
                     pic, CaptureShapes.of(last),
-                    Modifier.fillMaxSize().graphicsLayer { alpha = 0.5f + 0.4f * power.value }.drawWithContent {
+                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().aspectRatio(CaptureShapes.of(last).aspect.coerceIn(1f, 1.5f)).graphicsLayer { alpha = 0.55f + 0.45f * power.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
                         drawContent()
-                        val words = (wordsEnd.toPx() / size.width).coerceIn(0.3f, 0.8f)
-                        val night = Color(0xFF050A1A)
-                        drawRect(Brush.horizontalGradient(0f to night.copy(alpha = 0.86f), words + 0.04f to night.copy(alpha = 0.84f), (words + 0.26f).coerceAtMost(0.98f) to night.copy(alpha = 0.24f), 1f to night.copy(alpha = 0.1f)))
+                        drawRect(Brush.horizontalGradient(// (the end of a long name still stands on dark glass)
+                            0f to Color.Transparent, 0.5f to Color.Black.copy(alpha = 0.3f), 1f to Color.Black, startX = 0f, endX = size.width * 0.78f), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                     }
                 )
                 Box(Modifier.fillMaxSize().drawBehind {
@@ -159,10 +159,15 @@ internal fun NeonSign(s: GameSign, last: com.lumera.app.overlay.GameCapture.Capt
                     val i = 1.dp.toPx()
                     val round = CornerRadius((look.corner.toPx() - i).coerceAtLeast(4.dp.toPx()))
                     fun ring(w: Float, of: Color) = drawRoundRect(of, topLeft = Offset(i, i), size = Size(size.width - i * 2f, size.height - i * 2f), cornerRadius = round, style = Stroke(w))
-                    ring(14.dp.toPx(), own.copy(alpha = 0.05f + 0.09f * p))
-                    ring(9.dp.toPx(), own.copy(alpha = 0.07f + 0.13f * p))
-                    ring(5.dp.toPx(), own.copy(alpha = 0.1f + 0.22f * p))
-                    ring(1.8.dp.toPx(), lerp(lerp(own, Color(0xFF8C9BB8), 0.5f).copy(alpha = 0.38f), lerp(own, Color.White, 0.6f), (p * 1.4f).coerceAtMost(1f)))
+                    // (burning only where one stands: four frames lit at once shouted each other down; whole-OS
+                    // round 69. At rest the mark alone says whose it is, and how much it has been played)
+                    val near = ((p - rest) / (1f - rest).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                    if (near > 0f) {
+                        ring(14.dp.toPx(), own.copy(alpha = 0.14f * near))
+                        ring(9.dp.toPx(), own.copy(alpha = 0.2f * near))
+                        ring(5.dp.toPx(), own.copy(alpha = 0.32f * near))
+                    }
+                    ring((1f + 0.8f * near).dp.toPx(), lerp(lerp(own, Color(0xFF8C9BB8), 0.72f).copy(alpha = 0.26f), lerp(own, Color.White, 0.6f), near))
                 })
             }
         }

@@ -45,9 +45,15 @@ internal object PhoneCard {
     /** The last picture made, by its word. */
     @Volatile private var kept: Pair<String, ByteArray>? = null
 
+    /** What a phone was last told of: it may ask for that picture just after its line went quiet, when nobody listens to the players. */
+    @Volatile private var told: Track? = null
+
+    fun told(t: Track) { told = t }
+
     /** The picture of what plays, as a JPEG, if it still is the one called [id]. Blocks: never on the main thread. */
-    fun art(context: Context, t: Track?, id: String?): ByteArray? {
-        val word = t?.let(::artId) ?: return null
+    fun art(context: Context, now: Track?, id: String?): ByteArray? {
+        val t = now?.takeIf { id == null || artId(it) == id } ?: told ?: return null
+        val word = artId(t) ?: return null
         if (id != null && id != word) return null
         kept?.let { (k, bytes) -> if (k == word) return bytes }
         synchronized(this) {

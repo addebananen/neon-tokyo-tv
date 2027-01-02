@@ -309,7 +309,7 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
             com.lumera.app.launcher.PhoneSeats.of(context, b.get("who")?.asStringOrNull()),
             com.lumera.app.overlay.Handed.name(b.get("name")?.asStringOrNull()), title,
             com.lumera.app.overlay.Handed.art(b.get("art")?.asStringOrNull(), link)
-        )
+        ).also { com.lumera.app.overlay.Handed.last = it }
     }
 
     private fun photo(session: IHTTPSession): Response = when (val r = com.lumera.app.remote_input.PhotoIntake.take(context, session)) {

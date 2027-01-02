@@ -123,9 +123,15 @@ private fun Face(a: YtVideo, chosen: Boolean, making: Boolean, modifier: Modifie
                     .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             ) {
                 // (their initial on a colour of their own until the picture is here: a row of empty discs; whole-OS critic round 64)
-                Box(Modifier.fillMaxSize().clip(CircleShape).background(androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(a.title), Yt.Raised, 0.55f)), contentAlignment = Alignment.Center) {
-                    Text(a.title.trim().take(1).uppercase(), style = Yt.body(30.sp, Color.White.copy(alpha = 0.7f), FontWeight.Medium), maxLines = 1)
-                    AsyncImage(a.thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().clip(CircleShape).background(Color(0xFF141B2A)), contentAlignment = Alignment.Center) {
+                    // (a night disc, all alike, and the letter only where the picture is long in coming: the tab
+                    // opened as a row of coloured letters; looks critic round 79)
+                    var there by remember(a.id) { mutableStateOf(false) }
+                    var late by remember(a.id) { mutableStateOf(false) }
+                    LaunchedEffect(a.id) { kotlinx.coroutines.delay(1_500); late = true }
+                    if (late && !there) Text(a.title.trim().take(1).uppercase(), style = Yt.body(30.sp, Color.White.copy(alpha = 0.6f), FontWeight.Medium), maxLines = 1)
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    AsyncImage(remember(a.thumb) { coil.request.ImageRequest.Builder(ctx).data(a.thumb).crossfade(160).build() }, null, contentScale = ContentScale.Crop, onSuccess = { there = true }, modifier = Modifier.fillMaxSize())
                 }
                 // (chosen: a white ring inside the picture's edge, clear of the focus's own round it, and a tick)
                 Box(Modifier.fillMaxSize().drawBehind {

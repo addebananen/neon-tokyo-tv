@@ -467,7 +467,7 @@ object PhoneRemote {
         appLabel(t.packageName)?.let { addProperty("app", it) }
         addProperty("kind", PhoneCard.kind(t, app.packageName))
         // (the word for its picture: /api/art?id= has it)
-        PhoneCard.artId(t)?.let { addProperty("art", it) }
+        PhoneCard.artId(t)?.let { addProperty("art", it); PhoneCard.told(t) }
         if (t.upNext != null || t.queue.isNotEmpty()) addProperty("next", true)
         // (one that only waits for its picture is not paused: the phone's button stays Pause)
         addProperty("on", t.playing || t.loading)

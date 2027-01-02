@@ -305,7 +305,7 @@ internal class NowPlayingHub private constructor(private val context: Context) {
         var pickPlaying = false
         for (w in watched) {
             val meta = w.meta ?: continue
-            if (title(meta).isNullOrEmpty()) continue
+            if (title(w, meta).isNullOrEmpty()) continue
             val playing = w.state?.state == PlaybackState.STATE_PLAYING
             if (pick == null || (playing && !pickPlaying)) {
                 pick = w to meta
@@ -323,9 +323,9 @@ internal class NowPlayingHub private constructor(private val context: Context) {
         val (w, meta) = pick
         current = w.controller
         val state = w.state
-        val title = title(meta)!!
+        val title = title(w, meta) ?: return
         val artist = (meta.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE))
-            ?.trim()?.takeIf { it.isNotEmpty() }
+            ?.trim()?.takeIf { it.isNotEmpty() } ?: if (title(meta).isNullOrEmpty()) ownVideo(w)?.channel?.takeIf { it.isNotBlank() } else null
         val album = meta.getString(MediaMetadata.METADATA_KEY_ALBUM)?.trim()?.takeIf { it.isNotEmpty() }
         val artUri = (meta.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
             ?: meta.getString(MediaMetadata.METADATA_KEY_ART_URI)
@@ -435,6 +435,19 @@ internal class NowPlayingHub private constructor(private val context: Context) {
         }
         bitmap.prepareToDraw()
         return bitmap
+    }
+
+    /** What the app calls it; the OS's own YouTube also by the name that came after a video a phone sent by its link alone had begun. */
+    private fun title(w: Watched, meta: MediaMetadata): String? =
+        title(meta)?.takeIf { it.isNotEmpty() } ?: ownVideo(w)?.let { v -> v.title.ifBlank { v.video?.title.orEmpty() } }?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun ownVideo(w: Watched) =
+        if (com.lumera.app.os.NeonOs.active && w.controller.packageName == context.packageName && android.os.Build.VERSION.SDK_INT >= 29 && w.controller.tag.contains("neon-youtube"))
+            com.lumera.app.youtube.YtPlayback.state.value else null
+
+    /** The OS's own YouTube learned the name of what it plays. */
+    fun named() {
+        handler.post { if (listening) refresh() }
     }
 
     private fun title(meta: MediaMetadata): String? =

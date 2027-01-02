@@ -2257,6 +2257,19 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # (the video opens as itself, with its name for a moment; a key brings the deck: gap critic, 25 Dec)
   key DPAD_DOWN; sleep 0.8
   yshot yt-playing
+  # (the frame it stands on, kept: paused, Play says so after a moment, OK held takes it; again takes it back; critic round 79)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei controls_hold 40 > /dev/null 2>&1; sleep 1.5
+  key MEDIA_PAUSE; sleep 3.5
+  yshot yt-frame-hint
+  adb shell input keyevent --longpress DPAD_CENTER; sleep 0.5
+  yshot yt-frame-kept
+  yt_log | grep -qE "frames: .* kept," || echo "::warning::Play held did not keep the frame"
+  adb shell input keyevent --longpress DPAD_CENTER; sleep 1
+  yt_log | grep -qE "frames: .* let go" || echo "::warning::Play held again did not take the frame back"
+  adb shell input keyevent --longpress DPAD_CENTER; sleep 3
+  # (the deck let go of again: held on, the scrub's presses walked along its buttons, run 1160)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei controls_hold 0 > /dev/null 2>&1; sleep 1
+  key MEDIA_PLAY; sleep 1
   # left alone they go after five seconds: the video and nothing over it
   sleep 7
   yshot yt-clear
@@ -2265,6 +2278,8 @@ if [ ${#YTS[@]} -gt 0 ]; then
   rpb=$(yt_log | grep -c "remote play: kept playing" || true)
   adb shell input keyevent 126; sleep 2
   [ "$(yt_log | grep -c "remote play: kept playing" || true)" -gt "$rpb" ] || echo "::warning::The remote's Play key on a playing video did not keep it playing ($(yt_log | grep -E "remote (play|pause)" | tail -n 2 | tr '\n' ' ' | cut -c1-200))"
+  # (the deck that key showed goes first: the next arrow is to call up the line, not walk along the buttons)
+  sleep 5
 else
   sleep 16
   for i in 1 2 3; do
@@ -3039,6 +3054,21 @@ grep -qE "Nature, Long: [1-9]" "$OUT/yt-explore.txt" || echo "::warning::Explore
 key BACK; sleep 1
 # (YouTube took its Trending page away in 2025 and run 557's came back empty: any of the four counts)
 grep -qE "explore: [A-Za-z]+ [1-9]" "$OUT/yt-explore.txt" || echo "::warning::Explore found no rows on any of its pages"
+# (frames kept out of videos, all of them hung together; then a row of the Library; critic round 79)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab home > /dev/null 2>&1; sleep 5
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei frames_seed 14 > /dev/null 2>&1
+for i in $(seq 1 15); do sleep 1; yt_log | grep -q "there for the test" && break; done
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez frames_page true > /dev/null 2>&1; sleep 3
+yshot yt-frames
+key DPAD_DOWN; key DPAD_RIGHT; sleep 1
+yshot yt-frames-second
+fn=$(yt_log | grep -c "frames: .* let go" || true)
+adb shell input keyevent --longpress DPAD_CENTER; sleep 1.8
+yshot yt-frames-menu
+key DPAD_DOWN DPAD_DOWN DPAD_CENTER; sleep 1.5
+yshot yt-frames-let-go
+[ "$(yt_log | grep -c "frames: .* let go" || true)" -gt "$fn" ] || echo "::warning::A kept frame could not be let go from its menu"
+key BACK; sleep 1
 # Library signed out: what this TV kept, the videos begun here first (function critic round 18)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab library > /dev/null 2>&1
 sleep 5
@@ -3591,6 +3621,12 @@ key DPAD_RIGHT; sleep 2.5
 yshot ytm-look-record
 key DPAD_RIGHT; sleep 5
 yshot ytm-look-wall
+# (the wall hangs three ways, Up and Down go through them; critic round 79)
+key DPAD_DOWN; sleep 3
+yshot ytm-look-wall-mixed
+key DPAD_DOWN; sleep 3
+yshot ytm-look-wall-tilted
+yt_log | grep -q "rest look: the wall hung tilted" || echo "::warning::The wall at rest did not hang another way"
 key DPAD_CENTER; sleep 1.5
 yt_log | grep -q "rest look: wall, kept" || echo "::warning::OK did not keep the look chosen for the resting screen"
 key DPAD_DOWN; sleep 1.5
@@ -4344,7 +4380,14 @@ if card_menu "Put in your row" 4 && mark_pick "Put in your row"; then
   else
     echo "::warning::No card in a row of one's own could be taken up ($(menu_rows | cut -c1-240))"
   fi
-  if card_menu "Name this row" 1 DPAD_LEFT && menu_pick "Name this row"; then
+  if card_menu "Larger cards in this row" 1 DPAD_LEFT && menu_pick "Larger cards in this row"; then
+    key DPAD_CENTER; sleep 1.5
+    yshot yt-mine-row-large
+    yt_log | grep -q "mine: your row in larger" || echo "::warning::A row of one's own did not take larger cards"
+  else
+    echo "::warning::A row of one's own did not offer larger cards ($(menu_rows | cut -c1-240))"
+  fi
+  if card_menu "Its name and colour" 1 DPAD_LEFT && menu_pick "Its name and colour"; then
     key DPAD_CENTER; sleep 1.5
     yshot yt-mine-row-naming
     for i in $(seq 1 30); do echo DEL; done | xargs adb shell input keyevent

@@ -93,6 +93,7 @@ class YouTubeActivity : ComponentActivity() {
         YtNewMusic.init(this)
         YtMarks.init(this)
         YtMine.init(this)
+        YtFrames.init(this)
         // (what Home itself has, for a video with nothing said to come after it; critic round 77)
         // (both let go of in onDestroy: run 1105's health found every YouTube screen closed still held by them)
         if (NeonOs.active) com.lumera.app.youtube.ui.YtCardMenu.ledBy = ledBy
@@ -408,6 +409,7 @@ class YouTubeActivity : ComponentActivity() {
                                 if (NeonOs.active && YtPlayback.state.value.problem?.let { YtPlayback.wantsSignIn(it) } == true) YtPlayback.retry(this@YouTubeActivity)
                             })
                             YtScreen.LinkPhone -> com.lumera.app.youtube.ui.YtLinkPhoneScreen()
+                            YtScreen.Frames -> com.lumera.app.youtube.ui.YtFramesPage(model, open)
                             YtScreen.MoveIn -> com.lumera.app.youtube.ui.YtMoveInPage(
                                 onMove = {
                                     YtMoveIn.start()
@@ -612,7 +614,11 @@ class YouTubeActivity : ComponentActivity() {
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
         // (Neon Tokyo OS: an arrow or OK that no screen took while the player shows: nothing held the focus)
         if (NeonOs.active && event.repeatCount == 0 && model.stack.value.lastOrNull() == YtScreen.Player &&
-            keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_CENTER) keyUnderScreen("key $keyCode (no screen)")
+            keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_CENTER) {
+            // (the press after one held: the button has the focus and takes the lift)
+            if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER && com.lumera.app.youtube.ui.OkHeld.fresh) com.lumera.app.youtube.ui.OkHeld.fresh = false
+            else keyUnderScreen("key $keyCode (no screen)")
+        }
         // Up that no page used (focus already at the top) brings the corner video back
         if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP && event.repeatCount == 0 && mini.value &&
             model.pendingAdd.value == null && !model.partySheet.value && model.renaming.value == null
@@ -763,6 +769,7 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.CardAction.LeaveRowOut -> menu.row?.leave?.invoke()
             com.lumera.app.youtube.ui.CardAction.CarryCard -> menu.row?.card?.invoke(video)
             com.lumera.app.youtube.ui.CardAction.NameRow -> menu.row?.call?.invoke()
+            com.lumera.app.youtube.ui.CardAction.LargeRow -> YtMine.setLarge(!YtMine.large())
             com.lumera.app.youtube.ui.CardAction.BringRows -> { menu.row?.back?.invoke(); model.toast("Every row is back") }
             com.lumera.app.youtube.ui.CardAction.Door -> {
                 val there = YtMine.byDoor(video.id)
@@ -1054,7 +1061,10 @@ class YouTubeActivity : ComponentActivity() {
                 YtLocalLists.dropList(key)
                 model.toast("“${name.take(40)}” deleted from this TV")
             } }
-            com.lumera.app.youtube.ui.CardAction.Forget -> if (NeonOs.active && video.id == YtSession.CARD) {
+            com.lumera.app.youtube.ui.CardAction.Forget -> if (NeonOs.active && video.id.startsWith(YtFrames.CARD)) {
+                YtFrames.of(video.id)?.let { YtFrames.drop(it.key) }
+                model.toast("That frame is let go")
+            } else if (NeonOs.active && video.id == YtSession.CARD) {
                 YtSession.forget()
                 model.toast("That music is let go")
             } else {
@@ -1200,10 +1210,28 @@ class YouTubeActivity : ComponentActivity() {
             } }
             com.lumera.app.youtube.ui.CardAction.ClearAccount -> com.lumera.app.youtube.ui.YtCardMenu.account?.let { clearWatched(it) }
             // (done already, in [ownMove])
-            com.lumera.app.youtube.ui.CardAction.CarryCard, com.lumera.app.youtube.ui.CardAction.NameRow,
+            com.lumera.app.youtube.ui.CardAction.CarryCard, com.lumera.app.youtube.ui.CardAction.NameRow, com.lumera.app.youtube.ui.CardAction.LargeRow,
             com.lumera.app.youtube.ui.CardAction.CarryRow, com.lumera.app.youtube.ui.CardAction.LeaveRowOut, com.lumera.app.youtube.ui.CardAction.BringRows,
             com.lumera.app.youtube.ui.CardAction.Door, com.lumera.app.youtube.ui.CardAction.Hang, com.lumera.app.youtube.ui.CardAction.ListCover, com.lumera.app.youtube.ui.CardAction.OwnName,
             com.lumera.app.youtube.ui.CardAction.OwnRow, com.lumera.app.youtube.ui.CardAction.LeadHome -> Unit
+            // (a copy of it, for the TV's own photos: the wall behind Home, the screensaver's collages)
+            com.lumera.app.youtube.ui.CardAction.ToPhotos -> YtFrames.of(video.id)?.let { f ->
+                model.toast("It is among your photos")
+                lifecycleScope.launch {
+                    val added = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching {
+                            val copy = java.io.File(f.file).copyTo(java.io.File(cacheDir, "frame-${f.key}.jpg"), overwrite = true)
+                            com.lumera.app.album.AlbumStore.add(applicationContext, copy, copy.name, f.key)
+                        }.getOrNull()
+                    }
+                    when (added) {
+                        is com.lumera.app.album.AlbumStore.Added.In -> Unit
+                        is com.lumera.app.album.AlbumStore.Added.Twice -> model.toast("It was among your photos already")
+                        com.lumera.app.album.AlbumStore.Added.Full -> model.toast("Your photos are full, so it stayed here")
+                        else -> model.toast("It couldn\u2019t be put among your photos")
+                    }
+                }
+            } ?: Unit
             com.lumera.app.youtube.ui.CardAction.FromFirst -> {
                 model.toast("Finding the first one\u2026")
                 pageAsk("first ${video.id}") { was ->
@@ -1243,7 +1271,8 @@ class YouTubeActivity : ComponentActivity() {
     private fun saidAtOnce(said: String, ask: suspend () -> Boolean) {
         model.toast(said)
         // (on the app's own scope: leaving YouTube meanwhile neither stops it nor loses the putting back)
-        saveScope.launch { if (!ask()) model.toast("YouTube didn\u2019t take it, try again") }
+        // (with this screen gone its toast is gone too: the next one says it; critic round 79)
+        saveScope.launch { if (!ask()) "YouTube didn\u2019t take it, try again".let { if (isDestroyed) YtPlayback.say(it) else model.toast(it) } }
     }
 
     /**
@@ -1587,6 +1616,19 @@ class YouTubeActivity : ComponentActivity() {
 
     /** [plain]: OK on a card, which Account's "Picking while something plays" is about; a menu's Play or a button's always plays. */
     private fun openCard(video: YtVideo, row: YtRow?, music: Boolean, plain: Boolean = false) {
+        // (with no network a card that stands back opened a player that could only fail; critic round 79)
+        if (NeonOs.active && plain && video.playable && video.id.length == 11 && YtPlayback.offline.value && !YtPlayback.onlineNow() && !YtAhead.ready(video.id)) {
+            model.toast("No network, and this one isn\u2019t on this TV")
+            return
+        }
+        // Neon Tokyo OS: a frame kept out of a video: that video, at that very second ([YtFrames])
+        if (NeonOs.active && video.id.startsWith(YtFrames.CARD)) {
+            val f = YtFrames.of(video.id) ?: return
+            val s = YtPlayback.state.value
+            if (s.video?.id == f.video.id && s.problem == null && !s.music) { openCard(f.video, null, false, plain); YtPlayback.player(this).seekTo(f.atMs) }
+            else { YtPlayback.startAt(f.video.id, f.atMs); openCard(f.video, null, false, plain) }
+            return
+        }
         // (its page begins with the picture and the words the card has: [YtPagesKept])
         if (NeonOs.active && !video.playable) YtPagesKept.saw(video)
         // (which of Home's shelves, or Explore's subjects, one watches from: [YtShelves])
@@ -2260,6 +2302,24 @@ class YouTubeActivity : ComponentActivity() {
             if (model.stack.value.lastOrNull() != YtScreen.NowPlaying && YtPlayback.state.value.video != null) model.push(YtScreen.NowPlaying)
             lifecycleScope.launch { delay(700); com.lumera.app.youtube.ui.restLookAsked.tryEmit(Unit) }
         }
+        // Neon Tokyo OS test hook: so many frames kept, out of what Home shows, in the shapes videos have; and their page
+        if (intent?.hasExtra("frames_seed") == true && ciBox) {
+            val many = intent.getIntExtra("frames_seed", 0)
+            intent.removeExtra("frames_seed")
+            val from = model.home.value.rows.flatMap { it.items }.filter { it.playable && it.id.length == 11 && !it.isShorts }.distinctBy { it.id }.take(many)
+            lifecycleScope.launch {
+                from.forEachIndexed { i, v ->
+                    val r = coil.Coil.imageLoader(this@YouTubeActivity).execute(coil.request.ImageRequest.Builder(this@YouTubeActivity).data("https://i.ytimg.com/vi/${v.id}/hq720.jpg").size(1280, 720).allowHardware(false).build())
+                    val b = ((r as? coil.request.SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@forEachIndexed
+                    val shape = listOf(16f / 9f, 2.39f, 16f / 9f, 4f / 3f, 1.85f, 16f / 9f, 9f / 16f)[i % 7]
+                    val w = minOf(b.width, (b.height * shape).toInt())
+                    val h = minOf(b.height, (w / shape).toInt())
+                    YtFrames.keep(v, v.title, v.channel, 61_000L * (i + 1), android.graphics.Bitmap.createBitmap(b, (b.width - w) / 2, (b.height - h) / 2, w, h))
+                }
+                android.util.Log.i("NeonYouTube", "frames: ${YtFrames.now().size} there for the test")
+            }
+        }
+        if (intent?.getBooleanExtra("frames_page", false) == true && ciBox) { intent.removeExtra("frames_page"); model.push(YtScreen.Frames) }
         // Neon Tokyo OS test hook: the record at rest on side A or B (it turns over from A to B)
         if (intent?.hasExtra("rest_side") == true && ciBox) { com.lumera.app.youtube.ui.restSideB = intent.getStringExtra("rest_side") == "b"; intent.removeExtra("rest_side") }
         // Neon Tokyo OS test hook: Now Playing at rest (the CI's shot of it)
@@ -2748,10 +2808,13 @@ class YouTubeActivity : ComponentActivity() {
             private var skip = cm.activeNetwork != null
             private var checked = true
             // Neon Tokyo OS: the network gone while music plays: how far it goes on by itself ([YtAhead])
-            override fun onLost(network: android.net.Network) {
-                if (com.lumera.app.os.NeonOs.active) lifecycleScope.launch {
+            override fun onLost(network: android.net.Network) { if (com.lumera.app.os.NeonOs.active) gone() }
+            private var goneJob: kotlinx.coroutines.Job? = null
+            private fun gone() {
+                if (goneJob?.isActive == true) return
+                goneJob = lifecycleScope.launch {
                     delay(3_000)
-                    if (!YtPlayback.onlineNow()) { YtPlayback.offline(true); offlineSaid() }
+                    if (!YtPlayback.onlineNow()) { if (!YtPlayback.offline.value) { YtPlayback.offline(true); offlineSaid() } }
                 }
             }
             // (and back, whenever it is checked to reach the internet: a router that took longer than
@@ -2762,6 +2825,8 @@ class YouTubeActivity : ComponentActivity() {
                 val was = checked
                 checked = caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 if (NeonOs.active && checked && !was) back()
+                // (and the line gone behind a router that stays up is a loss as much as the router gone: nothing stood back; critic round 79)
+                if (NeonOs.active && was && !checked) gone()
                 if ((YtPlayback.netAway.value != null || YtPlayback.offline.value) && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) && YtPlayback.onlineNow()) { YtPlayback.netAway(null); YtPlayback.offline(false) }
             }
             override fun onAvailable(network: android.net.Network) {
@@ -2822,6 +2887,8 @@ class YouTubeActivity : ComponentActivity() {
         netWatch = null
         // (a screen opened since has put its own there; what Home last had stays for a song that plays on)
         if (com.lumera.app.youtube.ui.YtCardMenu.ledBy === ledBy) com.lumera.app.youtube.ui.YtCardMenu.ledBy = { false }
+        // (one left open as YouTube was closed stood over the next one, tied to this screen; critic round 79)
+        if (NeonOs.active && isFinishing) com.lumera.app.youtube.ui.YtCardMenu.close()
         com.lumera.app.youtube.ui.YtCardMenu.letGo()
         if (YtPlayback.atHand === atHand) {
             val last = model.home.value.rows

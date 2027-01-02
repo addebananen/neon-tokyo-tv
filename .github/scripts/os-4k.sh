@@ -751,6 +751,10 @@ key DPAD_RIGHT; sleep 3
 # (one Down: the shelf opens on its own Continue playing and Favourites now, visual critic 3)
 g0=$(gv_count); key DPAD_DOWN; gv_wait "$g0"
 shot games-all-classic
+# (and the shelf under it: boxes of every console's shape side by side)
+g0=$(gv_count); key DPAD_DOWN; gv_wait "$g0"; sleep 4
+shot games-all-shelf
+g0=$(gv_count); key DPAD_UP; gv_wait "$g0"
 # OK held on that cover: the game's own options over the view (play, what it plays in, finding
 # its cover again), its box shown whole on the left
 o0=$(adb logcat -d -s GameOptions:I | grep -c "drawn")
@@ -777,7 +781,7 @@ s0=$(adb logcat -d -s GameSearch:I | grep -c "drawn")
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es allgames search:Mar > /dev/null 2>&1
 for _ in $(seq 1 60); do [ "$(adb logcat -d -s GameSearch:I | grep -c "drawn")" -gt "$s0" ] && break; sleep 0.5; done
 adb logcat -d -s GameSearch:I | grep -q " found" || echo "::warning::the game view's search found nothing for its typed name"
-sleep 5
+sleep 14
 shot games-search
 key BACK; sleep 3; key BACK; sleep 3
 # A console's player fetched by the box from libretro's own server and unpacked (the CI's one real
@@ -1481,15 +1485,6 @@ else
   adb logcat -d -s OsBanner:I | tail -n 2 >> "$ps"
   sleep 10
   shot phone-sent-player
-  # what a phone's lock screen shows of the video: its name and its thumbnail, large (phone/, PhoneCard)
-  adb shell cmd notification allow_listener "$PKG/com.lumera.app.launcher.NowPlayingListener" >> "$ps" 2>&1; sleep 2
-  cy=$(curl -s -N -m 6 -H "X-Neon-Key: $k" "$R/api/card" | grep -m1 '^data: '); echo "the phone's card of the video: $cy" >> "$ps"
-  if echo "$cy" | grep -q '"kind":"youtube"'; then
-    ay=$(echo "$cy" | sed -n 's/.*"art":"\([0-9a-f]*\)".*/\1/p')
-    curl -s -m 20 -H "X-Neon-Key: $k" "$R/api/art?id=$ay" > /tmp/card-yt.jpg
-    echo "its thumbnail: $(file -b /tmp/card-yt.jpg | cut -c1-160), $(stat -c %s /tmp/card-yt.jpg) bytes" | tee -a "$ps"
-    file -b /tmp/card-yt.jpg | grep -q JPEG || fail "the phone's card has no thumbnail of the YouTube video"
-  else echo "::warning::the phone's card said nothing of the YouTube video (did it play here?): $cy"; fi
   # A channel's link by its id opens the channel's page in the OS's YouTube (no lookup needed)
   r=$(curl -s -m 15 "$R/api/send?k=$k&url=https://www.youtube.com/channel/UCBR8-60-B28hp2BmDPdntcQ")
   echo "send a channel: $r" >> "$ps"
@@ -1983,6 +1978,29 @@ b=io.BytesIO();i.crop((x,0,x+n,n)).resize((192,192)).save(b,'JPEG',quality=55);p
     echo "the sound that went along: $(stat -c %s "$sp/took.aac") bytes, ${long:-0} s, the tone at ${loud:-none} dB" >> "$pc"
     [ "$((10#${long:-0}))" -ge 15 ] || fail "the sound that went along is ${long:-0} s of 55"
     awk -v d="${loud:--inf}" 'BEGIN { exit !(d + 0 > -40 && d !~ /inf/) }' || fail "the film's tone isn't in the sound that went along (${loud:-none} dB)"
+    # A YouTube video a phone sends by its link alone: YouTube gives a cloud address no streams, so the
+    # same film plays in their place (YouTubeActivity's stand-in); the name is found while it opens and
+    # the thumbnail is YouTube's own. The phone's lock screen says both (phone/, PhoneCard)
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es standin http://localhost:8094/kitchen.mp4 > /dev/null 2>&1; sleep 6
+    ys0=$(adb logcat -d -s NeonYouTube:I | grep -c "stand-in for")
+    r=$(curl -s -m 15 "http://127.0.0.1:18765/api/send?k=$rkey&url=https://youtu.be/aqz-KE-bpKQ"); echo "a video from the phone: $r" >> "$pc"
+    for _ in $(seq 1 60); do [ "$(adb logcat -d -s NeonYouTube:I | grep -c "stand-in for")" -gt "$ys0" ] && break; sleep 1; done
+    for _ in $(seq 1 15); do cy=$(card_ "$rkey"); echo "$cy" | grep -q '"kind":"youtube"' && echo "$cy" | grep -q '"on":true' && break; sleep 2; done
+    echo "the phone's card of the video: $cy" >> "$pc"
+    SHOT_NOW=1 shot phone-card-video
+    if echo "$cy" | grep -q '"kind":"youtube"'; then
+      echo "$cy" | grep -q '"on":true' || echo "::warning::the video on the phone's card never ran: $cy"
+      echo "$cy" | grep -qi 'Big Buck Bunny' || echo "::warning::the phone's card doesn't know the video's name: $cy"
+      ay=$(echo "$cy" | sed -n 's/.*"art":"\([0-9a-f]*\)".*/\1/p')
+      curl -s -m 20 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/art?id=$ay" > /tmp/card-yt.jpg
+      echo "its thumbnail: $(file -b /tmp/card-yt.jpg | cut -c1-160), $(stat -c %s /tmp/card-yt.jpg) bytes" | tee -a "$pc"
+      if file -b /tmp/card-yt.jpg | grep -q JPEG; then cp /tmp/card-yt.jpg "$OUT/phone-card-video-thumb.jpg"; else fail "the phone's card has no thumbnail of the YouTube video"; fi
+      ask key '{"key":"pause"}' "$rkey" > /dev/null; sleep 3
+      card_ "$rkey" | tee -a "$pc" | grep -q '"on":false' || fail "pause on the phone's card did not pause the YouTube video"
+    elif [ "$(adb logcat -d -s NeonYouTube:I | grep -c "stand-in for")" -gt "$ys0" ]; then
+      adb logcat -d -s NeonYouTube:I NowPlaying:V | tail -n 30 >> "$pc"; adb shell dumpsys media_session 2> /dev/null | head -n 60 >> "$pc"
+      fail "a YouTube video plays and the phone's card says nothing of it: $cy"
+    else echo "::warning::the YouTube stand-in never played"; fi
     kill "$ksrv" 2> /dev/null; adb reverse --remove tcp:8094 > /dev/null 2>&1
     key BACK BACK; adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 10
   else

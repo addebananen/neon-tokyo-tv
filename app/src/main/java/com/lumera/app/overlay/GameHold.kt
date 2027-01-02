@@ -39,7 +39,6 @@ import kotlin.math.roundToInt
  */
 internal object GameHold {
     private const val TAG = "GameHold"
-    private const val IN_MS = 120
     private const val OUT_MS = 240
     /** However long it takes: then whatever is under it is seen. A PC's stream has its handshake to go through. */
     private const val LONGEST_MS = 6_000L
@@ -93,11 +92,18 @@ internal object GameHold {
             if (came) {
                 val t = SystemClock.uptimeMillis()
                 if (from == 0L) from = t
-                if (RetroCommand.status(150)?.game != null) { main.postDelayed({ if (window === mine) lift("the game runs") }, 130L); return@thread }
+                if (RetroCommand.status(150)?.game != null) { main.postDelayed({ if (window === mine) lift("the game runs") }, firstPicture(game)); return@thread }
                 if (t - from > MUTE_MS) { main.post { if (window === mine) lift("it says nothing") }; return@thread }
             }
             Thread.sleep(70L)
         }
+    }
+
+    /** From RetroArch naming a game to its first picture: a player that draws by the graphics chip sets that up first, black till then. */
+    private fun firstPicture(of: RetroLibrary.Game?): Long = when (of?.console?.short) {
+        "N64", "PSP", "Dreamcast", "Saturn" -> 850L
+        "PlayStation", "DS", "Mega-CD", "32X", "Arcade" -> 420L
+        else -> 130L
     }
 
     /** A window came to the front ([className] null: only its app is known). */
@@ -146,12 +152,18 @@ internal object GameHold {
 
     @Composable
     private fun Face(look: Look, shown: Boolean) {
-        val a by animateFloatAsState(if (shown) 1f else 0f, tween(if (shown) IN_MS else OUT_MS), label = "GameHold")
+        // (whole in its very first frame, over the same picture in the same place: faded in, a busy moment
+        // left it clear for some frames, and the game's black start was seen through it)
+        var been by remember { mutableStateOf(false) }
+        if (shown) androidx.compose.runtime.SideEffect { been = true }
+        val a by animateFloatAsState(if (shown || !been) 1f else 0f, tween(OUT_MS), label = "GameHold")
+        val stood = remember { booleanArrayOf(false) }
         var slow by remember { mutableStateOf(!look.late) }
         LaunchedEffect(Unit) { if (!slow) { kotlinx.coroutines.delay(1_600); slow = true } }
         val said by animateFloatAsState(if (slow) 1f else 0f, tween(if (look.late) 260 else 0), label = "GameHoldSaid")
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = a }) {
             Canvas(Modifier.fillMaxSize()) {
+                if (!stood[0]) { stood[0] = true; Log.i(TAG, "stands after ${SystemClock.uptimeMillis() - since} ms") }
                 drawRect(Night)
                 drawImage(
                     look.picture,

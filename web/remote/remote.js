@@ -1636,7 +1636,7 @@
       // (a guest's first: it is the safer of the two to show somebody)
       let inviteFor = 'guest';
       const inviteAsked = {};
-      function inviteCode(whom) { return (inviteAsked[whom] ||= api(whom === 'guest' ? 'invite?guest=1' : 'invite').then((r) => { if (!r?.qr) inviteAsked[whom] = null; return r; }, (e) => { inviteAsked[whom] = null; throw e; })); }
+      function inviteCode(whom) { return inviteAsked[whom] || (inviteAsked[whom] = api(whom === 'guest' ? 'invite?guest=1' : 'invite').then((r) => { if (!r?.qr) inviteAsked[whom] = null; return r; }, (e) => { inviteAsked[whom] = null; throw e; })); }
 
       // Neon Tokyo OS: "Share my screen": the TV gets ready for this phone (an Android phone's
       // receiver opens on it, an iPhone's page comes up) and the phone says what to tap next

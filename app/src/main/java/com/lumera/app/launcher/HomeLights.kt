@@ -196,13 +196,13 @@ internal object HomeLights {
         return true
     }
 
-    /** Turns [light] on or off, sets how bright it is (0..1) or its [tone]; true when the hub took it. */
-    suspend fun set(context: Context, light: HomeLight, on: Boolean? = null, brightness: Float? = null, tone: LightTone? = null, fadeMs: Int = 400): Boolean =
+    /** Turns [light] on or off, sets how bright it is (0..1) its [tone] or any colour ([argb]); true when the hub took it. */
+    suspend fun set(context: Context, light: HomeLight, on: Boolean? = null, brightness: Float? = null, tone: LightTone? = null, fadeMs: Int = 400, argb: Int? = null): Boolean =
         withContext(Dispatchers.IO) {
             runCatching {
                 when (light.hub) {
-                    LightHub.Hue -> hueSet(context, light, on, brightness, tone, fadeMs)
-                    LightHub.HomeAssistant -> haSet(context, light, on, brightness, tone, fadeMs)
+                    LightHub.Hue -> hueSet(context, light, on, brightness, tone, fadeMs, argb)
+                    LightHub.HomeAssistant -> haSet(context, light, on, brightness, tone, fadeMs, argb)
                 }
             }.onFailure { Log.w(TAG, "Light change failed", it) }.getOrDefault(false)
         }
@@ -272,7 +272,7 @@ internal object HomeLights {
         return rooms.sortedWith(compareBy({ groups.optJSONObject(it.id)?.optString("type") != "Room" }, { it.id.toIntOrNull() ?: 0 }))
     }
 
-    private fun hueSet(context: Context, light: HomeLight, on: Boolean?, brightness: Float?, tone: LightTone?, fadeMs: Int = 400): Boolean {
+    private fun hueSet(context: Context, light: HomeLight, on: Boolean?, brightness: Float?, tone: LightTone?, fadeMs: Int = 400, argb: Int? = null): Boolean {
         val base = hueBase(context) ?: return false
         val body = JSONObject()
         if (on != null) body.put("on", on)
@@ -282,6 +282,8 @@ internal object HomeLights {
             if (tone.kelvin != null) body.put("ct", (1_000_000 / tone.kelvin).coerceIn(153, 500))
             else rgbToXy(tone.argb).let { (x, y) -> body.put("xy", JSONArray().put(x).put(y)) }
         }
+        // (a colour by its own name, said to the box)
+        if (argb != null) rgbToXy(argb).let { (x, y) -> body.put("on", true).put("xy", JSONArray().put(x).put(y)) }
         // A soft fade, as the Hue app's own switch does
         body.put("transitiontime", (fadeMs / 100).coerceIn(0, 100))
         val answer = send("$base/groups/${light.id}/action", "PUT", body.toString()) ?: return false
@@ -353,7 +355,7 @@ internal object HomeLights {
         return list.sortedBy { it.name.lowercase() }
     }
 
-    private fun haSet(context: Context, light: HomeLight, on: Boolean?, brightness: Float?, tone: LightTone?, fadeMs: Int = 400): Boolean {
+    private fun haSet(context: Context, light: HomeLight, on: Boolean?, brightness: Float?, tone: LightTone?, fadeMs: Int = 400, argb: Int? = null): Boolean {
         val base = prefs(context).getString(HA_URL, null) ?: return false
         val token = prefs(context).getString(HA_TOKEN, null) ?: return false
         val off = on == false && brightness == null && tone == null
@@ -366,6 +368,7 @@ internal object HomeLights {
                 else body.put("rgb_color", JSONArray().put((tone.argb shr 16) and 0xFF).put((tone.argb shr 8) and 0xFF).put(tone.argb and 0xFF))
             }
         }
+        if (!off && argb != null) body.put("rgb_color", JSONArray().put((argb shr 16) and 0xFF).put((argb shr 8) and 0xFF).put(argb and 0xFF))
         val connection = open("$base/api/services/light/${if (off) "turn_off" else "turn_on"}", "POST", token)
         return try {
             connection.doOutput = true

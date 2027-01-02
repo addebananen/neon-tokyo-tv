@@ -19,6 +19,10 @@ rc=$?
 cd ../..
 cp /tmp/neon-shots/*.png shots/ 2>/dev/null
 xcrun simctl spawn "$UDID" log show --info --debug --last 8m --predicate 'subsystem == "com.neontokyo.remote"' --style compact > shots/iphone-app.log 2>/dev/null
+# what iOS itself says of the card's drawing, and whether its process was ended
+xcrun simctl spawn "$UDID" log show --info --last 8m --predicate '(process == "NeonCard" OR process == "chronod" OR process == "liveactivitiesd" OR process == "SpringBoard" OR process == "runningboardd" OR process == "ReportCrash") AND (eventMessage CONTAINS "com.neontokyo.remote.card" OR eventMessage CONTAINS "NeonCard")' --style compact 2>/dev/null | cut -c1-420 | tail -900 > shots/iphone-system.log
+ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i neon | tee -a shots/iphone-system.log
+for f in $(ls -t ~/Library/Logs/DiagnosticReports/NeonCard* 2>/dev/null | head -1); do head -c 6000 "$f" >> shots/iphone-system.log; done
 grep -E "TIMED|error:|Assertion|failed|passed|Test Case" shots/iphone-test.log | sort -u | head -40
 tail -60 shots/iphone-app.log | cut -c1-200
 tail -c 200000 shots/iphone-test.log > shots/t && mv shots/t shots/iphone-test.log

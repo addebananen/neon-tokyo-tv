@@ -60,6 +60,9 @@ class Handed(
 ) {
     val wide: Boolean = art?.contains("ytimg.com/") == true
     var pic by mutableStateOf<ImageBitmap?>(null)
+    /** Its picture's colours alone, for the page that opens under the banner. */
+    var soft by mutableStateOf<ImageBitmap?>(null)
+        private set
     val from: String get() = if (name.isEmpty()) "From your phone" else "From $name"
 
     /** Reads the picture. Up to some seconds: never on the main thread. */
@@ -69,12 +72,17 @@ class Handed(
             c.connectTimeout = 3_000; c.readTimeout = 5_000
             try {
                 val bytes = c.inputStream.use { s -> s.readNBytesUpTo(MOST_BYTES) }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also { b ->
+                    if (!wide) soft = runCatching { kotlinx.coroutines.runBlocking { com.lumera.app.ui.components.ColoursAlone.transform(b, coil.size.Size.ORIGINAL) } }.getOrNull()?.asImageBitmap()
+                }?.asImageBitmap()
             } finally { c.disconnect() }
         }.onFailure { Log.i("OsBanner", "no picture of what was handed over: ${it.javaClass.simpleName}") }.getOrNull()
     }
 
     companion object {
+        /** The one handed over last: the film app's first page is drawn in its colours while its own picture is on its way. */
+        @Volatile var last: Handed? = null
+
         private const val MOST_BYTES = 2_000_000
         private val VIDEO = Regex("https://youtu\\.be/([A-Za-z0-9_-]{11})(\\?.*)?")
 

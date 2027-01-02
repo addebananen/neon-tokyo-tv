@@ -21,7 +21,11 @@ class TvRoute : MediaRoute2ProviderService() {
     override fun onCreate() { super.onCreate(); up = this; tell() }
     override fun onDestroy() { up = null; super.onDestroy() }
 
-    internal fun tell() = runCatching { notifyRoutes(listOf(route())) }.onFailure { Log.w(TAG, "no route: ${it.message}") }
+    internal fun tell() {
+        runCatching { notifyRoutes(listOf(route())) }.onFailure { Log.w(TAG, "no route: ${it.message}") }
+        // (Android 11 reads the card's corner from the joined session, newer ones from the route)
+        runCatching { if (getSessionInfo(SESSION) != null) notifySessionUpdated(session(packageName)) }
+    }
 
     private fun route() = MediaRoute2Info.Builder(ROUTE, TvRoutes.name).addFeature(TvRoutes.FEATURE)
         .setVolumeHandling(MediaRoute2Info.PLAYBACK_VOLUME_VARIABLE).setVolumeMax(TvRoutes.max).setVolume(TvRoutes.level.coerceIn(0, TvRoutes.max)).build()
@@ -66,7 +70,9 @@ object TvRoutes {
         if (Build.VERSION.SDK_INT < 30) return
         val other = tv != name || (loudest > 0 && loudest != max)
         name = tv.ifEmpty { "TV" }; if (loudest > 0) max = loudest; level = now
-        if (joined != null) { if (other) Routes.tell(); return }
+        // (Android may have had the route up before its TV was known by name)
+        if (other) Routes.tell()
+        if (joined != null) return
         joined = runCatching { Routes.join(context.applicationContext) { id = it; then() } }.onFailure { Log.w(TvRoute.TAG, "no router: ${it.message}") }.getOrNull()
     }
 

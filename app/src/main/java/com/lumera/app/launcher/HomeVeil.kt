@@ -1,6 +1,7 @@
 package com.lumera.app.launcher
 
 import android.os.Build
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -438,7 +439,8 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
             if (v >= 1f) {
                 keep.record(IntSize(sw, sh)) { drawLayer(quarter) }
                 keep.alpha = 0f
-                drawLayer(keep)
+                // (and off the screen: on a slow frame its alpha came after it, a small sharp Home in the corner; visual critic 18)
+                translate(-2f * sw, 0f) { drawLayer(keep) }
             }
         } else {
             held[0] = null

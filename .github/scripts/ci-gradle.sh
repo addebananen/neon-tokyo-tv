@@ -6,7 +6,7 @@
 mkdir -p ~/.gradle
 {
   echo "org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
-  echo "kotlin.daemon.jvmargs=-Xmx5g"
+  echo "kotlin.daemon.jvmargs=-Xmx6g"
   echo "org.gradle.parallel=true"
 } >> ~/.gradle/gradle.properties
 cat ~/.gradle/gradle.properties

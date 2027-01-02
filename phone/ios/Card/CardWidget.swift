@@ -88,6 +88,8 @@ private struct LockCard: View {
             ZStack {
                 Cover(s: s)
                 LinearGradient(stops: [.init(color: .black.opacity(0.42), location: 0), .init(color: .black.opacity(0.16), location: 0.3), .init(color: .black.opacity(0.84), location: 1)], startPoint: .top, endPoint: .bottom)
+                // (night right behind the title: a pale sun in the picture took the end of it, critic round 70)
+                LinearGradient(stops: [.init(color: .black.opacity(0.46), location: 0), .init(color: .black.opacity(0.3), location: 0.42), .init(color: .clear, location: 0.78)], startPoint: .leading, endPoint: .trailing)
             }
         }
         .clipped()

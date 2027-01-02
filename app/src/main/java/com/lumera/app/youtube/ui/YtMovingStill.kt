@@ -186,7 +186,7 @@ private val frames = object : LinkedHashMap<String, String>(64, 0.75f, true) {
 internal suspend fun frameOf(context: android.content.Context, id: String, large: Boolean = false): String {
     if (id.length != 11) return ""
     val key = if (large) "$id|large" else id
-    synchronized(frames) { frames[key] }?.let { return it }
+    knownFrame(key)?.let { return it }
     val found = withContext(Dispatchers.Default) {
         val loader = coil.Coil.imageLoader(context)
         var answered = false
@@ -208,8 +208,12 @@ internal suspend fun frameOf(context: android.content.Context, id: String, large
         if (answered) "" else null
     } ?: return ""
     synchronized(frames) { frames[key] = found }
+    if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtSmall.noteFrame(key, found)
     return found
 }
+
+/** ... known already, in this process or from the one before (kept with Home's small pictures). */
+private fun knownFrame(key: String): String? = synchronized(frames) { frames[key] } ?: if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtSmall.frame(key) else null
 
 /** Whether a picture has light enough in it to be seen at all behind words: never the black between two scenes. */
 internal fun litEnough(w: Int, h: Int, light: (Int, Int) -> Int): Boolean =
@@ -229,7 +233,7 @@ internal fun samePicture(a: IntArray, b: IntArray): Boolean = a.size == b.size &
 @Composable
 internal fun frameFor(id: String, large: Boolean = false): String? {
     val context = LocalContext.current.applicationContext
-    var got by remember(id, large) { mutableStateOf(synchronized(frames) { frames[if (large) "$id|large" else id] }) }
+    var got by remember(id, large) { mutableStateOf(knownFrame(if (large) "$id|large" else id)) }
     LaunchedEffect(id, large) { if (got == null) got = frameOf(context, id, large) }
     return got
 }
