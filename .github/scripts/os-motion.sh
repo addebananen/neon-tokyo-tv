@@ -2189,6 +2189,8 @@ if [ ${#YTS[@]} -gt 0 ]; then
   rpb=$(yt_log | grep -c "remote play: kept playing" || true)
   adb shell input keyevent 126; sleep 2
   [ "$(yt_log | grep -c "remote play: kept playing" || true)" -gt "$rpb" ] || echo "::warning::The remote's Play key on a playing video did not keep it playing ($(yt_log | grep -E "remote (play|pause)" | tail -n 2 | tr '\n' ' ' | cut -c1-200))"
+  # (the deck that key showed goes first: the next arrow is to call up the line, not walk along the buttons)
+  sleep 5
 else
   sleep 16
   for i in 1 2 3; do

@@ -468,6 +468,19 @@ fun YtPlayerScreen(
         toBar[0] = false
         returnTo[0] = null
     }
+    // (the deck up and the focus on none of it: put away and called up within one frame the asking above never
+    // began again, and the arrows wound a line that was not lit; seen in run 1163)
+    if (os) LaunchedEffect(controls, deckFocus, menu, upNext, browse, now.problem) {
+        if (!controls || deckFocus || menu != null || upNext || browse || now.problem != null) return@LaunchedEffect
+        delay(900)
+        repeat(4) {
+            if (covered()) return@LaunchedEffect
+            val onLine = seekBubble != null
+            runCatching { (if (onLine) bar else playButton).requestFocus() }
+            android.util.Log.i("YtPlayer", "focus: the deck stood without it, given to ${if (onLine) "the line" else "Play"}")
+            delay(700)
+        }
+    }
 
     // (Neon Tokyo OS: a panel opened with OK held down: that press's repeats and its lift are not for its rows)
     val okHeld = remember { booleanArrayOf(false) }
@@ -780,8 +793,8 @@ fun YtPlayerScreen(
                     // (Neon Tokyo OS: the bar is called up and hasn't got the focus yet, a frame or two:
                     // a second Right fell through to nobody and was lost; speed critic round 28)
                     else if (os && controls && !deckFocus && !sheet && atRoot[0]) when (e.key) {
-                        Key.DirectionLeft -> { seekBy(-(if (repeat > 8) 30_000L else 10_000L)); true }
-                        Key.DirectionRight -> { seekBy(if (repeat > 8) 30_000L else 10_000L); true }
+                        Key.DirectionLeft -> { seekBy(-(if (repeat > 8) 30_000L else 10_000L)); runCatching { bar.requestFocus() }; true }
+                        Key.DirectionRight -> { seekBy(if (repeat > 8) 30_000L else 10_000L); runCatching { bar.requestFocus() }; true }
                         Key.DirectionCenter, Key.Enter -> { runCatching { playButton.requestFocus() }; true }
                         else -> false
                     }
