@@ -737,7 +737,8 @@ private fun ShelfTitle(name: String, video: Boolean) {
                 // (a video's: smaller and in a narrower block, critic h4 found two 700 px lines of it)
                 // (h10: beside its subtitle the title stands larger and bolder, so the two never
                 // read as one size: 30 sp semibold over a 19 sp regular line)
-                fontFamily = OutfitFamily, fontSize = if (sub != null) 30.sp else if (video) 25.sp else 32.sp, lineHeight = if (sub != null) 36.sp else if (video) 31.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+                fontFamily = OutfitFamily, // (one size for every title, on two lines where it needs them: three sizes came by in one shelf, h18)
+                fontSize = 28.sp, lineHeight = if (sub != null || video) 34.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
                 fontWeight = if (sub != null) FontWeight.SemiBold else FontWeight.Medium, color = Color.White,
                 textAlign = if (video) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Unspecified,
                 // (two lines of near even length, as a heading is set: h6 read "Movie" alone on the second)

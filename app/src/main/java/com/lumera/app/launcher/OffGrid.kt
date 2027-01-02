@@ -32,6 +32,9 @@ internal object OffGrid {
         return 1f - ((out - at) / 0.14f).coerceIn(0f, 1f)
     }
 
+    /** What is left of the light that goes last. */
+    fun last(): Float = 1f - ((out - 0.88f) / 0.12f).coerceIn(0f, 1f)
+
     /** Whether the app on a tile has nothing to show without the network: one the catalogue knows as a service, never one of the box's own. */
     fun needs(slot: HomeSlot): Boolean = slot.known != null && HomeExtraApps.of(slot.key) == null
 }

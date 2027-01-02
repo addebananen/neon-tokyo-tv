@@ -65,8 +65,10 @@ internal fun BoxScope.CityView(c: CityNow, size: BoardSize, dim: Float = 0f, hom
                 drawCircle(Color(0xFFFFF6E2), r * 0.72f, sunAt)
             }
             far.draw(this, inkFar, 0f, u)
-            if (dark > 0f && mark.lamp != null) drawCircle(Brush.radialGradient(listOf(mark.lamp.copy(alpha = 0.42f * dark), Color.Transparent), glowAt, tall * 0.75f), tall * 0.75f, glowAt)
-            mark.draw(this, mx, ground, tall, ink, dark)
+            // (what the city is known by goes dark last, and is lit again first)
+            val lamps = dark * OffGrid.last()
+            if (lamps > 0f && mark.lamp != null) drawCircle(Brush.radialGradient(listOf(mark.lamp.copy(alpha = 0.42f * lamps), Color.Transparent), glowAt, tall * 0.75f), tall * 0.75f, glowAt)
+            mark.draw(this, mx, ground, tall, ink, lamps, dark)
             near.draw(this, ink, dark, u)
             window?.let { r ->
                 drawCircle(Brush.radialGradient(listOf(BoardWarm.copy(alpha = 0.36f + 0.44f * dark), Color.Transparent), r.center, 14f * u), 14f * u, r.center)
@@ -126,14 +128,14 @@ private fun houses(seed: Long, w: Float, ground: Float, u: Float, dense: Float, 
 
 /** What a city is known by: its [body] on a unit square (x -0.5..0.5, y 0 at the ground to 1 at the top), how tall it stands, and the light it wears at night. */
 private class Landmark(val height: Float, val lamp: Color?, val body: Path, val lines: Path? = null, val lit: Path? = null, val pale: Boolean = false) {
-    fun draw(s: DrawScope, x: Float, ground: Float, tall: Float, ink: Color, dark: Float) = with(s) {
+    fun draw(s: DrawScope, x: Float, ground: Float, tall: Float, ink: Color, dark: Float, night: Float) = with(s) {
         val m = androidx.compose.ui.graphics.Matrix().apply { translate(x, ground); scale(tall, -tall) }
         fun placed(p: Path) = Path().apply { addPath(p); transform(m) }
-        val day = if (pale) lerp(Color(0xFFF3F6FF), ink, 0.12f + 0.55f * dark) else ink
+        val day = if (pale) lerp(Color(0xFFF3F6FF), ink, 0.12f + 0.55f * night) else ink
         val b = placed(body)
         drawPath(b, if (lamp != null && dark > 0f) Brush.verticalGradient(listOf(lerp(day, lamp, 0.62f * dark), lerp(day, lamp, 0.95f * dark)), startY = ground - tall, endY = ground) else androidx.compose.ui.graphics.SolidColor(day))
         lines?.let { drawPath(placed(it), if (lamp != null) lerp(day, lamp, 0.8f * dark) else day, style = Stroke(1.1f * density, cap = StrokeCap.Round)) }
-        lit?.let { drawPath(placed(it), lerp(lerp(day, Color.White, 0.3f), Color(0xFFFFF0C4), dark)) }
+        lit?.let { drawPath(placed(it), lerp(lerp(day, Color.White, 0.3f * (1f - (night - dark).coerceIn(0f, 1f))), Color(0xFFFFF0C4), dark)) }
     }
 }
 
