@@ -26,7 +26,7 @@ sleep 12
 shot street
 s0=$(said HomeGames "sign lit"); key DPAD_RIGHT; said_after HomeGames "sign lit" "$s0" 40; sleep 10
 shot street-next
-key DPAD_CENTER; sleep 14
+key DPAD_CENTER; SHOT_NOW=1 shot street-flight; sleep 14
 shot street-open
 key BACK; sleep 8
 
