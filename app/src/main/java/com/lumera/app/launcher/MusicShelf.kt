@@ -220,9 +220,9 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                     )
                 }
                 // (what the remote's play key does here, on the line and at the edge it is said on under
-                // the film and YouTube shelves: round 65 found this the only shelf that kept quiet)
+                // the film and YouTube shelves: round 65 found this the only shelf that kept quiet; under the song's words, not out under the cover, h19)
                 if (com.lumera.app.os.NeonOs.active) PlayKeyHint(
-                    Modifier.align(Alignment.TopEnd).padding(end = Side, top = tabsTop - ShelfFoot.RISE), label = if (song.playing) "Pause" else "Play"
+                    Modifier.align(Alignment.TopEnd).padding(end = Side + OsCover + 26.dp, top = tabsTop - ShelfFoot.RISE), label = if (song.playing) "Pause" else "Play"
                 )
             }
         }

@@ -94,6 +94,9 @@ import kotlin.math.roundToInt
 internal object SwitcherNow {
     @Volatile var demo: Track? = null
 
+    /** When a preview's apps were open: the last one now, each before it further back. */
+    fun ago(pkg: String, index: Int, size: Int, now: Long): Long = now - longArrayOf(0L, 24L, 190L, 1_500L, 4_400L).let { it[(size - 1 - index).coerceIn(0, it.lastIndex)] } * 60_000L
+
     fun ask(intent: android.content.Intent) {
         demo = if (NeonOs.active) com.lumera.app.control.NowDemo.track(intent.getStringExtra("nowplaying")) else null
     }
@@ -383,7 +386,8 @@ internal fun AppSwitcher(
         val cardW = screenW * CARD_WIDTH
         val cardH = cardW * 9f / 16f
         val cardLeft = (screenW - cardW) / 2
-        val cardTop = (screenH - cardH) / 2 + 18.dp
+        // (Neon Tokyo OS: a little higher, for the line with its stations under the cards: h19)
+        val cardTop = (screenH - cardH) / 2 + if (NeonOs.active) 4.dp else 18.dp
         val cardWPx = with(density) { cardW.toPx() }
         val fullScale = screenW / cardW
         val toCentre = with(density) { (screenH / 2 - (cardTop + cardH / 2)).toPx() }
@@ -493,7 +497,7 @@ internal fun AppSwitcher(
                         }
                 ) {
                     // (the name changes with the press, not once the cards have glided: h14)
-                    val named by animateFloatAsState(if (target == 0f) 1f else 0f, if (target == 0f) tween(70) else androidx.compose.animation.core.snap(), label = "cardName")
+                    val named by animateFloatAsState(if (target == 0f) 1f else 0f, androidx.compose.animation.core.snap(), label = "cardName")
                     val plays = nowTrack?.takeIf { SwitcherRules.plays(app.packageName, it.packageName, it.tag, appContext.packageName) }
                     CardHeader(
                         app,
@@ -529,6 +533,30 @@ internal fun AppSwitcher(
             }
         }
 
+        // Neon Tokyo OS: when each was last open, as a line with a station for every app and the train
+        // where the focus is ("Not open lately" stood alone on a card that had no picture: h19)
+        if (NeonOs.active && !apps.isNullOrEmpty()) {
+            val now = remember(apps.size) { System.currentTimeMillis() }
+            val stops = apps.map { app ->
+                LineStop(
+                    app.packageName,
+                    if (app.packageName == left) now else if (preview != null) SwitcherNow.ago(app.packageName, apps.indexOf(app), apps.size, now) else recent?.firstOrNull { it.packageName == app.packageName }?.at,
+                    rememberTone(app),
+                    playing = nowTrack?.playing == true && SwitcherRules.plays(app.packageName, nowTrack.packageName, nowTrack.tag, appContext.packageName)
+                )
+            }
+            SwitcherLine(
+                stops, focus,
+                Modifier
+                    .align(Alignment.TopStart)
+                    .zIndex(1f)
+                    .offset(x = cardLeft, y = cardTop + cardH + 12.dp)
+                    .width(cardW)
+                    .graphicsLayer { alpha = shown.value * (1f - zoom.value) * (1f - (sweep.value * 4f).coerceAtMost(1f)) },
+                now
+            ) { i -> apps.getOrNull(i)?.let { StationFace(it) } }
+        }
+
         // What the remote does, quietly under the cards (Neon Tokyo OS: on a shade of night of
         // their own, so Home's writing down there never shows through them)
         if (apps != null && NeonOs.active) {
@@ -549,7 +577,7 @@ internal fun AppSwitcher(
                     // front and its name start on, as a sheet's hints start on its words' line (h7:
                     // the keys at the screen's edge, the card 184 px further in)
                     .then(
-                        if (NeonOs.active) Modifier.align(Alignment.BottomStart).padding(start = (screenW - cardW) / 2, bottom = 24.dp)
+                        if (NeonOs.active) Modifier.align(Alignment.BottomStart).padding(start = (screenW - cardW) / 2, bottom = 21.dp)
                         else Modifier.align(Alignment.TopCenter).offset(y = cardTop + cardH + 34.dp)
                     )
                     .graphicsLayer { alpha = shown.value * (1f - zoom.value) * 0.85f * (if (NeonOs.active) 1f - (sweep.value * 4f).coerceAtMost(1f) else 1f) },
@@ -946,11 +974,11 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                 }
                 // No picture of the app yet: its own art, blown up and melted, lights the whole card
                 // in the app's colours, with the art itself sharp in the middle on a soft shadow
-                1 -> wide?.let { StandIn(it, icon, Modifier.fillMaxWidth(0.5f), 14.dp); StandInSays(app.packageName, side) }
+                1 -> wide?.let { StandIn(it, icon, Modifier.fillMaxWidth(0.5f), 14.dp) }
                 // No banner either: the app's own icon, large, on a night lit in the icon's colour
                 // (its name is over the card already, so it isn't written in it a second time)
-                2 -> icon?.let { IconStandIn(it, null, app.label, shrink = { SwitcherRules.stripShrink(side()) }); StandInSays(app.packageName, side) }
-                else -> IconStandIn(null, app.label.takeIf { osIcon.second }, app.label, ownYouTube = app.packageName == RecentApps.NEON_YOUTUBE, extra = HomeExtraApps.of(app.packageName), shrink = { SwitcherRules.stripShrink(side()) }).also { StandInSays(app.packageName, side) }
+                2 -> icon?.let { IconStandIn(it, null, app.label, shrink = { SwitcherRules.stripShrink(side()) }) }
+                else -> IconStandIn(null, app.label.takeIf { osIcon.second }, app.label, ownYouTube = app.packageName == RecentApps.NEON_YOUTUBE, extra = HomeExtraApps.of(app.packageName), shrink = { SwitcherRules.stripShrink(side()) })
             }
         } else when {
             picture != null -> Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -1040,13 +1068,15 @@ private fun YouTubePlate(size: androidx.compose.ui.unit.Dp, modifier: Modifier =
 
 /** The night a stand-in card is lit by: [tone] darkened toward the deep blue, pooled brightest in the middle. */
 private fun Modifier.toneNight(tone: Color): Modifier {
-    val night = Color(0xFF040914)
-    return background(Brush.linearGradient(listOf(lerp(tone, night, 0.66f), lerp(tone, night, 0.78f), lerp(tone, night, 0.88f))))
+    // (deep blue with a seventh of the app's colour: the colour itself darkened made an orange one mud, h18)
+    val night = Color(0xFF0A1634)
+    val deep = Color(0xFF050B1C)
+    return background(Brush.linearGradient(listOf(lerp(night, tone, 0.15f), lerp(night, tone, 0.1f), lerp(deep, tone, 0.05f))))
         .drawBehind {
             // The colour pooled behind the art, as if it lit the glass from within
             drawRect(
                 Brush.radialGradient(
-                    listOf(tone.copy(alpha = 0.5f), tone.copy(alpha = 0.2f), Color.Transparent),
+                    listOf(tone.copy(alpha = 0.26f), tone.copy(alpha = 0.1f), Color.Transparent),
                     center = Offset(size.width / 2, size.height / 2),
                     radius = size.height * 0.8f
                 )
@@ -1113,8 +1143,8 @@ private fun IconStandIn(icon: ImageBitmap?, mark: String?, name: String, ownYouT
     Box(
         Modifier.fillMaxSize().toneNight(tone).drawBehind {
             val y = size.height * STAND_AT
-            drawRect(Brush.verticalGradient(0f to lerp(tone, Color(0xFF040914), 0.62f), 1f to Color(0xFF040914), startY = y, endY = size.height), Offset(0f, y), Size(size.width, size.height - y))
-            drawRect(Brush.radialGradient(listOf(tone.copy(alpha = 0.42f), Color.Transparent), Offset(size.width / 2, y), size.width * 0.36f), Offset(0f, y), Size(size.width, size.height - y))
+            drawRect(Brush.verticalGradient(0f to lerp(Color(0xFF0A1634), tone, 0.14f), 1f to Color(0xFF050B1C), startY = y, endY = size.height), Offset(0f, y), Size(size.width, size.height - y))
+            drawRect(Brush.radialGradient(listOf(tone.copy(alpha = 0.3f), Color.Transparent), Offset(size.width / 2, y), size.width * 0.36f), Offset(0f, y), Size(size.width, size.height - y))
             drawRect(Brush.horizontalGradient(0.1f to Color.Transparent, 0.5f to lerp(tone, Color.White, 0.5f).copy(alpha = 0.55f), 0.9f to Color.Transparent), Offset(0f, y), Size(size.width, 1.dp.toPx()))
         }
     ) {
@@ -1136,16 +1166,34 @@ private fun IconStandIn(icon: ImageBitmap?, mark: String?, name: String, ownYouT
 /** Where a stand-in's sign stands on its floor, in shares of the card's height. */
 private const val STAND_AT = 0.66f
 
-/** At the foot of a card with no picture: when the app was last open, on the card in front alone. */
+/** An app's own sign as small as a station: its icon, an app of the box's own drawn as on its tile. */
 @Composable
-private fun StandInSays(pkg: String, side: () -> Float) {
+private fun StationFace(app: SwitcherEntry) {
     val context = LocalContext.current
-    val look = LocalHomeLook.current
-    val at = remember(pkg) { RecentApps.list(context).value?.firstOrNull { it.packageName == pkg }?.at }
-    val ago = remember(at) { at?.let { boardAgo(it, System.currentTimeMillis()) } }
-    Box(Modifier.fillMaxSize().padding(bottom = 30.dp).graphicsLayer { alpha = (1f - abs(side()) * 2.4f).coerceIn(0f, 1f) }, contentAlignment = Alignment.BottomCenter) {
-        BasicText(if (ago == null) "Not open lately" else if (ago == "just now") "Open a moment ago" else "Last open $ago", style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Color.White.copy(alpha = 0.86f), shadow = androidx.compose.ui.graphics.Shadow(Color(0xB3000000), Offset(0f, 1f), blurRadius = 8f)))
+    val extra = HomeExtraApps.of(app.packageName)
+    if (extra != null) return ExtraIcon(extra, StationSign)
+    if (app.packageName == RecentApps.NEON_YOUTUBE) return YouTubePlate(StationSign)
+    val art = remember(app.packageName) { artOf(context, app.packageName) }
+    var told by remember(art) { mutableStateOf(false) }
+    val icon by produceState(art?.let { AppArt.cached(it, false) }, art) { if (value == null && art != null) value = AppArt.load(context, art, banner = false); told = true }
+    val sign = icon
+    if (sign != null) Image(sign, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(StationSign).clip(RoundedCornerShape(3.dp)))
+    // (an app with no icon at all: the letter its card stands under)
+    else if (told) BasicText(app.label.take(1).uppercase(), style = TextStyle(fontFamily = LocalHomeLook.current.font, fontWeight = FontWeight.SemiBold, fontSize = 9.sp, color = Color.White))
+}
+
+/** The colour an app goes by on the line: its icon's once that is read, and until then the sign it is always lit by. */
+@Composable
+private fun rememberTone(app: SwitcherEntry): Color {
+    val context = LocalContext.current
+    HomeExtraApps.of(app.packageName)?.let { return it.color }
+    if (app.packageName == RecentApps.NEON_YOUTUBE) return YOUTUBE_RED
+    val art = remember(app.packageName) { artOf(context, app.packageName) }
+    val tone by produceState(NightSign.of(app.label), art) {
+        val icon = art?.let { AppArt.cached(it, false) ?: AppArt.load(context, it, banner = false) } ?: return@produceState
+        withContext(Dispatchers.Default) { iconTone(icon) }?.let { value = it }
     }
+    return tone
 }
 
 /** The colour an app's icon carries, read off a 24 px copy as the film pages read a poster's; null for a grey one. */

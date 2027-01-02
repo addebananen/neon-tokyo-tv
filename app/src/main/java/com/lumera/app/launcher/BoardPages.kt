@@ -121,7 +121,7 @@ internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, ke
             ui.focused = made.id
         }
         ui.gallery = false
-    }, onClose = { ui.gallery = false })
+    }, onAsk = { ui.from = null; ui.panel = BoardPanel.Start; ui.gallery = false }, onClose = { ui.gallery = false })
     ui.setUp?.let { id ->
         val made = ui.fresh?.takeIf { it.id == id }
         val item = made ?: items.firstOrNull { it.id == id }
@@ -380,8 +380,8 @@ internal fun glyphOf(kind: BoardKind): Glyph = when (kind) {
     BoardKind.Lights -> Glyph.Bulb
     BoardKind.Sky -> Glyph.Sun
     BoardKind.Weather -> Glyph.Cloud
-    BoardKind.Hockey -> Glyph.Match
     BoardKind.Agenda -> Glyph.Calendar
+    BoardKind.Hockey -> Glyph.Hockey
     BoardKind.Extra -> Glyph.Sparkle
 }
 
@@ -394,7 +394,7 @@ internal fun roomFor(items: List<BoardItem>, item: BoardItem, want: BoardSize): 
  * beside it waiting in the dark; under it where it lands on the board, drawn small.
  */
 @Composable
-private fun BoardGallery(room: BoardRoom, items: List<BoardItem>, onAdd: (BoardItem) -> Unit, onClose: () -> Unit) {
+private fun BoardGallery(room: BoardRoom, items: List<BoardItem>, onAdd: (BoardItem) -> Unit, onAsk: () -> Unit, onClose: () -> Unit) {
     val offers = remember { galleryOf(items, TodayExtra.cards.filter { it.byChoice }.map { it.key to it.title }) }
     val sizes = remember { mutableStateMapOf<Int, BoardSize>() }
     var at by remember { mutableIntStateOf(0) }
@@ -430,6 +430,8 @@ private fun BoardGallery(room: BoardRoom, items: List<BoardItem>, onAdd: (BoardI
             }
             code in GalleryOk -> {
                 if (down && e.repeatCount == 0) armed[0] = true
+                // (held: the whole board from three questions, for who would rather not choose one by one)
+                else if (down && armed[0] && (e.isLongPress || e.eventTime - e.downTime >= 480)) { armed[0] = false; OsSounds.play(OsSounds.Kind.Select); onAsk() }
                 else if (!down && armed[0]) {
                     armed[0] = false
                     if (landing == null) refuse() else { OsSounds.play(OsSounds.Kind.Select); onAdd(offer.copy(size = size)) }
@@ -460,7 +462,7 @@ private fun BoardGallery(room: BoardRoom, items: List<BoardItem>, onAdd: (BoardI
         }
         // Every kind there is, in one line, the one in the middle of the page lit in it (one name at a
         // time under "3 of 11" said nothing of what else there was, round 64)
-        val cell = minOf(78f, 868f / offers.size).dp
+        val cell = minOf(78f, 908f / offers.size).dp
         Box(Modifier.align(Alignment.TopCenter).padding(top = 324.dp).width(cell * offers.size)) {
             Box(
                 Modifier.graphicsLayer { translationX = cell.toPx() * shownAt }.width(cell).height(58.dp).padding(horizontal = 1.dp)
@@ -471,8 +473,8 @@ private fun BoardGallery(room: BoardRoom, items: List<BoardItem>, onAdd: (BoardI
                     val near by animateFloatAsState(if (i == at) 1f else 0f, tween(120), label = "GalleryName")
                     val ink = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.72f), Color(0xFF0A1530), near)
                     Column(Modifier.width(cell).height(58.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        NeonGlyph(if (o.opts["key"] == "dojo") Glyph.Note else glyphOf(o.kind), ink, Modifier.size(24.dp), plain = true)
-                        BoardWords(titleOf(o), 12.5f, Modifier.padding(top = 3.dp), color = ink.copy(alpha = 1f), alpha = 0.72f + 0.28f * near)
+                        NeonGlyph(if (o.opts["key"] == "dojo") Glyph.Bass else glyphOf(o.kind), ink, Modifier.size(24.dp), plain = true)
+                        BoardWords(titleOf(o), 12f, Modifier.padding(top = 3.dp), color = ink.copy(alpha = 1f), alpha = 0.72f + 0.28f * near)
                     }
                 }
             }
@@ -496,6 +498,7 @@ private fun BoardGallery(room: BoardRoom, items: List<BoardItem>, onAdd: (BoardI
             SheetHint("\u25C0 \u25B6", "Choose")
             if (offer.kind.sizes.size > 1) SheetHint("\u25B2 \u25BC", "Size")
             SheetHint("OK", "Add")
+            SheetHint("Hold OK", "Make it for me")
             SheetHint("Back", "Close")
         }
     }
