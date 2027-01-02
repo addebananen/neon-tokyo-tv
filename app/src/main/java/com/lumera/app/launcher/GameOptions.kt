@@ -96,8 +96,11 @@ internal fun ClassicOptions(game: com.lumera.app.os.RetroLibrary.Game, onPlay: (
         CoverFace(game.console.color, null, cartridgeTag(game.console), consoleGlyph(game.console), game.name, lit = 0f, modifier = m)
     }
     var pictures by remember { mutableStateOf(false) }
+    // (a game put back from a copy: its channel, at its saves)
+    var back by remember { mutableStateOf<ChannelAsk?>(null) }
     if (pictures) GamePictures(anyGameOf(game)) { pictures = false }
-    if (HomeGamesHook.savesAway) SavesSheet { HomeGamesHook.savesAway = false }
+    if (HomeGamesHook.savesAway) SavesSheet(game, onOpen = { back = ChannelAsk(anyGameOf(it), listOf(anyGameOf(it)), null, cover = true).also { a -> a.saves = true }; HomeGamesHook.savesAway = false }) { HomeGamesHook.savesAway = false }
+    back?.let { GameChannel(it, onStarted = { back = null; onDone() }, onDone = { back = null }) }
     val line = "${game.console.name}  \u00B7  ${com.lumera.app.os.RetroLibrary.engineName(game)}"
     OptionsSheet(game.name, Glyph.Gamepad, "open classic ${game.name}", onDone, cover, face, restLine = line, covered = pictures || HomeGamesHook.savesAway) { _, changed ->
         classicRows(context, game, onPlay, changed, onDone, onFresh) { pictures = true }

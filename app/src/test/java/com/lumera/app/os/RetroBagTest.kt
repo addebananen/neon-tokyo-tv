@@ -37,12 +37,13 @@ class RetroBagTest {
     private var bagged: RetroBag.Bag? = null
     private fun back(bag: ByteArray, first: Int = 1, dolphin: String? = null, only: String? = null, number: (Int, String?, Boolean) -> Int = { n, _, _ -> n }): RetroBag.Plan {
         val into = File(app, "in").apply { deleteRecursively(); mkdirs() }
-        val b = RetroBag.unpack(ByteArrayInputStream(bag), into, only, number)!!.also { bagged = it }
+        val b = (if (only == null) RetroBag.unpack(ByteArrayInputStream(bag), into, number) else RetroBag.unpack(onBox(bag), into, only, number))!!.also { bagged = it }
         val plan = RetroBag.plan(b.box, RetroBag.boxOf(sh(RetroBag.listScript(box.path, dolphin)))!!, first, b.first ?: first)
         val list = File(app, "list").apply { writeText(RetroBag.lines(plan.puts)) }
         assertEquals(plan.puts.size, RetroBag.putOf(sh(RetroBag.putScript(into.path, list.path, box.path, dolphin))))
         return plan
     }
+    private fun onBox(bag: ByteArray) = File(app, "back.zip").apply { writeBytes(bag) }
     private fun counts(p: RetroBag.Plan) = listOf(p.games, p.beside, p.same, p.left.size)
 
     @Test
@@ -192,16 +193,31 @@ class RetroBagTest {
     @Test
     fun oneGameComesBackAlone() {
         put("SNES/Mario (USA).srm", "memory"); put("SNES/Mario (USA).state.auto", "left"); put("SNES/Mario (USA).state.who", "2"); put("SNES/Earlier/Mario (USA)/170.p0.srm", "day")
-        put("SNES/Mario 2 (USA).srm", "two"); put("PSP/for2/PSP/SAVEDATA/ULUS1/DATA.BIN", "psp"); put("Dreamcast/Crazy.A1.bin", "vmu"); put("SNES/Earlier/Changed/9/Mario (USA).srm", "aside")
-        assertEquals(setOf("SNES" to "Mario (USA)", "SNES" to "Mario 2 (USA)", "Dreamcast" to "Crazy.A1.bin"), RetroBag.namesOf(sh(RetroBag.sumScript(box.path))).toSet())
+        put("SNES/Mario 2 (USA).srm", "two"); put("PSP/for2/PSP/SAVEDATA/ULUS1/DATA.BIN", "psp"); put("Dreamcast/Crazy.A1.bin", "vmu"); put("Dreamcast/Crazy.state.auto", "left"); put("Dreamcast/for2/Crazy.B1.bin", "vmu2")
+        File(box, "PSP/for2/PSP/SAVEDATA/ULUS1/PARAM.SFO").writeBytes(sfo("TITLE" to "God of War", "SAVEDATA_TITLE" to "Chapter 4"))
+        put("SNES/Earlier/Changed/9/Mario (USA).srm", "aside")
+        assertEquals(setOf("SNES" to "Mario (USA)", "SNES" to "Mario 2 (USA)", "Dreamcast" to "Crazy"), RetroBag.namesOf(sh(RetroBag.sumScript(box.path))).toSet())
         val bag = bag()
-        val units = RetroBag.unitsIn(ByteArrayInputStream(bag))
-        assertEquals(listOf("Dreamcast: Crazy.A1", "PSP: ULUS1", "SNES: Mario", "SNES: Mario 2"), units.map { "${it.console}: ${it.name}" })
+        val units = RetroBag.unitsIn(onBox(bag))
+        assertEquals(listOf("Dreamcast: Crazy", "PSP: God of War", "SNES: Mario", "SNES: Mario 2"), units.map { "${it.console}: ${it.name}" })
         box.deleteRecursively(); box.mkdirs()
         val plan = back(bag, only = units.first { it.name == "Mario" }.id)
         assertEquals(1, plan.games)
         assertEquals(setOf("SNES/Mario (USA).srm", "SNES/Mario (USA).state.auto", "SNES/Mario (USA).state.who", "SNES/Earlier/Mario (USA)/170.p0.srm"), box.walk().filter { it.isFile }.map { it.relativeTo(box).path }.toSet())
         back(bag, only = units.first { it.console == "PSP" }.id)
         assertEquals("psp", said("PSP/for2/PSP/SAVEDATA/ULUS1/DATA.BIN")); assertNull(said("SNES/Mario 2 (USA).srm"))
+        back(bag, only = units.first { it.console == "Dreamcast" }.id)
+        assertEquals(listOf("vmu", "left", "vmu2"), listOf("Crazy.A1.bin", "Crazy.state.auto", "for2/Crazy.B1.bin").map { said("Dreamcast/$it") })
+    }
+
+    /** A PSP save's PARAM.SFO with these words in it. */
+    private fun sfo(vararg said: Pair<String, String>): ByteArray {
+        val keys = said.joinToString("") { it.first + "\u0000" }.toByteArray(); val words = said.joinToString("") { it.second + "\u0000" }.toByteArray()
+        val at = 20 + 16 * said.size
+        val b = java.nio.ByteBuffer.allocate(at + keys.size + words.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        b.putInt(0x46535000).putInt(0x101).putInt(at).putInt(at + keys.size).putInt(said.size)
+        var k = 0; var w = 0
+        for ((key, word) in said) { b.putShort(k.toShort()).putShort(0x0204).putInt(word.length + 1).putInt(word.length + 1).putInt(w); k += key.length + 1; w += word.length + 1 }
+        return b.put(keys).put(words).array()
     }
 }

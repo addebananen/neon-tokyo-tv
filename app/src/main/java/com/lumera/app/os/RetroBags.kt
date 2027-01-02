@@ -47,7 +47,7 @@ internal object RetroBags {
         val out = shell(RetroBag.sumScript(copy(context), dolphin(context)), 20_000)
         val sum = RetroBag.sumOf(out) ?: return null
         val here = RetroBag.namesOf(out).toHashSet()
-        val games = RetroLibrary.now.games.filter { g -> (g.console.short to File(g.path).nameWithoutExtension) in here || (g.console.short to g.name) in here }
+        val games = RetroLibrary.now.games.filter { g -> RetroStage.folderOf(g.console.short).let { c -> (c to File(g.path).nameWithoutExtension) in here || (c to g.name) in here } }
         val at = prefs(context).getLong("taken", 0L)
         // (a minute either way: a game left just before is copied beside the games with its own time)
         return State(sum, at, sum.newest > prefs(context).getLong("newest", 0L) + 60_000L, games)
@@ -123,21 +123,26 @@ internal object RetroBags {
     private var others: List<RetroBag.Other> = emptyList()
     private var changed: List<RetroBag.Put> = emptyList()
 
-    /** What is in the copy [input], each by its own name. */
-    fun unitsIn(input: InputStream): List<RetroBag.In> = RetroBag.unitsIn(input).let { l -> if (l.none { it.console == "Wii" }) l else wiiNames().let { n -> l.map { if (it.console == "Wii") it.copy(name = n[it.name] ?: it.name) else it } } }
+    /** What is in the copy [file], each by its own name. */
+    fun unitsIn(file: File): List<RetroBag.In> = RetroBag.unitsIn(file).let { l -> if (l.none { it.console == "Wii" }) l else wiiNames().let { n -> l.map { if (it.console == "Wii") it.copy(name = n[it.name] ?: it.name) else it } } }
 
-    /** Puts the saves in the zip [input] among the box's own, or [only] one thing of it; nothing here is written over. */
-    fun putBack(context: Context, input: InputStream, only: String? = null): Back = synchronized(lane) {
+    /** Puts the saves in the zip [input] among the box's own; nothing here is written over. */
+    fun putBack(context: Context, input: InputStream): Back = putBack(context) { dir, number -> RetroBag.unpack(input, dir, number) }
+
+    /** Those of a copy on the box, or [only] one thing of it. */
+    fun putBack(context: Context, file: File, only: String?): Back = putBack(context) { dir, number -> RetroBag.unpack(file, dir, only, number) }
+
+    private fun putBack(context: Context, unpack: (File, (Int, String?, Boolean) -> Int) -> RetroBag.Bag?): Back = synchronized(lane) {
         val dir = File(home(context), "in")
         others = emptyList(); changed = emptyList()
         try {
             dir.deleteRecursively()
             dir.mkdirs()
             val bag = try {
-                RetroBag.unpack(input, dir, only) { was, name, alone -> numberFor(context, was, name, alone) } ?: return Back(null, "This isn\u2019t a file of saves from the box")
+                unpack(dir) { was, name, alone -> numberFor(context, was, name, alone) } ?: return Back(null, "This isn\u2019t a file of saves from the box")
             } catch (e: java.io.IOException) {
                 Log.w(TAG, "putting them back: ${e.message}")
-                return Back(null, if (home(context).usableSpace < 20_000_000L) "The box is too full for it. Nothing was changed" else "It stopped arriving. Nothing was changed")
+                return Back(null, if (home(context).usableSpace < RetroBag.ROOM * 11 / 10) "The box is too full for it. Nothing was changed" else "It stopped arriving. Nothing was changed")
             }
             if (bag.box.files.isEmpty()) return Back(null, "There are no saves in it")
             if (bag.box.files.keys.any { it.startsWith("${RetroBag.DOLPHIN}/") } && running(dolphinPackages)) return Back(null, "Close Dolphin on the TV first, then put it back again")
@@ -149,7 +154,7 @@ internal object RetroBags {
                 plan to put(context, dir, plan.puts, null)
             }
             val (made, said) = done
-            val plan = named(made)
+            val plan = named(made, dir)
             if (RetroBag.putOf(said) == null) return Back(null, "The box couldn\u2019t put them all back. Nothing here was written over")
             for ((game, who) in plan.took) players.forEach { RetroPeople.leftBy(context, it, game, who) }
             others = plan.left.filter { it.puts.isNotEmpty() }
@@ -165,11 +170,14 @@ internal object RetroBags {
         }
     }
 
-    /** A Wii game said by its own name, where it is among the games here: its folder has only its disc's letters. */
-    private fun named(p: RetroBag.Plan): RetroBag.Plan {
-        if ((p.rows.map { it.console } + p.left.map { it.console }).none { it == "Wii" }) return p
-        val names = wiiNames()
-        fun of(name: String, console: String) = if (console == "Wii") names[name] ?: name else name
+    /** A Wii game said by its own name, where it is among the games here (its folder has only its disc's letters), and a PSP's by what its save in [dir] calls it. */
+    private fun named(p: RetroBag.Plan, dir: File): RetroBag.Plan {
+        val has = (p.rows.map { it.console } + p.left.map { it.console }).toSet()
+        if ("Wii" !in has && "PSP" !in has) return p
+        val names = if ("Wii" in has) wiiNames() else emptyMap()
+        val psp = if ("PSP" !in has) emptyMap() else File(dir, "PSP").walkTopDown().filter { it.name == "PARAM.SFO" }
+            .mapNotNull { f -> runCatching { RetroBag.saveName(f.readBytes()) }.getOrNull()?.let { RetroBag.title(f.parentFile!!.name) to it.first } }.toMap()
+        fun of(name: String, console: String) = when (console) { "Wii" -> names[name] ?: name; "PSP" -> psp[name] ?: name; else -> name }
         return p.copy(rows = p.rows.map { it.copy(name = of(it.name, it.console)) }, left = p.left.map { it.copy(name = of(it.name, it.console)) })
     }
 
@@ -211,6 +219,7 @@ internal object RetroBags {
     /** What it came to, in the page's and the sheet's words. */
     fun words(p: RetroBag.Plan, /** One game alone, by its name. */ one: String? = null): String {
         if (one != null) return when {
+            p.left.isNotEmpty() && p.games + p.beside > 0 -> "$one is back. What differs from the box\u2019s own stays as it is here"
             p.games > 0 -> "$one is back"
             p.beside > 0 -> "$one: ${if (p.beside == 1) "an older save is" else "${p.beside} older saves are"} set under Saves"
             p.left.isNotEmpty() -> "$one differs from the box\u2019s own, which stays"

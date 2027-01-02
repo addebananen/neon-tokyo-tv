@@ -123,6 +123,7 @@ import com.lumera.app.os.glowOf
 import com.lumera.app.overlay.GameHold
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -216,6 +217,8 @@ internal class ChannelAsk(
 
     /** OK pressed again before the channel had taken the keys: it starts the game. */
     var again by mutableStateOf(false)
+    /** It was opened for its saves: they stand beside it once it is up. */
+    var saves = false
     /** and from its beginning, where that was what was asked for. */
     var fresh = false
 }
@@ -658,7 +661,15 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     // (only once the channel is up: asked for with it, its window came under the channel's)
     val up by remember { androidx.compose.runtime.derivedStateOf { open.value >= 1f } }
     val savesUp = HomeGamesHook.savesAway && up
-    if (savesUp) SavesSheet { HomeGamesHook.savesAway = false }
+    var savesAsked by remember { mutableIntStateOf(0) }
+    if (savesUp) SavesSheet(game.classic, onOpen = { HomeGamesHook.savesAway = false; options = false; if (it.path == game.classic?.path) ask.saves = true; savesAsked++ }) { HomeGamesHook.savesAway = false }
+    // (a game put back just now: its saves, once they have been read again)
+    LaunchedEffect(up, savesAsked) {
+        if (!up || !ask.saves) return@LaunchedEffect
+        ask.saves = false
+        kotlinx.coroutines.withTimeoutOrNull(2_500) { androidx.compose.runtime.snapshotFlow { game.classic?.let(RetroLeft::knownMoments).orEmpty() }.first { l -> l.any { it.slot != RetroSaveFiles.AUTO } } }
+        if (!starting && !closing) { Log.i(TAG, "moments"); choosing = true }
+    }
     // (a clip has a sound of its own, and nothing of the room is seen under it)
     LaunchedEffect(viewing) { if (viewing) player.pause() }
     if (viewing) CaptureViewer(hung, 0, onDeleted = { deleted++ }) { viewing = false; player.goOn() }
@@ -847,6 +858,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                         }
                         .background(Night)
                 ) {
+                    // (one dusk for all of them: it doesn't begin anew with every game turned to)
+                    val sun = rememberDusk()
                     AnimatedContent(
                         at,
                         transitionSpec = {
@@ -859,7 +872,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                         label = "Channel",
                         modifier = Modifier.fillMaxSize()
                     ) { i ->
-                        ChannelFace(games[i], onAwake = { if (i == at) awake[0] = it }, waking = i == at && waking?.sure == true, night = { if (i == at) { clock.floatValue; dusk.value * (1f - (waking?.along() ?: 0f)) } else 0f }, over = (played?.picture ?: looking?.picture ?: opening).takeIf { i == at }, film = played?.c?.takeIf { i == at && it.clip }, kept = played?.c.takeIf { i == at }, reel = { if (i == at) reeling else 0f }, first = !turned, lift = { lift.value }, leave = { leave.value }, aside = { aside }, lit = { if (turned || still) 1f else ((settle.value - 0.8f) / 0.2f).coerceIn(0f, 1f) }, clock = { clock.floatValue }, beat = { beat.floatValue }, torn = { if (i == at) tear.value else 0f })
+                        ChannelFace(games[i], dusk = sun, onAwake = { if (i == at) awake[0] = it }, waking = i == at && waking?.sure == true, night = { if (i == at) { clock.floatValue; dusk.value * (1f - (waking?.along() ?: 0f)) } else 0f }, over = (played?.picture ?: looking?.picture ?: opening).takeIf { i == at }, film = played?.c?.takeIf { i == at && it.clip }, kept = played?.c.takeIf { i == at }, reel = { if (i == at) reeling else 0f }, first = !turned, lift = { lift.value }, leave = { leave.value }, aside = { aside }, lit = { if (turned || still) 1f else ((settle.value - 0.8f) / 0.2f).coerceIn(0f, 1f) }, clock = { clock.floatValue }, beat = { beat.floatValue }, torn = { if (i == at) tear.value else 0f })
                     }
                     ChannelControls(
                         game, games.getOrNull(at - 1), games.getOrNull(at + 1), color, player,
@@ -1037,8 +1050,7 @@ private fun DrawScope.onFloor(at: Offset, across: Float, tall: Float, of: Color)
 
 /** Everything a channel shows of its game but the buttons: its light, its picture or its screen and box, its name. */
 @Composable
-private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not. */ onAwake: (Boolean) -> Unit, /** Its PC is being woken. */ waking: Boolean, /** How dark it stands while its PC sleeps. */ night: () -> Float, over: ImageBitmap?, /** A clip of it playing on its screen. */ film: com.lumera.app.overlay.GameCapture.Capture?, /** The kept one that stands there as the room plays itself. */ kept: com.lumera.app.overlay.GameCapture.Capture?, /** How far the lights are down for it. */ reel: () -> Float, first: Boolean, lift: () -> Float, leave: () -> Float, aside: () -> Float, lit: () -> Float, clock: () -> Float, beat: () -> Float, /** How far off its film is, as its first start tears it. */ torn: () -> Float = { 0f }) {
-    val dusk = rememberDusk()
+private fun ChannelFace(g: AnyGame, /** How low the controller in use is ([rememberDusk]). */ dusk: () -> Float, /** Its PC seen awake on the network, or not. */ onAwake: (Boolean) -> Unit, /** Its PC is being woken. */ waking: Boolean, /** How dark it stands while its PC sleeps. */ night: () -> Float, over: ImageBitmap?, /** A clip of it playing on its screen. */ film: com.lumera.app.overlay.GameCapture.Capture?, /** The kept one that stands there as the room plays itself. */ kept: com.lumera.app.overlay.GameCapture.Capture?, /** How far the lights are down for it. */ reel: () -> Float, first: Boolean, lift: () -> Float, leave: () -> Float, aside: () -> Float, lit: () -> Float, clock: () -> Float, beat: () -> Float, /** How far off its film is, as its first start tears it. */ torn: () -> Float = { 0f }) {
     val color = lightOf(g)
     val steam = if (g.pc != null) rememberSteamArt(g.title) else Triple(null, null, null)
     val hero = steam.second
@@ -1169,7 +1181,9 @@ private fun ChannelFace(g: AnyGame, /** Its PC seen awake on the network, or not
                 val tearing by remember { androidx.compose.runtime.derivedStateOf { torn() > 0f } }
                 // (a box that is only the screen's own picture once more: the OS's own instead, unless the owner chose it)
                 GameFaces.changed
-                val again = remember(cover, scene, g.title, GameFaces.changed) { cover != null && scene != null && !GameFaces.has(context, g.title, GameFaces.Slot.Cover) && lookOf(cover)?.let { a -> lookOf(scene)?.let { b -> alike(a, b) } } == true }
+                val again by androidx.compose.runtime.produceState(false, cover, scene, g.title, GameFaces.changed) {
+                    value = cover != null && scene != null && withContext(Dispatchers.Default) { !GameFaces.has(context, g.title, GameFaces.Slot.Cover) && lookOf(cover)?.let { a -> lookOf(scene)?.let { b -> alike(a, b) } } == true }
+                }
                 (cover.takeIf { !again } ?: rememberOwnBox(context, g))?.let { GameBox(it, color, angle, beat, place, film = if (isNew || tearing) torn else null) }
             }
         }

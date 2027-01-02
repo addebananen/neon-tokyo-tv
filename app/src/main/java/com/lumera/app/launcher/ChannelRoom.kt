@@ -223,8 +223,13 @@ internal fun LastEvening(kept: List<GameCapture.Capture>, color: Color, beat: ()
     val come by animateFloatAsState(if (shown) 1f else 0f, tween(if (OsAccess.still) 0 else 320), label = "LastEvening")
     // (and not the very moment the screen stands at, or the box wears: one picture stood three times; whole-OS round 71)
     val pics = (from until some.size).map { i -> Triple(some[i], shapes[i], rememberHung(some[i], 680)) }
-    val own = remember(stands) { stands.mapNotNull { lookOf(it) } }
-    val hangs = pics.filterNot { (_, shape, pic) -> remember(pic, shape, own) { pic != null && lookOf(pic, shape)?.let { l -> own.any { alike(it, l) } } == true } }
+    // (looked at off the main thread: they are the graphics chip's own, and have to be read back; nor two of one moment side by side)
+    val hangs by androidx.compose.runtime.produceState(emptyList<Triple<GameCapture.Capture, CaptureShape, ImageBitmap?>>(), pics, stands) {
+        value = withContext(Dispatchers.Default) {
+            val seen = stands.mapNotNull { lookOf(it) }.toMutableList()
+            pics.filter { (_, shape, pic) -> val l = pic?.let { lookOf(it, shape) }; (l == null || seen.none { alike(it, l) }).also { if (it && l != null) seen += l } }
+        }
+    }
     if (hangs.isEmpty() || hangs.all { it.third == null }) return
     Column(modifier.graphicsLayer { alpha = come; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }) {
         Row(horizontalArrangement = Arrangement.spacedBy(GAP.dp)) {
@@ -265,7 +270,8 @@ internal fun lookOf(pic: ImageBitmap, shape: CaptureShape? = null): Long? = runC
     if (lum.max() - lum.min() < 12f) return@runCatching null
     var bits = 0L
     for (r in 0 until 8) for (c in 0 until 8) if (lum[r * 9 + c] > lum[r * 9 + c + 1]) bits = bits or (1L shl (r * 8 + c))
-    bits
+    // (a dark screen with a few lights on it says next to nothing by this: two of them would pass for one)
+    bits.takeIf { java.lang.Long.bitCount(it) in 14..50 }
 }.getOrNull()
 
 /** Whether two looks ([lookOf]) are of one picture. */
@@ -276,7 +282,7 @@ internal fun alike(a: Long, b: Long): Boolean = java.lang.Long.bitCount(a xor b)
 
 /**
  * The controller running low is told by the room and not by a banner: 0 by day, 1 when one in use is under
- * 15 %, the light along the screen's foot gone to a sunset; put on its cable it goes on from 1 to 2, the
+ * 15 % or there, the light along the screen's foot gone to a sunset; put on its cable it goes on from 1 to 2, the
  * sun coming up once over the whole screen, and it is day again.
  */
 @Composable
@@ -287,7 +293,7 @@ internal fun rememberDusk(): () -> Float {
         var low = false
         while (true) {
             val pads = withContext(Dispatchers.Default) { runCatching { com.lumera.app.os.OsGames.pads(context) }.getOrDefault(emptyList()) }
-            val now = pads.any { !it.charging && (it.battery ?: 100) in 1..14 }
+            val now = pads.any { !it.charging && (it.battery ?: 100) in 1..15 }
             if (now != low) {
                 val charged = low && pads.any { it.charging }
                 low = now

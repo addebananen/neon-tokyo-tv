@@ -75,6 +75,13 @@ object GameDrop {
     /** Every kind, by folder: what the library reads the folders back as. */
     val KINDS: List<Kind> = listOf(NES, FDS, SNES, N64, GB, GBC, GBA, NDS, VB, GC, WII, MD, SMS, GG, S32X, MCD, SATURN, DC, PS1, PSP, PCE, NGP, A2600, A7800, LYNX, WS, WSC, ARCADE)
 
+    /** The folder of the games of the console called [short] in the library ("GB Color"). */
+    fun folderOf(short: String): String? = KINDS.firstOrNull { RetroLibrary.consoleOf(it.db).short == short }?.folder
+    /** The library's console of the games in [folder]. */
+    fun consoleOf(folder: String): RetroLibrary.Console? = kindOfFolder(folder)?.let { RetroLibrary.consoleOf(it.db) }
+    /** The folder a file's ending alone says, before any of it has come. */
+    fun byEnding(name: String): String? = BY_ENDING[name.substringAfterLast('.', "").lowercase()]?.folder
+
     fun kindOfFolder(folder: String): Kind? = KINDS.firstOrNull { it.folder.equals(folder, ignoreCase = true) }
 
     private val BY_ENDING: Map<String, Kind> = mapOf(

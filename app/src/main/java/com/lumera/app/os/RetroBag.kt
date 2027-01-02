@@ -5,6 +5,7 @@ import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
@@ -29,7 +30,10 @@ object RetroBag {
     const val CHANGED = "Changed"
 
     private const val MOST_FILES = 60_000
-    private const val MOST_BYTES = 4_000_000_000L
+    /** (a library of PSP and GameCube states is many gigabytes: what stops a file is the box's own room, [ROOM]) */
+    private const val MOST_BYTES = 200_000_000_000L
+    /** Room always left on the box as a copy is unpacked. */
+    const val ROOM = 1_000_000_000L
 
     private val OWN = RetroSaveFiles.OWN
     private val OWN_SED = OWN.joinToString("") { " -e 's/\\$it\$//'" }
@@ -53,7 +57,7 @@ object RetroBag {
     data class In(val id: String, val name: String, val console: String)
 
     /** Lines of "console/game" for each game in the folder the shell is in: a name stands for its memory, its states and their pictures. */
-    private val GAMES = "for c in *; do [ -d \"\$c\" ] || continue; for f in \"\$c\"/*; do [ -f \"\$f\" ] && echo \"\$f\"; done; done | grep -v '\\.txt\$' | sed -e 's/\\.state.*\$//'$OWN_SED | sort -u"
+    private val GAMES = "for c in *; do [ -d \"\$c\" ] || continue; for f in \"\$c\"/*; do [ -f \"\$f\" ] && echo \"\$f\"; done; done | grep -v '\\.txt\$' | sed -e 's/\\.state.*\$//'$OWN_SED -e 's/\\.[A-D][12]\\.bin\$//' -e 's/\\.pure\\.zip\$//' -e 's/_cart\\.brm\$//' | sort -u"
     /** Lines of a folder each for what a console keeps in folders: a PSP game's save, a Wii game's. */
     private const val FOLDERS = "find . -type d \\( -path '*/SAVEDATA/*' -o -path './Wii/title/*/*' \\) ! -path './Wii/title/00000001/*' ! -path '*/SAVEDATA/*/*' ! -path './Wii/title/*/*/*' 2>/dev/null"
 
@@ -74,26 +78,45 @@ object RetroBag {
 
     /** Which one thing of a copy the file at [path] is part of: its game's ("SNES/Super Mario World"), with its earlier days; null for what was set aside. */
     internal fun unitOf(path: String): String? {
-        val p = path.split('/')
+        val whole = path.split('/')
+        // (another's own of the same game goes with it: "Saturn/for2/Game.bkr")
+        val p = if (whole.size == 3 && FOR.matches(whole[1])) listOf(whole[0], whole[2]) else whole
         return when {
             p.size < 2 || path.endsWith(".txt") -> null
             p[1] == RetroVault.FOLDER -> if (p.size < 4 || p[2] == CHANGED) null else "${p[0]}/${p[2]}"
-            p.size == 2 -> mine(path)?.game ?: path
+            // (an arcade board's own memory, in its player's folder)
+            p.size == 3 && p[1] == "fbneo" -> "${p[0]}/${p[2].substringBeforeLast('.')}"
+            // (a Dreamcast's memory cards, a DOS game's disk, a Mega-CD's cartridge: part of their game)
+            p.size == 2 && PART.containsMatchIn(p[1]) -> "${p[0]}/${p[1].replace(PART, "")}"
+            p.size == 2 -> mine(p.joinToString("/"))?.game ?: path
             else -> SAVE_DIR.find(path)?.value ?: path
         }
     }
 
-    /** What is in the copy [input], each by itself, a console's together. */
-    fun unitsIn(input: InputStream): List<In> {
-        val zip = ZipInputStream(input.buffered(1 shl 16))
+    /** What is in the copy [file], each by itself, a console's together: read from its list of names, nothing of it unpacked. */
+    fun unitsIn(file: File): List<In> = ZipFile(file).use { zip ->
         // (each with whether it is a file by itself, which has an ending to leave out)
         val ids = LinkedHashMap<String, Boolean>()
-        while (true) { val e = zip.nextEntry ?: break; if (!e.isDirectory && e.name != PEOPLE) unitOf(e.name)?.let { ids[it] = it == e.name } }
-        return ids.map { (id, file) ->
+        for (e in zip.entries()) if (!e.isDirectory && e.name != PEOPLE) unitOf(e.name)?.let { ids[it] = it == e.name }
+        val all = ids.map { (id, alone) ->
             val console = consoleOf(id)
             val last = id.trimEnd('/').substringAfterLast('/')
-            In(id, if (console == "Wii") wiiName(last) else if (!file) title(last) else title(last.substringBeforeLast('.', last)), console)
-        }.sortedWith(compareBy({ it.console }, { it.name.lowercase() }))
+            val said = if (!id.endsWith("/SAVEDATA/$last/")) null else zip.getEntry("${id}PARAM.SFO")?.let { e -> runCatching { saveName(zip.getInputStream(e).use { it.readBytes() }) }.getOrNull() }
+            In(id, said?.first ?: if (console == "Wii") wiiName(last) else if (!alone) title(last) else title(last.substringBeforeLast('.', last)), console) to said?.second
+        }
+        // (two saves of one PSP game: each with its own word, "Chapter 4")
+        val twice = all.groupingBy { it.first.console to it.first.name }.eachCount()
+        all.map { (one, own) -> if (own != null && own != one.name && twice.getValue(one.console to one.name) > 1) one.copy(name = "${one.name}, $own") else one }
+            .sortedWith(compareBy({ it.console }, { it.name.lowercase() }))
+    }
+
+    /** What a PSP save calls its game and itself, from its PARAM.SFO [b]; its folder's name is the disc's number. */
+    internal fun saveName(b: ByteArray): Pair<String, String?>? {
+        fun n(o: Int, k: Int) = (0 until k).sumOf { (b[o + it].toInt() and 255) shl (8 * it) }
+        fun s(o: Int): String { var e = o; while (e < b.size && b[e] != 0.toByte()) e++; return String(b, o, e - o, Charsets.UTF_8).replace(Regex("\\s+"), " ").trim() }
+        val said = (0 until n(16, 4)).associate { k -> (20 + 16 * k).let { o -> s(n(8, 4) + n(o, 2)) to n(12, 4) + n(o + 12, 4) } }
+        val game = said["TITLE"]?.let(::s)?.takeIf { it.isNotEmpty() } ?: return null
+        return game to said["SAVEDATA_TITLE"]?.let(::s)?.takeIf { it.isNotEmpty() }
     }
     private fun consoleOf(unit: String) = if (unit.startsWith("$DOLPHIN/GC/")) "GameCube" else if (unit.startsWith("$DOLPHIN/")) "Wii" else unit.substringBefore('/')
 
@@ -340,8 +363,16 @@ object RetroBag {
      * Unpacks the zip [input] to [dir], each person's files given the number [number] has for their name
      * here ([alone]: nobody else is in the file). What it held; null for a file that isn't one of ours.
      */
-    fun unpack(input: InputStream, dir: File, /** That one thing of it alone ([unitOf]). */ only: String? = null, number: (was: Int, name: String?, alone: Boolean) -> Int): Bag? {
+    fun unpack(input: InputStream, dir: File, number: (was: Int, name: String?, alone: Boolean) -> Int): Bag? {
         val zip = ZipInputStream(input.buffered(1 shl 16))
+        return unpack(generateSequence { zip.nextEntry }, { zip }, dir, null, number)
+    }
+
+    /** The same of a file on the box: [only] one thing of it ([unitOf]), the rest not even read. */
+    fun unpack(file: File, dir: File, only: String? = null, number: (was: Int, name: String?, alone: Boolean) -> Int): Bag? =
+        try { ZipFile(file).use { zip -> unpack(zip.entries().asSequence(), zip::getInputStream, dir, only, number) } } catch (e: java.util.zip.ZipException) { null }
+
+    private fun unpack(all: Sequence<ZipEntry>, open: (ZipEntry) -> InputStream, dir: File, only: String?, number: (was: Int, name: String?, alone: Boolean) -> Int): Bag? {
         var people: List<Pair<Int, String>>? = null
         val numbers = HashMap<Int, Int>()
         fun now(was: Int): Int = if (was <= 0) was else numbers.getOrPut(was) { number(was, people?.firstOrNull { it.first == was }?.second, people?.size == 1) }
@@ -350,10 +381,10 @@ object RetroBag {
         var n = 0
         var bytes = 0L
         val root = dir.canonicalFile
-        while (true) {
-            val e = zip.nextEntry ?: break
+        for (e in all) {
             if (e.isDirectory) continue
             if (e.name == PEOPLE) {
+                val zip = open(e)
                 people = zip.readBytes().decodeToString().lines().mapNotNull { l -> l.substringBefore('=').trim().toIntOrNull()?.let { it to l.substringAfter('=').trim() } }
                 continue
             }
@@ -369,6 +400,7 @@ object RetroBag {
             if (!to.canonicalPath.startsWith(root.path + File.separator) || to.exists()) continue
             to.parentFile?.mkdirs()
             val md = java.security.MessageDigest.getInstance("MD5")
+            val zip = open(e)
             to.outputStream().use { o ->
                 fun write(b: ByteArray, k: Int) { o.write(b, 0, k); md.update(b, 0, k) }
                 if (path.endsWith(".state.who")) {
@@ -382,6 +414,7 @@ object RetroBag {
                         if (r < 0) break
                         bytes += r
                         if (bytes > MOST_BYTES) return null
+                        if (bytes % (64L shl 20) < r && root.usableSpace < ROOM) throw java.io.IOException("full")
                         write(buf, r)
                     }
                 }
@@ -397,6 +430,8 @@ object RetroBag {
     private val BY = Regex("\\.state\\.by(\\d+)(?=\\.|$)")
     private val DAY = Regex("^(\\d+)\\.p(\\d+)(\\.\\w+)$")
     private val FOR = Regex("^for(\\d+)$")
+    /** What a player adds to its game's name for a part of its memory: Flycast's cards, DOSBox's disk, Genesis Plus GX's cartridge. */
+    private val PART = Regex("(\\.[A-D][12]\\.bin|\\.pure\\.zip|_cart\\.brm)$")
 
     /** A save's place with each person's number changed by [now]: "Game.state.by2.png", "Earlier/Game/170….p2.srm", "PSP/for2/…". */
     internal fun renumbered(parts: List<String>, now: (Int) -> Int): List<String> {

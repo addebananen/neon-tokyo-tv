@@ -228,7 +228,7 @@ internal fun ClassicLibrary(startAt: String? = null, onDone: () -> Unit) {
     var channel by remember { mutableStateOf<ChannelAsk?>(null) }
     // The empty place at a shelf's end pressed: more games, over the library
     var adding by remember { mutableStateOf(false) }
-    if (adding) GameDropSheet(onClose = { adding = false })
+    if (adding) GameDropSheet(library.consoles.firstOrNull { it.short == chosen }, onClose = { adding = false })
     held?.let { g ->
         // (started from here its channel opens and starts at once, round 27)
         ClassicOptions(g, onPlay = { held = null; channel = ChannelAsk(anyGameOf(g), listOf(anyGameOf(g)), null, cover = true).also { it.again = true } }, onDone = { held = null },
@@ -297,7 +297,9 @@ internal fun ClassicLibrary(startAt: String? = null, onDone: () -> Unit) {
                     )
                     Spacer(Modifier.height(18.dp))
                     val rows = remember(library) { listOf<RetroLibrary.Console?>(null) + library.consoles }
-                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    // (opened at a console far down: its row is there from the start, and Left finds it)
+                    val along = androidx.compose.foundation.lazy.rememberLazyListState((rows.indexOfFirst { it?.short == chosen } - 3).coerceAtLeast(0))
+                    LazyColumn(Modifier.weight(1f), state = along, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         itemsIndexed(rows, key = { _, c -> c?.short ?: "all" }) { _, c ->
                             val count = if (c == null) library.games.size else library.games.count { it.console.short == c.short }
                             ConsoleRow(

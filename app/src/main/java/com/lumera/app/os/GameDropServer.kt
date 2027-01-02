@@ -292,12 +292,12 @@ class GameDropServer(
         // (a .7z's console: chosen on the page, else said by the folder it was sent from)
         val path = runCatching { java.net.URLDecoder.decode(session.headers["x-path"].orEmpty(), "UTF-8") }.getOrNull()
         val console = session.headers["x-console"]?.takeIf { it.isNotBlank() }?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
-            ?: ConsoleFolders.folderIn(path)
+            ?: ConsoleFolders.folderIn(path) ?: GameDropPage.wanted
         val i = synchronized(arrivals) {
             // (a file going on keeps its row, not one row per try)
             val was = arrivals.indexOfFirst { it.name == clean && it.total == total && !it.done }
             if (was >= 0) { arrivals[was] = arrivals[was].copy(got = from, problem = null, paused = false); was }
-            else { arrivals += Arrival(clean, total, got = from); arrivals.size - 1 }
+            else { arrivals += Arrival(clean, total, got = from, console = if (GameDrop.biosName(clean) != null) null else GameDrop.byEnding(clean) ?: console?.let(ConsoleFolders::folderFor)); arrivals.size - 1 }
         }
         update(i) { it }
         var problem: String? = null
@@ -392,6 +392,8 @@ class GameDropServer(
  * opened again (function critic 10: the page died with its sheet, a new address each time).
  */
 object GameDropPage {
+    /** The console whose room the sheet was opened from, as its games' folder: what a file that doesn't say its own is taken for. */
+    @Volatile var wanted: String? = null
     private const val LINGER_MS = 30 * 60_000L
     /** How long the page must have been quiet before it stops. */
     private const val QUIET_MS = 2 * 60_000L

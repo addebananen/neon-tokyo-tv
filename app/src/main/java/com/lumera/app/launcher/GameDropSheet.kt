@@ -76,7 +76,8 @@ private val Cyan = Color(0xFF39C4FF)
  * it is in, its box art with it. Home blurs into light under it, as under every full sheet.
  */
 @Composable
-internal fun GameDropSheet(onClose: () -> Unit) {
+internal fun GameDropSheet(/** The console it was asked for from: a disc or a zip that doesn't say its own is its. */ console: RetroLibrary.Console? = null, onClose: () -> Unit) {
+    DisposableEffect(console) { com.lumera.app.os.GameDropPage.wanted = console?.let { GameDrop.folderOf(it.short) }; onDispose { com.lumera.app.os.GameDropPage.wanted = null } }
     val context = LocalContext.current
     var address by remember { mutableStateOf<String?>(null) }
     var noNetwork by remember { mutableStateOf(false) }
@@ -232,7 +233,7 @@ internal fun GameDropSheet(onClose: () -> Unit) {
         ) {
             // (Done inside the TV's title-safe edge, 5 % from the foot; whole-OS round 54)
             Column(Modifier.fillMaxSize().sheetWords(rise).padding(start = Side, end = Side, top = 40.dp, bottom = 32.dp)) {
-                BasicText("Add games", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
+                BasicText(if (console == null) "Add games" else "Add ${console.name} games", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 BasicText(
                     "Each one stands here as it arrives, then on its console\u2019s own shelf.",
@@ -308,7 +309,7 @@ internal fun GameDropSheet(onClose: () -> Unit) {
                         Spacer(Modifier.height(18.dp))
                         val shownRows = arrivals + usbRows
                         // (the newest first, on the glass; a BIOS is no game and stands only in the words)
-                        ArrivalShelf(shownRows.filter { it.console != GameDrop.BIOS_FOLDER && it.problem == null }.reversed(), Modifier.fillMaxWidth())
+                        ArrivalShelf(shownRows.filter { it.console != GameDrop.BIOS_FOLDER && it.problem == null }.reversed(), console, Modifier.fillMaxWidth())
                         Spacer(Modifier.height(14.dp))
                         if (shownRows.isEmpty()) {
                             BasicText(
@@ -351,20 +352,26 @@ private object OsGamesRetro {
 
 /** The glass the games land on: each fills up in its console's own box as it comes, and stands there in its film once it is in. */
 @Composable
-private fun ArrivalShelf(rows: List<GameDropServer.Arrival>, modifier: Modifier) {
+private fun ArrivalShelf(files: List<GameDropServer.Arrival>, console: RetroLibrary.Console?, modifier: Modifier) {
+    // (a disc comes as its sheet and its tracks, each a file: one box for all of them)
+    val rows = remember(files) {
+        files.groupBy { RetroLibrary.shortName(it.name.substringBeforeLast('.')) }.values.map { l ->
+            l.last().copy(total = l.sumOf { it.total }, got = l.sumOf { it.got }, done = l.all { it.done }, console = l.firstNotNullOfOrNull { it.console })
+        }
+    }
     val tall = 138.dp
-    val light = rows.firstOrNull()?.console?.let { RetroLibrary.consoleShort(it)?.color }?.let { com.lumera.app.os.glowOf(it, it) } ?: Cyan
+    val light = rows.firstOrNull()?.console?.let { GameDrop.consoleOf(it)?.color }?.let { com.lumera.app.os.glowOf(it, it) } ?: Cyan
     val lit by animateFloatAsState(if (rows.any { !it.done }) 1f else 0.4f, tween(400), label = "ArrivalLight")
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.height(tall + ShelfUnder).drawBehind { glassShelf(tall.toPx(), 0f, size.width, light, if (rows.isEmpty()) null else 70.dp.toPx(), lit) }) {
         val wide = maxWidth
         Row(Modifier.height(tall), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {
-            if (rows.isEmpty()) for (c in listOf("SNES", "NES", "GBA")) {
+            if (rows.isEmpty()) for (c in if (console != null) List(3) { console.short } else listOf("SNES", "NES", "GBA")) {
                 val at = boxSize(c, "", tall)
                 Box(Modifier.size(at.width, at.height).drawBehind { boxOutline(Color.White.copy(alpha = 0.26f)) })
             }
             var room = wide + 16.dp
             for (a in rows) {
-                val at = boxSize(a.console ?: "", a.name, tall)
+                val at = boxSize(a.console?.let { GameDrop.consoleOf(it)?.short } ?: "", a.name, tall)
                 room -= at.width + 16.dp
                 if (room < 0.dp) break
                 androidx.compose.runtime.key(a.name) { ArrivalBox(a, at) }
@@ -382,7 +389,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.boxOutline(color: C
 @Composable
 private fun ArrivalBox(a: GameDropServer.Arrival, size: androidx.compose.ui.unit.DpSize) {
     val name = remember(a.name) { RetroLibrary.shortName(a.name.substringBeforeLast('.')) }
-    val console = a.console?.let { RetroLibrary.consoleShort(it) }
+    val console = a.console?.let { GameDrop.consoleOf(it) }
     val game = RetroLibrary.now.games.firstOrNull { it.name == name && (console == null || it.console.short == console.short) }
     val art = if (game != null) rememberClassicArt(game) else null
     val color = console?.color ?: Color(0xFF6C7FA8)

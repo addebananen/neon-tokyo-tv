@@ -190,7 +190,7 @@ internal fun GamePictures(g: AnyGame, onDone: () -> Unit) {
                     Spacer(Modifier.height(12.dp))
                     val cover = slot == GameFaces.Slot.Cover
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(if (cover) (if (boxSize(g).let { it.width > it.height * 1.2f }) 3 else if (boxSize(g).let { it.width > it.height * 0.9f }) 4 else 5) else if (g.classic != null || all.size > 6) 3 else 2),
+                        columns = GridCells.Fixed(if (cover) (if (boxSize(g).let { it.width > it.height * 1.2f }) 3 else if (boxSize(g).let { it.width > it.height * 0.9f }) 4 else 5) else 3),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(start = 4.dp, top = 6.dp, end = Side, bottom = 80.dp),
                         modifier = Modifier.weight(1f).fillMaxWidth().focusGroup()

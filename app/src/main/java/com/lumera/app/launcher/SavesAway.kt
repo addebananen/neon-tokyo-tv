@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -55,6 +57,8 @@ import kotlinx.coroutines.withContext
 
 private val Soft = Color.White.copy(alpha = 0.72f)
 private val Faint = Color.White.copy(alpha = 0.56f)
+/** What a stick is at, whoever is looking. */
+private val AtStick = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main)
 
 /**
  * Neon Tokyo OS: every classic save on a phone as well ([RetroBags]). The code opens the page where
@@ -62,7 +66,7 @@ private val Faint = Color.White.copy(alpha = 0.56f)
  * taken, and what the phone is doing with it now. From a game's Options.
  */
 @Composable
-internal fun SavesSheet(onClose: () -> Unit) {
+internal fun SavesSheet(/** The game it was asked for from: first among a day's. */ game: RetroLibrary.Game? = null, /** Goes to a game just put back, to choose where to go on from; null where that can't be done from here. */ onOpen: ((RetroLibrary.Game) -> Unit)? = null, onClose: () -> Unit) {
     val context = LocalContext.current
     var address by remember { mutableStateOf<String?>(null) }
     var noNetwork by remember { mutableStateOf(false) }
@@ -112,16 +116,23 @@ internal fun SavesSheet(onClose: () -> Unit) {
         }
     }
     var bad by remember { mutableStateOf(false) }
+    /** The game put back just now, to go on to. */
+    var opens by remember { mutableStateOf<RetroLibrary.Game?>(null) }
+    val left = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    DisposableEffect(Unit) { onDispose { left.set(true) } }
     fun atStick(what: String, work: () -> String?) {
         if (stickAt != null) return
         stickAt = what
         bad = false
-        scope.launch {
+        opens = null
+        // (it goes on, and is told, also where the sheet is closed meanwhile)
+        AtStick.launch {
             val w = withContext(Dispatchers.IO) { runCatching(work).getOrElse { bad = true; "It didn\u2019t work. Nothing was changed" } }
             stickAt = null
             said = w ?: "Done"
             badly = bad
             android.util.Log.i("RetroStick", "sheet: $w")
+            if (left.get()) com.lumera.app.overlay.NeonOverlayService.current?.showBanner(com.lumera.app.overlay.BannerNote(Glyph.Stick, if (bad) "Your saves need a look" else "Your saves", w ?: "Done"), holdMs = 6_000L)
             tick++; stickTick++
         }
     }
@@ -136,6 +147,9 @@ internal fun SavesSheet(onClose: () -> Unit) {
         val daysButton = remember { FocusRequester() }
         var hadDays by remember { mutableStateOf(false) }
         LaunchedEffect(picking) { if (picking) hadDays = true else if (hadDays) { hadDays = false; com.lumera.app.os.OsFocus.whenThere(daysButton) } }
+        // (a game is back: on to it is what comes next)
+        val openButton = remember { FocusRequester() }
+        LaunchedEffect(opens) { if (opens != null && onOpen != null && !picking) com.lumera.app.os.OsFocus.whenThere(openButton) }
         var inFocus by remember { mutableStateOf(false) }
         FocusOnceShown(doneButton) { inFocus }
         val view = androidx.compose.ui.platform.LocalView.current
@@ -208,7 +222,7 @@ internal fun SavesSheet(onClose: () -> Unit) {
                     if (step != null) {
                         val of = step.second
                         if (of == null) CopyDays(stick, { picking = false; day = null }, Modifier.fillMaxWidth()) { day = it }
-                        else DayGames(of, gone = stick?.stick == null, { picking = false; day = null }, Modifier.fillMaxWidth()) { one ->
+                        else DayGames(of, game, gone = stick?.stick == null, { picking = false; day = null }, Modifier.fillMaxWidth()) { one, its ->
                             val app = context.applicationContext
                             picking = false
                             day = null
@@ -217,6 +231,7 @@ internal fun SavesSheet(onClose: () -> Unit) {
                                 differ = r.plan?.left?.count { it.puts.isNotEmpty() } ?: 0
                                 changed = false
                                 if (r.problem != null) bad = true
+                                if ((r.plan?.let { it.games + it.beside } ?: 0) > 0) opens = its
                                 listOfNotNull(r.plan?.let { if (one == null) RetroBags.words(it) else RetroBags.words(it, one.name) }, r.problem).joinToString(" \u00B7 ")
                             }
                         }
@@ -242,9 +257,10 @@ internal fun SavesSheet(onClose: () -> Unit) {
                         }
                         // The way back from it, right under it
                         val from = st?.stick?.takeIf { st.copies.isNotEmpty() }
-                        if (from != null || differ > 0) {
+                        if (from != null || differ > 0 || opens != null) {
                             Spacer(Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                opens?.let { g -> if (onOpen != null) Box(Modifier.focusRequester(openButton)) { SheetButton("Choose where to start", primary = true) { if (stickAt == null) onOpen(g) } } }
                                 if (from != null) Box(Modifier.focusRequester(daysButton)) { SheetButton("Put back from it") { if (stickAt == null) picking = true } }
                                 // (what the box had another of stayed: the file's instead, and back again)
                                 if (differ > 0) SheetButton(if (changed) "The box\u2019s own again" else if (differ == 1) "Use the copy\u2019s for that one" else "Use the copy\u2019s for those $differ") {
@@ -331,13 +347,21 @@ private fun CopyDays(s: RetroStick.State?, onGone: () -> Unit, modifier: Modifie
 /** What is in the copy of one day: all of it, or one game alone. */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun DayGames(copy: com.lumera.app.os.RetroBag.Copy, gone: Boolean, onGone: () -> Unit, modifier: Modifier, onPick: (com.lumera.app.os.RetroBag.In?) -> Unit) {
+private fun DayGames(copy: com.lumera.app.os.RetroBag.Copy, asked: RetroLibrary.Game?, gone: Boolean, onGone: () -> Unit, modifier: Modifier, onPick: (com.lumera.app.os.RetroBag.In?, RetroLibrary.Game?) -> Unit) {
     val context = LocalContext.current
     LaunchedEffect(gone) { if (gone) onGone() }
-    var games by remember { mutableStateOf<List<com.lumera.app.os.RetroBag.In>?>(null) }
+    var games by remember { mutableStateOf<List<Pair<com.lumera.app.os.RetroBag.In, RetroLibrary.Game?>>?>(null) }
     var none by remember { mutableStateOf(false) }
     LaunchedEffect(copy.name) {
-        val l = withContext(Dispatchers.IO) { runCatching { RetroStick.gamesIn(context, copy) }.getOrNull() }
+        val l = withContext(Dispatchers.IO) {
+            runCatching { RetroStick.gamesIn(context, copy) }.getOrNull()?.let { all ->
+                // (each with its own game of the library: by its file, as the saves are named)
+                val by = RetroLibrary.now.games.associateBy { com.lumera.app.os.RetroStage.folderOf(it.console.short) + "/" + java.io.File(it.path).nameWithoutExtension }
+                all.map { it to (by[it.id] ?: RetroLibrary.now.games.firstOrNull { g -> g.console.short == it.console.replace('_', ' ') && g.name == it.name }) }
+                    // (the one it was asked for from stands first)
+                    .sortedBy { it.second == null || it.second?.path != asked?.path }
+            }
+        }
         games = l.orEmpty()
         none = l == null
     }
@@ -349,7 +373,7 @@ private fun DayGames(copy: com.lumera.app.os.RetroBag.Copy, gone: Boolean, onGon
     Column(modifier.onFocusChanged { if (it.hasFocus) has = true }) {
         BasicText("From ${dayOf(copy)}", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 18.sp, color = Color.White))
         Spacer(Modifier.height(12.dp))
-        PickRow("Everything", gamesSaid(copy.games), Modifier.focusRequester(first)) { onPick(null) }
+        PickRow("Everything", gamesSaid(copy.games), Modifier.focusRequester(first)) { onPick(null, null) }
         Spacer(Modifier.height(14.dp))
         // (a word where the games will stand, while the stick is read)
         Box(Modifier.height(20.dp)) {
@@ -362,11 +386,10 @@ private fun DayGames(copy: com.lumera.app.os.RetroBag.Copy, gone: Boolean, onGon
         Spacer(Modifier.height(6.dp))
         val l = games.orEmpty()
         val come by androidx.compose.animation.core.animateFloatAsState(if (l.size < 2) 0f else 1f, tween(220), label = "DayGames")
-        val along = androidx.compose.foundation.rememberScrollState()
-        if (l.size > 1) Column(Modifier.weight(1f).graphicsLayer { alpha = come }.softEnds(top = { along.canScrollBackward }, foot = { along.canScrollForward }).verticalScroll(along), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (g in l) androidx.compose.runtime.key(g.id) {
-                val own = remember(g.id) { RetroLibrary.now.games.firstOrNull { it.console.short == g.console && (it.name == g.name || java.io.File(it.path).nameWithoutExtension == g.id.substringAfterLast('/')) } }
-                PickRow(g.name, own?.console?.name ?: g.console, Modifier, lead = { Box(Modifier.size(38.dp, 30.dp), contentAlignment = Alignment.Center) { if (own != null) ClassicBox(own, Modifier.fillMaxSize()) else NeonGlyph(Glyph.Gamepad, it.copy(alpha = 0.7f), Modifier.size(20.dp), plain = true) } }) { onPick(g) }
+        val along = androidx.compose.foundation.lazy.rememberLazyListState()
+        if (l.size > 1) LazyColumn(Modifier.weight(1f).graphicsLayer { alpha = come }.softEnds(top = { along.canScrollBackward }, foot = { along.canScrollForward }), state = along, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(l, key = { it.first.id }) { (g, own) ->
+                PickRow(g.name, own?.console?.name ?: g.console.replace('_', ' '), Modifier, lead = { Box(Modifier.size(38.dp, 30.dp), contentAlignment = Alignment.Center) { if (own != null) ClassicBox(own, Modifier.fillMaxSize()) else NeonGlyph(Glyph.Gamepad, it.copy(alpha = 0.7f), Modifier.size(20.dp), plain = true) } }) { onPick(g, own) }
             }
         }
     }

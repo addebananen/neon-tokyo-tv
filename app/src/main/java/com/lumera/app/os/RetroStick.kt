@@ -133,7 +133,7 @@ internal object RetroStick {
                     "kept" -> null
                     "full" -> "${stick.label} is full"
                     "gone" -> "${stick.label} was pulled out"
-                    else -> { Log.w(TAG, "not kept: $out"); "${stick.label} couldn\u2019t be written to" }
+                    else -> if (zip.length() >= 0xFFFFFFFFL) "${stick.label} takes no file over 4 GB. Format it as exFAT" else { Log.w(TAG, "not kept: $out"); "${stick.label} couldn\u2019t be written to" }
                 }
             }
         } catch (e: Exception) {
@@ -192,6 +192,7 @@ internal object RetroStick {
         val home = File(context.cacheDir, "saves").apply { mkdirs() }
         val zip = File(home, "back.zip")
         here = null
+        if (home.usableSpace < copy.bytes + RetroBag.ROOM) return null to "The box is too full to bring it in. Nothing was changed"
         val out = shell(RetroBag.stickFetch(dir(context, stick.uuid!!), copy.name, zip.path, home.path), 600_000)?.trim()
         if (out?.endsWith("fetched") != true) { zip.delete(); return null to "${stick.label} couldn\u2019t be read. Nothing was changed" }
         here = copy.name to zip
@@ -201,7 +202,7 @@ internal object RetroStick {
     /** What is in [copy], each game by itself; null where the stick can't be read. */
     fun gamesIn(context: Context, copy: RetroBag.Copy): List<RetroBag.In>? = synchronized(lane) {
         val zip = fetch(context, copy).first ?: return null
-        runCatching { zip.inputStream().use { RetroBags.unitsIn(it) } }.getOrNull()?.also { Log.i(TAG, "in it: ${it.size}") }
+        runCatching { RetroBags.unitsIn(zip) }.getOrNull()?.also { Log.i(TAG, "in it: ${it.size}") }
     }
 
     /** The day's page was left: its copy goes, unless it is being put back right now (that lets it go itself). */
@@ -214,7 +215,7 @@ internal object RetroStick {
     fun putBack(context: Context, copy: RetroBag.Copy, only: String? = null): RetroBags.Back = synchronized(lane) {
         val (zip, why) = fetch(context, copy)
         if (zip == null) return RetroBags.Back(null, why)
-        try { zip.inputStream().use { RetroBags.putBack(context, it, only) } } finally { looked() }
+        try { RetroBags.putBack(context, zip, only) } finally { looked() }
     }
 
     private fun dir(context: Context, uuid: String): String = if (OsGames.demo) File(context.filesDir, "stick-demo").apply { mkdirs() }.resolve(FOLDER).path else "/mnt/media_rw/$uuid/$FOLDER"
