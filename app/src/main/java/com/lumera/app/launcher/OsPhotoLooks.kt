@@ -81,7 +81,8 @@ internal object OsPhotoLooks {
     }
 
     private fun made(id: String, light: String, turn: Int, name: String, day: String?, file: String, album: Boolean) =
-        Made(id, light, turn, day, OsLookMix.round(light, name, file, id, album, Random(id.hashCode() * 31L + turn)))
+        Made(id, light, turn, day, OsLookMix.round(light, name, file, id, album, Random(id.hashCode() * 31L + turn), mild = Mild.any { day?.startsWith(it) == true }))
+    private val Mild = listOf("April", "May", "June", "July", "August", "September", "October")
 
     /**
      * Looks through the album and makes what isn't made yet, one after the other on the wallpaper's

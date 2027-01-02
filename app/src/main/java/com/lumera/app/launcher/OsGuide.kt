@@ -72,7 +72,7 @@ internal object OsGuide {
     /** The pages of Settings: the line in [more] that leads there, the guide's own step, or "plain" for what needs no showing. */
     val pages: Map<String, String> = mapOf(
         "General" to "plain", "Profiles" to "step:You", "Look" to "step:Look", "Video" to "plain", "Network" to "step:Network",
-        "Phone" to "phone", "Voice" to "step:Voice", "Remotes" to "step:Controllers", "Games" to "games", "Access" to "access", "Notices" to "plain",
+        "Phone" to "phone", "Voice" to "step:Voice", "Remotes" to "step:Network", "Games" to "games", "Access" to "access", "Notices" to "plain",
         "System" to "plain", "Rest" to "sleep", "DayNight" to "daynight", "Cat" to "step:Cat", "Motion" to "step:Motion",
         "Versions" to "versions", "Profile" to "step:You"
     )

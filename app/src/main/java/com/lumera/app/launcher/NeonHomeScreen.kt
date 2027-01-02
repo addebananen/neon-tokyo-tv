@@ -539,6 +539,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val order = remember { HomeOrder(appContext) }
     // The Home tiles: any apps Adrian picks, by package, in his order; the four favourites until then
     var homeKeys by remember { mutableStateOf(order.load(HomeOrder.Row.Favourites)) }
+    // (somebody else's row, or one just chosen in the guided start)
+    val rowChanged = HomeRowKept.changed
+    LaunchedEffect(rowChanged) { if (rowChanged > 0) homeKeys = order.load(HomeOrder.Row.Favourites) }
     var consoleOrder by remember { mutableStateOf(order.load(HomeOrder.Row.Consoles)) }
     var appOrder by remember { mutableStateOf(order.load(HomeOrder.Row.Apps)) }
     var hiddenApps by remember { mutableStateOf(order.hidden()) }

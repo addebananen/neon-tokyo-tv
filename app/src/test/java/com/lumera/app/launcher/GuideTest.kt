@@ -72,6 +72,15 @@ class GuideTest {
         assertEquals((1..OsGuide.NEWEST).toList(), OsGuide.more.map { it.since }.toSet().sorted())
     }
 
+    @Test fun theFocusStaysOnAHomeWithFewApps() {
+        for (n in 1..6) for (i in 0..40) {
+            val f = MiniFocus.at(i * MiniFocus.BEAT + 0.1f).within(n)
+            assertTrue(f.to in 0 until n && f.from in 0 until n)
+        }
+        // (nothing lit: an app that isn't on Home has the focus in the guide)
+        assertEquals(-1, MiniFocus(0, -1, 1f).within(4).to)
+    }
+
     @Test fun aWalkAlongTheRowGoesOneStepAtATime() {
         for (n in 0..40) {
             val f = MiniFocus.at(n * MiniFocus.BEAT + 0.1f)

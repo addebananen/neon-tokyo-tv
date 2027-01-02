@@ -567,6 +567,10 @@ internal fun osThemeName(style: HomeStyle, light: String = DeepBlueTide.hold): S
     it.style == style && (it.light == null || it.light == light)
 }?.name ?: style.title
 
+/** The same, short: what its look is called on its card ("Northern Lights" in the guide was "Deep Blue Northern Lights" in Settings). */
+internal fun osThemeShort(style: HomeStyle, light: String = DeepBlueTide.hold): String =
+    osThemeName(style, light).let { n -> if (n.startsWith("Deep Blue ")) n.removePrefix("Deep Blue ") else n }
+
 /** The kinds of theme the picker offers, one tab each. */
 internal enum class ThemeTab(val title: String, val use: String) {
     // (a new tab gets its line in OsGuide.themes: what the guided start says of it)
@@ -1033,6 +1037,15 @@ internal fun roomPicture(context: Context?, key: String): ImageBitmap? {
     return ThemeThumbs.load(context, ThemeThumbs.nowKey(key), theme.style, look)
 }
 
+/** The same picture as wide as a screen, for who stands before it: read afresh, kept by nobody but the page that shows it. */
+internal fun wideRoomPicture(context: Context, key: String): ImageBitmap? {
+    if (key.startsWith(OWN_FILE)) return ThemeThumbs.wideFile(key.removePrefix(OWN_FILE))
+    val theme = OsThemes.firstOrNull { it.key == key } ?: return null
+    val look = if (theme.style != HomeStyle.DeepBlue) null else if (theme.light.isNullOrEmpty()) DeepBlueTide.turn().nearest else theme.light
+    return ThemeThumbs.read(context, key, theme.style, look, WIDE)
+}
+private const val WIDE = 1280
+
 /** A picture of one's own behind Home, small, by its key from [roomWallpaper]. */
 @Composable
 internal fun OwnPictureOf(key: String) {
@@ -1199,8 +1212,8 @@ internal fun WelcomeLooks(
         HomeSheets.touch()
     }
     DisposableEffect(Unit) { onDispose { clearTried() } }
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        picks.forEach { pick ->
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { picks.chunked(2).forEach { pair -> Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        pair.forEach { pick ->
             ThemeCard(
                 pick.label,
                 inUse = pick === worn,
@@ -1217,7 +1230,7 @@ internal fun WelcomeLooks(
                 }
             ) { k -> CardPicture(pick, inUseOf(profile), k, mark = false) }
         }
-    }
+    } } }
 }
 
 /**
@@ -3284,11 +3297,24 @@ private object ThemeThumbs {
 
     fun load(context: Context, key: String, style: HomeStyle, look: String?): ImageBitmap? {
         cached(key)?.let { return it }
+        val image = read(context, key, style, look, 400) ?: return null
+        synchronized(this) { pictures[key] = image }
+        return image
+    }
+
+    fun wideFile(path: String): ImageBitmap? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth, WIDE) })
+    }.getOrNull()?.asImageBitmap()?.also { it.prepareToDraw() }
+
+    /** The picture read from the box itself, at least [least] px wide where it has them. */
+    fun read(context: Context, key: String, style: HomeStyle, look: String?, least: Int): ImageBitmap? {
         val bitmap = runCatching {
             if (look != null && look != "day") {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 context.assets.open("tide/still_$look.webp").use { BitmapFactory.decodeStream(it, null, bounds) }
-                val options = BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth) }
+                val options = BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth, least) }
                 context.assets.open("tide/still_$look.webp").use { BitmapFactory.decodeStream(it, null, options) }
             } else {
                 val id = when {
@@ -3298,18 +3324,16 @@ private object ThemeThumbs {
                 } ?: return@runCatching null
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeResource(context.resources, id, bounds)
-                BitmapFactory.decodeResource(context.resources, id, BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth) })
+                BitmapFactory.decodeResource(context.resources, id, BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth, least) })
             }
         }.getOrNull() ?: return null
-        val image = bitmap.asImageBitmap().also { it.prepareToDraw() }
-        synchronized(this) { pictures[key] = image }
-        return image
+        return bitmap.asImageBitmap().also { it.prepareToDraw() }
     }
 
     /** A power of two that brings a picture to about 400 px across (the card is 164 dp, lifted 1.1). */
-    private fun sample(width: Int): Int {
+    private fun sample(width: Int, least: Int = 400): Int {
         var s = 1
-        while (width / (s * 2) >= 400) s *= 2
+        while (width / (s * 2) >= least) s *= 2
         return s
     }
 }

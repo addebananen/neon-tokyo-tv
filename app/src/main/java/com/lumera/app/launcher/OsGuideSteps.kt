@@ -321,6 +321,105 @@ private val GuidePrintPlaces = listOf(
     GuidePrint(com.lumera.app.R.drawable.home_style_aurora, 0.82f, 0.8f, 0.36f, -6f), GuidePrint(com.lumera.app.R.drawable.home_style_sakuratree, 0.5f, 0.52f, 0.42f, 2f)
 )
 
+// ---- which apps ----
+
+/**
+ * The apps that stand on Home: every app there is, the ones on Home lit and ticked; OK puts one there or
+ * takes it away, and the small TV's own row makes room for it at once. Kept for this person alone.
+ */
+@Composable
+internal fun AppsStep(profile: HomeProfile, hands: GuideHands, onNext: () -> Unit) {
+    val context = LocalContext.current
+    val start = remember { homeSlots(HomeRowKept.keys(context), emptyList()) }
+    var mine by remember { mutableStateOf(start.map { it.key }) }
+    // (the ones on Home first, as they stand there; the rest of them as they are read, never moving what is there)
+    val all by androidx.compose.runtime.produceState(start) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val hidden = HomeOrder(context).hidden()
+            val apps = HomeApps.load(context)
+            val there = homeSlots(start.map { it.key }, apps)
+            val known = there.flatMap { listOf(it.key) + it.known?.packages.orEmpty() }.toSet()
+            there + apps.filter { it.packageName !in hidden && it.packageName !in known }.map { HomeSlot(it.packageName, it.known, it.label) }
+        }
+    }
+    val slots = remember(all, mine) { mine.mapNotNull { k -> all.firstOrNull { it.key == k } } }
+    val first = remember { FocusRequester() }
+    var has by remember { mutableStateOf(false) }
+    var at by remember { mutableStateOf<HomeSlot?>(null) }
+    // (said once, in place of what the app is: a press that could do nothing)
+    var no by remember { mutableStateOf<String?>(null) }
+    WelcomeFocus(first, "apps") { has }
+    hands.Says(if (has && at == null) "Continue" else if (at?.key in mine) "Take away" else if (at != null) "Put on Home" else null)
+    fun turn(s: HomeSlot) {
+        val next = if (s.key in mine) mine - s.key else mine + s.key
+        no = when { next.isEmpty() -> "One app stays. Put another there first."; next.size > HomeRowKept.MOST -> "Six fit side by side. Take one away first."; else -> null }
+        if (no != null) { OsSounds.play(OsSounds.Kind.Edge); return }
+        mine = next
+        HomeRowKept.put(context, next)
+        Log.i("OsGuide", "apps: ${next.size}, ${if (s.key in next) "with" else "without"} ${s.name}")
+    }
+    Row(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            BasicText("Which apps do you use?", style = WelcomeTitle)
+            Spacer(Modifier.height(8.dp))
+            BasicText("They stand on your Home. All the others are one tab away.", style = WelcomeWords, maxLines = 1, modifier = Modifier.widthIn(max = WelcomeWide))
+            Spacer(Modifier.height(10.dp))
+            LazyColumn(
+                Modifier.width(WelcomeWide + 8.dp).height(212.dp).offset(x = (-4).dp), contentPadding = PaddingValues(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                itemsIndexed(all.chunked(4), key = { _, line -> line.first().key }) { r, line ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        line.forEachIndexed { c, s ->
+                            AppPick(s, on = s.key in mine, waiting = r == 0 && c == 0 && !has, modifier = if (r == 0 && c == 0) Modifier.focusRequester(first) else Modifier, onFocus = { has = true; at = s; no = null }) { turn(s) }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            BasicText(
+                no ?: at?.let { a -> if (a.key in mine) "${a.name} is on your Home." else "${a.name} waits under All apps." } ?: "You can swap one any time: hold OK on it on Home.",
+                style = guideWords(13f, if (no != null) 1f else 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = WelcomeWide)
+            )
+            Spacer(Modifier.height(10.dp))
+            WelcomeButton(if (mine.size == 1) "Continue with one" else "Continue with ${mine.size}", primary = true, onFocus = { if (it) { has = true; at = null; no = null } }, onClick = onNext)
+            Spacer(Modifier.height(WelcomeFoot))
+        }
+        val spot = at?.let { a -> mine.indexOf(a.key) } ?: 0
+        val before = remember { intArrayOf(0) }
+        val from = remember(spot) { before[0].also { before[0] = spot } }
+        val t = rememberGuideClock(spot, 2f)
+        AtTheTv(1.08f, GuideLight, mine.size) {
+            // (the one in focus here has the focus there too; one that isn't on Home leaves the row at rest)
+            MiniHome(profile, GuideMotion.worn(profile), { MiniFocus(from, spot, t.floatValue) }, apps = slots, names = 1f)
+        }
+    }
+}
+
+/** An app to put on Home: its icon and name, lit and ticked while it is there. */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun AppPick(s: HomeSlot, on: Boolean, waiting: Boolean, modifier: Modifier, onFocus: () -> Unit, onPick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val lit = animateFloatAsState(if (focused || waiting) 1f else 0f, tween(130), label = "AppPick")
+    val there = animateFloatAsState(if (on) 1f else 0f, tween(170), label = "AppOn")
+    Surface(
+        onClick = onPick,
+        modifier = modifier.size(101.5.dp, 62.dp).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() },
+        shape = ClickableSurfaceDefaults.shape(shape = OfferRound),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f, pressedScale = 0.96f),
+        colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent, pressedContainerColor = Color.Transparent)
+    ) {
+        Box(Modifier.fillMaxSize().drawBehind { drawRect(lerp(Color(0x330E2A55), Color(0xB32B5A9E), maxOf(there.value * 0.8f, lit.value))) }.litEdge(12.dp, { androidx.compose.ui.unit.lerp(1.dp, 2.dp, lit.value).toPx() }) { 0.12f + 0.2f * there.value + 0.68f * lit.value }) {
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                SlotSign(s, 30.dp, Modifier.graphicsLayer { alpha = 0.7f + 0.3f * maxOf(there.value, lit.value) })
+                Spacer(Modifier.height(4.dp))
+                BasicText(s.name, style = guideWords(12f, if (on || focused) 1f else 0.74f).copy(lineHeight = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 7.dp))
+            }
+            if (on) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(15.dp).graphicsLayer { alpha = there.value }.clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { NeonGlyph(Glyph.Check, GuideInk, Modifier.size(10.dp), plain = true) }
+        }
+    }
+}
+
 // ---- widgets ----
 
 @Composable
@@ -547,7 +646,11 @@ internal fun VoiceStep(profile: HomeProfile, hands: GuideHands, onNext: () -> Un
             Spacer(Modifier.height(WelcomeFoot))
         }
         Column {
-            AtTheTv(1.08f, lightOf(shown), shown) { VoiceInPerson(shown, met) }
+            AtTheTv(1.08f, lightOf(shown), shown) {
+                // (down onto one's own Home: the screen stood empty until it had come, whole-OS critic round 70)
+                MiniHome(profile, GuideMotion.Calm, { MiniFocus.Rest }, widgets = remember { guideBoard(context, profile) })
+                VoiceInPerson(shown, met, over = true)
+            }
             Spacer(Modifier.height(6.dp))
             BasicText(
                 at?.let { "${it.says}." } ?: if (here) "Hold the microphone on the remote, and say it." else "Fetched once, 820 MB. What you say never leaves the box.",
@@ -796,7 +899,7 @@ internal fun GuideReady(profile: HomeProfile, room: Modifier, /** The look as it
     var has by remember { mutableStateOf(false) }
     WelcomeFocus(done, "ready") { has }
     val who = profile.name.takeUnless { it.isBlank() || it.startsWith("Profile") || it.equals("Home", true) || it.equals("Me", true) }
-    val look = named ?: remember(profile) { wornLookName(context, profile) ?: osThemeName(profile.style) }
+    val look = named ?: remember(profile) { wornLookName(context, profile) ?: osThemeShort(profile.style) }
     val moves = remember(profile) { HomeMotion.load(context); GuideMotion.worn(profile) }
     val rests = remember { NeonDreamStyle.get(context).let { k -> OsGuide.rests.firstOrNull { it.first == k }?.second ?: "My video" } }
     val board = remember { HomeBoard.get(context, profile.id) }

@@ -277,12 +277,15 @@ private data class Shown(
     val cat: CatCoat? = null,
     // (the one whose voice it is, in person)
     val voice: com.lumera.app.assist.AssistVoice? = null,
+    // (a row that makes Home easier to see: the small Home itself, and the words this large)
+    val easy: String? = null,
     // (what the room acts for this row, where it has no picture of its own)
     val scene: RoomScene = RoomScene(RoomAct.Home)
 ) {
     /** What the room's TV holds up close: within one kind it plays on in place, between two they melt; null: the whole room. */
     val near: String? get() = when {
         card != null -> "card:$key"
+        easy != null -> "easy"
         size != null -> "size"
         tint != null -> "tint"
         version != null -> "version"
@@ -292,6 +295,9 @@ private data class Shown(
         else -> null
     }
 }
+
+/** The rows of Accessibility that are seen on the small Home as they are turned. */
+private val EasyRows = setOf("access:still", "access:motion", "access:contrast", "access:bold", "access:text")
 
 private val Night = Color(0xFF050A1A)
 /** The night over the blurred Home: deep sea, so golden light under it turns to dusk and never to grey-brown (critic t10). */
@@ -664,6 +670,7 @@ internal fun OsSettingsSheet(
                                     r.face ?: if (r.key == "profile:name") rows.firstOrNull { it.key == "profile:photo" }?.face else null,
                                     card = chooser?.cards?.takeIf { value.isNotEmpty() }?.let { (tab, who) -> Triple(tab, value, who) },
                                     size = if (chooser?.sizes == true && value.isNotEmpty()) OsAccess.textScales.firstOrNull { it.second == value }?.first else null,
+                                    easy = about.takeIf { com.lumera.app.os.NeonOs.active && it in EasyRows },
                                     tint = value.takeIf { chooser?.tints == true && it.isNotEmpty() },
                                     info = r.kind == RowKind.Info,
                                     ok = when {
@@ -1038,7 +1045,7 @@ private fun rowsOf(
         }
         OsSetPage.Profiles -> profileList.map { pr ->
             // (what only the one here wears is read for them alone: the clock, the sounds and the light are the box's as it stands)
-            val look = (if (pr.id == active?.id) wornLookName(context, pr) else null) ?: osThemeName(pr.style, ProfileOwn.light(pr))
+            val look = (if (pr.id == active?.id) wornLookName(context, pr) else null) ?: osThemeShort(pr.style, ProfileOwn.light(pr))
             OsSetRow(
                 // (one meaning in the value column, the look; who is in use said after it, round t3)
                 "profile:${pr.id}", pr.name, look + if (pr.id == active?.id) " \u00b7 In use" else "", face = pr,
@@ -1969,6 +1976,7 @@ private fun OnRoomTv(s: Shown, sitting: HomeProfile?) {
                 when {
                     // (a value that is one of the picker's cards: its picture, round t2)
                     t.card != null -> PickPicture(t.card.first, t.card.second, t.card.third)
+                    t.easy != null -> EasyOnTv(sitting ?: HomeProfiles.get(LocalContext.current).active(), t.easy, t.size)
                     // (a text size: words at that size, round t2: "As the box is drawn" said nothing)
                     t.size != null -> SizePicture(t.size)
                     // (a colour filter: colours as it draws them apart)

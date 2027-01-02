@@ -1606,7 +1606,12 @@ vec3 evening(vec3 c) {
     float lit = smoothstep(0.30, 0.70, max(c.r, max(c.g, c.b)));
     vec3 tone = mix(mix(vec3(0.92, 1.0, 1.18), vec3(1.0), lit), mix(vec3(1.0, 0.97, 0.95), vec3(1.10, 0.90, 0.78), lit), warm);
     vec3 dark = mix(vec3(l), c, 0.94) * tone * (0.53 + 0.17 * smoothstep(0.80, 1.0, l));
-    return clamp(mix(c, dark, uEve.y), 0.0, 1.0);
+    c = mix(c, dark, uEve.y);
+    // (a yellow let down turns khaki: in the half-light it goes to amber and umber instead, whole-OS round 70)
+    vec3 part = c / max(c.r, 0.004);
+    float khaki = smoothstep(0.56, 0.80, part.g) * (1.0 - smoothstep(0.97, 1.05, part.g)) * smoothstep(0.05, 0.30, part.g - part.b) * (1.0 - smoothstep(0.45, 0.85, c.r));
+    c *= mix(vec3(1.0), vec3(1.06, 0.78, 0.90), khaki * min(1.0, 1.6 * max(uEve.x, uEve.y)));
+    return clamp(c, 0.0, 1.0);
 }"""
 
         private const val FS_OES = """
@@ -2298,9 +2303,10 @@ vec3 drops(vec3 col, vec2 at, vec2 px, vec2 hp, float c, float grown) {
     vec4 h = hash4(id + 17.0 + uWet.w);
     if (h.w < 0.08) return col;
     float g = smoothstep(h.z * 0.8, h.z * 0.8 + 0.3, grown * 1.12);
-    float rad = (0.062 + 0.085 * h.y * h.y) * (0.35 + 0.65 * g);
+    // (from across a room: round 70 could hardly find them)
+    float rad = (0.085 + 0.115 * h.y * h.y) * (0.35 + 0.65 * g);
     if (g < 0.02) return col;
-    vec2 v = fract(q / c) - 0.5 - (h.xy - 0.5) * 0.56;
+    vec2 v = fract(q / c) - 0.5 - (h.xy - 0.5) * 0.44;
     // (none cut by the rim: a drop there would have run into it)
     vec2 mid = abs(at - v * c);
     if (mid.x > hp.x - rad * c * 1.7 || mid.y > hp.y - rad * c * 1.7) return col;
@@ -2326,13 +2332,49 @@ vec3 drops(vec3 col, vec2 at, vec2 px, vec2 hp, float c, float grown) {
     lens += 0.85 * (1.0 - smoothstep(0.06, 0.20, length((n - vec2(-0.34, -0.46)) * vec2(1.0, 1.35))));
     return mix(col, lens, in1);
 }
+// One that grew too heavy and ran: down the pane as the rain goes on, its way left clear behind it
+// and broken into beads, and it comes to hang near the foot
+vec3 runs(vec3 col, vec2 at, vec2 px, vec2 hp, float o, float side, float grown) {
+    vec4 h = hash4(vec2(side * 3.0 + 31.0, uWet.w + 5.0));
+    // (one on some tiles, two on others)
+    if (side > 0.0 && h.w < 0.4) return col;
+    float go = smoothstep(0.22 + 0.25 * h.x, 0.72 + 0.28 * h.y, grown);
+    if (go <= 0.0) return col;
+    float top = -hp.y * (0.80 - 0.25 * h.z);
+    float head = mix(top, hp.y * (0.42 + 0.34 * h.w), go);
+    float bendy = sin(at.y / (17.0 * o) + h.x * 6.0) * 2.2 * o;
+    vec2 v = vec2(at.x - side * hp.x * (0.70 + 0.14 * h.y) - bendy, at.y - head);
+    float r = (6.0 + 2.6 * h.z) * o;
+    // the way it came: narrow above, as wide as the drop where it meets it
+    float up = clamp((at.y - top) / max(head - top, 1.0), 0.0, 1.0);
+    float wide = r * (0.22 + 0.58 * up * up);
+    float in0 = (1.0 - smoothstep(wide - 1.2, wide + 1.2, abs(v.x))) * step(top, at.y) * step(v.y, 0.0) * smoothstep(0.0, 0.25, up);
+    if (in0 > 0.0) {
+        float x = v.x / max(wide, 1.0);
+        vec3 way = sharp(px + vec2(-x * 9.0 * o, 0.0)) * 1.06 + 0.05;
+        way += vec3(0.78, 0.90, 1.0) * (0.34 * smoothstep(0.35, 0.95, -x) + 0.10 * smoothstep(0.4, 1.0, x));
+        col = mix(col, way, in0 * 0.85);
+    }
+    vec2 n = vec2(v.x, v.y * 0.84 + (v.y < 0.0 ? -v.y * 0.16 : 0.0)) / r;
+    float l = length(n);
+    col *= 1.0 - 0.22 * (1.0 - smoothstep(0.75, 1.5, length(n - vec2(0.0, 0.24))));
+    float in1 = 1.0 - smoothstep(1.0 - 1.5 / r, 1.0 + 1.5 / r, l);
+    if (in1 > 0.0) {
+        vec3 lens = mix(sharp(px - n * r * 5.0), col, 0.3) * (1.05 - 0.3 * smoothstep(0.1, 1.0, -n.y) * l * l);
+        lens += vec3(0.78, 0.90, 1.0) * (0.10 + 0.62 * smoothstep(0.15, 0.95, n.y) * smoothstep(0.35, 0.86, l) * (1.0 - smoothstep(0.9, 1.02, l)));
+        lens += 0.9 * (1.0 - smoothstep(0.06, 0.22, length((n - vec2(-0.34, -0.46)) * vec2(1.0, 1.35))));
+        col = mix(col, lens, in1);
+    }
+    return col;
+}
 vec3 weather(vec3 col, vec2 at, vec2 px, vec2 hp, float d) {
     float o = uOut.y / 1080.0;
     if (uWet.x < 1.5) {
         // Wiped off the way the focus went: a line over the pane, the drops behind it gone
         float u = dot(at / hp, uWay);
         if (uWet.z > 0.0 && u < mix(-1.45, 1.45, uWet.z) + 0.1 * (noise(at / (14.0 * o)) - 0.5)) return col;
-        return drops(col, at, px, hp, 74.0 * o, uWet.y);
+        col = drops(col, at, px, hp, 70.0 * o, uWet.y);
+        return at.x < 0.0 ? runs(col, at, px, hp, o, -1.0, uWet.y) : runs(col, at, px, hp, o, 1.0, uWet.y);
     }
     // Frost: ice in from the rim, furthest in at the corners, grown in feathers along their way in
     float e = -d / min(hp.x, hp.y);

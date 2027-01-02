@@ -400,7 +400,9 @@ if t_photos; then
     shot "home-photo-at-${at%%@*}"
   done
   t_home --es tide "$TIDE_CLOCK"; sleep 2
-  t_home --es glassweather rain; key DPAD_RIGHT; sleep 26
+  # (two presses with time between: the emulator's glass is drawn again at a press alone, and the first
+  # of them went before the weather was there, run 1155)
+  t_home --es glassweather rain; sleep 8; key DPAD_RIGHT; sleep 20; key DPAD_LEFT; sleep 4; key DPAD_RIGHT; sleep 22
   shot home-photo-rain
   t_home --es glassweather off; key DPAD_LEFT; sleep 3
   # The quiet Home over it, in the look's own clock
@@ -469,7 +471,13 @@ g0=$(t_count OsWelcome "in focus rest"); key DPAD_RIGHT; sleep 2; key DPAD_CENTE
 shot guide-rest
 key DPAD_RIGHT; sleep 5; shot guide-rest-skyline
 key DPAD_DOWN; sleep 5; shot guide-rest-album
-g0=$(t_count OsWelcome "in focus widgets"); key DPAD_LEFT; sleep 4; shot guide-rest-drive; key DPAD_CENTER; t_focus widgets "$g0"; sleep 4
+g0=$(t_count OsWelcome "in focus apps"); key DPAD_LEFT; sleep 4; shot guide-rest-drive; key DPAD_CENTER; t_focus apps "$g0"; sleep 6
+shot guide-apps
+# (one taken away, another put there; the row on the TV makes room)
+n0=$(t_count OsGuide "apps: "); key DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; t_wait OsGuide "apps: " "$n0" 10 || fail "the guide never took an app off Home"
+sleep 3; n0=$(t_count OsGuide "apps: "); key DPAD_DOWN DPAD_CENTER; t_wait OsGuide "apps: " "$n0" 10 || fail "the guide never changed the other app"
+sleep 4; key DPAD_RIGHT; sleep 1; key DPAD_CENTER; sleep 4; shot guide-apps-chosen
+g0=$(t_count OsWelcome "in focus widgets"); key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2; key DPAD_CENTER; t_focus widgets "$g0"; sleep 4
 shot guide-widgets
 key DPAD_CENTER; sleep 4; shot guide-widgets-one
 # (a day and a city ask which one: the first answer to one, the one under it to the other)
@@ -534,8 +542,6 @@ t_welcome 0 hello; sleep 4
 shot welcome-hello
 t_welcome 1 network; sleep 4
 shot welcome-network
-t_welcome 2 controllers; sleep 4
-shot welcome-controllers
 # (the phone as the remote: its code to scan, as the connect sheet's)
 p0=$(t_count OsWelcome "phone code drawn")
 t_welcome phone phone
@@ -551,7 +557,7 @@ key DPAD_CENTER; sleep 1; key DPAD_DOWN DPAD_CENTER; sleep 3
 shot welcome-you-typed
 t_welcome 3 look; sleep 7
 shot welcome-look
-key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; sleep 7
+key DPAD_RIGHT DPAD_DOWN; sleep 7
 shot welcome-look-yours
 # (the cat of the room: its coat, its name)
 t_welcome cat cat; sleep 5
@@ -567,9 +573,9 @@ if piece t2; then
 # ---- The weather outside on the glass: drops on the tile in focus, and frost ----
 # (the tile's drops take 14 s to gather, the software renderer a while more to draw them)
 # (a press first the emulator surely draws: the first after the start was lost, run 1067)
-key DPAD_RIGHT; sleep 4; t_home --es glassweather rain; key DPAD_RIGHT; sleep 26
+key DPAD_RIGHT; sleep 4; t_home --es glassweather rain; sleep 8; key DPAD_RIGHT; sleep 20; key DPAD_LEFT; sleep 4; key DPAD_RIGHT; sleep 22
 shot home-rain
-t_home --es glassweather snow; key DPAD_RIGHT; sleep 26
+t_home --es glassweather snow; sleep 8; key DPAD_RIGHT; sleep 20; key DPAD_LEFT; sleep 4; key DPAD_RIGHT; sleep 22
 shot home-frost
 t_home --es glassweather off; key DPAD_LEFT DPAD_LEFT DPAD_LEFT; sleep 3
 # ---- The quiet Home and its clock faces ----
@@ -699,14 +705,22 @@ t_ok_until "values motion:lean"; sleep 5
 key DPAD_DOWN; sleep 4
 shot motion-lean
 key BACK; sleep 4
-t_settings settings:access
+t_settings settings:access; sleep 6
+shot settings-access-motion
+t_to_row access:contrast; sleep 5; shot settings-access-contrast-off
 a0=$(t_count OsAccess "reduce motion on, contrast on")
 t_access both
 t_wait OsAccess "reduce motion on, contrast on" "$a0" 15
 sleep 6
 shot motion-panel-access
+t_to_row access:text; t_ok_until "values access:text"; sleep 3; key DPAD_DOWN DPAD_DOWN; sleep 5
+shot settings-access-text
+key BACK; sleep 3
+# (round 61 shot it while Home was still blurred under the panel going; run 1178 again: its own unveiling
+# counted, not the last one there was)
+u0=$(t_count NeonHome "unveiled")
 t_close
-# (round 61 shot it while Home was still blurred under the panel going)
+t_wait NeonHome "unveiled" "$u0" 30
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -o "unveiled\|veiled" | tail -n 1)" = unveiled ] && break; sleep 0.5; done
 sleep 12
 shot home-contrast

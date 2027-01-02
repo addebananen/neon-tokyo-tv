@@ -19,7 +19,7 @@ internal fun lightOf(v: AssistVoice): Color = lerp(v.kin().light, v.kin().deep, 
 
 /** The one with this voice, in person and up close: it comes down as it is looked at, and greets. */
 @Composable
-internal fun VoiceInPerson(voice: AssistVoice, /** Waves each time this goes up: it was chosen. */ hello: Int = 0) {
+internal fun VoiceInPerson(voice: AssistVoice, /** Waves each time this goes up: it was chosen. */ hello: Int = 0, /** Over a picture that is there already: its ground is only a veil then. */ over: Boolean = false) {
     val buddy = remember(voice) { Buddy(voice.kin()) }
     val frame = remember { mutableIntStateOf(0) }
     val still = OsAccess.still
@@ -40,7 +40,7 @@ internal fun VoiceInPerson(voice: AssistVoice, /** Waves each time this goes up:
     val kin = buddy.kin
     Canvas(Modifier.fillMaxSize()) {
         frame.intValue
-        drawRect(Brush.verticalGradient(listOf(lerp(kin.deep, Color(0xFF050A1E), 0.80f), lerp(kin.deep, Color(0xFF050A1E), 0.58f))))
+        drawRect(Brush.verticalGradient(listOf(lerp(kin.deep, Color(0xFF050A1E), 0.80f), lerp(kin.deep, Color(0xFF050A1E), 0.58f))), alpha = if (over) 0.62f else 1f)
         val c = Offset(size.width / 2, size.height * 0.54f)
         drawCircle(Brush.radialGradient(listOf(kin.deep.copy(alpha = 0.55f), Color.Transparent), c, size.height * 0.75f), size.height * 0.75f, c)
         buddy.draw(this, c, size.height * 0.235f, ceiling = 0f)
