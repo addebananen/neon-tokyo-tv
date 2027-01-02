@@ -550,11 +550,11 @@ internal fun AppSwitcher(
                 Modifier
                     .align(Alignment.TopStart)
                     .zIndex(1f)
-                    .offset(x = cardLeft, y = cardTop + cardH + 20.dp)
+                    .offset(x = cardLeft, y = cardTop + cardH + 12.dp)
                     .width(cardW)
                     .graphicsLayer { alpha = shown.value * (1f - zoom.value) * (1f - (sweep.value * 4f).coerceAtMost(1f)) },
                 now
-            )
+            ) { i -> apps.getOrNull(i)?.let { StationFace(it) } }
         }
 
         // What the remote does, quietly under the cards (Neon Tokyo OS: on a shade of night of
@@ -577,7 +577,7 @@ internal fun AppSwitcher(
                     // front and its name start on, as a sheet's hints start on its words' line (h7:
                     // the keys at the screen's edge, the card 184 px further in)
                     .then(
-                        if (NeonOs.active) Modifier.align(Alignment.BottomStart).padding(start = (screenW - cardW) / 2, bottom = 24.dp)
+                        if (NeonOs.active) Modifier.align(Alignment.BottomStart).padding(start = (screenW - cardW) / 2, bottom = 21.dp)
                         else Modifier.align(Alignment.TopCenter).offset(y = cardTop + cardH + 34.dp)
                     )
                     .graphicsLayer { alpha = shown.value * (1f - zoom.value) * 0.85f * (if (NeonOs.active) 1f - (sweep.value * 4f).coerceAtMost(1f) else 1f) },
@@ -1068,15 +1068,15 @@ private fun YouTubePlate(size: androidx.compose.ui.unit.Dp, modifier: Modifier =
 
 /** The night a stand-in card is lit by: [tone] darkened toward the deep blue, pooled brightest in the middle. */
 private fun Modifier.toneNight(tone: Color): Modifier {
-    // (deep blue with a fifth of the app's colour: the colour itself darkened made an orange one mud, h18)
+    // (deep blue with a seventh of the app's colour: the colour itself darkened made an orange one mud, h18)
     val night = Color(0xFF0A1634)
     val deep = Color(0xFF050B1C)
-    return background(Brush.linearGradient(listOf(lerp(night, tone, 0.24f), lerp(night, tone, 0.14f), lerp(deep, tone, 0.08f))))
+    return background(Brush.linearGradient(listOf(lerp(night, tone, 0.15f), lerp(night, tone, 0.1f), lerp(deep, tone, 0.05f))))
         .drawBehind {
             // The colour pooled behind the art, as if it lit the glass from within
             drawRect(
                 Brush.radialGradient(
-                    listOf(tone.copy(alpha = 0.4f), tone.copy(alpha = 0.15f), Color.Transparent),
+                    listOf(tone.copy(alpha = 0.26f), tone.copy(alpha = 0.1f), Color.Transparent),
                     center = Offset(size.width / 2, size.height / 2),
                     radius = size.height * 0.8f
                 )
@@ -1143,8 +1143,8 @@ private fun IconStandIn(icon: ImageBitmap?, mark: String?, name: String, ownYouT
     Box(
         Modifier.fillMaxSize().toneNight(tone).drawBehind {
             val y = size.height * STAND_AT
-            drawRect(Brush.verticalGradient(0f to lerp(Color(0xFF0A1634), tone, 0.22f), 1f to Color(0xFF050B1C), startY = y, endY = size.height), Offset(0f, y), Size(size.width, size.height - y))
-            drawRect(Brush.radialGradient(listOf(tone.copy(alpha = 0.42f), Color.Transparent), Offset(size.width / 2, y), size.width * 0.36f), Offset(0f, y), Size(size.width, size.height - y))
+            drawRect(Brush.verticalGradient(0f to lerp(Color(0xFF0A1634), tone, 0.14f), 1f to Color(0xFF050B1C), startY = y, endY = size.height), Offset(0f, y), Size(size.width, size.height - y))
+            drawRect(Brush.radialGradient(listOf(tone.copy(alpha = 0.3f), Color.Transparent), Offset(size.width / 2, y), size.width * 0.36f), Offset(0f, y), Size(size.width, size.height - y))
             drawRect(Brush.horizontalGradient(0.1f to Color.Transparent, 0.5f to lerp(tone, Color.White, 0.5f).copy(alpha = 0.55f), 0.9f to Color.Transparent), Offset(0f, y), Size(size.width, 1.dp.toPx()))
         }
     ) {
@@ -1165,6 +1165,18 @@ private fun IconStandIn(icon: ImageBitmap?, mark: String?, name: String, ownYouT
 
 /** Where a stand-in's sign stands on its floor, in shares of the card's height. */
 private const val STAND_AT = 0.66f
+
+/** An app's own sign as small as a station: its icon, an app of the box's own drawn as on its tile. */
+@Composable
+private fun StationFace(app: SwitcherEntry) {
+    val context = LocalContext.current
+    val extra = HomeExtraApps.of(app.packageName)
+    if (extra != null) return ExtraIcon(extra, StationSign)
+    if (app.packageName == RecentApps.NEON_YOUTUBE) return YouTubePlate(StationSign)
+    val art = remember(app.packageName) { artOf(context, app.packageName) }
+    val icon by produceState(art?.let { AppArt.cached(it, false) }, art) { if (value == null && art != null) value = AppArt.load(context, art, banner = false) }
+    icon?.let { Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(StationSign).clip(RoundedCornerShape(3.dp))) }
+}
 
 /** The colour an app goes by on the line: its icon's once that is read, and until then the sign it is always lit by. */
 @Composable

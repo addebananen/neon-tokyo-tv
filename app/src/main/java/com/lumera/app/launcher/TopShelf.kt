@@ -757,10 +757,10 @@ private fun ShelfTitle(name: String, video: Boolean) {
                 color = Color.White.copy(alpha = 0.8f), textAlign = androidx.compose.ui.text.style.TextAlign.End, shadow = shadow,
                 lineBreak = androidx.compose.ui.text.style.LineBreak.Heading
             ),
-            // (h11: a long one across the picture's middle: two even lines in a narrower block)
-            maxLines = 2,
+            // (one line, so every title over one stands on the same line, h19)
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp).widthIn(max = 370.dp)
+            modifier = Modifier.padding(top = 2.dp).widthIn(max = ShelfWords)
         )
     }
 }
@@ -770,20 +770,16 @@ internal object ShelfTitleRules {
     /** A title that fits one line at the shelf's size (25 sp, 440 dp wide), about. */
     const val LINE = 32
 
-    /** A subtitle that fits one line at its smaller size (20 sp, 440 dp wide), about. */
-    const val SUB = 44
-
     /**
-     * A spaced hyphen as the dash it stands for ("Spring – Blender Open Movie"), and a title too long
-     * for one line that is two phrases split at that dash: the first as the title, the second as its
+     * A spaced hyphen as the dash it stands for ("Spring – Blender Open Movie"), and a title
+     * of two phrases split at that dash, short or long (one shelf had both ways, h19): the first as the title, the second as its
      * subtitle with the dash dropped, as a title and its subtitle stand (h8: "Tears of Steel -
      * Blender / VFX Open Movie" broke mid-phrase); otherwise left whole to the balanced breaks.
      */
     fun lines(name: String): Pair<String, String?> {
         val dashed = tidy(name).replace(" - ", " \u2013 ")
-        if (dashed.length <= LINE) return dashed to null
         val parts = dashed.split(" \u2013 ")
-        if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank() || parts[0].length > LINE - 2 || parts[1].length > SUB) return dashed to null
+        if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank() || parts[0].length > LINE) return dashed to null
         return parts[0] to parts[1]
     }
 

@@ -235,13 +235,17 @@ internal fun BoxScope.TonightFace(e: Evening, size: BoardSize, focused: Boolean)
     val title = if (any) "Time for ${pick!!.title.replaceFirstChar { it.lowercase() }}" else pick?.title ?: match!!.second
     val at = pick?.let { e.end(it) } ?: match!!.first
     val said = if (pick != null) "ends" else "starts"
-    val time = pick?.let { e.endWords(it) } ?: boardClock(match!!.first)
+    // (without the network it can't begin, so there is no hour it ends: the tile goes dark with the apps that need it, h19)
+    val dark by remember { androidx.compose.runtime.derivedStateOf { OffGrid.out > 0.5f } }
+    val away = pick != null && !any && dark
+    val time = if (away) "When online" else pick?.let { e.endWords(it) } ?: boardClock(match!!.first)
+    val lamp = Modifier.graphicsLayer { alpha = if (pick != null && !any) 0.32f + 0.68f * OffGrid.lit(5) else 1f }
     when (size) {
         BoardSize.Small -> Column(Modifier.fillMaxSize().padding(start = Pad, end = Pad, top = 11.dp, bottom = 9.dp)) {
             BoardWords(title, 16f, bold = true)
-            BoardWords(if (pick != null) "Start now, $said $time" else "$said $time", 13.5f, Modifier.padding(top = 1.dp), alpha = 0.8f)
+            BoardWords(if (away) time else if (pick != null) "Start now, $said $time" else "$said $time", 13.5f, Modifier.padding(top = 1.dp), alpha = 0.8f)
             Spacer(Modifier.weight(1f))
-            EveningLine(e, e.share(at), Modifier.fillMaxWidth().height(12.dp), 4f, glint)
+            EveningLine(e, e.share(at), lamp.fillMaxWidth().height(12.dp), 4f, glint)
         }
         BoardSize.Wide -> Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
@@ -249,20 +253,20 @@ internal fun BoxScope.TonightFace(e: Evening, size: BoardSize, focused: Boolean)
                     BoardWords(title, 18f, Modifier.weight(1f, fill = false), bold = true)
                     pick?.part?.let { BoardWords(it, 13.5f, Modifier.padding(start = 9.dp, bottom = 1.5.dp), alpha = 0.72f) }
                 }
-                BoardWords(said, 13.5f, Modifier.padding(start = 12.dp, end = 6.dp, bottom = 1.5.dp), alpha = 0.74f)
+                BoardWords(if (away) "" else said, 13.5f, Modifier.padding(start = 12.dp, end = 6.dp, bottom = 1.5.dp), alpha = 0.74f)
                 BoardWords(time, 18f, bold = true)
             }
             Spacer(Modifier.weight(1f))
-            EveningLine(e, e.share(at), Modifier.fillMaxWidth().height(14.dp), 5f, glint)
+            EveningLine(e, e.share(at), lamp.fillMaxWidth().height(14.dp), 5f, glint)
             Spacer(Modifier.height(2.dp))
             EveningHours(e)
         }
         BoardSize.Large -> Box(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 9.dp)) {
             Column(Modifier.fillMaxSize()) {
-                BoardWords("If you start now", 14f, Modifier.height(20.dp), alpha = 0.78f)
+                BoardWords(if (away) "When you are online again" else "If you start now", 14f, Modifier.height(20.dp), alpha = 0.78f)
                 Column(Modifier.weight(1f).padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     val rows = e.picks.take(if (match != null) 2 else 3).sortedBy { it.minutes }
-                    rows.forEachIndexed { i, p -> EveningRow(p.title, p.part, "", e.endWords(p)) { EveningLine(e, e.share(e.end(p)), it, 5f, if (i == 0) glint else ({ -1f })) } }
+                    rows.forEachIndexed { i, p -> EveningRow(p.title, p.part, "", if (away) "" else e.endWords(p)) { EveningLine(e, e.share(e.end(p)), it.then(lamp), 5f, if (i == 0) glint else ({ -1f })) } }
                     if (match != null) EveningRow(match.second, null, "starts", boardClock(match.first)) { m ->
                         Canvas(m) {
                             val a = this.size.width * e.share(match.first)
@@ -482,7 +486,7 @@ internal fun BoxScope.HouseholdFace(seen: List<Seen>, now: Long, size: BoardSize
 // ---- Note: a few words for whoever sits down next ----
 
 @Composable
-internal fun BoxScope.NoteFace(note: BoardNote?, ink: Color, now: Long, size: BoardSize, mail: Boolean = false, mine: Boolean = mail, hidden: Boolean = false, face: @Composable (HomeProfile, Dp) -> Unit) {
+internal fun BoxScope.NoteFace(note: BoardNote?, ink: Color, now: Long, size: BoardSize, mail: Boolean = false, mine: Boolean = mail, hidden: Boolean = false, focused: Boolean = false, face: @Composable (HomeProfile, Dp) -> Unit) {
     if (note == null) {
         BoardHush(Glyph.Pencil, "Write a note", if (size == BoardSize.Small) "OK, here or on the phone" else "A few words for whoever sits down next, or for one of you", size)
         return
@@ -503,7 +507,9 @@ internal fun BoxScope.NoteFace(note: BoardNote?, ink: Color, now: Long, size: Bo
             Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (size == BoardSize.Large) note.who?.let { face(it, 24.dp); Spacer(Modifier.width(9.dp)) }
                 BoardWords(note.under(now, mine), if (size == BoardSize.Large) 14f else 13f, Modifier.weight(1f), alpha = 0.74f)
-                if (mail) BoardWords("OK to answer", 13f, Modifier.padding(start = 10.dp), alpha = 0.74f)
+                // (what OK does is said where the hand is; at rest a small light says that it is not read, h19)
+                if (mail && focused) BoardWords("OK to answer", 13f, Modifier.padding(start = 10.dp), alpha = 0.86f)
+                else if (mail && note.read <= 0L) Box(Modifier.padding(start = 10.dp).size(7.dp).background(BoardWarm, RoundedCornerShape(50)))
             }
         }
     }
@@ -579,7 +585,7 @@ internal fun BoxScope.CityFace(c: CityNow, size: BoardSize, who: String? = null,
 @Composable
 internal fun BoxScope.BoardSkyFace(sky: SkyDay, size: BoardSize) {
     val next = sky.next
-    val toRise = next.look == "dawn" && kotlin.math.abs(next.at % 24 - sky.rise) < 0.02
+    val toRise = !sky.up && (next.look == "dawn" || next.look == "predawn")
     val nextLine = if (toRise) "Sunrise ${OsSky.clock(sky.rise)}" else "${OsSky.name(next.look)} ${OsSky.clock(next.at)}"
     val light = "${sky.daylightMinutes / 60} h ${sky.daylightMinutes % 60} min"
     when (size) {

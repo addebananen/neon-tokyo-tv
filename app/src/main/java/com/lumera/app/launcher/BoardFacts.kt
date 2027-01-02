@@ -87,7 +87,8 @@ internal data class Evening(val now: Long, val picks: List<EveningPick>, val mat
                 .filterIndexed { i, _ -> i % step == 0 }
                 .map { SimpleDateFormat("HH", Locale.ROOT).format(it) to share(it) }
                 // (none against the line's own start and end, where "Now" and the last words stand)
-                .filter { it.second in 0.07f..0.965f }
+                // (nor so near that its number gives way to "Now": a tick with no hour under it, h19)
+                .filter { it.second in 0.125f..0.965f }
         }
 
     /** Where midnight falls on it, if it does. */

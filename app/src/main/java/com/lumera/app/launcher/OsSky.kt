@@ -143,9 +143,11 @@ internal fun SkyArc(sky: SkyDay, modifier: Modifier, marks: Boolean = false) {
         if (marks) {
             val span0 = (sky.set - sky.rise).coerceAtLeast(1.0)
             fun xOf(t: Double) = (x0 + (x1 - x0) * ((t - sky.rise) / span0).toFloat()).coerceIn(w * 0.02f, w * 0.98f)
+            // (one light at a time: after dark the night is named twice in a day, and both were ringed, h19)
+            val present = sky.beats.lastOrNull { it.at <= sky.hour } ?: sky.beats.last()
             sky.beats.forEach { b ->
                 val c = OsSky.colour(b.look)
-                val now = b.look == sky.look
+                val now = b === present
                 val o = Offset(xOf(b.at), horizon)
                 if (now) drawCircle(c, radius = 4.6f * density, center = o, style = Stroke(1.2f * density))
                 drawCircle(c.copy(alpha = if (now) 1f else 0.75f), radius = 2.2f * density, center = o)

@@ -219,7 +219,8 @@ class CcModel {
      * come while it shows are new too): they keep the NEW heading while the page shows, through a
      * Clear and its Undo (h7 saw a new one brought back by Undo filed under EARLIER).
      */
-    var noticesNewFrom by mutableStateOf(Long.MAX_VALUE)
+    /** Those nobody had read as the page opened. */
+    var noticesNew by mutableStateOf<List<com.lumera.app.os.OsNotices.Notice>>(emptyList())
     var noticesOpenedAt by mutableStateOf(0L)
 
     /**
@@ -258,7 +259,8 @@ class CcModel {
         val now = System.currentTimeMillis()
         val os = com.lumera.app.os.NeonOs.active
         // (newest first, so the new ones are the list's head)
-        val fresh = all.count { it.at >= noticesNewFrom || it.at > noticesOpenedAt }
+        // (and as many as the bell said: a device that came on since stands under the rest, h19)
+        val fresh = all.takeWhile { it in noticesNew || it.at > noticesOpenedAt }.size
         all.forEachIndexed { i, n ->
             if (i == 0 && fresh > 0) add(CcRow("h:new", "NEW", header = true))
             // (all of them seen: they still stand under a heading, as the banners' switches do: critic h3)
@@ -1136,7 +1138,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         if (page == CcPage.Notices) {
             val list = com.lumera.app.os.OsNotices.list
             val unread = com.lumera.app.os.OsNotices.unread
-            model.noticesNewFrom = if (unread > 0) list.getOrNull(unread - 1)?.at ?: Long.MAX_VALUE else Long.MAX_VALUE
+            model.noticesNew = list.take(unread)
             model.noticesOpenedAt = System.currentTimeMillis()
             com.lumera.app.os.OsNotices.seen(service)
             model.mutedApps = com.lumera.app.os.OsAppNotices.mutedApps(service)

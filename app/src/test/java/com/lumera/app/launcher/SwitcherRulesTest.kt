@@ -231,8 +231,8 @@ class SwitcherRulesTest {
         val p = LineRules.places(listOf(now - 3 * 24 * 3_600_000L, now - 30 * 60_000L, now - 20 * 60_000L, now), now)
         assertEquals(0f, p.first(), 0.001f)
         assertEquals(1f, p.last(), 0.001f)
-        assertTrue(p[1] - p[0] > p[2] - p[1])
-        assertTrue(p.zipWithNext { a, b -> b - a }.all { it > 0.2f })
+        assertTrue(p[1] - p[0] > 3 * (p[2] - p[1]))
+        assertTrue(p.zipWithNext { a, b -> b - a }.all { it > 0.11f })
         assertEquals(listOf(0f), LineRules.places(listOf(now), now))
     }
 }

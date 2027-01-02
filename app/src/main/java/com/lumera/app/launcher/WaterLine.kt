@@ -60,7 +60,7 @@ import kotlin.math.sin
  * is gone again a moment after the last one. Only the line travels: the number stands among Home's top
  * buttons, clear of everything (it rode at the line's end and lay over the tiles there, round 68).
  *
- * With the sleep timer set the tide goes out: a still, pale sea with the moon on it that sinks a little every minute and
+ * With the sleep timer set the tide goes out: a still, pale sea that sinks a little every minute and
  * lies on the floor as the box turns off, with the time left beside the top buttons.
  */
 
@@ -234,26 +234,12 @@ internal fun WaterUnder(w: WaterState, lit: () -> Float) {
         // (the tide steps aside while the volume's own line is there)
         val out = w.tideSeen.value * lit() * (1f - w.seen.value)
         if (out > 0.004f) {
-            // (nothing like the volume's line: a soft edge and no line at all, the moon on it far to the
-            // right, clear of every word at the left, and a wet mark where it stood when it began: h18)
+            // (nothing like the volume's line: a soft edge and no line at all, and nothing
+            // lying on it: strokes of moonlight went through the icons as it sank past them, h19)
             val y = size.height * WaterRules.height(w.tide.value)
-            val moon = Color(0xFFDCE6FF)
+            val moon = Color(0xFFA9C2FF)
             val edge = 16.dp.toPx()
-            drawRect(Brush.verticalGradient(0f to Color.Transparent, edge / (edge + 200.dp.toPx()) to moon.copy(alpha = 0.2f), 0.5f to moon.copy(alpha = 0.1f), 1f to moon.copy(alpha = 0.06f), startY = y - edge, endY = y + 200.dp.toPx()), Offset(0f, y - edge), androidx.compose.ui.geometry.Size(size.width, size.height - y + edge), alpha = out)
-            val from = size.width * 0.62f
-            val wide = size.width * 0.3f
-            for (k in 0..3) {
-                // (the moon's path: four short strokes, each lower and narrower than the last)
-                val s = wide * (1f - 0.24f * k)
-                val x = from + (wide - s) / 2
-                val at = y + k * 5.dp.toPx()
-                drawLine(Brush.horizontalGradient(0f to Color.Transparent, 0.5f to moon.copy(alpha = 0.5f - 0.11f * k), 1f to Color.Transparent, startX = x, endX = x + s), Offset(x, at), Offset(x + s, at), 1.3.dp.toPx(), StrokeCap.Round, alpha = out)
-            }
-            val mark = size.height * WaterRules.height(SleepTide.HIGH)
-            if (y - mark > 8.dp.toPx()) {
-                val x = size.width - 20.dp.toPx()
-                drawLine(moon, Offset(x - 12.dp.toPx(), mark), Offset(x, mark), 1.6.dp.toPx(), StrokeCap.Round, alpha = 0.6f * out)
-            }
+            drawRect(Brush.verticalGradient(0f to Color.Transparent, edge / (edge + 200.dp.toPx()) to moon.copy(alpha = 0.22f), 0.5f to moon.copy(alpha = 0.09f), 1f to moon.copy(alpha = 0.03f), startY = y - edge, endY = y + 200.dp.toPx()), Offset(0f, y - edge), androidx.compose.ui.geometry.Size(size.width, size.height - y + edge), alpha = out)
         }
         val a = w.seen.value * lit()
         if (a <= 0.004f) return@Canvas
@@ -273,8 +259,10 @@ internal fun WaterUnder(w: WaterState, lit: () -> Float) {
         path.lineTo(size.width, size.height)
         path.lineTo(0f, size.height)
         path.close()
-        val deep = 150.dp.toPx()
-        drawPath(path, Brush.verticalGradient(0f to light.copy(alpha = 0.34f), 0.35f to light.copy(alpha = 0.19f), 1f to light.copy(alpha = 0.13f), startY = y - high, endY = y + deep), alpha = a)
+        // (the sea's own blue, strongest at the line and soon gone: a white veil greyed all of Home under it, h19)
+        val sea = androidx.compose.ui.graphics.lerp(Color(0xFF1F5FD0), accent, 0.35f)
+        val deep = 96.dp.toPx()
+        drawPath(path, Brush.verticalGradient(0f to sea.copy(alpha = 0.5f), 0.4f to sea.copy(alpha = 0.18f), 1f to Color.Transparent, startY = y - high, endY = y + deep), alpha = a)
         // (bright where the water is open, at the screen's two sides, and only a thread of light behind the
         // tiles: a white line cut every icon in two, round 70)
         fun shore(c: Color, mid: Float) = Brush.horizontalGradient(0f to c, 0.03f to c, 0.1f to c.copy(alpha = c.alpha * mid), 0.9f to c.copy(alpha = c.alpha * mid), 0.97f to c, 1f to c, startX = 0f, endX = size.width)

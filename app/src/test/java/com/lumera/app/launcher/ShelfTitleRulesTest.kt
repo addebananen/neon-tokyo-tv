@@ -11,8 +11,8 @@ class ShelfTitleRulesTest {
     }
 
     @Test
-    fun `a short one keeps one line, its hyphen set as a dash`() {
-        assertEquals("Spring \u2013 Blender Open Movie" to null, ShelfTitleRules.lines("Spring - Blender Open Movie"))
+    fun `a short one of two phrases stands the same way`() {
+        assertEquals("Spring" to "Blender Open Movie", ShelfTitleRules.lines("Spring - Blender Open Movie"))
     }
 
     @Test
@@ -25,9 +25,9 @@ class ShelfTitleRulesTest {
     }
 
     @Test
-    fun `a subtitle too long even for its smaller line is left to the balanced breaks`() {
+    fun `a long subtitle keeps its place under the title`() {
         val long = "Night walk - an hour through Shinjuku, Shibuya and Harajuku in the rain"
-        assertEquals("Night walk \u2013 an hour through Shinjuku, Shibuya and Harajuku in the rain" to null, ShelfTitleRules.lines(long))
+        assertEquals("Night walk" to "an hour through Shinjuku, Shibuya and Harajuku in the rain", ShelfTitleRules.lines(long))
     }
 
     @Test

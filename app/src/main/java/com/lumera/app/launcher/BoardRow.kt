@@ -751,7 +751,7 @@ private fun toolWords(tool: BoardTool, item: BoardItem?, inSight: Boolean, lamps
     BoardTool.Remove -> "Remove" to null
     BoardTool.Add -> "Add a widget" to null
     BoardTool.Anew -> "Three questions" to null
-    BoardTool.Sight -> "Widgets" to if (inSight) "Always shown" else "Shown after Down"
+    BoardTool.Sight -> "" to if (inSight) "Always shown" else "Shown after Down"
 }
 
 /**
@@ -783,7 +783,7 @@ internal fun BoardTools(ui: BoardUi, modifier: Modifier = Modifier) {
         val (name, value) = toolWords(tool, item, setup.inSight, lamps, noteFor)
         val ink = androidx.compose.ui.graphics.lerp(Color.White, Color(0xFF0A1530), on)
         Row(
-            Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.94f * on)).padding(horizontal = 14.dp).height(32.dp),
+            Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.94f * on)).padding(horizontal = if (item != null) 11.5.dp else 14.dp).height(32.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (name.isNotEmpty()) BoardWords(name, 14f, color = ink, alpha = if (value == null) 0.86f + 0.14f * on else 0.66f, bold = value == null)
@@ -812,7 +812,7 @@ internal fun BoardTools(ui: BoardUi, modifier: Modifier = Modifier) {
             } else {
                 val (whole, own) = tools.indices.partition { tools[it] in setOf(BoardTool.Add, BoardTool.Anew, BoardTool.Sight) }
                 // (two bars end where the tiles over them do, the widget's under its own left edge, the board's at the right: h18)
-                Row(if (own.isEmpty()) Modifier else Modifier.widthIn(min = BoardCell * 4 + BoardGap * 3), horizontalArrangement = if (own.isEmpty()) Arrangement.Center else Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(if (own.isEmpty()) Modifier else Modifier.width(BoardCell * 4 + BoardGap * 3), horizontalArrangement = if (own.isEmpty()) Arrangement.Center else Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 // (whose tools they are, said first: nothing but the light on it told which one was being changed)
                 if (own.isNotEmpty()) capsule(own, item?.let { i ->
                     {

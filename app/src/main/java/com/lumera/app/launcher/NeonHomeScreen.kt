@@ -1477,6 +1477,12 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     ownPicture,
                     Modifier.align(Alignment.TopEnd).padding(end = Side, top = tabsTop + 5.dp)
                         .offset { IntOffset(0, (drop.value - rise.value).roundToInt()) }
+                        .graphicsLayer { alpha = shown() * (1f - maxOf(ccHush, switchBack)) * tabsLeft() * (1f - if (board?.up == true) OffGrid.out else 0f) }
+                )
+                // (the lights are out on the board too, and the line that says why is gone with the date: h19)
+                if (com.lumera.app.os.NeonOs.active && board?.up == true && tab == HomeTab.Home) OffGridSign(
+                    Modifier.align(Alignment.TopEnd).padding(end = Side, top = tabsTop + 7.dp)
+                        .offset { IntOffset(0, (drop.value - rise.value).roundToInt()) }
                         .graphicsLayer { alpha = shown() * (1f - maxOf(ccHush, switchBack)) * tabsLeft() }
                 )
 
@@ -4272,6 +4278,19 @@ private fun HomeClock(resumes: () -> Int, light: () -> Float, ignite: () -> Floa
         // Neon Tokyo OS: without a network, one calm line under the date says so (after a few
         // seconds of it, so a box still joining its network at start never flashes it)
         if (com.lumera.app.os.NeonOs.active) OfflineLine(ignite)
+    }
+}
+
+/** Neon Tokyo OS: why the lights are out, in a word, at the end of the tabs' line while the widgets are up. */
+@Composable
+private fun OffGridSign(modifier: Modifier = Modifier) {
+    val dark by remember { androidx.compose.runtime.derivedStateOf { OffGrid.out > 0.02f } }
+    if (!dark) return
+    val tone = Color(0xFFFFC48A)
+    Row(modifier.graphicsLayer { alpha = (OffGrid.out * 3f).coerceAtMost(1f) }, verticalAlignment = Alignment.CenterVertically) {
+        NeonGlyph(Glyph.Offline, tone, Modifier.size(17.dp), plain = true)
+        Spacer(Modifier.width(7.dp))
+        BasicText("Offline", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = tone, shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 8f)))
     }
 }
 
