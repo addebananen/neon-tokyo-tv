@@ -106,7 +106,9 @@ internal class AlbumStage(
     /** The time and the date in the OS's own words. */
     private val clockWords: () -> Pair<String, String>,
     private val dateWords: (Long) -> String,
-    private val now: () -> Long = System::currentTimeMillis
+    private val now: () -> Long = System::currentTimeMillis,
+    /** What somebody has written on a picture themselves is in this. */
+    hand: Typeface? = null
 ) {
     /** Pixels for one pixel of a 3840 wide screen: every measure in the views is in those. */
     val s = w / 3840f
@@ -356,6 +358,19 @@ internal class AlbumStage(
     // ---- Words ----
     val ink = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { typeface = medium }
     val small = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { typeface = regular }
+    private val pen = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { typeface = hand ?: medium }
+
+    /** [words] by hand, no wider than [room], from [x] or about it ([middle]), at [y]. */
+    fun hand(c: Canvas, words: String, x: Float, y: Float, room: Float, size: Float, colour: Int, alpha: Float, middle: Boolean = false) {
+        if (alpha <= 0.004f) return
+        pen.textSize = size
+        val wide = pen.measureText(words)
+        if (wide > room) pen.textSize = size * room / wide
+        pen.textAlign = if (middle) Paint.Align.CENTER else Paint.Align.LEFT
+        pen.color = colour
+        pen.alpha = (alpha * 255).roundToInt().coerceIn(0, 255)
+        c.drawText(words, x, y, pen)
+    }
     private var words = "" to ""
     private var wordsAt = -1L
 
@@ -365,7 +380,10 @@ internal class AlbumStage(
         return words
     }
 
-    fun wordsFor(p: Photo): String? {
+    fun wordsFor(p: Photo): String? = p.words ?: whenFor(p)
+
+    /** As [wordsFor], for one that carries its own words on its paper. */
+    fun whenFor(p: Photo): String? {
         if (!look.dates) return null
         p.from?.let { return "From $it" }
         if (p.taken <= 0L) return null

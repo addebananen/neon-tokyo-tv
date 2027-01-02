@@ -40,7 +40,9 @@ internal class Photo(
     /** Those in it whose faces can't be seen, a cat or two with their backs to one, four figures each: as [faces], then the [AlbumFolk.Body.kind]. */
     @Volatile var others: FloatArray? = null,
     /** What it was kept out of, a film or a video or a game, as it is told; null for a picture of one's own. */
-    @Volatile var from: String? = null
+    @Volatile var from: String? = null,
+    /** A few words of one's own about it ([AlbumStore.write]), as on the back of a photograph. */
+    @Volatile var words: String? = null
 ) {
     val aspect: Float get() = w.toFloat() / h
     val upright: Boolean get() = h > w
@@ -61,7 +63,7 @@ internal class Photo(
     fun seen(other: Photo) { fx = other.fx; fy = other.fy; busy = other.busy; faces = other.faces; others = other.others; finder = other.finder }
 
     /** The same picture in the file it is kept in, or drawn smaller ([k]) from another file of it. */
-    fun kept(file: File, k: Float = 1f) = Photo(id, file, (w * k).toInt().coerceAtLeast(1), (h * k).toInt().coerceAtLeast(1), taken, added, fx, fy, tone, sharp, corners, shot, busy, faces, hues, finder, others, from)
+    fun kept(file: File, k: Float = 1f) = Photo(id, file, (w * k).toInt().coerceAtLeast(1), (h * k).toInt().coerceAtLeast(1), taken, added, fx, fy, tone, sharp, corners, shot, busy, faces, hues, finder, others, from, words)
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("file", file.name); put("w", w); put("h", h)
@@ -74,6 +76,7 @@ internal class Photo(
         others?.let { b -> put("others", JSONArray().also { a -> b.forEachIndexed { i, v -> a.put((if (i % 4 == 3) v else v * 10_000).toInt()) } }) }
         put("finder", finder)
         from?.let { put("from", it) }
+        words?.let { put("words", it) }
         put("tone", tone); put("sharp", sharp.toDouble())
         put("corners", JSONArray().also { a -> corners.forEach { a.put((it * 1000).toInt()) } })
     }
@@ -113,7 +116,8 @@ internal class Photo(
                 o.optJSONArray("hues")?.takeIf { it.length() == LIGHTS }?.let { b -> FloatArray(LIGHTS) { b.optInt(it) / 1000f } },
                 o.optInt("finder"),
                 o.optJSONArray("others")?.takeIf { it.length() >= 4 }?.let { b -> FloatArray(b.length() / 4 * 4) { i -> if (i % 4 == 3) b.optInt(i).toFloat() else b.optInt(i) / 10_000f } },
-                o.optString("from").ifBlank { null }
+                o.optString("from").ifBlank { null },
+                o.optString("words").ifBlank { null }
             )
         }
     }

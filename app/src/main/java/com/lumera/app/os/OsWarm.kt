@@ -59,6 +59,7 @@ internal object OsWarm {
         com.lumera.app.R.font.kanit_semibold_italic,
         com.lumera.app.R.font.kanit_medium_italic,
         com.lumera.app.R.font.oswald_medium,
+        com.lumera.app.R.font.caveat_medium,
     )
 
     fun start(app: Context) {

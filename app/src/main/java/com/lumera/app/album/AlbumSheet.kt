@@ -268,6 +268,7 @@ internal class SheetScene(stage: AlbumStage) : AlbumScene(stage) {
         // When, under it, as it stands there
         stage.wordsFor(f.pic.photo)?.let {
             val a = ((k - 0.7f) / 0.3f).coerceIn(0f, 1f) * stage.fine * stage.saidBy
+            if (it == f.pic.photo.words) { stage.hand(c, it, big.centerX(), big.bottom + 30f * s + 104f * s, big.width(), 92f * s, Color.WHITE, 0.94f * a, middle = true); return@let }
             val ink = if (AlbumDeck.isMemory(it)) stage.ink else stage.small
             ink.textAlign = Paint.Align.CENTER
             ink.textSize = 50f * s

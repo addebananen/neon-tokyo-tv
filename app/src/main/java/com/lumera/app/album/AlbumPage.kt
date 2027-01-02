@@ -89,6 +89,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.viewinterop.AndroidView
 import com.lumera.app.launcher.Glyph
 import com.lumera.app.launcher.NeonGlyph
+import com.lumera.app.launcher.OsNameSheet
 import com.lumera.app.launcher.SheetHint
 import com.lumera.app.os.OsAccess
 import com.lumera.app.os.OsNote
@@ -109,6 +110,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 private val Night = Color(0xFF040914)
@@ -123,6 +125,7 @@ private fun words(size: Float, alpha: Float = 1f, line: Float = 0f) = TextStyle(
 internal fun AlbumPage(ui: AlbumUi) {
     val photos by AlbumStore.photos.collectAsState()
     val setup by AlbumStore.setup.collectAsState()
+    val context = LocalContext.current.applicationContext
     LaunchedEffect(photos) { ui.settle() }
     Follow(ui)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -135,6 +138,14 @@ internal fun AlbumPage(ui: AlbumUi) {
         if (rise.value > 0.001f || up) Shelf(ui, photos, setup) { rise.value }
         HomeOver(ui)
         if (ui.adding) Adding(ui, photos.size)
+        // A line of one's own on it, with the remote or the phone's keyboard
+        ui.writing?.let { p ->
+            OsNameSheet(
+                title = "Write on it", initial = p.words.orEmpty(), face = null, maxLength = AlbumStore.WORDS, extra = ".,!?:0123456789", mark = Glyph.Pencil, night = true, words = true, blank = true,
+                onTv = { said -> Written(p, said) },
+                onDone = { AlbumStore.write(context, p, it); ui.writing = null }, onClose = { ui.writing = null }
+            )
+        }
     }
 }
 
@@ -159,6 +170,8 @@ private fun Follow(ui: AlbumUi) {
 
 @Composable
 private fun BoxScope.Shelf(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup, rise: () -> Float) {
+    // (looked at again as somebody writes on one)
+    AlbumStore.written.collectAsState().value
     val said = said(ui, photos, setup)
     // The tabs, and under them the words, beside the screen the show plays on ([AlbumStage.SCREEN]): nothing is written over a picture
     Column(
@@ -251,8 +264,8 @@ private fun said(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup): Said = wh
             else -> {
                 val whole = AlbumWallpaper.fills(p)
                 Said(
-                    p.from ?: if (p.taken > 0L) AlbumUi.DAY.format(Date(p.taken)) else "Picture ${ui.photoAt}",
-                    (if (p.from != null && p.taken > 0L) listOf("Kept ${AlbumUi.DAY.format(Date(p.taken))}") else emptyList()) + listOf("${p.w} \u00D7 ${p.h}", if (whole) "Fills the screen" else if (p.upright) "Upright" else "Its real size") + (if (p.id == ui.worn) listOf("On Home") else emptyList()),
+                    p.words ?: p.from ?: if (p.taken > 0L) AlbumUi.DAY.format(Date(p.taken)) else "Picture ${ui.photoAt}",
+                    (if (p.from != null && p.taken > 0L) listOf("Kept ${AlbumUi.DAY.format(Date(p.taken))}") else if (p.words != null && p.taken > 0L) listOf(AlbumUi.DAY.format(Date(p.taken))) else emptyList()) + listOf("${p.w} \u00D7 ${p.h}", if (whole) "Fills the screen" else if (p.upright) "Upright" else "Its real size") + (if (p.id == ui.worn) listOf("On Home") else emptyList()),
                     when (if (ui.row == AlbumUi.Row.Actions) ui.acts().getOrNull(ui.actAt) else null) {
                         AlbumUi.Act.Home -> "See it behind Home first. It stands where Home hides the least of it, and the arrows move it."
                         AlbumUi.Act.Pair -> "Home filled by two upright pictures, this one and one from about the same time. The arrows find another."
@@ -260,6 +273,7 @@ private fun said(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup): Said = wh
                         AlbumUi.Act.Daily -> "Another picture from the album behind Home every morning, these very days in earlier years first."
                         AlbumUi.Act.Down -> "Home gets its own wallpaper back. The picture stays in the album."
                         AlbumUi.Act.Look -> "The whole box in the colours of this picture: Home, its icons, its clock and its light. Your other looks stay in Themes."
+                        AlbumUi.Act.Words -> if (p.words == null) "A few words of your own: who it is, or where. They stand on its white edge, by hand." else "Change what is written on it, or rub it out."
                         AlbumUi.Act.Remove -> "Gone from the album and the screensaver. The copy on your phone isn\u2019t touched."
                         else -> if (whole) "It has the pixels for the whole screen, and fills it as sharp as the screen can be."
                         else if (p.w < 3840 && p.h < 2160) "Shown pixel for pixel, never enlarged. What is around it takes its light."
@@ -330,11 +344,12 @@ private fun CardRow(at: Int, count: Int, name: (Int) -> Any, card: @Composable (
 
 /** A card as the theme picker's: lifted and ringed in white in focus, the others a step back. */
 @Composable
-private fun Card(label: String?, lit: Boolean, wide: Dp = 178.dp, high: Dp = 100.dp, more: Float = 0.1f, inUse: Boolean = false, ground: Color = Color(0xFF0A1424), down: Boolean = false, picture: @Composable BoxScope.() -> Unit) {
+private fun Card(label: String?, lit: Boolean, wide: Dp = 178.dp, high: Dp = 100.dp, more: Float = 0.1f, inUse: Boolean = false, ground: Color = Color(0xFF0A1424), down: Boolean = false, /** What it is set to: the card comes forward round it, and the words stand still. */ set: String? = null, picture: @Composable BoxScope.() -> Unit) {
     val k by animateFloatAsState(if (lit) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "albumCard")
     val dip by animateFloatAsState(if (down) 1f else 0f, tween(if (down) 60 else 160), label = "albumPress")
     val shape = RoundedCornerShape(13.dp)
     Column {
+        Box(Modifier.size(wide, high)) {
         Box(
             Modifier.size(wide, high)
                 .graphicsLayer { val s = (1f + more * k) * (1f - 0.05f * dip); scaleX = s; scaleY = s; shadowElevation = 18.dp.toPx() * k; this.shape = shape; clip = true }
@@ -352,6 +367,8 @@ private fun Card(label: String?, lit: Boolean, wide: Dp = 178.dp, high: Dp = 100
             if (inUse) Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(18.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
                 NeonGlyph(Glyph.Check, Color(0xFF0A1530), Modifier.size(13.dp), plain = true)
             }
+        }
+        if (set != null) BasicText(set, style = words(19f, 0.78f + 0.22f * k.coerceIn(0f, 1f)), modifier = Modifier.align(Alignment.BottomStart).padding(start = 13.dp, bottom = 10.dp))
         }
         if (label != null) {
             Spacer(Modifier.height(9.dp))
@@ -571,7 +588,7 @@ private fun Details(ui: AlbumUi, setup: AlbumSetup) {
     val context = LocalContext.current
     CardRow(ui.detailAt, AlbumUi.Detail.entries.size, { it }) { i ->
         val d = AlbumUi.Detail.entries[i]
-        Card(d.title, ui.row == AlbumUi.Row.Cards && ui.detailAt == i) {
+        Card(d.title, ui.row == AlbumUi.Row.Cards && ui.detailAt == i, set = d.value(setup)) {
             Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF14233F), Color(0xFF0C162A)))))
             // (what each is set to, seen on one's own pictures, not a sign for it)
             when (d) {
@@ -596,7 +613,6 @@ private fun Details(ui: AlbumUi, setup: AlbumSetup) {
                 }
                 else -> Box(Modifier.fillMaxSize().drawBehind { detail(d, setup, own) })
             }
-            BasicText(d.value(setup), style = words(19f), modifier = Modifier.align(Alignment.BottomStart).padding(start = 13.dp, bottom = 10.dp))
         }
     }
 }
@@ -728,6 +744,25 @@ private fun rememberOwn(photos: List<Photo>): List<Own> {
 @Volatile private var owned: Pair<Pair<Int, String?>, List<Own>>? = null
 private class Own(val taken: Long, val small: ImageBitmap)
 
+/** [p] as the instant picture it becomes with [said] written at its foot. */
+@Composable
+private fun Written(p: Photo, said: String) {
+    val picture = smallPicture(p)
+    val wide = (104f * p.aspect.coerceIn(0.75f, 1.7f)).dp
+    Box(Modifier.fillMaxSize().background(lerp(Color(p.tone), Color(0xFF0B0E16), 0.7f)), contentAlignment = Alignment.Center) {
+        Column(Modifier.graphicsLayer { rotationZ = -2f }.shadow(14.dp).background(Color(0xFFF4F1EA)).padding(start = 6.dp, top = 6.dp, end = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(wide, 104.dp).background(Color(p.tone))) { if (picture != null) Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            Box(Modifier.size(wide, 27.dp), contentAlignment = Alignment.Center) {
+                // (smaller the more there is of it: on its paper it is one line)
+                val size = min(19f, 19f * wide.value / (said.length * 7.4f).coerceAtLeast(1f))
+                BasicText(said, style = TextStyle(fontFamily = Hand, fontSize = size.sp, color = Color(0xFF25304E)), maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+private val Hand = androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(com.lumera.app.R.font.caveat_medium))
+
 @Composable
 private fun ActButton(act: AlbumUi.Act, lit: Boolean) {
     val k by animateFloatAsState(if (lit) 1f else 0f, tween(140), label = "albumAct")
@@ -737,7 +772,7 @@ private fun ActButton(act: AlbumUi.Act, lit: Boolean) {
             .background(lerp(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.94f), k)).padding(start = 16.dp, end = 20.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        NeonGlyph(when (act) { AlbumUi.Act.Home -> Glyph.Picture; AlbumUi.Act.Pair -> Glyph.Layers; AlbumUi.Act.Move -> Glyph.Expand; AlbumUi.Act.Daily -> Glyph.Sunrise; AlbumUi.Act.Down, AlbumUi.Act.PutBack -> Glyph.Undo; AlbumUi.Act.Look -> Glyph.Palette; AlbumUi.Act.Remove -> Glyph.Bin }, ink, Modifier.size(19.dp), plain = true, lines = true)
+        NeonGlyph(when (act) { AlbumUi.Act.Home -> Glyph.Picture; AlbumUi.Act.Pair -> Glyph.Layers; AlbumUi.Act.Move -> Glyph.Expand; AlbumUi.Act.Daily -> Glyph.Sunrise; AlbumUi.Act.Down, AlbumUi.Act.PutBack -> Glyph.Undo; AlbumUi.Act.Look -> Glyph.Palette; AlbumUi.Act.Words -> Glyph.Pencil; AlbumUi.Act.Remove -> Glyph.Bin }, ink, Modifier.size(19.dp), plain = true, lines = true)
         Spacer(Modifier.width(10.dp))
         BasicText(act.title, style = words(14f).copy(color = ink))
     }

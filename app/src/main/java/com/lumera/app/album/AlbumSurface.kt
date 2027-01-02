@@ -173,7 +173,7 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
             AlbumLoader({ work -> runCatching { reader.execute(work) } }) { p, pw, ph -> AlbumRead.picture(p, pw, ph) },
             setup.look(OsAccess.still), face(app, R.font.outfit_medium), face(app, R.font.outfit_regular),
             clockWords = { osClock(app) to osDate(System.currentTimeMillis()) },
-            dateWords = { month.format(Date(it)) }
+            dateWords = { month.format(Date(it)) }, hand = face(app, R.font.caveat_medium)
         )
         st.paged = paged
         // (these days go on from where they were the last time, and an evening opens on them once a day)

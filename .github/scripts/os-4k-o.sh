@@ -66,6 +66,13 @@ grep -c '"ok":true' "$OUT/album-sent.txt" | grep -qx "$all" || fail "not every p
 # (the same one again isn't kept twice, and what is no picture is refused)
 o_send "$(ls "$photos"/*.jpg | head -n 1)" 0 | grep -q twice || fail "the same picture was kept twice"
 echo "not a picture" > "$photos/no.txt"; o_send "$photos/no.txt" 0 | grep -q "can't read" || fail "a text file was taken for a picture"
+# (a few words of one's own on four of them, as the phone's page sends them: they stand on their white edge by hand)
+o_id() { sed -n "$(ls "$photos"/*.jpg | grep -n -- "-$1" | cut -d: -f1)p" "$OUT/album-sent.txt" | sed -nE 's/.*"id":"([^"]+)".*/\1/p'; }
+o_words() { curl -s -m 30 -H "Expect:" -H "Content-Type: text/plain; charset=utf-8" -H "X-Photo: $(o_id "$1")" --data-binary "$2" "http://127.0.0.1:18090/$token/words" | grep -q '"ok"' || fail "the box didn't take the words for $1"; }
+o_words 20880448 "Our second summer"
+o_words 7328327 "Elias turns two"
+o_words 11665168 "Nora, three months, at Långnäs"
+o_words 5276057 "Dad, me and the sea"
 sleep 4
 shot album-landed
 # The very bytes the phone sent, on the box
@@ -92,11 +99,20 @@ for v in full day mosaic gallery prints sheet rivers lanterns; do
   shot "album-view-$v"
   key MEDIA_PLAY_PAUSE
   # (the contact sheet as it lies, before the pencil has been round one and it comes up)
-  [ "$v" = sheet ] && shot album-sheet-whole
+  # (and not in the middle of the page's own way out)
+  [ "$v" = sheet ] && sleep 2 && shot album-sheet-whole
   # (not in the page: left alone so long it goes by itself)
   [ "$v" = prints ] && sleep 40
   sleep 6
   shot "album-$v"
+  if [ "$v" = full ]; then
+    # (on until somebody stands whole beside their own close part: every other upright one with the pixels for it)
+    for _ in $(seq 1 26); do
+      [ "$(o_count Album "whole beside its own")" -gt 0 ] && break
+      key DPAD_RIGHT; sleep 4
+    done
+    if [ "$(o_count Album "whole beside its own")" -gt 0 ]; then sleep 3; shot album-full-near; else fail "no picture stood beside its own close part"; fi
+  fi
   if [ "$v" = mosaic ] || [ "$v" = prints ]; then
     # (on to another, and back to what there was)
     key DPAD_RIGHT; sleep 5; key DPAD_LEFT; sleep 4
@@ -168,7 +184,7 @@ key DPAD_CENTER
 o_wait Album "on Home:" "$w0" 60 || fail "the picture was never put on Home"
 sleep 3
 shot album-picture-worn
-key DPAD_CENTER DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER
+key DPAD_CENTER DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER
 sleep 4
 shot album-picture-out
 key DPAD_CENTER
@@ -199,6 +215,23 @@ shot home-own-photo-who
 key BACK
 sleep 4
 adb logcat -d -s PictureStill:I Album:I AlbumPage:I > "$OUT/album-log.txt" 2>&1
+
+# Written on with the remote
+o_page --es tab photos --es photo small
+sleep 12
+key DPAD_CENTER
+sleep 2
+key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_CENTER
+o_wait OsName "open Write on it" 0 15 || fail "Write on it didn't open"
+sleep 3
+adb shell input text "sigrid on the step"
+sleep 3
+shot album-write
+w0=$(o_count Album "words on")
+adb shell input keyevent 66
+o_wait Album "words on" "$w0" 10 || { fail "what was written was not kept"; key BACK; }
+sleep 2
+shot album-written
 
 # One too small for the screen behind Home, at its real size
 o_page --es tab photos --es photo small

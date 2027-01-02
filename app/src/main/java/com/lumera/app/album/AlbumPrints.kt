@@ -161,8 +161,11 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
 
     /** How many of [p]'s own faces would lie outside the screen, or that it would lie on the clock. */
     private fun lost(p: Photo, x: Float, y: Float, wide: Float, tall: Float, lean: Float): Float {
-        // (and nothing is laid over the clock in its corner)
+        // (and nothing is laid over the clock in its corner; what is written at its foot is on the table too)
         var n = if (stage.look.clock && x - wide / 2 < w * 0.205f && y + tall / 2 > h * 0.80f) 1f else 0f
+        if (p.words != null && y + tall / 2 + (30f + FOOT) * s > h - 20f * s) n += 0.5f
+        // (and it is read from its first letter)
+        if (p.words != null && x - wide / 2 < 20f * s) n += 0.5f
         if (stage.look.dates && p.taken > 0 && p.from == null) for (k in 0..1) { val (sx, sy) = corner(x, y, wide, tall, lean, k.toFloat()); if (sx < 40f * s || sx > w - 40f * s || sy < 40f * s || sy > h - 40f * s) { n += 0.4f; break } }
         val f = p.heads ?: return n
         for (i in 0 until f.size / 3) {
@@ -338,13 +341,17 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         c.scale(scale, scale)
         val a = if (still) AlbumStage.ease(u * 3.2f) * out else 1f
         r.set(-p.lie.wide / 2 - edge, -p.lie.tall / 2 - edge, p.lie.wide / 2 + edge, p.lie.tall / 2 + edge)
+        // (written on by hand: wider paper at its foot)
+        val said = p.lie.photo.words
+        if (said != null) r.bottom += FOOT * s
         stage.shadow(c, r, (56f + 230f * up) * s, (10f + 90f * up) * s, (20f + 190f * up) * s, (0.62f - 0.3f * up) * a)
         // (as thick as photographic paper is: its edge in shadow at the right and the foot)
         paper.color = Color.argb((a * 255).roundToInt(), 176, 171, 160)
         c.drawRect(r.left + 2f * s, r.top + 2f * s, r.right + 3f * s, r.bottom + 3.4f * s, paper)
         paper.color = Color.argb((a * 255).roundToInt(), 246, 244, 238)
         c.drawRect(r, paper)
-        r.inset(edge, edge)
+        if (said != null) stage.hand(c, said, r.left + 54f * s, r.bottom - 30f * s, r.width() - 108f * s, 82f * s, FullScene.INK, a)
+        r.set(-p.lie.wide / 2, -p.lie.tall / 2, p.lie.wide / 2, p.lie.tall / 2)
         if (stage.flying == p.lie.photo) { paper.color = 0xFF1A1C22.toInt(); c.drawRect(r, paper) }
         stage.picture(c, p.pic, r, a, askew = true)
         p.lie.stamp?.let {
@@ -412,6 +419,7 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
 
     private companion object {
         const val REST = 6f
+        const val FOOT = 78f
         const val LAND = 1.15
         const val FADE = 1.4
         const val LIFT = 0.55

@@ -8,6 +8,7 @@
 <title>Neon Tokyo · Your album</title>
 <style>
 @font-face { font-family: "Outfit"; font-weight: 500; src: url("{{BASE}}/outfit-medium.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Hand"; src: url("{{BASE}}/hand.ttf") format("truetype"); font-display: swap; }
 @font-face { font-family: "Outfit"; font-weight: 600; src: url("{{BASE}}/outfit-semibold.ttf") format("truetype"); font-display: swap; }
 :root { --night: #070b18; --text: #f3f1ff; --dim: #9aa3c4; --magenta: #ff3d9a; --cyan: #3ef0ff; --sun: #ffc46b; }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -42,6 +43,12 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
 .cell.in:active { transform: scale(0.96); }
 .cell.on::before { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 5px rgba(7, 11, 24, 0.7); }
 .cell.home::after { content: "On Home"; position: absolute; left: 7px; top: 7px; padding: 3px 8px; border-radius: 10px; font-size: 11px; color: #fff; background: rgba(7, 11, 24, 0.78); }
+.cell .line { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 8px 4px; min-height: 25px; text-align: center; background: #f4f1ea; color: #25304e; font: 17px/18px "Hand", cursive; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cell.said svg { display: none; }
+.pen { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 0 8px 0 20px; min-height: 56px; background: #f4f1ea; border-radius: 6px; }
+.pen input { flex: 1; min-width: 0; height: 56px; border: 0; outline: 0; background: none; color: #25304e; font: 26px "Hand", cursive; }
+.pen input::placeholder { color: #7d8296; opacity: 1; }
+.pen button { border: 0; background: #25304e; color: #fff; font: inherit; font-size: 15px; height: 40px; padding: 0 16px; border-radius: 20px; }
 .cell svg { position: absolute; right: 7px; bottom: 7px; width: 28px; height: 28px; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.6)); }
 .cell .ring { fill: rgba(7, 11, 24, 0.55); stroke: rgba(255, 255, 255, 0.25); stroke-width: 3; }
 .cell .go { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 69.1; stroke-dashoffset: 69.1; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset 0.25s linear; }
@@ -74,6 +81,7 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
 </main>
 <div class="foot"><div>
   <div class="said" id="said" hidden><span id="left"></span><b id="count"></b></div>
+  <form class="pen" id="pen" hidden><input id="line" type="text" maxlength="40" placeholder="Write on it: who, or where" autocomplete="off" enterkeyhint="done" aria-label="Write on the picture"><button id="write" type="submit" hidden>Write</button></form>
   <button class="btn" id="one" type="button" hidden>Put on Home</button>
   <label class="btn" id="pickLabel"><input type="file" accept="image/*" multiple id="pick"><span id="pickWords">Choose pictures</span></label>
 </div></div>
@@ -142,7 +150,34 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
     if (was) was.cell.classList.remove("on");
     one = was === item ? null : item;
     if (one) one.cell.classList.add("on");
+    $("line").value = one && one.words || "";
+    $("write").hidden = true;
     tell();
+  }
+  // A few words on it, as on the white edge of a print. Said at the press; taken back if the box can't
+  $("line").addEventListener("input", function () { $("write").hidden = !one || $("line").value.trim() === (one.words || ""); });
+  $("pen").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var item = one, before = item && item.words || "", now = $("line").value.replace(/\s+/g, " ").trim();
+    $("line").blur();
+    if (!item || now === before) return;
+    put(item, now);
+    $("write").hidden = true;
+    fetch(BASE + "/words", { method: "POST", headers: { "Content-Type": "text/plain; charset=utf-8", "X-Photo": item.photo }, body: now }).then(function (r) { if (!r.ok) throw r.status; }).catch(function (e) {
+      if (item.words !== now) return;
+      put(item, before);
+      if (one === item) { $("line").value = now; $("write").hidden = false; }
+      $("words").className = "warn";
+      $("words").textContent = e === 404 ? "That one isn't in the album any more." : "The TV didn't get your words. Press Write once more.";
+    });
+  });
+  function put(item, words) {
+    item.words = words;
+    var line = item.cell.querySelector(".line");
+    item.cell.classList[words ? "add" : "remove"]("said");
+    if (!words) { if (line) item.cell.removeChild(line); return; }
+    if (!line) { line = document.createElement("div"); line.className = "line"; item.cell.insertBefore(line, item.cell.querySelector("svg")); }
+    line.textContent = words;
   }
   $("one").addEventListener("click", function () {
     var item = one, before = home;
@@ -244,13 +279,14 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
     $("count").textContent = sent + " of " + total;
     $("pickWords").textContent = total ? "Choose more" : "Choose pictures";
     $("one").hidden = !one || closed;
+    $("pen").hidden = !one || closed;
     $("one").textContent = one && one === home ? "\u2713  On Home" : "Put on Home";
     $("one").className = one && one === home ? "btn worn" : "btn";
     $("one").disabled = !!one && one === home;
     $("pickLabel").className = (left || one) && !closed ? "btn quiet" : "btn";
     if (closed) { $("left").textContent = "The box stopped answering"; $("title").textContent = "Open it again"; $("words").textContent = "Open Add from phone on the box again and scan its new code. What has arrived is safe in the album."; }
     else if (left) { $("left").textContent = left === 1 ? "1 picture to go" : left + " pictures to go"; $("title").textContent = "On their way"; $("words").textContent = "Keep this page open. They land on the TV as they arrive, in full resolution."; }
-    else if (total) { $("left").textContent = failed ? failed + " couldn't be sent" : "All there"; $("title").textContent = sent ? "In your album" : "Your album"; $("words").textContent = sent ? (home ? "It is behind Home as you go back there. Tap another to change it." : sent === 1 ? "Look up: it is on the TV now. Tap it here, then press Put on Home." : "Look up: they are on the TV now. Tap one here, then press Put on Home.") : "Pick others and try again."; }
+    else if (total) { $("left").textContent = failed ? failed + " couldn't be sent" : "All there"; $("title").textContent = sent ? "In your album" : "Your album"; $("words").textContent = sent ? (home ? "It is behind Home as you go back there. Tap another to change it." : sent === 1 ? "Look up: it is on the TV now. Tap it here to write on it or put it on Home." : "Look up: they are on the TV now. Tap one here to write on it or put it on Home.") : "Pick others and try again."; }
   }
 
   function play(v) { try { var p = v.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }

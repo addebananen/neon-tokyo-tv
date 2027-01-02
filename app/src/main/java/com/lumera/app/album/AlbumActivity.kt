@@ -32,9 +32,11 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     enum class Tab(val title: String) { View("View"), Photos("Pictures"), Details("Details") }
     enum class Row { Tabs, Cards, Actions }
     /** What can be done with the picture in focus. */
-    enum class Act(val title: String) { Home("Put on Home"), Pair("Side by side"), Move("Move it"), Daily("A new one each morning"), Down("Take down"), Look("Make a look of it"), Remove("Remove from album"), PutBack("Put it back") }
+    enum class Act(val title: String) { Home("Put on Home"), Pair("Side by side"), Move("Move it"), Daily("New each morning"), Down("Take down"), Look("Make a look of it"), Words("Write on it"), Remove("Remove"), PutBack("Put it back") }
 
     private var dressing = false
+    /** The picture somebody is writing on. */
+    var writing by mutableStateOf<Photo?>(null)
     var tab by mutableStateOf(Tab.View)
     var row by mutableStateOf(Row.Cards)
     var viewAt by mutableIntStateOf(AlbumStore.setup.value.view.ordinal)
@@ -115,7 +117,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         return emptyList()
     }
     private val finder by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "album-pairs").apply { isDaemon = true } }.also { (it as? java.util.concurrent.ThreadPoolExecutor)?.apply { setKeepAliveTime(10, java.util.concurrent.TimeUnit.SECONDS); allowCoreThreadTimeOut(true) } } }
-    fun acts(): List<Act> = if (removed != null) listOf(Act.PutBack) else if (photo?.id == worn) listOf(Act.Move) + two() + (if (AlbumStore.setup.value.daily) emptyList() else listOf(Act.Daily)) + listOf(Act.Down, Act.Look, Act.Remove) else listOf(Act.Home) + two() + listOf(Act.Look, Act.Remove)
+    fun acts(): List<Act> = if (removed != null) listOf(Act.PutBack) else if (photo?.id == worn) listOf(Act.Move) + two() + (if (AlbumStore.setup.value.daily) emptyList() else listOf(Act.Daily)) + listOf(Act.Down, Act.Look, Act.Words, Act.Remove) else listOf(Act.Home) + two() + listOf(Act.Look, Act.Words, Act.Remove)
 
     /** The shelf laid out for the album as it is now, the focus still on the same picture though others have come before it. */
     fun settle() {
@@ -150,6 +152,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         watching = false
         looking = false
         resting = false
+        writing = null
         if (placing != null) { placing = null; place = null; surface.place(null, null) }
     }
 
@@ -313,7 +316,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
 
     private fun see(p: Photo, by: Int) {
         surface.pin(p, shelf.order.getOrNull(photoAt - 1 + by))
-        surface.tell(p.from ?: if (p.taken > 0L) DAY.format(java.util.Date(p.taken)) else "$photoAt of ${photos.size}")
+        surface.tell(p.words ?: p.from ?: if (p.taken > 0L) DAY.format(java.util.Date(p.taken)) else "$photoAt of ${photos.size}")
     }
 
     private fun beside(by: Int, repeat: Int): OsSounds.Kind? {
@@ -492,6 +495,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         val p = (if (what == Act.PutBack) removed else photo) ?: return
         when (what) {
             Act.Home, Act.Move -> place(p)
+            Act.Words -> writing = p
             Act.Pair -> { place(p); mates.firstOrNull()?.takeIf { place?.beside == null }?.let { stand(p, AlbumWallpaper.paired(p, it)); Log.i(TAG, "side by side") } }
             // (back among the pictures: where the button was there is another one now)
             Act.Daily -> { AlbumStore.set(context) { it.copy(daily = true) }; row = Row.Cards; OsNote.say(context, "Home has another picture every morning now") }

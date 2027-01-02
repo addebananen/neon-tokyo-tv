@@ -472,11 +472,13 @@ internal object AlbumWallpaper {
     fun memory(context: Context): String? {
         val id = worn(context) ?: return null
         val photo = AlbumStore.load(context).firstOrNull { it.id == id } ?: return null
+        val profile = HomeProfiles.get(context).active()
+        val mate = prefs(context).getString("wall_mate:${profile.id}", null)?.takeIf { it.substringAfter('|') == profile.background }?.substringBefore('|')?.let { m -> AlbumStore.photos.value.firstOrNull { it.id == m } }
+        // (what somebody has written on it says more than when it was)
+        if (mate == null) photo.words?.let { return it }
         if (!AlbumStore.setup.value.dates || photo.from != null) return null
         val said = AlbumDeck.memory(photo.taken, System.currentTimeMillis())
         // (two side by side: only what is true of both)
-        val profile = HomeProfiles.get(context).active()
-        val mate = prefs(context).getString("wall_mate:${profile.id}", null)?.takeIf { it.substringAfter('|') == profile.background }?.substringBefore('|')?.let { m -> AlbumStore.photos.value.firstOrNull { it.id == m } }
         return said?.takeIf { mate == null || AlbumDeck.memory(mate.taken, System.currentTimeMillis()) == it }
     }
 }

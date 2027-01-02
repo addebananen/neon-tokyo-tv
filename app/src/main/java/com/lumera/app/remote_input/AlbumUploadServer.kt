@@ -53,8 +53,10 @@ internal class AlbumUploadServer(port: Int, private val context: Context, privat
                 refuse(Response.Status.INTERNAL_ERROR, "The box couldn't take it in. Try again.")
             } finally { now.decrementAndGet() } else refuse(Response.Status.NOT_FOUND, "Not found")
             "/home" -> if (session.method == Method.POST) home(session) else refuse(Response.Status.NOT_FOUND, "Not found")
+            "/words" -> if (session.method == Method.POST) words(session) else refuse(Response.Status.NOT_FOUND, "Not found")
             "/small" -> if (session.method == Method.POST) small(session) else refuse(Response.Status.NOT_FOUND, "Not found")
             "/awake.mp4" -> stream(context.assets.open("dream_video_awake.mp4"), "video/mp4")
+            "/hand.ttf" -> stream(context.resources.openRawResource(R.font.caveat_medium), "font/ttf")
             "/outfit-medium.ttf" -> stream(context.resources.openRawResource(R.font.outfit_medium), "font/ttf")
             "/outfit-semibold.ttf" -> stream(context.resources.openRawResource(R.font.outfit_semibold), "font/ttf")
             else -> refuse(Response.Status.NOT_FOUND, "Not found")
@@ -76,6 +78,18 @@ internal class AlbumUploadServer(port: Int, private val context: Context, privat
         if (!there.await(30, java.util.concurrent.TimeUnit.SECONDS) && !off.compareAndSet(false, true)) there.await(60, java.util.concurrent.TimeUnit.SECONDS)
         if (!done) return refuse(Response.Status.INTERNAL_ERROR, "It couldn't be put on Home.")
         listener.onHome(photo)
+        return json("{\"ok\":true}")
+    }
+
+    /** A few words written on the phone on one of those it has sent. */
+    private fun words(session: IHTTPSession): Response {
+        val size = session.headers["content-length"]?.toIntOrNull() ?: 0
+        if (size !in 0..1024) return refuse(Response.Status.BAD_REQUEST, "Too long")
+        val bytes = ByteArray(size)
+        try { java.io.DataInputStream(session.inputStream).readFully(bytes) } catch (_: IOException) { return refuse(Response.Status.BAD_REQUEST, "It stopped halfway.") }
+        val id = session.headers["x-photo"]
+        val photo = AlbumStore.photos.value.firstOrNull { it.id == id } ?: return refuse(Response.Status.NOT_FOUND, "It isn't in the album any more.")
+        AlbumStore.write(context, photo, String(bytes, Charsets.UTF_8))
         return json("{\"ok\":true}")
     }
 

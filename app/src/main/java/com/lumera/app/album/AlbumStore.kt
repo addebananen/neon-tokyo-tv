@@ -181,6 +181,21 @@ internal object AlbumStore {
         return Added.In(photo)
     }
 
+    /** As long as a line of one's own may be: what the white edge of a print has room for. */
+    const val WORDS = 40
+    /** Counts up as words are written on a picture: the list of them is the same one. */
+    val written = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /** [words] written on [photo], or taken off it with none. Seen at once, in the file a moment later. */
+    fun write(context: Context, photo: Photo, words: String) {
+        val said = words.replace(Regex("\\s+"), " ").trim().take(WORDS).trim().ifEmpty { null }
+        if (photo.words == said) return
+        photo.words = said
+        written.value++
+        later { write(context) }
+        android.util.Log.i(TAG, "words on ${photo.id.take(8)}: ${said?.length ?: 0} letters")
+    }
+
     /** A title as it is told under a clock: a video's is often a whole sentence. */
     private fun told(from: String): String? = from.trim().ifEmpty { null }?.let { t -> if (t.length <= 44) t else t.take(43).substringBeforeLast(' ').trimEnd(',', ':', '-', '|', ' ') + "\u2026" }
 
