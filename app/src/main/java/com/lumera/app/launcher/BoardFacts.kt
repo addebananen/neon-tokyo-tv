@@ -160,6 +160,10 @@ internal object Bedtime {
 internal data class Countdown(val name: String, val day: Long, val days: Int, val share: Float, val yearly: Boolean, val now: Long) {
     val date: String get() = SimpleDateFormat("EEE d MMM", Locale.ENGLISH).apply { timeZone = UTC }.format(day * DAY)
 
+    /** What the day itself is called on its own day, and the words under it. */
+    val hails: String get() = when (name) { "New Year" -> "Happy New Year"; "Christmas", "Christmas Eve" -> "Merry Christmas"; else -> name }
+    val says: String get() = if (name == "New Year") SimpleDateFormat("'The first day of' yyyy", Locale.ENGLISH).apply { timeZone = UTC }.format(day * DAY) else "Today"
+
     /** The number and what it counts, as OK turns them: days, weeks, hours. */
     fun count(turn: Int): Pair<String, String> {
         if (days <= 0) return (if (days == 0) "Today" else "${-days}") to (if (days == 0) "" else if (days == -1) "day since" else "days since")

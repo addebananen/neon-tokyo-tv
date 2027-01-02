@@ -947,7 +947,7 @@ private fun OsAppHits(apps: List<com.lumera.app.launcher.InstalledApp>, onOpen: 
 private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (com.lumera.app.launcher.AnyGame) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
         // (one heading style with People, Live TV and On TV below it: round 56 saw small caps here alone)
-        Text("Games", fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text("Games", fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 72.dp))
         Spacer(Modifier.width(14.dp))
         // (a row that scrolls with the focus: a chip that didn't fit was cut mid-word at the page's
         // margin, round 52; it melts out there, round 56; and ends at the margin, not the screen's

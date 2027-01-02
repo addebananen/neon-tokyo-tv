@@ -89,7 +89,9 @@ private const val SKY = 0.84f
 private class Houses(val shape: Path, val windows: List<Rect>) {
     fun draw(s: DrawScope, ink: Color, dark: Float, u: Float) = with(s) {
         drawPath(shape, ink)
-        if (dark > 0.05f) windows.forEachIndexed { i, r -> drawRect((if (i % 5 == 0) Color(0xFFBFE0FF) else Color(0xFFFFD79A)).copy(alpha = (0.45f + 0.12f * (i % 4)) * dark), r.topLeft, r.size) }
+        // (without the network the town goes dark too, all but the window one knows: h19)
+        val out = OffGrid.out
+        if (dark > 0.05f) windows.forEachIndexed { i, r -> drawRect((if (i % 5 == 0) Color(0xFFBFE0FF) else Color(0xFFFFD79A)).copy(alpha = (0.45f + 0.12f * (i % 4)) * dark * OffGrid.lit(i, out)), r.topLeft, r.size) }
     }
 }
 

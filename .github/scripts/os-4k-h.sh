@@ -439,8 +439,9 @@ key BACK; sleep 3
 h_shot board-city-look
 sleep 10
 h_shot board-city-call
-# (the plus of a board nobody has touched: Home made one's own from three questions)
-n=$(b_said "start,"); key DPAD_DOWN; sleep 3; key DPAD_CENTER; b_until "start," "$n"; sleep 24
+# (the plus opens the gallery, and OK held there makes the whole board from three questions)
+n=$(b_said "gallery,"); key DPAD_DOWN; sleep 3; key DPAD_CENTER; b_until "gallery," "$n"; sleep 6
+n=$(b_said "start,"); adb shell input keyevent --longpress DPAD_CENTER; b_until "start," "$n"; sleep 24
 h_shot start-page
 key DPAD_UP; sleep 2; key DPAD_CENTER; sleep 2; key DPAD_UP; sleep 2; key DPAD_CENTER; sleep 2; key DPAD_UP; sleep 9
 h_shot start-answered
@@ -473,6 +474,16 @@ key DPAD_RIGHT; sleep 2; n=$(b_said "added countdown"); key DPAD_CENTER; b_until
 h_shot board-new-with-countdown
 adb logcat -d -s HomeBoard:I | tail -n 12 >> "$h_log"
 grep -q "added countdown" "$h_log" || fail "widgets: a countdown could not be added from the gallery"
+# (the network gone: the town's windows and the apps that need it go dark, and come on again with it)
+b_home family; b_up; sleep 10
+n=$(adb logcat -d -s NeonHome:I | grep -c "offline line")
+adb shell svc wifi disable; adb shell svc data disable
+for _ in $(seq 1 60); do [ "$(adb logcat -d -s NeonHome:I | grep -c "offline line")" -gt "$n" ] && break; sleep 0.5; done; sleep 9
+h_shot board-off-grid
+key DPAD_UP; sleep 7
+h_shot home-off-grid
+adb shell svc wifi enable; adb shell svc data enable; sleep 14
+h_shot home-on-grid
 # The week as houses at night, its page, and a Home made from it; then a box lived with for a week
 b_home week; sleep 12
 h_shot week-rest

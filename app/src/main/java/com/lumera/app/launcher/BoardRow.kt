@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -512,11 +513,12 @@ internal fun HomeBoardRow(
             }
         }
         if (plus != null) key(BoardRules.PLUS) {
-            // (a board nobody has touched is made one's own from three questions)
+            // (one press, one thing: on a board nobody had touched it had another name and asked three questions,
+            // round 70. They wait in the gallery now, a hold away, and among this tile's own tools)
             val new = remember(setup) { HomeBoard.untouched(context, profile.id) }
             // (one that changed by itself says why, where it is changed again: h17)
             val lived = remember(setup) { new && HomeBoard.fromWeek(context, profile.id) }
-            PlusTile(plus, ui, shape, if (!new) "Add a widget" else if (lived) "Made from your week" else "Make it yours", { shownK }, onFocus, spots, late = settled[0], onAdd = { if (new) ui.panel = BoardPanel.Start else ui.gallery = true }, onHold = { armed[1] = false; ui.edit = BoardEdit(BoardRules.PLUS, if (ui.before != null) 1 else 0) })
+            PlusTile(plus, ui, shape, "Add a widget", if (lived) "These came from your week" else null, { shownK }, onFocus, spots, late = settled[0], onAdd = { ui.gallery = true }, onHold = { armed[1] = false; ui.edit = BoardEdit(BoardRules.PLUS, if (ui.before != null) 1 else 0) })
         }
     }
 
@@ -695,7 +697,7 @@ internal fun BoardFold(size: BoardSize, shape: RoundedCornerShape, flows: Boolea
 }
 
 @Composable
-private fun PlusTile(place: BoardPlace, ui: BoardUi, shape: RoundedCornerShape, words: String, alpha: () -> Float, onFocus: (String, Color) -> Unit, spots: BoardSpots, late: Boolean, onAdd: () -> Unit, onHold: () -> Unit) {
+private fun PlusTile(place: BoardPlace, ui: BoardUi, shape: RoundedCornerShape, words: String, under: String?, alpha: () -> Float, onFocus: (String, Color) -> Unit, spots: BoardSpots, late: Boolean, onAdd: () -> Unit, onHold: () -> Unit) {
     // (alone under full rows it is a low line in the middle, not a tile that looks like the first of a row: round 66)
     val low = ui.plusLow
     val (w, tall) = boardDims(BoardSize.Small)
@@ -724,7 +726,10 @@ private fun PlusTile(place: BoardPlace, ui: BoardUi, shape: RoundedCornerShape, 
                 drawLine(c, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 2.2.dp.toPx(), StrokeCap.Round)
             }
             Spacer(Modifier.width(11.dp))
-            BoardWords(words, 15f, bold = true)
+            Column {
+                BoardWords(words, 15f, bold = true)
+                if (under != null && !low) BoardWords(under, 12.5f, alpha = 0.74f)
+            }
         }
     }
 }
@@ -745,7 +750,7 @@ private fun toolWords(tool: BoardTool, item: BoardItem?, inSight: Boolean, lamps
     BoardTool.SetUp -> "Set it up" to null
     BoardTool.Remove -> "Remove" to null
     BoardTool.Add -> "Add a widget" to null
-    BoardTool.Anew -> "Start over" to null
+    BoardTool.Anew -> "Three questions" to null
     BoardTool.Sight -> "Widgets" to if (inSight) "Always shown" else "Shown after Down"
 }
 
@@ -804,8 +809,10 @@ internal fun BoardTools(ui: BoardUi, modifier: Modifier = Modifier) {
                 SheetHint("\u25C0 \u25B6 \u25B2 \u25BC", "Move")
                 SheetHint("OK", "Put down")
                 SheetHint("Back", "Cancel")
-            } else Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            } else {
                 val (whole, own) = tools.indices.partition { tools[it] in setOf(BoardTool.Add, BoardTool.Anew, BoardTool.Sight) }
+                // (two bars end where the tiles over them do, the widget's under its own left edge, the board's at the right: h18)
+                Row(if (own.isEmpty()) Modifier else Modifier.widthIn(min = BoardCell * 4 + BoardGap * 3), horizontalArrangement = if (own.isEmpty()) Arrangement.Center else Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 // (whose tools they are, said first: nothing but the light on it told which one was being changed)
                 if (own.isNotEmpty()) capsule(own, item?.let { i ->
                     {
@@ -814,14 +821,15 @@ internal fun BoardTools(ui: BoardUi, modifier: Modifier = Modifier) {
                     }
                 })
                 capsule(whole) { BoardMap(ui.places, Modifier.padding(start = 12.dp, end = 2.dp).graphicsLayer { alpha = 0.8f }, cell = 6.dp, tall = 4.dp, gap = 1.5.dp) }
+                }
             }
         }
     }
 }
 
 /** The tools' own night glass, lit from above as the Control Center's is. */
-private val ToolsGlass = Brush.verticalGradient(listOf(Color(0xE62B4474), Color(0xE6142648)))
-private val ToolsRim = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.1f)))
+internal val ToolsGlass = Brush.verticalGradient(listOf(Color(0xE62B4474), Color(0xE6142648)))
+internal val ToolsRim = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.1f)))
 
 /** A page just closed goes back into the widget it came out of, drawn by Home over everything; the keys are Home's already. */
 @Composable

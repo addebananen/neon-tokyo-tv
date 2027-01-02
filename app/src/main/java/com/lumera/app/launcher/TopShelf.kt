@@ -779,11 +779,28 @@ internal object ShelfTitleRules {
      * Blender / VFX Open Movie" broke mid-phrase); otherwise left whole to the balanced breaks.
      */
     fun lines(name: String): Pair<String, String?> {
-        val dashed = name.trim().replace(" - ", " \u2013 ")
+        val dashed = tidy(name).replace(" - ", " \u2013 ")
         if (dashed.length <= LINE) return dashed to null
         val parts = dashed.split(" \u2013 ")
         if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank() || parts[0].length > LINE - 2 || parts[1].length > SUB) return dashed to null
         return parts[0] to parts[1]
+    }
+
+    /**
+     * A video's title as a title: without what was put in it to be searched for (round 70: a raw video
+     * title stood on Home). What the picture is made in, brackets that only say it is official or in
+     * how many dots, tags, small pictures, and the channel's own name after a bar. Nothing left of it,
+     * and it stands as it came.
+     */
+    fun tidy(name: String): String {
+        val t = name.trim()
+            .replace(Regex("[\\(\\[][^)\\]]*\\b(official|lyrics?|audio|video|visuali[sz]er|remaster(ed)?|4k|8k|hd|uhd|hdr|\\d+ ?fps|full (movie|album|concert))\\b[^)\\]]*[)\\]]", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("#\\w+"), " ")
+            .replace(Regex("(?<=\\S )\\b(4k|8k|uhd|hdr10?|hdr|(50|60|120) ?fps|1080p|1440p|2160p)\\b", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{FE0F}\\x{200D}]"), " ")
+            .substringBefore(" | ").substringBefore(" \u2502 ")
+            .replace(Regex("\\s+"), " ").replace(Regex("\\s+([,:.!?])"), "$1").trim().trim('-', '\u2013', '|', ',', ' ')
+        return t.ifBlank { name.trim() }
     }
 
     /** [lines] as one string, the subtitle on a line of its own. */

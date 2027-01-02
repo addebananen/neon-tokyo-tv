@@ -208,4 +208,31 @@ class SwitcherRulesTest {
         assertNull(SwitcherRules.left(0L, 0L))
         assertNull(SwitcherRules.left(47L * 60_000L, 47L * 60_000L))
     }
+
+    @Test
+    fun `a station says when its app was last open, in a few letters`() {
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        // (Saturday 2 January 2027, 12:00)
+        val now = 1_798_891_200_000L
+        fun ago(minutes: Long) = LineRules.since(now - minutes * 60_000L, now, utc)
+        assertEquals("Now", ago(1))
+        assertEquals("24 min", ago(24))
+        assertEquals("3 h", ago(200))
+        assertEquals("Today", ago(8 * 60))
+        assertEquals("Yesterday", ago(20 * 60))
+        assertEquals("Wednesday", ago(3 * 24 * 60))
+        assertEquals("Last week", ago(9 * 24 * 60))
+        assertEquals("Earlier", LineRules.since(null, now, utc))
+    }
+
+    @Test
+    fun `the track is longer where more time went by, and no two stations stand on each other`() {
+        val now = 100L * 24 * 3_600_000L
+        val p = LineRules.places(listOf(now - 3 * 24 * 3_600_000L, now - 30 * 60_000L, now - 20 * 60_000L, now), now)
+        assertEquals(0f, p.first(), 0.001f)
+        assertEquals(1f, p.last(), 0.001f)
+        assertTrue(p[1] - p[0] > p[2] - p[1])
+        assertTrue(p.zipWithNext { a, b -> b - a }.all { it > 0.2f })
+        assertEquals(listOf(0f), LineRules.places(listOf(now), now))
+    }
 }

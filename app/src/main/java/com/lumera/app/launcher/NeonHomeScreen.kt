@@ -2098,9 +2098,13 @@ private fun WatchRow(
                 ) { focused ->
                     if (look.glassy) {
                         val lit = rememberLit(focused)
-                        GlassFace(pack, known?.packages ?: listOf(appKey), slot.name, tileShape, slot.color, if (square) 50.dp else 46.dp, lit = { lit.value }) { ink ->
-                            val sign = Modifier.align(Alignment.Center).size(if (square) 44.dp else 40.dp)
-                            if (known != null) NeonGlyph(known.glyph, ink, sign, plain = true) else Monogram(slot.label, ink(), sign)
+                        // (the network gone: its light goes out, one tile after another, h19)
+                        val needs = com.lumera.app.os.NeonOs.active && OffGrid.needs(slot)
+                        Box(if (!needs) Modifier.fillMaxSize() else Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha; alpha = 0.3f + 0.7f * OffGrid.lit(index + 3) }) {
+                            GlassFace(pack, known?.packages ?: listOf(appKey), slot.name, tileShape, slot.color, if (square) 50.dp else 46.dp, lit = { lit.value }) { ink ->
+                                val sign = Modifier.align(Alignment.Center).size(if (square) 44.dp else 40.dp)
+                                if (known != null) NeonGlyph(known.glyph, ink, sign, plain = true) else Monogram(slot.label, ink(), sign)
+                            }
                         }
                         return@NeonTile
                     }
@@ -4284,6 +4288,7 @@ private fun OfflineLine(ignite: () -> Float) {
             android.util.Log.i("NeonHome", "offline line: ${link.link}")
         } else shown = false
     }
+    LaunchedEffect(shown) { OffGrid.turn(shown) }
     val a by animateFloatAsState(if (shown) 1f else 0f, tween(600), label = "HomeOffline")
     if (a <= 0f) return
     val tone = Color(0xFFFFC48A)
@@ -4291,7 +4296,7 @@ private fun OfflineLine(ignite: () -> Float) {
         NeonGlyph(Glyph.Offline, tone, Modifier.size(14.dp), plain = true)
         Spacer(Modifier.width(7.dp))
         BasicText(
-            if (link.link == BoxLink.None) "Offline \u00b7 films, YouTube and the weather wait for the network"
+            if (link.link == BoxLink.None) "Offline \u00b7 games, your photos and what is lit still work"
             else "Connected, but the internet isn\u2019t answering",
             style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = tone.copy(alpha = 0.92f), shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 8f))
         )

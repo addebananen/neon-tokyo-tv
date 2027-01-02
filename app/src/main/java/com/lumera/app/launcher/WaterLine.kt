@@ -275,10 +275,13 @@ internal fun WaterUnder(w: WaterState, lit: () -> Float) {
         path.close()
         val deep = 150.dp.toPx()
         drawPath(path, Brush.verticalGradient(0f to light.copy(alpha = 0.34f), 0.35f to light.copy(alpha = 0.19f), 1f to light.copy(alpha = 0.13f), startY = y - high, endY = y + deep), alpha = a)
-        drawPath(line, light, alpha = 0.16f * a, style = Stroke(9.dp.toPx(), cap = StrokeCap.Round))
-        drawPath(line, light, alpha = 0.3f * a, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
+        // (bright where the water is open, at the screen's two sides, and only a thread of light behind the
+        // tiles: a white line cut every icon in two, round 70)
+        fun shore(c: Color, mid: Float) = Brush.horizontalGradient(0f to c, 0.03f to c, 0.1f to c.copy(alpha = c.alpha * mid), 0.9f to c.copy(alpha = c.alpha * mid), 0.97f to c, 1f to c, startX = 0f, endX = size.width)
+        drawPath(line, shore(light, 0.4f), alpha = 0.2f * a, style = Stroke(9.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(line, shore(light, 0.3f), alpha = 0.36f * a, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
         // (muted: the line lies quiet on the floor)
-        drawPath(line, Color.White, alpha = (if (w.shown?.muted == true) 0.4f else 0.92f) * a, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(line, shore(Color.White, 0.3f), alpha = (if (w.shown?.muted == true) 0.4f else 0.92f) * a, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
     }
 }
 
@@ -289,8 +292,9 @@ internal fun WaterSays(w: WaterState, lit: () -> Float) {
     Box(
         Modifier.graphicsLayer { alpha = w.seen.value * lit() }
             .height(32.dp)
-            .background(Color(0xFF0B1738).copy(alpha = if (OsAccess.contrast) 1f else 0.9f), CircleShape)
-            .border(0.8.dp, Color.White.copy(alpha = 0.3f), CircleShape)
+            // (the night glass of the OS, not a black plate among the glass buttons: h18)
+            .then(if (OsAccess.contrast) Modifier.background(Color(0xFF0B1738), CircleShape) else Modifier.background(ToolsGlass, CircleShape))
+            .border(0.8.dp, if (OsAccess.contrast) androidx.compose.ui.graphics.SolidColor(Color.White.copy(alpha = 0.3f)) else ToolsRim, CircleShape)
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center
     ) {
