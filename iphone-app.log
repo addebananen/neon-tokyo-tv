@@ -1,0 +1,33 @@
+Timestamp               Ty Process[PID:TID]
+2027-01-02 09:58:03.488 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] heard: Night Train to Hakodate
+2027-01-02 09:58:04.047 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] the card is up
+2027-01-02 09:58:05.575 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] shown in 13 ms: Night Train to Hakodate on
+2027-01-02 09:58:11.746 Df NeonCard[10869:8a0b] [com.neontokyo.remote:drawn] Night Train to Hakodate on
+2027-01-02 09:58:15.906 Df NeonCard[10869:8a0b] [com.neontokyo.remote:drawn] Night Train to Hakodate on
+2027-01-02 09:58:47.655 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] pressed pause
+2027-01-02 09:58:47.683 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] shown in 15 ms: Night Train to Hakodate off
+2027-01-02 09:58:47.727 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] heard: Night Train to Hakodate
+2027-01-02 09:58:47.761 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] shown in 32 ms: Night Train to Hakodate off
+2027-01-02 09:58:47.926 Df NeonCard[10869:8a0b] [com.neontokyo.remote:drawn] Night Train to Hakodate off
+2027-01-02 09:58:49.776 Df NeonCard[10869:8a0b] [com.neontokyo.remote:drawn] Night Train to Hakodate off
+2027-01-02 09:58:57.199 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] pressed fwd10
+2027-01-02 09:58:57.210 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] shown in 10 ms: Night Train to Hakodate off
+2027-01-02 09:58:57.319 Df NeonCard[10869:8a0b] [com.neontokyo.remote:drawn] Night Train to Hakodate off
+2027-01-02 09:58:57.751 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] heard: Night Train to Hakodate
+2027-01-02 09:58:57.758 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] shown in 6 ms: Night Train to Hakodate off
+2027-01-02 09:58:58.882 Df NeonCard[10869:8a0b] [com.neontokyo.remote:drawn] Night Train to Hakodate off
+2027-01-02 09:58:59.333 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] pressed volup
+2027-01-02 09:58:59.360 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] heard: Night Train to Hakodate
+2027-01-02 09:58:59.362 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] shown in 2 ms: Night Train to Hakodate off
+2027-01-02 09:58:59.630 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] heard: Midnight Pretenders
+2027-01-02 09:58:59.636 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] shown in 5 ms: Midnight Pretenders on
+2027-01-02 09:58:59.724 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] shown in 2 ms: Midnight Pretenders on
+2027-01-02 09:59:00.095 Df NeonCard[10869:8a0b] [com.neontokyo.remote:drawn] Midnight Pretenders on
+2027-01-02 09:59:09.348 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] heard: nothing
+2027-01-02 09:59:09.373 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] shown in 24 ms:  off
+2027-01-02 09:59:09.476 Df NeonCard[10869:8a0b] [com.neontokyo.remote:drawn]  off
+2027-01-02 09:59:15.635 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] heard: Night Train to Hakodate
+2027-01-02 09:59:15.649 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] shown in 13 ms: Night Train to Hakodate on
+2027-01-02 09:59:15.685 Df NeonCard[10869:8a0b] [com.neontokyo.remote:drawn] Night Train to Hakodate on
+2027-01-02 09:59:15.755 Df NeonRemote[10653:86d6] [com.neontokyo.remote:card] shown in 10 ms: Night Train to Hakodate on
+2027-01-02 09:59:17.563 Df NeonCard[10869:8a0b] [com.neontokyo.remote:drawn] Night Train to Hakodate on
