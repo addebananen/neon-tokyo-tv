@@ -1,0 +1,8 @@
+01-02 05:12:45.465  3798  3798 I NeonYouTube: tastes: 12 artists to ask about
+01-02 05:12:45.631  3798  3798 I NeonYouTube: tastes: asked under what leads
+01-02 05:32:16.709 13127 13127 I NeonYouTube: tastes: 12 artists to ask about
+01-02 05:32:16.768 13127 13127 I NeonYouTube: tastes: asked under what leads
+01-02 05:32:22.756 13127 13127 I NeonYouTube: tastes: 1 of 3 chosen
+01-02 05:32:27.165 13127 13127 I NeonYouTube: tastes: 2 of 3 chosen
+01-02 05:32:31.535 13127 13127 I NeonYouTube: tastes: 3 of 3 chosen
+01-02 05:32:41.129 13127 13127 I NeonYouTube: tastes: the mix is made, 20 songs from 3 artists

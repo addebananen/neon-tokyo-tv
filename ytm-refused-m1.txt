@@ -1,0 +1,40 @@
+01-02 05:31:04.114 13127 13335 W NeonYtMusic: search: HTTP 403
+01-02 05:31:04.115 13127 13239 W NeonYtMusic: search 'Toto Africa' (Songs): YouTube Music didn't answer
+01-02 05:31:04.296 13127 13342 W NeonYtMusic: search: HTTP 403
+01-02 05:31:04.297 13127 13239 W NeonYtMusic: search 'Aerosmith' (Songs): YouTube Music didn't answer
+01-02 05:31:04.977 13127 13368 W NeonYtMusic: search: HTTP 403
+01-02 05:31:04.977 13127 13239 W NeonYtMusic: search 'a-ha' (Songs): YouTube Music didn't answer
+01-02 05:31:05.499 13127 13367 W NeonYtMusic: search: HTTP 403
+01-02 05:31:05.499 13127 13239 W NeonYtMusic: search 'TOTO' (Songs): YouTube Music didn't answer
+01-02 05:31:07.085 13127 13336 W NeonYtMusic: search: HTTP 403
+01-02 05:31:07.085 13127 13239 W NeonYtMusic: search 'a-ha Take On Me' (Songs): YouTube Music didn't answer
+01-02 05:31:43.038 13127 13336 W NeonYtMusic: search: HTTP 403
+01-02 05:31:46.448 13127 13367 W NeonYtMusic: search: HTTP 403
+01-02 05:31:46.451 13127 13242 W NeonYtMusic: search 'String back gloves in my automo-love': YouTube Music answered neither ask
+01-02 05:31:49.750 13127 13369 W NeonYtMusic: search: HTTP 403
+01-02 05:31:49.753 13127 13242 W NeonYtMusic: search 'Queen Don't Stop Me Now' (Songs): YouTube Music didn't answer
+01-02 05:31:59.031 13127 13369 W NeonYtMusic: search: HTTP 403
+01-02 05:31:59.032 13127 13158 W NeonYtMusic: search 'Aerosmith' (Artists): YouTube Music didn't answer
+01-02 05:32:03.586 13127 13367 W NeonYtMusic: search: HTTP 403
+01-02 05:32:04.288 13127 13336 W NeonYtMusic: search: HTTP 403
+01-02 05:32:04.288 13127 13158 W NeonYtMusic: search 'String back gloves in my automo-love': YouTube Music answered neither ask
+01-02 05:32:21.255 13127 13952 W NeonYtMusic: search: HTTP 403
+01-02 05:32:21.260 13127 13959 W NeonYtMusic: search 'TOTO' (Songs): YouTube Music didn't answer
+01-02 05:32:21.918 13127 13336 W NeonYtMusic: search: HTTP 403
+01-02 05:32:21.918 13127 13241 W NeonYtMusic: search 'Queen' (Songs): YouTube Music didn't answer
+01-02 05:32:21.954 13127 13369 W NeonYtMusic: search: HTTP 403
+01-02 05:32:21.954 13127 13241 W NeonYtMusic: search 'Queen Bohemian Rhapsody' (Songs): YouTube Music didn't answer
+01-02 05:32:23.181 13127 13953 W NeonYtMusic: search: HTTP 403
+01-02 05:32:23.184 13127 13959 W NeonYtMusic: search 'Toto Africa' (Songs): YouTube Music didn't answer
+01-02 05:32:23.669 13127 13367 W NeonYtMusic: search: HTTP 403
+01-02 05:32:23.670 13127 13160 W NeonYtMusic: search 'a-ha Take On Me' (Songs): YouTube Music didn't answer
+01-02 05:32:39.254 13127 13367 W NeonYtMusic: search: HTTP 403
+01-02 05:32:39.254 13127 13160 W NeonYtMusic: search 'Toto Africa' (Songs): YouTube Music didn't answer
+01-02 05:32:39.681 13127 13953 W NeonYtMusic: search: HTTP 403
+01-02 05:32:39.681 13127 13160 W NeonYtMusic: search 'Queen Bohemian Rhapsody' (Songs): YouTube Music didn't answer
+01-02 05:32:39.870 13127 13336 W NeonYtMusic: search: HTTP 403
+01-02 05:32:39.870 13127 13237 W NeonYtMusic: search 'a-ha' (Songs): YouTube Music didn't answer
+01-02 05:32:40.644 13127 13369 W NeonYtMusic: search: HTTP 403
+01-02 05:32:40.644 13127 13237 W NeonYtMusic: search 'Queen' (Songs): YouTube Music didn't answer
+01-02 05:32:41.127 13127 13960 W NeonYtMusic: search: HTTP 403
+01-02 05:32:41.127 13127 13237 W NeonYtMusic: search 'a-ha Take On Me' (Songs): YouTube Music didn't answer

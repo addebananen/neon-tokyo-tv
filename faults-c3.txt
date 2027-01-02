@@ -1,0 +1,15 @@
+--------- beginning of main
+--------- beginning of system
+12-31 12:50:46.336  3511  3511 W NeonHealth: the fault watch begins
+12-31 12:53:18.116  8796  8796 W NeonHealth: Back answered in 502 ms (32 ms its own work) on YouTubeActivity
+12-31 12:56:44.331 11797 11797 W NeonHealth: OK down answered in 488 ms (0 ms its own work) on YouTubeActivity
+12-31 12:57:03.422 11797 11797 W NeonHealth: Back answered in 522 ms (0 ms its own work) on YouTubeActivity
+12-31 12:57:39.828 17082 17082 W NeonHealth: arrow answered in 475 ms (13 ms its own work) on YouTubeActivity
+12-31 12:58:05.200 17082 17082 W NeonHealth: arrow answered in 406 ms (1 ms its own work) on YouTubeActivity
+12-31 12:58:05.517 17082 17082 W NeonHealth: arrow answered in 492 ms (1 ms its own work) on YouTubeActivity
+12-31 13:01:01.194 17082 17082 W NeonHealth: Back answered in 403 ms (1 ms its own work) on YouTubeActivity
+12-31 13:02:18.974 17082 17082 W NeonHealth: OK down answered in 502 ms (1 ms its own work) on YouTubeActivity
+12-31 13:02:20.654 17082 17082 W NeonHealth: OK down answered in 470 ms (0 ms its own work) on YouTubeActivity
+12-31 13:02:34.797 17082 17082 W NeonHealth: arrow answered in 668 ms (1 ms its own work) on YouTubeActivity
+12-31 13:02:41.009 17082 17082 W NeonHealth: Back answered in 518 ms (0 ms its own work) on YouTubeActivity
+12-31 13:02:43.114 20106 20106 W NeonHealth: the fault watch ends

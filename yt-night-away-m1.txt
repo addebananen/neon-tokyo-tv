@@ -1,0 +1,4 @@
+01-02 05:32:47.070 13127 13127 I NeonYouTube: night: tested
+01-02 05:32:47.664 13127 13127 I NeonYouTube: night: asked after 300 min with no key, 0 begun by themselves
+01-02 05:32:53.431 13127 13127 I NeonYouTube: night: asked over the box after 300 min with no key
+01-02 05:33:05.433 13127 13127 I NeonYouTube: night: the music fades (no answer)

@@ -1,0 +1,22 @@
+--------- beginning of main
+--------- beginning of system
+01-02 05:12:44.214  3798  3947 I NeonYtMusic: home: 11 shelves, 11 of the home's own in 5 parts (Today's biggest hits, Song mixes, Throwbacks, Pump it up, All-time essentials, New releases, Low key vibes, This year in music, Trending songs for you, Covers and remixes, Featured playlists for you)
+01-02 05:12:44.348  3798  3859 I NeonYtMusic: page VLRDCLAK5uy_lJ8xZWiZj2GCw7MArjakb6b0zfvqwldps (Playlist): 'Country Hotlist', 51 songs, 0 shelves
+01-02 05:13:02.281  3798  3859 I NeonYtMusic: home (New releases): 3 shelves (Albums & singles, Music videos, New releases)
+01-02 05:13:14.805  3798  4073 I NeonYtMusic: search 'a night at the opera queen': Top result 1, Songs 20, Videos 3, Albums 3, Artists 3, Playlists 4
+01-02 05:13:14.805  3798  3798 I NeonYtMusic: ytm_album 'a night at the opera queen': MPREb_eEpQf8QskKl
+01-02 05:13:21.239  3798  3947 I NeonYtMusic: page MPREb_eEpQf8QskKl (Album): 'A Night At The Opera', 12 songs, 2 shelves
+01-02 05:13:39.214  3798  3859 I NeonYtMusic: page UCEPMVbUzImPl4p8k4LkGevA (Artist): 'Queen', 5 songs, 8 shelves
+01-02 05:17:03.314  3798  6371 I NeonYtMusic: search 'Queen '39' (Songs): 20
+01-02 05:17:03.314  3798  6371 I NeonYtMusic: record of kE8kGMfXaFU: 59CawSTBUTk ('39 / Queen)
+01-02 05:17:03.776  3798  3948 I NeonYtMusic: search 'Queen Bohemian Rhapsody 1981 Live Video Full HD' (Songs): 20
+01-02 05:17:03.776  3798  3948 I NeonYtMusic: record of PadKCVBIN94: none found
+01-02 05:17:33.698  3798  6371 I NeonYtMusic: page MPREb_MQf9HFtC1BB (Album): 'The Night You Danced with Me', 9 songs, 0 shelves
+01-02 05:17:36.073  3798  3948 I NeonYtMusic: search 'queen': Top result 4, Songs 20, Videos 3, Albums 3, Artists 3, Playlists 6
+01-02 05:17:36.074  3798  3798 I NeonYtMusic: ytm_artist 'queen': UCEPMVbUzImPl4p8k4LkGevA
+01-02 05:17:36.489  3798  6561 I NeonYtMusic: page UCEPMVbUzImPl4p8k4LkGevA (Artist): 'Queen', 5 songs, 8 shelves
+01-02 05:17:49.809  3798  6592 I NeonYtMusic: radio from 1UjLFMg18cY: 49 songs, 49 records (Somebody To Love / Queen, Beat It / Michael Jackson, I'm Still Standing / Elton John)
+01-02 05:17:50.142  3798  6371 I NeonYtMusic: lengths: 4 of 4 songs
+01-02 05:17:51.323  3798  6590 I NeonYtMusic: page VLOLAK5uy_k1shthGfZd9raDVyW94KdQI-Mv1zbvGsQ: 48 more songs in 1 parts
+01-02 05:17:51.324  3798  6590 I NeonYtMusic: page VLOLAK5uy_k1shthGfZd9raDVyW94KdQI-Mv1zbvGsQ (Playlist): 'Top songs', 148 songs, 0 shelves
+01-02 05:18:08.582  3798  6371 I NeonYtMusic: page MPREb_nXWYOwDSfGr (Album): 'Slightly Mad', 12 songs, 0 shelves

@@ -1,0 +1,27 @@
+--------- beginning of main
+--------- beginning of system
+12-31 13:03:51.450  3296  3296 W NeonHealth: the fault watch begins
+12-31 13:06:15.508  3375  3375 W NeonHealth: Back answered in 749 ms (5 ms its own work) on MainActivity
+12-31 13:10:08.072  3375  3375 W NeonHealth: Back answered in 778 ms (1 ms its own work) on MainActivity
+12-31 13:10:29.509  3375  3375 I NeonFocus: a sheet's keys are guarded
+12-31 13:10:30.458  3375  3375 W NeonHealth: OK up answered in 749 ms (1 ms its own work) on MainActivity
+12-31 13:10:51.252  3375  3375 W NeonHealth: arrow answered in 735 ms (44 ms its own work) on MainActivity
+12-31 13:11:02.575  3375  3375 W NeonHealth: OK down answered in 749 ms (5 ms its own work) on MainActivity
+12-31 13:11:02.809  3375  3375 I NeonFocus: a sheet's keys are guarded
+12-31 13:11:45.200  3375  3375 W NeonHealth: arrow answered in 767 ms (1 ms its own work) on MainActivity
+12-31 13:11:49.617  3375  3375 W NeonHealth: arrow answered in 728 ms (5 ms its own work) on MainActivity
+12-31 13:11:50.587  3375  3375 W NeonHealth: arrow answered in 424 ms (0 ms its own work) on MainActivity
+12-31 13:11:52.967  3375  3375 W NeonHealth: OK down answered in 580 ms (2 ms its own work) on MainActivity
+12-31 13:12:04.080  3375  3375 W NeonHealth: arrow answered in 1157 ms (70 ms its own work) on MainActivity
+12-31 13:12:38.131  3375  3375 W NeonHealth: arrow answered in 570 ms (1 ms its own work) on MainActivity
+12-31 13:12:38.826  3375  3375 W NeonHealth: arrow answered in 605 ms (3 ms its own work) on MainActivity
+12-31 13:12:41.491  3375  3375 W NeonHealth: OK down answered in 643 ms (0 ms its own work) on MainActivity
+12-31 13:12:57.746  3375  3375 W NeonHealth: Back answered in 1056 ms (5 ms its own work) on MainActivity
+12-31 13:13:17.702  3375  3375 I NeonFocus: a sheet's keys are guarded
+12-31 13:13:18.851  3375  3375 W NeonHealth: OK up answered in 941 ms (0 ms its own work) on MainActivity
+12-31 13:13:27.091  3375  3375 I NeonFocus: a sheet's keys are guarded
+12-31 13:13:27.465  3375  3375 W NeonHealth: OK down answered in 402 ms (1 ms its own work) on MainActivity
+12-31 13:14:06.734  3375  3375 I NeonFocus: a sheet's keys are guarded
+12-31 13:14:07.100  3375  3375 W NeonHealth: Back answered in 910 ms (14 ms its own work) on MainActivity
+12-31 13:14:40.215  3375  3375 W NeonHealth: Back answered in 715 ms (11 ms its own work) on MainActivity
+12-31 13:14:46.882 15708 15708 W NeonHealth: the fault watch ends

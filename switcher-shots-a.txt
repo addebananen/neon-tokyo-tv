@@ -1,0 +1,6 @@
+--------- beginning of system
+--------- beginning of main
+--------- beginning of crash
+01-02 11:58:09.529 10207 10207 I SwitcherShots: In front: com.google.android.youtube.tv
+01-02 11:58:30.771 10207 10207 I SwitcherShots: In front: com.android.vending
+01-02 11:58:40.803 10207 10207 I SwitcherShots: In front: com.android.tv.settings (no card)

@@ -1,0 +1,56 @@
+--------- beginning of main
+--------- beginning of system
+01-02 05:12:18.856  3049  3049 W NeonHealth: the fault watch begins
+01-02 05:12:59.920  3798  3798 W NeonHealth: arrow answered in 597 ms (1 ms its own work) on YouTubeActivity
+01-02 05:13:01.620  3798  3798 W NeonHealth: OK down answered in 533 ms (1 ms its own work) on YouTubeActivity
+01-02 05:17:00.392  3798  3798 W NeonHealth: arrow answered in 1009 ms (1 ms its own work) on YouTubeActivity
+01-02 05:20:07.746  3798  3798 W NeonHealth: OK up answered in 1035 ms (0 ms its own work) on YouTubeActivity
+01-02 05:20:19.675  3798  3798 W NeonHealth: OK up answered in 758 ms (0 ms its own work) on YouTubeActivity
+01-02 05:20:59.532  3798  3798 W NeonHealth: arrow answered in 755 ms (1 ms its own work) on YouTubeActivity
+01-02 05:21:08.378  3798  3798 W NeonHealth: arrow answered in 808 ms (1 ms its own work) on YouTubeActivity
+01-02 05:21:18.772  3798  3798 W NeonHealth: OK down answered in 516 ms (4 ms its own work) on YouTubeActivity
+01-02 05:21:22.247  3798  3798 W NeonHealth: arrow answered in 429 ms (1 ms its own work) on YouTubeActivity
+01-02 05:21:29.690  3798  3798 W NeonHealth: arrow answered in 572 ms (2 ms its own work) on YouTubeActivity
+01-02 05:21:38.281  3798  3798 W NeonHealth: arrow answered in 686 ms (3 ms its own work) on YouTubeActivity
+01-02 05:21:45.743  3798  3798 W NeonHealth: arrow answered in 893 ms (0 ms its own work) on YouTubeActivity
+01-02 05:22:06.994  3798  3798 W NeonHealth: arrow answered in 549 ms (0 ms its own work) on YouTubeActivity
+01-02 05:22:46.143  3798  3798 W NeonHealth: arrow answered in 479 ms (8 ms its own work) on YouTubeActivity
+01-02 05:22:48.344  3798  3798 W NeonHealth: arrow answered in 974 ms (1 ms its own work) on YouTubeActivity
+01-02 05:22:51.691  3798  3798 W NeonHealth: OK down answered in 717 ms (1 ms its own work) on YouTubeActivity
+01-02 05:22:55.112  3798  3798 W NeonHealth: arrow answered in 887 ms (2 ms its own work) on YouTubeActivity
+01-02 05:24:27.364  3798  3798 W NeonHealth: arrow answered in 480 ms (5 ms its own work) on YouTubeActivity
+01-02 05:25:23.611  3798  3798 W NeonHealth: arrow answered in 451 ms (1 ms its own work) on YouTubeActivity
+01-02 05:27:21.363  3798  3798 W NeonHealth: arrow answered in 688 ms (0 ms its own work) on YouTubeActivity
+01-02 05:28:21.577  3798  3798 W NeonHealth: arrow answered in 679 ms (0 ms its own work) on YouTubeActivity
+01-02 05:28:31.937  3798  3798 W NeonHealth: arrow answered in 643 ms (8 ms its own work) on YouTubeActivity
+01-02 05:28:43.661  3798  3798 W NeonHealth: OK down answered in 564 ms (1 ms its own work) on YouTubeActivity
+01-02 05:29:21.445  3798  3798 W NeonHealth: arrow answered in 850 ms (1 ms its own work) on YouTubeActivity
+01-02 05:30:05.392 12331 12516 W NeonHealth: STALL 5092 ms (seen 1 x) (on a core 7 % of it, in the queue for one 2 %) main thread at:
+01-02 05:30:05.392 12331 12516 W NeonHealth:     at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+01-02 05:30:05.392 12331 12516 W NeonHealth:     at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:433)
+01-02 05:30:05.392 12331 12516 W NeonHealth:     at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:658)
+01-02 05:30:05.392 12331 12516 W NeonHealth:     at android.view.ViewRootImpl.draw(ViewRootImpl.java:4101)
+01-02 05:30:05.392 12331 12516 W NeonHealth:     at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:3828)
+01-02 05:30:05.392 12331 12516 W NeonHealth:     at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3099)
+01-02 05:30:05.392 12331 12516 W NeonHealth:     at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:1952)
+01-02 05:30:05.392 12331 12516 W NeonHealth:     at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8184)
+01-02 05:30:05.392 12331 12516 W NeonHealth:     at android.view.Choreographer$CallbackRecord.run(Choreographer.java:972)
+01-02 05:30:05.392 12331 12516 W NeonHealth:     at android.view.Choreographer.doCallbacks(Choreographer.java:796)
+01-02 05:30:05.392 12331 12516 W NeonHealth:     at android.view.Choreographer.doFrame(Choreographer.java:731)
+01-02 05:30:05.392 12331 12516 W NeonHealth:     at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:957)
+01-02 05:30:05.392 12331 12516 W NeonHealth:     at android.os.Handler.handleCallback(Handler.java:938)
+01-02 05:30:05.392 12331 12516 W NeonHealth:     at android.os.Handler.dispatchMessage(Handler.java:99)
+01-02 05:30:05.392 12331 12516 W NeonHealth:     at android.os.Looper.loop(Looper.java:223)
+01-02 05:30:05.392 12331 12516 W NeonHealth:     at android.app.ActivityThread.main(ActivityThread.java:7656)
+01-02 05:30:05.392 12331 12516 W NeonHealth:     at java.lang.reflect.Method.invoke(Native Method)
+01-02 05:30:05.392 12331 12516 W NeonHealth:     at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:592)
+01-02 05:30:05.392 12331 12516 W NeonHealth:     at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:947)
+01-02 05:30:36.969 12331 12331 W NeonHealth: Back answered in 472 ms (1 ms its own work) on YouTubeActivity
+01-02 05:31:11.593 13127 13127 W NeonHealth: OK up answered in 671 ms (0 ms its own work) on YouTubeActivity
+01-02 05:31:46.517 13127 13127 W NeonHealth: Back answered in 604 ms (0 ms its own work) on YouTubeActivity
+01-02 05:32:00.572 13127 13127 W NeonHealth: arrow answered in 785 ms (2 ms its own work) on YouTubeActivity
+01-02 05:32:04.207 13127 13127 W NeonHealth: OK down answered in 767 ms (19 ms its own work) on YouTubeActivity
+01-02 05:32:04.632 13127 13127 W NeonHealth: OK up answered in 1192 ms (0 ms its own work) on YouTubeActivity
+01-02 05:32:25.461 13127 13127 W NeonHealth: arrow answered in 529 ms (1 ms its own work) on YouTubeActivity
+01-02 05:33:14.120 13127 13127 W NeonHealth: Back answered in 767 ms (309 ms its own work) on YouTubeActivity
+01-02 05:33:18.556 14319 14319 W NeonHealth: the fault watch ends

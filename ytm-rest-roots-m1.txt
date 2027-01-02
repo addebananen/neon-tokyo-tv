@@ -1,0 +1,60 @@
+01-02 05:15:06.711  3798  3798 I JamSong : chord G in A minor
+01-02 05:15:07.618  3798  3798 I JamDebug: asked: jam=stop, song=off, roots=off
+01-02 05:15:07.621  3798  3798 I NeonJam : stop (asked over ADB)
+01-02 05:15:30.755  3798  3798 I JamDebug: asked: jam=notes
+01-02 05:15:30.756  3798  3798 I NeonJam : simulated, source 3
+01-02 05:15:31.203  3798  3798 I JamSong : chord A
+01-02 05:15:32.430  3798  3798 I JamSong : chord A(♭5)
+01-02 05:15:33.305  3798  3798 I JamDebug: asked: song=demo, roots=play
+01-02 05:15:33.623  3798  3798 I JamSong : chord A
+01-02 05:15:34.513  3798  3798 I JamSong : chord C
+01-02 05:15:36.639  3798  3798 I JamSong : chord Am
+01-02 05:15:38.990  3798  3798 I JamSong : chord F in A minor
+01-02 05:15:40.691  3798  3798 I JamSong : chord G in A minor
+01-02 05:15:41.169  3798  3798 I JamRoots: 4 in a row
+01-02 05:15:42.519  3798  3798 I JamSong : chord C in A minor
+01-02 05:15:44.405  3798  3798 I JamSong : chord Am in A minor
+01-02 05:15:46.511  3798  3798 I JamSong : chord F in A minor
+01-02 05:15:48.371  3798  3798 I JamSong : chord G in A minor
+01-02 05:15:50.138  3798  3798 I JamSong : chord C in A minor
+01-02 05:15:52.682  3798  3798 I JamSong : chord Am in A minor
+01-02 05:15:54.541  3798  3798 I JamSong : chord F in A minor
+01-02 05:15:56.375  3798  3798 I JamSong : chord G in A minor
+01-02 05:15:56.612  3798  3798 I JamRoots: 4 in a row
+01-02 05:15:58.691  3798  3798 I JamSong : chord C in A minor
+01-02 05:16:00.221  3798  3798 I JamSong : chord Am in A minor
+01-02 05:16:03.167  3798  3798 I JamSong : chord F in A minor
+01-02 05:16:04.265  3798  3798 I JamSong : chord G in A minor
+01-02 05:16:04.412  3798  3798 I JamRoots: 8 in a row
+01-02 05:16:06.485  3798  3798 I JamSong : chord C in A minor
+01-02 05:16:08.197  3798  3798 I JamSong : chord Am in A minor
+01-02 05:16:08.762  3798  3798 I JamDebug: asked: help=3
+01-02 05:16:08.762  3798  3798 I JamRoots: help let go: 3 of 3
+01-02 05:16:10.675  3798  3798 I JamSong : chord F in A minor
+01-02 05:16:12.100  3798  3798 I JamSong : chord G in C major
+01-02 05:16:12.834  3798  3798 I JamRoots: 12 in a row
+01-02 05:16:14.207  3798  3798 I JamSong : chord C in C major
+01-02 05:16:16.560  3798  3798 I JamSong : chord Am in C major
+01-02 05:16:18.855  3798  3798 I JamSong : chord F in C major
+01-02 05:16:20.324  3798  3798 I JamSong : chord G in C major
+01-02 05:16:20.561  3798  3798 I JamRoots: 16 in a row
+01-02 05:16:22.840  3798  3798 I JamSong : chord C in C major
+01-02 05:16:24.536  3798  3798 I JamSong : chord Am in C major
+01-02 05:16:26.444  3798  3798 I JamSong : chord F in C major
+01-02 05:16:26.444  3798  3798 I JamDebug: asked: help=-1
+01-02 05:16:26.444  3798  3798 I JamRoots: help let go: 1 of 3
+01-02 05:16:27.004  3798  3798 I JamDebug: asked: lead=turns
+01-02 05:16:27.932  3798  3798 I JamRoots: 20 in a row
+01-02 05:16:28.528  3798  3798 I JamSong : chord G in C major
+01-02 05:16:30.383  3798  3798 I JamSong : chord C in C major
+01-02 05:16:32.214  3798  3798 I JamSong : chord Am in C major
+01-02 05:16:34.821  3798  3798 I JamSong : chord F in C major
+01-02 05:16:36.363  3798  3798 I JamRoots: 24 in a row
+01-02 05:16:36.530  3798  3798 I JamSong : chord G in C major
+01-02 05:16:38.501  3798  3798 I JamSong : chord C in C major
+01-02 05:16:40.619  3798  3798 I JamSong : chord Am in C major
+01-02 05:16:42.523  3798  3798 I JamSong : chord F in C major
+01-02 05:16:43.873  3798  3798 I JamRoots: 28 in a row
+01-02 05:16:43.873  3798  3798 I JamRoots: help let go: 2 of 3
+01-02 05:16:44.285  3798  3798 I JamSong : chord G in C major
+01-02 05:16:44.295  3798  3798 I JamDebug: asked: lead=record

@@ -1,0 +1,2 @@
+01-02 05:12:23.706  3192  3192 I NeonEmoji: bundled emoji font loaded
+01-02 05:12:41.290  3798  3798 I NeonEmoji: bundled emoji font loaded

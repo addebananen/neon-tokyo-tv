@@ -1,0 +1,13 @@
+01-02 05:26:51.640  3798  3798 I NeonYouTube: listen again: Fly-Day Chinatown is a guest's, not kept
+01-02 05:27:35.565  3798  3798 I NeonYouTube: listen again: Africa kept, 7 songs
+01-02 05:29:22.556  3798  3798 I NeonYouTube: listen again: Bohemian Rhapsody kept, 7 songs
+01-02 05:29:45.550  3798  3798 I NeonYouTube: listen again: Dream On is a guest's, not kept
+01-02 05:12:44.410  3798  3798 I NeonYouTube: music rows=18 (YouTube Music 11)
+01-02 05:13:02.369  3798  3798 I NeonYouTube: music rows=3 (YouTube Music 3)
+01-02 05:30:07.855 12331 12331 I NeonYouTube: music rows=18 (YouTube Music 11)
+01-02 05:30:12.263 12331 12401 I NeonYouTube: quick picks: 20 songs from the radios of Queen, a-ha, TOTO
+01-02 05:30:12.263 12331 12401 I NeonYouTube: quick picks: 1 familiar songs among them
+01-02 05:23:11.385  3798  9647 I NeonYtMusic: radio from ufQUxoidxkM: 49 songs, 49 records (Peace of Mind / Boston, Sweet Emotion / Aerosmith, Carry on Wayward Son / Kansas)
+01-02 05:28:55.316  3798 11781 I NeonYtMusic: radio from fJ9rUzIMcZQ (its record BSTsnWoslP4): 49 songs, 49 records (Somebody To Love / Queen, Dream On / Aerosmith, Have You Ever Seen The Rain / Creedence Clearwater Revival)
+01-02 05:29:38.321  3798 12078 I NeonYtMusic: radio from yZR4zH9Zy34: 49 songs, 49 records (Sweet Emotion / Aerosmith, Simple Man / Lynyrd Skynyrd, Fortunate Son / Creedence Clearwater Revival)
+01-02 05:30:11.011 12331 12401 I NeonYtMusic: radio from FTQbiNvZqaY: 49 songs, 0 records (Rosanna (Official HD Video) / Toto, Sailing / CHRISTOPHER CROSS, The Boys Of Summer / Don Henley)

@@ -1,0 +1,3 @@
+12-31 13:13:57.635  3461  3461 I OsSearch: channels: News 24
+12-31 13:13:57.636  3461  3461 I OsSearch: programmes: News at Eight 12:53 on News 24, Sport News 15:23 on Nordic Sport, Night News 16:53 on News 24
+12-31 13:14:04.947  3461  3461 I OsSearch: on tv today: On TV 14:23
