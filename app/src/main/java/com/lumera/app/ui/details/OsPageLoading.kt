@@ -201,6 +201,11 @@ internal fun OsPageOnItsWay(card: MetaItem) {
     }
     LaunchedEffect(card.id) { android.util.Log.i("NeonFilm", "page on its way: ${card.name}") }
     Box(Modifier.fillMaxSize().background(bg)) {
+        // (what the banner has read already, at once: whole-OS critic round 70 found the poster in the banner
+        // and the page under it bare navy)
+        remember(card.id) { com.lumera.app.overlay.Handed.last?.takeIf { it.title == card.name } }?.soft?.let { b ->
+            androidx.compose.foundation.Image(b, null, Modifier.fillMaxSize().graphicsLayer { alpha = 0.5f }, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        }
         // (the poster's colours first: the banner over it has the poster already, and the page was bare navy
         // until its picture came, critic film round 72)
         if (soft != null) coil.compose.AsyncImage(
