@@ -71,8 +71,12 @@ internal fun DojoHomeScreen() {
         // (the note from the day before, on that neck's lowest string)
         com.lumera.app.jam.EchoLine(com.lumera.app.jam.accentOf(false), Modifier.fillMaxWidth().offset(y = NECK_AT + NECK_TALL - 24.dp).height(18.dp))
         // (what the bass comes in through, at the foot: at the top it was a third thing beside the name and the belt, round 71)
-        InPill(Modifier.align(Alignment.BottomStart).padding(start = SIDE, bottom = 30.dp).height(24.dp))
-        HomeKeys(focus, go, Modifier.align(Alignment.BottomEnd).padding(end = SIDE, bottom = 30.dp))
+        // (one row with the keys, so that both stand on the same line)
+        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = SIDE, end = SIDE, bottom = 30.dp), verticalAlignment = Alignment.CenterVertically) {
+            InPill()
+            Spacer(Modifier.weight(1f))
+            HomeKeys(focus, go, Modifier)
+        }
     }
 }
 

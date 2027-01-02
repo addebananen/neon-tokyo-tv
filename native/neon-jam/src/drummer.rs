@@ -28,17 +28,31 @@ pub enum Mood {
 
 /// The sixteenths of a bar.
 const BAR: i64 = 16;
-/// A beat is never faster or slower than this (s): 150 to 68 BPM for the first guess ...
-const BEAT_MIN: f64 = 0.40;
-const BEAT_MAX: f64 = 0.88;
+/// Four notes this far apart are the beat itself (s): 166 to 55 BPM. Only shorter ones are parts of it ...
+const BEAT_MIN: f64 = 0.36;
+const BEAT_MAX: f64 = 1.1;
 /// ... and a little beyond once he follows.
-const FOLLOW_MIN: f64 = 0.33;
-const FOLLOW_MAX: f64 = 1.1;
+const FOLLOW_MIN: f64 = 0.3;
+const FOLLOW_MAX: f64 = 1.3;
+/// A note this near his beat (s) is on it. Whoever plays to a drummer lands a little early or late
+/// all the time: answered, that ran away with the tempo (20 ms early: 100 BPM was 133 in 32 beats).
+const ON_IT: f64 = 0.030;
+/// The same while the player's own notes say that the tempo moves.
+const MOVING: f64 = 0.010;
+/// Once it does, for this many beats more.
+const STAYS: f64 = 2.0;
+/// So much of a beat, every beat, is a tempo that moves and not a hand that is uneven.
+const GOES: f64 = 0.015;
+/// Softer than this beside the usual is a hand on the strings, not a note to go by (dB).
+const TOUCH: f32 = 12.0;
+/// ... and before there is a usual.
+const FLOOR: f32 = -42.0;
 /// How long he remembers the tempo after the last sound (s).
 const REMEMBERS: f64 = 14.0;
 /// Two notes further apart than this are not a beat (s).
 const LOST: f64 = 2.2;
 const KEPT: usize = 8;
+const FITS: usize = 16;
 
 /// What the panel draws, written by the audio thread and read by copying.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -161,13 +175,29 @@ struct Kit {
     /// The snare's noise through one pole each way.
     lo: f32,
     hi: f32,
+    /// What the kick and the snare gave last, and what is left of a sound cut off by the next.
+    was: [f32; 2],
+    rest: f32,
+    last: f32,
 }
 
 impl Kit {
     fn new(sr: f32) -> Self {
-        Kit { sr, kick: Struck::REST, snare: Struck::REST, hat: Struck::REST, hat_len: 0.03, crash: Struck::REST, noise: Noise { seed: 77, last: 0.0, last2: 0.0 }, lo: 0.0, hi: 0.0 }
+        Kit { sr, kick: Struck::REST, snare: Struck::REST, hat: Struck::REST, hat_len: 0.03, crash: Struck::REST, noise: Noise { seed: 77, last: 0.0, last2: 0.0 }, lo: 0.0, hi: 0.0, was: [0.0; 2], rest: 0.0, last: 0.0 }
     }
+    /// A drum struck again while it sounds: what it was at goes down in 3 ms under the new one, no step.
+    fn kick(&mut self, vel: f32) {
+        self.rest += self.was[0];
+        self.kick.hit(vel);
+    }
+    fn snare(&mut self, vel: f32) {
+        self.rest += self.was[1];
+        self.snare.hit(vel);
+    }
+    /// All of it stops, as softly.
     fn quiet(&mut self) {
+        self.rest = self.last;
+        self.was = [0.0; 2];
         self.kick = Struck::REST;
         self.snare = Struck::REST;
         self.hat = Struck::REST;
@@ -176,7 +206,12 @@ impl Kit {
     #[inline]
     fn tick(&mut self) -> f32 {
         let sr = self.sr;
-        let mut y = 0.0;
+        let mut y = self.rest;
+        self.rest -= self.rest * (1000.0 / sr).min(0.5);
+        if self.rest.abs() < 1e-6 {
+            self.rest = 0.0;
+        }
+        self.was = [0.0; 2];
         if self.kick.t < (0.45 * sr) as u32 {
             let t = self.kick.t as f32 / sr;
             // (falls from a knock to its note; the note over 50 Hz, with its octave, so that a TV's
@@ -186,7 +221,9 @@ impl Kit {
             let w = 2.0 * PI * self.kick.ph;
             let body = (w.sin() + 0.22 * (2.0 * w).sin()) * (-t / 0.13).exp();
             let knock = self.noise.white() * (-t / 0.0022).exp() * 0.35;
-            y += (1.5 * (body + knock)).tanh() * 0.72 * self.kick.vel * (t / 0.0006).min(1.0);
+            // (to nought by its end, not cut there)
+            self.was[0] = (1.5 * (body + knock)).tanh() * 0.72 * self.kick.vel * (t / 0.0006).min(1.0) * ((0.45 - t) / 0.03).clamp(0.0, 1.0);
+            y += self.was[0];
             self.kick.t += 1;
         }
         if self.snare.t < (0.35 * sr) as u32 {
@@ -199,7 +236,8 @@ impl Kit {
             self.hi += (self.lo - self.hi) * (2.0 * PI * 900.0 / sr).min(0.9);
             // (the room behind it, shut early: the sound of those years)
             let tail = if t < 0.11 { 0.35 + 0.65 * (-t / 0.05).exp() } else { 0.42 * (-(t - 0.11) / 0.014).exp() };
-            y += (0.42 * skin + 0.62 * (self.lo - self.hi) * tail) * 0.85 * self.snare.vel * (t / 0.0004).min(1.0);
+            self.was[1] = (0.42 * skin + 0.62 * (self.lo - self.hi) * tail) * 0.85 * self.snare.vel * (t / 0.0004).min(1.0);
+            y += self.was[1];
             self.snare.t += 1;
         }
         if self.hat.t < (self.hat_len * 7.0 * sr) as u32 {
@@ -212,6 +250,7 @@ impl Kit {
             y += self.noise.bright() * (0.55 * (-t / 0.5).exp() + 0.45 * (-t / 0.06).exp()) * 0.42 * self.crash.vel;
             self.crash.t += 1;
         }
+        self.last = y;
         y
     }
 }
@@ -224,6 +263,8 @@ pub struct Drummer {
     gain_to: f32,
     /// A sound leaving now is heard with a note that arrives this many frames later.
     trip: f64,
+    /// What the output adds after the box (a TV's own delay), frames.
+    after: f64,
     notes: [f64; KEPT],
     n: usize,
     /// Frames to a beat, and the frame of beat nought.
@@ -241,6 +282,27 @@ pub struct Drummer {
     /// How far beside his beat the player's notes fall, lately.
     slip: f64,
     held_from: f64,
+    /// The notes that fell on his grid: when, on which beat, and where he had that beat (the newest last).
+    fits: [(f64, f64, f64); FITS],
+    nf: usize,
+    /// The beat their tempo last said that it moves.
+    moved: f64,
+    /// How much the player swings: notes on the last third of a beat against those on its half, -1 to 1.
+    sway: f32,
+    swings: bool,
+    /// The bar was turned round once already, and for how many bars it has seemed wrong.
+    turned: bool,
+    seems: u32,
+    /// The player asked for half or double time (a count of the asks), not yet done.
+    asks: u32,
+    flip: bool,
+    /// His own last strikes, to know them again when a microphone hears them.
+    struck: [f64; 8],
+    ns: usize,
+    /// Soft notes heard one after the other: three are a soft player, not a hand.
+    softs: u32,
+    soft_at: f64,
+    usual: bool,
     falls: [f32; 8],
     kicks: u32,
     /// The player's strength, now and as usual (dB).
@@ -254,15 +316,20 @@ pub struct Drummer {
 impl Drummer {
     pub fn new(sr: f32) -> Self {
         Drummer {
-            sr: sr as f64, kit: Kit::new(sr), mood: Mood::Off, gain: 0.0, gain_to: 0.3, trip: 0.0, notes: [0.0; KEPT], n: 0, period: 0.0, anchor: 0.0, step: 0, enters: 0,
-            last_note: -1e18, last_fit: 0.0, longest: 1.0, slip: 0.0, held_from: 0.0, falls: [0.0; 8], kicks: 0b0011_0001, now_db: -20.0, usual_db: -20.0, changed: true,
+            sr: sr as f64, kit: Kit::new(sr), mood: Mood::Off, gain: 0.0, gain_to: 0.3, trip: 0.0, after: 0.0, notes: [0.0; KEPT], n: 0, period: 0.0, anchor: 0.0, step: 0, enters: 0,
+            last_note: -1e18, last_fit: 0.0, longest: 1.0, slip: 0.0, held_from: 0.0, fits: [(0.0, 0.0, 0.0); FITS], nf: 0, moved: -1e9, sway: 0.0, swings: false, turned: false, seems: 0, asks: 0, flip: false, struck: [-1e18; 8], ns: 0, softs: 0, soft_at: -1e18, usual: false, falls: [0.0; 8], kicks: 0b0011_0001, now_db: -20.0, usual_db: -20.0, changed: true,
             #[cfg(test)]
             log: Vec::new(),
         }
     }
 
-    pub fn configure(&mut self, on: bool, gain: f32) {
+    pub fn configure(&mut self, on: bool, gain: f32, asks: u32, after_ms: f32) {
         self.gain_to = gain;
+        self.after = after_ms as f64 / 1000.0 * self.sr;
+        if asks != self.asks {
+            self.asks = asks;
+            self.half_or_double();
+        }
         if on == (self.mood != Mood::Off) {
             return;
         }
@@ -270,10 +337,100 @@ impl Drummer {
         self.period = 0.0;
         self.kicks = 0b0011_0001;
         self.falls = [0.0; 8];
-        self.to(if on { Mood::Waiting } else { Mood::Off });
+        self.usual = false;
+        self.flip = false;
         if on {
-            self.gain = gain;
+            // (what may still ring from the last time goes, softly)
+            self.kit.quiet();
         }
+        self.to(if on { Mood::Waiting } else { Mood::Off });
+    }
+
+    /// Four even notes can be a slow tune's beat or a fast one's halves: the player says which.
+    /// Playing, it turns at the next bar line.
+    fn half_or_double(&mut self) {
+        if self.period <= 0.0 || self.mood == Mood::Off {
+            return;
+        }
+        if self.mood == Mood::Playing {
+            self.flip = !self.flip;
+        } else {
+            self.period = self.other_time();
+            self.changed = true;
+        }
+    }
+
+    fn other_time(&self) -> f64 {
+        // (whichever of the two is a tempo to play in; a slow one doubles, the others halve)
+        if self.period < 0.62 * self.sr { self.period * 2.0 } else { self.period / 2.0 }
+    }
+
+    /// The beat starts to count anew at `self.anchor`: nothing that fitted before fits now.
+    fn forget_fits(&mut self) {
+        self.nf = 0;
+        self.moved = -1e9;
+        self.slip = 0.0;
+    }
+
+    /// Over the last `span` beats of the notes that fell on the grid: the player's own tempo (frames
+    /// to a beat), and how fast they leave his beat (frames a beat). Who plays along with him, however
+    /// early or late, never leaves it.
+    fn theirs(&self, span: f64) -> Option<(f64, f64)> {
+        let f = &self.fits[..self.nf];
+        let last = f.last()?;
+        let from = f.iter().position(|(_, g, _)| last.1 - g <= span + 0.01)?;
+        let f = &f[from..];
+        if f.len() < 4 || last.1 - f[0].1 < 3.9 {
+            return None;
+        }
+        let n = f.len() as f64;
+        let mg = f.iter().map(|(_, g, _)| g - last.1).sum::<f64>() / n;
+        let (mut a, mut b, mut c) = (0.0, 0.0, 0.0);
+        for (t, g, w) in f {
+            let x = g - last.1 - mg;
+            a += (t - last.0) * x;
+            b += x * x;
+            c += (t - w) * x;
+        }
+        if b > 0.0 { Some((a / b, c / b)) } else { None }
+    }
+
+    fn fits_at(&mut self, t: f64, g: f64) {
+        let was = self.anchor + g * self.period;
+        if self.nf == FITS {
+            self.fits.copy_within(1.., 0);
+            self.nf -= 1;
+        }
+        self.fits[self.nf] = (t, g, was);
+        self.nf += 1;
+    }
+
+    /// A touch, or his own drum heard by a microphone: not a note to go by.
+    fn is_none(&mut self, t: f64, db: f32) -> bool {
+        // (struck at `frame`, a drum is heard with a note that arrives `trip` later: this one)
+        if self.usual && self.mood != Mood::Waiting && db < self.usual_db - 10.0 && self.struck.iter().any(|s| (t - s).abs() < 0.025 * self.sr) {
+            self.usual_db += (db - self.usual_db) * 0.002;
+            return true;
+        }
+        if matches!(self.mood, Mood::Playing) {
+            return false;
+        }
+        let soft = db < if self.usual { (self.usual_db - TOUCH).max(FLOOR) } else { FLOOR };
+        if !soft {
+            self.softs = 0;
+            return false;
+        }
+        if db < FLOOR {
+            return true;
+        }
+        self.softs = if t - self.soft_at < LOST * self.sr { self.softs + 1 } else { 1 };
+        self.soft_at = t;
+        if self.softs >= 3 {
+            self.softs = 0;
+            self.usual = false;
+            return false;
+        }
+        true
     }
 
     fn to(&mut self, m: Mood) {
@@ -337,6 +494,13 @@ impl Drummer {
             if !even || (mixed && t.len() < 5) {
                 continue;
             }
+            if mixed {
+                if let Some(b) = Self::shuffle(t, p) {
+                    if b.0 >= BEAT_MIN * self.sr && b.0 <= BEAT_MAX * self.sr {
+                        return Some(b);
+                    }
+                }
+            }
             let mut beat = p;
             while beat < BEAT_MIN * self.sr {
                 beat *= 2.0;
@@ -345,6 +509,32 @@ impl Drummer {
                 beat /= 2.0;
             }
             return Some((beat, t[0]));
+        }
+        None
+    }
+
+    /// Long and short by turns, two to one: the beat is the two together. (beat, a note on it)
+    fn shuffle(t: &[f64], p: f64) -> Option<(f64, f64)> {
+        let (mut n, mut at) = ([0u32; 3], 0i64);
+        let (mut first, mut last) = ([(0.0, 0i64); 3], [(0.0, 0i64); 3]);
+        for (i, x) in t.iter().enumerate() {
+            if i > 0 {
+                at += ((x - t[i - 1]) / p).round() as i64;
+            }
+            let k = at.rem_euclid(3) as usize;
+            n[k] += 1;
+            if n[k] == 1 {
+                first[k] = (*x, at);
+            }
+            last[k] = (*x, at);
+        }
+        // (on the beat and on its last third, the middle one empty; begun on either of them)
+        for (on, swung, none) in [(0, 2, 1), (1, 0, 2)] {
+            if n[none] == 0 && n[on] >= 2 && n[swung] >= 2 {
+                // (from the notes on the beat: nobody swings exactly two to one)
+                let beats = (last[on].1 - first[on].1) as f64 / 3.0;
+                return Some(((last[on].0 - first[on].0) / beats, first[on].0));
+            }
         }
         None
     }
@@ -364,10 +554,18 @@ impl Drummer {
             return;
         }
         let t = at as f64 - self.trip;
+        if self.is_none(t, db) {
+            return;
+        }
         let gap = t - self.last_note;
         self.last_note = t;
         self.now_db += (db - self.now_db) * 0.35;
-        self.usual_db += (db - self.usual_db) * if gap > 4.0 * self.sr { 1.0 } else { 0.04 };
+        if !self.usual {
+            self.usual_db = db;
+            self.now_db = db;
+            self.usual = true;
+        }
+        self.usual_db += (db - self.usual_db) * 0.04;
         match self.mood {
             Mood::Off => {}
             Mood::Waiting | Mood::Hearing => {
@@ -390,9 +588,11 @@ impl Drummer {
                 self.again(t);
             }
             Mood::Holding => {
+                // (the hi-hat still counts: a note anywhere on its grid is in the same bar, swung and
+                // pushed ones too. Only one beside all of it is a new "one")
                 let x = (t - self.anchor) / self.period;
-                let d = x - (x * 2.0).round() / 2.0;
-                if d.abs() < 0.12 {
+                let d = [4.0, 3.0].iter().map(|n| (x - (x * n).round() / n).abs()).fold(1.0, f64::min);
+                if d < 0.07 {
                     self.to(Mood::Playing);
                     self.follow(t);
                 } else {
@@ -417,14 +617,31 @@ impl Drummer {
         self.enters = ((x + 0.5) / BAR as f64).ceil() as i64 * BAR;
         self.last_fit = x / 4.0;
         self.longest = 1.0;
-        self.slip = 0.0;
+        self.forget_fits();
         self.falls = [0.0; 8];
+        self.turned = false;
+        self.seems = 0;
+        self.flip = false;
+        let (mut swung, mut straight) = (0, 0);
         for k in 0..self.n {
-            let g = ((self.notes[k] - first) / beat * 2.0).round() as i64;
-            if g >= 0 {
-                self.falls[g.rem_euclid(8) as usize] += 1.0;
+            let x = (self.notes[k] - first) / beat;
+            let g = (x * 2.0).round();
+            if g < 0.0 {
+                continue;
+            }
+            self.falls[(g as i64).rem_euclid(8) as usize] += 1.0;
+            let part = x - x.floor();
+            if (part - 2.0 / 3.0).abs() < 0.08 {
+                swung += 1;
+            } else {
+                if (part - 0.5).abs() < 0.08 {
+                    straight += 1;
+                }
+                self.fits_at(self.notes[k], g / 2.0);
             }
         }
+        self.swings = swung > straight;
+        self.sway = if self.swings { 0.8 } else if straight > 0 { -0.8 } else { 0.0 };
         self.choose_kicks();
         self.to(Mood::Playing);
     }
@@ -434,24 +651,41 @@ impl Drummer {
         self.step = 0;
         self.enters = 0;
         self.last_fit = 0.0;
-        self.slip = 0.0;
+        self.forget_fits();
+        self.turned = false;
+        self.seems = 0;
+        self.fits_at(t, 0.0);
         self.to(Mood::Playing);
     }
 
-    /// The tempo and the beat, a little nearer to where the player's note fell.
+    /// The tempo and the beat, a little nearer to where the player's note fell, and only when it is
+    /// the player who moves: whoever plays along with him is where he is, a little early or late.
     fn follow(&mut self, t: f64) {
         let x = (t - self.anchor) / self.period;
         let g = (x * 2.0).round() / 2.0;
         let d = x - g;
+        let third = (x * 3.0).round() / 3.0;
+        // (a triplet or a swung note: it moves nothing, but says how the player swings)
+        let swung = (third - third.round()).abs() > 0.1 && (x - third).abs() < d.abs();
         let since = x - self.last_fit;
         if since > 0.25 {
             self.longest = (self.longest * 0.9).max(since.min(8.0));
+        }
+        if swung && third - third.floor() > 0.5 {
+            self.sway += (1.0 - self.sway) * 0.3;
+        } else if swung {
+            // (the middle one of three is a triplet: nobody who swings plays it)
+            self.sway = self.sway * 0.5 - 0.3;
+        } else if g != g.round() && d.abs() < 0.07 {
+            self.sway += (-1.0 - self.sway) * 0.3;
         }
         // (note after note beside his beat, and even among themselves: the player went elsewhere)
         self.slip = self.slip * 0.7 + d.abs();
         if self.slip > 0.2 {
             if let Some((beat, _)) = self.beat_in(self.n.saturating_sub(5)) {
-                let same = [0.5, 1.0, 2.0].iter().any(|m| (beat / self.period / m - 1.0).abs() < 0.12);
+                let r = beat / self.period;
+                // (the same tempo in halves or doubles, or in thirds: a shuffle, triplets)
+                let same = [0.5, 1.0, 2.0].iter().any(|m| (r / m - 1.0).abs() < 0.12) || [1.0 / 3.0, 2.0 / 3.0, 4.0 / 3.0, 1.5, 3.0].iter().any(|m| (r / m - 1.0).abs() < 0.035);
                 if !same {
                     // (the same bar goes on, this note on the nearest beat of the new tempo)
                     let k = x.round();
@@ -459,20 +693,50 @@ impl Drummer {
                     self.anchor = t - k * beat;
                     self.step = self.step.max((k * 4.0) as i64 + 1);
                     self.last_fit = k;
-                    self.slip = 0.0;
+                    self.forget_fits();
+                    self.fits_at(t, k);
                     self.changed = true;
                     return;
                 }
             }
         }
+        if swung {
+            self.last_fit = third;
+            self.falls[((third.floor() * 2.0) as i64 + if third - third.floor() > 0.5 { 1 } else { 0 }).rem_euclid(8) as usize] += 1.0;
+            return;
+        }
         if d.abs() > 0.17 {
             // (a syncope or a slip: he stays where he is)
             return;
         }
+        let before = if self.nf > 0 { self.fits[self.nf - 1].1 } else { g - 1.0 };
+        self.fits_at(t, g);
         let was = self.anchor + g * self.period;
-        let to = was + 0.4 * (t - was);
-        let k = 1.0 + (0.24 * d / since.max(0.5)).clamp(-0.05, 0.05);
-        self.period = (self.period * k).clamp(FOLLOW_MIN * self.sr, FOLLOW_MAX * self.sr);
+        let off = t - was;
+        let theirs = self.theirs(7.0);
+        let lately = self.theirs(4.0);
+        // (it moves when their own notes say another tempo than his and leave his beat by it)
+        let p = self.period;
+        let goes = |x: Option<(f64, f64)>| x.map_or(false, |(b, d)| (b / p - 1.0).abs() > GOES && d.abs() > GOES * p && d * (b - p) > 0.0);
+        let moves = goes(theirs) || (goes(lately) && off.abs() > 0.6 * ON_IT * self.sr);
+        // (and for some beats after: a tempo on the move seldom stops at once)
+        if moves {
+            self.moved = g;
+        }
+        let moves = moves || (g - self.moved).abs() < STAYS;
+        let room = if moves { MOVING } else { ON_IT } * self.sr;
+        let past = off.signum() * (off.abs() - room).max(0.0);
+        // (and the last of it slowly: a beat is never left beside theirs, nor chased)
+        let to = was + 0.6 * past + 0.05 * (g - before).clamp(0.25, 1.0) * (off - past);
+        if moves {
+            let k = 1.0 + (0.32 * past / self.period / since.max(0.5)).clamp(-0.05, 0.05);
+            self.period *= k;
+        }
+        // (on the move, their last four beats: the longer look is always behind)
+        if let Some((b, _)) = if moves { lately } else { theirs } {
+            self.period += (b - self.period) * (if moves { 0.08 } else if past != 0.0 { 0.12 } else { 0.08 } * (g - before).clamp(0.25, 2.0));
+        }
+        self.period = self.period.clamp(FOLLOW_MIN * self.sr, FOLLOW_MAX * self.sr);
         self.anchor = to - g * self.period;
         self.last_fit = g;
         self.falls[((g * 2.0) as i64).rem_euclid(8) as usize] += 1.0;
@@ -507,8 +771,8 @@ impl Drummer {
         // (as hard as the player plays, within reason)
         let v = vel * 10f32.powf(((self.now_db - self.usual_db) * 0.5).clamp(-4.0, 3.0) / 20.0);
         match what {
-            'k' => self.kit.kick.hit(v),
-            's' | 'f' => self.kit.snare.hit(v),
+            'k' => self.kit.kick(v),
+            's' | 'f' => self.kit.snare(v),
             'h' => {
                 self.kit.hat_len = 0.02;
                 self.kit.hat.hit(v)
@@ -519,10 +783,10 @@ impl Drummer {
             }
             _ => self.kit.crash.hit(v),
         }
+        self.struck[self.ns % 8] = at;
+        self.ns = (self.ns + 1) % 8;
         #[cfg(test)]
         self.log.push((what, at));
-        #[cfg(not(test))]
-        let _ = at;
     }
 
     fn play(&mut self, k: i64, at: f64) {
@@ -544,7 +808,36 @@ impl Drummer {
         }
         let bar = (k - self.enters).div_euclid(BAR);
         if s == 0 && k > self.enters {
+            // (the player's weight on the third beat and nothing on the first, two bars running: a
+            // pick-up was taken for the one. The bar turns round, once)
+            self.seems = if !self.turned && self.falls[4] > 0.9 && self.falls[4] > 2.5 * self.falls[0] { self.seems + 1 } else { 0 };
+            if self.seems >= 2 {
+                self.turned = true;
+                self.falls.rotate_left(4);
+                self.anchor -= 2.0 * self.period;
+                self.step += BAR / 2;
+                self.last_fit += 2.0;
+                for f in self.fits[..self.nf].iter_mut() {
+                    f.1 += 2.0;
+                }
+                self.changed = true;
+                self.choose_kicks();
+                return self.play(k + BAR / 2, at);
+            }
             self.choose_kicks();
+            self.swings = if self.swings { self.sway > -0.2 } else { self.sway > 0.4 };
+            if self.flip {
+                self.flip = false;
+                self.period = self.other_time();
+                self.anchor = at;
+                self.step = 1;
+                self.enters = 0;
+                self.last_fit = 0.0;
+                self.forget_fits();
+                self.falls = [0.0; 8];
+                self.changed = true;
+                return self.play(0, at);
+            }
         }
         if s == 0 && bar % 8 == 0 {
             self.strike('c', if bar == 0 { 0.7 } else { 0.9 }, at);
@@ -581,7 +874,9 @@ impl Drummer {
             return 0.0;
         }
         if matches!(self.mood, Mood::Playing | Mood::Holding) {
-            let due = self.anchor + self.step as f64 * self.period / 4.0;
+            // (swung, the second half of a beat comes on its last third)
+            let late = if !self.swings { 0.0 } else { [0.0, 1.0 / 12.0, 1.0 / 6.0, 1.0 / 12.0][self.step.rem_euclid(4) as usize] };
+            let due = self.anchor + (self.step as f64 / 4.0 + late) * self.period;
             if frame as f64 >= due {
                 let k = self.step;
                 self.step += 1;
@@ -599,7 +894,7 @@ impl Drummer {
     /// Once a block: whether the player still plays. `rings`: the strings are not silent; `trip`: the
     /// round trip as the card tells it now (frames).
     pub fn listen(&mut self, frame: u64, rings: bool, trip: u32) {
-        self.trip = trip as f64;
+        self.trip = trip as f64 + self.after;
         let quiet = frame as f64 - self.trip - self.last_note;
         match self.mood {
             Mood::Hearing if quiet > LOST * self.sr => {
@@ -617,6 +912,7 @@ impl Drummer {
             }
             Mood::Holding if frame as f64 - self.held_from > 4.0 * self.period => self.to(Mood::Ready),
             Mood::Ready if quiet > REMEMBERS * self.sr => {
+                self.usual = false;
                 self.period = 0.0;
                 self.n = 0;
                 self.to(Mood::Waiting);
@@ -636,7 +932,7 @@ mod tests {
     /// Plays notes at these seconds and lets him run to `end`.
     fn run(notes: &[f64], end: f64) -> Drummer {
         let mut d = Drummer::new(SR);
-        d.configure(true, 0.3);
+        d.configure(true, 0.3, 0, 0.0);
         let mut i = 0;
         for f in 0..(end * SR as f64) as u64 {
             // (told 6 ms after it, as the engine's ear does)
@@ -698,24 +994,28 @@ mod tests {
         }
     }
 
-    #[test]
-    fn he_follows_a_tempo_that_moves() {
-        // 110 down to 84 BPM over 40 beats, then up to 120
+    /// 90 notes, down to `low` BPM over 40 beats and up to `to`: every backbeat within `by` of a note.
+    fn moving(from: f64, low: f64, to: f64, by: f64) {
         let mut t = 1.0;
         let mut n = vec![];
         for i in 0..90 {
             n.push(t + hand(i, 8.0));
-            let bpm = if i < 40 { 110.0 - 26.0 * i as f64 / 40.0 } else { 84.0 + 36.0 * ((i - 40) as f64 / 40.0).min(1.0) };
+            let bpm = if i < 40 { from + (low - from) * i as f64 / 40.0 } else { low + (to - low) * ((i - 40) as f64 / 40.0).min(1.0) };
             t += 60.0 / bpm;
         }
-        let end = n[n.len() - 1];
-        let d = run(&n, end + 0.2);
-        near(60.0 * SR as f64 / d.period, 120.0, 2.0);
-        // every backbeat with a note of the player's, never more than 45 ms from it
+        let d = run(&n, n[n.len() - 1] + 0.2);
+        near(60.0 * SR as f64 / d.period, to, 2.5);
         for s in times(&d, 's') {
             let best = n.iter().map(|x| (x - s).abs()).fold(9.0, f64::min);
-            assert!(best < 0.045, "{best} at {s}");
+            assert!(best < by, "{best} at {s}");
         }
+    }
+
+    #[test]
+    fn he_follows_a_tempo_that_moves() {
+        // (as a player drifts; and as nobody does, but he must come out of it at the right tempo)
+        moving(104.0, 96.0, 108.0, 0.056);
+        moving(110.0, 84.0, 120.0, 0.080);
     }
 
     #[test]
@@ -775,6 +1075,197 @@ mod tests {
         n.extend((1..24).map(|i| from + 0.64 * i as f64));
         let d = run(&n, from + 17.0);
         near(d.period / SR as f64, 0.64, 0.02);
+    }
+
+    /// Somebody who plays along with him: each note on his next beat (or half of it, `per` 2), `bias`
+    /// seconds beside it and as uneven as a hand. Gives the tempo after `beats`, BPM.
+    fn along(beats: usize, per: usize, bias: f64, uneven: f64, tv: f64) -> f64 {
+        let mut d = Drummer::new(SR);
+        d.configure(true, 0.3, 0, 0.0);
+        let sr = SR as f64;
+        let mut next = 1.0 * sr;
+        let mut i = 0;
+        let mut f = 0u64;
+        while i < beats * per + 4 {
+            if f as f64 >= next + 0.006 * sr {
+                d.note(next as u64, -18.0);
+                i += 1;
+                next = if d.mood == Mood::Playing && i > 4 {
+                    // (what is heard is late by what the TV adds and nobody told him)
+                    let p = d.period / per as f64;
+                    let k = ((next - (bias + tv) * sr - d.anchor) / p).round() + 1.0;
+                    d.anchor + k * p + (bias + tv + hand(i, uneven)) * sr
+                } else {
+                    next + 0.6 * sr
+                };
+            }
+            d.tick(f);
+            if f % 96 == 0 {
+                d.listen(f, true, 0);
+            }
+            f += 1;
+        }
+        60.0 * sr / d.period
+    }
+
+    #[test]
+    fn who_plays_along_does_not_move_him() {
+        for per in [1, 2] {
+            for bias in [-0.025, -0.02, -0.01, 0.0, 0.01, 0.02, 0.025] {
+                let b = along(70, per, bias, 0.0, 0.0);
+                assert!((b - 100.0).abs() < 1.5, "{per} a beat, {bias}: {b}");
+            }
+            for (bias, uneven) in [(-0.02, 15.0), (0.0, 15.0), (0.02, 15.0), (-0.015, 20.0), (0.0, 20.0), (0.015, 20.0), (-0.03, 8.0), (0.03, 8.0)] {
+                for beats in [40, 70, 140] {
+                    let b = along(beats, per, bias, uneven, 0.0);
+                    assert!((b - 100.0).abs() < if bias.abs() > 0.029 { 18.0 } else { 5.0 }, "{per} a beat, {bias} uneven: {b}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_shuffle_keeps_its_tempo_and_he_swings() {
+        for bpm in [80.0, 95.0, 110.0, 130.0] {
+            let b = 60.0 / bpm;
+            // (from the first note; and after four quarters)
+            for lead in [0, 4] {
+                let mut n: Vec<f64> = (0..lead).map(|i| 1.0 + b * i as f64).collect();
+                for i in 0..24 {
+                    let on = 1.0 + b * (lead + i) as f64;
+                    n.extend([on + hand(i, 6.0), on + b * 0.66]);
+                }
+                let d = run(&n, n[n.len() - 1] + 0.05);
+                near(60.0 * SR as f64 / d.period, bpm, 1.5);
+                assert!(d.swings, "{bpm} from {lead}");
+                let h = times(&d, 'h');
+                let x = (h[h.len() - 1] - 1.0) / b;
+                let part = x - x.floor();
+                assert!((part - 0.667).abs() < 0.06 || part < 0.05 || part > 0.95, "{part}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_triplet_fill_is_only_a_fill() {
+        let mut n = vec![];
+        for i in 0..40 {
+            let on = 1.0 + 0.6 * i as f64;
+            n.push(on);
+            if i > 4 && i % 4 == 3 {
+                n.extend([on + 0.2, on + 0.4]);
+            }
+        }
+        let d = run(&n, 24.5);
+        near(d.period / SR as f64, 0.6, 0.006);
+        assert!(!d.swings);
+    }
+
+    #[test]
+    fn slow_and_fast_quarters_are_quarters_and_can_be_turned() {
+        for bpm in [58.0, 66.0, 100.0, 155.0] {
+            let n: Vec<f64> = (0..14).map(|i| 1.0 + 60.0 / bpm * i as f64).collect();
+            let mut d = run(&n, n[13] + 0.05);
+            near(60.0 * SR as f64 / d.period, bpm, 1.0);
+            d.configure(true, 0.3, 1, 0.0);
+            let from = (n[13] + 0.05) * SR as f64;
+            let (mut f, mut i) = (from as u64, 14);
+            while (f as f64) < from + 6.0 * 60.0 / bpm * SR as f64 {
+                if f as f64 >= (1.006 + 60.0 / bpm * i as f64) * SR as f64 {
+                    d.note(((1.0 + 60.0 / bpm * i as f64) * SR as f64) as u64, -18.0);
+                    i += 1;
+                }
+                d.tick(f);
+                if f % 96 == 0 { d.listen(f, true, 0); }
+                f += 1;
+            }
+            let want = if bpm > 97.0 { bpm / 2.0 } else { bpm * 2.0 };
+            near(60.0 * SR as f64 / d.period, want, 2.0);
+        }
+    }
+
+    #[test]
+    fn a_hand_on_the_strings_is_no_note() {
+        let n: Vec<f64> = (0..16).map(|i| 1.0 + 0.5 * i as f64).collect();
+        let mut d = run(&n, 15.0);
+        assert_eq!(d.mood, Mood::Ready);
+        let from = d.log.len();
+        d.note(15 * 48_000, -36.0);
+        for f in 15 * 48_000..16 * 48_000u64 {
+            d.tick(f);
+        }
+        assert_eq!((d.mood, d.log.len()), (Mood::Ready, from));
+        d.note(16 * 48_000, -20.0);
+        assert_eq!(d.mood, Mood::Playing);
+    }
+
+    #[test]
+    fn his_own_drums_do_not_keep_him_going() {
+        // a microphone hears each of his strikes, 14 dB under the player
+        let mut d = Drummer::new(SR);
+        d.configure(true, 0.3, 0, 0.0);
+        let mut echo: Vec<u64> = vec![];
+        let (mut i, mut seen) = (0, 0);
+        for f in 0..20 * 48_000u64 {
+            if i < 16 && f as f64 >= (1.006 + 0.5 * i as f64) * SR as f64 {
+                d.note(((1.0 + 0.5 * i as f64) * SR as f64) as u64, -18.0);
+                i += 1;
+            }
+            d.tick(f);
+            while seen < d.log.len() {
+                echo.push(d.log[seen].1 as u64);
+                seen += 1;
+            }
+            while echo.first().map_or(false, |e| f >= e + 480 + 400) {
+                let e = echo.remove(0);
+                d.note(e + 480 + 150, -32.0);
+            }
+            if f % 96 == 0 {
+                d.listen(f, true, 480);
+            }
+        }
+        assert_eq!(d.mood, Mood::Ready);
+    }
+
+    #[test]
+    fn a_pick_up_is_not_the_one_for_long() {
+        // two beats of pick-up, then a line that leans on the one and leaves the three alone
+        let mut n = vec![1.0, 1.5];
+        for b in 0..10 {
+            for s in [0.0, 1.0, 1.5, 3.0] {
+                n.push(2.0 + 2.0 * b as f64 + 0.5 * s);
+            }
+        }
+        let d = run(&n, 21.0);
+        near(d.period / SR as f64, 0.5, 0.01);
+        let x = ((d.anchor / SR as f64 - 2.0) / 2.0).abs();
+        near(x, x.round(), 0.05);
+    }
+
+    #[test]
+    fn no_drum_is_cut_off_with_a_step() {
+        let mut k = Kit::new(SR);
+        // (the noises out: what is left is the drums' bodies, smooth all the way)
+        k.kick(1.0);
+        let (mut last, mut most) = (0.0f32, 0.0f32);
+        for i in 0..60_000 {
+            if i == 9_000 || i == 14_000 {
+                k.kick(0.9);
+            }
+            let y = k.tick();
+            if (600..9_000).contains(&i) || (9_600..14_000).contains(&i) || i > 14_600 {
+                most = most.max((y - last).abs());
+            }
+            if i == 9_000 || i == 14_000 {
+                assert!((y - last).abs() < 0.03, "{}", (y - last).abs());
+            }
+            last = y;
+        }
+        assert!(most < 0.05, "{most}");
+        k.kick(1.0);
+        for _ in 0..3_000 { last = k.tick(); }
+        k.quiet();
+        assert!((k.tick() - last).abs() < 0.03);
     }
 
     #[test]

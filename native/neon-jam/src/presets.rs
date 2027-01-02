@@ -102,10 +102,10 @@ macro_rules! with {
 
 /// Number keys 1-8 in the panel pick these.
 pub const BASS: [Preset; 8] = [
-    Preset { key: "clean", name: "Clean", what: "Straight in (DI), like the desk: nothing added", guitar: false, set: with!(B_CLEAN, (p::PRESET_VOL_DB, 0.61)) },
-    Preset { key: "warm", name: "Warm", what: "Round and soft, the top end tucked away: fits almost anything", guitar: false, set: with!(B_WARM, (p::PRESET_VOL_DB, -12.12)) },
-    Preset { key: "rock", name: "Rock", what: "A little dirty, the mids forward: cuts through a rock song", guitar: false, set: with!(B_ROCK, (p::PRESET_VOL_DB, -10.08)) },
-    Preset { key: "funk", name: "Funk", what: "Sharp top and scooped mids: for slap and funk", guitar: false, set: with!(B_FUNK, (p::PRESET_VOL_DB, -6.01)) },
+    Preset { key: "clean", name: "Clean", what: "Your bass, nothing added: straight to the speakers", guitar: false, set: with!(B_CLEAN, (p::PRESET_VOL_DB, 0.61)) },
+    Preset { key: "warm", name: "Warm", what: "Round and soft: fits almost anything", guitar: false, set: with!(B_WARM, (p::PRESET_VOL_DB, -12.12)) },
+    Preset { key: "rock", name: "Rock", what: "A little dirty, cuts through: for rock", guitar: false, set: with!(B_ROCK, (p::PRESET_VOL_DB, -10.08)) },
+    Preset { key: "funk", name: "Funk", what: "Sharp and snappy: for slap and funk", guitar: false, set: with!(B_FUNK, (p::PRESET_VOL_DB, -6.01)) },
     Preset { key: "motown", name: "Motown", what: "Dark and thick like an old soul bass: play with your thumb", guitar: false, set: with!(B_MOTOWN, (p::PRESET_VOL_DB, -12.23)) },
     Preset { key: "deep", name: "Deep", what: "Lots of bottom, almost no top: reggae, dub and ballads", guitar: false, set: with!(B_DEEP, (p::PRESET_VOL_DB, -7.85)) },
     Preset {

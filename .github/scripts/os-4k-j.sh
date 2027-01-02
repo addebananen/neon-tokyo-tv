@@ -221,6 +221,11 @@ j_page "drummer rest Playing" --es page main --ei focus 2
 j_shot jam-drummer
 j_show --es page main --ei focus 4
 j_shot jam-drummer-level
+# (OK held on his line: half time from the next bar, and he says so)
+j_page "drummer focused Playing" --es page main --ei focus 1
+jam --es keydown DPAD_CENTER; sleep 1; jam --es keyheld DPAD_CENTER; sleep 1; jam --es keyup DPAD_CENTER; sleep 4
+adb logcat -d -s Drummer:I | grep -qE "turned to (49|5[01])$" || fail "OK held did not ask for half time: $(adb logcat -d -s Drummer:I | tail -2)"
+j_shot jam-drummer-half
 jam --es drummer off; jam --es song demo; sleep 6
 # The remote on it: along the modes, a mode, the board (a pedal on and off), the music, where it plays
 # and back; then OK held down on a mode (it gives under the thumb), let go

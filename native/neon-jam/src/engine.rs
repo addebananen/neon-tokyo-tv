@@ -806,7 +806,7 @@ impl Engine {
             self.test.set_mode(tm);
         }
         self.metro.configure(prm, &sh, self.frame, self.sr);
-        self.drummer.configure(prm.on(p::DRUMMER_ON), db_to_gain(prm.get(p::DRUMMER_LEVEL_DB)));
+        self.drummer.configure(prm.on(p::DRUMMER_ON), db_to_gain(prm.get(p::DRUMMER_LEVEL_DB)), prm.get(p::DRUMMER_TURNS) as u32, prm.get(p::DRUMMER_AFTER_MS));
         self.rig.update(prm);
     }
 

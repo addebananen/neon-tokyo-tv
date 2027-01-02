@@ -196,10 +196,11 @@ internal fun NoteName(name: String, size: TextUnit, color: Color = Color.White, 
  */
 internal fun DrawScope.focusRim(lit: Float, corner: Float) {
     if (lit <= 0f) return
+    // (within the gap to what stands beside it: wider, its shade lay over the next one)
     for (i in 1..5) {
-        val out = i * 3.dp.toPx()
+        val out = i * 1.8.dp.toPx()
         val round = corner + out
-        drawRoundRect(Color.Black.copy(alpha = 0.10f * lit), Offset(-out, -out + 2.dp.toPx()), Size(size.width + 2 * out, size.height + 2 * out), CornerRadius(round), style = Stroke(6.dp.toPx()))
+        drawRoundRect(Color.Black.copy(alpha = 0.10f * lit), Offset(-out, -out + 2.dp.toPx()), Size(size.width + 2 * out, size.height + 2 * out), CornerRadius(round), style = Stroke(4.dp.toPx()))
     }
     drawRoundRect(Color.White.copy(alpha = lit), Offset(-1.5.dp.toPx(), -1.5.dp.toPx()), Size(size.width + 3.dp.toPx(), size.height + 3.dp.toPx()), CornerRadius(corner + 1.5.dp.toPx()), style = Stroke(3.dp.toPx()))
 }

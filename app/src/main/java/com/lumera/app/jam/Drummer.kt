@@ -57,6 +57,19 @@ internal object Drummer {
     var away by mutableStateOf(false)
         private set
 
+    /** Bass Dojo is open (or the click is on): it keeps time itself, he rests. */
+    var barred by mutableStateOf(false)
+        private set
+    /** Asked to go to this tempo (half or double), from the press until he is there. */
+    var turningTo by mutableStateOf(0)
+        private set
+    /** This output adds a delay of its own (a TV) and nobody has measured it: he would sound late. */
+    var unmeasured by mutableStateOf(false)
+        private set
+    private var turns = 0
+    private var late = -1
+    private var looks = 0
+
     private var app: Context? = null
     private var hears: com.lumera.app.launcher.NowPlaying? = null
     private var sent = false
@@ -96,6 +109,20 @@ internal object Drummer {
         Jam.set(JamP.DRUMMER_LEVEL_DB, db(level))
     }
 
+    /** What four even notes are is the player's to say: half or double time, from his next bar. */
+    fun turn(): Boolean {
+        val now = look.bpm(Jam.sampleRate())
+        if (now == 0 || look.mood < DrumMood.Playing) return false
+        turningTo = if (turningTo != 0) 0 else if (halves) now / 2 else now * 2
+        turns++
+        Jam.set(JamP.DRUMMER_TURNS, turns.toFloat())
+        Log.i(TAG, "turned to $turningTo")
+        return true
+    }
+
+    /** Which way [turn] goes: a slow tempo doubles, the others halve (drummer.rs, other_time). */
+    val halves: Boolean get() = look.period < 0.62 * Jam.sampleRate()
+
     /** Sits down or gets up, as the room says (from the main thread, with each reading of the engine). */
     fun update() {
         if (!NeonOs.box) return
@@ -107,7 +134,18 @@ internal object Drummer {
         val other = live && (YtPlayback.isPlaying() || JamSong.demo || hears?.track?.value?.playing == true)
         if (other != away) away = other
         // (in Bass Dojo the lessons have a click of their own)
-        val sits = want && !other && !JamWidgets.ownFlash && !Jam.on(JamP.METRO_ON)
+        val rests = live && (JamWidgets.ownFlash || Jam.on(JamP.METRO_ON))
+        if (rests != barred) barred = rests
+        val sits = want && !other && !rests
+        // (what the output adds after the box, as Play in sync measured it: he leaves that much earlier)
+        if (sits && looks++ % 60 == 0 || sits && !sent) {
+            val kind = com.lumera.app.dojo.DojoSync.kindNow()
+            val ms = com.lumera.app.dojo.DojoProgress.syncMs(kind)
+            // (a stream opened anew has forgotten both)
+            if (!sent) Jam.set(JamP.DRUMMER_LEVEL_DB, db(level))
+            if ((ms ?: 0) != late || !sent) { late = ms ?: 0; Jam.set(JamP.DRUMMER_AFTER_MS, late.toFloat()) }
+            unmeasured = ms == null && kind != OutKind.Card.name && kind != OutKind.Analog.name
+        }
         if (sits != sent) {
             sent = sits
             Jam.set(JamP.DRUMMER_ON, if (sits) 1f else 0f)
@@ -124,6 +162,7 @@ internal object Drummer {
         // (the press is ahead of the engine by a block: its "off" from before is not news)
         if (l.mood == DrumMood.Off && sent) return
         if (l != look) look = l
+        if (turningTo != 0 && (l.period <= 0.0 || l.bpm(Jam.sampleRate()).let { kotlin.math.abs(it - turningTo) < turningTo / 5 })) turningTo = 0
         if (l.mood == said) return
         said = l.mood
         Log.i(TAG, "${l.mood}${if (l.period > 0) " at ${l.bpm(Jam.sampleRate())}" else ""}")

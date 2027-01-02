@@ -78,7 +78,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lumera.app.R
-import com.lumera.app.control.ccPane
 import com.lumera.app.launcher.btPanel
 import com.lumera.app.overlay.NeonOverlayService
 import com.lumera.app.overlay.OverlayWindow
@@ -283,6 +282,7 @@ internal object JamPanel {
             main.post {
                 com.lumera.app.os.OsAnswer.key(e, window?.root, "Bass")
                 if (code in okKeys) board.up()
+                if (code in okKeys && holds) { holds = false; if (isOpen && page == JamPage.Main && row == JamRow.Song) turnSong(!songOn) }
                 // (a press is done with the instrument; held, a new set of strings goes on it)
                 if (code in okKeys && page == JamPage.Axe && axe.okUp(Jam.guitar)) back()
                 if (code in okKeys || digitOf(code) >= 0) give.release()
@@ -308,7 +308,11 @@ internal object JamPanel {
         else -> -1
     }
 
+    /** OK is down on the drummer's line while he keeps a tempo: what it does is known when it is let go. */
+    private var holds = false
+
     private fun press(code: Int, repeat: Int) {
+        if (code !in okKeys) holds = false
         val digit = digitOf(code)
         if (digit >= 0) {
             if (digit in Jam.modes.indices) {
@@ -331,7 +335,11 @@ internal object JamPanel {
             KeyEvent.KEYCODE_DPAD_DOWN -> when (page) { JamPage.Main -> mainMove(0, 1); JamPage.Board -> boardMove(0, 1, repeat); JamPage.Axe -> axe.move(0, 1, Jam.guitar); else -> listMove(1) }
             KeyEvent.KEYCODE_DPAD_LEFT -> when (page) { JamPage.Main -> mainMove(-1, 0, repeat); JamPage.Board -> boardMove(-1, 0, repeat); JamPage.Axe -> axe.move(-1, 0, Jam.guitar); else -> listSide(-1, repeat) }
             KeyEvent.KEYCODE_DPAD_RIGHT -> when (page) { JamPage.Main -> mainMove(1, 0, repeat); JamPage.Board -> boardMove(1, 0, repeat); JamPage.Axe -> axe.move(1, 0, Jam.guitar); else -> listSide(1, repeat) }
-            in okKeys -> if (repeat == 0) {
+            // (held on the drummer's line: half or double time; let go before that, it is his switch)
+            in okKeys -> if (holds && repeat > 0) {
+                holds = false
+                if (Drummer.turn()) snd(OsSounds.Kind.On) else edge()
+            } else if (repeat == 0) {
                 val from = page
                 give.press()
                 when (page) { JamPage.Main -> mainOk(); JamPage.Board -> board.down(); JamPage.Axe -> axe.okDown(); else -> listOk() }
@@ -365,7 +373,7 @@ internal object JamPanel {
     /** The line over the sounds: the song's chords while something plays, the drummer who waits while nothing does. */
     val drumLine: Boolean get() = !Drummer.away && JamSong.chord == null
     /** The drummer plays (or waits to): the level under the pedals is his. */
-    val drums: Boolean get() = Drummer.on && drumLine
+    val drums: Boolean get() = Drummer.on && drumLine && !Drummer.barred
     private val songOn: Boolean get() = if (drumLine) Drummer.on else JamSong.enabled
 
     private fun turnSong(on: Boolean) {
@@ -411,7 +419,7 @@ internal object JamPanel {
         }
         when (row) {
             // the line's switch: right on, left off
-            JamRow.Song -> if ((dx > 0) != songOn) turnSong(dx > 0) else edge()
+            JamRow.Song -> if ((dx > 0) != songOn && !(drumLine && Drummer.barred)) turnSong(dx > 0) else edge()
             // (right goes in, as its chevron says)
             JamRow.Board -> if (dx > 0 && repeat == 0) go(JamPage.Board) else edge()
             JamRow.Music -> if (drums) Drummer.change(Drummer.level + dx * 0.05f) else Jam.changeMusic(Jam.music + dx * 0.05f)
@@ -431,7 +439,7 @@ internal object JamPanel {
         when (row) {
             // (theirs opens up; beside it the other instrument, and the focus goes with it)
             JamRow.Instrument -> if (col == 0) go(JamPage.Axe) else { Jam.pickInstrument(!Jam.guitar); snd(OsSounds.Kind.Select) }
-            JamRow.Song -> turnSong(!songOn)
+            JamRow.Song -> if (drumLine && Drummer.barred) edge() else if (drumLine && Drummer.on && Drummer.look.mood >= DrumMood.Playing) holds = true else turnSong(!songOn)
             // (the one that plays: OK again shapes it)
             JamRow.Modes -> if (col == Jam.mode) go(JamPage.Amp) else { Jam.pickMode(col); snd(OsSounds.Kind.Select) }
             JamRow.Board -> go(JamPage.Board)
@@ -684,7 +692,9 @@ private fun MainPage() {
         Spacer(Modifier.height(9.dp))
         val at = Jam.modes.getOrNull(JamPanel.col)
         val words = when {
-            main && row == JamRow.Song && JamPanel.drumLine -> if (Drummer.on && Drummer.look.mood <= DrumMood.Hearing) "Play four even notes and he comes in" else if (Drummer.on) "He follows you, and stops when you stop" else "OK brings in a drummer who follows you"
+            main && row == JamRow.Song && JamPanel.drumLine -> if (Drummer.barred) "Bass Dojo has a click of its own · he is back after it"
+                else if (Drummer.on && Drummer.look.mood <= DrumMood.Hearing) (if (Drummer.unmeasured) "Four even notes · Bass Dojo can measure the TV’s delay" else "Play four even notes and he comes in")
+                else if (Drummer.on) (if (Drummer.turningTo > 0) "${Drummer.turningTo} from his next bar" else "He follows you · hold OK for ${if (Drummer.halves) "half" else "double"} time") else "OK brings in a drummer who follows you"
             main && row == JamRow.Song -> if (JamSong.enabled) "The music’s chord and key · OK turns them off" else "OK shows the music’s chord and key"
             main && row == JamRow.Board -> pedalsOf(guitar).filter { Jam.on(it.on) }.map { it.name }.let { on -> if (on.isEmpty()) "No pedals on · OK opens the board" else "${on.joinToString(", ")} · OK opens the board" }
             main && row == JamRow.Music && JamPanel.drums -> "How loud the drummer plays"
@@ -694,6 +704,7 @@ private fun MainPage() {
             main && row == JamRow.Instrument -> if (MyAxe.own(guitar)) "Its colour, body, neck and strings" else "Choose its colour, body, neck and strings"
             main && row == JamRow.Modes && at != null -> if (at.index == Jam.mode) "${said(at)} · OK shapes it" else said(at)
             main && row == JamRow.Bottom && JamPanel.col == 0 -> "Where it plays, and how loud it may get"
+            main && row == JamRow.Bottom -> if (Jam.live || Jam.waking) "Stops the ${if (guitar) "guitar" else "bass"} · your sounds are kept" else "Plays your ${if (guitar) "guitar" else "bass"} through the speakers"
             else -> Jam.current?.let(::said) ?: ""
         }
         Words(words, 12.5.sp, Color.White.copy(alpha = 0.82f), Modifier.fillMaxWidth().padding(horizontal = EDGE))
@@ -1066,10 +1077,13 @@ private fun MusicLine(focused: Boolean) {
             }
         )
         Spacer(Modifier.width(12.dp))
-        if (focused) SideArrows()
+        // (its room is always there: the bar drew in and looked turned down as the focus came)
+        // (with the bass's line beside it there is no room for them: the knob on the bar says it)
+        val theirs = TheirBass.can && !JamPanel.drumLine
+        if (!theirs) Box(Modifier.width(30.dp)) { if (focused) SideArrows() }
         Words(if (drums && fill <= 0.001f) "Off" else pct(fill), 12.5.sp, if (plate) Ink else Soft, Modifier.width(34.dp), align = TextAlign.End, shade = !plate)
         // (whose its bass is, where the music is: lit once it is not only the record's)
-        if (TheirBass.can && !JamPanel.drumLine) {
+        if (theirs) {
             val l = TheirBass.lead
             val own = accentOf(false)
             Spacer(Modifier.width(14.dp))
@@ -1081,7 +1095,7 @@ private fun MusicLine(focused: Boolean) {
 }
 
 /** The name of a line, before what it holds: one column for all of them. */
-internal val LABEL = 62.dp
+internal val LABEL = 76.dp
 
 /** The foot: where it sounds, said as a line, and the one button of the sheet. */
 @Composable
@@ -1203,10 +1217,6 @@ private fun ListPage(p: JamPage) {
             Spacer(Modifier.height(10.dp))
             Box(
                 Modifier.fillMaxWidth().height(44.dp)
-                    .drawBehind {
-                        drawRoundRect(Color.White.copy(alpha = 0.07f), cornerRadius = CornerRadius(14.dp.toPx()))
-                        drawRoundRect(Color.White.copy(alpha = 0.14f), cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(1.dp.toPx()))
-                    }
                     .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.CenterStart
             ) { TunerLine(accentOf(Jam.guitar)) }
@@ -1246,7 +1256,8 @@ private fun LineUi(l: JLine, focused: Boolean) {
             // (no growth in focus: the list's edge cut the wider row's round ends flat, round 16)
             .fillMaxWidth()
             .gives(JamPanel.give, focused && l !is JLine.Slider)
-            .ccPane(RoundedCornerShape(14.dp), { lit })
+            // (no frame of its own, as on the first page)
+            .plate(14.dp) { lit }
             // (the five seconds it listens, filling the line: how long is left is seen, not guessed)
             .drawBehind { if (heard > 0f) drawRoundRect(accentOf(Jam.guitar).copy(alpha = 0.3f), size = Size(size.width * heard, size.height), cornerRadius = CornerRadius(14.dp.toPx())) }
             .padding(horizontal = 12.dp, vertical = if (l is JLine.Slider) 8.dp else 6.dp)

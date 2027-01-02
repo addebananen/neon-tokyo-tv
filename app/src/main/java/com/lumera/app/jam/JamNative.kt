@@ -86,6 +86,8 @@ internal object JamP {
     const val PRESET_VOL_DB = 13
     const val DRUMMER_ON = 14
     const val DRUMMER_LEVEL_DB = 15
+    const val DRUMMER_TURNS = 16
+    const val DRUMMER_AFTER_MS = 17
     const val GATE_ON = 20
     const val GATE_THR_DB = 21
     const val COMP_ON = 22

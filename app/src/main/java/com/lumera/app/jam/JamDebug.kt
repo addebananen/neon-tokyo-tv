@@ -84,12 +84,12 @@ internal object JamDebug {
         // whether the engine's click is on, for the test that a groove left is silent
         if (intent.getStringExtra("ask") == "click") Log.i("JamDebug", "click ${if (Jam.on(JamP.METRO_ON)) "on" else "off"}")
         // the panel's own keys, as the remote sends them (adb's never pass the overlay's filter):
-        // `--es key DPAD_CENTER` a press, `--es keydown` held, `--es keyup` let go
-        for ((name, down, up) in listOf(Triple("key", true, true), Triple("keydown", true, false), Triple("keyup", false, true))) {
+        // `--es key DPAD_CENTER` a press, `--es keydown` held, `--es keyheld` held on (its repeat), `--es keyup` let go
+        for ((name, down, up) in listOf(Triple("key", true, true), Triple("keydown", true, false), Triple("keyheld", true, false), Triple("keyup", false, true))) {
             val code = KeyEvent.keyCodeFromString("KEYCODE_" + (intent.getStringExtra(name) ?: continue))
             if (code == KeyEvent.KEYCODE_UNKNOWN) continue
             val t = SystemClock.uptimeMillis()
-            if (down) JamPanel.onKey(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
+            if (down) JamPanel.onKey(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, if (name == "keyheld") 1 else 0))
             if (up) JamPanel.onKey(KeyEvent(t, t + 60, KeyEvent.ACTION_UP, code, 0))
         }
         // Bass Dojo's card in Home's Today row, as its player adds it

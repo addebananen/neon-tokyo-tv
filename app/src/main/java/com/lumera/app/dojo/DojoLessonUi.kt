@@ -1178,7 +1178,7 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
     // (with a bass in, they press the pearls in themselves; a string chooses once they are down)
     var pressing by remember(r) { androidx.compose.runtime.mutableStateOf(r.stars > 0) }
     val byHand = remember(r) { LetRing.on && r.stars > 0 }
-    // (what comes next steps back until then: its strings don't choose yet; OK does, always)
+    // (until then a pluck is the pearls', so the strings on the buttons step back. OK chooses, always)
     val waits by animateFloatAsState(if (byHand && pressing) 1f else 0f, tween(260), label = "DojoPressing")
     LetRingLoop(r, if (pressing) 0 else choices.size, { DojoNav.resultFocus = it }) { i -> choices.getOrNull(i)?.second?.invoke() }
     val accent = lesson.skill.color
@@ -1192,16 +1192,19 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
     LaunchedEffect(r) {
         kotlinx.coroutines.delay(500)
         val plucks = PluckCount()
+        // (one left to go by itself: nobody has the bass in hand, the rest don't wait either)
+        var hands = byHand
         for (i in 0 until r.stars) {
             val fx = listOf(DojoSound.Fx.Star0, DojoSound.Fx.Star1, DojoSound.Fx.Star2)[i]
-            if (byHand) {
+            if (hands) {
                 shown.animateTo(i + HOVERS, tween(200, easing = LinearEasing))
-                val until = android.os.SystemClock.uptimeMillis() + if (i == 0) 2_600L else 1_500L
+                val until = android.os.SystemClock.uptimeMillis() + if (i == 0) 1_600L else 900L
                 var hit = plucks.more()
                 while (!hit && android.os.SystemClock.uptimeMillis() < until) { androidx.compose.runtime.withFrameNanos { }; hit = plucks.more() }
                 // (the ping with the pluck, not after the way down: it is the press that is answered)
                 if (hit) DojoSound.play(fx)
                 shown.animateTo(i + 1f, tween(if (hit) 170 else 260, easing = LinearEasing))
+                hands = hit
                 if (!hit) DojoSound.play(fx) else android.util.Log.i("BassDojo", "pearl ${i + 1} pressed in")
             } else {
                 shown.animateTo(i + 1f, tween(420, easing = LinearEasing))
@@ -1287,14 +1290,16 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                     Spacer(Modifier.width(22.dp))
                 }
                 // (what they were given for, in one line: late or early in words, not a sign to decode)
-                // (while they wait to be pressed in, how)
-                if (byHand && pressing) Say(if (r.stars > 1) "Pluck any string to press them in" else "Pluck any string to press it in", 17.sp, font = Heavy)
-                else Say(
+                // (while they wait to be pressed in, how: under it, in a place of its own)
+                Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
+                if (byHand) Say(if (r.stars > 1) "Pluck any string to press them in" else "Pluck any string to press it in", 13.sp, Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = waits; translationY = 2.dp.toPx() }, color = PearlTone, font = Heavy)
+                Say(
                     remember(r) {
                         val timing = (lesson as? GrooveLesson)?.let { g -> val ms = abs(g.meanMs).roundToInt(); if (ms < 10) "on time" else if (g.meanMs > 0) "$ms ms late" else "$ms ms early" }
                         listOfNotNull("${(lesson.accuracy * 100).roundToInt()}% accuracy", "${lesson.bestCombo} in a row", timing).joinToString(" · ")
                     }, 15.sp, color = Color.White.copy(alpha = 0.8f), font = Heavy
                 )
+                }
             }
             // the run note by note, drawn from the left as the XP counts up: where it went well
             if (marks.size > 1) {
@@ -1357,9 +1362,11 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
             }
         }
         // (at one height whatever the run left to say)
-        Box(Modifier.align(Alignment.BottomStart).padding(start = SIDE, bottom = 106.dp).graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) * (1f - 0.6f * waits) }) { ResultButtons(lesson, r) }
-        Row(Modifier.align(Alignment.BottomStart).padding(start = SIDE, bottom = 30.dp).graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) * (1f - 0.6f * waits) }, verticalAlignment = Alignment.CenterVertically) {
-            if (LetRing.on) { RingHint(of = DojoNav.resultFocus); DojoKeys("OK" to "Choose", "Back" to "Levels") } else DojoKeys("OK" to "Choose", "Back" to "Levels")
+        Box(Modifier.align(Alignment.BottomStart).padding(start = SIDE, bottom = 106.dp).graphicsLayer { alpha = enter.value.coerceIn(0f, 1f); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }) { ResultButtons(lesson, r) { 1f - waits } }
+        Row(Modifier.align(Alignment.BottomStart).padding(start = SIDE, bottom = 30.dp).graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) }, verticalAlignment = Alignment.CenterVertically) {
+            DojoKeys("OK" to "Choose", "Back" to "Levels")
+            // (last in the line: it comes once the pearls are in, and nothing moves for it)
+            if (LetRing.on) Box(Modifier.padding(start = 14.dp).graphicsLayer { alpha = 1f - waits }) { RingHint(of = DojoNav.resultFocus, or = false) }
         }
     }
 }
@@ -1463,11 +1470,11 @@ private fun RunStrip(marks: List<Lesson.Mark>, perBar: Int, r: DojoProgress.Resu
 
 /** The result's three choices, the one in focus on a white plate. */
 @Composable
-private fun ResultButtons(lesson: Lesson, r: DojoProgress.Result) = DojoButtons(DojoNav.resultChoices(lesson, r).map { it.first }, DojoNav.resultFocus, strings = 3)
+private fun ResultButtons(lesson: Lesson, r: DojoProgress.Result, tags: () -> Float) = DojoButtons(DojoNav.resultChoices(lesson, r).map { it.first }, DojoNav.resultFocus, strings = 3, tags = tags)
 
-/** A row of what OK can do, the one in focus white. */
+/** A row of what OK can do, the one in focus white. [tags]: how clearly their strings are shown (they choose nothing just now: 0). */
 @Composable
-internal fun DojoButtons(labels: List<String>, focus: Int, strings: Int = 0) {
+internal fun DojoButtons(labels: List<String>, focus: Int, strings: Int = 0, tags: () -> Float = { 1f }) {
     val own = com.lumera.app.jam.accentOf(false)
     // (the gaps wide enough that the one in focus, a touch larger, leaves the same air as the rest)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1489,7 +1496,7 @@ internal fun DojoButtons(labels: List<String>, focus: Int, strings: Int = 0) {
             ) {
                 // (its open string, with a bass in: let it ring and it is chosen)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (tag != null) { Spacer(Modifier.width(2.dp)); StringTag(tag, 0f, lerp(Color.White, Ink, lit), 19); Spacer(Modifier.width(9.dp)) }
+                    if (tag != null) { Spacer(Modifier.width(2.dp)); Box(Modifier.graphicsLayer { alpha = 0.25f + 0.75f * tags() }) { StringTag(tag, 0f, lerp(Color.White, Ink, lit), 19) }; Spacer(Modifier.width(9.dp)) }
                     Say(label, 15.sp, color = lerp(Color.White, Ink, lit), font = Heavy)
                 }
             }
@@ -1616,7 +1623,7 @@ internal fun TunerScreen(t: Tuner) {
                             inTune || shown.roundToInt() == 0 -> {
                                 // (the cents said even in tune: a tuner that reads to the cent shows it)
                                 val c = shown.roundToInt()
-                                val by = if (c == 0) "" else " · ${if (c > 0) "+" else "−"}${abs(c)} ¢"
+                                val by = if (c == 0) "" else " · ${if (c > 0) "+" else "−"}${abs(c)} ${if (abs(c) == 1) "cent" else "cents"}"
                                 if (t.tuned[s]) "In tune$by" else "In tune$by · let it ring"
                             }
                             shown > 0 -> "+${shown.roundToInt()} cents · sharp, loosen it"
@@ -1660,7 +1667,7 @@ private fun TunerString(t: Tuner, at: Float, cents: Float, on: Boolean, inTune: 
     val words = androidx.compose.ui.text.rememberTextMeasurer()
     val laid = remember { HashMap<String, androidx.compose.ui.text.TextLayoutResult>() }
     val color by androidx.compose.animation.animateColorAsState(
-        if (inTune) Mint else if (!t.heard) Color.White.copy(alpha = 0.4f) else if (abs(cents) < 15f) Gold else Pink, tween(160), label = "DojoStrobe"
+        if (inTune) Mint else if (!t.heard) Color.White.copy(alpha = 0.4f) else if (abs(cents) < 15f) Gold else Pink, tween(if (inTune) 0 else 160), label = "DojoStrobe"
     )
     val won by animateFloatAsState(if (inTune) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "DojoInTune")
     val seen by animateFloatAsState(if (on) 1f else 0f, tween(if (on) 60 else 260), label = "DojoNeedleOn")
