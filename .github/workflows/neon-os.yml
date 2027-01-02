@@ -744,7 +744,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: os-4k-${{ matrix.part }}
+          # ("Earlier versions" keeps its own as os-4k-v: under one name only one of the two came along)
+          name: os-4k-${{ matrix.part == 'v' && 'voice' || matrix.part }}
           path: os-shots
           if-no-files-found: ignore
           retention-days: 3

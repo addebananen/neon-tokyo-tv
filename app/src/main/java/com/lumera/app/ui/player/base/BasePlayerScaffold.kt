@@ -1282,6 +1282,23 @@ fun BasePlayerScaffold(
             animationSpec = if (recedeOn) spring(dampingRatio = 1f, stiffness = 140f) else tween(220),
             label = "os_recede"
         )
+        // (and one left standing a while is an interval: the house lights come up, slowly, and go down again
+        // as the film plays on, from a few seconds before where it was left, so one is back in it)
+        var interval by remember(playbackController) { mutableStateOf(false) }
+        LaunchedEffect(recedeOn) {
+            if (recedeOn) {
+                val since = android.os.SystemClock.elapsedRealtime()
+                while (android.os.SystemClock.elapsedRealtime() - since < com.lumera.app.ui.player.os.intervalAfterMs) delay(2_000L)
+                interval = true
+                android.util.Log.i("NeonMoments", "interval: the house lights come up")
+            } else if (interval) {
+                interval = false
+                if (isPlaybackIntended) {
+                    playbackController.seekBy(-com.lumera.app.ui.player.os.INTERVAL_BACK_MS)
+                    android.util.Log.i("NeonMoments", "interval over: on from ${com.lumera.app.ui.player.os.INTERVAL_BACK_MS / 1000} s before")
+                }
+            }
+        }
         ComposePlayerSurface(
             renderSurface = renderSurface,
             modifier = Modifier.fillMaxSize().then(
@@ -1384,6 +1401,7 @@ fun BasePlayerScaffold(
                     positionMs = liveUiState.value.positionMs,
                     durationMs = uiState.durationMs,
                     accent = accent,
+                    interval = interval,
                     print = if (!com.lumera.app.os.NeonOs.box || !com.lumera.app.os.NeonOs.osPlayer || isTrailer) null else ({ onWay ->
                         androidx.compose.runtime.DisposableEffect(Unit) { onDispose { pausePrint.letGo() } }
                         com.lumera.app.ui.player.os.OsPausePrintLayer(
@@ -1399,6 +1417,9 @@ fun BasePlayerScaffold(
                 )
             }
         }
+
+        // (over the pause screen too: the lamps hang in the room, not in the film)
+        if (com.lumera.app.os.NeonOs.osPlayer) com.lumera.app.ui.player.os.OsHouseLights(interval)
 
         if (!isTrailer) {
             StartCurtain(

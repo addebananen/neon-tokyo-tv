@@ -244,6 +244,8 @@ fun YtMusicScreen(
         // (at a party it comes by itself once the room has let the remote be: the wall then, not
         // another 45 seconds of buttons; party critic, 26 Dec)
         delay(if (YtParty.info.value?.people?.isNotEmpty() == true) (REST_AFTER_MS - com.lumera.app.youtube.YtNight.handsOff()).coerceIn(2_500L, REST_AFTER_MS) else REST_AFTER_MS)
+        // (a bass being played to the song is somebody here too: not in the middle of a phrase)
+        while (NeonOs.box && com.lumera.app.jam.JamRoots.playedAt.let { it > 0 && android.os.SystemClock.uptimeMillis() - it < 8_000L }) delay(1_000)
         resting = true
         android.util.Log.i("NeonYouTube", "now playing at rest")
     }
@@ -583,7 +585,7 @@ fun YtMusicScreen(
                     }
                     Spacer(Modifier.height(18.dp))
                     Box(Modifier.width(rowWidth).onFocusChanged { onBar = it.hasFocus }) {
-                        MusicProgress({ pos.longValue }, { dur.longValue }, downTo = playRequester, upTo = if (artistOpen) artistDoor else null, self = barRequester, onSeekBy = { d ->
+                        MusicProgress({ pos.longValue }, { dur.longValue }, downTo = playRequester, upTo = if (artistOpen) artistDoor else null, self = barRequester, rest = resting || !active, onSeekBy = { d ->
                             val end = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
                             if (NeonOs.active) {
                                 // (the place moves with the press, the song once the presses rest, as the
@@ -1047,7 +1049,7 @@ private fun sleepLeft(s: com.lumera.app.youtube.YtPlayback.Sleep): String =
     if (s.endOfSong) "Pauses after this song" else if (s.endOfAlbum) "Pauses after this album" else "Pauses in ${((s.at - System.currentTimeMillis()).coerceAtLeast(0L) + 59_999L) / 60_000L} min"
 
 @Composable
-private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequester, upTo: FocusRequester? = null, self: FocusRequester? = null, onSeekBy: (Long) -> Unit) {
+private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequester, upTo: FocusRequester? = null, self: FocusRequester? = null, rest: Boolean = false, onSeekBy: (Long) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "mp")
     Column(Modifier.width(560.dp)) {
@@ -1139,6 +1141,8 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequest
             }
             Text(shownDur, style = Yt.body(13.sp, timeColor))
         }
+        // (with the bass in, the song's roots on their way along its two low strings: the page is played from)
+        if (NeonOs.box) com.lumera.app.jam.RootsScore(Modifier.fillMaxWidth(), awake = !rest)
     }
 }
 

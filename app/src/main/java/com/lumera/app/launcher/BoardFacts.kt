@@ -87,7 +87,8 @@ internal data class Evening(val now: Long, val picks: List<EveningPick>, val mat
                 .filterIndexed { i, _ -> i % step == 0 }
                 .map { SimpleDateFormat("HH", Locale.ROOT).format(it) to share(it) }
                 // (none against the line's own start and end, where "Now" and the last words stand)
-                .filter { it.second in 0.07f..0.965f }
+                // (nor so near that its number gives way to "Now": a tick with no hour under it, h19)
+                .filter { it.second in 0.125f..0.965f }
         }
 
     /** Where midnight falls on it, if it does. */
@@ -159,6 +160,10 @@ internal object Bedtime {
 /** A day to look forward to: [days] left (0 today, below 0 gone by), [share] of the wait already behind. */
 internal data class Countdown(val name: String, val day: Long, val days: Int, val share: Float, val yearly: Boolean, val now: Long) {
     val date: String get() = SimpleDateFormat("EEE d MMM", Locale.ENGLISH).apply { timeZone = UTC }.format(day * DAY)
+
+    /** What the day itself is called on its own day, and the words under it. */
+    val hails: String get() = when (name) { "New Year" -> "Happy New Year"; "Christmas", "Christmas Eve" -> "Merry Christmas"; else -> name }
+    val says: String get() = if (name == "New Year") SimpleDateFormat("'The first day of' yyyy", Locale.ENGLISH).apply { timeZone = UTC }.format(day * DAY) else "Today"
 
     /** The number and what it counts, as OK turns them: days, weeks, hours. */
     fun count(turn: Int): Pair<String, String> {

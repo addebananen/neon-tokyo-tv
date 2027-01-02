@@ -82,6 +82,7 @@ internal object JamSong {
         app = context.applicationContext
         this.handle = handle
         enabled = prefs()?.getBoolean("song_chords", true) ?: true
+        TheirBass.init(context)
     }
 
     private fun prefs() = app?.getSharedPreferences("neon_os_jam", Context.MODE_PRIVATE)
@@ -109,7 +110,7 @@ internal object JamSong {
      */
     fun update() {
         val want = NeonOs.box && enabled && handle != 0L && (Jam.live || demo)
-        if (want == listening) return
+        if (want == listening) { TheirBass.update(); return }
         listening = want
         if (want) {
             if (!looking) { looking = true; main.postDelayed(look, LOOK_MS) }
@@ -122,6 +123,7 @@ internal object JamSong {
             if (handle != 0L) Jam.onEngine { JamNative.nativeSongReset(handle, keep) }
             clear(keepKey = keep)
         }
+        TheirBass.update()
     }
 
     private fun clear(keepKey: Boolean = false) {
@@ -138,6 +140,7 @@ internal object JamSong {
         song = null
         round.clear()
         clock.clear()
+        TheirBass.clear()
         if (had) JamWidgets.publish()
         JamSongHud.update()
     }
@@ -204,6 +207,10 @@ internal object JamSong {
     /** The chord the room hears now and the one to come (null: nothing heard, or a quiet bar). */
     fun here(up: Long): SongRound.Here? = posed ?: if (held == null) null else round.at(songAt(up))
 
+    /** The chord now and those the round has to come in the next ten seconds ([RootsScore]). */
+    fun ahead(up: Long): List<SongRound.Ahead> = posedAhead ?: if (held == null) emptyList() else songAt(up).let { round.ahead(it, it + 10.0) }
+    var posedAhead: List<SongRound.Ahead>? = null
+
     /** For pictures: where the song stands. */
     var posed: SongRound.Here? = null
 
@@ -217,12 +224,20 @@ internal object JamSong {
         song = id
         JamSongs.plays(id?.takeIf { it != "demo" }, "", "", "")
         // (the last song's round says nothing of this one)
-        round.clear(); clock.clear(); heard.clear(); loop = null; astray = 0; next = null
+        round.clear(); clock.clear(); TheirBass.clear(); heard.clear(); loop = null; astray = 0; next = null
         val c = app ?: return
         if (id != null && id != "demo") Jam.onEngine {
             val k = rounds(c).getString(id, null)?.split(',')?.mapNotNull { v -> v.split(':').takeIf { it.size == 3 }?.let { Triple(it[0].toIntOrNull() ?: return@mapNotNull null, it[1].toIntOrNull() ?: 0, it[2].toDoubleOrNull() ?: return@mapNotNull null) } }
             if (k != null) main.post { if (song == id) { round.remember(SongRound.Kept(k.map { it.first to it.second }, k.map { it.third })); Log.i(TAG, "knows this song's round: ${k.size} chords") } }
         }
+    }
+
+    /** A jump in the song: its round is the same, but where in it the song stands has to be heard anew. */
+    fun jumped() {
+        if (!listening || demo) return
+        val k = round.kept()
+        round.clear(); round.remember(k); heard.clear(); loop = null; astray = 0; next = null
+        TheirBass.clear()
     }
 
     /** What a song goes round in is kept with it (the box's own): played again, its roots are known from the second chord. */
@@ -291,6 +306,8 @@ internal object JamSong {
                 Log.i(TAG, "chord $said${k?.let { " in ${it.name}" } ?: ""}")
             }
         }
+        val fed = clock.now(android.os.SystemClock.uptimeMillis() / 1000.0)
+        TheirBass.look(if (held == null) null else round.at(fed), key?.root ?: -1, fed, out[15].toDouble())
         JamSongHud.update()
     }
 

@@ -334,7 +334,7 @@ private fun HudCard(shown: Boolean) {
         label = "SongHud"
     )
     // (nor over the roots that lie under the resting record: they say the chord themselves)
-    val away = JamRoots.shown || JamSongHud.covered || (JamSongHud.browsing && !JamSongHud.overPages)
+    val away = JamRoots.shown || JamRoots.scored > 0 || JamSongHud.covered || (JamSongHud.browsing && !JamSongHud.overPages)
     val aside by animateFloatAsState(if (away) 1f else 0f, tween(if (away) 160 else 320), label = "SongHudAside")
     // (the tuner runs while it is seen, a note of the chord played lights its places; faded aside,
     // over an evening in YouTube's pages, it searched for a pitch 30 times a second for no one)

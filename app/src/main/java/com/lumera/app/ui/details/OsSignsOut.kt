@@ -1,5 +1,6 @@
 package com.lumera.app.ui.details
 
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -149,9 +150,11 @@ internal fun Modifier.osTubeWait(waiting: Boolean, length: Dp = 240.dp, thick: D
         val y = size.height / 2f
         val long = length.toPx().coerceAtMost(size.width)
         val w = thick.toPx()
-        drawLine(Color.White.copy(alpha = 0.16f), Offset(w, y), Offset(long, y), strokeWidth = w, cap = StrokeCap.Round)
+        // (lit faintly all along between the runs: dark it was a grey dash over the film, critic film round 73)
+        drawLine(NeonPalette.Cyan.copy(alpha = 0.09f), Offset(w, y), Offset(long, y), strokeWidth = w * 3.5f, cap = StrokeCap.Round)
+        drawLine(lerp(NeonPalette.Cyan, Color.White, 0.2f).copy(alpha = 0.42f), Offset(w, y), Offset(long, y), strokeWidth = w, cap = StrokeCap.Round)
         val reach = long * 0.34f
-        val mid = -reach + (long + 2 * reach) * at
+        val mid = -reach * 0.6f + (long + 1.2f * reach) * at
         val from = (mid - reach).coerceIn(w, long)
         val to = (mid + reach).coerceIn(w, long)
         if (to > from) {

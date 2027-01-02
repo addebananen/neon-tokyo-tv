@@ -428,7 +428,7 @@ object YtPlayback {
                 // (on the box the sound passes the bass mode's chord ear on its way out: JamSong; a tee
                 // that takes the samples only while the chords are wanted, the sound going on unchanged)
                 val tv = if (com.lumera.app.os.NeonOs.box) com.lumera.app.remote_input.phone.PhoneEar.sink(context, enableFloatOutput, enableAudioTrackPlaybackParams,
-                    androidx.media3.exoplayer.audio.TeeAudioProcessor(com.lumera.app.jam.JamSong.sink))
+                    androidx.media3.exoplayer.audio.TeeAudioProcessor(com.lumera.app.jam.JamSong.sink), com.lumera.app.jam.TheirBass.processor())
                 else super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams) ?: return null
                 return if (com.lumera.app.os.NeonOs.active) YtSink(tv).also { sink = it } else tv
             }
@@ -485,6 +485,11 @@ object YtPlayback {
                 com.lumera.app.control.NeonEq.ownPlayer(ctx, audioSessionId)
                 // (the lift stands on the session it was made for)
                 if (lifter != null) evenTurned()
+            }
+
+            // (a jump in the song: the bass mode hears anew where in its round it is)
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK && com.lumera.app.os.NeonOs.box) com.lumera.app.jam.JamSong.jumped()
             }
 
             // Neon Tokyo OS: gapless music, the player ran into the song put behind the last one

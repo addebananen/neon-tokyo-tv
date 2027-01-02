@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -130,8 +131,28 @@ class HomeViewModel @Inject constructor(
     /** The page as shown: the profile's rows with the smart rows slotted in (Home only). */
     private fun withSmart(base: List<HomeRowItem>): List<HomeRowItem> = osPage(placeSmart(base))
 
+    /** Everyone with a profile on the box. */
+    val household: StateFlow<List<com.lumera.app.data.model.ProfileEntity>> =
+        dao.getProfiles().stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Lazily, emptyList())
+
+    /** What the others at home folded the corner of for this profile, and it hasn't opened yet. */
+    private fun foldedRow(): CategoryRow? {
+        if (!com.lumera.app.os.NeonOs.box) return null
+        val folds = com.lumera.app.ui.home.OsFolds.forMe(com.lumera.app.ui.home.OsFolds.me).ifEmpty { return null }
+        return CategoryRow(
+            id = FOLDED_ID, title = com.lumera.app.ui.home.OsFolds.head(folds), order = 0,
+            items = folds.take(20).map { MetaItem(id = it.id, type = it.type, name = it.name, poster = it.poster, releaseInfo = it.year) },
+            isInfiniteScrollingEnabled = false
+        )
+    }
+
     private fun placeSmart(base: List<HomeRowItem>): List<HomeRowItem> {
-        val smart = smartRows
+        val folded = foldedRow()
+        val smart = if (folded == null) smartRows else smartRows.copy(top = smartRows.top.let { t ->
+            // (after tonight's new episode, before what everyone else watches)
+            val at = if (t.firstOrNull()?.id == SmartHome.NEW_EPISODES_ID) 1 else 0
+            t.take(at) + folded + t.drop(at)
+        })
         if (smart.isEmpty) return base
         // "Top this week in Sweden" stands in for the separate Netflix top 10 rows
         val hasTop = smart.top.any { it.id == SmartHome.TOP_SWEDEN_ID }
@@ -198,6 +219,14 @@ class HomeViewModel @Inject constructor(
             if (rows != smartRows) applySmartRows(profileId, rows)
         }
     }
+
+    /** A corner was folded, opened, or read in from the disk: the page's row of them follows. */
+    fun foldsChanged(profileId: Int?) {
+        val shown = _state.value.mixedRows.firstOrNull { it.id == FOLDED_ID } as? CategoryRow
+        if (shown?.items?.map { it.id } != foldedRow()?.items?.map { it.id }) applySmartRows(profileId, smartRows)
+    }
+
+    private val FOLDED_ID get() = "${SmartHome.ROW_PREFIX}folded"
 
     private var loadJob: kotlinx.coroutines.Job? = null
     /** The page being fetched, until its first rows are in. */

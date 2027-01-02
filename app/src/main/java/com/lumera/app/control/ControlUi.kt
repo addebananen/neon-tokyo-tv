@@ -775,7 +775,8 @@ private fun ListPage(model: CcModel, page: CcPage) {
                     }
                 }
                 .nightLine(list, night),
-            contentPadding = PaddingValues(start = if (night != null) NIGHT_STRIP.dp else 0.dp, bottom = if (Os) 16.dp else 6.dp),
+            contentPadding = PaddingValues(start = if (night != null) NIGHT_STRIP.dp else 0.dp, top = if (Os && rows.firstOrNull()?.header == false) 5.dp else 0.dp, bottom = if (Os) 16.dp else 6.dp),
+            // (a first row lifts in focus: room for its rim inside the fade's layer, h19)
             // (Neon Tokyo OS: the front page's gap between rows: h5 measured 8 px here, 13 there)
             verticalArrangement = Arrangement.spacedBy(if (Os) 9.dp else 6.dp),
             userScrollEnabled = false
@@ -796,7 +797,7 @@ private fun HeaderRow(row: CcRow) {
             fontFamily = Body, fontSize = if (row.kind == CcRow.Kind.Note) 10.sp else if (Os) 10.sp else 9.sp,
             fontWeight = if (Os && row.kind != CcRow.Kind.Note) FontWeight.SemiBold else null,
             letterSpacing = if (row.kind == CcRow.Kind.Note) 0.sp else if (Os) 0.7.sp else 1.4.sp,
-            color = Color.White.copy(alpha = if (Os) 0.55f else 0.7f), shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1f), 6f)
+            color = Color.White.copy(alpha = if (Os) 0.75f else 0.7f), shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1f), 6f)
         )
     )
 }

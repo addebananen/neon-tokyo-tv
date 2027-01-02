@@ -41,10 +41,13 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.Layout
@@ -232,13 +235,17 @@ internal fun BoxScope.TonightFace(e: Evening, size: BoardSize, focused: Boolean)
     val title = if (any) "Time for ${pick!!.title.replaceFirstChar { it.lowercase() }}" else pick?.title ?: match!!.second
     val at = pick?.let { e.end(it) } ?: match!!.first
     val said = if (pick != null) "ends" else "starts"
-    val time = pick?.let { e.endWords(it) } ?: boardClock(match!!.first)
+    // (without the network it can't begin, so there is no hour it ends: the tile goes dark with the apps that need it, h19)
+    val dark by remember { androidx.compose.runtime.derivedStateOf { OffGrid.out > 0.5f } }
+    val away = pick != null && !any && dark
+    val time = if (away) "When online" else pick?.let { e.endWords(it) } ?: boardClock(match!!.first)
+    val lamp = Modifier.graphicsLayer { alpha = if (pick != null && !any) 0.32f + 0.68f * OffGrid.lit(5) else 1f }
     when (size) {
         BoardSize.Small -> Column(Modifier.fillMaxSize().padding(start = Pad, end = Pad, top = 11.dp, bottom = 9.dp)) {
             BoardWords(title, 16f, bold = true)
-            BoardWords(if (pick != null) "Start now, $said $time" else "$said $time", 13.5f, Modifier.padding(top = 1.dp), alpha = 0.8f)
+            BoardWords(if (away) time else if (pick != null) "Start now, $said $time" else "$said $time", 13.5f, Modifier.padding(top = 1.dp), alpha = 0.8f)
             Spacer(Modifier.weight(1f))
-            EveningLine(e, e.share(at), Modifier.fillMaxWidth().height(12.dp), 4f, glint)
+            EveningLine(e, e.share(at), lamp.fillMaxWidth().height(12.dp), 4f, glint)
         }
         BoardSize.Wide -> Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
@@ -246,20 +253,20 @@ internal fun BoxScope.TonightFace(e: Evening, size: BoardSize, focused: Boolean)
                     BoardWords(title, 18f, Modifier.weight(1f, fill = false), bold = true)
                     pick?.part?.let { BoardWords(it, 13.5f, Modifier.padding(start = 9.dp, bottom = 1.5.dp), alpha = 0.72f) }
                 }
-                BoardWords(said, 13.5f, Modifier.padding(start = 12.dp, end = 6.dp, bottom = 1.5.dp), alpha = 0.74f)
+                BoardWords(if (away) "" else said, 13.5f, Modifier.padding(start = 12.dp, end = 6.dp, bottom = 1.5.dp), alpha = 0.74f)
                 BoardWords(time, 18f, bold = true)
             }
             Spacer(Modifier.weight(1f))
-            EveningLine(e, e.share(at), Modifier.fillMaxWidth().height(14.dp), 5f, glint)
+            EveningLine(e, e.share(at), lamp.fillMaxWidth().height(14.dp), 5f, glint)
             Spacer(Modifier.height(2.dp))
             EveningHours(e)
         }
         BoardSize.Large -> Box(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 9.dp)) {
             Column(Modifier.fillMaxSize()) {
-                BoardWords("If you start now", 14f, Modifier.height(20.dp), alpha = 0.78f)
+                BoardWords(if (away) "When you are online again" else "If you start now", 14f, Modifier.height(20.dp), alpha = 0.78f)
                 Column(Modifier.weight(1f).padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     val rows = e.picks.take(if (match != null) 2 else 3).sortedBy { it.minutes }
-                    rows.forEachIndexed { i, p -> EveningRow(p.title, p.part, "", e.endWords(p)) { EveningLine(e, e.share(e.end(p)), it, 5f, if (i == 0) glint else ({ -1f })) } }
+                    rows.forEachIndexed { i, p -> EveningRow(p.title, p.part, "", if (away) "" else e.endWords(p)) { EveningLine(e, e.share(e.end(p)), it.then(lamp), 5f, if (i == 0) glint else ({ -1f })) } }
                     if (match != null) EveningRow(match.second, null, "starts", boardClock(match.first)) { m ->
                         Canvas(m) {
                             val a = this.size.width * e.share(match.first)
@@ -294,6 +301,32 @@ private fun EveningRow(title: String, part: String?, said: String, time: String,
 }
 
 // ---- Countdown: a line on the map, and the train on its way ----
+
+/**
+ * The day itself: the train is in, and the platform is hung with lanterns (a full bar said nothing
+ * on New Year's Day, round 70). They hang on a cord that dips between its posts; a light runs
+ * along them while the tile has the focus.
+ */
+private fun DrawScope.lanterns(y: Float, glint: Float) {
+    val d = density
+    val x0 = 6f * d
+    val x1 = size.width - 6f * d
+    val n = ((x1 - x0) / (19f * d)).toInt().coerceIn(5, 24)
+    val bays = (n / 6).coerceAtLeast(1)
+    fun cord(f: Float): Float { val u = f * bays % 1f; return y - 4.2f * d + 4f * 2.4f * d * u * (1f - u) }
+    val path = Path().apply { moveTo(x0, cord(0f)); for (i in 1..48) { val f = i / 48f; lineTo(x0 + (x1 - x0) * f, if (i == 48) cord(0f) else cord(f)) } }
+    drawPath(path, Color.White.copy(alpha = 0.34f), style = Stroke(1f * d))
+    for (i in 0 until n) {
+        val f = (i + 0.5f) / n
+        val at = Offset(x0 + (x1 - x0) * f, cord(f) + 4f * d)
+        val tone = LANTERNS[i % LANTERNS.size]
+        val near = if (glint in 0f..1f) (1f - kotlin.math.abs(glint - f) * 7f).coerceIn(0f, 1f) else 0f
+        drawCircle(Brush.radialGradient(listOf(tone.copy(alpha = 0.42f + 0.4f * near), Color.Transparent), at, (7f + 3f * near) * d), (7f + 3f * near) * d, at)
+        drawOval(lerp(tone, Color.White, 0.25f + 0.6f * near), Offset(at.x - 2.5f * d, at.y - 3f * d), Size(5f * d, 6f * d))
+    }
+}
+
+private val LANTERNS = listOf(BoardWarm, Color(0xFFFF8FA8), Color(0xFFFFE2A8))
 
 /** The way to the day as a line with its stops; the train stands where today is, the last stop is lit. */
 private fun DrawScope.wayTo(share: Float, stops: List<Float>, y: Float, glint: Float) {
@@ -349,18 +382,18 @@ internal fun BoxScope.CountdownFace(c: Countdown, from: Long, turn: Int, size: B
                 }
                 Column(Modifier.weight(1f)) {
                     // (the day itself is the name, large, and no longer how far away it is)
-                    if (today) BoardWords(c.name, if (c.name.length > 11) 17f else 22f, bold = true)
-                    BoardWords(if (today) "Today" else unit, 13f, alpha = 0.76f)
+                    if (today) BoardWords(c.hails, if (c.hails.length > 11) 17f else 22f, bold = true)
+                    BoardWords(if (today) c.says else unit, 13f, alpha = 0.76f)
                     if (!today) BoardWords(c.name, 15.5f, bold = true)
                 }
             }
-            Canvas(Modifier.fillMaxWidth().height(12.dp)) { wayTo(c.share, if (stops.size > 7) emptyList() else stops.map { it.second }, this.size.height / 2, glint()) }
+            Canvas(Modifier.fillMaxWidth().height(12.dp)) { if (today) lanterns(this.size.height / 2, glint()) else wayTo(c.share, if (stops.size > 7) emptyList() else stops.map { it.second }, this.size.height / 2, glint()) }
         }
         BoardSize.Wide -> if (picture) Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(0.52f).padding(start = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!today) BoardWords(number, if (number.length > 3) 32f else 44f, Modifier.padding(end = 11.dp), bold = true)
                 Column {
-                    BoardWords(if (today) "Today" else unit, 13f, alpha = 0.8f)
+                    BoardWords(if (today) c.says else unit, 13f, alpha = 0.8f)
                     BoardWords(c.name, 17f, bold = true)
                     BoardWords(c.date, 13f, alpha = 0.76f)
                 }
@@ -372,18 +405,18 @@ internal fun BoxScope.CountdownFace(c: Countdown, from: Long, turn: Int, size: B
                     Spacer(Modifier.width(12.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    if (today) BoardWords(c.name, 25f, bold = true)
-                    BoardWords(if (today) "Today" else unit, 13f, alpha = 0.76f)
+                    if (today) BoardWords(c.hails, 25f, bold = true)
+                    BoardWords(if (today) c.says else unit, 13f, alpha = 0.76f)
                     if (!today) BoardWords(c.name, 18f, bold = true)
                 }
                 BoardWords(c.date, 13.5f, Modifier.padding(start = 10.dp), alpha = 0.76f)
             }
-            Canvas(Modifier.fillMaxWidth().height(13.dp)) { wayTo(c.share, stops.map { it.second }, this.size.height / 2, glint()) }
+            Canvas(Modifier.fillMaxWidth().height(13.dp)) { if (today) lanterns(this.size.height / 2, glint()) else wayTo(c.share, stops.map { it.second }, this.size.height / 2, glint()) }
         }
         BoardSize.Large -> if (picture) Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom) {
             if (!today) BoardWords(number, if (number.length > 3) 50f else 72f, Modifier.padding(end = 13.dp), bold = true, shade = true)
             Column(Modifier.weight(1f).padding(bottom = 10.dp)) {
-                BoardWords(if (today) "Today" else unit, 15f, alpha = 0.9f, shade = true)
+                BoardWords(if (today) c.says else unit, 15f, alpha = 0.9f, shade = true)
                 BoardWords(c.name, 23f, bold = true, shade = true)
             }
             BoardWords(c.date, 14.5f, Modifier.padding(start = 10.dp, bottom = 12.dp), alpha = 0.9f, shade = true)
@@ -396,7 +429,7 @@ internal fun BoxScope.CountdownFace(c: Countdown, from: Long, turn: Int, size: B
                 BoardWords(number, if (number.length > 3) 56f else 74f, bold = true)
                 if (!today) BoardWords(unit.removeSuffix(" to"), 19f, Modifier.padding(start = 12.dp, top = 24.dp), alpha = 0.8f)
             }
-            Canvas(Modifier.fillMaxWidth().height(15.dp)) { wayTo(c.share, stops.map { it.second }, this.size.height / 2, glint()) }
+            Canvas(Modifier.fillMaxWidth().height(15.dp)) { if (today) lanterns(this.size.height / 2, glint()) else wayTo(c.share, stops.map { it.second }, this.size.height / 2, glint()) }
             // (a name to every stop while they have room, every other one when they are many)
             val named = stops.filter { it.first.isNotEmpty() }.let { all -> if (all.size > 7) all.filterIndexed { i, _ -> i % 2 == 0 } else all }.filter { it.second < 0.86f }
             Along(named.map { 0.012f + it.second * 0.97f } + 1f, Modifier.fillMaxWidth().padding(top = 3.dp), keepLast = true) {
@@ -453,7 +486,7 @@ internal fun BoxScope.HouseholdFace(seen: List<Seen>, now: Long, size: BoardSize
 // ---- Note: a few words for whoever sits down next ----
 
 @Composable
-internal fun BoxScope.NoteFace(note: BoardNote?, ink: Color, now: Long, size: BoardSize, mail: Boolean = false, mine: Boolean = mail, hidden: Boolean = false, face: @Composable (HomeProfile, Dp) -> Unit) {
+internal fun BoxScope.NoteFace(note: BoardNote?, ink: Color, now: Long, size: BoardSize, mail: Boolean = false, mine: Boolean = mail, hidden: Boolean = false, focused: Boolean = false, face: @Composable (HomeProfile, Dp) -> Unit) {
     if (note == null) {
         BoardHush(Glyph.Pencil, "Write a note", if (size == BoardSize.Small) "OK, here or on the phone" else "A few words for whoever sits down next, or for one of you", size)
         return
@@ -474,7 +507,9 @@ internal fun BoxScope.NoteFace(note: BoardNote?, ink: Color, now: Long, size: Bo
             Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (size == BoardSize.Large) note.who?.let { face(it, 24.dp); Spacer(Modifier.width(9.dp)) }
                 BoardWords(note.under(now, mine), if (size == BoardSize.Large) 14f else 13f, Modifier.weight(1f), alpha = 0.74f)
-                if (mail) BoardWords("OK to answer", 13f, Modifier.padding(start = 10.dp), alpha = 0.74f)
+                // (what OK does is said where the hand is; at rest a small light says that it is not read, h19)
+                if (mail && focused) BoardWords("OK to answer", 13f, Modifier.padding(start = 10.dp), alpha = 0.86f)
+                else if (mail && note.read <= 0L) Box(Modifier.padding(start = 10.dp).size(7.dp).background(BoardWarm, RoundedCornerShape(50)))
             }
         }
     }
@@ -550,7 +585,7 @@ internal fun BoxScope.CityFace(c: CityNow, size: BoardSize, who: String? = null,
 @Composable
 internal fun BoxScope.BoardSkyFace(sky: SkyDay, size: BoardSize) {
     val next = sky.next
-    val toRise = next.look == "dawn" && kotlin.math.abs(next.at % 24 - sky.rise) < 0.02
+    val toRise = !sky.up && (next.look == "dawn" || next.look == "predawn")
     val nextLine = if (toRise) "Sunrise ${OsSky.clock(sky.rise)}" else "${OsSky.name(next.look)} ${OsSky.clock(next.at)}"
     val light = "${sky.daylightMinutes / 60} h ${sky.daylightMinutes % 60} min"
     when (size) {

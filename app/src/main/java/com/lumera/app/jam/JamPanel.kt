@@ -420,7 +420,8 @@ internal object JamPanel {
             JamRow.Song -> { JamSong.setChords(!JamSong.enabled); snd(if (JamSong.enabled) OsSounds.Kind.On else OsSounds.Kind.Off) }
             JamRow.Modes -> { Jam.pickMode(col); snd(OsSounds.Kind.Select) }
             JamRow.Board -> go(JamPage.Board)
-            JamRow.Music -> {}
+            // (who plays the record's bass: it, both by turns, or the player alone)
+            JamRow.Music -> if (TheirBass.can) { TheirBass.next(); snd(if (TheirBass.lead == Lead.Record) OsSounds.Kind.Off else OsSounds.Kind.On) } else edge()
             JamRow.Bottom -> when (col) {
                 0 -> go(JamPage.Amp)
                 1 -> go(JamPage.Output)
@@ -668,6 +669,7 @@ private fun MainPage() {
         val words = when {
             main && JamPanel.row == JamRow.Song -> if (JamSong.enabled) "Song chords on · the music's chord and key · OK turns them off" else "Song chords off · OK turns them on"
             main && JamPanel.row == JamRow.Board -> pedalsOf(guitar).filter { Jam.on(it.on) }.map { it.name }.let { on -> if (on.isEmpty()) "No pedals on · OK opens the board" else "${on.joinToString(", ")} · OK opens the board" }
+            main && JamPanel.row == JamRow.Music && TheirBass.can -> TheirBass.lead.ok
             main && JamPanel.row == JamRow.Instrument && (JamPanel.col == 1) != guitar -> "OK plays the ${if (guitar) "bass" else "guitar"}"
             else -> focusMode?.what ?: ""
         }
@@ -1128,6 +1130,17 @@ private fun MusicLine(focused: Boolean) {
         Spacer(Modifier.width(12.dp))
         if (focused) SideArrows()
         Words(pct(Jam.music), 12.5.sp, if (plate) Ink else Soft, Modifier.width(34.dp), align = TextAlign.End, shade = !plate)
+        // (whose its bass is, where the music is: lit once it is not only the record's)
+        if (TheirBass.can) {
+            val l = TheirBass.lead
+            val own = accentOf(false)
+            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(1.dp).height(14.dp).drawBehind { drawRect((if (plate) Ink else Color.White).copy(alpha = 0.2f)) })
+            Spacer(Modifier.width(12.dp))
+            Words("Bass:", 12.5.sp, if (plate) Ink.copy(alpha = 0.7f) else Soft, shade = !plate)
+            Spacer(Modifier.width(6.dp))
+            Words(l.named, 12.5.sp, if (plate) Ink else if (l == Lead.Record) Color.White else own, Modifier.width(66.dp), shade = !plate)
+        }
     }
 }
 

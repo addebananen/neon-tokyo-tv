@@ -94,7 +94,11 @@ internal fun OsLiveBanner(
     /** A goal just scored, by this side: the chip says it for a few seconds. */
     goalBy: String? = null,
     /** A match whose score is known while the picture is behind live: "SCORE HIDDEN" instead. */
-    scoreHeld: Boolean = false
+    scoreHeld: Boolean = false,
+    /** The goal the picture stands just before: its mark is on the line though it lies ahead. */
+    before: OsLiveScore.Goal? = null,
+    /** Goals of this match have been seen: OK held lists them. */
+    goalsSeen: Boolean = false
 ) {
     val nowNext = remember(programmes, now) { programmes?.nowNext(now) }
     // (played off the archive: the programme playing, which may be over on live already)
@@ -236,7 +240,7 @@ internal fun OsLiveBanner(
                                     val live = on.progress(now)
                                     Progress(at, Modifier.fillMaxWidth())
                                     // (none ahead of the picture: they would tell what is to come)
-                                    OsGoalMarks(on, upTo = if (behindMs <= 0L) Long.MAX_VALUE else now - behindMs, modifier = Modifier.fillMaxWidth())
+                                    OsGoalMarks(on, upTo = if (behindMs <= 0L) Long.MAX_VALUE else now - behindMs, modifier = Modifier.fillMaxWidth(), before = before)
                                     if (live > at) Box(
                                         Modifier
                                             .offset(x = barW * at)
@@ -354,7 +358,7 @@ internal fun OsLiveBanner(
                 val behindable = catchUp != 0 || replayable || startOver
                 val ghosts = remember(behindable, replayable, count > 1) {
                     buildList {
-                        add("What's on later"); add("Cancel reminder"); if (com.lumera.app.os.NeonOs.box) add("Hold to record")
+                        add("What\u2019s on later"); add("Cancel reminder"); if (com.lumera.app.os.NeonOs.box) add("Hold to record")
                         if (behindable) add("Catch up at 1.25\u00D7")
                         if (replayable) add("30 s back or ahead")
                         if (count > 1) add("Change channel")
@@ -363,6 +367,7 @@ internal fun OsLiveBanner(
                 Box(Modifier.align(Alignment.End), contentAlignment = Alignment.TopEnd) {
                     Column(Modifier.layout { m, c -> val p = m.measure(c); layout(p.width, 0) {} }) {
                         ghosts.forEach { KeyHint("OK", it) }
+                        if (goalsSeen) KeyHint("Hold OK", "Goals so far")
                     }
                 Row(verticalAlignment = Alignment.Bottom) {
                     // (with one channel there is nothing to count or change to, whole-OS round 54:
@@ -406,11 +411,13 @@ internal fun OsLiveBanner(
                         // (behind live, Right goes back to it, and the key says so on every banner:
                         // catching up it went from the banner while the picture still ran behind,
                         // critic film batch 69 shots)
-                        add("▶" to if (fromStart != 0L || behindMs > 1_000L) "Back to live" else "What's on later")
+                        // (a match with goals behind it: how to come to them, in place of what is on later)
+                        if (goalsSeen && fromStart == 0L && behindMs <= 1_000L) add("Hold OK" to "Goals so far")
+                        add("▶" to if (fromStart != 0L || behindMs > 1_000L) "Back to live" else "What\u2019s on later")
                         if (count > 1) add("▲ ▼" to "Change channel")
                         if (hints) {
                             if (count > 1) add("◀" to "Channels")
-                            add("Hold OK" to if (favourite) "Remove from favourites" else "Add to favourites")
+                            if (!goalsSeen) add("Hold OK" to if (favourite) "Remove from favourites" else "Add to favourites")
                         }
                     }
                     // (three, the clock's height kept: a fourth key would grow the banner)
@@ -715,7 +722,13 @@ internal fun OsLiveToast(text: String, modifier: Modifier = Modifier) {
  * how far behind) and the key that goes back to now.
  */
 @Composable
-internal fun OsLiveBehind(paused: Boolean, behindMs: Long, modifier: Modifier = Modifier, key: Boolean = true, catching: Boolean = false) {
+internal fun OsLiveBehind(
+    paused: Boolean, behindMs: Long, modifier: Modifier = Modifier, key: Boolean = true, catching: Boolean = false,
+    /** The goal the steps back stopped before: whose it is, in its colour. */
+    goal: OsLiveScore.Goal? = null,
+    /** The match's name in the guide, for the side as it is spelt there. */
+    match: String = ""
+) {
     val shape = RoundedCornerShape(999.dp)
     val s = (behindMs / 1000L).coerceAtLeast(0L)
     val time = "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
@@ -735,7 +748,25 @@ internal fun OsLiveBehind(paused: Boolean, behindMs: Long, modifier: Modifier = 
             }
             Spacer(Modifier.width(10.dp))
         }
-        Text(
+        if (goal != null) {
+            val side = goal.by?.short
+            val c = side?.let { goalColour(it) } ?: com.lumera.app.os.OsOn.lit
+            Box(
+                Modifier.size(9.dp).drawBehind {
+                    drawCircle(c.copy(alpha = 0.3f), size.minDimension)
+                    drawCircle(c)
+                }
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                if (goal.by == null) "Before the goal" else "Before ${OsLiveScore.spelt(goal.by, match)}\u2019s goal",
+                style = words(15.sp, androidx.compose.ui.graphics.lerp(c, Color.White, 0.45f), FontWeight.SemiBold)
+            )
+            if (key || paused) Text("  ·  ", style = words(15.sp, Color.White.copy(alpha = 0.6f), FontWeight.Medium))
+            else Spacer(Modifier.width(6.dp))
+        }
+        // (how far behind is the banner's to say while it is up: the two said it in two ways, critic film round 73)
+        if (goal == null || key || paused) Text(
             if (paused) "Paused  ·  $time" else if (catching) "Catching up  ·  $time behind" else "$time behind live",
             style = words(15.sp, Color.White, FontWeight.Medium)
         )
@@ -1057,8 +1088,8 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
  * where live is, critic film rounds 66 and 67: over it they are neither.)
  */
 @Composable
-private fun OsGoalMarks(on: Programme, upTo: Long, modifier: Modifier = Modifier) {
-    val marks = OsLiveScore.marks(on.title, on.start, on.stop).filter { it.at <= upTo }
+private fun OsGoalMarks(on: Programme, upTo: Long, modifier: Modifier = Modifier, before: OsLiveScore.Goal? = null) {
+    val marks = OsLiveScore.marks(on.title, on.start, on.stop).filter { it.at <= upTo || it == before }
     if (marks.isEmpty() || on.stop <= on.start) return
     val grown = androidx.compose.animation.core.animateFloatAsState(marks.size.toFloat(), tween(420), label = "goalMarks")
     Box(

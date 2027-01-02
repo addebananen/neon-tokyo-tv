@@ -21,13 +21,13 @@ internal object OsStates {
             com.lumera.app.launcher.OsMyLooks, com.lumera.app.launcher.OsPhotoLooks, com.lumera.app.launcher.PhotoEvening, com.lumera.app.launcher.LookSign, com.lumera.app.launcher.OsCat, com.lumera.app.launcher.QuietClock, com.lumera.app.launcher.PictureStill,
             // (read or loaded as Home's first frame is composed, and by the overlay's and the phone's workers: how
             // the tiles move ended the process so in CI run 53155773551)
-            com.lumera.app.launcher.HomeMotion, com.lumera.app.launcher.HomeSheets, com.lumera.app.launcher.HomeBackTo, com.lumera.app.launcher.HomePanelAsk,
+            com.lumera.app.launcher.HomeMotion, com.lumera.app.launcher.HomeSheets, com.lumera.app.launcher.HomeBackTo, com.lumera.app.launcher.HomePanelAsk, com.lumera.app.launcher.OffGrid,
             com.lumera.app.launcher.HomeDoorKeys, com.lumera.app.launcher.HomeRowKept, com.lumera.app.launcher.TideVeil, com.lumera.app.launcher.OsDayNight, com.lumera.app.control.CcShown, com.lumera.app.ui.motion.NeonMotion, com.lumera.app.ui.motion.OsLookLight,
             com.lumera.app.launcher.HomeGamesHook, com.lumera.app.launcher.AppLeave, com.lumera.app.overlay.OsBanners,
             OsNotices, OsAppLooks, OsAccess, OsRest,
             // the film app and live TV
             com.lumera.app.livetv.OsLiveScore, com.lumera.app.livetv.OsMatchTickets, com.lumera.app.livetv.OsTeams, com.lumera.app.livetv.LiveRecordings,
-            com.lumera.app.livetv.LiveReminders, OsComingSoon, com.lumera.app.ui.watchlist.OsTellHere, com.lumera.app.ui.home.OsHomeSeasons,
+            com.lumera.app.livetv.LiveReminders, OsComingSoon, com.lumera.app.ui.watchlist.OsTellHere, com.lumera.app.ui.home.OsHomeSeasons, com.lumera.app.ui.home.OsFolds,
             com.lumera.app.ui.details.OsSpoilers, com.lumera.app.remote_input.phone.RemoteSearch,
             com.lumera.app.ui.search.OsSearchAirs,
             // YouTube
@@ -42,7 +42,7 @@ internal object OsStates {
             com.lumera.app.assist.Assist, com.lumera.app.assist.AssistTimers, com.lumera.app.assist.Calendars, com.lumera.app.assist.Island, com.lumera.app.assist.PcLink,
             com.lumera.app.control.CcShown,
             com.lumera.app.dojo.DojoProgress, com.lumera.app.dojo.DojoSongs, com.lumera.app.dojo.LetRing,
-            com.lumera.app.jam.Jam, com.lumera.app.jam.JamEcho, com.lumera.app.jam.JamRoots, com.lumera.app.jam.JamSongHud, com.lumera.app.jam.MyAxe,
+            com.lumera.app.jam.Jam, com.lumera.app.jam.JamEcho, com.lumera.app.jam.JamRoots, com.lumera.app.jam.JamSongHud, com.lumera.app.jam.MyAxe, com.lumera.app.jam.TheirBass,
             com.lumera.app.launcher.HomeAmbient, com.lumera.app.launcher.HomeBackTo, com.lumera.app.launcher.BesideRows, com.lumera.app.launcher.HomeDoorKeys, com.lumera.app.launcher.HomeEdge, com.lumera.app.launcher.HomeMotion, com.lumera.app.launcher.HomeSheets, com.lumera.app.launcher.HomePanelAsk, com.lumera.app.launcher.OsSetUndo, com.lumera.app.launcher.OsSetFind, com.lumera.app.launcher.OsThemePreview, com.lumera.app.launcher.OsDayNight, com.lumera.app.launcher.OsWelcome, com.lumera.app.launcher.OsGuide, com.lumera.app.launcher.WelcomeLookShown, com.lumera.app.launcher.SubSheet, com.lumera.app.launcher.PadTestGuide, com.lumera.app.launcher.PhotoArrival, com.lumera.app.launcher.PhotoTable, com.lumera.app.launcher.HourShow, com.lumera.app.launcher.TideVeil,
             com.lumera.app.launcher.glass.GlassWeather, com.lumera.app.launcher.glass.NeonGlass,
             OsPlayerPreview,

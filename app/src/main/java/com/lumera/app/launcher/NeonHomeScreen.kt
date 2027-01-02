@@ -1480,7 +1480,14 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     ownPicture,
                     Modifier.align(Alignment.TopEnd).padding(end = Side, top = tabsTop + 5.dp)
                         .offset { IntOffset(0, (drop.value - rise.value).roundToInt()) }
-                        .graphicsLayer { alpha = shown() * (1f - maxOf(ccHush, switchBack)) * tabsLeft() }
+                        .graphicsLayer { alpha = shown() * (1f - maxOf(ccHush, switchBack)) * tabsLeft() * (1f - if (board?.up == true) OffGrid.out else 0f) }
+                )
+                // (the lights are out on the board too, and the line that says why is gone with the date: h19)
+                if (com.lumera.app.os.NeonOs.active && board?.up == true && tab == HomeTab.Home) OffGridSign(
+                    // (it keeps its light and its place at the top as the tabs go out past the edge)
+                    Modifier.align(Alignment.TopEnd).padding(end = Side)
+                        .offset { IntOffset(0, (tabsTop.toPx() + 7.dp.toPx() + drop.value - rise.value).coerceAtLeast(22.dp.toPx()).roundToInt()) }
+                        .graphicsLayer { alpha = shown() * (1f - maxOf(ccHush, switchBack)) * (1f - boardDim) }
                 )
 
                 AnimatedContent(
@@ -2101,9 +2108,13 @@ private fun WatchRow(
                 ) { focused ->
                     if (look.glassy) {
                         val lit = rememberLit(focused)
-                        GlassFace(pack, known?.packages ?: listOf(appKey), slot.name, tileShape, slot.color, if (square) 50.dp else 46.dp, lit = { lit.value }) { ink ->
-                            val sign = Modifier.align(Alignment.Center).size(if (square) 44.dp else 40.dp)
-                            if (known != null) NeonGlyph(known.glyph, ink, sign, plain = true) else Monogram(slot.label, ink(), sign)
+                        // (the network gone: its light goes out, one tile after another, h19)
+                        val needs = com.lumera.app.os.NeonOs.active && OffGrid.needs(slot)
+                        Box(if (!needs) Modifier.fillMaxSize() else Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha; alpha = 0.3f + 0.7f * OffGrid.lit(index + 3) }) {
+                            GlassFace(pack, known?.packages ?: listOf(appKey), slot.name, tileShape, slot.color, if (square) 50.dp else 46.dp, lit = { lit.value }) { ink ->
+                                val sign = Modifier.align(Alignment.Center).size(if (square) 44.dp else 40.dp)
+                                if (known != null) NeonGlyph(known.glyph, ink, sign, plain = true) else Monogram(slot.label, ink(), sign)
+                            }
                         }
                         return@NeonTile
                     }
@@ -4274,6 +4285,19 @@ private fun HomeClock(resumes: () -> Int, light: () -> Float, ignite: () -> Floa
     }
 }
 
+/** Neon Tokyo OS: why the lights are out, in a word, at the end of the tabs' line while the widgets are up. */
+@Composable
+private fun OffGridSign(modifier: Modifier = Modifier) {
+    val dark by remember { androidx.compose.runtime.derivedStateOf { OffGrid.out > 0.02f } }
+    if (!dark) return
+    val tone = Color(0xFFFFC48A)
+    Row(modifier.graphicsLayer { alpha = (OffGrid.out * 3f).coerceAtMost(1f) }, verticalAlignment = Alignment.CenterVertically) {
+        NeonGlyph(Glyph.Offline, tone, Modifier.size(17.dp), plain = true)
+        Spacer(Modifier.width(7.dp))
+        BasicText("Offline", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = tone, shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 8f)))
+    }
+}
+
 /** Neon Tokyo OS: "Offline", or connected with no internet, under Home's date; gone with the network back. */
 @Composable
 private fun OfflineLine(ignite: () -> Float) {
@@ -4287,6 +4311,7 @@ private fun OfflineLine(ignite: () -> Float) {
             android.util.Log.i("NeonHome", "offline line: ${link.link}")
         } else shown = false
     }
+    LaunchedEffect(shown) { OffGrid.turn(shown) }
     val a by animateFloatAsState(if (shown) 1f else 0f, tween(600), label = "HomeOffline")
     if (a <= 0f) return
     val tone = Color(0xFFFFC48A)
@@ -4294,7 +4319,7 @@ private fun OfflineLine(ignite: () -> Float) {
         NeonGlyph(Glyph.Offline, tone, Modifier.size(14.dp), plain = true)
         Spacer(Modifier.width(7.dp))
         BasicText(
-            if (link.link == BoxLink.None) "Offline \u00b7 films, YouTube and the weather wait for the network"
+            if (link.link == BoxLink.None) "Offline \u00b7 games, your photos and what is lit still work"
             else "Connected, but the internet isn\u2019t answering",
             style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = tone.copy(alpha = 0.92f), shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 8f))
         )

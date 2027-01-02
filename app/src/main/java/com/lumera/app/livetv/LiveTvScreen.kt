@@ -2,6 +2,7 @@
 
 package com.lumera.app.livetv
 
+import androidx.compose.material.icons.rounded.SportsHockey
 import com.lumera.app.os.osPress
 import com.lumera.app.os.osLabelSpaced
 import com.lumera.app.os.osPageHead
@@ -245,6 +246,8 @@ fun LiveTvScreen(
     // chosen there, which the player plays off the archive once it is up)
     var earlierMenu by remember { mutableStateOf<IptvChannel?>(null) }
     var replayNext by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    // (and the moment within it, for a match left midway)
+    var replayTo by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     var listMenu by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf<IptvChannel?>(null) }
     var showHidden by remember { mutableStateOf(false) }
@@ -283,12 +286,14 @@ fun LiveTvScreen(
         searching = false; menu = false; setup = false; multiOpen = false; startOverNext = false
         channelMenu = null; earlierMenu = null; listMenu = null; naming = null
         replayNext = 0L
+        replayTo = 0L
     }
     /** Plays the channel at [at] in [among], asked for from outside; one that is on already stays on. */
-    fun playAsked(among: List<IptvChannel>, at: Int, from: Long = 0L) {
+    fun playAsked(among: List<IptvChannel>, at: Int, from: Long = 0L, to: Long = 0L) {
         clearPanels()
         if (from == 0L && playing != null && lastPlayed == among.getOrNull(at)?.id) return
         replayNext = from
+        replayTo = to
         ask++
         playing = among to at
     }
@@ -561,7 +566,7 @@ fun LiveTvScreen(
                 val among = favouriteChannels.takeIf { channel in it }
                     ?: channels.takeIf { osGuide && channel in it }
                     ?: listOf(channel)
-                playAsked(among, among.indexOf(channel), from = LiveTv.wantedFrom())
+                playAsked(among, among.indexOf(channel), from = LiveTv.wantedFrom(), to = LiveTv.wantedTo())
                 LiveTv.want(null)
             }
             LaunchedEffect(focusList) {
@@ -1055,10 +1060,12 @@ fun LiveTvScreen(
                 playing = null
                 startOverNext = false
                 replayNext = 0L
+                replayTo = 0L
                 now = System.currentTimeMillis()
             },
             startOver = startOverNext,
             replayFrom = replayNext,
+            replayTo = replayTo,
             handBack = guideHeroShown,
             profileId = profileId
         )
@@ -1673,6 +1680,7 @@ fun LiveTvScreen(
                     val among = menuList.takeIf { channel in it } ?: listOf(channel)
                     android.util.Log.i("NeonLive", "earlier: ${channel.name} ${hhmm(p.start)}")
                     startOverNext = false
+                    replayTo = 0L
                     replayNext = p.start
                     playing = among to among.indexOf(channel)
                 }
@@ -2511,6 +2519,10 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
         // (and a match's: how it went, and the match again)
         label == "Tell me how it ended" -> Icons.Rounded.Flip
         label == "Watch it again" -> Icons.Rounded.Replay
+        label.startsWith("Play on from ") -> Icons.Rounded.PlayArrow
+        // (the goals so far in a match)
+        label.contains("\u2019s goal  \u00B7  ") || label.startsWith("A goal  \u00B7  ") -> Icons.Rounded.SportsHockey
+        label == "Back to live" -> Icons.Rounded.SkipNext
         // (a recording's lines, OS on the box)
         // (every airing: a dot in its ring, one airing the dot alone: the two read the same,
         // critic film round 25)

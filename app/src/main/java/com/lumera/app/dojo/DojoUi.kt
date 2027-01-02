@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
@@ -203,33 +204,54 @@ internal fun DrawScope.focusRim(lit: Float, corner: Float) {
     drawRoundRect(Color.White.copy(alpha = lit), Offset(-1.5.dp.toPx(), -1.5.dp.toPx()), Size(size.width + 3.dp.toPx(), size.height + 3.dp.toPx()), CornerRadius(corner + 1.5.dp.toPx()), style = Stroke(3.dp.toPx()))
 }
 
-/** Stars, [lit] of [of], filled in gold. */
-internal fun DrawScope.star(center: Offset, r: Float, fill: Color?, ring: Color, stroke: Float) {
-    val p = Path()
-    for (i in 0 until 10) {
-        val a = -PI / 2 + i * PI / 5
-        val rr = if (i % 2 == 0) r else r * 0.45f
-        val x = center.x + (rr * cos(a)).toFloat()
-        val y = center.y + (rr * sin(a)).toFloat()
-        if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
-    }
-    p.close()
-    if (fill != null) drawPath(p, fill)
-    drawPath(p, ring, style = Stroke(stroke, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-}
+/** Mother-of-pearl: what a level gives, one to three. */
+internal val PearlTone = Color(0xFFF0E6F4)
 
+/**
+ * A level's reward: a dot of mother-of-pearl, as they are set into a bass's own neck. Won, it sits
+ * in the wood with its shifting light; before that there is the hole drilled for it. They were five-
+ * pointed stars, which could stand in any learning app; these belong to the instrument.
+ * [onPlate] 1 on a white plate, where it needs a darker edge.
+ */
+internal fun DrawScope.pearl(c: Offset, r: Float, won: Boolean, onPlate: Float = 0f, alpha: Float = 1f) {
+    val top = c.y - r; val foot = c.y + r
+    // (both lie in the wood: the hole's edge throws its shadow in from above and catches the light below)
+    fun edge(dark: Float, light: Float) = drawCircle(
+        Brush.verticalGradient(0f to Color.Black.copy(alpha = dark), 0.5f to Color.Black.copy(alpha = dark * 0.35f), 0.72f to Color.White.copy(alpha = light * 0.3f), 1f to Color.White.copy(alpha = light), startY = top, endY = foot),
+        r * 0.94f, c, alpha = alpha, style = Stroke((r * 0.13f).coerceAtLeast(1f))
+    )
+    if (!won) {
+        drawCircle(lerp(Color.Black.copy(alpha = 0.5f), Color.Black.copy(alpha = 0.14f), onPlate), r, c, alpha = alpha)
+        edge(0.55f * (1f - 0.5f * onPlate), 0.42f)
+        if (onPlate < 1f) drawCircle(Color.White.copy(alpha = 0.26f * (1f - onPlate)), r, c, alpha = alpha, style = Stroke((r * 0.07f).coerceAtLeast(1f)))
+        if (onPlate > 0f) drawCircle(Color(0xFF0B0D12).copy(alpha = 0.3f * onPlate), r, c, alpha = alpha, style = Stroke((r * 0.07f).coerceAtLeast(1f)))
+        return
+    }
+    // (flat, and never one colour: uneven patches of cream, rose, green and violet, each its own way)
+    drawCircle(Color(0xFFF4ECE2), r, c, alpha = alpha)
+    val p = Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }
+    clipPath(p) {
+        for ((x, y, w, k) in PATCHES) {
+            val at = c + Offset(x * r, y * r)
+            drawCircle(Brush.radialGradient(listOf(SHELL[k], SHELL[k].copy(alpha = 0f)), at, w * r), w * r, at, alpha = alpha)
+        }
+    }
+    edge(0.42f, 0.7f)
+    if (onPlate > 0f) drawCircle(Color(0xFF4C4258).copy(alpha = 0.7f * onPlate), r, c, alpha = alpha, style = Stroke((r * 0.08f).coerceAtLeast(1f)))
+}
+private class Patch(val x: Float, val y: Float, val wide: Float, val colour: Int) { operator fun component1() = x; operator fun component2() = y; operator fun component3() = wide; operator fun component4() = colour }
+private val PATCHES = listOf(Patch(-0.62f, -0.28f, 0.95f, 0), Patch(0.58f, 0.05f, 0.8f, 1), Patch(-0.15f, 0.72f, 0.75f, 2), Patch(0.28f, -0.62f, 0.55f, 3), Patch(0.05f, 0.1f, 0.4f, 3))
+private val SHELL = listOf(Color(0xCCF2B9CC), Color(0xCC9ED9CC), Color(0xB3BFB2EA), Color(0xD9FFFEF8))
+
+/** A level's pearls, [lit] of [of]. */
 @Composable
-internal fun Stars(lit: Int, modifier: Modifier, of: Int = 3, onPlate: Float = 0f) {
+internal fun Pearls(lit: Int, modifier: Modifier, of: Int = 3, onPlate: Float = 0f) {
     Box(modifier.drawBehind {
         val r = size.height / 2f
         val gap = (size.width - of * 2 * r) / (of - 1).coerceAtLeast(1)
         for (i in 0 until of) {
             val c = Offset(r + i * (2 * r + gap), r)
-            if (i < lit) {
-                drawCircle(Gold.copy(alpha = 0.18f * (1f - onPlate)), r * 1.25f, c)
-                // (on a white plate the gold gets a dark rim, or it melts into it)
-                star(c, r, Gold, lerp(Gold, Color(0xFF8A5A00), onPlate), r * (0.12f + 0.06f * onPlate))
-            } else star(c, r, null, lerp(Color.White.copy(alpha = 0.28f), Color(0xFF0B0D12).copy(alpha = 0.4f), onPlate), r * (0.1f + 0.04f * onPlate))
+            pearl(c, r * 0.92f, i < lit, onPlate)
         }
     })
 }

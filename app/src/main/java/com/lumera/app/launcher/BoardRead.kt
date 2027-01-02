@@ -500,8 +500,8 @@ private fun noteFact(item: BoardItem, room: BoardRoom): BoardFact {
     val hidden = !mail && note?.to != null && note.to.id != room.profile.id && note.who?.id != room.profile.id
     return BoardFact(ink, if (mail) "A note for you" else "Note", act = {
         room.open(if (mail) BoardPanel.Mail else BoardPanel.Note)
-    }) { size, _ ->
-        NoteFace(note, ink, maxOf(minute, note?.at ?: 0L), size, mail = mail, mine = mail || note?.to?.id == room.profile.id, hidden = hidden) { who, d -> BoardPerson(who, d) }
+    }) { size, focused ->
+        NoteFace(note, ink, maxOf(minute, note?.at ?: 0L), size, mail = mail, mine = mail || note?.to?.id == room.profile.id, hidden = hidden, focused = focused) { who, d -> BoardPerson(who, d) }
     }
 }
 
@@ -669,8 +669,8 @@ private fun hockeyFact(room: BoardRoom): BoardFact {
     return BoardFact(now?.let { teamColour(it.team) } ?: Color(0xFFFF6B78), "Hockey", act = { if (real != null) room.open(BoardPanel.Hockey) }) { size, _ ->
         if (now != null) BoardHockeyFace(now, coming, minute, size) { team, m -> TeamBadge(team, m) }
         // (never heard from is not the same as a season that is over)
-        else if (state == null) BoardHush(Glyph.Match, "The next match", if (size == BoardSize.Small) "When online" else "It comes as soon as the box is online", size)
-        else BoardHush(Glyph.Match, "No match ahead", if (size == BoardSize.Small) null else "The season\u2019s next one shows here", size)
+        else if (state == null) BoardHush(Glyph.Hockey, "The next match", if (size == BoardSize.Small) "When online" else "It comes as soon as the box is online", size)
+        else BoardHush(Glyph.Hockey, "No match ahead", if (size == BoardSize.Small) null else "The season\u2019s next one shows here", size)
     }
 }
 

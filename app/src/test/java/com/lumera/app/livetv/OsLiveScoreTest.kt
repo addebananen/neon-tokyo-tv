@@ -86,4 +86,28 @@ class OsLiveScoreTest {
         assertTrue(OsLiveScore.newGoals(before, listOf(game(lulea, frolunda, 2, 1, "post-game")), now).isEmpty())
         assertTrue(OsLiveScore.newGoals(before, listOf(game(lulea, frolunda, 4, 1, "live")), now).isEmpty())
     }
+
+    @Test fun aStepBackStopsBeforeTheGoalOnTheWay() {
+        val goals = listOf(90_000L, 400_000L).map { OsLiveScore.Goal(lulea, frolunda, now - it, lulea) }
+        // from live, 120 s back: the nearer goal, 20 s before its mark
+        assertEquals(110_000L, OsLiveScore.goalOnTheWay(goals, 0L, 120_000L, now, now, lead = 20_000L)!!.second)
+        // none within the step
+        assertNull(OsLiveScore.goalOnTheWay(goals, 0L, 30_000L, now, now, lead = 20_000L))
+        // standing at it, the next step leaves it
+        assertNull(OsLiveScore.goalOnTheWay(goals, 110_000L, 140_000L, now, now, lead = 20_000L))
+    }
+
+    @Test fun aStepOnNeverStopsAtAGoalNotSeenYet() {
+        val goals = listOf(90_000L, 400_000L).map { OsLiveScore.Goal(lulea, frolunda, now - it, lulea) }
+        // the picture has only been as far as 300 s behind live: the later goal is kept quiet
+        assertNull(OsLiveScore.goalOnTheWay(goals, 130_000L, 100_000L, now, now - 300_000L, lead = 20_000L))
+        assertEquals(110_000L, OsLiveScore.goalOnTheWay(goals, 130_000L, 100_000L, now, now, lead = 20_000L)!!.second)
+    }
+
+    @Test fun aSideIsSpeltAsTheGuideSpellsIt() {
+        val lulea = OsLiveScore.fakeGame("Lulea 2-1 Frolunda", 0L)!!
+        assertEquals("Lule\u00E5", OsLiveScore.spelt(lulea.home, "SHL: Lule\u00E5 \u2013 Fr\u00F6lunda"))
+        assertEquals("Fr\u00F6lunda", OsLiveScore.spelt(lulea.away, "SHL: Lule\u00E5 \u2013 Fr\u00F6lunda"))
+        assertEquals("Lulea", OsLiveScore.spelt(lulea.home, "SHL Studio"))
+    }
 }

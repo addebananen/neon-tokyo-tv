@@ -380,6 +380,11 @@ class DetailsViewModel @Inject constructor(
     /** Neon Tokyo OS: whose prints of the film lie on its page. */
     val osProfile: Int? get() = profileConfigurationManager.getLastActiveProfileId()
 
+    /** Neon Tokyo OS: when [id] was last watched, a series by its latest episode; null when it never was. */
+    suspend fun seenAt(id: String): Long? = runCatching {
+        (dao.getHistoryItem(id) ?: dao.getLatestSeriesEpisodeHistory("$id:"))?.lastWatched
+    }.getOrNull()
+
     /** Neon Tokyo OS: where [id], what Resume starts, was left; null for one not begun. */
     private suspend fun leftAt(id: String?): LeftAt? {
         if (id == null || !com.lumera.app.os.NeonOs.active) return null
