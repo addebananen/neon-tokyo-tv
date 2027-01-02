@@ -133,9 +133,9 @@ internal object KeptPages {
     }
 
     /** Home's pictures kept small beside it, once they have come (off the main thread). */
-    suspend fun keepPictures(page: Page, lead: YtVideo?) {
+    suspend fun keepPictures(page: Page, lead: YtVideo?, first: List<YtVideo>) {
         val ctx = app ?: return
-        YtSmall.keep(ctx, File(ctx.filesDir, DIR), page, lead)
+        YtSmall.keep(ctx, File(ctx.filesDir, DIR), page, lead, first)
     }
 
     /** ... and read again where [ahead] was not there to do it. */

@@ -903,6 +903,7 @@ class YtModel(private val scope: CoroutineScope) {
             also(page)
             f.update { if (it.rows.isEmpty()) it.copy(rows = page.rows, from = page.at) else it }
             Log.i("NeonYouTube", "$tab from disk: ${page.rows.size} rows ${KeptPages.whenWas(page.at)}, ${android.os.SystemClock.uptimeMillis() - started} ms after opening")
+            if (tab == "home") launch(kotlinx.coroutines.Dispatchers.Default) { Log.i("NeonYouTube", "home from disk: pictures in " + homeLaid().take(3).joinToString(", ") { r -> "${r.title} ${r.items.take(4).count { YtSmall.of(it.id) != null }} of ${r.items.take(4).size}" }) }
         }
         take("home", Kept.home) { p ->
             val x = p.extras
@@ -939,7 +940,7 @@ class YtModel(private val scope: CoroutineScope) {
                 if (tab == "home" && com.lumera.app.os.NeonOs.box) {
                     delay(4_000)
                     val leads = leads
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { KeptPages.keepPictures(KeptPages.Page(v.loadedAt, v.rows, extras, moods), leads) }
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { KeptPages.keepPictures(KeptPages.Page(v.loadedAt, v.rows, extras, moods), leads, homeLaid().take(2).flatMap { it.items.take(5) }) }
                 }
             }
         }

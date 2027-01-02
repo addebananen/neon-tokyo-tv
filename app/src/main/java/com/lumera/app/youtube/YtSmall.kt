@@ -76,8 +76,8 @@ internal object YtSmall {
     }
 
     /** The stamps of [page]'s cards, from what the box already has of them: nothing is fetched for it but the first two rows'. */
-    suspend fun keep(context: Context, dir: File, page: KeptPages.Page, lead: YtVideo?) {
-        val cards = wanted(page)
+    suspend fun keep(context: Context, dir: File, page: KeptPages.Page, lead: YtVideo?, /** the first rows as they are laid out now */ first: List<YtVideo> = emptyList()) {
+        val cards = (first.filter { it.id.isNotBlank() && !it.thumb.isNullOrBlank() } + wanted(page)).distinctBy { it.id }.take(MOST - 2)
         val keys = cards.map { it.id } + listOfNotNull(lead?.let { leadKey(it.id) })
         if (keys == held || cards.isEmpty()) return
         val loader = coil.Coil.imageLoader(context)
@@ -102,7 +102,7 @@ internal object YtSmall {
         lead?.let { l -> frames["${l.id}|large"]?.takeIf { it.isNotEmpty() }?.let { take(leadKey(l.id), stamp(it)) } }
         var fresh = got.size
         // (what Home opens on is never an empty plate: kept before its pictures had come, it was; walk 1191)
-        val seen = page.rows.take(2).flatMap { it.items.take(5) }.map { it.id }.toSet()
+        val seen = (first + page.rows.take(2).flatMap { it.items.take(5) }).map { it.id }.toSet()
         // (those one is in the middle of stand on the picture they were left on, another each time: [YtLastFrame])
         val begun = page.extras["resume"]?.items.orEmpty().mapNotNull { v -> YtLastFrame.of(v.id)?.let { v.id to it } }.toMap()
         cards.forEach { v -> val own = begun[v.id]; if (own != null) { val b4 = packed[v.id]; take(v.id, stamp(own)); if (b4 == null || got.lastOrNull()?.second?.contentEquals(b4) != true) fresh++; return@forEach }; val was = packed[v.id]?.takeIf { stamps.containsKey(v.id) }; if (was != null) got += v.id to was else { take(v.id, stamp(v.thumb!!, v.id in seen)); if (got.lastOrNull()?.first == v.id) fresh++ } }
@@ -123,7 +123,7 @@ internal object YtSmall {
             if (!part.renameTo(f)) { f.delete(); part.renameTo(f) }
             // (one whose picture had not come yet is looked for again at the next writing)
             held = got.map { it.first }
-            Log.i("NeonYouTube", "home's pictures kept small: ${got.size} of ${keys.size}, $fresh of them new, ${f.length() / 1024} kB")
+            Log.i("NeonYouTube", "home's pictures kept small: ${got.size} of ${keys.size}, $fresh of them new, ${first.count { v -> got.any { it.first == v.id } }} of ${first.size} first, ${f.length() / 1024} kB")
         }.onFailure { Log.w("NeonYouTube", "home's small pictures not kept", it) }
     }
 

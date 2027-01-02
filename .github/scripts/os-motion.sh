@@ -2706,7 +2706,8 @@ ytn=$(yt_seen)
 sleep 2.5
 yshot yt-home-from-disk
 sleep 9
-yt_log | grep -E "from disk: |kept on disk: " | tail -n 12 > "$OUT/yt-from-disk.txt" 2>&1 || true
+yt_log | grep -E "from disk: |kept on disk: |kept small: |ready from disk" | tail -n 16 > "$OUT/yt-from-disk.txt" 2>&1 || true
+grep "pictures in " "$OUT/yt-from-disk.txt" | tail -n 1 | grep -qE "pictures in [^,]* 0 of" && echo "::warning::Home's first row came back without its pictures ($(grep "pictures in " "$OUT/yt-from-disk.txt" | tail -n 1 | cut -c40-240))"
 grep -qE "home from disk: [1-9]" "$OUT/yt-from-disk.txt" || echo "::warning::Home did not open on its last look after a restart ($(tr '\n' ' ' < "$OUT/yt-from-disk.txt" | cut -c1-200))"
 # What Home leads with, large at its top, and "Play something" beside it: an evening dealt from the
 # page, one video after another (gap critic, 25 Dec: a grid of equal cards gave no answer to "what now?")
