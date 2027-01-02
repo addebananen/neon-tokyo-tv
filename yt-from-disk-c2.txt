@@ -1,0 +1,16 @@
+01-02 10:41:52.845 14027 14256 I NeonYouTube: home's pictures kept small: 28 of 61, 4 of them new, 2 of 2 first, 52 kB
+01-02 10:42:23.830 14925 14960 I NeonYouTube: home's pictures ready from disk: 28 small ones, 7 frames known
+01-02 10:42:23.846 14925 14957 I NeonYouTube: home ready from disk as the box came up
+01-02 10:42:24.167 14925 14925 I NeonYouTube: home from disk: 6 rows at 10:41, 28 ms after opening
+01-02 10:42:24.197 14925 15036 I NeonYouTube: home from disk: pictures in Continue watching 1 of 1, Music videos 4 of 4, Trailers 4 of 4
+01-02 10:42:34.773 14925 15049 I NeonYouTube: home kept on disk: 6 rows, 3 beside them
+01-02 10:42:39.099 14925 15048 I NeonYouTube: home's pictures kept small: 27 of 60, 1 of them new, 5 of 6 first, 50 kB
+01-02 10:44:58.355 21476 21534 I NeonYouTube: home's pictures ready from disk: 27 small ones, 7 frames known
+01-02 10:44:58.369 21476 21505 I NeonYouTube: home ready from disk as the box came up
+01-02 10:44:58.582 21476 21476 I NeonYouTube: home from disk: 6 rows at 10:42, 8 ms after opening
+01-02 10:44:58.584 21476 21524 I NeonYouTube: home from disk: pictures in Continue watching 1 of 1, Music videos 4 of 4, Trailers 4 of 4
+01-02 10:45:35.768 21884 21945 I NeonYouTube: home's pictures ready from disk: 27 small ones, 7 frames known
+01-02 10:45:35.768 21884 21915 I NeonYouTube: home ready from disk as the box came up
+01-02 10:45:35.894 21884 21884 I NeonYouTube: home from disk: 6 rows at 10:42, 47 ms after opening
+01-02 10:45:35.895 21884 21933 I NeonYouTube: home from disk: pictures in Continue watching 1 of 1, Music videos 4 of 4, Trailers 4 of 4
+01-02 10:45:45.172 21884 22102 I NeonYouTube: home kept on disk: 6 rows, 3 beside them

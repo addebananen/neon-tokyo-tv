@@ -1,0 +1,40 @@
+01-02 09:29:42.581 12781 12993 W NeonYtMusic: search: HTTP 403
+01-02 09:29:42.581 12781 13000 W NeonYtMusic: search 'Aerosmith' (Songs): YouTube Music didn't answer
+01-02 09:29:42.608 12781 13006 W NeonYtMusic: search: HTTP 403
+01-02 09:29:42.608 12781 13000 W NeonYtMusic: search 'Electric Light Orchestra Mr. Blue Sky' (Songs): YouTube Music didn't answer
+01-02 09:30:11.559 12781 13003 W NeonYtMusic: search: HTTP 403
+01-02 09:30:11.559 12781 12897 W NeonYtMusic: search 'a-ha Train of Thought' (Songs): YouTube Music didn't answer
+01-02 09:30:18.587 12781 13003 W NeonYtMusic: search: HTTP 403
+01-02 09:30:21.528 12781 13006 W NeonYtMusic: search: HTTP 403
+01-02 09:30:21.530 12781 12897 W NeonYtMusic: search 'String back gloves in my automo-love': YouTube Music answered neither ask
+01-02 09:30:26.612 12781 13002 W NeonYtMusic: search: HTTP 403
+01-02 09:30:26.613 12781 12897 W NeonYtMusic: search 'Queen Don't Stop Me Now' (Songs): YouTube Music didn't answer
+01-02 09:30:36.662 12781 13006 W NeonYtMusic: search: HTTP 403
+01-02 09:30:39.047 12781 13002 W NeonYtMusic: search: HTTP 403
+01-02 09:30:39.048 12781 12899 W NeonYtMusic: search 'String back gloves in my automo-love': YouTube Music answered neither ask
+01-02 09:30:58.022 12781 13608 W NeonYtMusic: search: HTTP 403
+01-02 09:30:58.025 12781 12897 W NeonYtMusic: search 'Electric Light Orchestra Mr. Blue Sky' (Songs): YouTube Music didn't answer
+01-02 09:30:58.706 12781 13003 W NeonYtMusic: search: HTTP 403
+01-02 09:30:58.706 12781 12822 W NeonYtMusic: search 'a-ha Take On Me' (Songs): YouTube Music didn't answer
+01-02 09:30:58.752 12781 13006 W NeonYtMusic: search: HTTP 403
+01-02 09:30:58.752 12781 12897 W NeonYtMusic: search 'Electric Light Orchestra' (Songs): YouTube Music didn't answer
+01-02 09:30:58.860 12781 13610 W NeonYtMusic: search: HTTP 403
+01-02 09:30:58.863 12781 12898 W NeonYtMusic: search 'Queen' (Songs): YouTube Music didn't answer
+01-02 09:30:59.122 12781 13002 W NeonYtMusic: search: HTTP 403
+01-02 09:30:59.141 12781 12994 W NeonYtMusic: search 'Aerosmith' (Songs): YouTube Music didn't answer
+01-02 09:31:00.749 12781 13607 W NeonYtMusic: search: HTTP 403
+01-02 09:31:00.750 12781 12898 W NeonYtMusic: search 'Queen Bohemian Rhapsody' (Songs): YouTube Music didn't answer
+01-02 09:31:35.837 12781 13611 W NeonYtMusic: search: HTTP 403
+01-02 09:31:35.837 12781 12990 W NeonYtMusic: search 'a-ha' (Songs): YouTube Music didn't answer
+01-02 09:31:36.878 12781 13607 W NeonYtMusic: search: HTTP 403
+01-02 09:31:36.878 12781 12990 W NeonYtMusic: search 'a-ha Take On Me' (Songs): YouTube Music didn't answer
+01-02 09:31:37.113 12781 13003 W NeonYtMusic: search: HTTP 403
+01-02 09:31:37.114 12781 12990 W NeonYtMusic: search 'Aerosmith' (Songs): YouTube Music didn't answer
+01-02 09:31:37.675 12781 13002 W NeonYtMusic: search: HTTP 403
+01-02 09:31:37.676 12781 12990 W NeonYtMusic: search 'Electric Light Orchestra Mr. Blue Sky' (Songs): YouTube Music didn't answer
+01-02 09:31:39.084 12781 13610 W NeonYtMusic: search: HTTP 403
+01-02 09:31:39.085 12781 12899 W NeonYtMusic: search 'Queen Bohemian Rhapsody' (Songs): YouTube Music didn't answer
+01-02 09:31:51.360 12781 13608 W NeonYtMusic: search: HTTP 403
+01-02 09:31:51.361 12781 13000 W NeonYtMusic: search 'a-ha Train of Thought' (Songs): YouTube Music didn't answer
+01-02 09:31:56.056 12781 13006 W NeonYtMusic: search: HTTP 403
+01-02 09:31:56.059 12781 13609 W NeonYtMusic: search 'a-ha Take On Me' (Songs): YouTube Music didn't answer

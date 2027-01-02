@@ -1,0 +1,11 @@
+01-02 09:11:13.922  3271  3271 W NeonYouTube: focus: nothing had it on the Home tab, its first card now does
+01-02 09:15:27.921  3792  3792 I NeonYouTube: focus: lost as the rows changed, given to the row nearest it
+01-02 09:17:12.362  3792  3792 I NeonYouTube: card menu rows: Start radio from this song|Listen together|Dislike|Save to a playlist on this TV|Go to album|Go to Queen|Sleep timer|Screen while it plays: Sleeve|Fade between songs: Off|Radio plays: As it comes|Share|Clear this queue|Save queue as a playlist on this TV
+01-02 09:18:06.302  3792  3792 I NeonYouTube: card menu rows: Play now|Move it|Remove from queue|Like|Start radio from this song|Save to a playlist on this TV|Go to Electric Light Orchestra|Share
+01-02 09:18:18.776  3792  3792 I NeonYouTube: card menu rows: Play now|Play next|Move it|Remove from queue|Like|Start radio from this song|Save to a playlist on this TV|Go to Electric Light Orchestra|Share
+01-02 09:27:14.970  3792  3792 I NeonYouTube: on this TV: new playlist 'Party, 2 Jan' (p1)
+01-02 09:28:32.211  3792  3792 I NeonYouTube: focus: lost as the rows changed, given to the row nearest it
+01-02 09:28:36.814 12056 12056 I NeonYouTube: focus: given back to the Music page
+01-02 09:29:47.776 12781 12781 I NeonYouTube: card menu rows: Play|Play next|Add to queue|Like|Save to a playlist on this TV|Start radio|More from Queen|Less of Queen|Share|Leave out “Listen again”
+01-02 09:30:42.810 12781 12781 I NeonYouTube: card menu rows: Open the artist|More of Queen|Less of Queen|Forget what was played|Your own name and colour|Leave out “Artists you play most”
+01-02 09:30:51.957 12781 12781 I NeonYouTube: focus: given back to the Music page

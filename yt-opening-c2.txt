@@ -1,0 +1,15 @@
+01-02 10:42:56.306 14925 14925 I NeonYouTube: opening: first frame of 9bZkp7q19f0 after 1224 ms, cold
+01-02 10:43:12.056 14925 14925 I NeonYouTube: opening: first frame of rFZHOHl-L8A after 1284 ms, cold
+01-02 10:43:12.063 14925 14925 I NeonYouTube: opening: rFZHOHl-L8A waits on plain night
+01-02 10:45:04.640 21476 21476 I NeonYouTube: warm: zXHS92Nirfo asked for, its card is rested on
+01-02 10:46:49.198 21884 21884 I NeonYouTube: opening: first frame of ZgHWpnLkaBs after 1412 ms, cold
+01-02 10:46:49.199 21884 21884 I NeonYouTube: opening: ZgHWpnLkaBs waits on plain night
+01-02 10:46:49.612 21884 21884 I NeonYouTube: opening: ZgHWpnLkaBs has its picture
+01-02 10:47:51.424 24971 24971 I NeonYouTube: warm: pDFKv81BxFU asked for, its card is rested on
+01-02 10:47:51.424 24971 24971 I NeonYouTube: warm: I-5e_J3LWS8 asked for, its card is rested on
+01-02 10:47:56.856 24971 24971 I NeonYouTube: opening: I-5e_J3LWS8 grows from its card, 373x209 at 237,248
+01-02 10:47:57.804 24971 24971 I NeonYouTube: opening: held at 0.4
+01-02 10:47:58.477 24971 24971 I NeonYouTube: opening: first frame of I-5e_J3LWS8 after 1577 ms, cold
+01-02 10:43:12.344 14925 14925 I YtPlayer: opening: rFZHOHl-L8A with its name over it
+01-02 10:46:49.399 21884 21884 I YtPlayer: opening: ZgHWpnLkaBs with its name over it
+01-02 10:47:58.819 24971 24971 I YtPlayer: opening: I-5e_J3LWS8 with its name over it

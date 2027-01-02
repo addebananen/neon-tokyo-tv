@@ -1,0 +1,6 @@
+01-02 08:14:08.250  3196  3196 I NeonYouTube: autoplay off (test hook)
+01-02 08:14:18.518  3196  3196 I NeonYouTube: end card: 10Qwh-dSkss ended with Autoplay off
+01-02 08:14:18.696  3196  3196 I NeonYouTube: end card: next video shown with its still (GCrlF72D7i0, 1:00:25), 4 more under it
+01-02 08:14:33.338  3196  3196 I NeonYouTube: end card: Play pressed the chip in focus
+01-02 08:14:33.338  3196  3196 I NeonYouTube: end card: Play on the "Play now" chip
+01-02 08:14:33.339  3196  3196 I NeonYouTube: end card: playing GCrlF72D7i0

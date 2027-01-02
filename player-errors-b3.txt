@@ -1,0 +1,20 @@
+12-31 12:51:44.583  3399  3399 I NeonSignal: play http://localhost:8090/Tokyo%20Nights.mp4
+12-31 12:51:44.983  3399  3399 I ExoPlayerImpl: Release 7b454e0 [AndroidXMedia3/1.10.0-beta01] [generic_x86, AOSP TV on x86, Google, 30] [media3.common, media3.exoplayer, media3.decoder]
+12-31 12:51:45.133  3399  3399 I ExoPlayerImpl: Init 5d7b0e9 [AndroidXMedia3/1.10.0-beta01] [generic_x86, AOSP TV on x86, Google, 30]
+12-31 12:51:46.946  3399  5110 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleLoadingPeriodPrepared(Unknown Source:18)
+12-31 12:51:46.946  3399  5110 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handlePeriodPrepared(Unknown Source:17)
+12-31 12:51:46.946  3399  5110 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(Unknown Source:333)
+12-31 12:51:46.946  3399  5110 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleLoadingPeriodPrepared(Unknown Source:18)
+12-31 12:51:46.946  3399  5110 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handlePeriodPrepared(Unknown Source:17)
+12-31 12:51:46.946  3399  5110 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(Unknown Source:333)
+12-31 12:51:46.947  3399  5110 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleLoadingPeriodPrepared(Unknown Source:18)
+12-31 12:51:46.947  3399  5110 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handlePeriodPrepared(Unknown Source:17)
+12-31 12:51:46.947  3399  5110 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(Unknown Source:333)
+12-31 12:51:47.752  3399  3399 I NeonSignal: format video=null 0x0 fps=0.0 hdr=sdr bits=null decoder=OMX.google.h264.decoder tunneled=false audio=null ch=0 passthrough=null
+12-31 12:51:47.753  3399  3399 I NeonSignal: format video=H.264 960x540 fps=24.0 hdr=sdr bits=8 decoder=OMX.google.h264.decoder tunneled=false audio=null ch=0 passthrough=null
+12-31 12:51:47.753  3399  3399 I NeonSignal: format video=H.264 960x540 fps=24.0 hdr=sdr bits=8 decoder=OMX.google.h264.decoder tunneled=false audio=AAC ch=1 passthrough=null
+12-31 12:51:47.754  3399  3399 I NeonSignal: format video=H.264 960x540 fps=24.0 hdr=sdr bits=8 decoder=OMX.google.h264.decoder tunneled=false audio=AAC ch=1 passthrough=false
+12-31 12:51:47.961  3399  3399 I SeekThumbnailer: on for the test file
+12-31 12:52:19.486  3399  3410 I om.neontokyo.o: Compiler allocated 4100KB to compile void com.lumera.app.ui.player.base.BasePlayerScaffoldKt.OsPlayerControls-oai85Ps(long, java.lang.String, java.lang.String, com.lumera.app.ui.player.base.SeekThumbnailer, java.lang.Long, boolean, kotlin.jvm.functions.Function0, long, long, boolean, boolean, boolean, boolean, androidx.compose.ui.focus.FocusRequester, androidx.compose.ui.focus.FocusRequester, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, boolean, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, androidx.compose.ui.focus.FocusRequester, androidx.compose.ui.focus.FocusRequester, com.lumera.app.ui.player.base.PlayerPanel, androidx.compose.ui.focus.FocusRequester, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, androidx.compose.runtime.Composer, int, int, int, int)
+12-31 12:52:55.926  3399  7320 I SeekThumbnailer: decoder for video/avc: OMX.google.h264.decoder (of OMX.google.h264.decoder)
+12-31 12:52:56.582  3399  7320 I SeekThumbnailer: first picture 30s in 951 ms

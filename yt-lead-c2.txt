@@ -1,0 +1,6 @@
+01-02 10:45:42.686 21884 21884 I NeonYouTube: home leads with Pick pDFKv81BxFU, Trailers
+01-02 10:45:52.809 21884 21884 I NeonYouTube: home leads with Pick 5SHSHMKjrSw, Picked for you
+01-02 10:45:59.486 21884 21884 I NeonYouTube: home leads with Pick kBUir84CjHQ, Thursday, about 40 min
+01-02 10:46:22.064 21884 21884 I NeonYouTube: play something: 9 videos dealt
+01-02 10:46:39.761 21884 21884 I NeonYouTube: play something: 5SHSHMKjrSw thrown away, 8 left
+01-02 10:46:47.759 21884 21884 I NeonYouTube: play something: ZgHWpnLkaBs picked, 8 in the evening

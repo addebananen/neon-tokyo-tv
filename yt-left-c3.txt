@@ -1,0 +1,4 @@
+01-02 08:09:26.349 11246 11284 I NeonYouTube: left: aqz-KE-bpKQ at 38 s, its picture kept, 1280x720, 37 kB, 2 there
+01-02 08:09:37.278 11246 11465 I NeonYouTube: left: aqz-KE-bpKQ at 39 s, its picture kept, 1280x720, 37 kB, 2 there
+01-02 08:09:57.237 11246 13406 I NeonYouTube: left: aqz-KE-bpKQ at 39 s, its picture kept, 1280x720, 37 kB, 2 there
+01-02 08:10:02.618 11246 13406 I NeonYouTube: left: aqz-KE-bpKQ at 39 s, its picture kept, 1280x720, 37 kB, 2 there

@@ -1,0 +1,6 @@
+01-02 09:21:33.137  3792  3792 I NeonYouTube: ahead: 4 of 4 songs whole on the disk, 179 MB in all
+01-02 09:23:32.856  3792  3792 I NeonYouTube: ahead: 4 of 4 songs whole on the disk, 189 MB in all
+01-02 09:24:13.220  3792  3792 I NeonYouTube: ahead: 4 of 4 songs whole on the disk, 189 MB in all
+01-02 09:24:45.576  3792  3792 I NeonYouTube: offline: 7 songs after this one are on the disk
+01-02 09:24:45.764  3792  3792 I NeonYouTube: offline: 18 songs on this TV shown first
+01-02 09:24:51.876  3792  3792 I NeonYouTube: ahead: ufQUxoidxkM plays from the disk, YouTube not asked

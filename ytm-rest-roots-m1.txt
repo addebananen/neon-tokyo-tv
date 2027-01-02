@@ -1,0 +1,49 @@
+--------- beginning of main
+--------- beginning of system
+01-02 09:13:34.481  3792  3792 I JamDebug: asked: jam=notes
+01-02 09:13:34.486  3792  3792 I NeonJam : simulated, source 3
+01-02 09:13:35.105  3792  3792 I JamSong : chord A
+01-02 09:13:36.149  3792  3792 I JamSong : chord A+
+01-02 09:13:37.258  3792  3792 I JamDebug: asked: song=demo, roots=play
+01-02 09:13:38.097  3792  3792 I JamSong : chord A
+01-02 09:13:38.610  3792  3792 I JamSong : chord C
+01-02 09:13:40.290  3792  3792 I JamSong : chord Am
+01-02 09:13:42.505  3792  3792 I JamSong : chord F in A minor
+01-02 09:13:43.805  3792  3792 I JamRoots: 4 in a row
+01-02 09:13:44.174  3792  3792 I JamSong : chord G in A minor
+01-02 09:13:46.300  3792  3792 I JamSong : chord C in A minor
+01-02 09:13:48.451  3792  3792 I JamSong : chord Am in A minor
+01-02 09:13:50.440  3792  3792 I JamSong : chord F in A minor
+01-02 09:13:51.318  3792  3792 I JamRoots: 8 in a row
+01-02 09:13:52.161  3792  3792 I JamSong : chord G in A minor
+01-02 09:13:54.344  3792  3792 I JamSong : chord C in A minor
+01-02 09:13:56.496  3792  3792 I JamSong : chord Am in A minor
+01-02 09:13:57.931  3792  3792 I JamRoots: 12 in a row
+01-02 09:13:58.630  3792  3792 I JamSong : chord F in A minor
+01-02 09:14:00.718  3792  3792 I JamSong : chord G in A minor
+01-02 09:14:02.531  3792  3792 I JamSong : chord C in A minor
+01-02 09:14:04.176  3792  3792 I JamSong : chord Am in A minor
+01-02 09:14:06.667  3792  3792 I JamSong : chord F in A minor
+01-02 09:14:06.918  3792  3792 I JamRoots: 16 in a row
+01-02 09:14:08.530  3792  3792 I JamSong : chord G in A minor
+01-02 09:14:10.626  3792  3792 I JamSong : chord C in A minor
+01-02 09:14:12.576  3792  3792 I JamSong : chord Am in A minor
+01-02 09:14:14.443  3792  3792 I JamRoots: 20 in a row
+01-02 09:14:14.443  3792  3792 I JamRoots: help let go: 1 of 3
+01-02 09:14:14.737  3792  3792 I JamSong : chord F in A minor
+01-02 09:14:16.471  3792  3792 I JamSong : chord G in C major
+01-02 09:14:18.723  3792  3792 I JamSong : chord C in C major
+01-02 09:14:19.805  3792  3792 I JamDebug: asked: help=3
+01-02 09:14:19.806  3792  3792 I JamRoots: help let go: 3 of 3
+01-02 09:14:20.344  3792  3792 I JamSong : chord Am in C major
+01-02 09:14:22.421  3792  3792 I JamRoots: 24 in a row
+01-02 09:14:22.680  3792  3792 I JamSong : chord F in C major
+01-02 09:14:24.128  3792  3792 I JamSong : chord G in C major
+01-02 09:14:26.381  3792  3792 I JamSong : chord C in C major
+01-02 09:14:28.497  3792  3792 I JamSong : chord Am in C major
+01-02 09:14:30.505  3792  3792 I JamSong : chord F in C major
+01-02 09:14:32.285  3792  3792 I JamSong : chord G in C major
+01-02 09:14:34.372  3792  3792 I JamSong : chord C in C major
+01-02 09:14:36.472  3792  3792 I JamSong : chord Am in C major
+01-02 09:14:37.840  3792  3792 I JamDebug: asked: help=-1
+01-02 09:14:37.840  3792  3792 I JamRoots: help let go: 1 of 3

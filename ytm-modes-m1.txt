@@ -1,0 +1,16 @@
+01-02 09:17:40.157  3792  3792 I NeonYouTube: radio plays: New to me
+01-02 09:17:41.124  3792  4315 I NeonYouTube: music radio: New to me, 0 of 48 heard here before, begins with 0 known of 5
+01-02 09:17:47.433  3792  3792 I NeonYouTube: radio plays: As it comes
+01-02 09:17:51.422  3792  3792 I NeonYouTube: card menu: share link for fJ9rUzIMcZQ
+01-02 09:17:55.714  3792  3792 I NeonYouTube: card menu: share start at 92 s
+01-02 09:17:55.826  3792  3792 I NeonYouTube: card menu: share link for fJ9rUzIMcZQ
+01-02 09:17:58.032  3792  3792 I NeonYouTube: card menu: back to its rows
+01-02 09:18:00.470  3792  3792 I NeonYouTube: card menu: closed by Back
+01-02 09:18:06.272  3792  3792 I NeonYouTube: card menu: Music aQUlA8Hcv4s (Queue)
+01-02 09:18:06.302  3792  3792 I NeonYouTube: card menu marks: 
+01-02 09:18:06.302  3792  3792 I NeonYouTube: card menu rows: Play now|Move it|Remove from queue|Like|Start radio from this song|Save to a playlist on this TV|Go to Electric Light Orchestra|Share
+01-02 09:18:10.211  3792  3792 I NeonYouTube: card menu: Carry aQUlA8Hcv4s
+01-02 09:18:18.599  3792  3792 I NeonYouTube: card menu: Music aQUlA8Hcv4s (Queue)
+01-02 09:18:18.776  3792  3792 I NeonYouTube: card menu marks: 
+01-02 09:18:18.776  3792  3792 I NeonYouTube: card menu rows: Play now|Play next|Move it|Remove from queue|Like|Start radio from this song|Save to a playlist on this TV|Go to Electric Light Orchestra|Share
+01-02 09:18:23.114  3792  3792 I NeonYouTube: card menu: Carry aQUlA8Hcv4s

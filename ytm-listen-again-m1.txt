@@ -1,0 +1,13 @@
+01-02 09:25:20.608  3792  3792 I NeonYouTube: listen again: Fly-Day Chinatown is a guest's, not kept
+01-02 09:25:50.324  3792  3792 I NeonYouTube: listen again: Mr. Blue Sky kept, 6 songs
+01-02 09:27:56.291  3792  3792 I NeonYouTube: listen again: Bohemian Rhapsody kept, 6 songs
+01-02 09:28:19.861  3792  3792 I NeonYouTube: listen again: Dream On is a guest's, not kept
+01-02 09:11:27.766  3792  3792 I NeonYouTube: music rows=17 (YouTube Music 10)
+01-02 09:11:46.102  3792  3792 I NeonYouTube: music rows=3 (YouTube Music 3)
+01-02 09:28:41.029 12056 12056 I NeonYouTube: music rows=18 (YouTube Music 11)
+01-02 09:28:48.461 12056 12228 I NeonYouTube: quick picks: 20 songs from the radios of Queen, a-ha, Electric Light Orchestra
+01-02 09:28:48.461 12056 12228 I NeonYouTube: quick picks: 1 familiar songs among them
+01-02 09:28:12.412  3792 10841 I NeonYtMusic: radio from yZR4zH9Zy34: 49 songs, 49 records (Sweet Emotion / Aerosmith, Simple Man / Lynyrd Skynyrd, Fortunate Son / Creedence Clearwater Revival)
+01-02 09:28:44.806 12056 12433 I NeonYtMusic: radio from fJ9rUzIMcZQ: 49 songs, 0 records (Killer Queen / Queen, Crazy Train (Official Animated Video) / Ozzy Osbourne, Sweet Child O' Mine (Alternate Version) / Guns N' Roses)
+01-02 09:28:48.153 12056 12228 I NeonYtMusic: radio from djV11Xbc914: 49 songs, 0 records (Train of Thought / a-ha, Heaven Is A Place On Earth / Belinda Carlisle, Michael Sembello - Maniac (From "Flashdance") (Official Audio) / Michael Sembello)
+01-02 09:28:48.458 12056 12228 I NeonYtMusic: radio from aQUlA8Hcv4s: 49 songs, 0 records (Evil Woman / Electric Light Orchestra, Wouldn't It Be Nice / The Beach Boys, Don't Stop Me Now (Digital Remaster) / Queen)

@@ -1,0 +1,8 @@
+01-02 08:11:46.160 15252 15252 I NeonYouTube: explore: Music 1 rows of 4
+01-02 08:11:46.160 15252 15252 I NeonYouTube: explore: Sports 3 rows of 4
+01-02 08:11:46.341 15252 15252 I NeonYouTube: explore: Live performances 1 rows of 1
+01-02 08:11:46.344 15252 15252 I NeonYouTube: explore: Nature 1 rows of 1
+01-02 08:11:46.366 15252 15252 I NeonYouTube: explore: News 1 rows of 4
+01-02 08:11:48.232 15252 15252 I NeonYouTube: explore: News given a second row from a search
+01-02 08:12:06.124 15252 15252 I NeonYouTube: Nature, All: 57 in Documentaries, Wildlife, The ocean
+01-02 08:12:22.997 15252 15252 I NeonYouTube: Nature, Long: 57 in Documentaries, Wildlife, The ocean

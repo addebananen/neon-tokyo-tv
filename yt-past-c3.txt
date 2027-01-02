@@ -1,0 +1,3 @@
+01-02 08:13:51.388 15252 15252 I NeonYouTube: history: 3 of 3 for "b" (All)
+01-02 08:13:52.011 15252 15252 I NeonYouTube: history: 3 of 3 for "bi" (All)
+01-02 08:13:52.488 15252 15252 I NeonYouTube: history: 1 of 3 for "big" (All)

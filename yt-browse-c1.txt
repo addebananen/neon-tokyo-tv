@@ -1,0 +1,2 @@
+01-02 08:12:54.130  3196  3196 I YtPlayer: browse: more videos while it plays
+01-02 08:13:15.261  3196  3196 I YtPlayer: browse: back to the video

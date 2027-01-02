@@ -1,0 +1,7 @@
+01-02 10:43:10.402 14925 14925 I NeonYouTube: live search "lofi hip hop radio": asking
+01-02 10:43:10.772 14925 14925 I NeonYouTube: live search "lofi hip hop radio": rFZHOHl-L8A (live=true, 20 found, from search)
+01-02 10:44:58.592 21476 21476 I NeonYouTube: search "city pop" filter All
+01-02 10:45:08.198 21476 21476 I NeonYouTube: search "lofi" filter Live+Most viewed
+01-02 10:45:16.093 21476 21593 I NeonYtMusic: search 'queen' (Albums): 20
+01-02 10:45:34.290 21476 21476 I NeonYouTube: search shelves: Top result 4, Albums 3, Artists 3, Songs 20, Videos 3, Playlists 6, Search results for queen 204, Queen 11
+01-02 10:45:25.783 21476 21594 I NeonYtMusic: search 'queen': Top result 4, Songs 20, Videos 3, Albums 3, Artists 3, Playlists 6

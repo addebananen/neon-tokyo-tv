@@ -1,0 +1,24 @@
+01-02 09:21:28.476  3792  3792 I NeonYouTube: party mix: a song from a new guest, what plays after the queue blended again
+01-02 09:21:28.681  3792  3792 I NeonYouTube: party: Moa's play-next waits its turn
+01-02 09:21:28.690  3792  3792 I NeonYouTube: party mix: a song from a new guest, what plays after the queue blended again
+01-02 09:21:28.748  3792  3792 I NeonYouTube: party unqueue by Sara: BciS5krYL80
+01-02 09:21:29.766  3792  3792 I NeonYouTube: party search "plastic love": 27 songs from YouTube Music, 3 albums (MPREb_gj1XqhBT1CW)
+01-02 09:21:31.512  3792  3792 I NeonYouTube: music radio from djV11Xbc914: 111 songs blended with 2 more guests' songs' radios (party mix)
+01-02 09:22:04.878  3792  3792 I NeonYouTube: party host's phone: Sara on
+01-02 09:22:42.064  3792  3792 I NeonYouTube: party library hidden
+01-02 09:22:44.726  3792  3792 I NeonYouTube: party library shared
+01-02 09:22:50.654  3792  3792 I NeonYouTube: party last round planned in 37 min
+01-02 09:22:53.230  3792  3792 I NeonYouTube: party: the hour planned for the last round has come
+01-02 09:22:53.234  3792  3792 I NeonYouTube: party: one song each, 1 set aside
+01-02 09:22:53.234  3792  3792 I NeonYouTube: party adding last round
+01-02 09:22:55.720  3792  3792 I NeonYouTube: party: 1 songs back in the line
+01-02 09:22:55.720  3792  3792 I NeonYouTube: party adding open
+01-02 09:23:16.008  3792  3792 I NeonYouTube: party sheet: closed by Back
+01-02 09:23:19.360  3792  3792 I NeonYouTube: party skip by Erik
+01-02 09:23:25.270  3792  3792 I NeonYouTube: party: one song each, 1 set aside
+01-02 09:23:25.270  3792  3792 I NeonYouTube: party adding last round
+01-02 09:23:26.313  3792  3792 I NeonYouTube: party: the last round, Moa has had theirs
+01-02 09:23:27.880  3792  3792 I NeonYouTube: party: 1 songs back in the line
+01-02 09:23:27.880  3792  3792 I NeonYouTube: party adding open
+01-02 09:23:30.446  3792  3792 I NeonYouTube: party typed "hotel cal": 12 songs
+01-02 09:23:32.888  3792  3792 I NeonYouTube: party: Erik added 1 songs from a list, in turns

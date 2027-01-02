@@ -1,0 +1,6 @@
+01-02 08:05:35.416  3196  3196 I NeonYouTube: card menu: Video Sh4pJYJOT7M (Card)
+01-02 08:05:35.706  3196  3196 I NeonYouTube: card menu marks: Move this row|Put in your row
+01-02 08:05:35.706  3196  3196 I NeonYouTube: card menu rows: Play|Play next|Save to Watch later|More like this|Not interested|Don't recommend Future and 2 more|Go to Future and 2 more|Add to queue|Save to a playlist on this TV|Listen (sound only)|Share|Leave out “Music videos”
+01-02 08:05:39.041  3196  3196 I NeonYouTube: card menu: closed by Back
+01-02 08:13:43.768  3196  3196 I NeonYouTube: up next in 9 s, over the video's end: 10Qwh-dSkss
+01-02 08:14:01.439  3196  3196 I NeonYouTube: up next: playing 10Qwh-dSkss
