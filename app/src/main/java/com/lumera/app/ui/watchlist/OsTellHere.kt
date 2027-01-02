@@ -1,8 +1,6 @@
 package com.lumera.app.ui.watchlist
 
 import android.content.Context
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -210,6 +208,18 @@ internal object OsTellHere {
         save(context)
     }
 
+    /** The CI's OS pass ("nt_here"): the name's light slowed down, its screen is caught every few seconds. */
+    @Volatile var slow = false
+
+    /** How lit the name is [ms] after its tube is struck: it catches twice, stands, and goes over into plain letters. */
+    internal fun tube(ms: Float): Float {
+        val at = floatArrayOf(0f, 70f, 150f, 240f, 310f, 460f, 1_700f, 2_600f)
+        val lit = floatArrayOf(0f, 0.9f, 0.15f, 0.7f, 0.3f, 1f, 1f, 0f)
+        if (ms <= 0f || ms >= at.last()) return 0f
+        val i = at.indexOfLast { it <= ms }
+        return lit[i] + (lit[i + 1] - lit[i]) * (ms - at[i]) / (at[i + 1] - at[i])
+    }
+
     fun open(context: Context, a: Ask) {
         android.util.Log.i(TAG, "tell me when it's here: open ${a.name}")
         HomeWatchingSource.open(context, a.profileId, ContinueEntry(a.id, a.type, a.name, a.poster, a.background, a.logo, 0f, false, null, null, System.currentTimeMillis()))
@@ -252,7 +262,7 @@ private fun HereCard(a: OsTellHere.Ask, modifier: Modifier) {
     val (name, rest) = remember(a.name) { OsTellHere.parts(a.name) }
     // The first time Home shows it, its name lights as the film's own does at its start: a tube that
     // catches, stands, and goes over into the card's plain letters
-    val glow = remember(a.play) { Animatable(0f) }
+    val glow = remember(a.play) { androidx.compose.runtime.mutableFloatStateOf(0f) }
     var whole by remember(a.play) { mutableStateOf(a.lit || OsAccess.reduceMotion) }
     var seen by remember(a.play) { mutableStateOf(false) }
     val screen = LocalView.current
@@ -260,7 +270,14 @@ private fun HereCard(a: OsTellHere.Ask, modifier: Modifier) {
         if (!seen || whole) return@LaunchedEffect
         delay(700)
         android.util.Log.i("NeonFilm", "tell me when it's here: its name lights")
-        glow.animateTo(0f, keyframes { durationMillis = 2_600; 0f at 0; 0.9f at 70; 0.15f at 150; 0.7f at 240; 0.3f at 310; 1f at 460; 1f at 1_700; 0f at 2_600 })
+        // (by the screen's own frames, not the system's animation speed: with that off it was lit and gone in one)
+        val from = androidx.compose.runtime.withFrameNanos { it }
+        val long = if (OsTellHere.slow) 14f else 1f
+        while (true) {
+            val ms = (androidx.compose.runtime.withFrameNanos { it } - from) / 1_000_000f / long
+            glow.floatValue = OsTellHere.tube(ms)
+            if (ms >= 2_600f) break
+        }
         whole = true
         OsTellHere.wasLit(context, a)
     }
@@ -278,7 +295,7 @@ private fun HereCard(a: OsTellHere.Ask, modifier: Modifier) {
                     )
                 }
                 // (the card goes dark for its sign: on the bright glass the light hardly read)
-                Spacer(Modifier.weight(1f).fillMaxHeight().graphicsLayer { alpha = (glow.value * 1.1f).coerceAtMost(1f) * 0.78f }.background(Color(0xFF050B1C)))
+                Spacer(Modifier.weight(1f).fillMaxHeight().graphicsLayer { alpha = (glow.floatValue * 1.1f).coerceAtMost(1f) * 0.78f }.background(Color(0xFF050B1C)))
             }
         }
     ) { _ ->
@@ -289,7 +306,7 @@ private fun HereCard(a: OsTellHere.Ask, modifier: Modifier) {
                 BoardWords(name, 19f, bold = true)
                 // (the tube's light in the air, close round it, and the tube itself)
                 if (!whole) for ((ink, blur) in listOf(NeonPalette.Cyan to 64f, NeonPalette.Cyan to 26f, Color(0xFFD9F8FF) to 9f)) BasicText(
-                    name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = glow.value },
+                    name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = glow.floatValue },
                     style = TextStyle(
                         fontFamily = LocalHomeLook.current.font, fontWeight = FontWeight.SemiBold, fontSize = 19.sp,
                         color = ink, shadow = Shadow(NeonPalette.Cyan, blurRadius = blur)

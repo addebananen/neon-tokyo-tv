@@ -1513,9 +1513,10 @@ if [ -z "$LITE" ]; then
     adb logcat -c
     key DPAD_CENTER
     for i in $(seq 1 30); do adb logcat -d -s NeonLive:I | grep -q " on from " && break; sleep 1; done
-    sleep 7
+    # (the test's archive is a few seconds long)
+    sleep 2
     adb exec-out screencap -p > "$OUT/live-match-on.png"
-    adb logcat -d -s NeonLive:I | grep "replay" | tail -n 3 >> "$OUT/match-ticket.txt"
+    adb logcat -d -s NeonLive:I | grep -E "replay|start over" | tail -n 4 >> "$OUT/match-ticket.txt"
     grep -q " on from " "$OUT/match-ticket.txt" || echo "::warning::the match's ticket never played on from where it was left"
   else
     adb exec-out screencap -p > "$OUT/live-match-ask.png"
@@ -2094,7 +2095,7 @@ adb shell settings put global animator_duration_scale 5; sleep 0.5
 key DPAD_DOWN; sleep 4
 adb exec-out screencap -p > "$OUT/home-morning-stub-lifted.png"
 # (the next stands on the film that came: whole for the first time, its name lights, once)
-adb shell input keyevent DPAD_DOWN; sleep 0.6; slow_caps slow-here 16
+adb shell input keyevent DPAD_DOWN; sleep 0.6; slow_caps slow-here 9
 adb shell settings put global animator_duration_scale 0; sleep 3
 adb exec-out screencap -p > "$OUT/home-morning-stub-focus.png"
 # (beside it the match left midway, its stub face down: OK turns the result over. The film that came

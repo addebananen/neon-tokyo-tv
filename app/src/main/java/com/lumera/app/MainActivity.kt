@@ -846,7 +846,7 @@ class MainActivity : ComponentActivity() {
         intent?.removeExtra("nt_tickets")
         if (intent?.getBooleanExtra("nt_stub", false) == true) com.lumera.app.ui.watchlist.OsMorningStub.demo = true
         intent?.removeExtra("nt_stub")
-        if (intent?.getBooleanExtra("nt_here", false) == true) com.lumera.app.ui.watchlist.OsTellHere.now = true
+        if (intent?.getBooleanExtra("nt_here", false) == true) { com.lumera.app.ui.watchlist.OsTellHere.now = true; com.lumera.app.ui.watchlist.OsTellHere.slow = true }
         intent?.removeExtra("nt_here")
         // A playlist and guide to open Live TV on (the CI's OS pass serves made-up channels)
         intent?.getStringExtra("nt_iptv")?.takeIf { it.isNotBlank() }?.let { url ->

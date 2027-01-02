@@ -240,6 +240,8 @@ fun LiveTvPlayer(
     // (in a match the steps stop at its goals, just before each: whose it is stands on the pill, a held
     // key rests there a moment, and the picture plays on from it. Never one still to come: [seenTo])
     var stepGoal by remember { mutableStateOf<OsLiveScore.Goal?>(null) }
+    // (when the archive was last asked)
+    val askedAt = remember { longArrayOf(0L) }
     val goalRest = remember { longArrayOf(0L) }
     val seenTo = remember { longArrayOf(0L) }
     var replaying by remember { mutableStateOf(false) }
@@ -373,6 +375,7 @@ fun LiveTvPlayer(
         fromStart = on.start
         behindMs = t - on.start
         replaying = false
+        askedAt[0] = t
         player.setMediaItem(MediaItem.fromUri(url))
         player.prepare()
         player.play()
@@ -404,6 +407,7 @@ fun LiveTvPlayer(
         fromStart = on.start
         behindMs = want
         replaying = true
+        askedAt[0] = t
         player.setMediaItem(MediaItem.fromUri(Catchup.fill(template, at, on.stop, t, target.catchupZone)))
         player.prepare()
         player.play()
@@ -457,8 +461,17 @@ fun LiveTvPlayer(
                 // The programme played from its start has caught up with its end: on live
                 if (state == Player.STATE_ENDED && fromStart != 0L) {
                     channels.getOrNull(index)?.let {
-                        Log.i("NeonLive", "start over: ended, back to live ${it.name}")
-                        tune(it)
+                        val t = System.currentTimeMillis()
+                        val at = t - behindMs
+                        val on = guide[it.epgId]?.firstOrNull { p -> p.start == fromStart }
+                        // (the archive gave less than the programme: on from where it stopped. Live instead,
+                        // with its score, gave a match away. Not for one that ends as soon as it is asked)
+                        val more = com.lumera.app.os.NeonOs.active && on != null && at < on.stop - 30_000L && behindMs > REPLAY_LIVE_EDGE_MS && t - askedAt[0] > 20_000L
+                        if (more && stepBy(it, 0L)) Log.i("NeonLive", "start over: the archive stopped short, asked on from ${hhmm(at)}")
+                        else {
+                            Log.i("NeonLive", "start over: ended, back to live ${it.name}")
+                            tune(it)
+                        }
                     }
                 } else if (state == Player.STATE_ENDED && com.lumera.app.os.NeonOs.active) ended++
             }
