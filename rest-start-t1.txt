@@ -1,0 +1,6 @@
+com.neontokyo.os/com.lumera.app.dream.NeonDreamService
+1
+2147483647
+-1
+--------- beginning of main
+12-31 12:50:01.523  3764  3847 I OsRest  : screensaver is Neon's (was com.google.android.deskclock/com.android.deskclock.Screensaver)

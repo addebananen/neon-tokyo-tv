@@ -1,0 +1,32 @@
+from the phone remote: {"result":"ok","url":"http://10.0.2.15:8111/hbkvs"}
+01-01 16:25:19.057  3783  3783 I WatchMatch: sheet: open http://10.0.2.15:8111/hbkvs
+01-01 16:25:54.001  3783  3783 I WatchMatch: mood Comedy
+01-01 16:25:54.643  3783 13476 I WatchMatch: from the film app's Home rows: 16
+01-01 16:25:54.643  3783 13476 I WatchMatch: pile: 108 (movie, Comedy)
+pile starts: tt45368240 tt39313557 tt11995650 tt39396318
+  You Can See Everything 2026 ['Documentary', 'Biography'] 7.9
+  Bara till jul 2026 ['Comedy', 'Romance'] 
+  I Play Rocky 2026 ['Biography', 'Drama'] 
+  Permafrost 2026 ['Action', 'Comedy'] 5.9
+poster through the box: 200 262540
+undo gave back: tt11995650
+match for the phones: I Play Rocky
+{"ok":true}
+01-01 16:03:08.277  3783  3783 I HandoffOpen: page of tt0816692 shown (was menu)
+01-01 16:03:18.708  3783  3783 I HandoffOpen: page up: tt0816692
+01-01 16:26:35.603  3783  3783 I HandoffOpen: page of tt11995650 (movie) opened
+01-01 16:26:44.458  3783  3783 I HandoffOpen: page of tt11995650 shown (was menu)
+01-01 16:26:02.617  3783 14041 I WatchMatch: Sara joined (2 in the room)
+01-01 16:26:02.644  3783 14042 I WatchMatch: Mia joined (3 in the room)
+01-01 16:26:04.993  3783  3783 I WatchMatch: sky: 5 stars
+01-01 16:26:05.029  3783  3783 I WatchMatch: sheet: 3 phones, 6 swiped, 2 close
+01-01 16:26:09.993  3783  3783 I WatchMatch: sky: 6 stars
+01-01 16:26:10.018  3783  3783 I WatchMatch: sheet: 3 phones, 8 swiped, 3 close
+01-01 16:26:15.629  3783 14126 I WatchMatch: a swipe taken back
+01-01 16:26:15.995  3783 14130 I WatchMatch: match: I Play Rocky (tt11995650)
+01-01 16:26:20.040  3783  3783 I WatchMatch: sky: 7 stars
+01-01 16:26:21.160  3783  3783 I WatchMatch: sheet: 3 phones, 9 swiped, 2 close
+01-01 16:26:21.161  3783  3783 I WatchMatch: match drawn I Play Rocky
+01-01 16:26:22.364  3783  3783 I WatchMatch: match lit
+01-01 16:26:35.572  3783  3783 I WatchMatch: open I Play Rocky on the TV
+01-01 16:26:36.371  3783  3783 I WatchMatch: sheet: closed

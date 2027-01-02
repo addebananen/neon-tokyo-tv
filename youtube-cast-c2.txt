@@ -1,0 +1,25 @@
+01-01 16:06:05.058  3783  4172 W DialServer: SSDP stopped: setsockopt failed: ENODEV (No such device)
+01-01 16:06:09.079  3783  4172 I DialServer: SSDP listening as Neon Tokyo
+01-01 16:06:09.843  3783  4172 W DialServer: SSDP stopped: Socket closed
+01-01 16:06:09.843  3783  4172 I DialServer: SSDP listening as Neon Tokyo
+01-01 16:06:40.009  3783  4172 W DialServer: SSDP stopped: Socket closed
+01-01 16:06:40.014  3783  4172 I DialServer: SSDP listening as Neon Tokyo
+Application-URL: http://10.0.2.15:56790/apps/
+<friendlyName>Neon Tokyo</friendlyName>
+<state>stopped</state>
+launch: 201
+<state>running</state>
+01-01 16:06:05.058  3783  4172 W DialServer: SSDP stopped: setsockopt failed: ENODEV (No such device)
+01-01 16:06:09.079  3783  4172 I DialServer: SSDP listening as Neon Tokyo
+01-01 16:06:09.843  3783  4172 W DialServer: SSDP stopped: Socket closed
+01-01 16:06:09.843  3783  4172 I DialServer: SSDP listening as Neon Tokyo
+01-01 16:06:39.751  3783  4175 E LoungeService: Software caused connection abort
+01-01 16:06:40.009  3783  4172 W DialServer: SSDP stopped: Socket closed
+01-01 16:06:40.014  3783  4172 I DialServer: SSDP listening as Neon Tokyo
+01-01 16:07:22.239  3783  7937 I DialServer: YouTube launched from a phone, pairing code sent
+01-01 16:07:22.319  3783  7938 I YtCast  : phone joined from Cast
+01-01 16:07:25.158  3783  4172 W DialServer: SSDP stopped: Socket closed
+01-01 16:07:25.159  3783  4172 I DialServer: SSDP listening as Neon Tokyo
+01-01 16:07:51.666  3783  6549 I YtCast  : pairing code shown
+01-01 16:07:51.667  3783  3783 I YtCast  : link screen drawn
+01-01 16:07:54.992  3783  4175 E LoungeService: Software caused connection abort
