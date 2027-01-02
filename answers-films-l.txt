@@ -1,0 +1,2 @@
+arrow: 10 presses, half within 523 ms, 95 of 100 within 586, slowest 586 on MainActivity (its own work: half 2, 95 of 100 within 25), its frame begun: half 226, 95 of 100 within 299
+0 buttons gave under a press

@@ -1,0 +1,9 @@
+12-31 13:11:52.707  3375  3375 I NeonMoments: corner film: into the corner
+12-31 13:11:53.232  3375  3375 I NeonMoments: corner film: playing in the corner (Tokyo Nights)
+12-31 13:11:55.257  3375  3375 I NeonMoments: corner film: the page has the focus
+12-31 13:12:22.484  3375  3375 I NeonMoments: corner film: full screen
+12-31 13:12:41.192  3375  3375 I NeonMoments: corner film: into the corner
+12-31 13:12:41.741  3375  3375 I NeonMoments: corner film: playing in the corner (Tokyo Nights)
+12-31 13:12:42.931  3375  3375 I NeonMoments: corner film: the page has the focus
+12-31 13:12:47.318  3375  3375 I NeonMoments: corner film: stopped (Back held)
+12-31 13:12:47.319  3375  3375 I NeonMoments: corner film: notice stopped at 0:50

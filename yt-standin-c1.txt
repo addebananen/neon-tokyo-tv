@@ -1,0 +1,10 @@
+12-31 12:51:17.888  3431  3431 I NeonYouTube: stand-in on: http://localhost:8091/standin.mp4 board=true subtitles=true
+12-31 12:51:48.470  3431  3431 I NeonYouTube: card menu rows: Play|Play next|Save to Watch later|More like this|Not interested|Don't recommend Don't Tell Comedy|Go to Don't Tell Comedy|Add to queue|Save to a playlist on this TV|Listen (sound only)|Share
+12-31 12:51:54.923  3431  3431 I NeonYouTube: stand-in for dQw4w9WgXcQ: http://localhost:8091/standin.mp4
+12-31 12:51:55.380  3431  3431 I NeonYouTube: picture: a surface of its own, at the back of the window
+12-31 12:52:01.685  3431  3431 I NeonYouTube: frame rate dQw4w9WgXcQ: 30.000 fps (measured from 29 fps frames), 960x540
+12-31 12:52:01.686  3431  3431 I NeonYouTube: frame rate: UCuAXFkgsw1L7xaCfnd5JJOw's 30 fps videos run at 30.000
+12-31 12:52:01.688  3431  3431 I NeonYouTube: frame rate dQw4w9WgXcQ: 30.000 fps, the TV's mode stays
+--------- beginning of main
+--------- beginning of system
+12-31 12:52:01.688  3431  3431 I NeonMode: youtube 60.000008fps dv=false: 60.000004Hz -> 60.000004Hz (1920x1080)

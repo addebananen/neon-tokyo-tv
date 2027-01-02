@@ -1,0 +1,4 @@
+OK down: 2 presses, half within 184 ms, 95 of 100 within 184, slowest 184 on the Control Center (its own work: half 2, 95 of 100 within 2), its frame begun: half 42, 95 of 100 within 42, no button gave under 2
+arrow: 9 presses, half within 392 ms, 95 of 100 within 4015, slowest 4015 on the Control Center (its own work: half 0, 95 of 100 within 7), its frame begun: half 12, 95 of 100 within 962
+Back: 1 presses, half within 1472 ms, 95 of 100 within 1472, slowest 1472 on the Control Center (its own work: half 1, 95 of 100 within 1), its frame begun: half 30, 95 of 100 within 30
+0 buttons gave under a press

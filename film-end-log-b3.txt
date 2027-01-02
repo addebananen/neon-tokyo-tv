@@ -1,0 +1,5 @@
+12-31 12:58:22.156  3399  3399 I NeonMoments: film end: credits scenes none
+12-31 12:58:22.160  3399  3399 I NeonMoments: film end: 12 titles like it
+12-31 12:58:43.745  3399  3399 I NeonMoments: film end shown: 12 to offer
+--------- beginning of system
+12-31 12:58:57.648  3399  3399 I NeonRatings: rated movie (no id): Love it, not kept

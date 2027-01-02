@@ -1,0 +1,8 @@
+--------- beginning of main
+--------- beginning of system
+12-31 12:53:45.282  3168  3168 I NeonMore: focus Dune: Part Two
+12-31 12:53:49.023  3168  3168 I NeonMore: open Dune: Part Two
+12-31 12:53:45.282  3168  3168 I NeonMore: focus Dune: Part Two
+12-31 12:53:49.023  3168  3168 I NeonMore: open Dune: Part Two
+12-31 12:54:13.715  3168  3168 I NeonMore: focus Timothée Chalamet
+12-31 12:54:16.273  3168  3168 I NeonMore: open Timothée Chalamet

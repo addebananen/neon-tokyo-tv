@@ -1,0 +1,5 @@
+--------- beginning of system
+--------- beginning of main
+01-02 13:03:24.740  9242  9242 I SwitcherShots: In front: com.google.android.youtube.tv
+01-02 13:03:46.979  9242  9242 I SwitcherShots: In front: com.android.vending
+01-02 13:03:57.070  9242  9242 I SwitcherShots: In front: com.android.tv.settings (no card)

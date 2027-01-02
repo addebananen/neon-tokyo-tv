@@ -1,0 +1,7 @@
+12-31 12:57:10.913 17082 17082 I NeonYouTube: explore: News 3 rows of 4
+12-31 12:57:10.914 17082 17082 I NeonYouTube: explore: Sports 3 rows of 4
+12-31 12:57:12.481 17082 17082 I NeonYouTube: explore: Gaming given a second row from a search
+12-31 12:57:12.481 17082 17082 I NeonYouTube: explore: Gaming 2 rows of 2
+12-31 12:57:12.481 17082 17082 I NeonYouTube: explore: Music 1 rows of 4
+12-31 12:57:30.620 17082 17082 I NeonYouTube: Nature, All: 55 in Wildlife, Documentaries, The ocean
+12-31 12:57:45.413 17082 17082 I NeonYouTube: Nature, Long: 55 in Wildlife, Documentaries, The ocean

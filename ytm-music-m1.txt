@@ -1,0 +1,18 @@
+--------- beginning of main
+--------- beginning of system
+12-31 12:51:05.514  3872  4084 I NeonYtMusic: home: 11 shelves, 11 of the home's own in 5 parts (Throwbacks, New Year's Eve celebrations, Irresistible sing-alongs, Today's biggest hits, Feeling happy, Pump it up, All-time essentials, New releases, Song mixes, Featured playlists for you, Trending songs for you)
+12-31 12:51:08.135  3872  3921 I NeonYtMusic: page VLRDCLAK5uy_nZiG9ehz_MQoWQxY5yElsLHCcG0tv9PRg: 20 more songs in 1 parts
+12-31 12:51:08.136  3872  3921 I NeonYtMusic: page VLRDCLAK5uy_nZiG9ehz_MQoWQxY5yElsLHCcG0tv9PRg (Playlist): 'Classic Rock's Greatest Hits', 120 songs, 0 shelves
+12-31 12:51:23.874  3872  4057 I NeonYtMusic: home (New releases): 3 shelves (Albums & singles, Music videos, New releases)
+12-31 12:51:36.414  3872  4059 I NeonYtMusic: search 'a night at the opera queen': Top result 1, Songs 20, Videos 3, Albums 3, Artists 3, Playlists 4
+12-31 12:51:36.414  3872  3872 I NeonYtMusic: ytm_album 'a night at the opera queen': MPREb_eEpQf8QskKl
+12-31 12:51:42.334  3872  4191 I NeonYtMusic: page MPREb_eEpQf8QskKl (Album): 'A Night At The Opera', 12 songs, 2 shelves
+12-31 12:52:00.070  3872  4059 I NeonYtMusic: page UCEPMVbUzImPl4p8k4LkGevA (Artist): 'Queen', 5 songs, 8 shelves
+12-31 12:53:31.872  3872  4191 I NeonYtMusic: page MPREb_G2qv7fjdXPf (Album): 'God is Good', 10 songs, 0 shelves
+12-31 12:53:33.556  3872  4059 I NeonYtMusic: search 'queen': Top result 4, Songs 20, Videos 3, Albums 3, Artists 3, Playlists 6
+12-31 12:53:33.724  3872  3872 I NeonYtMusic: ytm_artist 'queen': UCEPMVbUzImPl4p8k4LkGevA
+12-31 12:53:47.431  3872  4057 I NeonYtMusic: lengths: 4 of 4 songs
+12-31 12:53:48.314  3872  4059 I NeonYtMusic: radio from cQfpqEWIwow: 49 songs, 49 records (Bohemian Rhapsody (Live Aid) / Queen, The Final Countdown / Europe, Don't Stop Believin' [2022 Remaster] (Live at The Summit, Houston, Texas, November 6, 1981) / Journey)
+12-31 12:53:49.311  3872  4059 I NeonYtMusic: page VLOLAK5uy_k1shthGfZd9raDVyW94KdQI-Mv1zbvGsQ: 48 more songs in 1 parts
+12-31 12:53:49.322  3872  4059 I NeonYtMusic: page VLOLAK5uy_k1shthGfZd9raDVyW94KdQI-Mv1zbvGsQ (Playlist): 'Top songs', 148 songs, 0 shelves
+12-31 12:54:05.799  3872  4191 I NeonYtMusic: page MPREb_nXWYOwDSfGr (Album): 'Slightly Mad', 12 songs, 0 shelves

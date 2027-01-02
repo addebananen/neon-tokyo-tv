@@ -1,0 +1,51 @@
+--------- beginning of main
+--------- beginning of system
+01-02 13:04:57.237  9242  9242 I PlaneSurface: let go
+01-02 13:04:57.450  9242  9373 I NeonGlass: surface gone
+01-02 13:04:57.475  9242  9242 I PlaneSurface: let go
+01-02 13:04:58.026  9242  9242 I NeonOverlay: Connected, chords on, keys on their own thread
+01-02 13:04:59.029  9242  9242 I NeonOverlay: in front as the service came up: com.android.tv.settings
+01-02 13:05:00.510  9242  9242 I SwitcherShots: In front: com.google.android.youtube.tv
+01-02 13:05:15.481  9242  9242 I SwitcherShots: Home over com.google.android.youtube.tv: its picture now
+01-02 13:05:15.522  9242  9242 I AppLeave: Home down, a first
+01-02 13:05:15.647  9242  9242 I AppLeave: Home zooms out of com.google.android.youtube.tv (waited 75 ms)
+01-02 13:05:15.647  9242  9242 I AppLeave: no system transition
+01-02 13:05:15.925  9242 11497 I NeonGlass: drawn by Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)) (a still redrawn when its light changes)
+01-02 13:05:16.580  9242  9242 I SwitcherShots: In front: com.neontokyo.os (no card)
+01-02 13:05:17.530  9242 11494 I NeonGlass: NeonGlass running (set up in 1934 ms, the film waited 1722 ms, off the main thread)
+01-02 13:05:17.677  9242 11497 I NeonGlass: tide shaders ready
+01-02 13:05:19.140  9242 11497 I NeonGlass: surface 1920x1080
+01-02 13:05:22.484  9242 11497 I NeonGlass: first frame on the surface (relit true)
+01-02 13:05:23.647  9242 11497 I NeonGlass: tide depth asked (1163 ms after the first frame)
+01-02 13:05:23.752  9242  9242 I PlaneSurface: showing 2131755026
+01-02 13:05:39.202  9242 11497 I NeonGlass: tide depth ready (16 strips)
+01-02 13:05:51.281  9242  9242 I SwitcherShots: In front: com.google.android.youtube.tv
+01-02 13:05:55.041  9242  9242 I PlaneSurface: let go
+01-02 13:05:55.634  9242  9242 I PlaneSurface: let go
+01-02 13:05:55.660  9242 11497 I NeonGlass: surface gone
+01-02 13:06:01.377  9242  9242 I SwitcherShots: Home over com.google.android.youtube.tv: its picture now
+01-02 13:06:01.418  9242  9242 I AppLeave: Home down, a first (45897 ms after the last)
+01-02 13:06:01.542  9242  9242 I AppLeave: Home press one (as pressed)
+01-02 13:06:01.554  9242  9242 I AppLeave: Home zooms out of com.google.android.youtube.tv (waited 12 ms)
+01-02 13:06:01.555  9242  9242 I AppLeave: no system transition
+01-02 13:06:01.771  9242 11497 I NeonGlass: surface 1920x1080
+01-02 13:06:01.808  9242 11497 I NeonGlass: first frame on the surface (relit true)
+01-02 13:06:04.574  9242  9242 I AppLeave: Home down, the second (260 ms after the last)
+01-02 13:06:04.577  9242  9242 I SwitcherShots: In front: com.neontokyo.os (no card)
+01-02 13:06:09.493  9242  9242 I AppLeave: Home press one (7952 ms after the last)
+01-02 13:06:13.853  9242  9242 I PlaneSurface: showing 2131755026
+01-02 13:06:38.209  9242  9242 I PlaneSurface: showing 2131755026
+01-02 13:07:07.449  9242  9242 I SwitcherShots: In front: com.neontokyo.os
+01-02 13:07:07.463  9242  9242 I PlaneSurface: let go
+01-02 13:07:07.576  9242 11497 I NeonGlass: surface gone
+01-02 13:07:08.841  9242  9242 I PlaneSurface: let go
+01-02 13:07:08.957  9242  9242 I SwitcherShots: Home over com.neontokyo.os: its picture now
+01-02 13:07:09.330  9242  9242 I AppLeave: Home down, a first
+01-02 13:07:09.656  9242  9242 I AppLeave: Home press one (as pressed)
+01-02 13:07:09.656  9242  9242 I AppLeave: Home zooms out of com.neontokyo.os (waited 0 ms)
+01-02 13:07:09.656  9242  9242 I AppLeave: no system transition
+01-02 13:07:09.758  9242 11497 I NeonGlass: surface 1920x1080
+01-02 13:07:09.807  9242 11497 I NeonGlass: first frame on the surface (relit true)
+01-02 13:07:14.353  9242  9242 I SwitcherShots: In front: com.neontokyo.os (no card)
+01-02 13:07:18.977  9242  9242 I PlaneSurface: showing 2131755026
+01-02 13:07:23.925  9242  9242 I PlaneSurface: showing 2131755026

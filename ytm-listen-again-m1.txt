@@ -1,0 +1,13 @@
+12-31 13:02:37.922  3872  3872 I NeonYouTube: listen again: Fly-Day Chinatown is a guest's, not kept
+12-31 13:03:08.550  3872  3872 I NeonYouTube: listen again: Mr. Blue Sky kept, 6 songs
+12-31 13:05:12.407  3872  3872 I NeonYouTube: listen again: Bohemian Rhapsody kept, 6 songs
+12-31 13:05:35.597  3872  3872 I NeonYouTube: listen again: Dream On is a guest's, not kept
+12-31 12:51:05.839  3872  3872 I NeonYouTube: music rows=18 (YouTube Music 11)
+12-31 12:51:24.167  3872  3872 I NeonYouTube: music rows=3 (YouTube Music 3)
+12-31 13:05:53.832 11792 11792 I NeonYouTube: music rows=18 (YouTube Music 12)
+12-31 13:05:59.862 11792 11937 I NeonYouTube: quick picks: 20 songs from the radios of Queen, TOTO, Electric Light Orchestra
+12-31 13:05:59.862 11792 11937 I NeonYouTube: quick picks: 1 familiar songs among them
+12-31 13:05:28.469  3872 10598 I NeonYtMusic: radio from yZR4zH9Zy34: 49 songs, 48 records (Crazy / Aerosmith, We Are the Champions / Queen, Don't Stop Believin' / Journey)
+12-31 13:05:58.903 11792 11941 I NeonYtMusic: radio from aQUlA8Hcv4s: 49 songs, 0 records (Livin' Thing (Official Video) / Electric Light Orchestra, I Get Around (Lyric Video) / The Beach Boys, Queen and David Bowie - Under Pressure (Official Video) / Queen)
+12-31 13:05:59.620 11792 11941 I NeonYtMusic: radio from fJ9rUzIMcZQ: 49 songs, 0 records (Killer Queen / Queen, Dream On (2024 Mix) / Aerosmith, The Beatles - Let It Be (Official Music Video) / The Beatles)
+12-31 13:05:59.860 11792 11937 I NeonYtMusic: radio from FTQbiNvZqaY: 49 songs, 0 records (Rosanna (Official HD Video) / Toto, Every Breath You Take Video / The Police, Baby Come Back / Player)
