@@ -238,7 +238,7 @@ object Sentence {
     private val profile = re("^(?:byt(?: till)?(?: profil(?:en)?)?(?: till)?|switch to|change to|switch profile to|det är (?=\\p{L}+ (?:här|som tittar)$))\\b ?(.+)$")
     /** What one says to somebody, not to a machine. All of it has to be just that: "hej, pausa" is a pause. */
     private val chats = listOf(
-        Ask.Chats.Thanks to re("^(?:tack|tackar|tusen tack|thanks|thank you|thank you so much|cheers)(?: (?:så mycket|så hemskt mycket|snälla|ska du ha|för hjälpen|för det|for that|so much|a lot|du|kompis|buddy))*$"),
+        Ask.Chats.Thanks to re("^(?:tack|tackar|tusen tack|thanks|thank you|thank you so much|cheers)(?: (?:så (?:hemskt |väldigt |jätte ?)?mycket|jätte ?mycket|snälla|ska du ha|för hjälpen|för det|for that|so much|a lot|du|kompis|buddy))*$"),
         Ask.Chats.Hello to re("^(?:hej|hejsan|hallå|tjena|tja|tjo|tjenare|hej hej|god kväll|god middag|hi|hello|hey|hi there|hello there|good evening|what's up)(?: (?:på dig|där|du|kompis|buddy|there|bluey|hana|ren|kai))*$"),
         Ask.Chats.HowAreYou to re("^(?:hur mår du|hur är det(?: med dig)?|hur är läget|läget|hur har du det|how are you(?: doing)?|how's it going|are you ok)(?: (?:idag|ikväll|today|tonight))?$"),
         Ask.Chats.Love to re("^(?:jag (?:älskar|gillar) dig(?: (?:så mycket|mest))?|puss|puss på dig|i love you(?: so much)?|i like you|love you)$"),

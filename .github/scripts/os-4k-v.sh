@@ -16,8 +16,8 @@ v_ask() {
   v_say assist:say "$1"
   v_wait "$2 in " "$b" 20 || fail "\"$1\" was not taken for $2: $(adb logcat -d -s NeonAssist:I | tail -n 1)"
   # (the words come after what it does first; told in the log as they stand)
-  # (what opens brings itself: no words then)
-  [ "$2" = Play ] || v_wait "the words stand" "$w" 12 || echo "::warning::no words stood for \"$1\""
+  # (what opens brings itself, and what was not to be done is left alone: no words then)
+  [ "$2" = Play ] || [ "$2" = Never ] || v_wait "the words stand" "$w" 12 || echo "::warning::no words stood for \"$1\""
   sleep "${4:-2}"
   [ -n "${3:-}" ] && v_shot "$3"
   return 0
@@ -92,12 +92,13 @@ v_say assist:face off
 
 # ---- The widget's week, and the page in Settings ----
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel settings:Voice > /dev/null 2>&1
-sleep 24; v_shot rost-installningar
-adb shell input keyevent DPAD_DOWN; sleep 1; adb shell input keyevent DPAD_CENTER; sleep 4; v_shot rost-valj-rost
+# (right after a film the emulator's graphics stood still for 24 s, run 1206)
+sleep 45; v_shot rost-installningar
+adb shell input keyevent DPAD_DOWN; sleep 5; adb shell input keyevent DPAD_CENTER; sleep 4; v_shot rost-valj-rost
 # (its PC stands last on the page)
 adb shell input keyevent BACK; sleep 3
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel settings:Voice > /dev/null 2>&1; sleep 8
-for _ in 1 2 3 4 5 6 7 8 9 10 11; do adb shell input keyevent DPAD_DOWN; sleep 0.4; done; sleep 2
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel settings:Voice > /dev/null 2>&1; sleep 15
+for _ in 1 2 3 4 5 6 7 8 9 10 11; do adb shell input keyevent DPAD_DOWN; sleep 0.4; done; sleep 15
 adb shell input keyevent DPAD_CENTER; sleep 4; v_shot rost-koppla-datorn
 v_say assist:face "pc 482913"; sleep 3; v_shot rost-din-dator-siffror; v_say assist:face "pc"; sleep 3; v_shot rost-din-dator; v_say assist:face off; sleep 1
 adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 3

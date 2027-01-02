@@ -69,7 +69,7 @@ class AssistTest {
     @Test fun aKindWordIsNotACommand() {
         fun k(t: String) = (ask(t).ask as? Ask.Chat)?.about
         mapOf(
-            "Tack!" to Ask.Chats.Thanks, "tack så mycket" to Ask.Chats.Thanks, "Thank you" to Ask.Chats.Thanks, "Hej!" to Ask.Chats.Hello, "hej på dig" to Ask.Chats.Hello,
+            "Tack!" to Ask.Chats.Thanks, "tack så mycket" to Ask.Chats.Thanks, "tack så jättemycket" to Ask.Chats.Thanks, "Thank you" to Ask.Chats.Thanks, "Hej!" to Ask.Chats.Hello, "hej på dig" to Ask.Chats.Hello,
             "Hur mår du?" to Ask.Chats.HowAreYou, "Du är så gullig" to Ask.Chats.Sweet, "vad söt du är" to Ask.Chats.Sweet, "you're the best" to Ask.Chats.Sweet, "Jag älskar dig" to Ask.Chats.Love,
             "Vem är du?" to Ask.Chats.Who, "dansa" to Ask.Chats.Dance, "Berätta ett skämt" to Ask.Chats.Joke, "ett skämt till" to Ask.Chats.Joke, "tell me a joke" to Ask.Chats.Joke, "Hej då" to Ask.Chats.Bye, "vi ses imorgon" to Ask.Chats.Bye,
             "Gott nytt år!" to Ask.Chats.Party, "jag fyller år idag" to Ask.Chats.Party, "jag är så trött" to Ask.Chats.Tired, "du är dum" to Ask.Chats.Bad

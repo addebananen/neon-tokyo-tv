@@ -327,6 +327,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var showTurn by remember { mutableStateOf(false) }
     LaunchedEffect(showTurn) { if (showTurn) try { playDayTurn(appContext) } finally { showTurn = false } }
     var settingsAt by remember { mutableStateOf<OsSetPage?>(null) }
+    // (a page of it asked for while it stands open, by voice or from the Control Center: it opens anew there)
+    var settingsAsked by remember { mutableIntStateOf(0) }
     var settingsReturn by remember { mutableStateOf<OsSetPage?>(null) }
     var settingsReturning by remember { mutableStateOf(false) }
     // (and the Today panel, where the weather's town is chosen, opened from Settings › General)
@@ -971,12 +973,13 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             "inputs" -> showInputs = true
             "bluetooth" -> showBluetooth = true
             // (the OS has it as a page of its own Settings, round 67; the classic Home keeps its panel)
-            "motion" -> if (com.lumera.app.os.NeonOs.active) { settingsReturning = false; settingsAt = OsSetPage.Motion; showSettings = true } else showMotion = true
+            "motion" -> if (com.lumera.app.os.NeonOs.active) { settingsReturning = false; settingsAt = OsSetPage.Motion; if (showSettings) settingsAsked++; showSettings = true } else showMotion = true
             "updates" -> showUpdates = true
             // "settings", or "settings:video" for a page of it
             else -> if (com.lumera.app.os.NeonOs.active && panel.startsWith("settings")) {
                 settingsReturning = false
                 settingsAt = OsSetPage.of(panel.substringAfter(':', ""))
+                if (showSettings) settingsAsked++
                 showSettings = true
             }
         }
@@ -1880,7 +1883,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         }
         if (showSettings && com.lumera.app.os.NeonOs.active) {
             val lookName = remember { wornLookName(appContext, profile) }
-            OsSettingsSheet(
+            key(settingsAsked) { OsSettingsSheet(
                 start = settingsAt,
                 lookName = lookName,
                 onPanel = { which, at ->
@@ -1900,7 +1903,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 },
                 onWelcome = { showSettings = false },
                 onDone = { showSettings = false }
-            )
+            ) }
         }
         pinning?.let { app ->
             PinToHomeDialog(app, slots, onPick = { index ->
