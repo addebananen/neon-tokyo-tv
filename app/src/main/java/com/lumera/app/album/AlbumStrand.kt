@@ -28,13 +28,14 @@ internal class Strand<T : Strand.Thing>(
     private var push = 0f
     private var pace = 0f
 
-    fun shove(by: Float) { push = (push + by).coerceIn(-span * 1.5f, span * 1.5f) }
+    /** By so much; how much more it then has to go than before. */
+    fun shove(by: Float): Float { val was = push; push = (push + by).coerceIn(-span * 1.5f, span * 1.5f); return push - was }
 
     /** On to where [middle] of the next thing ([by] 1) or the one before (-1) stands in the middle of the screen. */
-    fun shoveTo(by: Int, middle: (T) -> Float) {
+    fun shoveTo(by: Int, middle: (T) -> Float): Float {
         val to = offset + push + span / 2
         val next = if (by > 0) things.firstOrNull { it.at + middle(it) > to + span * 0.06f } else things.lastOrNull { it.at + middle(it) < to - span * 0.06f }
-        shove(if (next != null) next.at + middle(next) - to else by * span * 0.5f)
+        return shove(if (next != null) next.at + middle(next) - to else by * span * 0.5f)
     }
 
     /** Where [t] begins on the screen now. */

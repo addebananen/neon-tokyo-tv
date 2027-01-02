@@ -1221,7 +1221,7 @@ class YouTubeActivity : ComponentActivity() {
                     val added = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         runCatching {
                             val copy = java.io.File(f.file).copyTo(java.io.File(cacheDir, "frame-${f.key}.jpg"), overwrite = true)
-                            com.lumera.app.album.AlbumStore.add(applicationContext, copy, copy.name, f.key)
+                            com.lumera.app.album.AlbumStore.add(applicationContext, copy, copy.name, f.key, from = f.video.title)
                         }.getOrNull()
                     }
                     when (added) {

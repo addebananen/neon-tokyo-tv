@@ -38,7 +38,9 @@ internal class Photo(
     /** Which [AlbumFaces.FINDER] looked for its faces: an older one is asked again. */
     @Volatile var finder: Int = 0,
     /** Those in it whose faces can't be seen, a cat or two with their backs to one, four figures each: as [faces], then the [AlbumFolk.Body.kind]. */
-    @Volatile var others: FloatArray? = null
+    @Volatile var others: FloatArray? = null,
+    /** What it was kept out of, a film or a video or a game, as it is told; null for a picture of one's own. */
+    @Volatile var from: String? = null
 ) {
     val aspect: Float get() = w.toFloat() / h
     val upright: Boolean get() = h > w
@@ -59,7 +61,7 @@ internal class Photo(
     fun seen(other: Photo) { fx = other.fx; fy = other.fy; busy = other.busy; faces = other.faces; others = other.others; finder = other.finder }
 
     /** The same picture in the file it is kept in, or drawn smaller ([k]) from another file of it. */
-    fun kept(file: File, k: Float = 1f) = Photo(id, file, (w * k).toInt().coerceAtLeast(1), (h * k).toInt().coerceAtLeast(1), taken, added, fx, fy, tone, sharp, corners, shot, busy, faces, hues, finder, others)
+    fun kept(file: File, k: Float = 1f) = Photo(id, file, (w * k).toInt().coerceAtLeast(1), (h * k).toInt().coerceAtLeast(1), taken, added, fx, fy, tone, sharp, corners, shot, busy, faces, hues, finder, others, from)
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("file", file.name); put("w", w); put("h", h)
@@ -71,6 +73,7 @@ internal class Photo(
         hues?.let { b -> put("hues", JSONArray().also { a -> b.forEach { a.put((it * 1000).toInt()) } }) }
         others?.let { b -> put("others", JSONArray().also { a -> b.forEachIndexed { i, v -> a.put((if (i % 4 == 3) v else v * 10_000).toInt()) } }) }
         put("finder", finder)
+        from?.let { put("from", it) }
         put("tone", tone); put("sharp", sharp.toDouble())
         put("corners", JSONArray().also { a -> corners.forEach { a.put((it * 1000).toInt()) } })
     }
@@ -109,7 +112,8 @@ internal class Photo(
                 o.optJSONArray("faces")?.takeIf { it.length() >= 3 }?.let { b -> FloatArray(b.length() / 3 * 3) { b.optInt(it) / 10_000f } },
                 o.optJSONArray("hues")?.takeIf { it.length() == LIGHTS }?.let { b -> FloatArray(LIGHTS) { b.optInt(it) / 1000f } },
                 o.optInt("finder"),
-                o.optJSONArray("others")?.takeIf { it.length() >= 4 }?.let { b -> FloatArray(b.length() / 4 * 4) { i -> if (i % 4 == 3) b.optInt(i).toFloat() else b.optInt(i) / 10_000f } }
+                o.optJSONArray("others")?.takeIf { it.length() >= 4 }?.let { b -> FloatArray(b.length() / 4 * 4) { i -> if (i % 4 == 3) b.optInt(i).toFloat() else b.optInt(i) / 10_000f } },
+                o.optString("from").ifBlank { null }
             )
         }
     }
@@ -210,7 +214,7 @@ internal class AlbumDeck(photos: List<Photo>, order: AlbumOrder, now: Long, priv
             // (the days worked out once, each moment looked at once: asked anew at every comparison, a large
             // album's opening waited a third of a second for it, critic round 27)
             val days = daysOf(now)
-            val (these, rest) = moments.partition { yearsAgo(it.first().taken, days) != null }
+            val (these, rest) = moments.partition { it.first().from == null && yearsAgo(it.first().taken, days) != null }
             return (these + rest).flatten()
         }
 
@@ -260,7 +264,7 @@ internal class AlbumDeck(photos: List<Photo>, order: AlbumOrder, now: Long, priv
             fun on(t: Long): Pair<Int, Int> { cal.timeInMillis = t; val m = cal.get(java.util.Calendar.MONTH); return cal.get(java.util.Calendar.YEAR) to DAYS_TO[m] + cal.get(java.util.Calendar.DAY_OF_MONTH).let { if (m == 1) min(it, 28) else it } }
             val (year, day) = on(now)
             class Dated(val p: Photo, val year: Int, val off: Int)
-            val dated = photos.filter { it.taken in 1..now }.map { p ->
+            val dated = photos.filter { it.taken in 1..now && it.from == null }.map { p ->
                 val (y, d) = on(p.taken)
                 // (the turn of the year in the middle of these days: 2 January belongs to the evening before it)
                 val off = d - day
@@ -281,7 +285,7 @@ internal class AlbumDeck(photos: List<Photo>, order: AlbumOrder, now: Long, priv
             val cal = java.util.Calendar.getInstance()
             fun on(t: Long): Pair<Int, Int> { cal.timeInMillis = t; return cal.get(java.util.Calendar.YEAR) to cal.get(java.util.Calendar.MONTH) }
             val (year, month) = on(now)
-            return photos.filter { it.taken in 1..now }.groupBy { on(it.taken) }.filterKeys { it.second == month && it.first < year }
+            return photos.filter { it.taken in 1..now && it.from == null }.groupBy { on(it.taken) }.filterKeys { it.second == month && it.first < year }
                 .map { (at, those) -> Then(at.first, year - at.first, false, those.sortedBy { it.taken }) }.sortedBy { it.year }
         }
 

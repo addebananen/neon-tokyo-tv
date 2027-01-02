@@ -29,7 +29,7 @@ internal object AlbumCards {
     private fun key(view: AlbumView, photos: List<Photo>) = "${view.key}-${if (view == AlbumView.Day) "${java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR)}-" else ""}${photos.size}-${Integer.toHexString(shown(view, photos).fold(7) { a, p -> a * 31 + p.id.hashCode() })}" + AlbumStore.setup.value.let { s -> (if (view in COLLAGES) "-${s.many.key}" else "") + (if (view == AlbumView.Gallery) "-${s.frames.key}" else "") }
 
     /** What "How many at once" is seen in. */
-    val COLLAGES = setOf(AlbumView.Mosaic, AlbumView.Gallery, AlbumView.Prints, AlbumView.Rivers, AlbumView.Lanterns)
+    val COLLAGES = setOf(AlbumView.Mosaic, AlbumView.Gallery, AlbumView.Prints, AlbumView.Sheet, AlbumView.Rivers, AlbumView.Lanterns)
 
     /** The pictures the card is made of: for these days in other years theirs first, so it is another card tomorrow if they are others. */
     private fun shown(view: AlbumView, photos: List<Photo>) =
@@ -37,7 +37,7 @@ internal object AlbumCards {
         // (one that fills the screen: a small one in the middle of a blue card told of a view of small pictures)
         else if (view == AlbumView.Full) (photos.filter { AlbumWallpaper.fills(it) && !it.upright }.sortedByDescending { it.heads?.let { f -> if (f.size in 3..9) 1 else 0 } ?: 0 }.take(1)).ifEmpty { photos.take(1) }
         // (each from a part of the album of its own, as far as it goes round: the same dinner was on five of them)
-        else if (photos.size > view.least * 2 && view != AlbumView.Rivers) (photos.size * (view.ordinal * 3 % 8) / 8).let { from -> photos.drop(from) + photos.take(from) }.take(max(14, view.least + 4)) else photos.take(40)
+        else if (photos.size > view.least * 2 && view != AlbumView.Rivers) (photos.size * (view.ordinal * 3 % 8) / 8).let { from -> photos.drop(from) + photos.take(from) }.take(max(if (view == AlbumView.Sheet) 30 else 14, view.least + 4)) else photos.take(40)
 
     fun ready(view: AlbumView, photos: List<Photo>): Bitmap? = cache.get(key(view, photos))
 
@@ -51,7 +51,7 @@ internal object AlbumCards {
         val k = key(view, photos)
         if (!large) cache.get(k)?.let { return it }
         val folder = File(context.cacheDir, "album_cards").apply { mkdirs() }
-        val file = File(folder, if (large) "large-$k-10.jpg" else "$k-10.jpg")
+        val file = File(folder, if (large) "large-$k-11.jpg" else "$k-11.jpg")
         val kept = android.graphics.BitmapFactory.decodeFile(file.path)
         if (kept != null) { if (!large) cache.put(k, kept); return kept }
         val medium = runCatching { ResourcesCompat.getFont(context, R.font.outfit_medium) }.getOrNull() ?: Typeface.DEFAULT
@@ -111,9 +111,9 @@ internal object AlbumCards {
         )
         val show = AlbumShow(stage, view)
         var t = 0f
-        val until = if (view == AlbumView.Prints) 26f else 5f
+        val until = if (view == AlbumView.Prints) 26f else if (view == AlbumView.Sheet) 3.9f else 5f
         // (and not while one is fading: it stayed a grey ghost on the card)
-        while (t < until || (t < until + 8f && !show.calm)) { show.step(0.05f); t += 0.05f }
+        while (t < until || (t < until + 8f && !show.calm && view != AlbumView.Sheet)) { show.step(0.05f); t += 0.05f }
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         show.draw(Canvas(b))
         show.leave()

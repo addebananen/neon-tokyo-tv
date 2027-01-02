@@ -386,8 +386,22 @@ class AlbumTest {
     }
 
     @Test
+    fun `a face in a film is nobody one knows`() {
+        val year = 365L * 24 * 3_600_000L
+        val now = 1_798_668_000_000L
+        fun kept(id: Int, from: String?) = people(id, 1920, 1080, 0.4f, 0.4f, 0.05f, 0.6f, 0.4f, 0.05f).let { Photo(it.id, it.file, it.w, it.h, now - year - id * 60_000L, 0L, faces = it.faces, finder = it.finder, from = from) }
+        val own = List(8) { kept(it, null) }
+        val film = List(8) { kept(20 + it, "Heat") }
+        val threads = AlbumThreads.of(own + film)
+        assertTrue(threads.any { it.photos.size == 8 && it.photos.all { p -> p in own } })
+        assertTrue(threads.none { it.key != "screen" && it.photos.any { p -> p in film } })
+        assertEquals(film.toSet(), threads.first { it.key == "screen" }.photos.toSet())
+        assertEquals(own.toSet(), AlbumDeck.thisDay(own + film, now).flatMap { it.photos }.toSet())
+    }
+
+    @Test
     fun `what is in the mix is what was chosen`() {
-        assertEquals(7, AlbumView.round.count { it in AlbumMix.All })
+        assertEquals(8, AlbumView.round.count { it in AlbumMix.All })
         assertTrue(AlbumView.Mosaic in AlbumMix.Collages && AlbumView.Full !in AlbumMix.Collages)
         assertTrue(AlbumView.Lanterns in AlbumMix.Quiet && AlbumView.Rivers !in AlbumMix.Quiet)
     }

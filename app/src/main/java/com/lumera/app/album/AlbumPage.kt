@@ -251,8 +251,8 @@ private fun said(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup): Said = wh
             else -> {
                 val whole = AlbumWallpaper.fills(p)
                 Said(
-                    if (p.taken > 0L) AlbumUi.DAY.format(Date(p.taken)) else "Picture ${ui.photoAt}",
-                    listOf("${p.w} \u00D7 ${p.h}", if (whole) "Fills the screen" else if (p.upright) "Upright" else "Its real size") + (if (p.id == ui.worn) listOf("On Home") else emptyList()),
+                    p.from ?: if (p.taken > 0L) AlbumUi.DAY.format(Date(p.taken)) else "Picture ${ui.photoAt}",
+                    (if (p.from != null && p.taken > 0L) listOf("Kept ${AlbumUi.DAY.format(Date(p.taken))}") else emptyList()) + listOf("${p.w} \u00D7 ${p.h}", if (whole) "Fills the screen" else if (p.upright) "Upright" else "Its real size") + (if (p.id == ui.worn) listOf("On Home") else emptyList()),
                     when (if (ui.row == AlbumUi.Row.Actions) ui.acts().getOrNull(ui.actAt) else null) {
                         AlbumUi.Act.Home -> "See it behind Home first. It stands where Home hides the least of it, and the arrows move it."
                         AlbumUi.Act.Pair -> "Home filled by two upright pictures, this one and one from about the same time. The arrows find another."
@@ -692,6 +692,7 @@ private fun DrawScope.detail(d: AlbumUi.Detail, setup: AlbumSetup, own: List<Ima
                 AlbumView.Lanterns -> { part(0.14f, 0.2f, 0.44f, 0.66f); part(0.62f, 0.34f, 0.8f, 0.64f, 0.7f); part(0.14f, 0.74f, 0.44f, 0.86f, 0.35f) }
                 AlbumView.Mosaic -> { part(0.06f, 0.1f, 0.5f, 0.56f); part(0.06f, 0.62f, 0.5f, 0.9f, 0.7f); part(0.54f, 0.1f, 0.94f, 0.4f, 0.7f); part(0.54f, 0.46f, 0.94f, 0.9f) }
                 AlbumView.Gallery -> { part(0f, 0.28f, 0.14f, 0.72f, 0.7f); part(0.24f, 0.2f, 0.72f, 0.78f); part(0.82f, 0.3f, 1f, 0.7f, 0.7f) }
+                AlbumView.Sheet -> for (k in 0..2) { part(0.05f, 0.1f + 0.29f * k, 0.95f, 0.13f + 0.29f * k, 0.3f); for (n in 0..3) part(0.06f + 0.225f * n, 0.15f + 0.29f * k, 0.265f + 0.225f * n, 0.355f + 0.29f * k, if (k == 1 && n == 2) 1f else 0.6f) }
                 AlbumView.Prints -> listOf(Triple(0.3f, 0.36f, -9f), Triple(0.7f, 0.42f, 7f), Triple(0.48f, 0.64f, -3f)).forEachIndexed { n, (x, y, turn) -> rotate(turn, Offset(o.x + x * w, o.y + y * h)) { part(x - 0.2f, y - 0.24f, x + 0.2f, y + 0.24f, 0.6f + 0.2f * n) } }
                 else -> { part(0.04f, 0f, 0.2f, 0.4f, 0.5f); part(0.04f, 0.46f, 0.2f, 1f, 0.5f); part(0.26f, 0.2f, 0.74f, 0.8f); part(0.8f, 0f, 0.96f, 0.6f, 0.5f); part(0.8f, 0.66f, 0.96f, 1f, 0.5f) }
             }

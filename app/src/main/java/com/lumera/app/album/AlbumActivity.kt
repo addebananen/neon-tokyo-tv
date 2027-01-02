@@ -204,7 +204,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     private val hold = Runnable { held() }
 
     /** Holding OK does something of its own here. */
-    private fun holds() = if (placing != null) true else !away && row == Row.Cards && (tab == Tab.View || (tab == Tab.Photos && photo != null))
+    private fun holds() = if (placing != null || looking) true else !away && row == Row.Cards && (tab == Tab.View || (tab == Tab.Photos && photo != null))
 
     /** OK goes down while the show has the screen: let go of, the page comes back; held, it comes back at the picture in front. */
     fun press() { pressed = true; main.removeCallbacks(hold); main.postDelayed(hold, HOLD_MS) }
@@ -226,8 +226,11 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
 
     fun held() {
         if (!pressed) return
+        val front = watching || rested
         letGo()
-        if (watching) { thisOne(); return }
+        if (front) { thisOne(); return }
+        // (the one looked at: what can be done with it)
+        if (looking) { looking = false; actAt = 0; row = Row.Actions; OsSounds.play(OsSounds.Kind.Open, claim = true); Log.i(TAG, "this one"); return }
         val p = placing
         if (p != null && mates.isEmpty() && AlbumWallpaper.sizes(p).size < 2) { OsSounds.play(OsSounds.Kind.Edge, claim = true); return }
         when {
@@ -239,9 +242,12 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     }
 
     /** OK is up again: a short press does what a press does. */
-    fun released() { if (pressed) { letGo(); ok() } }
+    fun released() { if (pressed) { val back = rested; letGo(); if (!back) ok() } }
 
-    private fun letGo() { pressed = false; main.removeCallbacks(hold) }
+    /** The press that is down gave the page back from its rest: let go of, that was all it did. */
+    private var rested = false
+
+    private fun letGo() { pressed = false; rested = false; main.removeCallbacks(hold) }
 
     /** One press; the sound that answers it, or null where it isn't the page's. */
     fun key(code: Int, repeat: Int, long: Boolean): OsSounds.Kind? {
@@ -255,6 +261,8 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
             // (Play asks for just what is there: it stays)
             if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_MEDIA_PLAY) { watch(); return OsSounds.Kind.Select }
             Log.i(TAG, "shelf")
+            // (held, it asks for the picture that was in front, as it does when one is watching)
+            if (ok) { press(); rested = true }
             return OsSounds.Kind.Back
         }
         if (ok && long) { held(); return null }
@@ -274,7 +282,9 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
             }
         }
         if (looking) return when {
-            ok || back -> { looking = false; Log.i(TAG, "shelf"); if (ok) OsSounds.Kind.Select else OsSounds.Kind.Back }
+            // (from this one on, the show)
+            play -> { looking = false; watch(); OsSounds.Kind.Select }
+            back -> { looking = false; Log.i(TAG, "shelf"); OsSounds.Kind.Back }
             code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_UP -> beside(-1, repeat)
             code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_DOWN -> beside(1, repeat)
             else -> null
@@ -303,7 +313,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
 
     private fun see(p: Photo, by: Int) {
         surface.pin(p, shelf.order.getOrNull(photoAt - 1 + by))
-        surface.tell(if (p.taken > 0L) DAY.format(java.util.Date(p.taken)) else "$photoAt of ${photos.size}")
+        surface.tell(p.from ?: if (p.taken > 0L) DAY.format(java.util.Date(p.taken)) else "$photoAt of ${photos.size}")
     }
 
     private fun beside(by: Int, repeat: Int): OsSounds.Kind? {
@@ -444,6 +454,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
 
     private fun ok() {
         if (watching) { unwatch(); return }
+        if (looking) { looking = false; Log.i(TAG, "shelf"); return }
         placing?.let { wear(it, place); return }
         when (row) {
             Row.Tabs -> row = Row.Cards
@@ -529,7 +540,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
 
         /** The view what is set here is seen in: the one worn when it is of those, else one that is. */
         fun seenIn(view: AlbumView, count: Int): AlbumView = when (this) {
-            Many -> if (view in listOf(AlbumView.Mosaic, AlbumView.Prints, AlbumView.Rivers, AlbumView.Gallery, AlbumView.Lanterns)) view else AlbumView.Mosaic
+            Many -> if (view in AlbumCards.COLLAGES) view else AlbumView.Mosaic
             Frames -> AlbumView.Gallery
             Mix -> AlbumView.Mix
             else -> view
@@ -660,7 +671,7 @@ class AlbumActivity : ComponentActivity() {
                 val play = event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY || event.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE
                 if (!play && event.keyCode !in ENDS) return super.dispatchKeyEvent(event)
                 if (event.repeatCount == 0) {
-                    if (play) { surface.halt(); OsSounds.play(OsSounds.Kind.Select, claim = true) }
+                    if (play) { surface.halt(when (event.keyCode) { KeyEvent.KEYCODE_MEDIA_PAUSE -> true; KeyEvent.KEYCODE_MEDIA_PLAY -> false; else -> null }); OsSounds.play(OsSounds.Kind.Select, claim = true) }
                     else if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_ESCAPE) { ui.unwatch(); OsSounds.play(OsSounds.Kind.Back, claim = true) }
                     else ui.press()
                 } else if (event.isLongPress) ui.held()
